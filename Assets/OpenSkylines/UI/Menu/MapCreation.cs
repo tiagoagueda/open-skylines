@@ -180,8 +180,8 @@ namespace OpenSkylines.UI
                 {
                     var builder = new RealMapBuilder(cache);
                     builder.Status += m => m_Messages.Enqueue(m);
-                    builder.Build(Name, latitude, longitude, width, length, output, cellSize, water, landUse,
-                        p => m_Progress = p, token);
+                    builder.Build(Name, latitude, longitude, width, length, output, cellSize,
+                        includeWater: water, includeLandUse: landUse, progress: p => m_Progress = p, cancel: token);
                 }, token);
             }
 
