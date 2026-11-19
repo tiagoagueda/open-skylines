@@ -1,5 +1,6 @@
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Roads;
 using OpenSkylines.Simulation.Roads;
@@ -29,7 +30,7 @@ namespace OpenSkylines.Presentation.Tools
             Bulldoze,
         }
 
-        const float PreviewY = 0.35f;
+        const float PreviewY = 0.8f;
 
         Mode m_Mode = Mode.None;
 
@@ -264,6 +265,17 @@ namespace OpenSkylines.Presentation.Tools
             }
 
             Ray ray = camera.ScreenPointToRay(screen);
+            if (MapSession.HasMap)
+            {
+                if (!MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+                {
+                    return false;
+                }
+
+                point = new float3(hit.x, 0f, hit.z);
+                return true;
+            }
+
             if (math.abs(ray.direction.y) < 1e-4f)
             {
                 return false;
@@ -275,8 +287,8 @@ namespace OpenSkylines.Presentation.Tools
                 return false;
             }
 
-            Vector3 hit = ray.origin + ray.direction * distance;
-            point = new float3(hit.x, 0f, hit.z);
+            Vector3 flat = ray.origin + ray.direction * distance;
+            point = new float3(flat.x, 0f, flat.z);
             return true;
         }
 

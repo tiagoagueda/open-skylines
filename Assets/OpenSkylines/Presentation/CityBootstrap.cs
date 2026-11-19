@@ -1,6 +1,7 @@
 using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Presentation.Debugging;
 using OpenSkylines.Presentation.Roads;
+using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Presentation.Tools;
 using UnityEngine;
 
@@ -23,6 +24,8 @@ namespace OpenSkylines.Presentation
 
             var city = new GameObject("City");
             city.AddComponent<CityBootstrap>();
+            AddIfMissing<MapBootstrap>(city);
+            AddIfMissing<TerrainRenderer>(city);
             AddIfMissing<RoadMeshPresenter>(city);
             AddIfMissing<RoadTool>(city);
             AddIfMissing<DevCommandLine>(city);

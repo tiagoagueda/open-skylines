@@ -14,8 +14,9 @@ namespace OpenSkylines.Presentation.Debugging
     /// checks without a person at the keyboard:
     ///
     ///   -osdemo                      build a small demo town (grid, curve, diagonal)
-    ///   -oscamera x,z,yaw,distance   start the camera at this view
+    ///   -oscamera x,z,yaw,distance   start the camera at this view (x, z relative to the start point)
     ///   -osscreenshot file.png       save a screenshot after a few seconds, then quit
+    ///   -osmap / -osnewmap           which map to open (see MapBootstrap)
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
     /// </summary>
@@ -36,14 +37,16 @@ namespace OpenSkylines.Presentation.Debugging
         {
             if (Has("-osdemo"))
             {
-                EnqueueDemoTown();
+                EnqueueDemoTown(Terrain.MapBootstrap.StartPoint);
             }
 
             string camera = Value("-oscamera");
             if (camera != null)
             {
                 float[] v = Array.ConvertAll(camera.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
-                FindAnyObjectByType<RtsCameraController>()?.SetView(new float3(v[0], 0f, v[1]), v[2], v[3]);
+                // Relative to the start point, so the same view works on any map.
+                float3 start = Terrain.MapBootstrap.StartPoint;
+                FindAnyObjectByType<RtsCameraController>()?.SetView(start + new float3(v[0], 0f, v[1]), v[2], v[3]);
             }
 
             string screenshot = Value("-osscreenshot");
@@ -66,13 +69,14 @@ namespace OpenSkylines.Presentation.Debugging
         }
 
         /// <summary>A few blocks, a curve through them and a diagonal: every kind of junction the tool makes.</summary>
-        public static void EnqueueDemoTown()
+        public static void EnqueueDemoTown(float3 centre)
         {
-            CommandQueue.Enqueue(new BuildRoadGridCommand(float3.zero, 3, 120f));
+            centre.y = 0f;
+            CommandQueue.Enqueue(new BuildRoadGridCommand(centre, 3, 120f));
             CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.FromQuadratic(
-                new float3(-300f, 0f, -100f), new float3(0f, 0f, 340f), new float3(300f, 0f, -100f))));
-            CommandQueue.Enqueue(BuildRoadCommand.Straight(new float3(180f, 0f, 180f), new float3(330f, 0f, 330f)));
-            CommandQueue.Enqueue(BuildRoadCommand.Straight(new float3(-180f, 0f, -60f), new float3(-320f, 0f, -20f)));
+                centre + new float3(-300f, 0f, -100f), centre + new float3(0f, 0f, 340f), centre + new float3(300f, 0f, -100f))));
+            CommandQueue.Enqueue(BuildRoadCommand.Straight(centre + new float3(180f, 0f, 180f), centre + new float3(330f, 0f, 330f)));
+            CommandQueue.Enqueue(BuildRoadCommand.Straight(centre + new float3(-180f, 0f, -60f), centre + new float3(-320f, 0f, -20f)));
         }
     }
 }

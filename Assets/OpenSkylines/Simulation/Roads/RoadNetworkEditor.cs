@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -136,6 +137,29 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             float4 bounds = curve.BoundsXZ();
+            if (MapSession.HasMap)
+            {
+                TerrainMap terrain = MapSession.Current;
+                MapDefinition map = terrain.Definition;
+                if (!map.Contains(bounds.xy) || !map.Contains(bounds.zw))
+                {
+                    return false;
+                }
+
+                // No roads through the sea until there are bridges.
+                int steps = math.max(2, (int)(curve.Length() / map.CellSize));
+                for (int i = 0; i <= steps; i++)
+                {
+                    float3 p = curve.Position(i / (float)steps);
+                    if (terrain.HeightAt(p.xz) < map.SeaLevel + 0.5f)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
+            }
+
             float limit = SimConstants.MapHalfSize;
             return bounds.x >= -limit && bounds.y >= -limit && bounds.z <= limit && bounds.w <= limit;
         }

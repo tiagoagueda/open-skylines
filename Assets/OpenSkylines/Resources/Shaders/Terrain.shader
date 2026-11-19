@@ -1,0 +1,115 @@
+// Terrain colour from height and slope: sea floor, beach, grass, rock, snow.
+// Lives under Resources so player builds always include it.
+Shader "OpenSkylines/Terrain"
+{
+    Properties
+    {
+        _SeaLevel ("Sea level", Float) = 0
+        _SnowLine ("Snow line", Float) = 1800
+    }
+
+    SubShader
+    {
+        Tags { "RenderType" = "Opaque" "RenderPipeline" = "UniversalPipeline" "Queue" = "Geometry" }
+
+        Pass
+        {
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
+            // Chunk skirts are seen from either side.
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex Vert
+            #pragma fragment Frag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fog
+
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float _SeaLevel;
+                float _SnowLine;
+            CBUFFER_END
+
+            struct Attributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+            };
+
+            struct Varyings
+            {
+                float4 positionCS : SV_POSITION;
+                float3 positionWS : TEXCOORD0;
+                float3 normalWS : TEXCOORD1;
+                float fogFactor : TEXCOORD2;
+            };
+
+            Varyings Vert(Attributes input)
+            {
+                Varyings output;
+                VertexPositionInputs position = GetVertexPositionInputs(input.positionOS.xyz);
+                output.positionCS = position.positionCS;
+                output.positionWS = position.positionWS;
+                output.normalWS = TransformObjectToWorldNormal(input.normalOS);
+                output.fogFactor = ComputeFogFactor(position.positionCS.z);
+                return output;
+            }
+
+            float Hash(float2 p)
+            {
+                p = frac(p * float2(0.1031, 0.1030));
+                p += dot(p, p.yx + 33.33);
+                return frac((p.x + p.y) * p.x);
+            }
+
+            float ValueNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return lerp(lerp(Hash(i), Hash(i + float2(1, 0)), f.x),
+                            lerp(Hash(i + float2(0, 1)), Hash(i + float2(1, 1)), f.x), f.y);
+            }
+
+            half4 Frag(Varyings input) : SV_Target
+            {
+                float3 n = normalize(input.normalWS);
+                float h = input.positionWS.y - _SeaLevel;
+                float slope = 1.0 - n.y;
+                float2 xz = input.positionWS.xz;
+                float variation = ValueNoise(xz * 0.02) * 0.6 + ValueNoise(xz * 0.13) * 0.4;
+
+                half3 seabed = lerp(half3(0.42, 0.40, 0.32), half3(0.20, 0.24, 0.22), saturate(-h / 30.0));
+                half3 sand = half3(0.76, 0.70, 0.52);
+                half3 grass = lerp(half3(0.30, 0.44, 0.20), half3(0.40, 0.50, 0.24), variation);
+                half3 highGrass = half3(0.36, 0.40, 0.25);
+                half3 rock = lerp(half3(0.42, 0.40, 0.37), half3(0.52, 0.50, 0.47), variation);
+                half3 snow = half3(0.93, 0.94, 0.97);
+
+                half3 albedo = lerp(grass, highGrass, saturate(h / max(_SnowLine, 1.0)));
+                albedo = lerp(sand, albedo, smoothstep(0.5, 3.0 + variation * 2.0, h));
+                albedo = lerp(albedo, rock, smoothstep(0.35, 0.55, slope + variation * 0.08));
+                float snowAmount = smoothstep(_SnowLine - 150.0, _SnowLine + 150.0, h + variation * 120.0) * (1.0 - smoothstep(0.45, 0.65, slope));
+                albedo = lerp(albedo, snow, snowAmount);
+                albedo = h < 0.0 ? seabed : albedo;
+                // Flat colours read as pastel under URP's bright ambient; deepen them.
+                albedo *= 0.72;
+
+                Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
+                half3 ambient = SampleSH(n);
+                half diffuse = saturate(dot(n, light.direction));
+                half3 color = albedo * (ambient + light.color * diffuse * light.shadowAttenuation);
+                color = MixFog(color, input.fogFactor);
+                return half4(color, 1.0);
+            }
+            ENDHLSL
+        }
+
+        UsePass "Universal Render Pipeline/Lit/ShadowCaster"
+        UsePass "Universal Render Pipeline/Lit/DepthOnly"
+    }
+}

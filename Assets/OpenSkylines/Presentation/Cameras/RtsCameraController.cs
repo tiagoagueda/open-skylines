@@ -1,4 +1,5 @@
 using OpenSkylines.Core;
+using OpenSkylines.Core.Terrain;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -70,21 +71,48 @@ namespace OpenSkylines.Presentation.Cameras
         /// <summary>Moves the camera to look at a point, keeping yaw and distance.</summary>
         public void JumpTo(float3 focus)
         {
-            m_TargetFocus = RtsCameraMath.ClampToMap(new float3(focus.x, 0f, focus.z), SimConstants.MapHalfSize);
+            m_TargetFocus = Clamp(new float3(focus.x, 0f, focus.z));
         }
 
         /// <summary>Jumps straight to a view, with no smoothing. For scripted views and screenshots.</summary>
         public void SetView(float3 focus, float yaw, float distance)
         {
-            m_TargetFocus = m_Focus = RtsCameraMath.ClampToMap(new float3(focus.x, 0f, focus.z), SimConstants.MapHalfSize);
+            m_TargetFocus = m_Focus = Clamp(new float3(focus.x, 0f, focus.z));
             m_TargetYaw = m_Yaw = yaw;
-            m_TargetDistance = m_Distance = math.clamp(distance, m_MinDistance, m_MaxDistance);
+            m_TargetDistance = m_Distance = math.clamp(distance, m_MinDistance, MaxDistance);
             ApplyTransform();
+        }
+
+        /// <summary>Keeps a focus point on the map: the open map's rectangle, or the default square.</summary>
+        static float3 Clamp(float3 focus)
+        {
+            if (!MapSession.HasMap)
+            {
+                return RtsCameraMath.ClampToMap(focus, SimConstants.MapHalfSize);
+            }
+
+            float2 xz = MapSession.Current.Definition.Clamp(focus.xz);
+            return new float3(xz.x, focus.y, xz.y);
+        }
+
+        /// <summary>How far out the camera may zoom: enough to see the whole open map.</summary>
+        float MaxDistance
+        {
+            get
+            {
+                if (!MapSession.HasMap)
+                {
+                    return m_MaxDistance;
+                }
+
+                MapDefinition d = MapSession.Current.Definition;
+                return math.clamp(math.max(d.Width, d.Length) * 0.75f, m_MaxDistance, 150_000f);
+            }
         }
 
         void Awake()
         {
-            m_TargetFocus = m_Focus = RtsCameraMath.ClampToMap(m_StartFocus, SimConstants.MapHalfSize);
+            m_TargetFocus = m_Focus = Clamp(m_StartFocus);
             m_TargetYaw = m_Yaw = m_StartYaw;
             m_TargetDistance = m_Distance = math.clamp(m_StartDistance, m_MinDistance, m_MaxDistance);
             CreateActions();
@@ -159,7 +187,7 @@ namespace OpenSkylines.Presentation.Cameras
             float zoomSteps = math.sign(scroll) + m_ZoomKeys.ReadValue<float>() * dt * 8f;
             if (zoomSteps != 0f)
             {
-                m_TargetDistance = RtsCameraMath.Zoom(m_TargetDistance, zoomSteps, m_ZoomStep, m_MinDistance, m_MaxDistance);
+                m_TargetDistance = RtsCameraMath.Zoom(m_TargetDistance, zoomSteps, m_ZoomStep, m_MinDistance, MaxDistance);
             }
 
             float2 delta = m_PointerDelta.ReadValue<Vector2>();
@@ -193,7 +221,7 @@ namespace OpenSkylines.Presentation.Cameras
                 move += RtsCameraMath.PanToWorld(-delta, m_TargetYaw) * metresPerPixel;
             }
 
-            m_TargetFocus = RtsCameraMath.ClampToMap(m_TargetFocus + move, SimConstants.MapHalfSize);
+            m_TargetFocus = Clamp(m_TargetFocus + move);
 
             // Smooth towards the targets, framerate-independent.
             float k = m_Sharpness > 0f ? 1f - math.exp(-m_Sharpness * dt) : 1f;
@@ -216,10 +244,25 @@ namespace OpenSkylines.Presentation.Cameras
 
         void ApplyTransform()
         {
+            // The focus point sits on the ground.
+            m_Focus.y = MapSession.GroundHeight(m_Focus.x, m_Focus.z);
+
+            // Pitch follows zoom over the first 4 km; further out the view stays steep.
             float pitch = RtsCameraMath.PitchForDistance(m_Distance, m_MinDistance, m_MaxDistance, m_MinPitch, m_MaxPitch);
-            transform.SetPositionAndRotation(
-                RtsCameraMath.CameraPosition(m_Focus, m_Yaw, pitch, m_Distance),
-                RtsCameraMath.CameraRotation(m_Yaw, pitch));
+            float3 position = RtsCameraMath.CameraPosition(m_Focus, m_Yaw, pitch, m_Distance);
+
+            // Never inside a hill.
+            float ground = MapSession.GroundHeight(position.x, position.z);
+            position.y = math.max(position.y, ground + 3f);
+            transform.SetPositionAndRotation(position, RtsCameraMath.CameraRotation(m_Yaw, pitch));
+
+            // Clip planes scale with zoom so depth precision holds from street level to the whole map.
+            Camera camera = GetComponent<Camera>();
+            if (camera != null)
+            {
+                camera.nearClipPlane = math.clamp(m_Distance * 0.003f, 0.3f, 50f);
+                camera.farClipPlane = math.max(12_000f, m_Distance * 6f);
+            }
         }
 
         void OnValidate()

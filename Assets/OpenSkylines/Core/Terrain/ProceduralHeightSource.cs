@@ -40,7 +40,7 @@ namespace OpenSkylines.Core.Terrain
         {
             Seed = seed,
             FeatureSize = 6000f,
-            HillHeight = 60f,
+            HillHeight = 90f,
             MountainHeight = 700f,
             SeaShare = 0.25f,
         };

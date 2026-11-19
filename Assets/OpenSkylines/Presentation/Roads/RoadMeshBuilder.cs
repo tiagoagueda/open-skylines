@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -9,6 +10,11 @@ namespace OpenSkylines.Presentation.Roads
     /// <summary>
     /// Builds road meshes from road data. Three sub-meshes, one per material:
     /// 0 asphalt, 1 pavement and kerbs, 2 road markings.
+    ///
+    /// Shapes are built at ground level with heights as offsets; every vertex is
+    /// then lifted onto the open map's terrain, so roads drape over hills. Until
+    /// roads grade the ground under them, the offsets are generous enough that
+    /// the terrain does not poke through on gentle slopes.
     /// </summary>
     public sealed class RoadMeshBuilder
     {
@@ -16,8 +22,8 @@ namespace OpenSkylines.Presentation.Roads
         public const int PavementSubMesh = 1;
         public const int MarkingSubMesh = 2;
 
-        public const float AsphaltY = 0.03f;
-        public const float PavementY = 0.18f;
+        public const float AsphaltY = 0.25f;
+        public const float PavementY = 0.4f;
         const float MarkingY = AsphaltY + 0.01f;
         const float MarkingHalfWidth = 0.08f;
         const float DashLength = 3f;
@@ -267,6 +273,10 @@ namespace OpenSkylines.Presentation.Roads
 
         void AddTriangle(int subMesh, float3 p0, float3 p1, float3 p2, float3 normal)
         {
+            p0.y += MapSession.GroundHeight(p0.x, p0.z);
+            p1.y += MapSession.GroundHeight(p1.x, p1.z);
+            p2.y += MapSession.GroundHeight(p2.x, p2.z);
+
             int index = m_Vertices.Count;
             m_Vertices.Add(p0);
             m_Vertices.Add(p1);

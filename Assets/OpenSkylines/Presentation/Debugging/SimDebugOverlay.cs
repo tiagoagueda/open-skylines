@@ -45,7 +45,18 @@ namespace OpenSkylines.Presentation.Debugging
                 text += "\nsimulation not running";
             }
 
-            GUI.Label(new Rect(10f, 10f, 400f, 50f), text);
+            if (OpenSkylines.Core.Terrain.MapSession.HasMap)
+            {
+                var d = OpenSkylines.Core.Terrain.MapSession.Current.Definition;
+                text += $"\nmap {OpenSkylines.Core.Terrain.MapSession.Name}  {d.Width / 1000f:0.#} x {d.Length / 1000f:0.#} km";
+                var terrain = FindAnyObjectByType<OpenSkylines.Presentation.Terrain.TerrainRenderer>();
+                if (terrain != null)
+                {
+                    text += $"\nterrain chunks {terrain.DrawnChunks} drawn, {terrain.CachedChunks} cached, {terrain.PendingChunks} pending";
+                }
+            }
+
+            GUI.Label(new Rect(10f, 10f, 500f, 80f), text);
         }
 
         bool TryGetClock(out SimClock clock)

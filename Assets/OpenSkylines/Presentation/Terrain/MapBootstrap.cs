@@ -1,0 +1,112 @@
+using System.Globalization;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Presentation.Cameras;
+using OpenSkylines.Presentation.Debugging;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.Presentation.Terrain
+{
+    /// <summary>
+    /// Opens a map when the scene starts, until there is a main menu:
+    ///
+    ///   -osmap folder                  a map folder written by MapStorage or the importer
+    ///   -osnewmap width,length[,seed]  a new invented map, sizes in metres
+    ///
+    /// With neither, an invented 24 km by 16 km map. Puts the camera over land
+    /// near the middle and hides the scene's flat placeholder ground.
+    /// </summary>
+    public sealed class MapBootstrap : MonoBehaviour
+    {
+        public const float DefaultWidth = 24_000f;
+        public const float DefaultLength = 16_000f;
+        public const uint DefaultSeed = 2026;
+
+        /// <summary>Where the camera started: a dry, fairly level spot near the middle of the map.</summary>
+        public static float3 StartPoint { get; private set; }
+
+        void Awake()
+        {
+            if (!MapSession.HasMap)
+            {
+                OpenFromCommandLine();
+            }
+
+            GameObject placeholder = GameObject.Find("Ground");
+            if (placeholder != null)
+            {
+                placeholder.SetActive(false);
+            }
+
+            StartPoint = FindStartPoint(MapSession.Current);
+            FindAnyObjectByType<RtsCameraController>()?.SetView(StartPoint, 20f, 900f);
+        }
+
+        static void OpenFromCommandLine()
+        {
+            string folder = DevCommandLine.Value("-osmap");
+            if (folder != null)
+            {
+                TerrainMap loaded = MapStorage.Load(folder, out string name);
+                MapSession.Open(loaded, name);
+                Debug.Log($"OpenSkylines: opened map '{name}' ({loaded.Definition.Width / 1000f:0.#} x {loaded.Definition.Length / 1000f:0.#} km)");
+                return;
+            }
+
+            float width = DefaultWidth, length = DefaultLength;
+            uint seed = DefaultSeed;
+            string spec = DevCommandLine.Value("-osnewmap");
+            if (spec != null)
+            {
+                string[] parts = spec.Split(',');
+                width = float.Parse(parts[0], CultureInfo.InvariantCulture);
+                length = float.Parse(parts[1], CultureInfo.InvariantCulture);
+                if (parts.Length > 2)
+                {
+                    seed = uint.Parse(parts[2], CultureInfo.InvariantCulture);
+                }
+            }
+
+            MapDefinition definition = MapDefinition.Create(width, length);
+            var map = new TerrainMap(definition, new ProceduralHeightSource(ProceduralSettings.Default(seed)));
+            MapSession.Open(map, $"Invented {seed}");
+        }
+
+        /// <summary>Spirals out from the centre until it finds dry land that is not steep.</summary>
+        static float3 FindStartPoint(TerrainMap map)
+        {
+            float step = math.max(map.Definition.CellSize * 8f, math.min(map.Definition.Width, map.Definition.Length) / 200f);
+            float2 best = float2.zero;
+            float bestScore = float.MaxValue;
+            for (int ring = 0; ring < 60; ring++)
+            {
+                int samples = math.max(1, ring * 8);
+                for (int k = 0; k < samples; k++)
+                {
+                    float angle = 2f * math.PI * k / samples;
+                    float2 p = map.Definition.Clamp(new float2(math.cos(angle), math.sin(angle)) * ring * step);
+                    float height = map.HeightAt(p) - map.Definition.SeaLevel;
+                    float slope = 1f - map.NormalAt(p).y;
+                    if (height < 12f)
+                    {
+                        continue;
+                    }
+
+                    float score = slope * 1000f + ring;
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        best = p;
+                    }
+                }
+
+                if (bestScore < ring + 5f)
+                {
+                    break;
+                }
+            }
+
+            return new float3(best.x, map.HeightAt(best), best.y);
+        }
+    }
+}
