@@ -449,6 +449,15 @@ From Tiago, 19 November 2026.
   funiculars and cable cars, waste types, storm drains, mobile coverage,
   shelters, farming and forestry, photo mode, precise placement tools and
   tutorials were added to the milestones above.
+- **Multiplayer sessions are live, with AI cover.** Players play at the
+  same time on a pace the host controls; a player who drops out has their
+  municipality run by AI until they return.
+- **Neighbours compete and co-operate through the normal systems:**
+  competing for firms and residents, agreeing shared services and
+  projects, exactly as with AI neighbours. No special multiplayer rules.
+- **The project will be public,** with no fixed milestone gate for when.
+  Contributions are very welcome: a contribution guide, a code of conduct,
+  and the design files as the reference for decisions.
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.

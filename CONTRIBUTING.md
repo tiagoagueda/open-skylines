@@ -8,6 +8,10 @@ take a few days. Small, focused changes get merged fastest.
 - For anything bigger than a bug fix, open an issue first and say what you plan
   to do. The roadmap moves one milestone at a time, and work outside the current
   milestone may have to wait.
+- Read the [roadmap](docs/ROADMAP.md) and the design files in
+  [docs/design](docs/design/). They record what was decided and why. If your
+  change goes against a decision there, raise it in an issue first.
+- Follow the [code of conduct](CODE_OF_CONDUCT.md).
 - By contributing you agree that your contribution is licensed under the
   project's [MIT license](LICENSE).
 
