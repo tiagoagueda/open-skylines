@@ -304,8 +304,10 @@ response, rebuilding.
 
 **M10. Plugins**
 Assets are moddable from M2; this milestone opens code: a documented,
-versioned plugin API for new systems, tools and UI, a mod manager, and
-sharing.
+versioned plugin API in Lua (and C# for trusted plugins) for rules, events,
+tools and UI, a mod manager, and sharing. The Lua runtime itself can come
+in earlier, so the game's own scenario goals and events are written with
+it from M2 or M3.
 
 **M11. Multiplayer**
 Lockstep over the command stream, desync detection, join-in-progress.
@@ -328,8 +330,60 @@ From Tiago, 19 November 2026.
   first (M2), plugins later (M10); electricity and drinking water first
   (M2), the other utilities later.
 - **Map grid is 8 m by default,** tunable per map.
+- **Starting from a real place brings land and water only.** Importing the
+  existing city (OSM roads and buildings) is a separate option, mainly for
+  building scenarios.
+- **Neighbouring municipalities can belong to other players** in
+  multiplayer, each the mayor of their own municipality.
+- **Losing an election is not game over.** The municipality keeps running
+  under an AI mayor or another player; the player stays in the game as a
+  political actor, can influence public opinion and decisions, and can be
+  re-elected.
+- **Plugins are written in Lua,** with C# allowed for trusted plugins. See
+  "Plugin scripting" below.
 - **OSM land use seeds the land-use plan** by default when a real place is
   generated.
+
+## Plugin scripting
+
+Decided 19 November 2026: Lua for plugins, C# for trusted plugins.
+
+**Recommendation: Lua 5.2 run by [Lua-CSharp](https://github.com/nuskey8/Lua-CSharp)**
+(MIT), behind a thin binding layer of our own so the interpreter can be
+swapped later.
+
+Why Lua: small, easy to learn, the most common modding language in games,
+and easy to sandbox: a script only sees the functions we hand it.
+
+Why Lua-CSharp over the other ways to run Lua in Unity:
+
+| Option | For | Against |
+| --- | --- | --- |
+| **Lua-CSharp** | Pure C#, so one build for Windows, Linux and macOS with no native libraries; works under IL2CPP; sandboxing built in; fast for an interpreter; MIT; actively maintained | Lua 5.2 (numbers are doubles, no integers); not every standard library function |
+| MoonSharp | Pure C#, mature, used in shipped games | Largely unmaintained for years; slower |
+| NLua / KeraLua (real Lua 5.4) | Fastest; real integers | Native library per platform and CPU; harder to sandbox; a crash in a mod can take the game down |
+| Luau (Roblox's Lua) | Built for sandboxing untrusted code; gradual types | Native library per platform; Unity bindings are young (0.1.x) |
+| JavaScript (Jint) or WebAssembly | Many languages (Wasm) | Heavier, less familiar to game modders |
+
+If Lua-CSharp turns out too slow, Luau is the upgrade path: same language
+family, stronger sandbox. Plugin authors would barely notice.
+
+Rules that keep plugins safe and the simulation deterministic:
+
+- Lua never runs inside Burst jobs or the hot simulation loops. Traffic,
+  pathfinding and other per-agent work stay in C# and DOTS. Lua handles
+  rules, events, policies, tools and UI.
+- Scripts run on the main thread at fixed points in the tick, in a fixed
+  mod order. They read the world through a plugin API and change it only by
+  issuing commands, like the player.
+- No `os`, `io`, file or network access. `math.random` is replaced by the
+  game's seeded random streams. No wall-clock time.
+- Values that cross into the simulation are converted to the simulation's
+  own types at the boundary, so double rounding in scripts cannot desync
+  multiplayer.
+- C# plugins are allowed for heavy new systems (for example a new DOTS
+  system). They are unsandboxed, so the mod manager marks them clearly and
+  multiplayer requires every player to have the same ones.
 
 ## Open design questions
 
@@ -341,12 +395,6 @@ Answers go here as they are decided.
 - What frame rate and agent count targets, on what reference PC?
 
 ### The game
-- With a real place, does the game import the existing city (OSM roads and
-  buildings) as a starting state, or only the land and water?
-- What happens outside the player's municipality on a large map: static
-  scenery, neighbours that grow on their own, or neighbours run by other
-  players in multiplayer?
-- Can the player lose office at an election, and what happens then?
 - Is there a win or lose condition, scenario goals, or pure sandbox?
 - How does time pass: real construction times, seasons, a year of play in
   how many real hours?
@@ -363,8 +411,7 @@ Answers go here as they are decided.
   gameplay? Can they be turned off?
 
 ### Platform
-- Modding: plugins as C# assemblies (powerful, harder to sandbox, risk to
-  determinism) or a sandboxed scripting language? Asset format for 3D models?
+- Asset format for community 3D models (glTF is the likely answer)?
+- In single player, are neighbouring municipalities static, or run by AI
+  mayors?
 - Where are mods shared: a self-hosted site, Steam Workshop, mod.io?
-- Multiplayer shape: co-op on one city, or neighbouring cities on one map
-  that trade and share a region?
