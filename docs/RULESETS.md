@@ -391,8 +391,9 @@ saved game through `RulesStateAccess` (`Core/Rules/RulesState.cs`).
 A scenario starts with `GameContent.StartScenario(requests, "package/id",
 errors)`, which imposes its ruleset and queues the command that locks its
 features; `ScenarioSystem` then checks its unlocks and objectives once per
-calendar day. Politics is not built yet: decisions are applied directly
-today, and `ApprovalFor` is the seam politics will put a vote behind.
+calendar day. Politics ([POLITICS.md](POLITICS.md)) puts a vote, a
+consultation or a referendum behind `ApprovalFor` wherever the ruleset
+asks for one.
 
 ## Testing a ruleset
 

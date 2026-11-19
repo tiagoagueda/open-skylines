@@ -86,6 +86,11 @@ HudRegistry.Register(new HudOverlay
 });
 ```
 
+A system with a panel of its own (politics, budgets, advisors) registers it
+with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:
+the HUD hosts it in its layer, so it blocks the tools under it, and the
+owner shows and hides it.
+
 An overlay registered with `Coming = "..."` is listed but disabled; the HUD
 lists the planned map modes this way. Notifications come from anywhere with
 `NotificationFeed.Post(calendarMs, area, importance, title, body, location)`;

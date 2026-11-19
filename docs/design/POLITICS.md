@@ -90,3 +90,9 @@ In normal play the player stays local government only.
   their party's seats, start petitions, negotiate coalitions and campaign
   for the next election.
 - An AI mayor governs according to their party's ideology and promises.
+
+## Built (19 November 2026)
+
+The first version of everything above except agreements with neighbouring
+municipalities is in the game: see [POLITICS.md](../POLITICS.md) for how it
+works and how other systems plug in.

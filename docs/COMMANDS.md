@@ -70,6 +70,7 @@ games stay deterministic and replay the same. Systems add commands with
 | 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground |
 | [ and ] | Smaller or bigger brush (terrain, land-use painting) |
 | L | Show or hide the land-use plan |
+| P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
 
