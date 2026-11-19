@@ -855,3 +855,19 @@ msgstr "Publicada."
 
 msgid "Shows the game and Unity versions."
 msgstr "Mostra as versões do jogo e do Unity."
+
+# ---------- Pictogram tooltips ----------
+msgid "Speed {0}× (comma and period keys)"
+msgstr "Velocidade {0}× (teclas vírgula e ponto)"
+
+msgid "1 d/h"
+msgstr "1 d/h"
+
+msgid "1 wk/h"
+msgstr "1 sem/h"
+
+msgid "1 mo/h"
+msgstr "1 mês/h"
+
+msgid "Unlimited money (cheat)"
+msgstr "Dinheiro ilimitado (batota)"

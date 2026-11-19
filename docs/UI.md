@@ -6,6 +6,18 @@ panels, no IMGUI). The design they follow is in
 
 ## Rules
 
+- **Gameplay UI is visual first** (Tiago, 19 November 2026). Pictograms
+  carry the HUD; text is kept to what cannot be drawn (the city name, the
+  date, numbers, notification text). Names and explanations go in
+  tooltips. Icons come from [Lucide](https://lucide.dev) (ISC licence, see
+  `Assets/ThirdParty/CREDITS.md`), generated into `UI/Common/LucideIcons.cs`
+  by `Tools/lucide/generate_icons.py` and drawn as vectors in the button's
+  colour; add an icon by adding its Lucide name to the script and to
+  `Icon.Lucide`. Menus and settings screens may use words.
+- **Every in-game command is documented** (Tiago, 19 November 2026): console
+  commands, keyboard and mouse controls and command-line switches live in
+  [COMMANDS.md](COMMANDS.md), updated in the same commit as the change. A
+  test fails when a console command is missing from it.
 - **The UI never changes the simulation directly.** It reads it (the
   `SimClock` singleton, `MapSession`, `GameSession`) and acts through
   commands (`CommandQueue.Enqueue`), exactly like a tool. The only exceptions

@@ -405,3 +405,47 @@ namespace OpenSkylines.Tests
         }
     }
 }
+
+namespace OpenSkylines.Tests
+{
+    public class CommandsDocTests
+    {
+        [Test]
+        public void EveryConsoleCommandIsInTheCommandsDocument()
+        {
+            string doc = File.ReadAllText(Path.Combine(Application.dataPath, "..", "docs", "COMMANDS.md"));
+            foreach (ConsoleCommand command in ConsoleCommands.All)
+            {
+                StringAssert.Contains("`" + command.Name, doc, $"docs/COMMANDS.md does not describe the console command '{command.Name}'");
+            }
+        }
+
+        [Test]
+        public void EveryIconHasAShape()
+        {
+            foreach (KeyValuePair<IconKind, string> pair in Icon.Lucide)
+            {
+                Assert.That(LucideIcons.Shapes.ContainsKey(pair.Value), $"{pair.Key}: Lucide icon '{pair.Value}' is not generated");
+                Assert.That(SvgShapes.Parse(LucideIcons.Shapes[pair.Value]).Count, Is.GreaterThan(0), pair.Value);
+            }
+        }
+
+        [Test]
+        public void SvgArcsEndWhereTheyShould()
+        {
+            var segments = new List<SvgShapes.Segment>();
+            SvgShapes.ParsePath("M2 12a10 10 0 0 1 20 0M4 4l2 2h3v-1c0 1 2 2 3 2s1 1 2 1q1 1 2 2t2 2z", segments);
+            Assert.That(segments[0].Op, Is.EqualTo(SvgShapes.Op.Move));
+            Vector2 arcEnd = segments[segments.FindIndex(1, x => x.Op == SvgShapes.Op.Move) - 1].C;
+            Assert.That(arcEnd.x, Is.EqualTo(22f).Within(1e-3f));
+            Assert.That(arcEnd.y, Is.EqualTo(12f).Within(1e-3f));
+            Assert.That(segments.Last().Op, Is.EqualTo(SvgShapes.Op.Close));
+
+            // Packed arc flags, as Lucide writes them.
+            segments.Clear();
+            SvgShapes.ParsePath("M10 10a2 2 0 012-2", segments);
+            Assert.That(segments.Last().C.x, Is.EqualTo(12f).Within(1e-3f));
+            Assert.That(segments.Last().C.y, Is.EqualTo(8f).Within(1e-3f));
+        }
+    }
+}

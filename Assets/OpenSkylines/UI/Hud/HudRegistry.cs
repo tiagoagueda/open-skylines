@@ -43,8 +43,10 @@ namespace OpenSkylines.UI
     {
         public string Id;
 
-        /// <summary>Name, in English.</summary>
+        /// <summary>Name, in English (shown as the tooltip).</summary>
         public string Name;
+
+        public IconKind Icon = IconKind.Layers;
 
         /// <summary>When it is not available: which milestone brings it, in English.</summary>
         public string Coming;

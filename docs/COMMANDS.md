@@ -1,0 +1,102 @@
+# In-game commands
+
+Every command the player can give the game: console commands, keyboard and
+mouse controls, and the developer switches of the game's command line.
+**Keep this file up to date in the same commit as any change to them.** A test
+(`CommandsDocTests`) fails when a console command is missing here.
+
+## Console
+
+Open and close with **Ctrl+Shift+C**, in the menu or in a city. Enter runs a
+command, Up and Down walk the history, Tab completes a command name, Esc
+closes. Commands are not case sensitive.
+
+| Command | What it does | Where it acts |
+| --- | --- | --- |
+| `help [command]` | Lists the commands, or explains one | Console |
+| `clear` | Empties the console | Console |
+| `cheats [on\|off]` | Shows or hides the cheats on the new-game screen (hidden by default, saved in `settings.json`); without an argument, says whether they are shown and which cheats the running game has | This computer |
+| `pause` | Pauses or resumes the game | This computer (game speed) |
+| `speed <1-16>` | Sets the game speed; 1, 2 and 4 are also on the top bar | This computer (game speed) |
+| `pace day\|week\|month` | Calendar time per hour of play: 1 day, 1 week or 1 month | Simulation, through the command queue (`SetCalendarPaceCommand`) |
+| `date` | Shows the calendar date, the simulation tick and the pace | Read only |
+| `notify info\|notable\|warning\|critical <text>` | Posts a test notification to the timeline | Notification timeline |
+| `version` | Shows the game and Unity versions | Read only |
+
+Commands that change the simulation always go through the command queue, so
+games stay deterministic and replay the same. Systems add commands with
+`ConsoleCommands.Register` (see [UI.md](UI.md)); add them here too.
+
+## Keyboard and mouse
+
+### Anywhere
+
+| Keys | Action |
+| --- | --- |
+| Ctrl+Shift+C | Open or close the console |
+| Esc | Close the console; in the menu, back to the main menu page |
+
+### In a city
+
+| Keys | Action |
+| --- | --- |
+| W A S D, arrow keys | Move the camera |
+| Mouse at the screen edge | Move the camera |
+| Middle button drag | Move the camera |
+| Q, E | Turn the camera |
+| Right button drag | Turn the camera |
+| Mouse wheel, - and = (also on the keypad) | Zoom |
+| Shift (held) | Move the camera faster |
+| Space | Pause or resume |
+| , and . | Slower or faster game speed (1×, 2×, 4×) |
+| F6 | Change the calendar pace (1 day, 1 week or 1 month per hour) |
+| Esc | Cancel the current road or tool; with no tool on, open the pause menu |
+| F10 | Open or close the pause menu |
+| 1 | Road tool (straight) |
+| 2 | Road tool (curved) |
+| 3 | Bulldoze |
+| Right click | Cancel the road being drawn; again, leave the tool |
+| 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground |
+| [ and ] | Smaller or bigger brush (terrain, land-use painting) |
+| L | Show or hide the land-use plan |
+| F9 | Switch between scenario-editor and game pricing (developer stand-in) |
+| F3 | Developer overlay: frame time, tick, map and terrain streaming |
+
+While the console or any text field has the focus, these keys are ignored.
+
+### Place picker (new game, a real place)
+
+| Keys | Action |
+| --- | --- |
+| Drag | Move the map |
+| Mouse wheel | Zoom |
+| Shift + drag, or the draw button then drag | Draw the area of the new map |
+| Click | Move the area there, keeping its size |
+| Enter in the search box | Search for a place |
+
+## Command-line switches (developers)
+
+Given to the game's executable, for scripted checks.
+
+| Switch | Effect |
+| --- | --- |
+| `-osmap folder` | Open a map folder and skip the menu |
+| `-osnewmap width,length[,seed]` | A new invented map, sizes in metres; skips the menu |
+| `-osrealmap lat,lon,width,length[,name]` | A real place, downloaded and built on first use; skips the menu |
+| `-osdemo` | Build a small demo town; skips the menu |
+| `-oscamera x,z,yaw,distance` | Start the camera there, relative to the start point |
+| `-oscameraat x,z,yaw,distance` | The same, in map coordinates |
+| `-osscreenshot file.png` | Screenshot of the city after a few seconds, then quit |
+| `-osscreenshotdelay seconds` | Wait before that screenshot (default 3) |
+| `-oseditor` | Scenario-editor pricing (terraforming is free) |
+| `-oslanduse` | Start with the land-use plan shown |
+| `-osterraformdemo` | Raise a mound and dig a terrace by the start point |
+| `-osuipage new\|load\|mods\|settings` | Open a menu page |
+| `-osuitab real\|generated\|existing` | Open a new-game tab |
+| `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
+| `-osuiconsole "command"` | Open the console and run a command |
+| `-osuistart` | Press Start on the new-game page |
+| `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
+
+Unity's own switches work too, for example
+`-screen-fullscreen 0 -screen-width 1600 -screen-height 900`.

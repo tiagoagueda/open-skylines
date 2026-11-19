@@ -38,7 +38,8 @@ namespace OpenSkylines.UI
         Icon m_PauseIcon;
         readonly Dictionary<int, Button> m_SpeedButtons = new Dictionary<int, Button>();
         Label m_Money;
-        Label m_MoneyLabel;
+        VisualElement m_MoneyTooltip;
+        Label m_PaceLabel;
         Label m_Population;
         Label m_Hint;
         VisualElement m_Toolbar;
@@ -193,23 +194,24 @@ namespace OpenSkylines.UI
                 });
                 HudRegistry.Register(new HudOverlay
                 {
-                    Id = "landuse", Name = "Land-use plan",
+                    Id = "landuse", Name = "Land-use plan", Icon = IconKind.LandUse,
                     IsShown = () => landUse != null && landUse.Shown,
                     Show = shown => landUse.Show(shown),
                 });
             }
 
             // Map modes from the player experience design, listed with the milestone that brings each.
-            void Coming(string id, string name, string coming) => HudRegistry.Register(new HudOverlay { Id = id, Name = name, Coming = coming });
-            Coming("traffic", "Traffic", "Arrives with cars on the roads (M1).");
-            Coming("zoning", "Zoning", "Arrives with zoning and buildings (M2).");
-            Coming("utilities", "Electricity and water", "Arrives with the first utilities (M2).");
-            Coming("geology", "Geology", "Arrives with the subsurface layers (M3).");
-            Coming("landvalue", "Land value", "Arrives with the environment fields (M4).");
-            Coming("pollution", "Pollution", "Arrives with the environment fields (M4).");
-            Coming("noise", "Noise", "Arrives with the environment fields (M4).");
-            Coming("services", "Service coverage", "Arrives with city services (M4).");
-            Coming("opinion", "Opinion", "Arrives with politics (M7).");
+            void Coming(string id, string name, IconKind icon, string coming) =>
+                HudRegistry.Register(new HudOverlay { Id = id, Name = name, Icon = icon, Coming = coming });
+            Coming("traffic", "Traffic", IconKind.Traffic, "Arrives with cars on the roads (M1).");
+            Coming("zoning", "Zoning", IconKind.Zoning, "Arrives with zoning and buildings (M2).");
+            Coming("utilities", "Electricity and water", IconKind.Utilities, "Arrives with the first utilities (M2).");
+            Coming("geology", "Geology", IconKind.Geology, "Arrives with the subsurface layers (M3).");
+            Coming("landvalue", "Land value", IconKind.LandValue, "Arrives with the environment fields (M4).");
+            Coming("pollution", "Pollution", IconKind.Pollution, "Arrives with the environment fields (M4).");
+            Coming("noise", "Noise", IconKind.Sound, "Arrives with the environment fields (M4).");
+            Coming("services", "Service coverage", IconKind.Health, "Arrives with city services (M4).");
+            Coming("opinion", "Opinion", IconKind.Opinion, "Arrives with politics (M7).");
         }
 
         // ---------- Layout ----------
@@ -253,6 +255,7 @@ namespace OpenSkylines.UI
             bar.Add(menu);
 
             var date = Ui.Box("os-topbar-section");
+            date.Add(new Icon(IconKind.Calendar) { style = { marginRight = 6 } });
             var dateText = Ui.Box("os-col");
             m_Date = Ui.Raw("-", "os-date");
             m_Time = Ui.Raw("-", "os-tiny", "os-dim");
@@ -261,6 +264,12 @@ namespace OpenSkylines.UI
             dateText.Add(m_Time);
             date.Add(dateText);
             m_Pace = Ui.Button(string.Empty, CyclePace, "os-pace");
+            m_Pace.Add(new Icon(IconKind.Pace) { style = { width = 14, height = 14, marginRight = 4 } });
+            m_PaceLabel = Ui.Raw(string.Empty);
+            m_PaceLabel.pickingMode = PickingMode.Ignore;
+            m_Pace.Add(m_PaceLabel);
+            m_Pace.style.flexDirection = FlexDirection.Row;
+            m_Pace.style.alignItems = Align.Center;
             Ui.LocaliseTooltip(m_Pace, "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6).");
             date.Add(m_Pace);
             bar.Add(date);
@@ -272,12 +281,13 @@ namespace OpenSkylines.UI
             m_PauseButton.Add(m_PauseIcon);
             Ui.LocaliseTooltip(m_PauseButton, "Pause (Space)");
             speed.Add(m_PauseButton);
-            foreach (int step in GameSpeed.Steps)
+            IconKind[] speedIcons = { IconKind.Speed1, IconKind.Speed2, IconKind.Speed3 };
+            for (int i = 0; i < GameSpeed.Steps.Length; i++)
             {
-                int s = step;
-                Button b = Ui.Button(string.Empty, () => { GameSpeed.Multiplier = s; GameSpeed.Paused = false; }, "os-speed");
-                b.text = $"{s}×";
-                Ui.LocaliseTooltip(b, "Game speed (comma and period keys)");
+                int s = GameSpeed.Steps[i];
+                Button b = Ui.IconButton(speedIcons[Mathf.Min(i, speedIcons.Length - 1)], string.Empty,
+                    () => { GameSpeed.Multiplier = s; GameSpeed.Paused = false; });
+                b.tooltip = Translations.T("Speed {0}× (comma and period keys)", s);
                 m_SpeedButtons[s] = b;
                 speed.Add(b);
             }
@@ -287,15 +297,14 @@ namespace OpenSkylines.UI
             var stats = Ui.Box("os-topbar-section");
             var money = Ui.Box("os-stat");
             m_Money = Ui.Raw("-", "os-stat-value");
-            m_MoneyLabel = Ui.Text("Spent", "os-stat-label");
+            money.Add(new Icon(IconKind.Money));
             money.Add(m_Money);
-            money.Add(m_MoneyLabel);
-            Ui.LocaliseTooltip(money, "Money spent this game. The city budget, with taxes and upkeep, arrives in M2.");
+            m_MoneyTooltip = money;
             stats.Add(money);
             var population = Ui.Box("os-stat");
             m_Population = Ui.Raw("0", "os-stat-value");
+            population.Add(new Icon(IconKind.Residents));
             population.Add(m_Population);
-            population.Add(Ui.Text("Residents", "os-stat-label"));
             Ui.LocaliseTooltip(population, "Residents arrive with households, homes and jobs (M2).");
             stats.Add(population);
             bar.Add(stats);
@@ -353,7 +362,6 @@ namespace OpenSkylines.UI
                 }
 
                 box.Add(buttons);
-                box.Add(Ui.Raw(Translations.T(group.Key).ToUpperInvariant(), "os-tool-group-label"));
                 m_Toolbar.Add(box);
                 lastGroup = box;
             }
@@ -365,7 +373,6 @@ namespace OpenSkylines.UI
             m_OverlayButton.Add(new Icon(IconKind.Layers));
             Ui.LocaliseTooltip(m_OverlayButton, "Overlays");
             overlays.Add(Ui.Box("os-tool-group-buttons").With(m_OverlayButton));
-            overlays.Add(Ui.Text("VIEW", "os-tool-group-label"));
             overlays.AddToClassList("os-last");
             m_Toolbar.Add(overlays);
         }
@@ -380,11 +387,10 @@ namespace OpenSkylines.UI
             }
 
             m_OverlayPopup.Clear();
-            m_OverlayPopup.Add(Ui.Text("OVERLAYS", "os-h3"));
             foreach (HudOverlay overlay in HudRegistry.Overlays)
             {
                 HudOverlay o = overlay;
-                var b = Ui.Button(o.Name, () =>
+                var b = Ui.IconButton(o.Icon, o.Name, () =>
                 {
                     if (!o.Available) return;
                     bool now = !o.IsShown();
@@ -395,13 +401,11 @@ namespace OpenSkylines.UI
 
                     o.Show(now);
                     ToggleOverlayPopup();
-                }, "os-popup-item");
+                }, "os-tool");
                 b.EnableInClassList("os-on", o.Available && o.IsShown());
-                b.SetEnabled(o.Available);
-                if (!o.Available)
-                {
-                    Ui.LocaliseTooltip(b, o.Coming);
-                }
+                b.EnableInClassList("os-coming", !o.Available);
+                // Disabled buttons get no hover, so a coming overlay stays enabled and does nothing.
+                b.tooltip = o.Available ? Translations.T(o.Name) : Translations.T(o.Name) + " · " + Translations.T(o.Coming);
 
                 m_OverlayPopup.Add(b);
             }
@@ -411,7 +415,7 @@ namespace OpenSkylines.UI
             {
                 Rect button = m_OverlayButton.worldBound;
                 Vector2 local = m_OverlayPopup.parent.WorldToLocal(new Vector2(button.xMax, button.yMin));
-                m_OverlayPopup.style.left = Mathf.Max(8f, local.x - 270f);
+                m_OverlayPopup.style.left = Mathf.Max(8f, local.x - m_OverlayPopup.layout.width);
                 m_OverlayPopup.style.top = local.y - m_OverlayPopup.layout.height - 10f;
             });
         }
@@ -537,13 +541,13 @@ namespace OpenSkylines.UI
             GameSetup setup = GameSetup.Current;
             if (setup.Has(Cheats.UnlimitedMoney))
             {
-                m_Money.text = Translations.T("Unlimited");
-                m_MoneyLabel.text = Translations.T("Money (cheat)");
+                m_Money.text = "∞";
+                m_MoneyTooltip.tooltip = Translations.T("Unlimited money (cheat)");
             }
             else
             {
                 m_Money.text = DisplayUnits.Money(GameSession.TerraformSpent);
-                m_MoneyLabel.text = Translations.T("Spent");
+                m_MoneyTooltip.tooltip = Translations.T("Money spent this game. The city budget, with taxes and upkeep, arrives in M2.");
             }
         }
 
@@ -562,7 +566,12 @@ namespace OpenSkylines.UI
 
             m_Date.text = GameDates.Day(clock.CalendarMs);
             m_Time.text = GameDates.Time(clock.CalendarMs);
-            m_Pace.text = GameFlow.PaceName(clock.Pace);
+            m_PaceLabel.text = clock.Pace switch
+            {
+                CalendarPace.WeekPerHour => Translations.T("1 wk/h"),
+                CalendarPace.MonthPerHour => Translations.T("1 mo/h"),
+                _ => Translations.T("1 d/h"),
+            };
 
             long day = clock.DayNumber;
             long month = GameCalendar.MonthNumber(clock.CalendarMs);

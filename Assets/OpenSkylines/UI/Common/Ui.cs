@@ -210,7 +210,11 @@ namespace OpenSkylines.UI
             }
 
             button.Add(new Icon(icon));
-            LocaliseTooltip(button, englishTooltip);
+            if (!string.IsNullOrEmpty(englishTooltip))
+            {
+                LocaliseTooltip(button, englishTooltip);
+            }
+
             return button;
         }
 

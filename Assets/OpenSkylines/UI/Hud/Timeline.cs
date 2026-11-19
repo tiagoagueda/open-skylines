@@ -50,29 +50,34 @@ namespace OpenSkylines.UI
             m_Minimum = UserSettings.Current.TimelineMinimum;
             Root = Ui.Box("os-panel", "os-timeline", "os-col", "os-hidden");
 
+            // Pictograms only: importance levels, then areas; names are tooltips.
             var header = Ui.Box("os-timeline-header");
-            header.Add(Ui.Text("Notifications", "os-h2", "os-grow"));
+            header.Add(new Icon(IconKind.Bell) { style = { marginRight = 8 } });
+            var levels = Ui.Box("os-row", "os-grow");
+            var levelButtons = new List<(Importance, Button)>();
+            foreach (Importance level in Enum.GetValues(typeof(Importance)))
+            {
+                Importance l = level;
+                Button b = Ui.IconButton(ImportanceIcon(level), string.Empty, () =>
+                {
+                    m_Minimum = l;
+                    foreach ((Importance i, Button button) in levelButtons) button.EnableInClassList("os-on", i >= m_Minimum);
+                    m_Dirty = true;
+                    Refresh();
+                }, "os-importance-" + level.ToString().ToLowerInvariant());
+                b.tooltip = SettingsPage.ImportanceName(level);
+                b.EnableInClassList("os-on", level >= m_Minimum);
+                levelButtons.Add((level, b));
+                levels.Add(b);
+            }
+
+            header.Add(levels);
             header.Add(Ui.IconButton(IconKind.Close, "Close", () => SetOpen(false), "os-quiet"));
             Root.Add(header);
 
-            var importance = new DropdownField(new List<string>
-            {
-                SettingsPage.ImportanceName(Importance.Info),
-                SettingsPage.ImportanceName(Importance.Notable),
-                SettingsPage.ImportanceName(Importance.Warning),
-                SettingsPage.ImportanceName(Importance.Critical),
-            }, (int)m_Minimum);
-            importance.RegisterValueChangedCallback(_ =>
-            {
-                m_Minimum = (Importance)importance.index;
-                m_Dirty = true;
-                Refresh();
-            });
-            Root.Add(importance);
-
             var filters = Ui.Box("os-timeline-filters");
             Button all = null;
-            all = Ui.Button("All areas", () =>
+            all = Ui.IconButton(IconKind.Layers, "All areas", () =>
             {
                 m_Areas.Clear();
                 UpdateAreaButtons(all);
@@ -81,12 +86,12 @@ namespace OpenSkylines.UI
             foreach (NotificationArea area in Enum.GetValues(typeof(NotificationArea)))
             {
                 NotificationArea a = area;
-                Button b = Ui.Button(string.Empty, () =>
+                Button b = Ui.IconButton(AreaIcon(area), string.Empty, () =>
                 {
                     if (!m_Areas.Remove(a)) m_Areas.Add(a);
                     UpdateAreaButtons(all);
                 });
-                b.text = SettingsPage.AreaName(area);
+                b.tooltip = SettingsPage.AreaName(area);
                 m_AreaButtons[area] = b;
                 filters.Add(b);
             }
@@ -106,6 +111,27 @@ namespace OpenSkylines.UI
                 NotificationFeed.Cleared -= OnCleared;
             });
         }
+
+        public static IconKind AreaIcon(NotificationArea area) => area switch
+        {
+            NotificationArea.Finance => IconKind.Finance,
+            NotificationArea.Planning => IconKind.Zoning,
+            NotificationArea.Transport => IconKind.Transport,
+            NotificationArea.Utilities => IconKind.Utilities,
+            NotificationArea.Services => IconKind.Health,
+            NotificationArea.Politics => IconKind.Politics,
+            NotificationArea.Environment => IconKind.Environment,
+            NotificationArea.Citizens => IconKind.Residents,
+            _ => IconKind.Info,
+        };
+
+        public static IconKind ImportanceIcon(Importance importance) => importance switch
+        {
+            Importance.Notable => IconKind.Notable,
+            Importance.Warning => IconKind.Warning,
+            Importance.Critical => IconKind.Critical,
+            _ => IconKind.Info,
+        };
 
         void UpdateAreaButtons(Button all)
         {
@@ -184,9 +210,8 @@ namespace OpenSkylines.UI
                     _ => "os-note-item--info",
                 });
                 var meta = Ui.Box("os-note-meta");
+                meta.Add(new Icon(AreaIcon(n.Area)) { style = { width = 14, height = 14, marginRight = 6 }, tooltip = SettingsPage.AreaName(n.Area) });
                 meta.Add(Ui.Raw(GameDates.Short(n.CalendarMs)));
-                meta.Add(Ui.Box("os-grow"));
-                meta.Add(Ui.Raw(SettingsPage.AreaName(n.Area)));
                 item.Add(meta);
                 item.Add(Ui.Raw(n.Title, "os-note-title"));
                 if (!string.IsNullOrEmpty(n.Body))
