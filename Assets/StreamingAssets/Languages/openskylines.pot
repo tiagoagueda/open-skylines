@@ -845,7 +845,17 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs
 #, csharp-format
-msgid "Scenario {0}."
+msgid "Scenario {0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+#, csharp-format
+msgid "Optional objective: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+#, csharp-format
+msgid "Objective: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs
@@ -1200,6 +1210,11 @@ msgid "Saved {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} (locked by the scenario)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Unlimited money (cheat)"
 msgstr ""
 
@@ -1272,6 +1287,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "Open"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+msgid "Play"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
@@ -1451,10 +1470,6 @@ msgid "GAME"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "No scenarios are installed yet. Scenarios come from packages, with a starting point and objectives."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Sandbox"
 msgstr ""
 
@@ -1565,11 +1580,24 @@ msgid "Year"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#, csharp-format
+msgid "Set by the scenario: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "No scenarios are installed yet. Scenarios come from packages, with a starting point and objectives."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Left"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Right"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Pick a scenario first."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
