@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityEngine.UIElements;
 using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.UI
@@ -58,15 +59,29 @@ namespace OpenSkylines.UI
         public bool Available => string.IsNullOrEmpty(Coming);
     }
 
+    /// <summary>
+    /// A panel another system shows over the city (politics, budgets,
+    /// advisors). The HUD hosts it in its own layer, so it blocks the tools
+    /// under it and follows the interface size; the owner builds the
+    /// element, styles it with its own classes and shows or hides it.
+    /// </summary>
+    public sealed class HudPanel
+    {
+        public string Id;
+        public VisualElement Root;
+    }
+
     public static class HudRegistry
     {
         static readonly List<HudTool> s_Tools = new List<HudTool>();
         static readonly List<HudOverlay> s_Overlays = new List<HudOverlay>();
+        static readonly List<HudPanel> s_Panels = new List<HudPanel>();
 
         public static event Action Changed;
 
         public static IReadOnlyList<HudTool> Tools => s_Tools;
         public static IReadOnlyList<HudOverlay> Overlays => s_Overlays;
+        public static IReadOnlyList<HudPanel> Panels => s_Panels;
 
         /// <summary>Adds or replaces (same id) a toolbar button.</summary>
         public static void Register(HudTool tool)
@@ -85,10 +100,19 @@ namespace OpenSkylines.UI
             Changed?.Invoke();
         }
 
+        /// <summary>Adds or replaces (same id) a panel.</summary>
+        public static void Register(HudPanel panel)
+        {
+            s_Panels.RemoveAll(p => p.Id == panel.Id);
+            s_Panels.Add(panel);
+            Changed?.Invoke();
+        }
+
         public static void Clear()
         {
             s_Tools.Clear();
             s_Overlays.Clear();
+            s_Panels.Clear();
             Changed?.Invoke();
         }
 
@@ -97,6 +121,7 @@ namespace OpenSkylines.UI
         {
             s_Tools.Clear();
             s_Overlays.Clear();
+            s_Panels.Clear();
             Changed = null;
         }
     }

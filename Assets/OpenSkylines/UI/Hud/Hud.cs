@@ -54,6 +54,7 @@ namespace OpenSkylines.UI
         Button m_TimelineButton;
         Label m_Unread;
         VisualElement m_PauseMenu;
+        VisualElement m_PanelLayer;
         bool m_PausedBeforeMenu;
         bool m_AnyToolWasActive;
         bool m_ToolbarDirty = true;
@@ -239,6 +240,8 @@ namespace OpenSkylines.UI
 
             m_OverlayPopup = Ui.Box("os-panel", "os-popup", "os-hidden");
             hud.Add(m_OverlayPopup);
+            m_PanelLayer = hud;
+            AttachPanels();
 
             Tooltips.Enable(m_Root);
             m_ToolbarDirty = true;
@@ -345,9 +348,27 @@ namespace OpenSkylines.UI
             return bottom;
         }
 
+        /// <summary>Hosts the panels other systems registered (again after a rebuild).</summary>
+        void AttachPanels()
+        {
+            if (m_PanelLayer == null)
+            {
+                return;
+            }
+
+            foreach (HudPanel panel in HudRegistry.Panels)
+            {
+                if (panel.Root != null && panel.Root.parent != m_PanelLayer)
+                {
+                    m_PanelLayer.Add(panel.Root);
+                }
+            }
+        }
+
         void RebuildToolbar()
         {
             m_ToolbarDirty = false;
+            AttachPanels();
             m_Toolbar.Clear();
             m_ToolButtons.Clear();
             VisualElement lastGroup = null;

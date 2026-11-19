@@ -74,6 +74,20 @@ namespace OpenSkylines.UI
         Storm,
         Wind,
         Temperature,
+        Vote,
+        Megaphone,
+        Gavel,
+        Handshake,
+        ThumbsUp,
+        ThumbsDown,
+        Proposal,
+        Petition,
+        Party,
+        Mayor,
+        Trust,
+        Jobs,
+        Check,
+        Seat,
     }
 
     /// <summary>
@@ -150,6 +164,20 @@ namespace OpenSkylines.UI
             [IconKind.Storm] = "cloud-lightning",
             [IconKind.Wind] = "wind",
             [IconKind.Temperature] = "thermometer",
+            [IconKind.Vote] = "vote",
+            [IconKind.Megaphone] = "megaphone",
+            [IconKind.Gavel] = "gavel",
+            [IconKind.Handshake] = "handshake",
+            [IconKind.ThumbsUp] = "thumbs-up",
+            [IconKind.ThumbsDown] = "thumbs-down",
+            [IconKind.Proposal] = "scroll-text",
+            [IconKind.Petition] = "pen-line",
+            [IconKind.Party] = "flag",
+            [IconKind.Mayor] = "crown",
+            [IconKind.Trust] = "shield-check",
+            [IconKind.Jobs] = "briefcase",
+            [IconKind.Check] = "check",
+            [IconKind.Seat] = "circle-dot",
         };
 
         IconKind m_Kind;

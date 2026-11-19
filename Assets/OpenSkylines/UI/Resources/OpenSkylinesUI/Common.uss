@@ -450,3 +450,66 @@
 .os-root .unity-button.os-importance-warning.os-on,
 .os-root .unity-button.os-importance-critical.os-on { background-color: var(--os-panel-3); border-color: #46637A; }
 .os-root .unity-button.os-pace { flex-direction: row; align-items: center; }
+
+/* Politics panel */
+.os-politics {
+    position: absolute;
+    left: 10px;
+    top: 74px;
+    bottom: 100px;
+    width: 440px;
+    padding: 10px;
+}
+.os-politics-header { margin-bottom: 6px; }
+.os-politics-name { -unity-font-style: bold; margin-left: 6px; margin-right: 6px; }
+.os-politics-card {
+    padding: 7px 8px;
+    margin-bottom: 6px;
+    border-radius: 7px;
+    background-color: var(--os-panel-2);
+}
+.os-politics-card > .os-row { margin-top: 2px; margin-bottom: 2px; }
+.os-politics-news, .os-politics-topic, .os-politics-promise { margin-top: 3px; margin-bottom: 3px; }
+.os-politics-bar {
+    flex-grow: 1;
+    height: 8px;
+    border-radius: 4px;
+    background-color: #0E171F;
+    overflow: hidden;
+}
+.os-politics-bar-fill { height: 100%; border-radius: 4px; background-color: var(--os-info); }
+.os-politics-bar-fill.os-politics-good { background-color: var(--os-on); }
+.os-politics-bar-fill.os-politics-mid { background-color: var(--os-warn); }
+.os-politics-bar-fill.os-politics-bad { background-color: var(--os-danger); }
+.os-stat.os-politics-good { color: var(--os-on); }
+.os-stat.os-politics-bad { color: var(--os-danger); }
+.os-axis {
+    flex-grow: 1;
+    height: 6px;
+    margin-right: 8px;
+    border-radius: 3px;
+    background-color: var(--os-line);
+}
+.os-axis-mark {
+    position: absolute;
+    top: -3px;
+    width: 4px;
+    height: 12px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background-color: var(--os-accent);
+}
+.os-hemicycle { align-self: center; margin-top: 4px; margin-bottom: 6px; }
+.os-seat { position: absolute; border-radius: 50%; }
+.os-seat-opposition { opacity: 0.45; }
+.os-party-chip { width: 12px; height: 12px; border-radius: 3px; margin-right: 2px; flex-shrink: 0; }
+
+/* Party colours */
+.os-party-red { background-color: #E5604F; }
+.os-party-blue { background-color: #5AA9E6; }
+.os-party-green { background-color: #4FC3A1; }
+.os-party-orange { background-color: #F08A3C; }
+.os-party-purple { background-color: #A27AE0; }
+.os-party-teal { background-color: #3BB3C3; }
+.os-party-yellow { background-color: #F2D04A; }
+.os-party-grey { background-color: #93A8B8; }

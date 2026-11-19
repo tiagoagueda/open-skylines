@@ -11,6 +11,52 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+#, csharp-format
+msgid "Raise {0} to {1} %"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+#, csharp-format
+msgid "Cut {0} to {1} %"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "That vote is over"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "A referendum cannot be called on this"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "A petition is already running, or it is too late"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "Only its sponsor can withdraw it, before it is decided"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "Only the mayor decides this"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "That party is not in the government"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Already promised"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "The party does not have that much"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "A motion cannot be tabled now"
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/RulesCommands.cs
 #, csharp-format
 msgid "Unlocked: {0}"
@@ -46,6 +92,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
 msgid "Taxes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "National government"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
@@ -185,10 +235,6 @@ msgid "Three promises at most"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
-msgid "Already promised"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
 #, csharp-format
 msgid "{0} promises: {1}"
 msgstr ""
@@ -210,6 +256,21 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
 #, csharp-format
 msgid "{0} leaves the government over a broken agreement"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Scandal: {0} runs far over budget"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Scandal: {0} is badly delayed"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Scandal: {0} was handled poorly"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
@@ -1604,7 +1665,7 @@ msgstr ""
 msgid "Services"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
 msgid "Politics"
 msgstr ""
 
@@ -1871,6 +1932,277 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Open the music folder"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Assembly"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Parties"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Public opinion"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Proposals"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Campaign and promises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Close (P)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Politics starts with the game's first day."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "You are the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "The mayor (you lead the opposition)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Residents who approve of the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Seats of the governing parties"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Next local election"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Table a motion of no confidence in the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Economy: public services (left) or low taxes (right)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Environment: development (left) or nature (right)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Growth: keep the town as it is (left) or build (right)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Society: traditional (left) or progressive (right)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Your party"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "The mayor's party"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "In government"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Seats"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Polls"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Trust"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Party funds"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Ask them to govern with you"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "End the coalition"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Electors"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+#, csharp-format
+msgid "{0}: {1} satisfied"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "News"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Public consultation"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Waiting for the state's opinion"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "On the assembly's agenda"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Referendum"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Waiting for a decision"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Approved; may still be challenged in court"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Before a court"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Approved and in force"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Rejected"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Annulled by a court"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Withdrawn"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Nothing on the agenda."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+#, csharp-format
+msgid "{0} day"
+msgid_plural "{0} days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+#, csharp-format
+msgid "For {0}, against {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Neighbours against it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Petition delivered"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Petition: signatures and the number needed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Protests"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "For"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Against"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Did not vote"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Abstained"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Your party votes for"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Your party abstains"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Your party votes against"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Call a referendum instead"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Start a petition against it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Approve"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Reject"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Withdraw it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Trust in your party"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+#, csharp-format
+msgid "Promises: {0} of {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Promise it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Campaign spending, from party funds: the more you spend, the more voters hear your promises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+#, csharp-format
+msgid "The campaign opens on {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Your promises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Coalition agreement"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs

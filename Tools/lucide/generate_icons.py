@@ -23,6 +23,8 @@ ICONS = sorted(set("""
     terminal triangle-alert undo-2 users volume-2 wallet waves x zap bus
     sun moon cloud cloud-sun cloud-moon cloud-fog cloud-drizzle cloud-rain cloud-snow
     cloud-lightning cloud-hail wind thermometer
+    vote megaphone gavel handshake thumbs-up thumbs-down scroll-text pen-line flag
+    crown shield-check briefcase check circle-dot
 """.split()))
 
 
