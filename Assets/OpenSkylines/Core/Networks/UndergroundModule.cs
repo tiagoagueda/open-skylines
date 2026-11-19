@@ -3,21 +3,6 @@ using Unity.Entities;
 namespace OpenSkylines.Core.Networks
 {
     /// <summary>
-    /// The utility a cable, pipe or duct carries. Part of the save format:
-    /// append new kinds, never renumber.
-    /// </summary>
-    public enum UtilityKind : byte
-    {
-        None = 0,
-        Water = 1,
-        Power = 2,
-        Sewage = 3,
-        Heating = 4,
-        Fibre = 5,
-        Gas = 6,
-    }
-
-    /// <summary>
     /// One utility line laid under a road or track as part of its cross-section:
     /// a water main, a power cable, a sewer. It runs the whole length of the
     /// segment it belongs to and, at a node, joins modules of the same

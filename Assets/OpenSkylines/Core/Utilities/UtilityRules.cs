@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+
+namespace OpenSkylines.Core.Utilities
+{
+    /// <summary>Which level of government owns a utility layer.</summary>
+    public enum UtilityOwner : byte
+    {
+        /// <summary>National, or a private firm: reaches the map as outside supply at connection points the player requests.</summary>
+        State,
+        /// <summary>An association of municipalities or a metropolitan authority: the player builds with it.</summary>
+        Regional,
+        /// <summary>The player's municipality (alone or shared with the state).</summary>
+        Municipal,
+    }
+
+    /// <summary>Who runs a municipal layer day to day.</summary>
+    public enum UtilityOperator : byte
+    {
+        /// <summary>The municipality itself (a municipal service, like the Portuguese SMAS).</summary>
+        Direct,
+        /// <summary>A company under a concession contract: it builds and runs the network for the municipality.</summary>
+        Concession,
+    }
+
+    /// <summary>The rule for one layer of a utility.</summary>
+    public sealed class UtilityLayerRule
+    {
+        public UtilityLayer Layer;
+        public UtilityOwner Owner;
+
+        /// <summary>The municipality may also build this layer itself, though another level owns it (municipal generation, a municipal well).</summary>
+        public bool MunicipalMayBuild;
+
+        public UtilityOperator DefaultOperator;
+        public bool ConcessionAllowed;
+
+        /// <summary>Concession: share of the operator's revenue paid to the municipality, basis points.</summary>
+        public int ConcessionRentBp;
+
+        public bool PlayerMayBuild => Owner != UtilityOwner.State || MunicipalMayBuild;
+    }
+
+    /// <summary>
+    /// Ownership and service standards of the utilities. Owners come from the
+    /// ruleset's <c>networks</c> table (see docs/RULESETS.md), turned into
+    /// these rules when a ruleset is activated (<c>Rules.Activate</c>);
+    /// <see cref="Default"/> applies until then. Water pressure limits follow
+    /// Portuguese practice (Decreto Regulamentar 23/95) for every ruleset.
+    /// </summary>
+    public sealed class UtilityRules
+    {
+        static UtilityRules s_Current;
+
+        /// <summary>The rules of the game in progress; <see cref="Default"/> until a ruleset sets them.</summary>
+        public static UtilityRules Current
+        {
+            get => s_Current ??= Default();
+            set => s_Current = value;
+        }
+
+        readonly Dictionary<UtilityLayer, UtilityLayerRule> m_Layers = new Dictionary<UtilityLayer, UtilityLayerRule>();
+
+        /// <summary>Least water pressure at a building's connection, kilopascals, plus <see cref="MinPressurePerFloorKpa"/> for each floor above the ground floor.</summary>
+        public int MinPressureBaseKpa = 100;
+        public int MinPressurePerFloorKpa = 40;
+
+        /// <summary>Most water pressure allowed at a building's connection, kilopascals.</summary>
+        public int MaxPressureKpa = 600;
+
+        public IEnumerable<UtilityLayerRule> Layers => m_Layers.Values;
+
+        public UtilityLayerRule Layer(UtilityLayer layer) =>
+            m_Layers.TryGetValue(layer, out UtilityLayerRule r) ? r : throw new ArgumentException($"no rule for utility layer {layer}");
+
+        public void Set(UtilityLayerRule rule) => m_Layers[rule.Layer] = rule;
+
+        public bool PlayerMayBuild(UtilityLayer layer) => Layer(layer).PlayerMayBuild;
+
+        /// <summary>Least pressure a building with this many floors (ground floor included) needs, kilopascals.</summary>
+        public int MinPressureKpa(int floors) => MinPressureBaseKpa + MinPressurePerFloorKpa * Math.Max(0, floors - 1);
+
+        /// <summary>The ruleset's network and part for each layer, as in a ruleset's <c>networks</c> table.</summary>
+        public static (string network, string part) RulesetPart(UtilityLayer layer) => layer switch
+        {
+            UtilityLayer.PowerGeneration => ("power", "generation"),
+            UtilityLayer.PowerTransmission => ("power", "transmission"),
+            UtilityLayer.PowerHighVoltage => ("power", "high"),
+            UtilityLayer.PowerMediumVoltage => ("power", "medium"),
+            UtilityLayer.PowerLowVoltage => ("power", "low"),
+            UtilityLayer.WaterSources => ("water", "sources"),
+            UtilityLayer.WaterBulk => ("water", "bulk"),
+            _ => ("water", "distribution"),
+        };
+
+        /// <summary>The municipality owns and runs everything directly.</summary>
+        public static UtilityRules Default() => FromOwners((_, __) => UtilityOwner.Municipal);
+
+        /// <summary>
+        /// Rules from an owner per ruleset part (<see cref="RulesetPart"/>).
+        /// Whoever owns generation and water sources, the municipality may
+        /// build its own (municipal solar, a town well). Every municipal layer
+        /// is run directly at first and may go to a concession.
+        /// </summary>
+        public static UtilityRules FromOwners(Func<string, string, UtilityOwner> owner)
+        {
+            var rules = new UtilityRules();
+            foreach (UtilityLayer layer in Enum.GetValues(typeof(UtilityLayer)))
+            {
+                (string network, string part) = RulesetPart(layer);
+                UtilityOwner o = owner(network, part);
+                rules.Set(new UtilityLayerRule
+                {
+                    Layer = layer,
+                    Owner = o,
+                    MunicipalMayBuild = layer == UtilityLayer.PowerGeneration || layer == UtilityLayer.WaterSources,
+                    DefaultOperator = UtilityOperator.Direct,
+                    ConcessionAllowed = o == UtilityOwner.Municipal,
+                });
+            }
+
+            return rules;
+        }
+    }
+}
