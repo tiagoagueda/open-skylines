@@ -50,6 +50,12 @@ namespace OpenSkylines.Presentation.Debugging
             {
                 var d = OpenSkylines.Core.Terrain.MapSession.Current.Definition;
                 text += $"\nmap {OpenSkylines.Core.Terrain.MapSession.Name}  {d.Width / 1000f:0.#} x {d.Length / 1000f:0.#} km";
+                if (d.Tide.SpringRange > 0f)
+                {
+                    float sea = OpenSkylines.Presentation.Terrain.TideClock.SeaLevelNow(d) - d.SeaLevel;
+                    text += $"  tide {sea:+0.00;-0.00} m (spring range {d.Tide.SpringRange:0.#} m)";
+                }
+
                 var terrain = FindAnyObjectByType<OpenSkylines.Presentation.Terrain.TerrainRenderer>();
                 if (terrain != null)
                 {

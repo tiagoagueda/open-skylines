@@ -33,6 +33,9 @@ namespace OpenSkylines.Core.Terrain
         public double CentreLatitude;
         public double CentreLongitude;
 
+        /// <summary>The tide around the mean sea level.</summary>
+        public Tide Tide;
+
         /// <summary>Stored heights are HeightOffset + raw * HeightStep, raw being a 16-bit value.</summary>
         public float HeightOffset;
         public float HeightStep;
@@ -55,6 +58,7 @@ namespace OpenSkylines.Core.Terrain
                 SeaLevel = seaLevel,
                 CentreLatitude = double.NaN,
                 CentreLongitude = double.NaN,
+                Tide = Tide.None,
                 // 0.1 m steps from -500 m to about 6050 m covers almost every place people build.
                 HeightOffset = -500f,
                 HeightStep = 0.1f,
@@ -77,6 +81,12 @@ namespace OpenSkylines.Core.Terrain
         public readonly bool Contains(float2 xz) => math.all(xz >= Min) && math.all(xz <= Max);
 
         public readonly float2 Clamp(float2 xz) => math.clamp(xz, Min, Max);
+
+        /// <summary>
+        /// Whether a water surface height is the open sea (stored at mean sea
+        /// level, moving with the tide) rather than a river or lake with its own level.
+        /// </summary>
+        public readonly bool IsTidal(float surface) => !float.IsNaN(surface) && math.abs(surface - SeaLevel) < HeightStep * 0.6f;
 
         public readonly ushort Encode(float height) =>
             (ushort)math.clamp(math.round((height - HeightOffset) / HeightStep), 0f, 65535f);

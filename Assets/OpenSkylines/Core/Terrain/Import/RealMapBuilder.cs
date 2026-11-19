@@ -79,7 +79,7 @@ namespace OpenSkylines.Core.Terrain.Import
             return "[timeout:300];(" +
                    $"way[\"natural\"=\"water\"]{box};relation[\"natural\"=\"water\"]{box};" +
                    $"way[\"waterway\"~\"^(river|riverbank|canal|stream|ditch|drain)$\"]{box};relation[\"waterway\"=\"riverbank\"]{box};" +
-                   $"way[\"landuse\"~\"^(reservoir|basin)$\"]{box};" +
+                   $"way[\"landuse\"~\"^(reservoir|basin)$\"]{box};way[\"natural\"=\"coastline\"]{box};" +
                    ");out geom;";
         }
 
@@ -88,7 +88,7 @@ namespace OpenSkylines.Core.Terrain.Import
         /// Elevation tiles that do not exist (open ocean) are skipped; the sea fills them.
         /// </summary>
         public string Build(string name, double latitude, double longitude, float width, float length,
-            string outputFolder, float cellSize = 8f, bool includeWater = true, bool includeLandUse = true, Action<float> progress = null,
+            string outputFolder, float cellSize = 8f, bool includeWater = true, bool includeLandUse = true, Action<float> progress = null, float? tideRange = null,
             CancellationToken cancel = default)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
@@ -129,7 +129,7 @@ namespace OpenSkylines.Core.Terrain.Import
             {
                 string waterFolder = Path.Combine(CacheFolder, "osm");
                 Directory.CreateDirectory(waterFolder);
-                string key = string.Format(CultureInfo.InvariantCulture, "water_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm",
+                string key = string.Format(CultureInfo.InvariantCulture, "water2_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm",
                     bounds.x, bounds.y, bounds.z, bounds.w);
                 osm = Path.Combine(waterFolder, key);
                 if (!File.Exists(osm))
@@ -154,7 +154,7 @@ namespace OpenSkylines.Core.Terrain.Import
             }
 
             Status?.Invoke($"Building {name}");
-            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse);
+            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse, tideRange);
             Status?.Invoke($"{name} is ready");
             return outputFolder;
         }

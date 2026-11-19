@@ -187,6 +187,12 @@ namespace OpenSkylines.Core.Terrain
         public bool IsWater(float2 xz)
         {
             float surface = WaterSurfaceAt(xz);
+            if (Definition.IsTidal(surface))
+            {
+                // Land the sea covers at high water is not land to build on.
+                surface += Definition.Tide.MaxRise;
+            }
+
             return !float.IsNaN(surface) && surface > HeightAt(xz) + 0.05f;
         }
 

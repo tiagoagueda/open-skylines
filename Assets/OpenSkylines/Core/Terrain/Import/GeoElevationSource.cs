@@ -149,10 +149,26 @@ namespace OpenSkylines.Core.Terrain.Import
         TileKey m_LastKey = new TileKey(-1, 0, 0);
         readonly float[] m_LastWater = new float[HeightTile.Size * HeightTile.Size];
 
+        TidalMask m_Tidal;
+
         public ImportedTerrain(IElevation elevation, WaterFeatures water)
         {
             m_Elevation = elevation;
             m_Water = water;
+        }
+
+        /// <summary>
+        /// Works out, once for the whole map, which low land the sea reaches at
+        /// high water. Call before writing tiles on a map with a tide.
+        /// </summary>
+        public void PrepareTide(in MapDefinition map)
+        {
+            m_Tidal = map.Tide.SpringRange > 0f ? TidalMask.Build(m_Elevation, map) : null;
+            if (m_Water != null)
+            {
+                m_Water.SeaLevel = map.SeaLevel;
+                m_Water.TideRise = map.Tide.MaxRise;
+            }
         }
 
         public void FillTile(in MapDefinition map, TileKey key, float[] heights)
@@ -186,11 +202,24 @@ namespace OpenSkylines.Core.Terrain.Import
                 Array.Fill(m_LastWater, float.NaN);
             }
 
-            for (int k = 0; k < heights.Length; k++)
+            float high = map.SeaLevel + map.Tide.MaxRise;
+            for (int j = 0; j < HeightTile.Size; j++)
             {
-                if (float.IsNaN(m_LastWater[k]) && heights[k] < map.SeaLevel)
+                for (int i = 0; i < HeightTile.Size; i++)
                 {
-                    m_LastWater[k] = map.SeaLevel;
+                    int k = (j << HeightTile.Shift) + i;
+                    if (!float.IsNaN(m_LastWater[k]) && m_LastWater[k] > high)
+                    {
+                        continue; // a river or lake above the reach of the sea
+                    }
+
+                    // Below mean sea level, or low land the sea floods at high water:
+                    // this is the sea, at a level that follows the tide.
+                    if (heights[k] < map.SeaLevel ||
+                        (m_Tidal != null && heights[k] < high && m_Tidal.Reaches(Position(i, j))))
+                    {
+                        m_LastWater[k] = map.SeaLevel;
+                    }
                 }
             }
 
@@ -228,18 +257,33 @@ namespace OpenSkylines.Core.Terrain.Import
         /// </summary>
         public static string Import(string elevationFolder, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
-            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null) =>
+            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null) =>
             Import(Directory.GetFiles(elevationFolder, "*.tif"), outputFolder, name, latitude, longitude, width, length,
-                cellSize, progress, osmWaterFile, osmLandUseFile);
+                cellSize, progress, osmWaterFile, osmLandUseFile, tideRange);
+
+        /// <summary>A coast this close to the map centre gives the map its tide; further inland there is none.</summary>
+        public const double TideSearchKilometres = 150.0;
 
         /// <summary>The same, from a list of elevation files.</summary>
         public static string Import(IEnumerable<string> elevationFiles, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
-            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null)
+            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
             definition.CentreLongitude = longitude;
+            string tideCredit = null;
+            if (tideRange.HasValue)
+            {
+                definition.Tide = Tide.WithRange(tideRange.Value);
+            }
+            else if (TideTable.Shipped != null &&
+                     TideTable.Shipped.TryGet(latitude, longitude, TideSearchKilometres, out Tide tide, out double km))
+            {
+                definition.Tide = tide;
+                tideCredit = TideTable.Attribution;
+                UnityEngine.Debug.Log($"OpenSkylines: tide from the coast {km:0} km away, spring range about {tide.TypicalSpringRange:0.0} m");
+            }
 
             var elevation = new GeoElevationSource(elevationFiles);
             if (!elevation.Covers(definition))
@@ -248,7 +292,7 @@ namespace OpenSkylines.Core.Terrain.Import
             }
 
             WaterFeatures water = null;
-            string attribution = CopernicusAttribution;
+            string attribution = CopernicusAttribution + (tideCredit != null ? " " + tideCredit : "");
             if (osmWaterFile != null)
             {
                 water = WaterFeatures.LoadOsm(osmWaterFile, definition);
@@ -258,6 +302,7 @@ namespace OpenSkylines.Core.Terrain.Import
             }
 
             using var terrain = new ImportedTerrain(elevation, water);
+            terrain.PrepareTide(definition);
             MapStorage.WriteTiles(outputFolder, name, definition, terrain, attribution, progress, terrain);
             if (water != null)
             {
@@ -273,6 +318,72 @@ namespace OpenSkylines.Core.Terrain.Import
                 MapStorage.WriteCategoryLayer(outputFolder, plan, LandUseFeatures.Attribution);
             }
             return outputFolder;
+        }
+    }
+
+    /// <summary>
+    /// Which low land is connected to the sea, on a coarse grid over the whole
+    /// map: a flood fill from every point below sea level through ground lower
+    /// than high water. Hollows behind dykes and inland depressions stay dry.
+    /// </summary>
+    public sealed class TidalMask
+    {
+        const float Spacing = 32f;
+        readonly MapDefinition m_Map;
+        readonly int m_Width, m_Height;
+        readonly bool[] m_Reached;
+
+        TidalMask(MapDefinition map, int width, int height, bool[] reached)
+        {
+            m_Map = map;
+            m_Width = width;
+            m_Height = height;
+            m_Reached = reached;
+        }
+
+        public static TidalMask Build(IElevation elevation, in MapDefinition map)
+        {
+            int w = (int)math.ceil(map.Width / Spacing) + 1, h = (int)math.ceil(map.Length / Spacing) + 1;
+            var ground = new float[w * h];
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                    ground[j * w + i] = elevation.HeightAt(map, map.Clamp(map.Min + new float2(i, j) * Spacing));
+
+            float high = map.SeaLevel + map.Tide.MaxRise;
+            var reached = new bool[w * h];
+            var queue = new Queue<int>();
+            for (int k = 0; k < ground.Length; k++)
+            {
+                if (ground[k] < map.SeaLevel) { reached[k] = true; queue.Enqueue(k); }
+            }
+
+            while (queue.Count > 0)
+            {
+                int k = queue.Dequeue();
+                int i = k % w, j = k / w;
+                for (int d = 0; d < 4; d++)
+                {
+                    int ni = i + (d == 0 ? 1 : d == 1 ? -1 : 0), nj = j + (d == 2 ? 1 : d == 3 ? -1 : 0);
+                    if (ni < 0 || nj < 0 || ni >= w || nj >= h) continue;
+                    int n = nj * w + ni;
+                    if (reached[n] || ground[n] >= high) continue;
+                    reached[n] = true;
+                    queue.Enqueue(n);
+                }
+            }
+
+            return new TidalMask(map, w, h, reached);
+        }
+
+        /// <summary>Whether the sea reaches this point at high water (nearest coarse cell, or any of its neighbours).</summary>
+        public bool Reaches(float2 xz)
+        {
+            float2 g = (xz - m_Map.Min) / Spacing;
+            int i0 = (int)math.floor(g.x), j0 = (int)math.floor(g.y);
+            for (int j = j0; j <= j0 + 1; j++)
+                for (int i = i0; i <= i0 + 1; i++)
+                    if (i >= 0 && j >= 0 && i < m_Width && j < m_Height && m_Reached[j * m_Width + i]) return true;
+            return false;
         }
     }
 }

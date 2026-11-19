@@ -92,6 +92,7 @@ namespace OpenSkylines.Presentation.Terrain
             }
 
             MapDefinition definition = MapDefinition.Create(width, length);
+            definition.Tide = Tide.WithRange(2f);
             var map = new TerrainMap(definition, new ProceduralHeightSource(ProceduralSettings.Default(seed)));
             MapSession.Open(map, $"Invented {seed}");
         }

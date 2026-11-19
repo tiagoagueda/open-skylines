@@ -25,6 +25,8 @@ namespace OpenSkylines.Editor
     ///     -osimport-cell   8                metres between samples (optional)
     ///     -osimport-osm    file.osm         OpenStreetMap water to carve in (optional; Overpass XML with geometry)
     ///     -osimport-landuse file.osm        OpenStreetMap land use to seed the land-use plan (optional)
+    ///     -osimport-tide   3.6              spring tide range in metres (optional; by default the
+    ///                                       tide comes from the shipped EOT20 table for the nearest coast)
     /// </summary>
     public static class MapImport
     {
@@ -66,12 +68,13 @@ namespace OpenSkylines.Editor
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 int lastPercent = -10;
                 string osm = Arg("-osimport-osm");
+                float? tide = Arg("-osimport-tide") != null ? (float)Numbers(Arg("-osimport-tide"))[0] : (float?)null;
                 if (dem == null)
                 {
                     // No local data: download what the place needs (cached) and build.
                     var builder = new RealMapBuilder(Path.Combine(MapStorage.DefaultMapsFolder, "..", "Cache"));
                     builder.Status += message => Debug.Log("OpenSkylines: " + message);
-                    builder.Build(name, centre[0], centre[1], (float)size[0], (float)size[1], output, cell);
+                    builder.Build(name, centre[0], centre[1], (float)size[0], (float)size[1], output, cell, tideRange: tide);
                     Debug.Log($"OpenSkylines: imported '{name}' to {output} in {watch.Elapsed.TotalSeconds:0.0} s");
                     return;
                 }
@@ -84,7 +87,7 @@ namespace OpenSkylines.Editor
                         lastPercent = percent;
                         Debug.Log($"OpenSkylines: import {percent}%");
                     }
-                }, osm, Arg("-osimport-landuse"));
+                }, osm, Arg("-osimport-landuse"), tide);
                 Debug.Log($"OpenSkylines: imported '{name}' to {output} in {watch.Elapsed.TotalSeconds:0.0} s");
             }
             catch (Exception e)

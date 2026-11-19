@@ -128,7 +128,9 @@ namespace OpenSkylines.Presentation.Terrain
         {
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();
+            var tidal = new List<Vector2>();
             var indices = new List<int>();
+            float highWater = m_Map.Definition.SeaLevel + m_Map.Definition.Tide.MaxRise;
             float2 origin = (float2)cell * CellSize;
 
             foreach (Run run in m_Runs[cell])
@@ -148,6 +150,10 @@ namespace OpenSkylines.Presentation.Terrain
                     vertices.Add(new Vector3(r.x, y, r.y));
                     normals.Add(Vector3.up);
                     normals.Add(Vector3.up);
+                    // Near the mouth the river rises with the tide.
+                    var flag = new Vector2(run.Line.Surface[k] < highWater ? 2f : 0f, 0f);
+                    tidal.Add(flag);
+                    tidal.Add(flag);
                 }
 
                 for (int k = 0; k < run.Last - run.First; k++)
@@ -174,6 +180,7 @@ namespace OpenSkylines.Presentation.Terrain
             if (vertices.Count > 65000) mesh.indexFormat = IndexFormat.UInt32;
             mesh.SetVertices(vertices);
             mesh.SetNormals(normals);
+            mesh.SetUVs(0, tidal);
             mesh.SetTriangles(indices, 0, calculateBounds: true);
             return mesh;
         }

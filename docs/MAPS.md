@@ -152,6 +152,33 @@ curl --data-urlencode "data=[timeout:180];(way[natural=water](S,W,N,E);relation[
 Then add `-osimport-osm water.osm` to the import. OSM data is (c)
 OpenStreetMap contributors under ODbL; the import records the attribution.
 
+## Coastlines and tides
+
+OSM coastlines (`natural=coastline`, the high-water line, land on the left of
+each way) sharpen the shore: within 40 m of a coastline, the sea side is kept
+just under high water and the land side just above it, so the shore lies
+where OSM draws it rather than on the elevation data's 30 m steps.
+
+The sea level is not a constant. Each map has a `Tide`: on real maps the five
+main harmonic constituents (M2, S2, N2, K1, O1) of the nearest coast within
+150 km, from the table shipped in `Resources/Data/tides_eot20.bytes`; on
+invented maps, or when a range is given by hand (`-osimport-tide`), a simple
+lunar tide with a spring-neap cycle. The tide runs on the calendar clock with
+real astronomical arguments, so high water comes at the right hour on the
+right date. Lisbon gets a spring range of about 2.7 m from the table.
+
+At import, a flood fill on a 32 m grid finds the low land the sea reaches at
+high water (`TidalMask`): marshes open to the sea flood, hollows behind
+ridges and dykes stay dry. That land and the sea are stored at mean sea level
+in the water layer and drawn at the current tide level; rivers below high
+water rise with the tide near their mouths. Land the sea covers at high
+water is not buildable. `-ostide 1.5` pins the drawn tide for checks.
+
+The tide table is derived from EOT20 (Hart-Davis et al. 2021, DGFI-TUM,
+doi:10.17882/79489, CC BY 4.0) by `Tools/tides/build_tide_table.py`: ocean
+points next to land every 0.25 degrees, 31,777 points, 0.6 MB. See
+`Assets/ThirdParty/CREDITS.md`.
+
 ## Map layers and the land-use plan
 
 Besides height and water, a map carries category layers: one byte per cell,

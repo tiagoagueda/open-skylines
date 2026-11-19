@@ -16,6 +16,7 @@ namespace OpenSkylines.Presentation.Terrain
     public sealed class TerrainRenderer : MonoBehaviour
     {
         public const int ChunkCells = 64;
+        static readonly int TideLevelId = Shader.PropertyToID("_TideLevel");
 
         [Tooltip("A chunk splits into finer ones when the camera is closer than this many chunk widths.")]
         [SerializeField] float m_SplitDistance = 2.2f;
@@ -167,6 +168,7 @@ namespace OpenSkylines.Presentation.Terrain
                 return;
             }
 
+            Shader.SetGlobalFloat(TideLevelId, TideClock.SeaLevelNow(m_Map.Definition));
             SelectChunks(camera.transform.position);
             BuildMissing();
             CollectDrawList();
@@ -546,6 +548,7 @@ namespace OpenSkylines.Presentation.Terrain
             m_Vertices.Clear();
             m_Normals.Clear();
             m_Indices.Clear();
+            var tidal = new List<Vector2>(heights.Length);
             for (int j = 0; j <= cellsZ; j++)
             {
                 for (int i = 0; i <= cellsX; i++)
@@ -554,6 +557,7 @@ namespace OpenSkylines.Presentation.Terrain
                     float y = heights[j * row + i];
                     m_Vertices.Add(new Vector3(p.x, float.IsNaN(y) ? 0f : y, p.y));
                     m_Normals.Add(Vector3.up);
+                    tidal.Add(new Vector2(m_Map.Definition.IsTidal(y) ? 1f : 0f, 0f));
                 }
             }
 
@@ -585,6 +589,7 @@ namespace OpenSkylines.Presentation.Terrain
             var mesh = new Mesh { name = $"Water L{level} {i0},{j0}" };
             mesh.SetVertices(m_Vertices);
             mesh.SetNormals(m_Normals);
+            mesh.SetUVs(0, tidal);
             mesh.SetTriangles(m_Indices, 0, calculateBounds: true);
             return mesh;
         }

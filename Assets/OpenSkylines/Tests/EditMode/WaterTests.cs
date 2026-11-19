@@ -142,6 +142,135 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheTideRisesAndFallsTwiceADayAndSwellsAtSpringTides()
+        {
+            Tide tide = Tide.WithRange(4f);
+            Assert.That(tide.Offset(0.0), Is.EqualTo(2f).Within(1e-3f), "spring high water at hour 0");
+            Assert.That(tide.Offset(Tide.LunarPeriodHours / 2), Is.EqualTo(-2f).Within(0.01f), "low water half a period later");
+            Assert.That(tide.Offset(Tide.LunarPeriodHours), Is.EqualTo(2f).Within(0.02f));
+
+            // A week later (neaps), high water only reaches about half as high.
+            double neapHigh = Math.Round(Tide.SpringNeapPeriodHours / 2 / Tide.LunarPeriodHours) * Tide.LunarPeriodHours;
+            Assert.That(tide.Offset(neapHigh), Is.EqualTo(1f).Within(0.1f));
+            Assert.That(Tide.None.Offset(5.0), Is.EqualTo(0f));
+        }
+
+        [Test]
+        public void HarmonicTidesFollowTheMoon()
+        {
+            var m2 = new Tide { M2Amplitude = 1f };
+            Assert.That(m2.IsHarmonic, Is.True);
+            Assert.That(m2.MaxRise, Is.EqualTo(1f));
+
+            // Find a high water, then check it comes back one M2 period later and is low half way.
+            double start = 24.0 * 365 * 56; // some time in 2026
+            double best = start;
+            for (double t = start; t < start + 13; t += 0.01)
+                if (m2.Offset(t) > m2.Offset(best)) best = t;
+            Assert.That(m2.Offset(best), Is.EqualTo(1f).Within(0.01f));
+            Assert.That(m2.Offset(best + 12.4206), Is.EqualTo(1f).Within(0.01f));
+            Assert.That(m2.Offset(best + 6.2103), Is.EqualTo(-1f).Within(0.01f));
+
+            // M2 plus S2: springs and neaps about a week apart.
+            var both = new Tide { M2Amplitude = 1f, S2Amplitude = 0.4f };
+            float maxDay(double t0) { float m = 0f; for (double t = t0; t < t0 + 25; t += 0.05) m = System.Math.Max(m, both.Offset(t)); return m; }
+            float a = maxDay(start), b = maxDay(start + 24 * 7.4);
+            Assert.That(System.Math.Abs(a - b), Is.GreaterThan(0.4f), "spring and neap high waters differ by about 2 x S2");
+        }
+
+        [Test]
+        public void TheShippedTableKnowsLisbonAndNotTheSahara()
+        {
+            TideTable table = TideTable.Shipped;
+            Assert.That(table, Is.Not.Null);
+            Assert.That(table.Count, Is.GreaterThan(10_000));
+
+            Assert.That(table.TryGet(38.72, -9.14, 150, out Tide lisbon, out _), Is.True);
+            Assert.That(lisbon.M2Amplitude, Is.InRange(0.7f, 1.4f));
+            Assert.That(lisbon.TypicalSpringRange, Is.InRange(2f, 4.5f));
+
+            Assert.That(table.TryGet(23.0, 10.0, 150, out _, out _), Is.False, "the middle of the Sahara has no tide");
+        }
+
+        /// <summary>Sea in the west (x below -1000), a low marsh beside it, and a low hollow behind a ridge.</summary>
+        sealed class Coast : IElevation
+        {
+            public float HeightAt(in MapDefinition map, float2 p)
+            {
+                if (p.x < -1000f) return -5f;               // sea
+                if (p.x < -500f) return 1f;                 // marsh, open to the sea, below high water
+                if (p.x < -300f) return 10f;                // ridge
+                if (p.x < 0f) return 0.8f;                  // hollow behind the ridge, also below high water
+                return 15f;
+            }
+        }
+
+        [Test]
+        public void HighWaterFloodsLowLandOpenToTheSeaButNotHollowsBehindRidges()
+        {
+            MapDefinition d = Map();
+            d.Tide = Tide.WithRange(3f);
+            TidalMask mask = TidalMask.Build(new Coast(), d);
+            Assert.That(mask.Reaches(new float2(-1500f, 0f)), Is.True);
+            Assert.That(mask.Reaches(new float2(-750f, 0f)), Is.True, "marsh");
+            Assert.That(mask.Reaches(new float2(-150f, 0f)), Is.False, "hollow");
+            Assert.That(mask.Reaches(new float2(500f, 0f)), Is.False);
+        }
+
+        [Test]
+        public void TheSeaFollowsTheTideAndIntertidalLandIsNotBuildable()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "os_tide_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                MapDefinition d = Map();
+                d.Tide = Tide.WithRange(3f);
+                using (var terrain = new ImportedTerrain(new Coast(), new WaterFeatures()))
+                {
+                    terrain.PrepareTide(d);
+                    MapStorage.WriteTiles(folder, "Coast", d, terrain, "test", null, terrain);
+                }
+
+                TerrainMap map = MapStorage.Load(folder, out _);
+                Assert.That(map.Definition.Tide.SpringRange, Is.EqualTo(3f));
+                Assert.That(map.Definition.IsTidal(map.WaterSurfaceAt(new float2(-1500f, 0f))), Is.True);
+                Assert.That(map.IsWater(new float2(-750f, 0f)), Is.True, "the marsh floods at high water");
+                Assert.That(map.IsWater(new float2(-150f, 0f)), Is.False, "the hollow stays dry");
+                Assert.That(map.IsWater(new float2(500f, 0f)), Is.False);
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        [Test]
+        public void ACoastlineSetsTheShoreWhereOsmDrawsIt()
+        {
+            MapDefinition d = Map();
+            d.Tide = Tide.WithRange(2f);
+            // Running north along x = 0: land on the left (west), sea on the right (east).
+            WaterFeatures features = Load(d, Osm(Way(d, "<tag k=\"natural\" v=\"coastline\"/>",
+                new float2(0f, -900f), new float2(0f, 900f))));
+            Assert.That(features.Coastlines.Count, Is.EqualTo(1));
+            features.SeaLevel = 0f;
+            features.TideRise = 1f;
+
+            // Flat ground at 0.5 m everywhere: the elevation data cannot tell land from sea.
+            const int size = 16;
+            var ground = new float[size * size];
+            var surface = new float[size * size];
+            for (int k = 0; k < ground.Length; k++) ground[k] = 0.5f;
+            float2 origin = new float2(-64f, 0f);
+            features.FillTile(origin, 8f, size, ground, surface, (i, j) => origin + new float2(i, j) * 8f, 8f);
+
+            float west = ground[2 * size + 4];   // x = -32
+            float east = ground[2 * size + 12];  // x = +32
+            Assert.That(west, Is.GreaterThan(1f), "land side is above high water");
+            Assert.That(east, Is.LessThan(1f), "sea side is below high water");
+        }
+
+        [Test]
         public void InventedMapsHaveTheSeaWhereTheGroundIsBelowIt()
         {
             var map = new TerrainMap(MapDefinition.Create(2048f, 2048f, 8f), new FlatHeightSource(-3f));

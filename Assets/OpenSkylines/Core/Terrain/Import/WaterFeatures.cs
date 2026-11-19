@@ -50,6 +50,20 @@ namespace OpenSkylines.Core.Terrain.Import
         public readonly List<WaterArea> Areas = new List<WaterArea>();
 
         /// <summary>
+        /// OSM coastlines: the high-water line, land on the left of each way's
+        /// direction, sea on the right. Used to sharpen the shore that the
+        /// elevation data only knows to about 30 m.
+        /// </summary>
+        public readonly List<float2[]> Coastlines = new List<float2[]>();
+
+        /// <summary>Mean sea level and the highest tide above it, set before filling tiles.</summary>
+        public float SeaLevel;
+        public float TideRise = -1f;
+
+        /// <summary>How far either side of a coastline it reshapes the ground, in metres.</summary>
+        public const float CoastReach = 40f;
+
+        /// <summary>
         /// Lines narrower than this are drawn as ribbons at their true width
         /// rather than as wet samples, because a 3 m stream falls between the
         /// samples of an 8 m grid.
@@ -217,6 +231,12 @@ namespace OpenSkylines.Core.Terrain.Import
                 var area = new WaterArea { Kind = tags.TryGetValue("water", out string w) ? w : "water", Flowing = flowing };
                 area.Rings.Add(ProjectAll(map, nodes));
                 AddArea(area);
+                return;
+            }
+
+            if (tags.TryGetValue("natural", out string coast) && coast == "coastline")
+            {
+                Coastlines.Add(ProjectAll(map, nodes));
                 return;
             }
 
@@ -553,6 +573,74 @@ namespace OpenSkylines.Core.Terrain.Import
                         ApplyLine(lines[l], bestD[l], bestLevel[l], cellSize, ref ground[cell], ref wetSurface, ref wetDistance);
                         surface[cell] = wetSurface;
                         nearestWet[cell] = wetDistance;
+                    }
+                }
+            }
+
+            // Coastlines: the sea side may be no higher than just under high
+            // water, the land side no lower than just above it, so the shore lies
+            // where OSM draws it rather than on the elevation data's 30 m steps.
+            if (Coastlines.Count > 0 && TideRise >= 0f)
+            {
+                float high = SeaLevel + TideRise;
+                var coastSegments = new List<(float2 a, float2 b)>();
+                foreach (float2[] coast in Coastlines)
+                {
+                    for (int k = 1; k < coast.Length; k++)
+                    {
+                        float2 a = coast[k - 1], b = coast[k];
+                        float2 min = math.min(a, b) - CoastReach, max = math.max(a, b) + CoastReach;
+                        if (max.x < rect.x || min.x > rect.z || max.y < rect.y || min.y > rect.w) continue;
+                        coastSegments.Add((a, b));
+                    }
+                }
+
+                if (coastSegments.Count > 0)
+                {
+                    var coastBins = new List<int>[Bins * Bins];
+                    for (int c = 0; c < coastSegments.Count; c++)
+                    {
+                        (float2 a, float2 b) = coastSegments[c];
+                        int2 b0 = math.clamp((int2)math.floor((math.min(a, b) - CoastReach - origin) / binSize), 0, Bins - 1);
+                        int2 b1 = math.clamp((int2)math.floor((math.max(a, b) + CoastReach - origin) / binSize), 0, Bins - 1);
+                        for (int bz = b0.y; bz <= b1.y; bz++)
+                        for (int bx = b0.x; bx <= b1.x; bx++)
+                            (coastBins[bz * Bins + bx] ??= new List<int>()).Add(c);
+                    }
+
+                    for (int j = 0; j < size; j++)
+                    {
+                        for (int i = 0; i < size; i++)
+                        {
+                            float2 p = position(i, j);
+                            int2 bin = math.clamp((int2)math.floor((p - origin) / binSize), 0, Bins - 1);
+                            List<int> list = coastBins[bin.y * Bins + bin.x];
+                            if (list == null) continue;
+                            float best = float.MaxValue, side = 0f;
+                            foreach (int c in list)
+                            {
+                                (float2 a, float2 b) = coastSegments[c];
+                                float2 ab = b - a;
+                                float t = math.saturate(math.dot(p - a, ab) / math.max(math.dot(ab, ab), 1e-6f));
+                                float d = math.distance(p, a + ab * t);
+                                if (d < best)
+                                {
+                                    best = d;
+                                    side = ab.x * (p.y - a.y) - ab.y * (p.x - a.x); // > 0: left, land
+                                }
+                            }
+
+                            if (best > CoastReach) continue;
+                            int cell = j * size + i;
+                            if (side < 0f)
+                            {
+                                ground[cell] = math.min(ground[cell], high - 0.3f - best * 0.05f);
+                            }
+                            else if (ground[cell] < high + 0.3f)
+                            {
+                                ground[cell] = high + 0.3f + best * 0.02f;
+                            }
+                        }
                     }
                 }
             }

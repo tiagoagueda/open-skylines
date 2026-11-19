@@ -31,9 +31,14 @@ Shader "OpenSkylines/Water"
                 half4 _DeepColor;
             CBUFFER_END
 
+            // Height of the sea right now (mean sea level plus the tide), set every frame.
+            float _TideLevel;
+
             struct Attributes
             {
                 float4 positionOS : POSITION;
+                // x: 1 = open sea, sits at the tide level; 2 = river near its mouth, never below it.
+                float2 tidal : TEXCOORD0;
             };
 
             struct Varyings
@@ -46,7 +51,10 @@ Shader "OpenSkylines/Water"
             Varyings Vert(Attributes input)
             {
                 Varyings output;
-                VertexPositionInputs position = GetVertexPositionInputs(input.positionOS.xyz);
+                float3 p = input.positionOS.xyz;
+                if (input.tidal.x > 1.5) p.y = max(p.y, _TideLevel);
+                else if (input.tidal.x > 0.5) p.y = _TideLevel;
+                VertexPositionInputs position = GetVertexPositionInputs(p);
                 output.positionCS = position.positionCS;
                 output.positionWS = position.positionWS;
                 output.fogFactor = ComputeFogFactor(position.positionCS.z);
