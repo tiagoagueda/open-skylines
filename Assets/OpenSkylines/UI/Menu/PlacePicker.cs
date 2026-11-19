@@ -87,7 +87,7 @@ namespace OpenSkylines.UI
             m_Hint.pickingMode = PickingMode.Ignore;
             Add(m_Hint);
 
-            var attribution = Ui.Raw("© OpenStreetMap contributors", "os-map-attribution");
+            var attribution = Ui.Raw("© OpenStreetMap contributors", "os-map-attribution"); // i18n-ignore: OpenStreetMap asks for this exact wording
             attribution.pickingMode = PickingMode.Ignore;
             Add(attribution);
 

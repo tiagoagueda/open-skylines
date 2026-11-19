@@ -81,7 +81,7 @@ namespace OpenSkylines.UI
                 var title = Ui.Box("os-row").With(Ui.Raw(string.IsNullOrEmpty(m.Name) ? m.Id : m.Name, "os-list-item-title"));
                 title.Add(Ui.Raw(string.Join(", ", group.Select(p => p.Version.ToString())), "os-badge"));
                 if (m.IsCore) title.Add(Ui.Text("game", "os-badge", "os-badge--core"));
-                if ((m.Kind & ModKind.Lua) != 0) title.Add(Ui.Raw("Lua", "os-badge"));
+                if ((m.Kind & ModKind.Lua) != 0) title.Add(Ui.Raw("Lua", "os-badge")); // i18n-ignore: a name
                 if ((m.Kind & ModKind.CSharp) != 0) title.Add(Ui.Text("C#, not sandboxed", "os-badge", "os-badge--warn"));
                 text.Add(title);
                 text.Add(Ui.Raw(m.Id + (string.IsNullOrEmpty(m.Author) ? string.Empty : " · " + m.Author), "os-tiny", "os-faint"));

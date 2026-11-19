@@ -135,7 +135,7 @@ namespace OpenSkylines.UI
             if (m_RoadTool != null)
             {
                 RoadTool road = m_RoadTool;
-                void Road(string id, string name, IconKind icon, string key, RoadTool.Mode mode) => HudRegistry.Register(new HudTool
+                void Road(string id, [Localised] string name, IconKind icon, string key, RoadTool.Mode mode) => HudRegistry.Register(new HudTool
                 {
                     Id = id, Group = "Roads", Order = 0, Name = name, Icon = icon, Key = key,
                     IsActive = () => road != null && road.CurrentMode == mode,
@@ -150,7 +150,7 @@ namespace OpenSkylines.UI
             if (m_TerraformTool != null)
             {
                 TerraformTool terraform = m_TerraformTool;
-                void Ground(string id, string name, IconKind icon, string key, TerraformOperation operation) => HudRegistry.Register(new HudTool
+                void Ground(string id, [Localised] string name, IconKind icon, string key, TerraformOperation operation) => HudRegistry.Register(new HudTool
                 {
                     Id = id, Group = "Terrain", Order = 10, Name = name, Icon = icon, Key = key,
                     IsActive = () => terraform != null && terraform.IsActive && terraform.Operation == operation,
@@ -201,7 +201,7 @@ namespace OpenSkylines.UI
             }
 
             // Map modes from the player experience design, listed with the milestone that brings each.
-            void Coming(string id, string name, IconKind icon, string coming) =>
+            void Coming(string id, [Localised] string name, IconKind icon, [Localised] string coming) =>
                 HudRegistry.Register(new HudOverlay { Id = id, Name = name, Icon = icon, Coming = coming });
             Coming("traffic", "Traffic", IconKind.Traffic, "Arrives with cars on the roads (M1).");
             Coming("zoning", "Zoning", IconKind.Zoning, "Arrives with zoning and buildings (M2).");

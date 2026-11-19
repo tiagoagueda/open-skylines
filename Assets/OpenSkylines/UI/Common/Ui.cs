@@ -18,7 +18,9 @@ namespace OpenSkylines.UI
     /// Screens are built in C# and styled entirely by
     /// <c>Resources/OpenSkylinesUI/Common.uss</c>, so the look can be changed
     /// without touching code. Every visible string goes through
-    /// <see cref="Translations.T(string)"/>, English being the key.
+    /// <see cref="Translations.T(string)"/>, British English being the key.
+    /// Parameters marked <see cref="LocalisedAttribute"/> take English and
+    /// translate it themselves (docs/UI.md, "Text").
     /// </summary>
     public static class Ui
     {
@@ -88,6 +90,7 @@ namespace OpenSkylines.UI
             {
                 if (IsTextInput(e.target as VisualElement)) ToolCoordinator.TextInputActive = false;
             }, TrickleDown.TrickleDown);
+            TrackForRetranslation(root);
             return root;
         }
 
@@ -164,7 +167,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>A label; <paramref name="english"/> is translated now and on language change.</summary>
-        public static Label Text(string english, params string[] classes)
+        public static Label Text([Localised] string english, params string[] classes)
         {
             var label = new Label();
             Localise(label, english);
@@ -188,7 +191,7 @@ namespace OpenSkylines.UI
             return label;
         }
 
-        public static Button Button(string english, Action clicked, params string[] classes)
+        public static Button Button([Localised] string english, Action clicked, params string[] classes)
         {
             var button = new Button(clicked);
             Localise(button, english);
@@ -200,7 +203,7 @@ namespace OpenSkylines.UI
             return button;
         }
 
-        public static Button IconButton(IconKind icon, string englishTooltip, Action clicked, params string[] classes)
+        public static Button IconButton(IconKind icon, [Localised] string englishTooltip, Action clicked, params string[] classes)
         {
             var button = new Button(clicked);
             button.AddToClassList("os-icon-button");
@@ -246,7 +249,7 @@ namespace OpenSkylines.UI
         public static void SetSelected(this VisualElement element, bool selected) => element.EnableInClassList("os-selected", selected);
 
         /// <summary>A row of buttons where exactly one is selected.</summary>
-        public static VisualElement Segmented<T>(IReadOnlyList<(T value, string english)> options, Func<T> get, Action<T> set)
+        public static VisualElement Segmented<T>([Localised] IReadOnlyList<(T value, string english)> options, Func<T> get, Action<T> set)
         {
             var row = Box("os-segmented");
             var buttons = new List<(Button, T)>();
@@ -273,7 +276,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>A label and a control on one line.</summary>
-        public static VisualElement Field(string englishLabel, VisualElement control)
+        public static VisualElement Field([Localised] string englishLabel, VisualElement control)
         {
             var row = Box("os-row");
             row.style.marginTop = 3;
@@ -289,6 +292,46 @@ namespace OpenSkylines.UI
 
         // ---------- Translation ----------
 
+        static readonly List<WeakReference<VisualElement>> s_Roots = new List<WeakReference<VisualElement>>();
+        static bool s_Listening;
+
+        /// <summary>
+        /// Every document made by <see cref="CreateDocument"/> re-translates
+        /// its builder-made text when the language changes, so screens need
+        /// no code of their own for it.
+        /// </summary>
+        static void TrackForRetranslation(VisualElement root)
+        {
+            s_Roots.Add(new WeakReference<VisualElement>(root));
+            if (!s_Listening)
+            {
+                s_Listening = true;
+                Translations.Changed += RetranslateAll;
+            }
+        }
+
+        static void RetranslateAll()
+        {
+            for (int i = s_Roots.Count - 1; i >= 0; i--)
+            {
+                if (s_Roots[i].TryGetTarget(out VisualElement root) && root.panel != null)
+                {
+                    Retranslate(root);
+                }
+                else if (root == null)
+                {
+                    s_Roots.RemoveAt(i);
+                }
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            s_Roots.Clear();
+            s_Listening = false; // Translations clears its own event
+        }
+
         sealed class Original
         {
             public string Text;
@@ -298,13 +341,13 @@ namespace OpenSkylines.UI
         static readonly ConditionalWeakTable<VisualElement, Original> s_Originals = new ConditionalWeakTable<VisualElement, Original>();
 
         /// <summary>Sets an element's text from English and remembers it, so <see cref="Retranslate"/> can redo it.</summary>
-        public static void Localise(TextElement element, string english)
+        public static void Localise(TextElement element, [Localised] string english)
         {
             s_Originals.GetOrCreateValue(element).Text = english;
             element.text = Translations.T(english);
         }
 
-        public static void LocaliseTooltip(VisualElement element, string english)
+        public static void LocaliseTooltip(VisualElement element, [Localised] string english)
         {
             s_Originals.GetOrCreateValue(element).Tooltip = english;
             element.tooltip = Translations.T(english);

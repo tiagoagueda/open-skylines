@@ -97,7 +97,7 @@ namespace OpenSkylines.UI
             ShowSource(m_Source);
         }
 
-        void AddSourceTab(VisualElement tabs, Source source, string english)
+        void AddSourceTab(VisualElement tabs, Source source, [Localised] string english)
         {
             Button b = Ui.Button(english, () => ShowSource(source));
             m_SourceTabs[source] = b;
@@ -466,7 +466,7 @@ namespace OpenSkylines.UI
             side.Add(Ui.Field("Year", year));
         }
 
-        static void AddSide(VisualElement parent, string english, Func<TrafficSide> get, Action<TrafficSide> set)
+        static void AddSide(VisualElement parent, [Localised] string english, Func<TrafficSide> get, Action<TrafficSide> set)
         {
             parent.Add(Ui.Field(english, Ui.Segmented(new List<(TrafficSide, string)> { (TrafficSide.Left, "Left"), (TrafficSide.Right, "Right") }, get, set)));
         }

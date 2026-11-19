@@ -5,6 +5,7 @@ using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Rules;
 using Unity.Collections;
 using Unity.Entities;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Commands
 {
@@ -61,7 +62,7 @@ namespace OpenSkylines.Commands
 
             long now = RulesCommandUtil.CalendarMs(em);
             em.GetBuffer<UnlockedFeature>(e).Add(new UnlockedFeature { Id = new FixedString64Bytes(FeatureId), CalendarMs = now });
-            NotificationFeed.Post(now, NotificationArea.General, Importance.Notable, Message ?? $"Unlocked: {FeatureId}", source: "scenario");
+            NotificationFeed.Post(now, NotificationArea.General, Importance.Notable, Message ?? Translations.T("Unlocked: {0}", FeatureId), source: "scenario");
         }
     }
 

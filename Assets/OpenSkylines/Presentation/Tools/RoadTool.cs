@@ -8,6 +8,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Presentation.Tools
 {
@@ -336,20 +337,20 @@ namespace OpenSkylines.Presentation.Tools
             else if (!on && m_Mode == mode) SetMode(Mode.None);
         }
 
-        /// <summary>One line telling the player what to do next with the current mode.</summary>
+        /// <summary>One line telling the player what to do next with the current mode, translated.</summary>
         public string Hint()
         {
             switch (m_Mode)
             {
                 case Mode.StraightRoad:
-                    return m_PointCount == 0 ? "Click where the road starts." : "Click where it ends. Esc to stop.";
+                    return m_PointCount == 0 ? Translations.T("Click where the road starts.") : Translations.T("Click where it ends. Esc to stop.");
                 case Mode.CurvedRoad:
-                    return m_PointCount == 0 ? "Click where the road starts."
-                        : m_PointCount == 1 ? "Click the bend point." : "Click where it ends. Esc to stop.";
+                    return m_PointCount == 0 ? Translations.T("Click where the road starts.")
+                        : m_PointCount == 1 ? Translations.T("Click the bend point.") : Translations.T("Click where it ends. Esc to stop.");
                 case Mode.Bulldoze:
-                    return "Click or drag over roads to remove them.";
+                    return Translations.T("Click or drag over roads to remove them.");
                 default:
-                    return "Pick a tool. F3 debug overlay.";
+                    return Translations.T("Pick a tool. F3 debug overlay.");
             }
         }
     }

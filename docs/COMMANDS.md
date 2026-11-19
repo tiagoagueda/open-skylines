@@ -21,6 +21,7 @@ closes. Commands are not case sensitive.
 | `pace day\|week\|month` | Calendar time per hour of play: 1 day, 1 week or 1 month | Simulation, through the command queue (`SetCalendarPaceCommand`) |
 | `date` | Shows the calendar date, the simulation tick and the pace | Read only |
 | `notify info\|notable\|warning\|critical <text>` | Posts a test notification to the timeline | Notification timeline |
+| `language [code]` | Lists the languages, or switches to one (`language en-GB`, `language pt-PT`), saved in `settings.json`. `language qps-ploc` is a made-up test language: translated text comes out accented and in brackets, so anything still in plain English skipped the translations | This computer |
 | `version` | Shows the game and Unity versions | Read only |
 
 Commands that change the simulation always go through the command queue, so

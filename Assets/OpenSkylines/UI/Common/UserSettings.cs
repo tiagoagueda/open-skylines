@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Presentation.Audio;
+using OpenSkylines.Scripting;
 using UnityEngine;
 
 namespace OpenSkylines.UI
@@ -20,6 +22,7 @@ namespace OpenSkylines.UI
     {
         public const string FileName = "settings.json";
 
+        /// <summary>Language code (BCP 47: "en-GB", "pt-PT"). The game is written in en-GB.</summary>
         public string Language = Translations.English;
         public UnitSystem Units = UnitSystem.Metric;
         public float UiScale = 1f;
@@ -120,6 +123,13 @@ namespace OpenSkylines.UI
             MutedAdvisors = list.ToArray();
         }
 
+        /// <summary>Settings from before en-GB was the base ("en", "pt") are read as today's codes.</summary>
+        public static string NormaliseLanguage(string code)
+        {
+            string n = LanguageCode.Normalise(code);
+            return n.Length == 0 || n == "en" ? Translations.English : n;
+        }
+
         public static UserSettings Load()
         {
             var settings = new UserSettings();
@@ -135,6 +145,7 @@ namespace OpenSkylines.UI
                 Debug.LogWarning($"OpenSkylines: could not read {Path}, using defaults ({e.Message})");
             }
 
+            settings.Language = NormaliseLanguage(settings.Language);
             settings.LastSetup ??= new GameSetup();
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
             return settings;
@@ -153,12 +164,40 @@ namespace OpenSkylines.UI
             }
         }
 
+        /// <summary>The game's own translation files.</summary>
+        public static string ShippedLanguagesFolder => System.IO.Path.Combine(Application.streamingAssetsPath, "Languages");
+
+        /// <summary>The player's community translation files; they win over every other source.</summary>
+        public static string CommunityLanguagesFolder => System.IO.Path.Combine(Application.persistentDataPath, "Languages");
+
         /// <summary>Folders searched for translation files: shipped first, then the player's own (which win).</summary>
-        public static string[] LanguageFolders => new[]
+        public static string[] LanguageFolders => new[] { ShippedLanguagesFolder, CommunityLanguagesFolder };
+
+        /// <summary>
+        /// Where translations come from, weakest first: the game's own files,
+        /// the loaded packages' <c>languages/</c> files, the player's community files.
+        /// </summary>
+        public static List<TranslationSource> LanguageSources
         {
-            System.IO.Path.Combine(Application.streamingAssetsPath, "Languages"),
-            System.IO.Path.Combine(Application.persistentDataPath, "Languages"),
-        };
+            get
+            {
+                var sources = new List<TranslationSource> { TranslationSource.Folder(ShippedLanguagesFolder) };
+                sources.AddRange(PackageLanguages.Sources);
+                sources.Add(TranslationSource.Folder(CommunityLanguagesFolder));
+                return sources;
+            }
+        }
+
+        /// <summary>Loads the chosen language again from every source (after packages change, or a file was added).</summary>
+        public void ReloadLanguage()
+        {
+            var warnings = new List<string>();
+            Translations.Load(Language, LanguageSources, warnings);
+            foreach (string w in warnings)
+            {
+                Debug.LogWarning("OpenSkylines: " + w);
+            }
+        }
 
         /// <summary>
         /// Puts the language, units and UI size in force; with
@@ -169,7 +208,7 @@ namespace OpenSkylines.UI
         {
             if (Translations.Language != Language)
             {
-                Translations.Load(Language, LanguageFolders);
+                ReloadLanguage();
             }
 
             DisplayUnits.System = Units;

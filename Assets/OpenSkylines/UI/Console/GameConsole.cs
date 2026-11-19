@@ -57,7 +57,7 @@ namespace OpenSkylines.UI
             m_Panel = Ui.Box("os-panel", "os-console", "os-hidden");
             var header = Ui.Box("os-row");
             header.Add(Ui.Text("Console", "os-h3", "os-grow"));
-            header.Add(Ui.Raw("Ctrl+Shift+C", "os-tiny", "os-faint"));
+            header.Add(Ui.Raw("Ctrl+Shift+C", "os-tiny", "os-faint")); // i18n-ignore: key names
             m_Panel.Add(header);
             m_Output = new ScrollView(ScrollViewMode.Vertical);
             m_Output.AddToClassList("os-console-output");

@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
 using UnityEngine.UIElements;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.UI
 {
@@ -34,7 +35,7 @@ namespace OpenSkylines.UI
         /// <summary>Opens a saved game or scenario; returns false with a reason when it cannot.</summary>
         public static System.Func<GameEntry, List<string>, bool> Open = (entry, errors) =>
         {
-            errors.Add("Loading games is not available yet.");
+            errors.Add(Translations.Mark("Loading games is not available yet."));
             return false;
         };
     }

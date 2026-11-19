@@ -23,8 +23,8 @@ namespace OpenSkylines.UI
         /// <summary>Arguments, for help: "on|off".</summary>
         public string Usage = string.Empty;
 
-        /// <summary>What it does, in English.</summary>
-        public string Help;
+        /// <summary>What it does, in English; <c>help</c> translates it.</summary>
+        [Localised] public string Help;
 
         /// <summary>Runs with the words after the name; returns the text to print.</summary>
         public Func<string[], string> Run;
@@ -222,6 +222,33 @@ namespace OpenSkylines.UI
                     TryGetClock(out SimClock clock);
                     NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, importance, string.Join(" ", args.Skip(1)));
                     return Translations.T("Posted.");
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "language", Usage = "[code]",
+                Help = "Lists the languages, or switches to one. qps-ploc is a made-up language that shows which text is not translated.",
+                Run = args =>
+                {
+                    List<TranslationSource> sources = UserSettings.LanguageSources;
+                    List<string> available = Translations.Available(sources, includePseudo: true);
+                    if (args.Length == 0)
+                    {
+                        return Translations.T("Language: {0}. Available: {1}", Translations.Language, string.Join(", ", available));
+                    }
+
+                    string code = UserSettings.NormaliseLanguage(args[0]);
+                    if (!available.Contains(code))
+                    {
+                        return Translations.T("There is no {0} translation. Available: {1}", code, string.Join(", ", available));
+                    }
+
+                    UserSettings settings = UserSettings.Current;
+                    settings.Language = code;
+                    settings.Apply();
+                    settings.Save();
+                    return Translations.T("Language: {0} ({1}).", Translations.NativeName(code, sources), code);
                 },
             });
 

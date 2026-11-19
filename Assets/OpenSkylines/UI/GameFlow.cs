@@ -55,6 +55,7 @@ namespace OpenSkylines.UI
 
             Rules.SetGodMode(setup.Has(Cheats.GodModeGovernment));
             GameSetup.Current = setup.Clone();
+            UserSettings.Current.ReloadLanguage(); // the game's packages may bring translations
             ResetSessionState();
             ResetClock(setup);
             GameSpeed.Reset();

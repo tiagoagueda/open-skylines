@@ -63,6 +63,7 @@ namespace OpenSkylines.Scripting
             rulesets.Where(r => r != chosen).ToList().ForEach(r => r.Dispose());
             Rules.Activate(chosen, imposed);
             Loaded = resolution;
+            PackageLanguages.Use(resolution.LoadOrder);
             return true;
         }
 

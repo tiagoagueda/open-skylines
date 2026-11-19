@@ -93,7 +93,7 @@ namespace OpenSkylines.UI
                 body.Add(scroll);
             }
 
-            void AddTab(Tab t, string english)
+            void AddTab(Tab t, [Localised] string english)
             {
                 Button b = Ui.Button(english, () => Show(t));
                 buttons[t] = b;
@@ -117,7 +117,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>A 0 to 100% slider bound to a setting.</summary>
-        static VisualElement Volume(string english, Func<float> get, Action<float> set)
+        static VisualElement Volume([Localised] string english, Func<float> get, Action<float> set)
         {
             var slider = new Slider(0f, 1f) { value = get() };
             var value = Ui.Raw($"{get() * 100f:0}%", "os-dim");
@@ -151,9 +151,10 @@ namespace OpenSkylines.UI
             UserSettings settings = UserSettings.Current;
 
             scroll.Add(Ui.Text("LANGUAGE", "os-h3"));
-            string[] folders = UserSettings.LanguageFolders;
+            List<TranslationSource> sources = UserSettings.LanguageSources;
             var languageRow = Ui.Box("os-segmented");
-            foreach (string code in Translations.Available(folders))
+            // The made-up test language (console: language qps-ploc) is listed only while it is on.
+            foreach (string code in Translations.Available(sources, includePseudo: settings.Language == Translations.Pseudo))
             {
                 string c = code;
                 Button b = Ui.Button(string.Empty, () =>
@@ -162,13 +163,13 @@ namespace OpenSkylines.UI
                     Changed();
                     languageChanged?.Invoke();
                 });
-                b.text = Translations.NativeName(code, folders); // a language's own name is never translated
+                b.text = Translations.NativeName(code, sources); // a language's own name is never translated
                 b.SetSelected(settings.Language == code);
                 languageRow.Add(b);
             }
 
             scroll.Add(languageRow);
-            scroll.Add(Ui.Text("Translations are community files in the gettext PO format. Put a new one in the Languages folder of the game's data folder.", "os-note"));
+            scroll.Add(Ui.Text("The game is written in British English. Translations are community files in the gettext PO format: put one in the Languages folder of the game's data folder, or install a package that brings one.", "os-note"));
 
             scroll.Add(Ui.Text("UNITS", "os-h3"));
             scroll.Add(Ui.Segmented(new List<(UnitSystem, string)>
@@ -261,7 +262,7 @@ namespace OpenSkylines.UI
 
             scroll.Add(Ui.Field("Vertical sync", Check(() => s.VSync, v => s.VSync = v)));
             scroll.Add(Ui.Field("Frame rate limit", Ui.Segmented(
-                GraphicsOptions.FrameCaps.Select(c => (c, c == 0 ? "None" : c.ToString())).ToList(),
+                GraphicsOptions.FrameCaps.Select(c => (c, c == 0 ? Translations.Mark("None") : c.ToString())).ToList(),
                 () => s.FrameRateCap, v => { s.FrameRateCap = v; Changed(); })));
 
             scroll.Add(Ui.Text("QUALITY", "os-h3"));
@@ -287,7 +288,7 @@ namespace OpenSkylines.UI
                 GraphicsOptions.ShadowDistances.Select(d => (d, DisplayUnits.Length(d))).ToList(),
                 () => s.ShadowDistance, v => { s.ShadowDistance = v; Changed(); })));
             scroll.Add(Ui.Field("Antialiasing", Ui.Segmented(
-                GraphicsOptions.MsaaSamples.Select(m => (m, m == 1 ? "Off" : $"{m}×")).ToList(),
+                GraphicsOptions.MsaaSamples.Select(m => (m, m == 1 ? Translations.Mark("Off") : $"{m}×")).ToList(),
                 () => s.Msaa, v => { s.Msaa = v; Changed(); })));
 
             scroll.Add(Ui.Text(GraphicsOptions.CanChangePipeline

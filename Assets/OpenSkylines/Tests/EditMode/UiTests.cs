@@ -40,27 +40,35 @@ namespace OpenSkylines.Tests
         [Test]
         public void MissingTranslationsFallBackToEnglishAndFormatsFillIn()
         {
-            Translations.Use("pt", new Dictionary<string, string> { { "Welcome to {0}", "Bem-vindo a {0}" } });
+            Translations.Use("pt-PT", new Dictionary<string, string> { { "Welcome to {0}", "Bem-vindo a {0}" } });
             Assert.That(Translations.T("Welcome to {0}", "Lisboa"), Is.EqualTo("Bem-vindo a Lisboa"));
             Assert.That(Translations.T("Not translated"), Is.EqualTo("Not translated"));
         }
 
         [Test]
-        public void ShippedPortugueseKeepsEveryPlaceholder()
+        public void ShippedLanguageFilesAreSoundAndTheTemplateIsThere()
         {
+            // The full checks run in .NET (dotnet test DotNet/OpenSkylines.Pure.sln); this one guards the shipped folder.
             string folder = Path.Combine(Application.streamingAssetsPath, "Languages");
-            PoFile file = PoFile.Parse(File.ReadAllText(Path.Combine(folder, "pt.po")));
-            Assert.That(file.Entries.Count, Is.GreaterThan(150));
-            Assert.That(file.Headers["Language-Name"], Is.EqualTo("Português"));
-            var placeholder = new Regex(@"\{\d+\}");
-            foreach (KeyValuePair<string, string> entry in file.Entries)
+            PoFile template = PoFile.Parse(File.ReadAllText(Path.Combine(folder, "openskylines.pot")));
+            Assert.That(template.Messages.Count, Is.GreaterThan(200));
+            Assert.That(template.Messages.Any(m => m.Context == "unit" && m.Id == "{0} km"), Is.True);
+            foreach (string po in Directory.GetFiles(folder, "*.po"))
             {
-                var english = placeholder.Matches(entry.Key).Select(m => m.Value).OrderBy(v => v);
-                var translated = placeholder.Matches(entry.Value).Select(m => m.Value).OrderBy(v => v);
-                Assert.That(translated, Is.EqualTo(english), $"placeholders differ in \"{entry.Key}\"");
+                Assert.That(CatalogCheck.Problems(PoFile.Parse(File.ReadAllText(po)), Path.GetFileNameWithoutExtension(po)), Is.Empty, po);
             }
 
-            Assert.That(Translations.Available(folder), Is.EquivalentTo(new[] { "en", "pt" }));
+            Assert.That(Translations.Available(folder), Does.Contain(Translations.English));
+        }
+
+        [Test]
+        public void CountedTextAndContexts()
+        {
+            Assert.That(Translations.N(1, "{0} household", "{0} households"), Is.EqualTo("1 household"));
+            Assert.That(Translations.N(3, "{0} household", "{0} households"), Is.EqualTo("3 households"));
+            Assert.That(Translations.TC("verb", "Load"), Is.EqualTo("Load"));
+            Assert.That(UserSettings.NormaliseLanguage("en"), Is.EqualTo("en-GB"));
+            Assert.That(UserSettings.NormaliseLanguage("pt_pt"), Is.EqualTo("pt-PT"));
         }
 
         [Test]

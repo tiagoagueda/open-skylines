@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.UI
 {
@@ -12,11 +13,11 @@ namespace OpenSkylines.UI
     {
         public string Id;
 
-        /// <summary>Toolbar group, in English: "Roads", "Terrain", "Planning"...</summary>
+        /// <summary>Toolbar group id: "Roads", "Terrain", "Planning"... Not shown.</summary>
         public string Group;
 
-        /// <summary>Tooltip, in English.</summary>
-        public string Name;
+        /// <summary>Tooltip, in English; the HUD translates it.</summary>
+        [Localised] public string Name;
 
         public IconKind Icon;
 
@@ -28,7 +29,7 @@ namespace OpenSkylines.UI
         /// <summary>Called when the button is clicked: turn the tool on, or off when it is on.</summary>
         public Action Toggle = () => { };
 
-        /// <summary>One line telling the player what to do, while the tool is on.</summary>
+        /// <summary>One line telling the player what to do, while the tool is on, already translated.</summary>
         public Func<string> Hint = () => null;
 
         /// <summary>Order of the group on the toolbar (lower first).</summary>
@@ -43,13 +44,13 @@ namespace OpenSkylines.UI
     {
         public string Id;
 
-        /// <summary>Name, in English (shown as the tooltip).</summary>
-        public string Name;
+        /// <summary>Name, in English (shown as the tooltip, translated).</summary>
+        [Localised] public string Name;
 
         public IconKind Icon = IconKind.Layers;
 
-        /// <summary>When it is not available: which milestone brings it, in English.</summary>
-        public string Coming;
+        /// <summary>When it is not available: which milestone brings it, in English (translated when shown).</summary>
+        [Localised] public string Coming;
 
         public Func<bool> IsShown = () => false;
         public Action<bool> Show = _ => { };

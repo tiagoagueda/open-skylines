@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using UnityEngine;
 using UnityEngine.Networking;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.UI
 {
@@ -50,7 +51,7 @@ namespace OpenSkylines.UI
 
             if (Time.realtimeSinceStartup - s_LastRequest < 1.1f)
             {
-                done(null, "Wait a second between searches.");
+                done(null, Translations.Mark("Wait a second between searches."));
                 return;
             }
 

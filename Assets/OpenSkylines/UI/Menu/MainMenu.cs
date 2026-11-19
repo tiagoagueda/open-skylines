@@ -8,6 +8,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.UI
 {
@@ -119,7 +120,7 @@ namespace OpenSkylines.UI
 
             var menu = Ui.Box("os-fill", "os-menu");
             var sidebar = Ui.Box("os-sidebar", "os-col");
-            sidebar.Add(Ui.Raw("Open<color=#F2B544>Skylines</color>", "os-title"));
+            sidebar.Add(Ui.Raw("Open<color=#F2B544>Skylines</color>", "os-title")); // i18n-ignore: the name
             sidebar.Add(Ui.Text("A city builder at real scale, on real places.", "os-subtitle"));
             AddNav(sidebar, Page.NewGame, "New game");
             AddNav(sidebar, Page.Load, "Load");
@@ -127,7 +128,7 @@ namespace OpenSkylines.UI
             AddNav(sidebar, Page.Settings, "Settings");
             sidebar.Add(Ui.Box("os-grow"));
             sidebar.Add(Ui.Button("Quit", GameFlow.Quit, "os-nav", "os-quiet"));
-            sidebar.Add(Ui.Raw($"v{GameVersion.Current} · MIT · {Application.unityVersion}", "os-version"));
+            sidebar.Add(Ui.Raw($"v{GameVersion.Current} · MIT · {Application.unityVersion}", "os-version")); // i18n-ignore: version and licence names
             menu.Add(sidebar);
 
             m_Content = Ui.Box("os-content", "os-col");
@@ -137,7 +138,7 @@ namespace OpenSkylines.UI
             Show(m_Page);
         }
 
-        void AddNav(VisualElement parent, Page page, string english)
+        void AddNav(VisualElement parent, Page page, [Localised] string english)
         {
             Button b = Ui.Button(english, () => Show(m_Page == page ? Page.Home : page), "os-nav");
             m_Nav[page] = b;
