@@ -246,7 +246,7 @@ namespace OpenSkylines.Tests
 
             RoadClassRule a = pt.RoadClass("autoestrada");
             Assert.That((a.Owner, a.SpeedLimitKmh, a.HeavySpeedLimitKmh), Is.EqualTo((GovernmentLevel.State, 120, 90)));
-            Assert.That((a.MaxGradeBp, a.MinCurveRadiusCm, a.MinClearanceCm), Is.EqualTo((400, 70_000, 500)));
+            Assert.That((a.MaxGradeBp, a.MinCurveRadiusCm, a.MinClearanceCm), Is.EqualTo((400, 70_000L, 500L)));
             Assert.That(a.SpeedLimitCmPerS, Is.EqualTo(3333));
             Assert.That(pt.RoadClass("arruamento").MinCurveRadiusCm, Is.EqualTo(5_500), "from the radius table at 40 km/h");
             Assert.That(pt.RoadClass("zona_30").MinCurveRadiusCm, Is.EqualTo(2_500), "given on the class");
