@@ -4,6 +4,7 @@ using OpenSkylines.Presentation.Roads;
 using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Presentation.Tools;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace OpenSkylines.Presentation
 {
@@ -16,6 +17,17 @@ namespace OpenSkylines.Presentation
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
+        {
+            // Also on later scene loads: the game can start from the menu scene
+            // and come back to the city scene more than once.
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            InstallInActiveScene();
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => InstallInActiveScene();
+
+        static void InstallInActiveScene()
         {
             if (FindAnyObjectByType<RtsCameraController>() == null || FindAnyObjectByType<CityBootstrap>() != null)
             {

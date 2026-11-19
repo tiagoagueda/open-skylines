@@ -1,0 +1,602 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Scripting;
+using OpenSkylines.Simulation;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// The new-game screen: where (a real place drawn on a map, a generated
+    /// map, or a map already on disk) on the left, how (mode, pace, cheats,
+    /// traffic sides, disasters, rules) on the right, and Start.
+    /// </summary>
+    public sealed class NewGamePage
+    {
+        public enum Source
+        {
+            RealPlace,
+            Generated,
+            Existing,
+        }
+
+        readonly UserSettings m_Settings = UserSettings.Current;
+        readonly GameSetup m_Setup;
+        readonly Func<VisualElement> m_ModalHost;
+
+        Source m_Source = Source.RealPlace;
+        readonly Dictionary<Source, Button> m_SourceTabs = new Dictionary<Source, Button>();
+        VisualElement m_SourceBody;
+        Label m_Error;
+        Button m_Start;
+
+        // Real place.
+        PlacePicker m_Picker;
+        TextField m_PlaceName;
+        Label m_PlaceSummary;
+        bool m_IncludeWater = true, m_IncludeLandUse = true;
+
+        // Generated.
+        float m_GenWidth = 24_000f, m_GenLength = 16_000f;
+        Image m_Preview;
+        IVisualElementScheduledItem m_PreviewUpdate;
+
+        // Existing.
+        MapListing m_SelectedMap;
+
+        float m_CellSize;
+
+        public VisualElement Root { get; }
+
+        /// <param name="modalHost">Where to put the progress dialog (the whole screen).</param>
+        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace)
+        {
+            m_ModalHost = modalHost;
+            m_Setup = (m_Settings.LastSetup ?? new GameSetup()).Clone();
+            m_Setup.Mode = GameMode.Sandbox;
+            m_CellSize = MapCreation.CellSizes.Contains(m_Settings.LastCellSize) ? m_Settings.LastCellSize : 8f;
+            m_Source = startSource;
+
+            Root = Ui.Box("os-col", "os-grow");
+            Root.Add(Ui.Text("New game", "os-h2"));
+
+            var columns = Ui.Box("os-columns");
+            Root.Add(columns);
+
+            // Left: the map.
+            var left = Ui.Box("os-column-main", "os-col");
+            var tabs = Ui.Box("os-tabs");
+            AddSourceTab(tabs, Source.RealPlace, "A real place");
+            AddSourceTab(tabs, Source.Generated, "A generated map");
+            AddSourceTab(tabs, Source.Existing, "An existing map");
+            left.Add(tabs);
+            m_SourceBody = Ui.Box("os-col", "os-grow");
+            left.Add(m_SourceBody);
+            columns.Add(left);
+
+            // Right: the rules of the game.
+            var right = new ScrollView(ScrollViewMode.Vertical);
+            right.AddToClassList("os-column-side");
+            BuildRules(right);
+            columns.Add(right);
+
+            m_Error = Ui.Raw(string.Empty, "os-error", "os-grow");
+            m_Start = Ui.Button("Start", StartGame, "os-primary", "os-big");
+            Root.Add(Ui.Box("os-footer").With(m_Error, m_Start));
+
+            ShowSource(m_Source);
+        }
+
+        void AddSourceTab(VisualElement tabs, Source source, string english)
+        {
+            Button b = Ui.Button(english, () => ShowSource(source));
+            m_SourceTabs[source] = b;
+            tabs.Add(b);
+        }
+
+        public void ShowSource(Source source)
+        {
+            m_Source = source;
+            foreach (KeyValuePair<Source, Button> pair in m_SourceTabs)
+            {
+                pair.Value.SetSelected(pair.Key == source);
+            }
+
+            m_SourceBody.Clear();
+            m_Error.text = string.Empty;
+            switch (source)
+            {
+                case Source.RealPlace:
+                    BuildRealPlace(m_SourceBody);
+                    break;
+                case Source.Generated:
+                    BuildGenerated(m_SourceBody);
+                    break;
+                default:
+                    BuildExisting(m_SourceBody);
+                    break;
+            }
+        }
+
+        // ---------- A real place ----------
+
+        void BuildRealPlace(VisualElement body)
+        {
+            var searchField = new TextField();
+            searchField.style.flexGrow = 1;
+            searchField.textEdition.placeholder = Translations.T("Search for a town, a region, an address…");
+            var results = Ui.Box("os-search-results", "os-col");
+            var searchRow = Ui.Box("os-row");
+            void Search()
+            {
+                results.Clear();
+                results.Add(Ui.Text("Searching…", "os-note"));
+                PlaceSearch.Search(searchField.value, (found, error) =>
+                {
+                    results.Clear();
+                    if (error != null)
+                    {
+                        results.Add(Ui.Raw(Translations.T(error), "os-error"));
+                        return;
+                    }
+
+                    if (found.Count == 0)
+                    {
+                        results.Add(Ui.Text("Nothing found.", "os-note"));
+                    }
+
+                    foreach (PlaceSearch.Result r in found)
+                    {
+                        PlaceSearch.Result place = r;
+                        Button b = Ui.Button(string.Empty, () =>
+                        {
+                            results.Clear();
+                            float width = m_Picker.AreaWidth, length = m_Picker.AreaLength;
+                            if (place.Bounds != null)
+                            {
+                                // Fit the area to the place, within the sizes the game supports.
+                                FitToBounds(place.Bounds, out width, out length);
+                            }
+
+                            m_Picker.SetArea(place.Latitude, place.Longitude, width, length, true);
+                            m_PlaceName.value = place.Name.Split(',')[0].Trim();
+                        }, "os-search-result");
+                        b.text = place.Name;
+                        results.Add(b);
+                    }
+                });
+            }
+
+            searchField.RegisterCallback<KeyDownEvent>(e =>
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter)
+                {
+                    Search();
+                }
+            }, TrickleDown.TrickleDown);
+            searchRow.Add(searchField);
+            searchRow.Add(Ui.IconButton(IconKind.Search, "Search", Search));
+            body.Add(searchRow);
+            body.Add(results);
+
+            m_Picker = new PlacePicker();
+            m_Picker.style.marginTop = 6;
+            body.Add(m_Picker);
+
+            var options = Ui.Box("os-row");
+            options.style.marginTop = 8;
+            options.style.flexWrap = Wrap.Wrap;
+            m_PlaceName = new TextField { value = string.IsNullOrEmpty(m_PlaceName?.value) ? "Lisboa" : m_PlaceName.value };
+            m_PlaceName.style.flexGrow = 1;
+            body.Add(Ui.Field("Name", m_PlaceName));
+            var width = new FloatField { value = m_Settings.LastWidth / 1000f };
+            var length = new FloatField { value = m_Settings.LastLength / 1000f };
+            width.style.width = 70;
+            length.style.width = 70;
+            options.Add(Ui.Text("Width km", "os-dim"));
+            options.Add(width);
+            options.Add(Ui.Box("os-gap"));
+            options.Add(Ui.Text("Length km", "os-dim"));
+            options.Add(length);
+            body.Add(options);
+
+            var dataRow = Ui.Box("os-row");
+            dataRow.style.flexWrap = Wrap.Wrap;
+            var water = new Toggle { value = m_IncludeWater, text = Translations.T("Rivers, lakes and the sea from OpenStreetMap") };
+            water.RegisterValueChangedCallback(e => m_IncludeWater = e.newValue);
+            var landUse = new Toggle { value = m_IncludeLandUse, text = Translations.T("Land-use plan seeded from OpenStreetMap") };
+            landUse.RegisterValueChangedCallback(e => m_IncludeLandUse = e.newValue);
+            var city = new Toggle { value = false, text = Translations.T("Existing roads and buildings") };
+            city.SetEnabled(false);
+            city.tooltip = Translations.T("Importing the existing city comes later, mainly for scenarios. A real place brings land and water only.");
+            dataRow.Add(water);
+            dataRow.Add(landUse);
+            dataRow.Add(city);
+            body.Add(dataRow);
+
+            m_PlaceSummary = Ui.Raw(string.Empty, "os-note");
+            body.Add(CellSizeChooser());
+            body.Add(m_PlaceSummary);
+
+            void Summarise()
+            {
+                m_Settings.LastLatitude = m_Picker.AreaLatitude;
+                m_Settings.LastLongitude = m_Picker.AreaLongitude;
+                m_Settings.LastWidth = m_Picker.AreaWidth;
+                m_Settings.LastLength = m_Picker.AreaLength;
+                width.SetValueWithoutNotify((float)Math.Round(m_Picker.AreaWidth / 100f) / 10f);
+                length.SetValueWithoutNotify((float)Math.Round(m_Picker.AreaLength / 100f) / 10f);
+                m_PlaceSummary.text = Translations.T("{0}, centred on {1}, {2}. Elevation from Copernicus GLO-30.",
+                    m_Picker.Describe(),
+                    m_Picker.AreaLatitude.ToString("0.0000", CultureInfo.InvariantCulture),
+                    m_Picker.AreaLongitude.ToString("0.0000", CultureInfo.InvariantCulture));
+            }
+
+            m_Picker.AreaChanged += Summarise;
+            width.RegisterValueChangedCallback(e => m_Picker.SetArea(m_Picker.AreaLatitude, m_Picker.AreaLongitude, e.newValue * 1000f, m_Picker.AreaLength, false));
+            length.RegisterValueChangedCallback(e => m_Picker.SetArea(m_Picker.AreaLatitude, m_Picker.AreaLongitude, m_Picker.AreaWidth, e.newValue * 1000f, false));
+
+            // Lay out first, then centre on the last place used.
+            m_Picker.RegisterCallbackOnce<GeometryChangedEvent>(_ =>
+                m_Picker.SetArea(m_Settings.LastLatitude, m_Settings.LastLongitude, m_Settings.LastWidth, m_Settings.LastLength, true));
+            Summarise();
+        }
+
+        static void FitToBounds(double[] bounds, out float width, out float length)
+        {
+            // Nominatim gives south, north, west, east.
+            double centreLat = (bounds[0] + bounds[1]) * 0.5;
+            Unity.Mathematics.double2 perDegree = WebMercator.MetresPerDegree(centreLat);
+            width = (float)Math.Abs(bounds[3] - bounds[2]) * (float)perDegree.y;
+            length = (float)Math.Abs(bounds[1] - bounds[0]) * (float)perDegree.x;
+            width = Mathf.Clamp(width * 1.1f, 2_000f, 40_000f);
+            length = Mathf.Clamp(length * 1.1f, 2_000f, 40_000f);
+        }
+
+        VisualElement CellSizeChooser()
+        {
+            var options = MapCreation.CellSizes.Select(s => (s, s.ToString(CultureInfo.InvariantCulture) + " m")).ToList();
+            VisualElement chooser = Ui.Segmented(options, () => m_CellSize, v =>
+            {
+                m_CellSize = v;
+                m_Settings.LastCellSize = v;
+            });
+            var row = Ui.Box("os-row").With(Ui.Text("Terrain grid", "os-dim"), Ui.Box("os-gap"), chooser);
+            row.tooltip = Translations.T("Distance between height samples. 8 m suits most maps; smaller is more detailed and uses more memory.");
+            return row;
+        }
+
+        // ---------- A generated map ----------
+
+        void BuildGenerated(VisualElement body)
+        {
+            body.Add(Ui.Text("An invented landscape of hills, valleys, rivers and coast, made from a seed. The same seed always makes the same map.", "os-note"));
+            var width = new FloatField { value = m_GenWidth / 1000f };
+            var length = new FloatField { value = m_GenLength / 1000f };
+            var seed = new IntegerField { value = (int)m_Setup.Seed };
+            m_Preview = new Image { scaleMode = ScaleMode.ScaleToFit };
+            m_Preview.AddToClassList("os-preview");
+            m_Preview.style.width = Length.Percent(100);
+            m_Preview.style.flexGrow = 1;
+            m_Preview.style.minHeight = 260;
+
+            void QueuePreview()
+            {
+                m_PreviewUpdate?.Pause();
+                m_PreviewUpdate = body.schedule.Execute(UpdatePreview).StartingIn(250);
+            }
+
+            width.RegisterValueChangedCallback(e => { m_GenWidth = Mathf.Clamp(e.newValue * 1000f, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
+            length.RegisterValueChangedCallback(e => { m_GenLength = Mathf.Clamp(e.newValue * 1000f, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
+            seed.RegisterValueChangedCallback(e => { m_Setup.Seed = (uint)e.newValue; QueuePreview(); });
+
+            body.Add(Ui.Field("Width (km)", width));
+            body.Add(Ui.Field("Length (km)", length));
+            body.Add(Ui.Field("Seed", Ui.Box("os-row").With(seed, Ui.IconButton(IconKind.Dice, "Another seed", () =>
+            {
+                seed.value = UnityEngine.Random.Range(1, int.MaxValue);
+            }))));
+            seed.style.flexGrow = 1;
+            body.Add(CellSizeChooser());
+            body.Add(m_Preview);
+            UpdatePreview();
+        }
+
+        void UpdatePreview()
+        {
+            if (m_Preview == null)
+            {
+                return;
+            }
+
+            if (m_Preview.image != null)
+            {
+                UnityEngine.Object.Destroy(m_Preview.image);
+            }
+
+            m_Preview.image = MapCreation.Preview(m_GenWidth, m_GenLength, m_Setup.Seed, 320);
+        }
+
+        // ---------- An existing map ----------
+
+        void BuildExisting(VisualElement body)
+        {
+            List<MapListing> maps = MapCreation.ListExisting();
+            body.Add(Ui.Box("os-row").With(
+                Ui.Text("Maps you made or downloaded before. The ground is kept as it was made; the grid is the map's own.", "os-note", "os-grow"),
+                Ui.Button("Open the maps folder", () =>
+                {
+                    Directory.CreateDirectory(MapStorage.DefaultMapsFolder);
+                    Application.OpenURL("file:///" + MapStorage.DefaultMapsFolder.Replace('\\', '/'));
+                })));
+            var list = new ScrollView(ScrollViewMode.Vertical);
+            list.style.marginTop = 8;
+            body.Add(list);
+            if (maps.Count == 0)
+            {
+                list.Add(Ui.Box("os-empty").With(Ui.Text("No maps yet. Build a real place or generate one; real places are kept here after their first download.")));
+                return;
+            }
+
+            var items = new List<(VisualElement, MapListing)>();
+            foreach (MapListing map in maps)
+            {
+                MapListing m = map;
+                var item = Ui.Box("os-list-item");
+                item.Add(new Icon(m.Definition.IsGeographic ? IconKind.Globe : IconKind.Mountain) { style = { marginRight = 10 } });
+                var text = Ui.Box("os-col", "os-grow");
+                text.Add(Ui.Raw(m.Name, "os-list-item-title"));
+                string where = m.Definition.IsGeographic
+                    ? $"{m.Definition.CentreLatitude.ToString("0.000", CultureInfo.InvariantCulture)}, {m.Definition.CentreLongitude.ToString("0.000", CultureInfo.InvariantCulture)}"
+                    : Translations.T("generated");
+                text.Add(Ui.Raw($"{DisplayUnits.Length(m.Definition.Width)} × {DisplayUnits.Length(m.Definition.Length)} · {Translations.T("grid {0} m", m.Definition.CellSize)} · {where} · {m.Modified:yyyy-MM-dd}", "os-note"));
+                item.Add(text);
+                item.RegisterCallback<ClickEvent>(_ =>
+                {
+                    m_SelectedMap = m;
+                    foreach ((VisualElement e, MapListing l) in items) e.SetSelected(l == m);
+                });
+                items.Add((item, m));
+                list.Add(item);
+            }
+
+            m_SelectedMap = maps[0];
+            items[0].Item1.SetSelected(true);
+        }
+
+        // ---------- The rules ----------
+
+        void BuildRules(VisualElement side)
+        {
+            side.Add(Ui.Text("GAME", "os-h3"));
+            var scenarioNote = Ui.Text("No scenarios are installed yet. Scenarios come from packages, with a starting point and objectives.", "os-note");
+            side.Add(Ui.Segmented(new List<(GameMode, string)> { (GameMode.Sandbox, "Sandbox"), (GameMode.Scenario, "Scenario") },
+                () => m_Setup.Mode, v =>
+                {
+                    // Until a package ships a scenario, sandbox is the only mode that can start.
+                    m_Setup.Mode = GameMode.Sandbox;
+                    scenarioNote.SetShown(v == GameMode.Scenario);
+                }));
+            scenarioNote.SetShown(false);
+            side.Add(scenarioNote);
+
+            side.Add(Ui.Text("TIME", "os-h3"));
+            side.Add(Ui.Segmented(new List<(CalendarPace, string)>
+                {
+                    (CalendarPace.DayPerHour, "1 day per hour"),
+                    (CalendarPace.WeekPerHour, "1 week per hour"),
+                    (CalendarPace.MonthPerHour, "1 month per hour"),
+                },
+                () => m_Setup.Pace, v => m_Setup.Pace = v));
+            side.Add(Ui.Text("How much calendar time passes in an hour of play. Cars and people always move at their real speed. You can change it during the game.", "os-note"));
+
+            side.Add(Ui.Text("CHEATS", "os-h3"));
+            foreach (Cheats cheat in new[] { Cheats.UnlimitedMoney, Cheats.UnlimitedResources, Cheats.TakeMunicipalityWithoutElection, Cheats.InstantConstruction, Cheats.GodModeDisasters })
+            {
+                Cheats c = cheat;
+                var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c) };
+                toggle.RegisterValueChangedCallback(e => m_Setup.Cheats = e.newValue ? m_Setup.Cheats | c : m_Setup.Cheats & ~c);
+                side.Add(toggle);
+            }
+
+            side.Add(Ui.Text("Chosen now, fixed for the game. Cheats turn off some achievements.", "os-note"));
+
+            side.Add(Ui.Text("TRAFFIC SIDE", "os-h3"));
+            AddSide(side, "Roads", () => m_Setup.TrafficSides.Road, v => m_Setup.TrafficSides.Road = v);
+            AddSide(side, "Heavy rail", () => m_Setup.TrafficSides.HeavyRail, v => m_Setup.TrafficSides.HeavyRail = v);
+            AddSide(side, "Light rail", () => m_Setup.TrafficSides.LightRail, v => m_Setup.TrafficSides.LightRail = v);
+            AddSide(side, "Tram", () => m_Setup.TrafficSides.Tram, v => m_Setup.TrafficSides.Tram = v);
+            AddSide(side, "Metro", () => m_Setup.TrafficSides.Metro, v => m_Setup.TrafficSides.Metro = v);
+
+            side.Add(Ui.Text("DISASTERS", "os-h3"));
+            var frequency = new Slider(0.1f, 5f) { value = m_Setup.DisasterFrequency };
+            var frequencyLabel = Ui.Raw(string.Empty, "os-dim");
+            frequencyLabel.style.width = 60;
+            void ShowFrequency() => frequencyLabel.text = $"×{m_Setup.DisasterFrequency:0.0}";
+            frequency.RegisterValueChangedCallback(e => { m_Setup.DisasterFrequency = (float)Math.Round(e.newValue, 1); ShowFrequency(); });
+            var frequencyRow = Ui.Field("How often", Ui.Box("os-row").With(frequency, frequencyLabel));
+            frequency.style.flexGrow = 1;
+            ShowFrequency();
+            side.Add(Ui.Segmented(new List<(DisasterSetting, string)> { (DisasterSetting.Off, "Off"), (DisasterSetting.On, "On") },
+                () => m_Setup.Disasters, v => { m_Setup.Disasters = v; frequencyRow.SetShown(v == DisasterSetting.On); }));
+            frequencyRow.SetShown(m_Setup.Disasters == DisasterSetting.On);
+            side.Add(frequencyRow);
+            side.Add(Ui.Text("1 is a realistic rate for the place. Disasters arrive in a later milestone; the choice is kept with the game.", "os-note"));
+
+            side.Add(Ui.Text("RULES", "os-h3"));
+            List<(string id, string name)> rulesets = FindRulesets();
+            if (!rulesets.Any(r => r.id == m_Setup.RulesetId))
+            {
+                m_Setup.RulesetId = string.Empty;
+            }
+
+            var rules = new List<(string, string)> { (string.Empty, Translations.T("Default ({0})", Rules.DefaultRulesetId)) };
+            rules.AddRange(rulesets.Where(r => r.id != Rules.DefaultRulesetId).Select(r => (r.id, r.name)));
+            var dropdown = new DropdownField(rules.Select(r => r.Item2).ToList(), Math.Max(0, rules.FindIndex(r => r.Item1 == m_Setup.RulesetId)));
+            dropdown.RegisterValueChangedCallback(_ => m_Setup.RulesetId = rules[dropdown.index].Item1);
+            side.Add(dropdown);
+            side.Add(Ui.Text("Country and local rules (election terms, taxes, land-use classes) are Lua rulesets from packages.", "os-note"));
+
+            int community = (m_Setup.EnabledMods ?? new string[0]).Length;
+            side.Add(Ui.Text("MODS", "os-h3"));
+            side.Add(Ui.Raw(community == 0
+                ? Translations.T("Only the game's own packages. Switch community packages on in Mods.")
+                : Translations.T("{0} community packages switched on (see Mods).", community), "os-note"));
+
+            side.Add(Ui.Text("START DATE", "os-h3"));
+            var year = new IntegerField { value = GameCalendar.ToDate(m_Setup.StartCalendarMs).Year };
+            year.RegisterValueChangedCallback(e => m_Setup.StartCalendarMs = GameCalendar.ToMilliseconds(Mathf.Clamp(e.newValue, 1900, 2200), 1, 1, 6));
+            side.Add(Ui.Field("Year", year));
+        }
+
+        static void AddSide(VisualElement parent, string english, Func<TrafficSide> get, Action<TrafficSide> set)
+        {
+            parent.Add(Ui.Field(english, Ui.Segmented(new List<(TrafficSide, string)> { (TrafficSide.Right, "Right"), (TrafficSide.Left, "Left") }, get, set)));
+        }
+
+        static List<(string id, string name)> FindRulesets()
+        {
+            var found = new List<(string, string)>();
+            var errors = new List<string>();
+            List<ModPackage> installed = GameContent.FindInstalled(errors);
+            try
+            {
+                SimClock clock = SimClock.Create(SimClockSystem.DefaultWorldSeed, GameCalendar.DefaultStartMs);
+                foreach (Ruleset r in Ruleset.LoadAll(installed, clock, errors))
+                {
+                    found.Add((r.FullId, $"{r.Name} ({r.FullId})"));
+                    r.Dispose();
+                }
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
+
+            return found;
+        }
+
+        // ---------- Start ----------
+
+        /// <summary>Presses Start, for scripted checks (the -osuistart switch).</summary>
+        public void PressStart() => StartGame();
+
+        void StartGame()
+        {
+            m_Error.text = string.Empty;
+            m_Settings.LastSetup = m_Setup.Clone();
+            m_Settings.Save();
+            GameSetup setup = m_Setup.Clone();
+            setup.EnabledMods = m_Settings.LastSetup.EnabledMods ?? new string[0];
+
+            try
+            {
+                switch (m_Source)
+                {
+                    case Source.RealPlace:
+                        StartRealPlace(setup);
+                        break;
+                    case Source.Generated:
+                    {
+                        TerrainMap map = MapCreation.Generate(m_GenWidth, m_GenLength, m_CellSize, setup.Seed);
+                        Launch(setup, map, Translations.T("Generated map {0}", setup.Seed));
+                        break;
+                    }
+
+                    default:
+                    {
+                        if (m_SelectedMap == null)
+                        {
+                            m_Error.text = Translations.T("Pick a map first.");
+                            return;
+                        }
+
+                        TerrainMap map = MapStorage.Load(m_SelectedMap.Folder, out string name);
+                        Launch(setup, map, name);
+                        break;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                m_Error.text = Translations.T("Could not start: {0}", e.Message);
+            }
+        }
+
+        void Launch(GameSetup setup, TerrainMap map, string name)
+        {
+            var errors = new List<string>();
+            if (!GameFlow.StartGame(setup, map, name, errors))
+            {
+                m_Error.text = Translations.T("Could not start: {0}", string.Join(" ", errors));
+            }
+        }
+
+        void StartRealPlace(GameSetup setup)
+        {
+            var job = new MapCreation.RealPlaceJob(m_PlaceName.value, m_Picker.AreaLatitude, m_Picker.AreaLongitude,
+                m_Picker.AreaWidth, m_Picker.AreaLength, m_CellSize, m_IncludeWater, m_IncludeLandUse);
+            if (job.Done && job.Error == null)
+            {
+                Launch(setup, job.Open(out string name), name);
+                return;
+            }
+
+            VisualElement host = m_ModalHost();
+            var backdrop = Ui.Box("os-modal-backdrop");
+            var modal = Ui.Box("os-panel", "os-modal");
+            modal.Add(Ui.Raw(Translations.T("Building {0}", job.Name), "os-h2"));
+            modal.Add(Ui.Text("The first time a place is used, its elevation and water are downloaded and imported. This can take a few minutes for a large area; after that the map opens at once.", "os-note"));
+            var progress = new ProgressBar { lowValue = 0f, highValue = 1f };
+            progress.style.marginTop = 12;
+            progress.style.marginBottom = 6;
+            var message = Ui.Raw(Translations.T("Starting…"), "os-dim", "os-small");
+            message.AddToClassList("os-wrap");
+            var cancel = Ui.Button("Cancel", () => job.Cancel());
+            modal.Add(progress);
+            modal.Add(message);
+            modal.Add(Ui.Box("os-footer").With(cancel));
+            backdrop.Add(modal);
+            host.Add(backdrop);
+
+            IVisualElementScheduledItem poll = null;
+            poll = backdrop.schedule.Execute(() =>
+            {
+                job.Pump(m => message.text = Translations.T(m));
+                progress.value = job.Progress;
+                progress.title = $"{job.Progress * 100f:0}%";
+                if (!job.Done)
+                {
+                    return;
+                }
+
+                poll.Pause();
+                backdrop.RemoveFromHierarchy();
+                if (job.Cancelled)
+                {
+                    m_Error.text = Translations.T("Cancelled. What was already downloaded is kept for next time.");
+                }
+                else if (job.Error != null)
+                {
+                    Debug.LogException(job.Error);
+                    m_Error.text = Translations.T("Could not build the map: {0}", job.Error.Message);
+                }
+                else
+                {
+                    Launch(setup, job.Open(out string name), name);
+                }
+            }).Every(100);
+        }
+    }
+}

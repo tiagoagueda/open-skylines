@@ -27,6 +27,7 @@ namespace OpenSkylines.Editor
         const string GroundMaterialPath = SettingsFolder + "/Ground.mat";
         const string ScenesFolder = "Assets/Scenes";
         const string SandboxScenePath = ScenesFolder + "/Sandbox.unity";
+        const string MenuScenePath = ScenesFolder + "/Menu.unity";
 
         static ProjectSetup()
         {
@@ -35,7 +36,7 @@ namespace OpenSkylines.Editor
                 return;
             }
 
-            if (!File.Exists(PipelineAssetPath) || !File.Exists(SandboxScenePath))
+            if (!File.Exists(PipelineAssetPath) || !File.Exists(SandboxScenePath) || !File.Exists(MenuScenePath))
             {
                 // Wait until the editor has finished loading before touching assets.
                 EditorApplication.delayCall += () => RunAll(openScene: true);
@@ -62,6 +63,8 @@ namespace OpenSkylines.Editor
             ConfigurePlayerSettings();
             ConfigureRenderPipeline();
             CreateSandboxScene(openScene);
+            CreateMenuScene();
+            ConfigureBuildScenes();
             AssetDatabase.SaveAssets();
             Debug.Log("OpenSkylines: project setup done. Commit Assets/Settings, Assets/Scenes, ProjectSettings and all new .meta files.");
         }
@@ -177,6 +180,64 @@ namespace OpenSkylines.Editor
 
             EditorSceneManager.SaveScene(scene, SandboxScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(SandboxScenePath, true) };
+        }
+
+        /// <summary>
+        /// The start menu's scene: only a camera. The menu itself (UI Toolkit)
+        /// installs itself when this scene loads; see OpenSkylines.UI.MainMenu.
+        /// </summary>
+        static void CreateMenuScene()
+        {
+            if (File.Exists(MenuScenePath))
+            {
+                return;
+            }
+
+            if (!Application.isBatchMode && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo())
+            {
+                return;
+            }
+
+            EnsureFolder(ScenesFolder);
+            string previousPath = EditorSceneManager.GetActiveScene().path;
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            var cameraObject = new GameObject("Main Camera");
+            cameraObject.tag = "MainCamera";
+            var camera = cameraObject.AddComponent<Camera>();
+            camera.clearFlags = CameraClearFlags.SolidColor;
+            camera.backgroundColor = new Color(0.063f, 0.102f, 0.137f);
+            cameraObject.AddComponent<UniversalAdditionalCameraData>();
+            cameraObject.AddComponent<AudioListener>();
+
+            EditorSceneManager.SaveScene(scene, MenuScenePath);
+            if (!string.IsNullOrEmpty(previousPath))
+            {
+                EditorSceneManager.OpenScene(previousPath);
+            }
+        }
+
+        /// <summary>The menu scene first (a player build starts there), then the city scene.</summary>
+        static void ConfigureBuildScenes()
+        {
+            var scenes = new System.Collections.Generic.List<EditorBuildSettingsScene>();
+            foreach (string path in new[] { MenuScenePath, SandboxScenePath })
+            {
+                if (File.Exists(path))
+                {
+                    scenes.Add(new EditorBuildSettingsScene(path, true));
+                }
+            }
+
+            foreach (EditorBuildSettingsScene existing in EditorBuildSettings.scenes)
+            {
+                if (existing.path != MenuScenePath && existing.path != SandboxScenePath)
+                {
+                    scenes.Add(existing);
+                }
+            }
+
+            EditorBuildSettings.scenes = scenes.ToArray();
         }
 
         static Material GetOrCreateGroundMaterial()

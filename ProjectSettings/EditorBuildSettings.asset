@@ -6,6 +6,9 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
+    path: Assets/Scenes/Menu.unity
+    guid: a1a4c016806cfac48ba72194093e15bb
+  - enabled: 1
     path: Assets/Scenes/Sandbox.unity
     guid: b4f95240920aebb45a7878935e09f9e1
   m_configObjects: {}

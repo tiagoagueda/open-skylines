@@ -1,0 +1,182 @@
+using System.Collections;
+using System.Collections.Generic;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Presentation.Debugging;
+using OpenSkylines.Simulation;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// The start menu: new game, load, mods, settings, quit. Installs itself in
+    /// the menu scene, so the scene needs only a camera.
+    ///
+    /// Developer switches: any map switch of <see cref="DevCommandLine"/>
+    /// (-osmap, -osnewmap, -osrealmap, -osdemo) skips the menu straight to the
+    /// city. -osuipage new|load|mods|settings opens a page, -osuitab
+    /// real|generated|existing a new-game tab, -osuistart presses Start on
+    /// it, and -osuishot file.png saves a screenshot after a few seconds and quits.
+    /// </summary>
+    public sealed class MainMenu : MonoBehaviour
+    {
+        public enum Page
+        {
+            Home,
+            NewGame,
+            Load,
+            Mods,
+            Settings,
+        }
+
+        VisualElement m_Root;
+        VisualElement m_Content;
+        readonly Dictionary<Page, Button> m_Nav = new Dictionary<Page, Button>();
+        Page m_Page = Page.Home;
+        NewGamePage.Source m_NewGameSource = NewGamePage.Source.RealPlace;
+        NewGamePage m_NewGamePage;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Install()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            InstallIn(SceneManager.GetActiveScene());
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => InstallIn(scene);
+
+        static void InstallIn(Scene scene)
+        {
+            if (scene.name != GameFlow.MenuScene || FindAnyObjectByType<MainMenu>() != null)
+            {
+                return;
+            }
+
+            if (DevCommandLine.Has("-osmap") || DevCommandLine.Has("-osnewmap") || DevCommandLine.Has("-osrealmap") || DevCommandLine.Has("-osdemo"))
+            {
+                SceneManager.LoadScene(GameFlow.CityScene);
+                return;
+            }
+
+            new GameObject("Main Menu").AddComponent<MainMenu>();
+        }
+
+        void Awake()
+        {
+            GameSpeed.Paused = true;
+            m_Root = Ui.CreateDocument(gameObject);
+            Build();
+
+            string page = DevCommandLine.Value("-osuipage");
+            string tab = DevCommandLine.Value("-osuitab");
+            if (tab == "generated") m_NewGameSource = NewGamePage.Source.Generated;
+            if (tab == "existing") m_NewGameSource = NewGamePage.Source.Existing;
+            switch (page)
+            {
+                case "new": Show(Page.NewGame); break;
+                case "load": Show(Page.Load); break;
+                case "mods": Show(Page.Mods); break;
+                case "settings": Show(Page.Settings); break;
+            }
+        }
+
+        IEnumerator Start()
+        {
+            if (DevCommandLine.Has("-osuistart") && m_NewGamePage != null)
+            {
+                yield return new WaitForSecondsRealtime(2f);
+                m_NewGamePage.PressStart();
+                yield break;
+            }
+
+            string shot = DevCommandLine.Value("-osuishot");
+            if (shot == null)
+            {
+                yield break;
+            }
+
+            yield return new WaitForSecondsRealtime(6f);
+            yield return new WaitForEndOfFrame();
+            var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+            texture.Apply();
+            System.IO.File.WriteAllBytes(shot, texture.EncodeToPNG());
+            Destroy(texture);
+            yield return new WaitForSecondsRealtime(1f);
+            Application.Quit();
+        }
+
+        void Build()
+        {
+            m_Root.Clear();
+            m_Nav.Clear();
+            m_Root.Add(new Backdrop().Classes("os-fill"));
+
+            var menu = Ui.Box("os-fill", "os-menu");
+            var sidebar = Ui.Box("os-sidebar", "os-col");
+            sidebar.Add(Ui.Raw("Open<color=#F2B544>Skylines</color>", "os-title"));
+            sidebar.Add(Ui.Text("A city builder at real scale, on real places.", "os-subtitle"));
+            AddNav(sidebar, Page.NewGame, "New game");
+            AddNav(sidebar, Page.Load, "Load");
+            AddNav(sidebar, Page.Mods, "Mods");
+            AddNav(sidebar, Page.Settings, "Settings");
+            sidebar.Add(Ui.Box("os-grow"));
+            sidebar.Add(Ui.Button("Quit", GameFlow.Quit, "os-nav", "os-quiet"));
+            sidebar.Add(Ui.Raw($"v{GameVersion.Current} · MIT · {Application.unityVersion}", "os-version"));
+            menu.Add(sidebar);
+
+            m_Content = Ui.Box("os-content", "os-col");
+            menu.Add(m_Content);
+            m_Root.Add(menu);
+            Tooltips.Enable(m_Root);
+            Show(m_Page);
+        }
+
+        void AddNav(VisualElement parent, Page page, string english)
+        {
+            Button b = Ui.Button(english, () => Show(m_Page == page ? Page.Home : page), "os-nav");
+            m_Nav[page] = b;
+            parent.Add(b);
+        }
+
+        public void Show(Page page)
+        {
+            m_Page = page;
+            foreach (KeyValuePair<Page, Button> pair in m_Nav)
+            {
+                pair.Value.SetSelected(pair.Key == page);
+            }
+
+            m_Content.Clear();
+            m_Content.EnableInClassList("os-content--empty", page == Page.Home);
+            switch (page)
+            {
+                case Page.NewGame:
+                    m_NewGamePage = new NewGamePage(() => m_Root, m_NewGameSource);
+                    m_Content.Add(m_NewGamePage.Root);
+                    break;
+                case Page.Load:
+                    m_Content.Add(LoadPage.Build());
+                    break;
+                case Page.Mods:
+                    m_Content.Add(ModsPage.Build());
+                    break;
+                case Page.Settings:
+                    m_Content.Add(SettingsPage.Build(() => Build()));
+                    break;
+            }
+        }
+
+        void Update()
+        {
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && m_Page != Page.Home)
+            {
+                Show(Page.Home);
+            }
+        }
+    }
+}

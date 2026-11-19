@@ -1,0 +1,116 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Scripting;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// Installed packages (.osmod) with a switch each. The game's own core
+    /// packages are always on. The set is checked with the same resolver a
+    /// game start uses, so a set that cannot load says why before starting.
+    /// </summary>
+    public static class ModsPage
+    {
+        public static VisualElement Build()
+        {
+            var page = Ui.Box("os-col", "os-grow");
+            page.Add(Ui.Text("Mods", "os-h2"));
+            page.Add(Ui.Text("Packages add content and rules. The game's own content is a package too, always on. Community packages go in the Mods folder.", "os-note"));
+
+            var status = Ui.Raw(string.Empty, "os-note");
+            var list = new ScrollView(ScrollViewMode.Vertical);
+            list.style.marginTop = 10;
+
+            var toolbar = Ui.Box("os-row").With(
+                Ui.Button("Open the mods folder", () =>
+                {
+                    Directory.CreateDirectory(ModPaths.UserModsFolder);
+                    Application.OpenURL("file:///" + ModPaths.UserModsFolder.Replace('\\', '/'));
+                }),
+                Ui.Button("Refresh", () => Fill(list, status)));
+            page.Add(toolbar);
+            page.Add(list);
+            page.Add(status);
+            Fill(list, status);
+            return page;
+        }
+
+        static void Fill(ScrollView list, Label status)
+        {
+            list.Clear();
+            var errors = new List<string>();
+            List<ModPackage> installed = GameContent.FindInstalled(errors);
+            UserSettings settings = UserSettings.Current;
+            var enabled = new HashSet<string>(settings.LastSetup.EnabledMods ?? new string[0]);
+
+            void Check()
+            {
+                var requests = installed
+                    .Where(p => p.Manifest.IsCore || enabled.Contains(p.Id))
+                    .Select(p => p.Id).Distinct().Select(id => new ModRequest(id)).ToList();
+                ModResolution resolution = ModResolver.Resolve(installed, requests);
+                if (resolution.Success)
+                {
+                    status.RemoveFromClassList("os-error");
+                    status.text = Translations.T("{0} packages will load, in this order: {1}.",
+                        resolution.LoadOrder.Count, string.Join(", ", resolution.LoadOrder.Select(p => p.ToString())));
+                }
+                else
+                {
+                    status.AddToClassList("os-error");
+                    status.text = Translations.T("This set cannot load: {0}", string.Join(" ", resolution.Errors));
+                }
+            }
+
+            if (installed.Count == 0)
+            {
+                list.Add(Ui.Box("os-empty").With(Ui.Text("No packages found.")));
+            }
+
+            foreach (IGrouping<string, ModPackage> group in installed.GroupBy(p => p.Id).OrderBy(g => g.First().Manifest.IsCore ? 0 : 1).ThenBy(g => g.Key))
+            {
+                ModPackage newest = group.OrderByDescending(p => p.Version).First();
+                ModManifest m = newest.Manifest;
+                var item = Ui.Box("os-list-item");
+                var text = Ui.Box("os-col", "os-grow");
+                var title = Ui.Box("os-row").With(Ui.Raw(string.IsNullOrEmpty(m.Name) ? m.Id : m.Name, "os-list-item-title"));
+                title.Add(Ui.Raw(string.Join(", ", group.Select(p => p.Version.ToString())), "os-badge"));
+                if (m.IsCore) title.Add(Ui.Text("game", "os-badge", "os-badge--core"));
+                if ((m.Kind & ModKind.Lua) != 0) title.Add(Ui.Raw("Lua", "os-badge"));
+                if ((m.Kind & ModKind.CSharp) != 0) title.Add(Ui.Text("C#, not sandboxed", "os-badge", "os-badge--warn"));
+                text.Add(title);
+                text.Add(Ui.Raw(m.Id + (string.IsNullOrEmpty(m.Author) ? string.Empty : " · " + m.Author), "os-tiny", "os-faint"));
+                if (!string.IsNullOrEmpty(m.Description)) text.Add(Ui.Raw(m.Description, "os-note"));
+                item.Add(text);
+
+                var toggle = new Toggle { value = m.IsCore || enabled.Contains(m.Id) };
+                toggle.SetEnabled(!m.IsCore);
+                string id = m.Id;
+                toggle.RegisterValueChangedCallback(e =>
+                {
+                    if (e.newValue) enabled.Add(id);
+                    else enabled.Remove(id);
+                    settings.LastSetup.EnabledMods = enabled.ToArray();
+                    settings.Save();
+                    item.SetSelected(e.newValue);
+                    Check();
+                });
+                item.SetSelected(toggle.value);
+                item.Add(toggle);
+                list.Add(item);
+            }
+
+            foreach (string error in errors)
+            {
+                list.Add(Ui.Raw(error, "os-error"));
+            }
+
+            Check();
+        }
+    }
+}

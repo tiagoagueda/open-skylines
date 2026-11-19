@@ -1,0 +1,25 @@
+{
+  "name": "OpenSkylines.UI",
+  "rootNamespace": "OpenSkylines.UI",
+  "references": [
+    "OpenSkylines.Core",
+    "OpenSkylines.Simulation",
+    "OpenSkylines.Commands",
+    "OpenSkylines.Presentation",
+    "OpenSkylines.Scripting",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.InputSystem",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
