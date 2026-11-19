@@ -1,5 +1,16 @@
 # First open in the Unity editor
 
+> **Done.** The project was first opened with Unity 6000.3.28f1 (6.3 LTS) and the
+> generated files are committed. Packages now pin Entities 1.5.0, Entities
+> Graphics 1.5.0, Input System 1.20.1, URP 17.3.0 and Test Framework 1.6.0.
+> This page is kept for reference. Batch-mode equivalents of the steps below:
+>
+> ```
+> Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.ProjectSetup.RunBatch
+> Unity.exe -batchmode -projectPath . -runTests -testPlatform EditMode -testResults results.xml
+> Unity.exe -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod OpenSkylines.Editor.PlayerBuild.BuildWindows64
+> ```
+
 This repository was set up by hand, without the Unity editor, so a few things
 only exist after the project has been opened once. Do this once, on one
 machine, and commit the result. Nobody needs to repeat it afterwards.

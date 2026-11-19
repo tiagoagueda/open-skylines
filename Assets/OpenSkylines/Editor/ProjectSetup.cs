@@ -19,7 +19,7 @@ namespace OpenSkylines.Editor
     /// idempotent: existing assets and scenes are left alone.
     /// </summary>
     [InitializeOnLoad]
-    static class ProjectSetup
+    public static class ProjectSetup
     {
         const string SettingsFolder = "Assets/Settings";
         const string PipelineAssetPath = SettingsFolder + "/OpenSkylines_URP.asset";
@@ -41,6 +41,12 @@ namespace OpenSkylines.Editor
                 EditorApplication.delayCall += () => RunAll(openScene: true);
             }
         }
+
+        /// <summary>
+        /// Entry point for batch mode, where the automatic run above is skipped:
+        /// Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.ProjectSetup.RunBatch
+        /// </summary>
+        public static void RunBatch() => RunAll(openScene: false);
 
         [MenuItem("OpenSkylines/Set Up Project")]
         static void RunFromMenu() => RunAll(openScene: true);
