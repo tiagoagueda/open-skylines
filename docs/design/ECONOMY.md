@@ -47,3 +47,35 @@ governs it.
 - Legal debt limits set by the ruleset; breaching them leads towards
   bankruptcy, which the player accepts or the municipality declares
   through politics (see Decisions in the roadmap).
+
+## Land (decided 19 November 2026)
+
+- The municipality zones land (within the land-use plan); private owners
+  and developers decide what gets built and when, based on expected
+  return.
+- The municipality can buy land, expropriate it through politics with
+  compensation, and sell or lease it.
+
+## Housing (decided 19 November 2026)
+
+- Every building has an owner: a landlord, a firm, an owner-occupier
+  household, or the municipality.
+- Rents and prices follow the market (demand, land value, building
+  quality). Households move when they cannot afford their home or find a
+  better one.
+- Social housing is built or funded by the municipality, with rules on who
+  qualifies and what rent they pay.
+
+## Goods (decided 19 November 2026)
+
+- A basic set of broad goods (roughly 20 to 30: food, fuel, building
+  materials, machinery, consumer goods, ...) in production chains from raw
+  resources to services.
+- Goods are content definitions, so mods add goods and chains.
+
+## Firms (decided 19 November 2026)
+
+- Firms are founded, grow, shrink, relocate and go bankrupt on their own,
+  driven by demand, costs, workers and access.
+- The player attracts firms with incentives: tax breaks, cheap or free
+  land, infrastructure, training.
