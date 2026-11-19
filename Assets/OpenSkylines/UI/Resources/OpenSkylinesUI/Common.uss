@@ -421,3 +421,18 @@
     -unity-text-align: middle-center;
     padding: 0 4px;
 }
+
+/* Console */
+.os-console {
+    position: absolute;
+    left: 18%;
+    right: 18%;
+    top: 84px;
+    height: 42%;
+    padding: 10px 12px;
+    background-color: rgb(10, 16, 22);
+}
+.os-console-output { flex-grow: 1; margin: 4px 0; }
+.os-console-line { font-size: 13px; white-space: pre-wrap; color: var(--os-dim); }
+.os-console-echo { color: var(--os-accent); margin-top: 4px; }
+.os-root .os-console-input .unity-base-text-field__input { background-color: #05090C; border-color: var(--os-accent); font-size: 14px; }

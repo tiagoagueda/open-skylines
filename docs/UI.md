@@ -90,12 +90,42 @@ language change). Translations are gettext PO files:
 header `Language-Name` is what the settings page shows. A test checks that
 every shipped translation keeps the `{0}` placeholders of its English text.
 
+## Settings
+
+Four tabs, all saved in `settings.json` and applied at once:
+
+- **General**: language, units, interface size, advisors, notification filter, map data servers.
+- **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
+- **Sound**: master volume (the audio listener) and per-channel volumes in `GameAudio` (city sounds, ambience, interface) for the systems that will make sounds; mute in the background.
+- **Music**: on or off, volume, shuffle. `MusicPlayer` plays `.ogg`, `.mp3` and `.wav` files from `StreamingAssets/Music` and `<persistent data>/Music`.
+
+## Console
+
+**Ctrl+Shift+C** opens and closes the console, in the menu and in a city.
+Enter runs a command, Up and Down walk the history, Tab completes, Esc
+closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
+`pace day|week|month`, `date`, `notify`, `version`, `clear`.
+
+- **Cheats are hidden by default.** The cheats section of the new-game
+  screen appears only after `cheats on`; the choice is saved in
+  `settings.json`. While they are hidden, a new game starts with no cheats,
+  whatever was ticked before.
+- **Commands that change the simulation go through the command queue**
+  (`pace` enqueues `SetCalendarPaceCommand`); local things (game speed,
+  what the menus show) change directly. Systems add commands with
+  `ConsoleCommands.Register(new ConsoleCommand { Name, Usage, Help, Run })`.
+- While the console or any text field has the focus,
+  `ToolCoordinator.TextInputActive` is set and the tools, the camera keys
+  and the speed keys ignore the keyboard.
+
 ## Developer switches
 
 | Switch | Effect |
 | --- | --- |
 | `-osuipage new\|load\|mods\|settings` | Open a menu page |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
+| `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
+| `-osuiconsole "command"` | Open the console and run a command |
 | `-osuistart` | Press Start on the new-game page |
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
 | `-osmap`, `-osnewmap`, `-osrealmap`, `-osdemo` | Skip the menu (see `MapBootstrap`, `DevCommandLine`) |

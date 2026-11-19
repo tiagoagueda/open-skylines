@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Presentation.Debugging;
+using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -17,7 +18,8 @@ namespace OpenSkylines.UI
     /// Developer switches: any map switch of <see cref="DevCommandLine"/>
     /// (-osmap, -osnewmap, -osrealmap, -osdemo) skips the menu straight to the
     /// city. -osuipage new|load|mods|settings opens a page, -osuitab
-    /// real|generated|existing a new-game tab, -osuistart presses Start on
+    /// real|generated|existing a new-game tab (graphics|sound|music a settings
+    /// tab), -osuiconsole "command" opens the console and runs it, -osuistart presses Start on
     /// it, and -osuishot file.png saves a screenshot after a few seconds and quits.
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
@@ -165,7 +167,14 @@ namespace OpenSkylines.UI
                     m_Content.Add(ModsPage.Build());
                     break;
                 case Page.Settings:
-                    m_Content.Add(SettingsPage.Build(() => Build()));
+                    SettingsPage.Tab? tab = DevCommandLine.Value("-osuitab") switch
+                    {
+                        "graphics" => SettingsPage.Tab.Graphics,
+                        "sound" => SettingsPage.Tab.Sound,
+                        "music" => SettingsPage.Tab.Music,
+                        _ => null,
+                    };
+                    m_Content.Add(SettingsPage.Build(() => Build(), tab));
                     break;
             }
         }
@@ -173,7 +182,7 @@ namespace OpenSkylines.UI
         void Update()
         {
             Keyboard keyboard = Keyboard.current;
-            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && m_Page != Page.Home)
+            if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame && m_Page != Page.Home && !GameConsole.OwnsKeyboard && !ToolCoordinator.TextInputActive)
             {
                 Show(Page.Home);
             }

@@ -658,3 +658,200 @@ msgstr "sáb"
 
 msgid "Sun"
 msgstr "dom"
+
+# ---------- Settings tabs ----------
+msgid "Graphics"
+msgstr "Gráficos"
+
+msgid "Sound"
+msgstr "Som"
+
+msgid "Music"
+msgstr "Música"
+
+msgid "INTERFACE"
+msgstr "INTERFACE"
+
+msgid "SCREEN"
+msgstr "ECRÃ"
+
+msgid "Resolution"
+msgstr "Resolução"
+
+msgid "The screen's own"
+msgstr "A do ecrã"
+
+msgid "Vertical sync"
+msgstr "Sincronização vertical"
+
+msgid "Frame rate limit"
+msgstr "Limite de imagens por segundo"
+
+msgid "None"
+msgstr "Nenhum"
+
+msgid "QUALITY"
+msgstr "QUALIDADE"
+
+msgid "Quality preset"
+msgstr "Predefinição de qualidade"
+
+msgid "Render scale"
+msgstr "Escala de renderização"
+
+msgid "Shadow distance"
+msgstr "Distância das sombras"
+
+msgid "Antialiasing"
+msgstr "Antisserrilhado"
+
+msgid "Render scale draws the city at a lower or higher resolution than the screen; the interface stays sharp."
+msgstr "A escala de renderização desenha a cidade a uma resolução menor ou maior que a do ecrã; a interface mantém-se nítida."
+
+msgid "Render scale, shadow distance and antialiasing are saved here and apply in the built game; the editor keeps the project's settings."
+msgstr "A escala de renderização, a distância das sombras e o antisserrilhado ficam guardados e aplicam-se no jogo compilado; o editor mantém as definições do projeto."
+
+msgid "VOLUME"
+msgstr "VOLUME"
+
+msgid "Master"
+msgstr "Geral"
+
+msgid "City sounds"
+msgstr "Sons da cidade"
+
+msgid "Ambience"
+msgstr "Ambiente"
+
+msgid "Interface"
+msgstr "Interface"
+
+msgid "BACKGROUND"
+msgstr "EM SEGUNDO PLANO"
+
+msgid "Mute in the background"
+msgstr "Silenciar em segundo plano"
+
+msgid "City sounds (traffic, construction, sirens) and ambience arrive with the systems that make them; their volumes are kept for them. Music has its own tab."
+msgstr "Os sons da cidade (trânsito, obras, sirenes) e do ambiente chegam com os sistemas que os produzem; os volumes ficam guardados para eles. A música tem o seu próprio separador."
+
+msgid "MUSIC"
+msgstr "MÚSICA"
+
+msgid "Play music"
+msgstr "Tocar música"
+
+msgid "Music volume"
+msgstr "Volume da música"
+
+msgid "Order"
+msgstr "Ordem"
+
+msgid "Shuffle"
+msgstr "Aleatória"
+
+msgid "In order"
+msgstr "Por ordem"
+
+msgid "TRACKS"
+msgstr "FAIXAS"
+
+msgid "Nothing playing."
+msgstr "Nada a tocar."
+
+msgid "Now playing: {0}"
+msgstr "A tocar: {0}"
+
+msgid "No music yet. Put .ogg, .mp3 or .wav files in the Music folder of the game's data folder."
+msgstr "Ainda não há música. Ponha ficheiros .ogg, .mp3 ou .wav na pasta Music da pasta de dados do jogo."
+
+msgid "Next track"
+msgstr "Faixa seguinte"
+
+msgid "Look for new tracks"
+msgstr "Procurar novas faixas"
+
+msgid "Open the music folder"
+msgstr "Abrir a pasta da música"
+
+# ---------- Console ----------
+msgid "Console"
+msgstr "Consola"
+
+msgid "Type help for the commands."
+msgstr "Escreva help para ver os comandos."
+
+msgid "Unknown command '{0}'. Type help for the list."
+msgstr "Comando desconhecido '{0}'. Escreva help para ver a lista."
+
+msgid "{0} failed: {1}"
+msgstr "{0} falhou: {1}"
+
+msgid "Lists the commands, or explains one."
+msgstr "Lista os comandos, ou explica um."
+
+msgid "Empties the console."
+msgstr "Limpa a consola."
+
+msgid "Shows or hides the cheats on the new-game screen."
+msgstr "Mostra ou esconde as batotas no ecrã de novo jogo."
+
+msgid "Use: cheats on, or cheats off."
+msgstr "Use: cheats on, ou cheats off."
+
+msgid "Cheats are shown on the new-game screen."
+msgstr "As batotas aparecem no ecrã de novo jogo."
+
+msgid "Cheats are hidden on the new-game screen."
+msgstr "As batotas estão escondidas no ecrã de novo jogo."
+
+msgid "This game has no cheats."
+msgstr "Este jogo não tem batotas."
+
+msgid "This game's cheats: {0}"
+msgstr "Batotas deste jogo: {0}"
+
+msgid "Pauses or resumes the game."
+msgstr "Pausa ou retoma o jogo."
+
+msgid "Paused."
+msgstr "Em pausa."
+
+msgid "Running at {0}×."
+msgstr "A correr a {0}×."
+
+msgid "Sets the game speed on this computer (1, 2 and 4 are on the top bar)."
+msgstr "Define a velocidade do jogo neste computador (1, 2 e 4 estão na barra superior)."
+
+msgid "Speed is {0}×. Use: speed 2"
+msgstr "A velocidade é {0}×. Use: speed 2"
+
+msgid "Sets how much calendar time passes in an hour of play."
+msgstr "Define quanto tempo de calendário passa numa hora de jogo."
+
+msgid "Time runs at {0}. Use: pace week"
+msgstr "O tempo corre a {0}. Use: pace week"
+
+msgid "Use: pace day, pace week or pace month."
+msgstr "Use: pace day, pace week ou pace month."
+
+msgid "Time will run at {0} from the next tick."
+msgstr "O tempo vai correr a {0} a partir do próximo passo."
+
+msgid "Shows the calendar date and the simulation tick."
+msgstr "Mostra a data do calendário e o passo da simulação."
+
+msgid "No game is running."
+msgstr "Nenhum jogo a decorrer."
+
+msgid "Posts a test notification to the timeline."
+msgstr "Publica uma notificação de teste na cronologia."
+
+msgid "Use: notify warning Something happened"
+msgstr "Use: notify warning Aconteceu algo"
+
+msgid "Posted."
+msgstr "Publicada."
+
+msgid "Shows the game and Unity versions."
+msgstr "Mostra as versões do jogo e do Unity."

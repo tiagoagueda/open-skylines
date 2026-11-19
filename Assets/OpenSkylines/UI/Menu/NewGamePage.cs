@@ -400,16 +400,23 @@ namespace OpenSkylines.UI
                 () => m_Setup.Pace, v => m_Setup.Pace = v));
             side.Add(Ui.Text("How much calendar time passes in an hour of play. Cars and people always move at their real speed. You can change it during the game.", "os-note"));
 
-            side.Add(Ui.Text("CHEATS", "os-h3"));
+            // Hidden until switched on from the console ("cheats on").
+            var cheats = Ui.Box("os-col");
+            side.Add(cheats);
+            cheats.Add(Ui.Text("CHEATS", "os-h3"));
             foreach (Cheats cheat in new[] { Cheats.UnlimitedMoney, Cheats.UnlimitedResources, Cheats.TakeMunicipalityWithoutElection, Cheats.InstantConstruction, Cheats.GodModeDisasters })
             {
                 Cheats c = cheat;
                 var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c) };
                 toggle.RegisterValueChangedCallback(e => m_Setup.Cheats = e.newValue ? m_Setup.Cheats | c : m_Setup.Cheats & ~c);
-                side.Add(toggle);
+                cheats.Add(toggle);
             }
 
-            side.Add(Ui.Text("Chosen now, fixed for the game. Cheats turn off some achievements.", "os-note"));
+            cheats.Add(Ui.Text("Chosen now, fixed for the game. Cheats turn off some achievements.", "os-note"));
+            void ShowCheats() => cheats.SetShown(UserSettings.Current.ShowCheats);
+            ShowCheats();
+            UserSettings.CheatsVisibilityChanged += ShowCheats;
+            cheats.RegisterCallback<DetachFromPanelEvent>(_ => UserSettings.CheatsVisibilityChanged -= ShowCheats);
 
             side.Add(Ui.Text("TRAFFIC SIDE", "os-h3"));
             AddSide(side, "Roads", () => m_Setup.TrafficSides.Road, v => m_Setup.TrafficSides.Road = v);
@@ -497,6 +504,12 @@ namespace OpenSkylines.UI
             m_Settings.LastSetup = m_Setup.Clone();
             m_Settings.Save();
             GameSetup setup = m_Setup.Clone();
+            if (!m_Settings.ShowCheats)
+            {
+                // Hidden cheats are off, whatever was chosen while they were shown.
+                setup.Cheats = Cheats.None;
+            }
+
             setup.EnabledMods = m_Settings.LastSetup.EnabledMods ?? new string[0];
 
             try

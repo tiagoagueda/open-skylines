@@ -277,7 +277,7 @@ namespace OpenSkylines.Tests
         [Test]
         public void PagesBuildWithoutErrors()
         {
-            Assert.That(SettingsPage.Build(null).Query<Button>().ToList().Count, Is.GreaterThan(10));
+            Assert.That(SettingsPage.Build(null, SettingsPage.Tab.General).Query<Button>().ToList().Count, Is.GreaterThan(8));
             Assert.That(ModsPage.Build().Query<Toggle>().ToList().Count, Is.GreaterThan(0), "the core packages are listed");
             Assert.That(LoadPage.Build().Query<Label>().ToList().Count, Is.GreaterThan(0));
             foreach (NewGamePage.Source source in new[] { NewGamePage.Source.RealPlace, NewGamePage.Source.Generated, NewGamePage.Source.Existing })
@@ -298,6 +298,109 @@ namespace OpenSkylines.Tests
             {
                 var icon = new Icon(kind);
                 Assert.That(icon.Kind, Is.EqualTo(kind));
+            }
+        }
+    }
+}
+
+namespace OpenSkylines.Tests
+{
+    using OpenSkylines.Commands;
+    using OpenSkylines.Simulation;
+
+    public class ConsoleTests
+    {
+        bool m_ShowCheats;
+
+        [SetUp]
+        public void Remember()
+        {
+            m_ShowCheats = UserSettings.Current.ShowCheats;
+            CommandQueue.Clear();
+        }
+
+        [TearDown]
+        public void Restore()
+        {
+            UserSettings.Current.SetShowCheats(m_ShowCheats);
+            CommandQueue.Clear();
+            GameSpeed.Reset();
+        }
+
+        [Test]
+        public void HelpListsTheCommandsAndUnknownOnesSaySo()
+        {
+            string help = ConsoleCommands.Execute("help");
+            foreach (string name in new[] { "cheats", "pace", "speed", "pause", "clear", "help" })
+            {
+                StringAssert.Contains(name, help);
+            }
+
+            StringAssert.Contains("Unknown command", ConsoleCommands.Execute("fly"));
+            Assert.That(ConsoleCommands.Execute("   "), Is.Empty);
+            Assert.That(ConsoleCommands.Complete("ch"), Is.EqualTo(new[] { "cheats" }));
+        }
+
+        [Test]
+        public void CheatsAreHiddenByDefaultAndToggleFromTheConsole()
+        {
+            Assert.That(new UserSettings().ShowCheats, Is.False);
+            int changes = 0;
+            void Count() => changes++;
+            UserSettings.CheatsVisibilityChanged += Count;
+            try
+            {
+                UserSettings.Current.SetShowCheats(false);
+                ConsoleCommands.Execute("cheats on");
+                Assert.That(UserSettings.Current.ShowCheats, Is.True);
+                ConsoleCommands.Execute("cheats OFF");
+                Assert.That(UserSettings.Current.ShowCheats, Is.False);
+                StringAssert.Contains("Use:", ConsoleCommands.Execute("cheats maybe"));
+                Assert.That(changes, Is.GreaterThanOrEqualTo(2));
+            }
+            finally
+            {
+                UserSettings.CheatsVisibilityChanged -= Count;
+            }
+        }
+
+        [Test]
+        public void NewGameShowsCheatsOnlyWhenSwitchedOn()
+        {
+            int CheatToggles(NewGamePage page) => page.Root.Query<Toggle>().Where(t => t.text == GameFlow.CheatName(Core.Setup.Cheats.UnlimitedMoney)).ToList()
+                .Count(t => t.parent.resolvedStyle.display != DisplayStyle.None && !t.parent.ClassListContains("os-hidden"));
+            UserSettings.Current.SetShowCheats(false);
+            Assert.That(CheatToggles(new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated)), Is.EqualTo(0));
+            UserSettings.Current.SetShowCheats(true);
+            Assert.That(CheatToggles(new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PaceGoesThroughTheCommandQueue()
+        {
+            ConsoleCommands.Execute("pace week");
+            Assert.That(CommandQueue.PendingCount, Is.EqualTo(1));
+            ConsoleCommands.Execute("pace fortnight");
+            Assert.That(CommandQueue.PendingCount, Is.EqualTo(1), "a bad pace enqueues nothing");
+        }
+
+        [Test]
+        public void SpeedAndPauseAreLocal()
+        {
+            ConsoleCommands.Execute("speed 4");
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(4));
+            ConsoleCommands.Execute("pause");
+            Assert.That(GameSpeed.Paused, Is.True);
+            Assert.That(CommandQueue.PendingCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void EverySettingsTabBuilds()
+        {
+            foreach (SettingsPage.Tab tab in System.Enum.GetValues(typeof(SettingsPage.Tab)))
+            {
+                VisualElement page = SettingsPage.Build(null, tab);
+                Assert.That(page.Query<Button>().Where(b => b.ClassListContains("os-selected")).ToList().Count, Is.GreaterThan(0), tab.ToString());
             }
         }
     }

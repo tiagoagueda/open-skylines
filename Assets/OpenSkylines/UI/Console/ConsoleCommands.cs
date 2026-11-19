@@ -1,0 +1,244 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Simulation;
+using Unity.Entities;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>One console command: a name, how to use it and what it does.</summary>
+    public sealed class ConsoleCommand
+    {
+        public string Name;
+
+        /// <summary>Arguments, for help: "on|off".</summary>
+        public string Usage = string.Empty;
+
+        /// <summary>What it does, in English.</summary>
+        public string Help;
+
+        /// <summary>Runs with the words after the name; returns the text to print.</summary>
+        public Func<string[], string> Run;
+    }
+
+    /// <summary>
+    /// The console's commands. Systems add theirs with <see cref="Register"/>.
+    /// A command that changes the simulation must enqueue an
+    /// <see cref="ISimCommand"/>, never change state itself, so the game
+    /// stays deterministic and replays the same; local things (game speed,
+    /// what the menus show) can change directly.
+    /// </summary>
+    public static class ConsoleCommands
+    {
+        static readonly SortedDictionary<string, ConsoleCommand> s_Commands = new SortedDictionary<string, ConsoleCommand>(StringComparer.Ordinal);
+
+        public static IEnumerable<ConsoleCommand> All => s_Commands.Values;
+
+        public static void Register(ConsoleCommand command) => s_Commands[command.Name.ToLowerInvariant()] = command;
+
+        /// <summary>Runs a line of input. Returns the text to print.</summary>
+        public static string Execute(string line)
+        {
+            string[] words = (line ?? string.Empty).Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length == 0)
+            {
+                return string.Empty;
+            }
+
+            if (!s_Commands.TryGetValue(words[0].ToLowerInvariant(), out ConsoleCommand command))
+            {
+                return Translations.T("Unknown command '{0}'. Type help for the list.", words[0]);
+            }
+
+            try
+            {
+                return command.Run(words.Skip(1).ToArray()) ?? string.Empty;
+            }
+            catch (Exception e)
+            {
+                return Translations.T("{0} failed: {1}", command.Name, e.Message);
+            }
+        }
+
+        /// <summary>Commands whose name starts with <paramref name="prefix"/>, for Tab completion.</summary>
+        public static List<string> Complete(string prefix) =>
+            s_Commands.Keys.Where(k => k.StartsWith(prefix.ToLowerInvariant(), StringComparison.Ordinal)).ToList();
+
+        static string Usage(ConsoleCommand c) => string.IsNullOrEmpty(c.Usage) ? c.Name : c.Name + " " + c.Usage;
+
+        static bool TryGetClock(out SimClock clock)
+        {
+            clock = default;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return false;
+            }
+
+            using EntityQuery query = world.EntityManager.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out clock);
+        }
+
+        static void RegisterBuiltIns()
+        {
+            Register(new ConsoleCommand
+            {
+                Name = "help", Usage = "[command]", Help = "Lists the commands, or explains one.",
+                Run = args =>
+                {
+                    if (args.Length > 0 && s_Commands.TryGetValue(args[0].ToLowerInvariant(), out ConsoleCommand one))
+                    {
+                        return $"{Usage(one)}\n  {Translations.T(one.Help)}";
+                    }
+
+                    var text = new StringBuilder();
+                    foreach (ConsoleCommand c in s_Commands.Values)
+                    {
+                        text.Append(Usage(c)).Append("  —  ").Append(Translations.T(c.Help)).Append('\n');
+                    }
+
+                    return text.ToString().TrimEnd();
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "clear", Help = "Empties the console.",
+                Run = _ => GameConsole.ClearToken,
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "cheats", Usage = "[on|off]", Help = "Shows or hides the cheats on the new-game screen.",
+                Run = args =>
+                {
+                    UserSettings settings = UserSettings.Current;
+                    if (args.Length > 0)
+                    {
+                        bool? on = args[0].ToLowerInvariant() switch
+                        {
+                            "on" or "show" or "1" or "true" => true,
+                            "off" or "hide" or "0" or "false" => false,
+                            _ => null,
+                        };
+                        if (on == null)
+                        {
+                            return Translations.T("Use: cheats on, or cheats off.");
+                        }
+
+                        settings.SetShowCheats(on.Value);
+                    }
+
+                    string shown = settings.ShowCheats
+                        ? Translations.T("Cheats are shown on the new-game screen.")
+                        : Translations.T("Cheats are hidden on the new-game screen.");
+                    Cheats active = GameSetup.Current.Cheats;
+                    string inGame = active == Cheats.None
+                        ? Translations.T("This game has no cheats.")
+                        : Translations.T("This game's cheats: {0}", string.Join(", ",
+                            Enum.GetValues(typeof(Cheats)).Cast<Cheats>().Where(c => c != Cheats.None && (active & c) == c).Select(GameFlow.CheatName)));
+                    return shown + "\n" + inGame;
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "pause", Help = "Pauses or resumes the game.",
+                Run = _ =>
+                {
+                    GameSpeed.TogglePause();
+                    return GameSpeed.Paused ? Translations.T("Paused.") : Translations.T("Running at {0}×.", GameSpeed.Multiplier);
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "speed", Usage = "<1-16>", Help = "Sets the game speed on this computer (1, 2 and 4 are on the top bar).",
+                Run = args =>
+                {
+                    if (args.Length == 0 || !int.TryParse(args[0].TrimEnd('x', '×'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int speed))
+                    {
+                        return Translations.T("Speed is {0}×. Use: speed 2", GameSpeed.Multiplier);
+                    }
+
+                    GameSpeed.Multiplier = speed;
+                    GameSpeed.Paused = false;
+                    return Translations.T("Running at {0}×.", GameSpeed.Multiplier);
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "pace", Usage = "day|week|month", Help = "Sets how much calendar time passes in an hour of play.",
+                Run = args =>
+                {
+                    CalendarPace? pace = args.Length == 0 ? null : args[0].ToLowerInvariant() switch
+                    {
+                        "day" or "1" => CalendarPace.DayPerHour,
+                        "week" or "7" => CalendarPace.WeekPerHour,
+                        "month" or "30" => CalendarPace.MonthPerHour,
+                        _ => (CalendarPace?)null,
+                    };
+                    if (pace == null)
+                    {
+                        return TryGetClock(out SimClock clock)
+                            ? Translations.T("Time runs at {0}. Use: pace week", GameFlow.PaceName(clock.Pace))
+                            : Translations.T("Use: pace day, pace week or pace month.");
+                    }
+
+                    // The pace changes simulation results, so it goes through the command queue.
+                    CommandQueue.Enqueue(new SetCalendarPaceCommand(pace.Value));
+                    return Translations.T("Time will run at {0} from the next tick.", GameFlow.PaceName(pace.Value));
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "date", Help = "Shows the calendar date and the simulation tick.",
+                Run = _ => TryGetClock(out SimClock clock)
+                    ? $"{GameDates.Day(clock.CalendarMs)} {GameDates.Time(clock.CalendarMs)} · tick {clock.Tick} · {GameFlow.PaceName(clock.Pace)}"
+                    : Translations.T("No game is running."),
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "notify", Usage = "info|notable|warning|critical <text>", Help = "Posts a test notification to the timeline.",
+                Run = args =>
+                {
+                    if (args.Length < 2 || !Enum.TryParse(args[0], true, out Importance importance))
+                    {
+                        return Translations.T("Use: notify warning Something happened");
+                    }
+
+                    TryGetClock(out SimClock clock);
+                    NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, importance, string.Join(" ", args.Skip(1)));
+                    return Translations.T("Posted.");
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "version", Help = "Shows the game and Unity versions.",
+                Run = _ => $"OpenSkylines {GameVersion.Current} · Unity {UnityEngine.Application.unityVersion}",
+            });
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            s_Commands.Clear();
+            RegisterBuiltIns();
+        }
+
+        static ConsoleCommands() => RegisterBuiltIns();
+    }
+}
