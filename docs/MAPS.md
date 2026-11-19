@@ -68,9 +68,9 @@ requires in `map.json`.
 
 ```
 Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.MapImport.ImportBatch ^
-  -osimport-dem C:\path	o	ifs -osimport-out C:\path	o\maps\lisbon ^
+  -osimport-dem D:/dem/copernicus -osimport-out D:/maps/lisbon ^
   -osimport-name Lisbon -osimport-centre 38.72,-9.14 -osimport-size 40000,30000
-OpenSkylines.exe -osmap C:\path	o\maps\lisbon
+OpenSkylines.exe -osmap D:/maps/lisbon
 ```
 
 Lisbon, 40 by 30 km from two GLO-30 tiles (N38 W010 and N38 W009), imports in
