@@ -7,5 +7,4 @@ version = "1.0.0"
 game = ">=0.1"
 api = "1"
 kind = ["lua"]
-achievements = "keep"
 rulesets = ["rulesets/default.lua"]

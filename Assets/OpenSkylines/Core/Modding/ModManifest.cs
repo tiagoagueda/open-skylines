@@ -17,13 +17,6 @@ namespace OpenSkylines.Core.Modding
         CSharp = 4,
     }
 
-    /// <summary>Whether achievements stay available while this package is loaded.</summary>
-    public enum AchievementPolicy
-    {
-        Keep,
-        Disable,
-    }
-
     /// <summary>
     /// The <c>manifest.toml</c> at the root of every package. Example:
     /// <code>
@@ -33,7 +26,6 @@ namespace OpenSkylines.Core.Modding
     /// game = "&gt;=0.4, &lt;0.6"
     /// api = "1"
     /// kind = ["assets", "lua"]
-    /// achievements = "keep"
     /// rulesets = ["rulesets/portugal.lua"]
     ///
     /// [dependencies]
@@ -42,6 +34,8 @@ namespace OpenSkylines.Core.Modding
     /// [conflicts]
     /// "other.metro-overhaul" = "*"
     /// </code>
+    /// There is no achievements flag: each achievement declares which kinds
+    /// of packages it allows (see <see cref="ModResolution.ModdedKinds"/>).
     /// </summary>
     public sealed class ModManifest
     {
@@ -60,7 +54,6 @@ namespace OpenSkylines.Core.Modding
         /// <summary>Plugin API version its scripts target; empty for asset-only packages.</summary>
         public string Api { get; private set; } = string.Empty;
         public ModKind Kind { get; private set; } = ModKind.Assets;
-        public AchievementPolicy Achievements { get; private set; }
         public IReadOnlyDictionary<string, VersionRange> Dependencies => m_Dependencies;
         public IReadOnlyDictionary<string, VersionRange> Conflicts => m_Conflicts;
         /// <summary>Lua ruleset files inside the package (paths relative to its root).</summary>
@@ -132,25 +125,6 @@ namespace OpenSkylines.Core.Modding
                         default: throw new ModException($"{m.Id}: unknown kind '{k}' (expected assets, lua or csharp)");
                     }
                 }
-            }
-
-            string achievements = OptionalString(toml, "achievements");
-            if (achievements == null)
-            {
-                // Asset-only and core packages keep achievements; code that changes rules does not, unless it says so.
-                m.Achievements = m.IsCore || (m.Kind & ~ModKind.Assets) == 0 ? AchievementPolicy.Keep : AchievementPolicy.Disable;
-            }
-            else if (achievements == "keep")
-            {
-                m.Achievements = AchievementPolicy.Keep;
-            }
-            else if (achievements == "disable")
-            {
-                m.Achievements = AchievementPolicy.Disable;
-            }
-            else
-            {
-                throw new ModException($"{m.Id}: achievements must be \"keep\" or \"disable\", not '{achievements}'");
             }
 
             if (toml.TryGetValue("rulesets", out object rulesets))

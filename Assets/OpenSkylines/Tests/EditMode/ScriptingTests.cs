@@ -141,7 +141,7 @@ namespace OpenSkylines.Tests
             using ModPackage package = CoreRules();
             ModResolution resolution = ModResolver.Resolve(new[] { package }, new[] { new ModRequest("core.rules") });
             Assert.That(resolution.Success, Is.True, string.Join("; ", resolution.Errors));
-            Assert.That(resolution.AchievementsAllowed, Is.True);
+            Assert.That(resolution.ModdedKinds, Is.EqualTo(ModKind.None));
 
             List<Ruleset> rulesets = Ruleset.LoadAll(resolution.LoadOrder, ClockAt(0));
             try

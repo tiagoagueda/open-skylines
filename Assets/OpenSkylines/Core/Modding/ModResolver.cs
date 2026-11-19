@@ -33,8 +33,12 @@ namespace OpenSkylines.Core.Modding
         /// <summary>Why the set cannot be loaded, in words for the player.</summary>
         public List<string> Errors { get; } = new List<string>();
 
-        /// <summary>False when any loaded package turns achievements off.</summary>
-        public bool AchievementsAllowed => LoadOrder.All(p => p.Manifest.Achievements == AchievementPolicy.Keep);
+        /// <summary>
+        /// Kinds of content loaded beyond the game's own (core.*) packages.
+        /// Achievements check this against the kinds each one allows; None
+        /// means an unmodded game.
+        /// </summary>
+        public ModKind ModdedKinds => LoadOrder.Where(p => !p.Manifest.IsCore).Aggregate(ModKind.None, (k, p) => k | p.Manifest.Kind);
 
         /// <summary>True when any loaded package runs unsandboxed C#.</summary>
         public bool HasCSharp => LoadOrder.Any(p => (p.Manifest.Kind & ModKind.CSharp) != 0);

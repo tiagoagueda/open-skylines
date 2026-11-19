@@ -62,24 +62,24 @@ namespace OpenSkylines.Tests
         public void ManifestReadsEveryField()
         {
             ModPackage p = Package("tiago.lisbon-metro-stations", "1.2.0",
-                "name = \"Lisbon metro stations\"\ngame = \">=0.1, <0.6\"\napi = \"1\"\nkind = [\"assets\", \"lua\"]\nachievements = \"keep\"\nrulesets = [\"rulesets/pt.lua\"]",
+                "name = \"Lisbon metro stations\"\ngame = \">=0.1, <0.6\"\napi = \"1\"\nkind = [\"assets\", \"lua\"]\nrulesets = [\"rulesets/pt.lua\"]",
                 "\"core.rail\" = \">=1.0\"", "\"other.metro-overhaul\" = \"*\"");
             ModManifest m = p.Manifest;
             Assert.That(m.Name, Is.EqualTo("Lisbon metro stations"));
             Assert.That(m.Version, Is.EqualTo(new SemVersion(1, 2, 0)));
             Assert.That(m.Kind, Is.EqualTo(ModKind.Assets | ModKind.Lua));
-            Assert.That(m.Achievements, Is.EqualTo(AchievementPolicy.Keep));
             Assert.That(m.Dependencies.Keys, Is.EquivalentTo(new[] { "core.rail" }));
             Assert.That(m.Conflicts.Keys, Is.EquivalentTo(new[] { "other.metro-overhaul" }));
             Assert.That(m.Rulesets, Is.EqualTo(new[] { "rulesets/pt.lua" }));
         }
 
         [Test]
-        public void ScriptModsDisableAchievementsUnlessTheySayOtherwise()
+        public void ResolutionReportsWhichModdedKindsAreLoaded()
         {
-            Assert.That(Package("a.assets", "1.0.0").Manifest.Achievements, Is.EqualTo(AchievementPolicy.Keep));
-            Assert.That(Package("a.lua", "1.0.0", "kind = [\"lua\"]").Manifest.Achievements, Is.EqualTo(AchievementPolicy.Disable));
-            Assert.That(Package("core.rules", "1.0.0", "kind = [\"lua\"]").Manifest.Achievements, Is.EqualTo(AchievementPolicy.Keep));
+            var available = new[] { Package("core.rules", "1.0.0", "kind = [\"lua\"]"), Package("a.houses", "1.0.0"), Package("a.rules", "1.0.0", "kind = [\"lua\"]") };
+            Assert.That(ModResolver.Resolve(available, new[] { Req("core.rules") }).ModdedKinds, Is.EqualTo(ModKind.None));
+            Assert.That(ModResolver.Resolve(available, new[] { Req("core.rules"), Req("a.houses") }).ModdedKinds, Is.EqualTo(ModKind.Assets));
+            Assert.That(ModResolver.Resolve(available, new[] { Req("a.houses"), Req("a.rules") }).ModdedKinds, Is.EqualTo(ModKind.Assets | ModKind.Lua));
         }
 
         [Test]

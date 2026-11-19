@@ -16,7 +16,6 @@ version = "1.2.0"                     # semantic versioning
 game = ">=0.4, <0.6"                  # compatible game versions (default "*")
 api = "1"                             # plugin API version, if it has scripts
 kind = ["assets", "lua"]              # assets, lua, csharp (default assets)
-achievements = "keep"                 # or "disable"
 rulesets = ["rulesets/portugal.lua"]  # Lua rulesets it provides
 
 [dependencies]
@@ -31,8 +30,10 @@ rulesets = ["rulesets/portugal.lua"]  # Lua rulesets it provides
   (`>=0.4, <0.6`), `^2.1` (compatible: below 3.0.0; for 0.x the minor is the
   breaking part), `~1.2` (patch updates), `=1.2.3` (exact). A bare version
   means `^`. Pre-releases only match ranges that name one.
-- **Achievements**: when not stated, asset-only and `core.*` packages keep
-  them; packages with scripts or C# turn them off.
+- **Achievements**: packages carry no achievements flag. Each achievement
+  declares which kinds of packages it allows; a resolved set reports the
+  kinds loaded beyond the game's own (`ModResolution.ModdedKinds`, `None`
+  for an unmodded game).
 - **Where packages are found**: the game's own in
   `StreamingAssets/Packages` (folders in the editor, packed into `.osmod`
   files by every player build), community mods in `<persistent data>/Mods`.
