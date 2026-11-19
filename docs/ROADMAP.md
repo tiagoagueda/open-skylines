@@ -497,12 +497,51 @@ kind = ["assets", "lua"]              # assets, lua, csharp
 - A repository index (a plain file listing packages and versions) makes a
   self-hosted server simple, and other hosts can be added later.
 
+## Borrowing from A/B Street
+
+Tiago asked (19 November 2026) to bring in the mechanics of
+[A/B Street](https://github.com/a-b-street), where the license allows.
+
+**License.** `abstreet` and `osm2streets` are Apache-2.0 (checked 19
+November 2026). Apache-2.0 is compatible with an MIT project: we may study,
+port and include their code, as long as ported files keep the Apache-2.0
+notice, say they were changed, and we ship their NOTICE text and a credit.
+OpenSkylines' own code stays MIT. Their code is Rust, so in practice we port
+algorithms to C#; the map data they use is OpenStreetMap (ODbL), which we
+already handle.
+
+What we adopt, and where it lands:
+
+| A/B Street mechanic | What it gives us | Milestone |
+| --- | --- | --- |
+| Lane model and turn movements | Lanes by type (driving, bus, bike, parking, sidewalk, shoulder), allowed movements per junction, conflicting movements | M1 |
+| Intersection geometry (osm2streets) | Junction shapes computed from the real widths of the roads that meet | M1 |
+| Intersection control | Uncontrolled, stop signs, traffic signals with stages and timing, editable | M1 |
+| Gridlock handling | Don't block the box, deadlock detection and recovery | M1 |
+| Lane editing | Change the lanes of an existing road (add a bus or bike lane, remove parking) without rebuilding it | M2 |
+| OSM street import (osm2streets) | Real roads at lane level from OSM tags: lane counts, widths, turn lanes, sidewalks, bike lanes, parking | M2 (the "import existing city" option) |
+| Trip-based demand | Every household has a daily schedule of trips, from census data on real maps | M2 |
+| Parking | On- and off-street parking, cars searching for a space | M2 |
+| Pedestrians and cyclists | Sidewalks, crossings, crowds, bike lanes | M5 |
+| Buses from real data | Lines and stops from OSM or GTFS | M5 |
+| Before and after comparison | Run the same day with and without a change and compare trip times | M4 (overlays and data tools) |
+| Low-traffic neighbourhoods, 15-minute analysis | Modal filters as a policy; walkability as an overlay | M4 overlays, M7 policies |
+
+Not adopted as is: A/B Street's discrete-event traffic engine (agents jump
+from event to event instead of moving every tick). See the open question
+below.
+
 ## Open design questions
 
 Answers move to Decisions as they are made.
 
 ### Simulation and time
 - Sampling rate and how statistics are scaled at each pace (with M2).
+
+- Traffic engine: keep moving visible agents every tick (our 30 Hz DOTS
+  design, smooth to watch), or adopt A/B Street's discrete-event engine
+  (much cheaper for whole cities), or tick for watched areas and events
+  elsewhere?
 
 ### Systems
 - The exact list of achievements and what each allows (with M3).
