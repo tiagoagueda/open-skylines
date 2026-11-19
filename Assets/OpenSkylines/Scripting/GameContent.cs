@@ -1,0 +1,88 @@
+using System.Collections.Generic;
+using System.Linq;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Simulation;
+using UnityEngine;
+
+namespace OpenSkylines.Scripting
+{
+    /// <summary>
+    /// Finds packages, resolves the set for a game and puts its ruleset in
+    /// force. Until the start menu exists, a new game uses every installed
+    /// package (latest compatible versions) and the default ruleset.
+    /// </summary>
+    public static class GameContent
+    {
+        /// <summary>The packages of the running game, in load order.</summary>
+        public static ModResolution Loaded { get; private set; }
+
+        /// <summary>Every package in the base and user folders.</summary>
+        public static List<ModPackage> FindInstalled(List<string> errors)
+        {
+            var all = ModPackage.OpenFolder(ModPaths.BasePackagesFolder, errors);
+            all.AddRange(ModPackage.OpenFolder(ModPaths.UserModsFolder, errors));
+            return all;
+        }
+
+        /// <summary>
+        /// Resolves <paramref name="requests"/> (or every installed package),
+        /// loads their rulesets and activates the scenario's, the player's or
+        /// the default one. Returns false and fills <paramref name="errors"/>
+        /// when the set cannot be loaded.
+        /// </summary>
+        public static bool StartGame(IEnumerable<ModRequest> requests, string scenarioRulesetId, string playerRulesetId, List<string> errors)
+        {
+            List<ModPackage> installed = FindInstalled(errors);
+            requests ??= installed.Select(p => p.Id).Distinct().Select(id => new ModRequest(id));
+            ModResolution resolution = ModResolver.Resolve(installed, requests);
+            if (!resolution.Success)
+            {
+                errors.AddRange(resolution.Errors);
+                return false;
+            }
+
+            // Rulesets read the clock only for seeded random numbers while loading.
+            SimClock clock = SimClock.Create(SimClockSystem.DefaultWorldSeed, GameCalendar.DefaultStartMs);
+            List<Ruleset> rulesets = Ruleset.LoadAll(resolution.LoadOrder, clock, errors);
+            Ruleset chosen;
+            bool imposed;
+            try
+            {
+                chosen = Rules.Choose(rulesets, scenarioRulesetId, playerRulesetId, out imposed);
+            }
+            catch (ScriptException e)
+            {
+                errors.Add(e.Message);
+                rulesets.ForEach(r => r.Dispose());
+                return false;
+            }
+
+            rulesets.Where(r => r != chosen).ToList().ForEach(r => r.Dispose());
+            Rules.Activate(chosen, imposed);
+            Loaded = resolution;
+            return true;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void StartDefaultGame()
+        {
+            if (Rules.Current != null)
+            {
+                return;
+            }
+
+            var errors = new List<string>();
+            if (StartGame(null, null, null, errors))
+            {
+                Debug.Log($"OpenSkylines: packages {string.Join(", ", Loaded.LoadOrder)}; rules {Rules.Current.FullId}");
+            }
+
+            foreach (string e in errors)
+            {
+                Debug.LogWarning("OpenSkylines: " + e);
+            }
+        }
+    }
+}

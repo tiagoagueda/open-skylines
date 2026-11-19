@@ -1,0 +1,11 @@
+# The game's own rules, shipped as a package like any mod.
+id = "core.rules"
+name = "Default rules"
+description = "Taxes, land-use plan classes and election terms for a generic European municipality."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+api = "1"
+kind = ["lua"]
+achievements = "keep"
+rulesets = ["rulesets/default.lua"]

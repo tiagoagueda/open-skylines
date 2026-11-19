@@ -6,6 +6,7 @@
     "OpenSkylines.Simulation",
     "OpenSkylines.Commands",
     "OpenSkylines.Presentation",
+    "OpenSkylines.Scripting",
     "Unity.Collections",
     "Unity.Entities",
     "Unity.Mathematics",
@@ -21,7 +22,8 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "nunit.framework.dll"
+    "nunit.framework.dll",
+    "Lua.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [
