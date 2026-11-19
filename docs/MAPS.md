@@ -48,6 +48,35 @@ chunks; a street-level view a few hundred.
 | `TileFileHeightSource` | Maps written to disk, e.g. imported from real elevation data |
 | `FlatHeightSource` | Tests |
 
+## Real places
+
+`MapImporter` cuts a rectangle out of real elevation data and writes it as a
+tile map. The first supported data is Copernicus DEM GLO-30: free, worldwide,
+about 30 m between samples, one GeoTIFF per 1 x 1 degree, downloadable without
+an account from
+`https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_W010_00_DEM/Copernicus_DSM_COG_10_N38_00_W010_00_DEM.tif`
+(change the latitude and longitude in both places; the name gives the tile's
+south-west corner). `GeoTiff` reads these files directly (tiled float32,
+deflate, floating-point predictor), so no GDAL is needed.
+
+The map is centred on a latitude and longitude with a local equirectangular
+projection: X is metres east, Z metres north. Heights between data samples
+come from a Catmull-Rom spline, so 30 m data upsampled to 8 m stays smooth.
+Elevation at or below 0.3 m counts as water and is lowered to 4 m under sea
+level. Every imported map records the Copernicus attribution its licence
+requires in `map.json`.
+
+```
+Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.MapImport.ImportBatch ^
+  -osimport-dem C:\path	o	ifs -osimport-out C:\path	o\maps\lisbon ^
+  -osimport-name Lisbon -osimport-centre 38.72,-9.14 -osimport-size 40000,30000
+OpenSkylines.exe -osmap C:\path	o\maps\lisbon
+```
+
+Lisbon, 40 by 30 km from two GLO-30 tiles (N38 W010 and N38 W009), imports in
+about 25 seconds and takes 19 MB. There is also an editor menu, OpenSkylines >
+Maps > Import Elevation Data.
+
 ## On disk
 
 A map is a folder: `map.json` (definition and source), plus for tile maps

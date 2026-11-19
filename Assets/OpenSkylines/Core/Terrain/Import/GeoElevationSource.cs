@@ -1,0 +1,171 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Terrain.Import
+{
+    /// <summary>
+    /// Layer 0 from real elevation data: a mosaic of GeoTIFF tiles in longitude
+    /// and latitude, read through a local projection centred on the map.
+    ///
+    /// The projection is equirectangular around the map centre, with longitude
+    /// scaled by the cosine of each sample's own latitude: X is metres east, Z is
+    /// metres north. Over 200 km that keeps distances within a fraction of a
+    /// percent, which is plenty for a game.
+    /// </summary>
+    public sealed class GeoElevationSource : IHeightSource
+    {
+        /// <summary>Metres per degree of latitude (WGS 84 mean).</summary>
+        public const double MetresPerDegree = 111_320.0;
+
+        readonly List<GeoTiff> m_Tiles = new List<GeoTiff>();
+        GeoTiff m_LastHit;
+
+        /// <summary>
+        /// Elevation data marks the sea as 0 m. Anything at or below this is
+        /// treated as water and lowered to <see cref="SeaFloor"/> so it sits under the sea surface.
+        /// </summary>
+        public float WaterAtOrBelow = 0.3f;
+        public float SeaFloor = -4f;
+
+        public GeoElevationSource(IEnumerable<string> files)
+        {
+            foreach (string file in files)
+            {
+                m_Tiles.Add(new GeoTiff(file));
+            }
+
+            if (m_Tiles.Count == 0)
+            {
+                throw new ArgumentException("No elevation files given.");
+            }
+        }
+
+        /// <summary>Every .tif in a folder.</summary>
+        public static GeoElevationSource FromFolder(string folder) =>
+            new GeoElevationSource(Directory.GetFiles(folder, "*.tif"));
+
+        public IReadOnlyList<GeoTiff> Tiles => m_Tiles;
+
+        public static double2 ToGeographic(in MapDefinition map, float2 xz)
+        {
+            double lat = map.CentreLatitude + xz.y / MetresPerDegree;
+            double lon = map.CentreLongitude + xz.x / (MetresPerDegree * Math.Cos(lat * Math.PI / 180.0));
+            return new double2(lon, lat);
+        }
+
+        /// <summary>Whether the files cover the whole map (checked at its corners and edges).</summary>
+        public bool Covers(in MapDefinition map)
+        {
+            for (int i = 0; i <= 8; i++)
+            {
+                for (int j = 0; j <= 8; j++)
+                {
+                    float2 p = map.Min + (map.Max - map.Min) * new float2(i / 8f, j / 8f);
+                    double2 geo = ToGeographic(map, p);
+                    if (Find(geo.x, geo.y) == null)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        public float HeightAt(in MapDefinition map, float2 xz)
+        {
+            double2 geo = ToGeographic(map, xz);
+            GeoTiff tile = Find(geo.x, geo.y);
+            if (tile == null)
+            {
+                return map.SeaLevel + SeaFloor;
+            }
+
+            float h = tile.Sample(geo.x, geo.y);
+            if (float.IsNaN(h) || h <= WaterAtOrBelow)
+            {
+                return map.SeaLevel + SeaFloor;
+            }
+
+            return map.SeaLevel + h;
+        }
+
+        public void FillTile(in MapDefinition map, TileKey key, float[] heights)
+        {
+            int step = 1 << key.Level;
+            for (int j = 0; j < HeightTile.Size; j++)
+            {
+                int gj = math.min(((key.Z << HeightTile.Shift) + j) * step, map.SamplesZ - 1);
+                for (int i = 0; i < HeightTile.Size; i++)
+                {
+                    int gi = math.min(((key.X << HeightTile.Shift) + i) * step, map.SamplesX - 1);
+                    float2 xz = map.Min + new float2(gi, gj) * map.CellSize;
+                    heights[(j << HeightTile.Shift) + i] = HeightAt(map, xz);
+                }
+            }
+        }
+
+        GeoTiff Find(double lon, double lat)
+        {
+            if (m_LastHit != null && m_LastHit.Covers(lon, lat))
+            {
+                return m_LastHit;
+            }
+
+            foreach (GeoTiff tile in m_Tiles)
+            {
+                if (tile.Covers(lon, lat))
+                {
+                    m_LastHit = tile;
+                    return tile;
+                }
+            }
+
+            return null;
+        }
+
+        public void Dispose()
+        {
+            foreach (GeoTiff tile in m_Tiles)
+            {
+                tile.Dispose();
+            }
+
+            m_Tiles.Clear();
+        }
+    }
+
+    /// <summary>Turns real elevation data into a map folder.</summary>
+    public static class MapImporter
+    {
+        public const string CopernicusAttribution =
+            "Elevation: Copernicus DEM GLO-30. Produced using Copernicus WorldDEM-30 " +
+            "(c) DLR e.V. 2010-2014 and (c) Airbus Defence and Space GmbH 2014-2018 provided under " +
+            "COPERNICUS by the European Union and ESA; all rights reserved.";
+
+        /// <summary>
+        /// Cuts a width x length metre rectangle centred on (latitude, longitude)
+        /// out of the elevation files and writes it as a map with every pyramid
+        /// level. Returns the folder.
+        /// </summary>
+        public static string Import(string elevationFolder, string outputFolder, string name,
+            double latitude, double longitude, float width, float length, float cellSize = 8f,
+            Action<float> progress = null)
+        {
+            MapDefinition definition = MapDefinition.Create(width, length, cellSize);
+            definition.CentreLatitude = latitude;
+            definition.CentreLongitude = longitude;
+
+            using GeoElevationSource source = GeoElevationSource.FromFolder(elevationFolder);
+            if (!source.Covers(definition))
+            {
+                UnityEngine.Debug.LogWarning($"OpenSkylines: the elevation files do not cover all of '{name}'; the gaps become sea.");
+            }
+
+            MapStorage.WriteTiles(outputFolder, name, definition, source, CopernicusAttribution, progress);
+            return outputFolder;
+        }
+    }
+}
