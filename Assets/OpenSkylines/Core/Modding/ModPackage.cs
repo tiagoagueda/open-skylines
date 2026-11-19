@@ -1,0 +1,337 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Text;
+
+namespace OpenSkylines.Core.Modding
+{
+    /// <summary>The game's own version, checked against each package's <c>game</c> range.</summary>
+    public static class GameVersion
+    {
+        public static readonly SemVersion Current = new SemVersion(0, 1, 0);
+
+        /// <summary>Plugin API versions this build can run.</summary>
+        public static readonly string[] SupportedApis = { "1" };
+    }
+
+    /// <summary>Paths inside packages, and where packages live on disk.</summary>
+    public static class ModPaths
+    {
+        /// <summary>File extension of a packed package.</summary>
+        public const string Extension = ".osmod";
+
+        /// <summary>
+        /// Folder of the game's own packages, shipped with the build
+        /// (StreamingAssets/Packages). Folders in the editor; packed into
+        /// .osmod files by the player build.
+        /// </summary>
+        public static string BasePackagesFolder => Path.Combine(UnityEngine.Application.streamingAssetsPath, "Packages");
+
+        /// <summary>Folder where players drop community packages.</summary>
+        public static string UserModsFolder => Path.Combine(UnityEngine.Application.persistentDataPath, "Mods");
+
+        /// <summary>
+        /// Turns a path inside a package into its canonical form (forward
+        /// slashes, no leading slash) and rejects anything that could reach
+        /// outside the package.
+        /// </summary>
+        public static string Normalise(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ModException("empty path inside a package");
+            }
+
+            string p = path.Replace('\\', '/').Trim();
+            while (p.StartsWith("./", StringComparison.Ordinal))
+            {
+                p = p.Substring(2);
+            }
+
+            if (p.StartsWith("/", StringComparison.Ordinal) || p.Contains(":") || p.Split('/').Any(s => s == ".." || s.Length == 0))
+            {
+                throw new ModException($"'{path}' is not a valid path inside a package");
+            }
+
+            return p;
+        }
+    }
+
+    /// <summary>
+    /// One package: its manifest and read-only access to its files. Opened from
+    /// a packed <c>.osmod</c> zip or, for development and the base game in the
+    /// editor, from a folder with a <c>manifest.toml</c> at its root.
+    /// </summary>
+    public sealed class ModPackage : IDisposable
+    {
+        public ModManifest Manifest { get; }
+        /// <summary>Where it was opened from, for messages.</summary>
+        public string Location { get; }
+
+        public string Id => Manifest.Id;
+        public SemVersion Version => Manifest.Version;
+
+        readonly IFileSource m_Files;
+
+        ModPackage(ModManifest manifest, string location, IFileSource files)
+        {
+            Manifest = manifest;
+            Location = location;
+            m_Files = files;
+        }
+
+        public override string ToString() => $"{Id} {Version}";
+
+        /// <summary>Opens a .osmod file or a package folder.</summary>
+        public static ModPackage Open(string path)
+        {
+            IFileSource files;
+            if (Directory.Exists(path))
+            {
+                files = new FolderSource(path);
+            }
+            else if (File.Exists(path))
+            {
+                try
+                {
+                    files = new ZipSource(path);
+                }
+                catch (InvalidDataException e)
+                {
+                    throw new ModException($"{Path.GetFileName(path)} is not a valid package archive", e);
+                }
+            }
+            else
+            {
+                throw new ModException($"no package at {path}");
+            }
+
+            try
+            {
+                if (!files.Exists(ModManifest.FileName))
+                {
+                    throw new ModException($"{Path.GetFileName(path)} has no {ModManifest.FileName} at its root");
+                }
+
+                ModManifest manifest;
+                try
+                {
+                    manifest = ModManifest.Parse(Encoding.UTF8.GetString(StripBom(files.ReadBytes(ModManifest.FileName))));
+                }
+                catch (ModException e)
+                {
+                    throw new ModException($"{Path.GetFileName(path)}: {e.Message}", e);
+                }
+
+                return new ModPackage(manifest, path, files);
+            }
+            catch
+            {
+                files.Dispose();
+                throw;
+            }
+        }
+
+        /// <summary>Builds a package from a manifest and in-memory files, for tests and generated content.</summary>
+        public static ModPackage FromMemory(string manifestToml, IDictionary<string, string> files = null)
+        {
+            var source = new MemorySource();
+            source.Files[ModManifest.FileName] = Encoding.UTF8.GetBytes(manifestToml);
+            if (files != null)
+            {
+                foreach (KeyValuePair<string, string> f in files)
+                {
+                    source.Files[ModPaths.Normalise(f.Key)] = Encoding.UTF8.GetBytes(f.Value);
+                }
+            }
+
+            ModManifest manifest = ModManifest.Parse(manifestToml);
+            return new ModPackage(manifest, $"memory:{manifest.Id}", source);
+        }
+
+        /// <summary>
+        /// Opens every package in a folder: *.osmod files and sub-folders with a
+        /// manifest. Unreadable packages are skipped and reported in
+        /// <paramref name="errors"/>.
+        /// </summary>
+        public static List<ModPackage> OpenFolder(string folder, List<string> errors = null)
+        {
+            var packages = new List<ModPackage>();
+            if (!Directory.Exists(folder))
+            {
+                return packages;
+            }
+
+            IEnumerable<string> candidates = Directory.GetFiles(folder, "*" + ModPaths.Extension)
+                .Concat(Directory.GetDirectories(folder).Where(d => File.Exists(Path.Combine(d, ModManifest.FileName))))
+                .OrderBy(p => p, StringComparer.Ordinal);
+            foreach (string path in candidates)
+            {
+                try
+                {
+                    packages.Add(Open(path));
+                }
+                catch (ModException e)
+                {
+                    errors?.Add(e.Message);
+                }
+            }
+
+            return packages;
+        }
+
+        public bool Exists(string path) => m_Files.Exists(ModPaths.Normalise(path));
+
+        public byte[] ReadBytes(string path)
+        {
+            string p = ModPaths.Normalise(path);
+            if (!m_Files.Exists(p))
+            {
+                throw new ModException($"{Id} has no file '{p}'");
+            }
+
+            return m_Files.ReadBytes(p);
+        }
+
+        public string ReadText(string path) => Encoding.UTF8.GetString(StripBom(ReadBytes(path)));
+
+        /// <summary>Every file in the package, sorted, with canonical paths.</summary>
+        public IReadOnlyList<string> ListFiles() => m_Files.List().OrderBy(p => p, StringComparer.Ordinal).ToList();
+
+        public void Dispose() => m_Files.Dispose();
+
+        static byte[] StripBom(byte[] bytes) =>
+            bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? bytes.Skip(3).ToArray() : bytes;
+
+        /// <summary>
+        /// Packs a package folder into a .osmod file. Entries are written in
+        /// sorted order with a fixed timestamp, so the same folder always gives
+        /// the same bytes.
+        /// </summary>
+        public static void Pack(string folder, string outputFile)
+        {
+            if (!File.Exists(Path.Combine(folder, ModManifest.FileName)))
+            {
+                throw new ModException($"{folder} has no {ModManifest.FileName}");
+            }
+
+            // Validates the manifest before writing anything.
+            ModManifest.Parse(File.ReadAllText(Path.Combine(folder, ModManifest.FileName)));
+
+            string root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var entries = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
+                .Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+                .Select(f => (full: f, name: Path.GetFullPath(f).Substring(root.Length).Replace('\\', '/')))
+                .OrderBy(e => e.name, StringComparer.Ordinal)
+                .ToList();
+
+            string dir = Path.GetDirectoryName(Path.GetFullPath(outputFile));
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            using FileStream stream = File.Create(outputFile);
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Create);
+            var timestamp = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            foreach ((string full, string name) in entries)
+            {
+                ZipArchiveEntry entry = zip.CreateEntry(name, CompressionLevel.Optimal);
+                entry.LastWriteTime = timestamp;
+                using Stream output = entry.Open();
+                byte[] bytes = File.ReadAllBytes(full);
+                output.Write(bytes, 0, bytes.Length);
+            }
+        }
+
+        interface IFileSource : IDisposable
+        {
+            bool Exists(string path);
+            byte[] ReadBytes(string path);
+            IEnumerable<string> List();
+        }
+
+        sealed class FolderSource : IFileSource
+        {
+            readonly string m_Root;
+
+            public FolderSource(string root)
+            {
+                m_Root = Path.GetFullPath(root);
+            }
+
+            string Full(string path) => Path.Combine(m_Root, path.Replace('/', Path.DirectorySeparatorChar));
+
+            public bool Exists(string path) => File.Exists(Full(path));
+            public byte[] ReadBytes(string path) => File.ReadAllBytes(Full(path));
+
+            public IEnumerable<string> List()
+            {
+                string root = m_Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                return Directory.GetFiles(m_Root, "*", SearchOption.AllDirectories)
+                    .Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+                    .Select(f => Path.GetFullPath(f).Substring(root.Length).Replace('\\', '/'));
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        /// <summary>Reads the whole archive into memory once, so the file is not held open.</summary>
+        sealed class ZipSource : IFileSource
+        {
+            readonly Dictionary<string, byte[]> m_Files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+
+            public ZipSource(string file)
+            {
+                using FileStream stream = File.OpenRead(file);
+                using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+                foreach (ZipArchiveEntry entry in zip.Entries)
+                {
+                    if (entry.FullName.EndsWith("/", StringComparison.Ordinal))
+                    {
+                        continue; // folder entry
+                    }
+
+                    string name;
+                    try
+                    {
+                        name = ModPaths.Normalise(entry.FullName);
+                    }
+                    catch (ModException)
+                    {
+                        throw new ModException($"{Path.GetFileName(file)} contains an unsafe path '{entry.FullName}'");
+                    }
+
+                    using Stream s = entry.Open();
+                    using var memory = new MemoryStream();
+                    s.CopyTo(memory);
+                    m_Files[name] = memory.ToArray();
+                }
+            }
+
+            public bool Exists(string path) => m_Files.ContainsKey(path);
+            public byte[] ReadBytes(string path) => m_Files[path];
+            public IEnumerable<string> List() => m_Files.Keys;
+
+            public void Dispose()
+            {
+            }
+        }
+
+        sealed class MemorySource : IFileSource
+        {
+            public readonly Dictionary<string, byte[]> Files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            public bool Exists(string path) => Files.ContainsKey(path);
+            public byte[] ReadBytes(string path) => Files[path];
+            public IEnumerable<string> List() => Files.Keys;
+
+            public void Dispose()
+            {
+            }
+        }
+    }
+}

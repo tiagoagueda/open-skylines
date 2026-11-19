@@ -1,0 +1,256 @@
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+
+namespace OpenSkylines.Core.Modding
+{
+    /// <summary>What a package contains. Decides how the mod manager labels it.</summary>
+    [Flags]
+    public enum ModKind
+    {
+        None = 0,
+        /// <summary>Data and art only: buildings, road types, props.</summary>
+        Assets = 1,
+        /// <summary>Sandboxed Lua scripts (rulesets, scenario goals, plugins).</summary>
+        Lua = 2,
+        /// <summary>Unsandboxed C# assemblies. Trusted plugins only.</summary>
+        CSharp = 4,
+    }
+
+    /// <summary>Whether achievements stay available while this package is loaded.</summary>
+    public enum AchievementPolicy
+    {
+        Keep,
+        Disable,
+    }
+
+    /// <summary>
+    /// The <c>manifest.toml</c> at the root of every package. Example:
+    /// <code>
+    /// id = "tiago.lisbon-metro-stations"
+    /// name = "Lisbon metro stations"
+    /// version = "1.2.0"
+    /// game = "&gt;=0.4, &lt;0.6"
+    /// api = "1"
+    /// kind = ["assets", "lua"]
+    /// achievements = "keep"
+    /// rulesets = ["rulesets/portugal.lua"]
+    ///
+    /// [dependencies]
+    /// "core.rail" = "&gt;=1.0"
+    ///
+    /// [conflicts]
+    /// "other.metro-overhaul" = "*"
+    /// </code>
+    /// </summary>
+    public sealed class ModManifest
+    {
+        public const string FileName = "manifest.toml";
+
+        /// <summary>Ids of the game's own packages start with this.</summary>
+        public const string CorePrefix = "core.";
+
+        static readonly Regex s_IdPattern = new Regex("^[a-z0-9][a-z0-9_-]*(\\.[a-z0-9][a-z0-9_-]*)+$", RegexOptions.CultureInvariant);
+
+        public string Id { get; private set; }
+        public string Name { get; private set; }
+        public SemVersion Version { get; private set; }
+        /// <summary>Game versions this package works with.</summary>
+        public VersionRange Game { get; private set; } = VersionRange.Any;
+        /// <summary>Plugin API version its scripts target; empty for asset-only packages.</summary>
+        public string Api { get; private set; } = string.Empty;
+        public ModKind Kind { get; private set; } = ModKind.Assets;
+        public AchievementPolicy Achievements { get; private set; }
+        public IReadOnlyDictionary<string, VersionRange> Dependencies => m_Dependencies;
+        public IReadOnlyDictionary<string, VersionRange> Conflicts => m_Conflicts;
+        /// <summary>Lua ruleset files inside the package (paths relative to its root).</summary>
+        public IReadOnlyList<string> Rulesets => m_Rulesets;
+        public string Description { get; private set; } = string.Empty;
+        public string Author { get; private set; } = string.Empty;
+
+        /// <summary>Every key of the manifest, including ones this version of the game does not know.</summary>
+        public IReadOnlyDictionary<string, object> Raw { get; private set; }
+
+        public bool IsCore => Id.StartsWith(CorePrefix, StringComparison.Ordinal);
+
+        readonly Dictionary<string, VersionRange> m_Dependencies = new Dictionary<string, VersionRange>(StringComparer.Ordinal);
+        readonly Dictionary<string, VersionRange> m_Conflicts = new Dictionary<string, VersionRange>(StringComparer.Ordinal);
+        readonly List<string> m_Rulesets = new List<string>();
+
+        ModManifest()
+        {
+        }
+
+        public static bool IsValidId(string id) => id != null && id.Length <= 128 && s_IdPattern.IsMatch(id);
+
+        public override string ToString() => $"{Id} {Version}";
+
+        public static ModManifest Parse(string tomlText)
+        {
+            Dictionary<string, object> toml;
+            try
+            {
+                toml = TomlLite.Parse(tomlText);
+            }
+            catch (TomlLite.ParseException e)
+            {
+                throw new ModException($"{FileName}: {e.Message}");
+            }
+
+            var m = new ModManifest { Raw = toml };
+
+            m.Id = RequireString(toml, "id");
+            if (!IsValidId(m.Id))
+            {
+                throw new ModException($"'{m.Id}' is not a valid package id: use lower-case reverse-name style, such as \"yourname.my-buildings\"");
+            }
+
+            m.Name = OptionalString(toml, "name") ?? m.Id;
+            m.Description = OptionalString(toml, "description") ?? string.Empty;
+            m.Author = OptionalString(toml, "author") ?? string.Empty;
+
+            string version = RequireString(toml, "version");
+            if (!SemVersion.TryParse(version, out SemVersion v))
+            {
+                throw new ModException($"{m.Id}: version '{version}' is not a semantic version such as \"1.2.0\"");
+            }
+
+            m.Version = v;
+            m.Game = ParseRange(m.Id, "game", OptionalString(toml, "game") ?? "*");
+            m.Api = OptionalString(toml, "api") ?? string.Empty;
+
+            if (toml.TryGetValue("kind", out object kindValue))
+            {
+                m.Kind = ModKind.None;
+                foreach (string k in StringList(m.Id, "kind", kindValue))
+                {
+                    switch (k)
+                    {
+                        case "assets": m.Kind |= ModKind.Assets; break;
+                        case "lua": m.Kind |= ModKind.Lua; break;
+                        case "csharp": m.Kind |= ModKind.CSharp; break;
+                        default: throw new ModException($"{m.Id}: unknown kind '{k}' (expected assets, lua or csharp)");
+                    }
+                }
+            }
+
+            string achievements = OptionalString(toml, "achievements");
+            if (achievements == null)
+            {
+                // Asset-only and core packages keep achievements; code that changes rules does not, unless it says so.
+                m.Achievements = m.IsCore || (m.Kind & ~ModKind.Assets) == 0 ? AchievementPolicy.Keep : AchievementPolicy.Disable;
+            }
+            else if (achievements == "keep")
+            {
+                m.Achievements = AchievementPolicy.Keep;
+            }
+            else if (achievements == "disable")
+            {
+                m.Achievements = AchievementPolicy.Disable;
+            }
+            else
+            {
+                throw new ModException($"{m.Id}: achievements must be \"keep\" or \"disable\", not '{achievements}'");
+            }
+
+            if (toml.TryGetValue("rulesets", out object rulesets))
+            {
+                foreach (string path in StringList(m.Id, "rulesets", rulesets))
+                {
+                    m.m_Rulesets.Add(ModPaths.Normalise(path));
+                }
+            }
+
+            ReadRanges(m, toml, "dependencies", m.m_Dependencies);
+            ReadRanges(m, toml, "conflicts", m.m_Conflicts);
+            if (m.m_Dependencies.ContainsKey(m.Id))
+            {
+                throw new ModException($"{m.Id} depends on itself");
+            }
+
+            return m;
+        }
+
+        static void ReadRanges(ModManifest m, Dictionary<string, object> toml, string table, Dictionary<string, VersionRange> into)
+        {
+            if (!toml.TryGetValue(table, out object value))
+            {
+                return;
+            }
+
+            if (!(value is Dictionary<string, object> entries))
+            {
+                throw new ModException($"{m.Id}: [{table}] must be a table");
+            }
+
+            foreach (KeyValuePair<string, object> e in entries)
+            {
+                if (!IsValidId(e.Key))
+                {
+                    throw new ModException($"{m.Id}: '{e.Key}' in [{table}] is not a valid package id");
+                }
+
+                if (!(e.Value is string range))
+                {
+                    throw new ModException($"{m.Id}: [{table}] \"{e.Key}\" must be a version range string such as \">=1.0\"");
+                }
+
+                into[e.Key] = ParseRange(m.Id, $"{table}.{e.Key}", range);
+            }
+        }
+
+        static VersionRange ParseRange(string id, string field, string text)
+        {
+            if (!VersionRange.TryParse(text, out VersionRange range, out string error))
+            {
+                throw new ModException($"{id}: {field}: {error}");
+            }
+
+            return range;
+        }
+
+        static string RequireString(Dictionary<string, object> toml, string key) =>
+            OptionalString(toml, key) ?? throw new ModException($"{FileName} needs a \"{key}\"");
+
+        static string OptionalString(Dictionary<string, object> toml, string key)
+        {
+            if (!toml.TryGetValue(key, out object value))
+            {
+                return null;
+            }
+
+            return value as string ?? throw new ModException($"{FileName}: \"{key}\" must be a string");
+        }
+
+        static IEnumerable<string> StringList(string id, string key, object value)
+        {
+            if (value is string single)
+            {
+                yield return single;
+                yield break;
+            }
+
+            if (!(value is List<object> list))
+            {
+                throw new ModException($"{id}: \"{key}\" must be a list of strings");
+            }
+
+            foreach (object item in list)
+            {
+                yield return item as string ?? throw new ModException($"{id}: \"{key}\" must be a list of strings");
+            }
+        }
+    }
+
+    /// <summary>A package that cannot be read or a set of packages that cannot be loaded together.</summary>
+    public sealed class ModException : Exception
+    {
+        public ModException(string message) : base(message)
+        {
+        }
+
+        public ModException(string message, Exception inner) : base(message, inner)
+        {
+        }
+    }
+}
