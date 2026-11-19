@@ -39,6 +39,13 @@ Shader "OpenSkylines/Terrain"
                 float _OverlayStrength;
             CBUFFER_END
 
+            // Sky and weather (SkyPresenter). _OsSkyActive is 0 in the menu and in tests.
+            float _OsSkyActive;
+            float _OsSnowLine;
+            float _OsSnowCover;
+            float _OsWetness;
+            float4 _OsGrassTint;
+
             TEXTURE2D(_OverlayTex);
             SAMPLER(sampler_point_clamp);
 
@@ -98,12 +105,23 @@ Shader "OpenSkylines/Terrain"
                 half3 rock = lerp(half3(0.42, 0.40, 0.37), half3(0.52, 0.50, 0.47), variation);
                 half3 snow = half3(0.93, 0.94, 0.97);
 
+                bool sky = _OsSkyActive > 0.5;
+                // The season's grass (green when wet, straw in a dry summer) and the weather's snow line.
+                grass *= sky ? _OsGrassTint.rgb : half3(1, 1, 1);
+                highGrass *= sky ? lerp(half3(1, 1, 1), _OsGrassTint.rgb, 0.5) : half3(1, 1, 1);
+                float snowLine = sky ? min(_SnowLine, max(_OsSnowLine, 0.0)) : _SnowLine;
+
                 half3 albedo = lerp(grass, highGrass, saturate(h / max(_SnowLine, 1.0)));
                 albedo = lerp(sand, albedo, smoothstep(0.5, 3.0 + variation * 2.0, h));
                 albedo = lerp(albedo, rock, smoothstep(0.35, 0.55, slope + variation * 0.08));
-                float snowAmount = smoothstep(_SnowLine - 150.0, _SnowLine + 150.0, h + variation * 120.0) * (1.0 - smoothstep(0.45, 0.65, slope));
+                float snowAmount = smoothstep(snowLine - 150.0, snowLine + 150.0, h + variation * 120.0) * (1.0 - smoothstep(0.45, 0.65, slope));
+                // Snow lying in the lowlands after a snowfall, patchy where it is thin.
+                float lying = sky ? saturate(_OsSnowCover * 1.6 - variation * 0.6) * (1.0 - smoothstep(0.5, 0.7, slope)) : 0.0;
+                snowAmount = max(snowAmount, h > 0.3 ? lying : 0.0);
                 albedo = lerp(albedo, snow, snowAmount);
                 albedo = h < 0.0 ? seabed : albedo;
+                // Wet ground is darker.
+                albedo *= sky ? 1.0 - 0.25 * _OsWetness * (1.0 - snowAmount) : 1.0;
                 // Flat colours read as pastel under URP's bright ambient; deepen them.
                 albedo *= 0.72;
 

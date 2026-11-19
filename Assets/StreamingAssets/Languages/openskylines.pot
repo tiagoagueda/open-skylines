@@ -207,7 +207,7 @@ msgstr ""
 msgid "Shows the calendar date and the simulation tick."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "No game is running."
 msgstr ""
 
@@ -252,6 +252,155 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GameConsole.cs
 msgid "Type help for the commands."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "{0} {1} · sun {2}° · sunrise {3}, sunset {4} · moon {5}% lit, {6} · {7}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "waxing"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "waning"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "spring"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "summer"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "autumn"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "winter"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Clear"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Partly cloudy"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Overcast"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Fog"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Drizzle"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Rain"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Heavy rain"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Sleet"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Snow"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Thunderstorm"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "over {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "{0}, {1}, cloud {2}%, wind {3} from {4}° (gusts {5}), visibility {6}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid ", {0} mm an hour"
+msgstr ""
+
+#. snow lying on the ground; {0} is a height such as "4 cm".
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid ", {0} of snow on the ground"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid " · forced for {0} more hour"
+msgid_plural " · forced for {0} more hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Shows the time, the sun and the moon; with a time, moves the calendar forward to it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Use: time 21:30, or time +3 for three hours on."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "Moving on to {0} {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Shows the weather; with a kind, forces it for some hours (6 by default); auto hands it back to the simulation."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "Use: weather {0} [hours]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Hours must be a whole number above 0."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "The weather follows the climate again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "Weather forced to {0} for {1} hours."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Shows the map's climate, this month's normals and whether climate change is on."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "{0} ({1}, {2}) · {3}: mean {4}, {5} mm over {6} wet days, wind {7} · year {8} mm · climate change {9}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "on"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "off"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs
@@ -949,6 +1098,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "1 is a realistic rate for the place. Disasters arrive in a later milestone; the choice is kept with the game."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "CLIMATE CHANGE"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "When on, the climate warms over the decades: hotter, drier summers and heavier storms."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs

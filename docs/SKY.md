@@ -1,0 +1,153 @@
+# Sky, weather and seasons
+
+The sun, the moon, day and night, the seasons and the weather, for the real
+place a map is made from. Decided with Tiago on 19 November 2026: real sun and
+moon positions from the map's latitude and longitude and the calendar clock;
+a deterministic weather simulation from the seeded random streams with a
+climate per map; the weather exposed to the other systems; climate change off
+by default.
+
+## Where things are
+
+| Piece | File |
+| --- | --- |
+| Sun and moon positions, phases, sunrise and sunset | `Core/Sky/Astronomy.cs` |
+| Civil time zones and summer time (calendar time is local time) | `Core/Sky/TimeZones.cs` |
+| Climate normals per month, and the shipped stations | `Core/Sky/Climate.cs`, `Core/Sky/ClimateCatalog.cs` |
+| Weather state, the hourly weather model, its random stream | `Core/Sky/WeatherState.cs`, `WeatherModel.cs`, `SkyRandom.cs` |
+| What the weather means for other systems | `Core/Sky/WeatherEffects.cs` |
+| Sky at a moment, street lamps and lit windows | `Core/Sky/SkyNow.cs` |
+| Current weather for managed code | `Core/Sky/WeatherReport.cs` |
+| Map place, zone and climate; ECS singleton | `Core/Sky/Ecs/SkySession.cs`, `Core/Sky/Ecs/WeatherNow.cs` |
+| The system that advances the weather | `Simulation/Sky/WeatherSystem.cs` |
+| Commands that force weather or move time on | `Commands/SkyCommands.cs` |
+| Console commands `time`, `weather`, `climate` | `UI/Console/SkyConsoleCommands.cs` |
+| Light, sky, fog, lightning, shader globals | `Presentation/Sky/SkyPresenter.cs` |
+| Street lamps | `Presentation/Sky/StreetLampPresenter.cs`, `Resources/Shaders/LampGlow.shader` |
+| Rain and snow | `Presentation/Sky/WeatherParticles.cs`, `Resources/Shaders/Precipitation.shader` |
+| Seasons, snow and wet ground on the terrain | `Resources/Shaders/Terrain.shader` |
+
+Everything in `Core/Sky/*.cs` is plain C# and runs in the .NET tests
+(`SkyTests`).
+
+## Time and place
+
+The calendar clock shows **local civil time**, the time on the clocks of the
+map's place. `TimeZones` turns it into UTC for the sun and the moon. It knows
+the zones of Portugal (mainland, Madeira, the Azores), its neighbours, Western
+and Central Europe and the United States, with European and North American
+summer time; elsewhere it uses the nautical zone (longitude / 15, no summer
+time). Invented maps sit in Lisbon. (The tide still reads the calendar as UTC,
+which is the same thing in Lisbon in winter.)
+
+## Sun and moon
+
+Meeus' low-precision formulas: the sun to about 0.01°, the moon to a few
+arcminutes, with phase (lit fraction, waxing or waning, age) and distance.
+Tested against the 2026 equinox and solstice, Lisbon's sunrise and sunset
+times, and the eclipses of 17 February and 3 March 2026.
+
+## Climate
+
+`ClimateCatalog.ForPlace` gives a map the normals of the nearest shipped
+station within 120 km (Lisboa, Porto, Faro, Bragança, Funchal, Ponta Delgada:
+rounded from the IPMA 1981-2010 normals), or a generic climate from the
+latitude elsewhere. A climate holds, per month: mean temperature, daily range,
+precipitation, wet days, fog days, thunder days, wind speed and its usual
+direction. Monthly values are blended day by day, so the seasons turn
+smoothly. Station height plus the standard lapse rate (6.5 °C per km) gives
+the temperature and the snow line at other heights.
+
+Adding a station is adding its normals to `ClimateCatalog`; per-map climate
+files are a follow-up.
+
+## The weather model
+
+`WeatherModel` runs once per **calendar hour**, whatever the pace:
+
+- **At midnight** it plans the day from the climate's normals for that day of
+  the year and from yesterday: wet or dry (a two-state chain, so wet and dry
+  spells last), how much rain (exponential around the wet-day mean) and when,
+  thunder, morning fog on calm dry days, the day's temperature anomaly
+  (carries 70 % over to the next day), wind strength and direction, cloud.
+- **Each hour** follows the plan: rain heavier mid-spell, clouds thicker
+  around it, temperature from the normal, the anomaly and a daily swing
+  smaller under cloud, wind stronger in the afternoon and in storms, fog
+  densest after dawn. Rain, sleet or snow by temperature. Snow piles up below
+  freezing and melts above it; rain wets the streets and sun and wind dry
+  them.
+
+Twenty simulated years of Lisbon reproduce its monthly temperatures within
+1 °C and its rainfall within 15 % (`SkyTests`).
+
+**Determinism.** Random numbers come from `SkyRandom` (integer SplitMix64)
+seeded by the world seed and the day or hour number, so the weather of an
+hour depends only on the seed, the map's place and the hours before.
+`WeatherNow` (an ECS singleton) holds the state and is part of the save.
+
+**Climate change** is `GameSetup.ClimateChange`, off by default, chosen on the
+new-game screen. When on, temperatures rise by 0.025 °C a year from the game's
+start year, summers get warmer and drier, and storms and downpours heavier.
+
+## Reading the weather from other systems
+
+```csharp
+// Managed code (utilities, audio, economy):
+WeatherState w = WeatherReport.Current;
+float water = baseWater * WeatherEffects.WaterDemandFactor(w);
+float power = basePower * WeatherEffects.ElectricityDemandFactor(w);
+WeatherReport.HourChanged += OnWeatherHour;
+WeatherReport.ConditionChanged += (from, to) => ...;
+
+// Burst jobs and systems:
+WeatherState w = SystemAPI.GetSingleton<WeatherNow>().State;
+
+// The sky at a moment (sun height for solar panels, darkness for lights):
+SkyNow sky = SkySession.SkyAt(clock.CalendarMs);
+float sun = WeatherEffects.SolarIrradiance(sky.Sun.ElevationDegrees, w.CloudCover);
+```
+
+`WeatherEffects` has electricity, heating and water demand factors, a
+traffic speed factor (rain, snow, ice, fog), an outdoor activity factor
+(leisure, tourism), solar irradiance, wind at a height (turbines), runoff for
+storm drains, and when roads need gritting or ploughing. `WeatherState` also
+carries lightning strikes per hour (fires, power lines), wind direction (air
+pollution drift), snow on the ground and recent rainfall (floods).
+
+`NightLights.WindowLitShare(use, hour, darkness)` gives the share of a
+building's windows lit by hour for homes, offices, shops and industry; the
+shader globals `_OsDarkness` and `_OsHourOfDay` let a building shader do the
+same on the GPU.
+
+## On screen
+
+One directional light follows the sun, with its colour going orange near the
+horizon, and fades over to the moon at night (brightness by phase). The
+procedural sky, the ambient light and the haze follow the sun and the clouds;
+fog density comes from the visibility (3.912 / visibility, so 30 km on a
+clear day is a light haze at 1:1 scale). Lightning flashes light the scene in
+storms and raise `SkyPresenter.LightningFlashed` for thunder.
+
+Street lamps stand along every road at the pavement edge, 8 m high, every
+32 m staggered from side to side, and switch on at dusk like photocells,
+earlier under heavy cloud or fog. Rain falls as streaks and snow as flakes
+around the camera, slanted by the wind.
+
+The terrain's grass follows the season from the climate (green when the
+month is wet and mild, straw in a dry summer), the snow line follows the
+temperature, fresh snow covers the lowlands, and wet ground is darker.
+Shader globals: `_OsSkyActive`, `_OsGrassTint`, `_OsSnowLine`,
+`_OsSnowCover`, `_OsWetness`, `_OsStreetLights`, `_OsDarkness`,
+`_OsHourOfDay`.
+
+The top bar shows a weather pictogram and the temperature; the tooltip has
+the details.
+
+## Still to do
+
+- Stars and a drawn moon disc; volumetric or layered clouds and their shadows.
+- Per-map climate files and more stations; a real time-zone table.
+- Trees and fields changing with the seasons (with vegetation, M6).
+- Storm surge, floods and wildfire weather hooks (M9 disasters).
+- Thunder and rain sounds on `SkyPresenter.LightningFlashed` and
+  `WeatherReport.ConditionChanged` (audio).

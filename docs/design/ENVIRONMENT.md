@@ -11,6 +11,11 @@ from Tiago's answers. Decisions are dated; open points are marked **Open**.
   hand in god mode, including very improbable ones (meteors) and, in god
   mode only, unrealistic ones (a giant-monster attack).
 
+## Weather and seasons
+
+Built: see [SKY.md](../SKY.md) for the sun, moon, climate, weather model
+and how other systems read the weather.
+
 ## Pollution (decided 19 November 2026)
 
 - **Air** drifts with the wind from the weather system.

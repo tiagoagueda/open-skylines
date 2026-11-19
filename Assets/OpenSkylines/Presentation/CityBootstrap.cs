@@ -1,6 +1,7 @@
 using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Presentation.Debugging;
 using OpenSkylines.Presentation.Roads;
+using OpenSkylines.Presentation.Sky;
 using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Presentation.Tools;
 using UnityEngine;
@@ -45,6 +46,9 @@ namespace OpenSkylines.Presentation
             AddIfMissing<LandUseTool>(city);
             AddIfMissing<DevCommandLine>(city);
             AddIfMissing<GameSpeedControls>(city);
+            AddIfMissing<SkyPresenter>(city);
+            AddIfMissing<StreetLampPresenter>(city);
+            AddIfMissing<WeatherParticles>(city);
         }
 
         static void AddIfMissing<T>(GameObject host) where T : Component
