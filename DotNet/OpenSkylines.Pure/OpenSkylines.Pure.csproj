@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Unity-free game code, compiled as plain .NET Standard 2.1 (Unity's API
+    profile). Sources stay in Assets/; this project only links them.
+
+    A file belongs here when it uses no UnityEngine, UnityEditor or Unity.*
+    namespace and depends only on other linked files. Scripting/ is not here
+    yet: it uses Unity.Mathematics.Random and SimClock. When you add such a file, add it below, then run
+    `dotnet test DotNet/OpenSkylines.Pure.sln`. Tools/ci/check-pure-sources.sh
+    lists Unity-free files that are not linked yet.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>OpenSkylines.Pure</AssemblyName>
+    <RootNamespace>OpenSkylines</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(OsDir)Core\SimConstants.cs" />
+    <Compile Include="$(OsDir)Core\Calendar\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Economy\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Localization\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Modding\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Setup\DisplayUnits.cs" />
+    <Compile Include="$(OsDir)Core\Setup\GameSetup.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Import\GeoTiff.cs" />
+    <Compile Include="$(OsDir)UI\Common\LucideIcons.cs" />
+    <Compile Include="$(OsDir)UI\Hud\GameDates.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Core's AssemblyInfo.cs grants this to the Unity test assembly. -->
+    <InternalsVisibleTo Include="OpenSkylines.Pure.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Stand-ins for the few UnityEngine attributes the linked files carry. -->
+    <Compile Include="UnityShims.cs" />
+  </ItemGroup>
+
+</Project>

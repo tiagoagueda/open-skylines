@@ -48,3 +48,11 @@ crashlytics-build.properties
 # Local Unity license files (CI reads them from secrets)
 *.ulf
 *.alf
+
+# Plain .NET projects for the Unity-free code (docs/CI.md): keep the project
+# files, ignore their build output.
+!/DotNet/**/*.csproj
+!/DotNet/*.sln
+/DotNet/**/bin/
+/DotNet/**/obj/
+/DotNet/TestResults/

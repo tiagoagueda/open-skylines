@@ -1,0 +1,17 @@
+<Project>
+  <!--
+    Shared settings for the plain .NET projects that compile the Unity-free
+    parts of Assets/ outside the editor. LangVersion matches the C# version
+    Unity 6 compiles with, so code that builds here also builds in Unity.
+  -->
+  <PropertyGroup>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <AssetsDir>$(MSBuildThisFileDirectory)..\Assets\</AssetsDir>
+    <OsDir>$(AssetsDir)OpenSkylines\</OsDir>
+  </PropertyGroup>
+</Project>

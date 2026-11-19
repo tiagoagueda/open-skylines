@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the edit-mode tests that only touch Unity-free code, with plain NUnit,
+    straight from Assets/OpenSkylines/Tests/EditMode. The same files still run
+    in Unity's Test Runner; nothing is copied.
+
+    Link a test file here when it uses no UnityEngine, UnityEditor or Unity.*
+    namespace and only tests code linked into OpenSkylines.Pure.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="$(OsDir)Tests\EditMode\EconomyModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ModdingTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSkylines.Pure\OpenSkylines.Pure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- NUnit 3, the API generation Unity's com.unity.ext.nunit provides. -->
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>
