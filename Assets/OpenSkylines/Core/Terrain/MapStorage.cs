@@ -236,12 +236,53 @@ namespace OpenSkylines.Core.Terrain
         }
 
         /// <summary>Opens a map folder.</summary>
-        public static TerrainMap Load(string folder, out string name)
+        public static TerrainMap Load(string folder, out string name) =>
+            FromDescription(File.ReadAllText(Path.Combine(folder, MapFileName)), folder, out name);
+
+        /// <summary>
+        /// The <c>map.json</c> text of a map that needs no files (invented or
+        /// flat), so a save can rebuild it exactly; null for maps whose layer 0
+        /// is stored as tiles.
+        /// </summary>
+        public static string Describe(TerrainMap map, string name)
         {
-            MapFile file = JsonUtility.FromJson<MapFile>(File.ReadAllText(Path.Combine(folder, MapFileName)));
+            var file = new MapFile { Name = name, Definition = map.Definition };
+            switch (map.Source)
+            {
+                case ProceduralHeightSource procedural:
+                    file.Source = "procedural";
+                    file.Procedural = procedural.Settings;
+                    break;
+                case FlatHeightSource flat:
+                    file.Source = "flat";
+                    file.FlatHeight = flat.Height;
+                    break;
+                default:
+                    return null;
+            }
+
+            return JsonUtility.ToJson(file, prettyPrint: true);
+        }
+
+        /// <summary>True when a map described by this <c>map.json</c> text keeps layer 0 in tile files.</summary>
+        public static bool NeedsFolder(string json) => JsonUtility.FromJson<MapFile>(json)?.Source == "tiles";
+
+        /// <summary>
+        /// Opens a map from its <c>map.json</c> text. <paramref name="folder"/>
+        /// holds its tiles, water and layers; it may be null for invented and
+        /// flat maps.
+        /// </summary>
+        public static TerrainMap FromDescription(string json, string folder, out string name)
+        {
+            MapFile file = JsonUtility.FromJson<MapFile>(json);
             if (file == null || file.Version > FormatVersion)
             {
-                throw new InvalidDataException($"{folder} is not a map this version can read.");
+                throw new InvalidDataException($"{folder ?? "This"} is not a map this version can read.");
+            }
+
+            if (folder == null && file.Source == "tiles")
+            {
+                throw new InvalidDataException($"The map '{file.Name}' needs its folder.");
             }
 
             name = file.Name;
@@ -252,11 +293,16 @@ namespace OpenSkylines.Core.Terrain
                 "tiles" => new TileFileHeightSource(folder),
                 _ => throw new InvalidDataException($"Unknown layer 0 source '{file.Source}'."),
             };
-            IWaterSource water = Directory.Exists(Path.Combine(folder, WaterFolder))
+            IWaterSource water = folder != null && Directory.Exists(Path.Combine(folder, WaterFolder))
                 ? new TileFileWaterSource(folder)
                 : null;
-            var map = new TerrainMap(file.Definition, source, water) { WaterLines = ReadWaterLines(folder) };
-            LoadCategoryLayers(folder, map);
+            var map = new TerrainMap(file.Definition, source, water);
+            if (folder != null)
+            {
+                map.WaterLines = ReadWaterLines(folder);
+                LoadCategoryLayers(folder, map);
+            }
+
             return map;
         }
 

@@ -12,16 +12,23 @@ namespace OpenSkylines.Core.Terrain
         public static TerrainMap Current { get; private set; }
         public static string Name { get; private set; }
 
+        /// <summary>
+        /// The map's folder on disk, or null for a map that lives only in
+        /// memory (an invented map, which saves keep as its generator settings).
+        /// </summary>
+        public static string Folder { get; private set; }
+
         /// <summary>Raised after a map is opened.</summary>
         public static event Action<TerrainMap> Opened;
 
         public static bool HasMap => Current != null;
 
-        public static void Open(TerrainMap map, string name)
+        public static void Open(TerrainMap map, string name, string folder = null)
         {
             Close();
             Current = map ?? throw new ArgumentNullException(nameof(map));
             Name = name;
+            Folder = folder;
             Opened?.Invoke(map);
         }
 
@@ -30,6 +37,7 @@ namespace OpenSkylines.Core.Terrain
             Current?.Dispose();
             Current = null;
             Name = null;
+            Folder = null;
         }
 
         /// <summary>Ground height at a world position, or 0 with no map open.</summary>
@@ -41,6 +49,7 @@ namespace OpenSkylines.Core.Terrain
         {
             Current = null;
             Name = null;
+            Folder = null;
             Opened = null;
         }
     }

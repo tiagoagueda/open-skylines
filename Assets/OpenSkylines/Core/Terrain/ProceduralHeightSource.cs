@@ -165,6 +165,9 @@ namespace OpenSkylines.Core.Terrain
 
         public FlatHeightSource(float height = 0f) => m_Height = height;
 
+        /// <summary>The height of the whole map, in metres.</summary>
+        public float Height => m_Height;
+
         public void FillTile(in MapDefinition map, TileKey key, float[] heights)
         {
             for (int i = 0; i < heights.Length; i++)

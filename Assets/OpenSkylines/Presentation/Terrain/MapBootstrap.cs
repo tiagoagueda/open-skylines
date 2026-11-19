@@ -64,7 +64,7 @@ namespace OpenSkylines.Presentation.Terrain
                         output);
                 }
 
-                MapSession.Open(MapStorage.Load(output, out string loadedName), loadedName);
+                MapSession.Open(MapStorage.Load(output, out string loadedName), loadedName, output);
                 return;
             }
 
@@ -72,7 +72,7 @@ namespace OpenSkylines.Presentation.Terrain
             if (folder != null)
             {
                 TerrainMap loaded = MapStorage.Load(folder, out string name);
-                MapSession.Open(loaded, name);
+                MapSession.Open(loaded, name, folder);
                 Debug.Log($"OpenSkylines: opened map '{name}' ({loaded.Definition.Width / 1000f:0.#} x {loaded.Definition.Length / 1000f:0.#} km)");
                 return;
             }

@@ -1,0 +1,315 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Terrain.Layers;
+using Unity.Entities;
+
+namespace OpenSkylines.Core.Saving
+{
+    /// <summary>
+    /// Both clocks. The random streams have no state of their own: every
+    /// stream is derived from the world seed, a stream id and the tick
+    /// (<see cref="SimRandom"/>, and the Lua sandbox's math.random), so the seed
+    /// and the tick saved here are the whole random state.
+    /// </summary>
+    [SaveSection]
+    public sealed class ClockSaveSection : SaveSection
+    {
+        public override string Id => "core.clock";
+        public override int Version => 1;
+        public override int Order => 10;
+
+        public override void Write(SaveWriter w)
+        {
+            using EntityQuery query = w.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            SimClock clock = query.TryGetSingleton(out SimClock c) ? c : SimClock.Create(0, GameCalendar.DefaultStartMs);
+            w.Out.Write(clock.Tick);
+            w.Out.Write(clock.WorldSeed);
+            w.Out.Write(clock.CalendarMs);
+            w.Out.Write(clock.PreviousCalendarMs);
+            w.Out.Write((byte)clock.Pace);
+        }
+
+        public override void Read(SaveReader r)
+        {
+            var clock = new SimClock
+            {
+                Tick = r.In.ReadUInt64(),
+                WorldSeed = r.In.ReadUInt32(),
+                CalendarMs = r.In.ReadInt64(),
+                PreviousCalendarMs = r.In.ReadInt64(),
+                Pace = (CalendarPace)r.In.ReadByte(),
+            };
+            Set(r.EntityManager, clock);
+        }
+
+        public static void Set(EntityManager em, SimClock clock)
+        {
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadWrite<SimClock>());
+            if (!query.TryGetSingletonEntity<SimClock>(out Entity entity))
+            {
+                entity = em.CreateEntity(typeof(SimClock));
+                em.SetName(entity, "SimClock");
+            }
+
+            em.SetComponentData(entity, clock);
+        }
+    }
+
+    /// <summary>
+    /// The game's setup (mode, cheats, pace, traffic sides, disasters, seed,
+    /// ruleset, mods the player switched on) and the session state that is
+    /// not yet in the ECS world (editor or game, terraforming spent).
+    /// </summary>
+    [SaveSection]
+    public sealed class GameSaveSection : SaveSection
+    {
+        public override string Id => "core.game";
+        public override int Version => 1;
+        public override int Order => 20;
+
+        public override void Write(SaveWriter w)
+        {
+            GameSetup s = GameSetup.Current;
+            BinaryWriter o = w.Out;
+            o.Write((byte)s.Mode);
+            o.Write(s.ScenarioId ?? string.Empty);
+            o.Write((uint)s.Cheats);
+            o.Write((byte)s.Pace);
+            o.Write((byte)s.TrafficSides.Road);
+            o.Write((byte)s.TrafficSides.HeavyRail);
+            o.Write((byte)s.TrafficSides.LightRail);
+            o.Write((byte)s.TrafficSides.Tram);
+            o.Write((byte)s.TrafficSides.Metro);
+            o.Write((byte)s.Disasters);
+            o.Write(s.DisasterFrequency);
+            o.Write(s.Seed);
+            o.Write(s.StartCalendarMs);
+            o.Write(s.RulesetId ?? string.Empty);
+            string[] mods = s.EnabledMods ?? Array.Empty<string>();
+            o.Write(mods.Length);
+            foreach (string m in mods) o.Write(m ?? string.Empty);
+
+            o.Write(GameSession.IsScenarioEditor);
+            o.Write(GameSession.TerraformSpent);
+        }
+
+        public override void Read(SaveReader r)
+        {
+            BinaryReader i = r.In;
+            var s = new GameSetup
+            {
+                Mode = (GameMode)i.ReadByte(),
+                ScenarioId = i.ReadString(),
+                Cheats = (Cheats)i.ReadUInt32(),
+                Pace = (CalendarPace)i.ReadByte(),
+                TrafficSides = new TrafficSides
+                {
+                    Road = (TrafficSide)i.ReadByte(),
+                    HeavyRail = (TrafficSide)i.ReadByte(),
+                    LightRail = (TrafficSide)i.ReadByte(),
+                    Tram = (TrafficSide)i.ReadByte(),
+                    Metro = (TrafficSide)i.ReadByte(),
+                },
+                Disasters = (DisasterSetting)i.ReadByte(),
+                DisasterFrequency = i.ReadSingle(),
+                Seed = i.ReadUInt32(),
+                StartCalendarMs = i.ReadInt64(),
+                RulesetId = i.ReadString(),
+            };
+            var mods = new string[i.ReadInt32()];
+            for (int k = 0; k < mods.Length; k++) mods[k] = i.ReadString();
+            s.EnabledMods = mods;
+            GameSetup.Current = s;
+
+            GameSession.IsScenarioEditor = i.ReadBoolean();
+            GameSession.TerraformSpent = i.ReadDouble();
+        }
+    }
+
+    /// <summary>
+    /// The ground. Layer 0 is referenced, never copied: the save keeps the
+    /// map's <c>map.json</c> text (which says where layer 0 comes from: tiles
+    /// in the map's folder, or a generator and its seed) and the folder it was
+    /// opened from. Layer 1 (terraforming) and the changes to the category
+    /// layers (the land-use plan...) are stored as sparse deltas: only the
+    /// tiles that differ from the original map.
+    /// </summary>
+    [SaveSection]
+    public sealed class MapSaveSection : SaveSection
+    {
+        public override string Id => "core.map";
+        public override int Version => 1;
+        public override int Order => 0;
+
+        /// <summary>Where a save's map is, once found.</summary>
+        public sealed class Reference
+        {
+            public string Name;
+            public string Folder;
+            public string Description;
+            public ulong Fingerprint;
+
+            /// <summary>Opens the map: from its folder, or from its description for maps that need no files.</summary>
+            public TerrainMap Open(out string name) => MapStorage.FromDescription(Description, Folder, out name);
+        }
+
+        public override void Write(SaveWriter w)
+        {
+            if (!MapSession.HasMap)
+            {
+                w.Out.Write(false);
+                return;
+            }
+
+            TerrainMap map = MapSession.Current;
+            string description = DescriptionOf(map, MapSession.Name, MapSession.Folder);
+            if (description == null)
+            {
+                throw new InvalidOperationException($"The map '{MapSession.Name}' has no folder, so a save cannot refer to it.");
+            }
+
+            w.Out.Write(true);
+            w.Out.Write(MapSession.Name ?? string.Empty);
+            w.WriteNullable(MapSession.Folder);
+            w.Out.Write(description);
+            w.Out.Write(Fingerprint(description));
+
+            MapStorage.WriteLayer1(map, w.Out);
+
+            List<CategoryLayer> changed = map.AllLayers.Where(l => l.OverrideTileCount > 0).OrderBy(l => l.Name, StringComparer.Ordinal).ToList();
+            w.Out.Write(changed.Count);
+            foreach (CategoryLayer layer in changed)
+            {
+                MapStorage.WriteLayerChanges(layer, w.Out);
+            }
+        }
+
+        public override void Read(SaveReader r)
+        {
+            Reference saved = ReadReference(r.In);
+            if (saved == null)
+            {
+                return;
+            }
+
+            // The map is normally opened by whoever loads the save (before the
+            // city scene); open it here when it is not, or not this one.
+            if (!MapSession.HasMap || Fingerprint(DescriptionOf(MapSession.Current, MapSession.Name, MapSession.Folder)) != saved.Fingerprint ||
+                MapSession.Current.AllLayers.Any(l => l.OverrideTileCount > 0))
+            {
+                var errors = new List<string>();
+                Reference found = Resolve(saved, errors) ?? throw new InvalidDataException(string.Join(" ", errors));
+                MapSession.Open(found.Open(out string name), name, found.Folder);
+            }
+
+            MapStorage.ReadLayer1(MapSession.Current, r.In);
+            int layers = r.In.ReadInt32();
+            for (int i = 0; i < layers; i++)
+            {
+                MapStorage.ReadLayerChanges(MapSession.Current, r.In);
+            }
+        }
+
+        public override void ReadMissing(SaveReader reader) => MapSession.Close();
+
+        /// <summary>
+        /// Finds the map a save was made on: in the folder it was opened from,
+        /// else any map folder under the maps folder with the same
+        /// <c>map.json</c> (the map was moved), else from the description alone
+        /// when the map needs no files. Null, with a reason, when it is missing.
+        /// </summary>
+        public static Reference Resolve(SaveFile file, List<string> errors)
+        {
+            SaveChunk chunk = file.Find("core.map");
+            if (chunk == null)
+            {
+                errors.Add("The save has no map.");
+                return null;
+            }
+
+            Reference saved = ReadReference(new BinaryReader(new MemoryStream(chunk.Data), Encoding.UTF8));
+            if (saved == null)
+            {
+                errors.Add("The save has no map.");
+                return null;
+            }
+
+            return Resolve(saved, errors);
+        }
+
+        static Reference Resolve(Reference saved, List<string> errors)
+        {
+            if (saved.Folder != null && Matches(saved.Folder, saved.Fingerprint))
+            {
+                return saved;
+            }
+
+            string maps = MapStorage.DefaultMapsFolder;
+            if (Directory.Exists(maps))
+            {
+                foreach (string folder in Directory.GetDirectories(maps).OrderBy(f => f, StringComparer.Ordinal))
+                {
+                    if (Matches(folder, saved.Fingerprint))
+                    {
+                        return new Reference { Name = saved.Name, Folder = folder, Description = saved.Description, Fingerprint = saved.Fingerprint };
+                    }
+                }
+            }
+
+            if (!MapStorage.NeedsFolder(saved.Description))
+            {
+                return new Reference { Name = saved.Name, Folder = null, Description = saved.Description, Fingerprint = saved.Fingerprint };
+            }
+
+            errors.Add($"The map '{saved.Name}' this game was played on is missing" +
+                       (saved.Folder != null ? $" (it was in {saved.Folder})." : "."));
+            return null;
+        }
+
+        static Reference ReadReference(BinaryReader r)
+        {
+            if (!r.ReadBoolean())
+            {
+                return null;
+            }
+
+            return new Reference
+            {
+                Name = r.ReadString(),
+                Folder = r.ReadBoolean() ? r.ReadString() : null,
+                Description = r.ReadString(),
+                Fingerprint = r.ReadUInt64(),
+            };
+        }
+
+        static bool Matches(string folder, ulong fingerprint)
+        {
+            string path = Path.Combine(folder, MapStorage.MapFileName);
+            return File.Exists(path) && Fingerprint(File.ReadAllText(path)) == fingerprint;
+        }
+
+        static string DescriptionOf(TerrainMap map, string name, string folder)
+        {
+            if (folder != null)
+            {
+                string path = Path.Combine(folder, MapStorage.MapFileName);
+                if (File.Exists(path))
+                {
+                    return File.ReadAllText(path);
+                }
+            }
+
+            return MapStorage.Describe(map, name);
+        }
+
+        /// <summary>Hash of a map.json text, ignoring line endings.</summary>
+        public static ulong Fingerprint(string description) =>
+            description == null ? 0 : Fnv.Hash(Encoding.UTF8.GetBytes(description.Replace("\r", string.Empty)));
+    }
+}
