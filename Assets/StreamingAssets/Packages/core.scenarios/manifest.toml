@@ -1,0 +1,14 @@
+# Scenarios shipped with the game. Each is a Lua file listed under
+# "scenarios"; see docs/RULESETS.md.
+id = "core.scenarios"
+name = "Scenarios"
+description = "Example scenarios: start small, unlock services as the town grows."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+api = "1"
+kind = ["lua"]
+scenarios = ["scenarios/river-town.lua"]
+
+[dependencies]
+"core.rules-portugal" = "^1.0"
