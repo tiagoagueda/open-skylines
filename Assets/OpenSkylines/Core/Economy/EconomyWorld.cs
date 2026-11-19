@@ -1,0 +1,1384 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenSkylines.Core.Calendar;
+
+namespace OpenSkylines.Core.Economy
+{
+    /// <summary>The systems the economy talks to. Each starts as a stand-in until the real one is set.</summary>
+    public sealed class EconomyServices
+    {
+        public IHouseholdDirectory Households = new NoHouseholds();
+        public IFirmSites Sites = new VirtualSites();
+        public IFreightCarrier Freight = new DirectFreight();
+        public ITravelTimes Travel = new StraightLineTravel();
+        /// <summary>Null until the networks report their connections (the simulation fills it from roads at the map edge).</summary>
+        public IExternalConnections Connections;
+    }
+
+    /// <summary>Something the player should hear about, turned into a notification by the simulation layer.</summary>
+    public readonly struct EconomyEvent
+    {
+        /// <summary>0 info, 1 notable, 2 warning, 3 critical.</summary>
+        public readonly int Importance;
+        public readonly string Title;
+        public readonly string Body;
+        public readonly MapPoint? Where;
+
+        /// <summary>Values for the {0}, {1}... in <see cref="Title"/> and <see cref="Body"/>, which are English format strings.</summary>
+        public readonly object[] Args;
+
+        public EconomyEvent(int importance, string title, string body, MapPoint? where, params object[] args)
+        {
+            Importance = importance;
+            Title = title;
+            Body = body;
+            Where = where;
+            Args = args ?? Array.Empty<object>();
+        }
+    }
+
+    /// <summary>Numbers that shape behaviour. Defaults are realistic for a European town.</summary>
+    public sealed class EconomyTuning
+    {
+        /// <summary>Monthly income per person the household demand figures are set for, in cents.</summary>
+        public long ReferenceIncomePerPersonCents = 1_100_00;
+        public int InputStockDays = 4;
+        public int RetailStockDays = 5;
+        public int StorageDays = 20;
+        public int ExportAboveStockDays = 6;
+        public long MaxShoppingDistanceM = 6_000;
+        public int MaxCommuteSeconds = 45 * 60;
+
+        /// <summary>Freight: cost per tonne and kilometre by mode, in cents, and handling per tonne.</summary>
+        public long[] FreightCentsPerTonneKm = { 12, 5, 2, 150, 2 };
+        public long HandlingCentsPerTonne = 500;
+
+        /// <summary>Road distance over straight distance, in thousandths.</summary>
+        public int DetourMilli = 1300;
+
+        /// <summary>Monthly starting wages by skill, in cents (Portugal-like, 2026).</summary>
+        public long[] StartWages = { 1_000_00, 1_400_00, 2_200_00, 3_500_00 };
+
+        /// <summary>Most a wage moves in a month, in bp.</summary>
+        public int MaxWageStepBp = 300;
+
+        /// <summary>Households pay this markup on goods bought outside the municipality (travel, delivery), in bp.</summary>
+        public int OutsideShoppingMarkupBp = 3500;
+
+        /// <summary>Most new firms in a month: a base plus one per this many residents.</summary>
+        public int FoundingsBase = 2;
+        public int ResidentsPerFounding = 1500;
+    }
+
+    /// <summary>
+    /// The economy of one game. Inside the governed municipality every firm
+    /// and household is an agent: firms hold stock, set prices, hire, buy
+    /// inputs and ship goods; households earn wages and shop. Outside, regions
+    /// are summed markets that trade through real links.
+    ///
+    /// <para>Plain C#, deterministic: driven once per calendar hour by the
+    /// simulation (<c>EconomySystem</c>), changed by the player only through
+    /// commands. Each hour a 1/24 slice of firms and households acts, so
+    /// trips and shipments spread over the day.</para>
+    /// </summary>
+    public sealed class EconomyWorld
+    {
+        public const int Slices = 24;
+        const uint StreamFounding = 0xEC0F0001u;
+        const uint StreamShopping = 0xEC0F0002u;
+        const uint StreamGrants = 0xEC0F0003u;
+
+        readonly List<Firm> m_Firms = new List<Firm>();
+        readonly List<ExternalRegion> m_Regions = new List<ExternalRegion>();
+        readonly List<ExternalLink> m_Links = new List<ExternalLink>();
+        readonly Dictionary<long, Shipment> m_InTransit = new Dictionary<long, Shipment>();
+        readonly List<long> m_Delivered = new List<long>();
+        readonly List<HouseholdView> m_Households = new List<HouseholdView>();
+        readonly List<JobSeeker> m_Seekers = new List<JobSeeker>();
+        readonly List<EconomyEvent> m_Events = new List<EconomyEvent>();
+        readonly List<ExternalLinkView> m_LinkViews = new List<ExternalLinkView>();
+        List<Firm>[] m_Offering;
+        bool m_OfferingDirty = true;
+        long m_NextShipmentId = 1;
+        long m_NextInCommuterId = 1;
+        long m_LastHour = long.MinValue;
+        bool m_DayStarted;
+        int m_ConnectionsVersion = int.MinValue;
+        GoodStats[] m_ThisMonth;
+        GoodStats[] m_LastMonth;
+
+        public GoodsCatalog Catalog { get; }
+        public EconomyServices Services { get; }
+        public EconomyTuning Tuning { get; } = new EconomyTuning();
+        public MunicipalBudget Budget { get; }
+        public uint Seed { get; }
+        public long NowMs { get; private set; }
+
+        public IReadOnlyList<Firm> Firms => m_Firms;
+        public IEnumerable<Firm> ActiveFirms => m_Firms.Where(f => f.State == FirmState.Active);
+        public IReadOnlyList<ExternalRegion> Regions => m_Regions;
+        public IReadOnlyList<ExternalLink> Links => m_Links;
+        public int ShipmentsInTransit => m_InTransit.Count;
+
+        public SkillMarket[] Labour { get; } = new SkillMarket[GoodDef.SkillCount];
+
+        /// <summary>This month so far, and last month, per good.</summary>
+        public IReadOnlyList<GoodStats> GoodsThisMonth => m_ThisMonth;
+        public IReadOnlyList<GoodStats> GoodsLastMonth => m_LastMonth;
+
+        /// <summary>Firms founded and closed, all game.</summary>
+        public int Founded { get; private set; }
+        public int Closed { get; private set; }
+
+        /// <summary>Things the player should hear about since the last <see cref="DrainEvents"/>.</summary>
+        public IReadOnlyList<EconomyEvent> PendingEvents => m_Events;
+
+        public EconomyWorld(GoodsCatalog catalog, IFiscalRules rules, EconomyServices services, uint seed, long calendarMs)
+        {
+            Catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
+            Services = services ?? new EconomyServices();
+            Seed = seed;
+            NowMs = calendarMs;
+            m_LastHour = EconomyMath.HourNumber(calendarMs);
+            Budget = new MunicipalBudget(rules, calendarMs)
+            {
+                MinimumDebtLimitCents = Math.Max(0, rules.StartingCashCents),
+            };
+            Budget.Notify = (importance, title, body, args) => m_Events.Add(new EconomyEvent(importance, title, body, null, args));
+            int n = catalog.Goods.Count;
+            m_ThisMonth = new GoodStats[n];
+            m_LastMonth = new GoodStats[n];
+            for (int s = 0; s < Labour.Length; s++)
+            {
+                Labour[s].WageCents = Math.Max(Tuning.StartWages[s], rules.MinimumWageMonthCents);
+            }
+
+            AddRegion(new ExternalRegion { Name = "Outside world", Kind = RegionKind.OutsideWorld });
+        }
+
+        // ---------------- Regions and links ----------------
+
+        /// <summary>Adds a summed region. Its prices start at world prices; set them, the daily limits and commuters after.</summary>
+        public ExternalRegion AddRegion(ExternalRegion region)
+        {
+            int n = Catalog.Goods.Count;
+            region.Id = m_Regions.Count;
+            region.Price = Catalog.Goods.Select(g => g.WorldPriceCents).ToArray();
+            bool world = region.Kind == RegionKind.OutsideWorld;
+            region.DemandMuPerDay = Enumerable.Repeat(world ? long.MaxValue : 0L, n).ToArray();
+            region.SupplyMuPerDay = Enumerable.Repeat(world ? long.MaxValue : 0L, n).ToArray();
+            region.BoughtToday = new long[n];
+            region.SoldToday = new long[n];
+            if (!world)
+            {
+                // A neighbouring district trades in proportion to its size.
+                for (int g = 0; g < n; g++)
+                {
+                    GoodDef good = Catalog.Goods[g];
+                    long perPerson = Math.Max(good.HouseholdMicroPerPersonDay, 200) / 1000 + 1;
+                    region.DemandMuPerDay[g] = perPerson * Math.Max(region.Population, 0) * 2;
+                    region.SupplyMuPerDay[g] = perPerson * Math.Max(region.Population, 0);
+                }
+
+                for (int s = 0; s < GoodDef.SkillCount; s++)
+                {
+                    region.CommutersAvailable[s] = region.Population * new[] { 12, 14, 7, 2 }[s] / 1000;
+                    region.WageCents[s] = Labour[s].WageCents;
+                }
+            }
+
+            m_Regions.Add(region);
+            return region;
+        }
+
+        void RefreshLinks()
+        {
+            IExternalConnections c = Services.Connections;
+            if (c == null || c.Version == m_ConnectionsVersion) return;
+            m_ConnectionsVersion = c.Version;
+            m_LinkViews.Clear();
+            c.GetLinks(m_LinkViews);
+            m_Links.Clear();
+            foreach (ExternalLinkView v in m_LinkViews.OrderBy(v => v.Id))
+            {
+                if (v.RegionId >= 0 && v.RegionId < m_Regions.Count) m_Links.Add(new ExternalLink { View = v });
+            }
+        }
+
+        static bool ModeCarries(TransportMode mode, GoodDef good)
+        {
+            switch (mode)
+            {
+                case TransportMode.Pipeline: return good.Cargo == CargoClass.Liquid || good.Cargo == CargoClass.Gas;
+                case TransportMode.Air: return good.WorldPriceCents * 1000 / Math.Max(1, good.MassKgPerUnit) >= 20_00 * 1000; // at least 20 per kg
+                case TransportMode.Sea:
+                case TransportMode.Rail: return good.Cargo != CargoClass.None;
+                default: return good.Cargo != CargoClass.None;
+            }
+        }
+
+        // ---------------- Freight ----------------
+
+        /// <summary>Freight cost per whole unit, in cents, over a straight distance.</summary>
+        public long FreightPerUnit(GoodDef good, long straightM, TransportMode mode)
+        {
+            if (good.IsService) return 0;
+            long km1000 = straightM * Tuning.DetourMilli / 1000; // metres of route
+            long perTonne = Tuning.HandlingCentsPerTonne + Tuning.FreightCentsPerTonneKm[(int)mode] * km1000 / 1000;
+            return EconomyMath.MulDiv(perTonne, good.MassKgPerUnit, 1000);
+        }
+
+        long Ship(int good, long qty, MapPoint from, MapPoint to, int fromFirm, int toFirm, int linkId, TransportMode mode)
+        {
+            GoodDef g = Catalog.Goods[good];
+            var s = new Shipment
+            {
+                Id = m_NextShipmentId++,
+                Good = good,
+                QuantityMu = qty,
+                MassKg = EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit),
+                From = from,
+                To = to,
+                FromFirm = fromFirm,
+                ToFirm = toFirm,
+                LinkId = linkId,
+                Mode = mode,
+                DispatchedMs = NowMs,
+            };
+            if (toFirm >= 0) m_InTransit.Add(s.Id, s);
+            Services.Freight.Dispatch(s);
+            return s.Id;
+        }
+
+        void CollectDeliveries()
+        {
+            m_Delivered.Clear();
+            Services.Freight.CollectDelivered(NowMs, m_Delivered);
+            foreach (long id in m_Delivered)
+            {
+                if (!m_InTransit.TryGetValue(id, out Shipment s)) continue;
+                m_InTransit.Remove(id);
+                Firm to = m_Firms[s.ToFirm];
+                to.InTransit[s.Good] = Math.Max(0, to.InTransit[s.Good] - s.QuantityMu);
+                if (to.State == FirmState.Active) to.Stock[s.Good] += s.QuantityMu;
+            }
+        }
+
+        // ---------------- The hour ----------------
+
+        /// <summary>
+        /// Advances the economy to <paramref name="calendarMs"/>. Does its work
+        /// once per calendar hour; calls in between return at once.
+        /// </summary>
+        public void Step(long calendarMs)
+        {
+            long hour = EconomyMath.HourNumber(calendarMs);
+            if (hour == m_LastHour) return;
+            long previousMs = NowMs;
+            m_LastHour = hour;
+            NowMs = calendarMs;
+
+            RefreshLinks();
+            CollectDeliveries();
+
+            if (GameCalendar.MonthNumber(calendarMs) != GameCalendar.MonthNumber(previousMs))
+            {
+                CloseMonth();
+            }
+
+            int slice = (int)(hour - EconomyMath.FloorDiv(hour, Slices) * Slices);
+            if (!m_DayStarted || GameCalendar.DayNumber(calendarMs) != GameCalendar.DayNumber(previousMs))
+            {
+                m_DayStarted = true;
+                StartDay();
+            }
+
+            if (m_OfferingDirty) RebuildOffering();
+
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active || f.Id % Slices != slice) continue;
+                Produce(f);
+                Restock(f);
+                Export(f);
+            }
+
+            var rng = new EconomyRandom(Seed, StreamShopping, hour);
+            foreach (HouseholdView h in m_Households)
+            {
+                if (h.Id % Slices == slice) Shop(h, ref rng);
+            }
+        }
+
+        public List<EconomyEvent> DrainEvents()
+        {
+            var list = new List<EconomyEvent>(m_Events);
+            m_Events.Clear();
+            return list;
+        }
+
+        void RebuildOffering()
+        {
+            m_OfferingDirty = false;
+            m_Offering = new List<Firm>[Catalog.Goods.Count];
+            for (int g = 0; g < m_Offering.Length; g++) m_Offering[g] = new List<Firm>();
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active) continue;
+                foreach (int g in f.Industry.Offers()) m_Offering[g].Add(f);
+            }
+        }
+
+        // ---------------- The day ----------------
+
+        void StartDay()
+        {
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active) continue;
+                Array.Copy(f.SoldToday, f.SoldYesterday, f.SoldToday.Length);
+                Array.Clear(f.SoldToday, 0, f.SoldToday.Length);
+                AdjustPrices(f);
+            }
+
+            foreach (ExternalRegion r in m_Regions)
+            {
+                Array.Clear(r.BoughtToday, 0, r.BoughtToday.Length);
+                Array.Clear(r.SoldToday, 0, r.SoldToday.Length);
+            }
+
+            foreach (ExternalLink l in m_Links) l.UsedKgToday = 0;
+
+            m_Households.Clear();
+            Services.Households.GetHouseholds(m_Households);
+            MatchJobs();
+        }
+
+        /// <summary>Daily output at full inputs, per worker count, for a firm's first output (or capacity for services).</summary>
+        static long DailyOutput(Firm f, int good)
+        {
+            foreach (GoodRate r in f.Industry.Outputs)
+            {
+                if (r.Good == good) return r.MuPerWorkerDay * Math.Max(1, f.Workers);
+            }
+
+            return 0;
+        }
+
+        long RetailDailyTarget(Firm f, int good)
+        {
+            // What it sold yesterday, or what its staff could sell if it sold evenly.
+            long fromCapacity = f.Industry.SalesCentsPerWorkerDay * Math.Max(1, f.Workers) / Math.Max(1, f.Industry.Sells.Count);
+            long capacityMu = EconomyMath.Affordable(fromCapacity, Math.Max(1, f.Price[good]));
+            return Math.Max(f.SoldYesterday[good], capacityMu / 2);
+        }
+
+        void AdjustPrices(Firm f)
+        {
+            foreach (int g in f.Industry.Offers())
+            {
+                GoodDef good = Catalog.Goods[g];
+                long price = f.Price[g];
+                switch (f.Industry.Kind)
+                {
+                    case IndustryKind.Retail:
+                    {
+                        long daily = Math.Max(1, RetailDailyTarget(f, g));
+                        long days10 = f.Stock[g] * 10 / daily;
+                        if (days10 > 100) price = price * 98 / 100;
+                        else if (days10 < 20) price = price * 102 / 100;
+                        long floor = f.UnitCost[g] * 102 / 100;
+                        long ceiling = f.UnitCost[g] * 2;
+                        price = EconomyMath.Clamp(price, floor, Math.Max(floor, ceiling));
+                        break;
+                    }
+                    case IndustryKind.Service:
+                    case IndustryKind.Office:
+                    {
+                        long capacity = Math.Max(1, DailyOutput(f, g));
+                        long used = f.SoldYesterday[g] * 100 / capacity;
+                        if (used > 90) price = price * 102 / 100;
+                        else if (used < 50) price = price * 98 / 100;
+                        price = EconomyMath.Clamp(price, good.WorldPriceCents / 3, good.WorldPriceCents * 3);
+                        break;
+                    }
+                    default:
+                    {
+                        long daily = Math.Max(1, DailyOutput(f, g));
+                        long days10 = f.Stock[g] * 10 / daily;
+                        if (days10 > 100) price = price * 98 / 100;
+                        else if (days10 < 20) price = price * 102 / 100;
+                        // With a link out, buyers can import at the outside price, so asking more loses them.
+                        long ceiling = m_Links.Count > 0 && !good.IsService ? m_Regions[0].Price[g] : good.WorldPriceCents * 4;
+                        price = EconomyMath.Clamp(price, good.WorldPriceCents / 4, ceiling);
+                        break;
+                    }
+                }
+
+                f.Price[g] = Math.Max(1, price);
+            }
+        }
+
+        // ---------------- Firms: production, buying, selling ----------------
+
+        void Produce(Firm f)
+        {
+            int workers = f.Workers;
+            if (workers == 0 || f.Industry.Kind == IndustryKind.Retail) return;
+
+            // Stored goods limit production; service inputs (business services) are overheads.
+            long factor = 1000;
+            foreach (GoodRate r in f.Industry.Inputs)
+            {
+                if (Catalog.Goods[r.Good].IsService) continue;
+                long need = r.MuPerWorkerDay * workers;
+                if (need > 0) factor = Math.Min(factor, f.Stock[r.Good] * 1000 / need);
+            }
+
+            bool roomForAny = false;
+            foreach (GoodRate r in f.Industry.Outputs)
+            {
+                if (Catalog.Goods[r.Good].IsService || f.Stock[r.Good] < r.MuPerWorkerDay * workers * Tuning.StorageDays) roomForAny = true;
+            }
+
+            if (!roomForAny || factor <= 0) return;
+
+            foreach (GoodRate r in f.Industry.Inputs)
+            {
+                if (Catalog.Goods[r.Good].IsService) continue;
+                long used = r.MuPerWorkerDay * workers * factor / 1000;
+                f.Stock[r.Good] -= used;
+                m_ThisMonth[r.Good].ConsumedMu += used;
+            }
+
+            foreach (GoodRate r in f.Industry.Outputs)
+            {
+                long made = r.MuPerWorkerDay * workers * factor / 1000;
+                // A service is today's capacity: what is not sold today is lost.
+                if (Catalog.Goods[r.Good].IsService) f.Stock[r.Good] = made;
+                else f.Stock[r.Good] += made;
+                m_ThisMonth[r.Good].ProducedMu += made;
+            }
+        }
+
+        void Restock(Firm f)
+        {
+            if (f.Workers == 0) return;
+            int workers = f.Workers;
+            if (f.Industry.Kind == IndustryKind.Retail)
+            {
+                foreach (int g in f.Industry.Sells)
+                {
+                    long target = RetailDailyTarget(f, g) * Tuning.RetailStockDays;
+                    long have = f.Stock[g] + f.InTransit[g];
+                    if (have * 10 < target * 6) Buy(f, g, target - have);
+                }
+
+                return;
+            }
+
+            foreach (GoodRate r in f.Industry.Inputs)
+            {
+                long daily = r.MuPerWorkerDay * workers;
+                if (Catalog.Goods[r.Good].IsService)
+                {
+                    // Bought fresh each day where it is offered; no shipment.
+                    Buy(f, r.Good, daily);
+                    continue;
+                }
+
+                long target = daily * Tuning.InputStockDays;
+                long have = f.Stock[r.Good] + f.InTransit[r.Good];
+                if (have * 10 < target * 6) Buy(f, r.Good, target - have);
+            }
+        }
+
+        /// <summary>Buys up to <paramref name="need"/> of a good for a firm, cheapest delivered first.</summary>
+        void Buy(Firm buyer, int good, long need)
+        {
+            GoodDef g = Catalog.Goods[good];
+            bool anyOffer = false;
+            for (int round = 0; round < 3 && need > 0; round++)
+            {
+                Firm bestFirm = null;
+                ExternalLink bestLink = null;
+                long bestCost = long.MaxValue, bestFreight = 0;
+
+                foreach (Firm s in m_Offering[good])
+                {
+                    if (s == buyer || s.Industry.Kind == IndustryKind.Retail || s.Industry.Kind == IndustryKind.Service || s.Stock[good] <= 0) continue;
+                    anyOffer = true;
+                    long freight = FreightPerUnit(g, s.Position.DistanceTo(buyer.Position), TransportMode.Road);
+                    long cost = s.Price[good] + freight;
+                    if (cost < bestCost)
+                    {
+                        bestCost = cost;
+                        bestFreight = freight;
+                        bestFirm = s;
+                    }
+                }
+
+                // Services come from outside without a link (remote work); goods need one.
+                bool bestRemote = false;
+                if (g.IsService)
+                {
+                    anyOffer = true;
+                    if (m_Regions[0].Price[good] < bestCost)
+                    {
+                        bestCost = m_Regions[0].Price[good];
+                        bestFreight = 0;
+                        bestFirm = null;
+                        bestRemote = true;
+                    }
+                }
+
+                foreach (ExternalLink l in m_Links)
+                {
+                    ExternalRegion r = m_Regions[l.View.RegionId];
+                    if (g.IsService || !ModeCarries(l.View.Mode, g) || r.SoldToday[good] >= r.SupplyMuPerDay[good]) continue;
+                    anyOffer = true;
+                    long freight = FreightPerUnit(g, l.View.Position.DistanceTo(buyer.Position), l.View.Mode);
+                    long cost = r.Price[good] + freight;
+                    if (cost < bestCost)
+                    {
+                        bestCost = cost;
+                        bestFreight = freight;
+                        bestFirm = null;
+                        bestLink = l;
+                        bestRemote = false;
+                    }
+                }
+
+                if (bestFirm == null && bestLink == null && !bestRemote) break;
+
+                long qty = need;
+                long affordable = buyer.Cash > 0 ? EconomyMath.Affordable(buyer.Cash, bestCost) : 0;
+                qty = Math.Min(qty, affordable);
+                if (bestFirm != null) qty = Math.Min(qty, bestFirm.Stock[good]);
+                else if (bestLink != null)
+                {
+                    ExternalRegion r = m_Regions[bestLink.View.RegionId];
+                    qty = Math.Min(qty, r.SupplyMuPerDay[good] - r.SoldToday[good]);
+                    if (!g.IsService && bestLink.View.CapacityKgPerDay > 0)
+                    {
+                        long roomKg = bestLink.View.CapacityKgPerDay - bestLink.UsedKgToday;
+                        qty = Math.Min(qty, EconomyMath.MulDiv(Math.Max(0, roomKg), EconomyMath.MilliPerUnit, Math.Max(1, g.MassKgPerUnit)));
+                    }
+                }
+
+                if (qty <= 0) break;
+
+                long price = bestCost - bestFreight;
+                long value = EconomyMath.Value(qty, price);
+                long freightCost = EconomyMath.Value(qty, bestFreight);
+                buyer.Cash -= value + freightCost;
+                buyer.ThisMonth.Inputs += value;
+                buyer.ThisMonth.Freight += freightCost;
+                if (buyer.Industry.Kind == IndustryKind.Retail)
+                {
+                    long held = buyer.Stock[good] + buyer.InTransit[good];
+                    buyer.UnitCost[good] = held + qty <= 0 ? bestCost
+                        : (EconomyMath.MulDiv(buyer.UnitCost[good], held, 1) + EconomyMath.MulDiv(bestCost, qty, 1)) / (held + qty);
+                }
+
+                m_ThisMonth[good].PriceSumCents += price;
+                m_ThisMonth[good].PriceCount++;
+
+                if (bestFirm != null)
+                {
+                    bestFirm.Stock[good] -= qty;
+                    bestFirm.SoldToday[good] += qty;
+                    bestFirm.Cash += value;
+                    bestFirm.ThisMonth.Sales += value;
+                    if (g.IsService) buyer.Stock[good] += qty;
+                    else
+                    {
+                        buyer.InTransit[good] += qty;
+                        Ship(good, qty, bestFirm.Position, buyer.Position, bestFirm.Id, buyer.Id, -1, TransportMode.Road);
+                    }
+                }
+                else if (bestRemote)
+                {
+                    m_ThisMonth[good].ImportedMu += qty;
+                    m_ThisMonth[good].ImportValueCents += value;
+                    buyer.Stock[good] += qty;
+                }
+                else
+                {
+                    ExternalRegion r = m_Regions[bestLink.View.RegionId];
+                    r.SoldToday[good] += qty;
+                    m_ThisMonth[good].ImportedMu += qty;
+                    m_ThisMonth[good].ImportValueCents += value;
+                    bestLink.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
+                    buyer.InTransit[good] += qty;
+                    Ship(good, qty, bestLink.View.Position, buyer.Position, -1, buyer.Id, bestLink.Id, bestLink.View.Mode);
+                }
+
+                need -= qty;
+                if (buyer.Cash <= 0) break;
+            }
+
+            if (need > 0 && !anyOffer)
+            {
+                m_ThisMonth[good].UnmetMu += need;
+                m_ThisMonth[good].ImportValueCents += EconomyMath.Value(need, g.WorldPriceCents) / 4;
+            }
+
+            // A service bought for today is used today.
+            if (g.IsService && buyer.Industry.Kind != IndustryKind.Retail)
+            {
+                m_ThisMonth[good].ConsumedMu += buyer.Stock[good];
+                buyer.Stock[good] = 0;
+            }
+        }
+
+        /// <summary>Sells what local buyers do not take to the regions, through the best link.</summary>
+        void Export(Firm f)
+        {
+            if (f.Industry.Kind != IndustryKind.Producer || f.Workers == 0) return;
+            foreach (GoodRate r in f.Industry.Outputs)
+            {
+                GoodDef g = Catalog.Goods[r.Good];
+                if (g.IsService) continue;
+                long daily = r.MuPerWorkerDay * f.Workers;
+                if (f.Stock[r.Good] <= daily * Tuning.ExportAboveStockDays) continue;
+                long surplus = f.Stock[r.Good] - daily * 3;
+
+                ExternalLink best = null;
+                long bestNet = 0;
+                foreach (ExternalLink l in m_Links)
+                {
+                    ExternalRegion region = m_Regions[l.View.RegionId];
+                    if (!ModeCarries(l.View.Mode, g) || region.BoughtToday[r.Good] >= region.DemandMuPerDay[r.Good]) continue;
+                    long net = region.Price[r.Good] - FreightPerUnit(g, l.View.Position.DistanceTo(f.Position), l.View.Mode);
+                    if (net > bestNet)
+                    {
+                        bestNet = net;
+                        best = l;
+                    }
+                }
+
+                if (best == null) continue;
+                ExternalRegion to = m_Regions[best.View.RegionId];
+                long qty = Math.Min(surplus, to.DemandMuPerDay[r.Good] - to.BoughtToday[r.Good]);
+                if (best.View.CapacityKgPerDay > 0)
+                {
+                    long roomKg = Math.Max(0, best.View.CapacityKgPerDay - best.UsedKgToday);
+                    qty = Math.Min(qty, EconomyMath.MulDiv(roomKg, EconomyMath.MilliPerUnit, Math.Max(1, g.MassKgPerUnit)));
+                }
+
+                if (qty <= 0) continue;
+                long revenue = EconomyMath.Value(qty, to.Price[r.Good]);
+                long freight = EconomyMath.Value(qty, to.Price[r.Good] - bestNet);
+                f.Stock[r.Good] -= qty;
+                f.SoldToday[r.Good] += qty;
+                f.Cash += revenue - freight;
+                f.ThisMonth.Exports += revenue;
+                f.ThisMonth.Freight += freight;
+                to.BoughtToday[r.Good] += qty;
+                best.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
+                m_ThisMonth[r.Good].ExportedMu += qty;
+                Ship(r.Good, qty, f.Position, best.View.Position, f.Id, -1, best.Id, best.View.Mode);
+            }
+        }
+
+        // ---------------- Households ----------------
+
+        static readonly Comparison<GoodDef> s_ByNecessity = (a, b) => a.Necessity != b.Necessity ? a.Necessity.CompareTo(b.Necessity) : a.Index.CompareTo(b.Index);
+        List<GoodDef> m_ConsumerGoods;
+
+        void Shop(HouseholdView h, ref EconomyRandom rng)
+        {
+            if (h.Persons <= 0) return;
+            if (m_ConsumerGoods == null)
+            {
+                m_ConsumerGoods = Catalog.Goods.Where(g => g.IsConsumer).ToList();
+                m_ConsumerGoods.Sort(s_ByNecessity);
+            }
+
+            // Spend about the day's share of income, plus a little of any savings above a month's income.
+            long budget = h.MonthlyIncomeCents * 95 / 100 / 30 + Math.Max(0, h.CashCents - h.MonthlyIncomeCents) / 60;
+            budget = Math.Min(budget, Math.Max(0, h.CashCents));
+            long incomePerPerson = h.MonthlyIncomeCents / h.Persons;
+            long ratioMilli = EconomyMath.Clamp(incomePerPerson * 1000 / Math.Max(1, Tuning.ReferenceIncomePerPersonCents), 250, 4000);
+            // Sales taxes (local ones and the state's VAT) are paid on top of shop and service prices.
+            List<TaxRate> sales = Budget.TaxesOn(TaxBase.Sales);
+            long salesBp = 0;
+            foreach (TaxRate t in sales) salesBp += t.RateBp;
+            bool hasSalesTax = salesBp > 0;
+
+            foreach (GoodDef g in m_ConsumerGoods)
+            {
+                // Demand scales with income by the good's elasticity: 1 + e (ratio - 1).
+                long scaleMilli = Math.Max(100, 1000 + (long)g.IncomeElasticityMilli * (ratioMilli - 1000) / 1000);
+                long micro = g.HouseholdMicroPerPersonDay * h.Persons * scaleMilli / 1000;
+                long qty = micro / 1000;
+                if (rng.Range(1000) < micro % 1000) qty++;
+                if (qty <= 0) continue;
+
+                Firm shop = null;
+                long bestScore = long.MaxValue;
+                foreach (Firm s in m_Offering[g.Index])
+                {
+                    if (s.Industry.Kind != IndustryKind.Retail && s.Industry.Kind != IndustryKind.Service || s.Stock[g.Index] <= 0) continue;
+                    long d = s.Position.DistanceTo(h.Home);
+                    if (d > Tuning.MaxShoppingDistanceM) continue;
+                    long score = s.Price[g.Index] * (20_000 + d) / 20_000; // 5 % per km of the way
+                    if (score < bestScore)
+                    {
+                        bestScore = score;
+                        shop = s;
+                    }
+                }
+
+                long price = shop != null ? shop.Price[g.Index] : g.WorldPriceCents + EconomyMath.ApplyBp(g.WorldPriceCents, Tuning.OutsideShoppingMarkupBp);
+                if (shop != null) qty = Math.Min(qty, shop.Stock[g.Index]);
+                long value = EconomyMath.Value(qty, price);
+                long tax = hasSalesTax && shop != null ? EconomyMath.ApplyBp(value, salesBp) : 0;
+                long allowed = g.Necessity < 20 ? Math.Max(0, h.CashCents) : budget;
+                if (value + tax > allowed)
+                {
+                    long cut = value + tax <= 0 ? 0 : EconomyMath.MulDiv(qty, allowed, value + tax);
+                    m_ThisMonth[g.Index].UnmetMu += qty - cut;
+                    qty = cut;
+                    value = EconomyMath.Value(qty, price);
+                    tax = hasSalesTax && shop != null ? EconomyMath.ApplyBp(value, salesBp) : 0;
+                }
+
+                if (qty <= 0 || !Services.Households.TryDebit(h.Id, value + tax, MoneyReason.Purchase)) continue;
+                budget -= value + tax;
+                h.CashCents -= value + tax;
+                m_ThisMonth[g.Index].SoldToHouseholdsMu += qty;
+                m_ThisMonth[g.Index].ConsumedMu += qty;
+                if (shop != null)
+                {
+                    shop.Stock[g.Index] -= qty;
+                    shop.SoldToday[g.Index] += qty;
+                    shop.Cash += value;
+                    shop.ThisMonth.Sales += value;
+                    m_ThisMonth[g.Index].PriceSumCents += price;
+                    m_ThisMonth[g.Index].PriceCount++;
+                    if (tax > 0)
+                    {
+                        foreach (TaxRate t in sales) ReceiveShare(t, EconomyMath.ApplyBp(value, t.RateBp));
+                    }
+                }
+                else
+                {
+                    // Bought in a neighbouring town or online: the money leaves, and shows room for a local shop.
+                    m_ThisMonth[g.Index].ImportValueCents += value;
+                }
+            }
+        }
+
+        // ---------------- Labour market ----------------
+
+        sealed class SeekerGrid
+        {
+            const int CellM = 2000;
+            readonly Dictionary<long, List<int>> m_Cells = new Dictionary<long, List<int>>();
+            readonly List<JobSeeker> m_All;
+            readonly bool[] m_Taken;
+
+            public SeekerGrid(List<JobSeeker> all, SkillLevel skill)
+            {
+                m_All = all;
+                m_Taken = new bool[all.Count];
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (all[i].Skill != skill) continue;
+                    long key = Key(all[i].Home);
+                    if (!m_Cells.TryGetValue(key, out List<int> list)) m_Cells[key] = list = new List<int>();
+                    list.Add(i);
+                }
+            }
+
+            static long Key(MapPoint p) => ((long)EconomyMath.FloorDiv(p.X, CellM) << 32) ^ (uint)EconomyMath.FloorDiv(p.Z, CellM);
+
+            public int Count { get; private set; }
+
+            /// <summary>Nearest free seeker within <paramref name="maxM"/>, or -1.</summary>
+            public int TakeNearest(MapPoint at, long maxM, Func<JobSeeker, bool> ok)
+            {
+                int cx = (int)EconomyMath.FloorDiv(at.X, CellM), cz = (int)EconomyMath.FloorDiv(at.Z, CellM);
+                int rings = (int)(maxM / CellM) + 1;
+                int best = -1;
+                long bestD = long.MaxValue;
+                for (int ring = 0; ring <= rings; ring++)
+                {
+                    for (int dx = -ring; dx <= ring; dx++)
+                    {
+                        for (int dz = -ring; dz <= ring; dz++)
+                        {
+                            if (Math.Abs(dx) != ring && Math.Abs(dz) != ring) continue;
+                            long key = ((long)(cx + dx) << 32) ^ (uint)(cz + dz);
+                            if (!m_Cells.TryGetValue(key, out List<int> list)) continue;
+                            foreach (int i in list)
+                            {
+                                if (m_Taken[i]) continue;
+                                long d = m_All[i].Home.DistanceTo(at);
+                                if (d <= maxM && (d < bestD || d == bestD && i < best) && ok(m_All[i]))
+                                {
+                                    bestD = d;
+                                    best = i;
+                                }
+                            }
+                        }
+                    }
+
+                    // Anyone in a further ring is at least ring * CellM away.
+                    if (best >= 0 && bestD <= (long)ring * CellM) break;
+                }
+
+                if (best >= 0) m_Taken[best] = true;
+                return best;
+            }
+
+            public int Free()
+            {
+                int n = 0;
+                foreach (List<int> list in m_Cells.Values)
+                {
+                    foreach (int i in list)
+                    {
+                        if (!m_Taken[i]) n++;
+                    }
+                }
+
+                return n;
+            }
+        }
+
+        void MatchJobs()
+        {
+            m_Seekers.Clear();
+            Services.Households.GetJobSeekers(m_Seekers);
+            var grids = new SeekerGrid[GoodDef.SkillCount];
+            for (int s = 0; s < grids.Length; s++) grids[s] = new SeekerGrid(m_Seekers, (SkillLevel)s);
+            long maxM = (long)Tuning.MaxCommuteSeconds * 8; // about 30 km/h door to door
+            var vacancies = new int[GoodDef.SkillCount];
+
+            int count = m_Firms.Count;
+            int start = count == 0 ? 0 : (int)(GameCalendar.DayNumber(NowMs) % count);
+            for (int k = 0; k < count; k++)
+            {
+                Firm f = m_Firms[(start + k) % count];
+                if (f.State != FirmState.Active) continue;
+                for (int s = 0; s < GoodDef.SkillCount; s++)
+                {
+                    var skill = (SkillLevel)s;
+                    int open = f.TargetAt(skill) - f.WorkersAt(skill);
+                    for (; open > 0; open--)
+                    {
+                        if (!Hire(f, skill, grids, maxM)) break;
+                    }
+
+                    vacancies[s] += Math.Max(0, open);
+                }
+            }
+
+            for (int s = 0; s < GoodDef.SkillCount; s++)
+            {
+                Labour[s].Vacancies = vacancies[s];
+                Labour[s].Seekers = grids[s].Free();
+            }
+
+            CountEmployed();
+        }
+
+        bool Hire(Firm f, SkillLevel skill, SeekerGrid[] grids, long maxM)
+        {
+            long wage = Labour[(int)skill].WageCents;
+            Func<JobSeeker, bool> reachable = j =>
+            {
+                int t = Services.Travel.CommuteSeconds(j.Home, f.Position);
+                return t >= 0 && t <= Tuning.MaxCommuteSeconds;
+            };
+
+            // A local person of that skill, else one a level above (paid for the job).
+            for (int s = (int)skill; s <= Math.Min((int)skill + 1, GoodDef.SkillCount - 1); s++)
+            {
+                int i = grids[s].TakeNearest(f.Position, maxM, reachable);
+                if (i < 0) continue;
+                JobSeeker j = m_Seekers[i];
+                f.Employees.Add(new Employee { PersonId = j.PersonId, HouseholdId = j.HouseholdId, Skill = skill, MonthlyWageCents = wage, RegionId = -1 });
+                Services.Households.SetEmployment(j.PersonId, f.Id, f.Position, wage);
+                return true;
+            }
+
+            // An in-commuter from a region connected by a link, if the wage is worth the trip.
+            foreach (ExternalLink l in m_Links)
+            {
+                if (l.View.Mode != TransportMode.Road && l.View.Mode != TransportMode.Rail) continue;
+                ExternalRegion r = m_Regions[l.View.RegionId];
+                if (r.CommutersAvailable[(int)skill] <= 0 || r.WageCents[(int)skill] > wage) continue;
+                int t = Services.Travel.CommuteSeconds(l.View.Position, f.Position);
+                if (t < 0 || t > Tuning.MaxCommuteSeconds) continue;
+                r.CommutersAvailable[(int)skill]--;
+                f.Employees.Add(new Employee { PersonId = -(m_NextInCommuterId++), HouseholdId = -1, Skill = skill, MonthlyWageCents = wage, RegionId = r.Id });
+                return true;
+            }
+
+            return false;
+        }
+
+        void LayOff(Firm f, int keep)
+        {
+            while (f.Employees.Count > keep)
+            {
+                // Last in, first out; skill levels over target go first.
+                int pick = f.Employees.Count - 1;
+                for (int i = f.Employees.Count - 1; i >= 0; i--)
+                {
+                    if (f.WorkersAt(f.Employees[i].Skill) > f.TargetAt(f.Employees[i].Skill))
+                    {
+                        pick = i;
+                        break;
+                    }
+                }
+
+                Employee e = f.Employees[pick];
+                f.Employees.RemoveAt(pick);
+                if (e.HouseholdId >= 0) Services.Households.SetEmployment(e.PersonId, -1, default, 0);
+                else if (e.RegionId >= 0) m_Regions[e.RegionId].CommutersAvailable[(int)e.Skill]++;
+            }
+        }
+
+        void CountEmployed()
+        {
+            for (int s = 0; s < GoodDef.SkillCount; s++)
+            {
+                Labour[s].Employed = 0;
+                Labour[s].InCommuters = 0;
+            }
+
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active) continue;
+                foreach (Employee e in f.Employees)
+                {
+                    if (e.HouseholdId >= 0) Labour[(int)e.Skill].Employed++;
+                    else Labour[(int)e.Skill].InCommuters++;
+                }
+            }
+        }
+
+        // ---------------- The month ----------------
+
+        void CloseMonth()
+        {
+            var rng = new EconomyRandom(Seed, StreamFounding, m_LastHour);
+            List<TaxRate> incomeTaxes = Budget.TaxesOn(TaxBase.Income);
+            List<TaxRate> incomeShares = Budget.TaxesOn(TaxBase.IncomeTaxCollected);
+            List<TaxRate> propertyTaxes = Budget.TaxesOn(TaxBase.Property);
+            List<TaxRate> profitTaxes = Budget.TaxesOn(TaxBase.BusinessProfit);
+
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active) continue;
+
+                // Wages: residents are paid net of the local income tax; in-commuters take theirs home.
+                foreach (Employee e in f.Employees)
+                {
+                    f.Cash -= e.MonthlyWageCents;
+                    f.ThisMonth.Wages += e.MonthlyWageCents;
+                    if (e.HouseholdId < 0) continue;
+                    long tax = 0;
+                    foreach (TaxRate t in incomeTaxes)
+                    {
+                        long due = Budget.Rules.TaxDue(t.Id, e.MonthlyWageCents, t.RateBp);
+                        tax += due;
+                        ReceiveShare(t, due);
+                    }
+
+                    // A share of the state's income tax (Portugal's IRS participation) is paid by the state, not the worker.
+                    long stateIncomeTax = EconomyMath.ApplyBp(e.MonthlyWageCents, Budget.Rules.StateIncomeTaxBp);
+                    foreach (TaxRate t in incomeShares) Budget.Receive("tax:" + t.Id, Budget.Rules.TaxDue(t.Id, stateIncomeTax, t.RateBp));
+
+                    Services.Households.Credit(e.HouseholdId, e.MonthlyWageCents - tax, MoneyReason.Wage);
+                }
+
+                bool relieved = f.TaxReliefBp > 0 && NowMs < f.TaxReliefUntilMs;
+                if (Services.Sites.TryGetSite(f.SiteId, out FirmSite site))
+                {
+                    long rent = site.MonthlyRentCents;
+                    Incentive inc = Budget.IncentiveFor(f.Industry.Id);
+                    if (relieved && inc != null && inc.RentSubsidyBp > 0)
+                    {
+                        long subsidy = EconomyMath.ApplyBp(rent, inc.RentSubsidyBp);
+                        Budget.Pay("incentive:rent", subsidy);
+                        rent -= subsidy;
+                    }
+
+                    f.Cash -= rent;
+                    f.ThisMonth.Rent += rent;
+                    bool rural = site.LandUse == "agricultural" || site.LandUse == "natural";
+                    foreach (TaxRate t in propertyTaxes)
+                    {
+                        if (t.Scope == PropertyScope.Homes || t.Scope == PropertyScope.Rural && !rural || t.Scope == PropertyScope.Urban && rural) continue;
+                        ChargeBusinessTax(f, t, site.AssessedValueCents / 12, relieved);
+                    }
+                }
+
+                long profit = f.ThisMonth.Profit;
+                if (profit > 0)
+                {
+                    foreach (TaxRate t in profitTaxes) ChargeBusinessTax(f, t, profit, relieved);
+                }
+
+                f.LastMonth = f.ThisMonth;
+                f.ThisMonth = default;
+            }
+
+            ChargeHouseholds();
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State == FirmState.Active) Review(f);
+            }
+
+            UpdateWages();
+            FoundFirms(ref rng);
+
+            var grants = new EconomyRandom(Seed, StreamGrants, m_LastHour);
+            Budget.CloseMonth(NowMs, Services.Households.Population, bp => grants.Chance(bp));
+
+            Array.Copy(m_ThisMonth, m_LastMonth, m_ThisMonth.Length);
+            Array.Clear(m_ThisMonth, 0, m_ThisMonth.Length);
+            m_OfferingDirty = true;
+            CountEmployed();
+
+            foreach (object service in new object[] { Services.Households, Services.Sites, Services.Freight, Services.Travel, Services.Connections })
+            {
+                (service as IEconomyMonthListener)?.OnEconomyMonthClosed(NowMs);
+            }
+        }
+
+        void ChargeBusinessTax(Firm f, TaxRate tax, long baseCents, bool relieved)
+        {
+            long due = Budget.Rules.TaxDue(tax.Id, baseCents, tax.RateBp);
+            // The municipality can only waive its own taxes.
+            if (relieved && !tax.SetByState) due -= EconomyMath.ApplyBp(due, f.TaxReliefBp);
+            if (due <= 0) return;
+            f.Cash -= due;
+            f.ThisMonth.Taxes += due;
+            ReceiveShare(tax, due);
+        }
+
+        /// <summary>The municipal share of a tax paid reaches the budget; the rest goes to the state.</summary>
+        void ReceiveShare(TaxRate tax, long due)
+        {
+            long share = EconomyMath.ApplyBp(due, tax.MunicipalShareBp);
+            if (share > 0) Budget.Receive("tax:" + tax.Id, share);
+        }
+
+        void ChargeHouseholds()
+        {
+            m_Households.Clear();
+            Services.Households.GetHouseholds(m_Households);
+            List<TaxRate> homes = Budget.TaxesOn(TaxBase.Property);
+            homes.RemoveAll(t => t.Scope == PropertyScope.Business || t.Scope == PropertyScope.Rural);
+            foreach (HouseholdView h in m_Households)
+            {
+                if (h.HomeAssessedValueCents > 0)
+                {
+                    foreach (TaxRate t in homes)
+                    {
+                        long due = Budget.Rules.TaxDue(t.Id, h.HomeAssessedValueCents / 12, t.RateBp);
+                        if (due <= 0) continue;
+                        if (Services.Households.TryDebit(h.Id, due, MoneyReason.Tax)) ReceiveShare(t, due);
+                        else Budget.NoteUncollected(EconomyMath.ApplyBp(due, t.MunicipalShareBp));
+                    }
+                }
+
+                foreach (FeeRule fee in Budget.Rules.Fees)
+                {
+                    Collect(h.Id, "fee:" + fee.Id, Budget.FeeCents(fee.Id), MoneyReason.Fee);
+                }
+            }
+        }
+
+        void Collect(int household, string line, long cents, MoneyReason reason)
+        {
+            if (cents <= 0) return;
+            if (Services.Households.TryDebit(household, cents, reason)) Budget.Receive(line, cents);
+            else Budget.NoteUncollected(cents);
+        }
+
+        /// <summary>Grow, shrink, move or close, from last month's results.</summary>
+        void Review(Firm f)
+        {
+            FirmAccounts a = f.LastMonth;
+            long margin = a.Revenue <= 0 ? -10_000 : a.Profit * 10_000 / a.Revenue;
+            f.LossMonths = a.Profit < 0 ? f.LossMonths + 1 : 0;
+            f.IdleMonths = f.Workers == 0 || a.Revenue == 0 ? f.IdleMonths + 1 : 0;
+
+            long monthlyWages = Math.Max(1, a.Wages);
+            if (f.IdleMonths >= 4 || f.LossMonths >= 3 && f.Cash < 0 || f.Cash < -3 * monthlyWages)
+            {
+                CloseFirm(f, f.Cash < 0 ? "{0} went bankrupt" : "{0} closed for lack of business");
+                return;
+            }
+
+            bool staffed = f.Workers * 10 >= f.TargetWorkers * 9;
+            bool strong = DemandIsStrong(f);
+            bool weak = DemandIsWeak(f);
+            int step = Math.Max(1, f.TargetWorkers / 10);
+            if (staffed && margin > 500 && strong && f.Cash > monthlyWages)
+            {
+                f.TargetWorkers = Math.Min(f.Industry.MaxWorkers, f.TargetWorkers + step);
+                if (f.TargetWorkers > f.Capacity && !Relocate(f)) f.TargetWorkers = f.Capacity;
+            }
+            else if (margin < 0 || weak)
+            {
+                f.TargetWorkers = Math.Max(f.Industry.MinWorkers, f.TargetWorkers - step);
+                LayOff(f, f.TargetWorkers);
+            }
+        }
+
+        bool DemandIsStrong(Firm f)
+        {
+            foreach (int g in f.Industry.Offers())
+            {
+                switch (f.Industry.Kind)
+                {
+                    case IndustryKind.Retail:
+                        if (f.LastMonth.Sales >= f.Industry.SalesCentsPerWorkerDay * Math.Max(1, f.Workers) * 25 * 85 / 100) return true;
+                        break;
+                    case IndustryKind.Service:
+                    case IndustryKind.Office:
+                        if (f.SoldYesterday[g] * 100 >= DailyOutput(f, g) * 85) return true;
+                        break;
+                    default:
+                        if (f.Stock[g] < DailyOutput(f, g) * 3) return true;
+                        break;
+                }
+            }
+
+            return false;
+        }
+
+        bool DemandIsWeak(Firm f)
+        {
+            foreach (int g in f.Industry.Offers())
+            {
+                switch (f.Industry.Kind)
+                {
+                    case IndustryKind.Retail:
+                        return f.LastMonth.Sales < f.Industry.SalesCentsPerWorkerDay * Math.Max(1, f.Workers) * 25 * 40 / 100;
+                    case IndustryKind.Service:
+                    case IndustryKind.Office:
+                        if (f.SoldYesterday[g] * 100 < DailyOutput(f, g) * 40) return true;
+                        break;
+                    default:
+                        if (f.Stock[g] > DailyOutput(f, g) * 15) return true;
+                        break;
+                }
+            }
+
+            return false;
+        }
+
+        bool Relocate(Firm f)
+        {
+            int area = f.TargetWorkers * f.Industry.FloorAreaPerWorkerM2;
+            if (!Services.Sites.TryFindSite(f.Industry.LandUse, f.Industry.PollutionClass, area, f.Industry.Resource, f.Position, out FirmSite site) || site.Id == f.SiteId)
+            {
+                return false;
+            }
+
+            Services.Sites.Vacate(f.SiteId);
+            Services.Sites.Occupy(site.Id, f.Id);
+            long moving = (long)f.FloorAreaM2 * 50_00; // about 50 per square metre to move
+            f.Cash -= moving;
+            f.ThisMonth.Rent += moving;
+            f.SiteId = site.Id;
+            f.Position = site.Position;
+            f.FloorAreaM2 = site.FloorAreaM2;
+            m_OfferingDirty = true;
+            foreach (Employee e in f.Employees)
+            {
+                if (e.HouseholdId >= 0) Services.Households.SetEmployment(e.PersonId, f.Id, f.Position, e.MonthlyWageCents);
+            }
+
+            m_Events.Add(new EconomyEvent(0, "{0} moves to bigger premises", null, f.Position, f.Industry.Name));
+            return true;
+        }
+
+        void CloseFirm(Firm f, string why)
+        {
+            LayOff(f, 0);
+            Services.Sites.Vacate(f.SiteId);
+            f.State = FirmState.Closed;
+            m_OfferingDirty = true;
+            Closed++;
+            m_Events.Add(new EconomyEvent(1, why, null, f.Position, f.Industry.Name));
+        }
+
+        void UpdateWages()
+        {
+            long minimum = Budget.Rules.MinimumWageMonthCents;
+            for (int s = 0; s < GoodDef.SkillCount; s++)
+            {
+                SkillMarket m = Labour[s];
+                long jobs = m.Employed + m.InCommuters + m.Vacancies;
+                long people = m.Employed + m.Seekers;
+                long pressureBp = (m.Vacancies - m.Seekers) * EconomyMath.BasisPoints / Math.Max(1, Math.Max(jobs, people));
+                long stepBp = EconomyMath.Clamp(pressureBp / 10, -Tuning.MaxWageStepBp, Tuning.MaxWageStepBp);
+                m.WageCents = Math.Max(minimum, m.WageCents + EconomyMath.ApplyBp(m.WageCents, stepBp));
+                Labour[s] = m;
+            }
+
+            // Pay rises reach people already in work; cuts only reach new hires.
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active) continue;
+                for (int i = 0; i < f.Employees.Count; i++)
+                {
+                    Employee e = f.Employees[i];
+                    long market = Labour[(int)e.Skill].WageCents;
+                    if (market <= e.MonthlyWageCents) continue;
+                    e.MonthlyWageCents = market;
+                    f.Employees[i] = e;
+                    if (e.HouseholdId >= 0) Services.Households.SetEmployment(e.PersonId, f.Id, f.Position, market);
+                }
+            }
+        }
+
+        // ---------------- New firms ----------------
+
+        /// <summary>What a new firm of the industry would turn over in a month, at world prices, in cents.</summary>
+        long ExpectedMonthlyRevenue(IndustryDef i)
+        {
+            if (i.Kind == IndustryKind.Retail) return i.SalesCentsPerWorkerDay * i.StartWorkers * 30;
+            long perDay = 0;
+            foreach (GoodRate r in i.Outputs) perDay += EconomyMath.Value(r.MuPerWorkerDay, Catalog.Goods[r.Good].WorldPriceCents);
+            return perDay * i.StartWorkers * 30;
+        }
+
+        /// <summary>Whether making the industry's goods pays at world prices: output beats inputs and wages by a quarter.</summary>
+        bool PaysAtWorldPrices(IndustryDef i)
+        {
+            if (i.Kind != IndustryKind.Producer) return false;
+            long perDay = 0;
+            foreach (GoodRate r in i.Outputs) perDay += EconomyMath.Value(r.MuPerWorkerDay, Catalog.Goods[r.Good].WorldPriceCents);
+            foreach (GoodRate r in i.Inputs) perDay -= EconomyMath.Value(r.MuPerWorkerDay, Catalog.Goods[r.Good].WorldPriceCents);
+            long wage = 0;
+            for (int s = 0; s < GoodDef.SkillCount; s++) wage += Labour[s].WageCents * i.SkillMixMilli[s] / 1000;
+            return perDay * 30 > wage * 125 / 100;
+        }
+
+        /// <summary>Whether job seekers (or in-commuters) could staff a new firm of the industry twice over.</summary>
+        bool WorkersAvailableFor(IndustryDef i)
+        {
+            for (int s = 0; s < GoodDef.SkillCount; s++)
+            {
+                int need = (i.StartWorkers * i.SkillMixMilli[s] + 999) / 1000 * 2;
+                if (need == 0) continue;
+                int have = Labour[s].Seekers;
+                if (m_Links.Count > 0)
+                {
+                    foreach (ExternalRegion r in m_Regions) have += r.CommutersAvailable[s];
+                }
+
+                if (have < need) return false;
+            }
+
+            return true;
+        }
+
+        void FoundFirms(ref EconomyRandom rng)
+        {
+            int population = Services.Households.Population;
+            int budget = Tuning.FoundingsBase + population / Math.Max(1, Tuning.ResidentsPerFounding);
+            bool anyWorkers = m_Seekers.Count > 0 || m_Regions.Any(r => r.CommutersAvailable.Any(c => c > 0)) && m_Links.Count > 0;
+
+            foreach (IndustryDef i in Catalog.Industries)
+            {
+                if (budget <= 0) break;
+                long signal = 0;
+                foreach (int g in i.Offers())
+                {
+                    // Imports and purchases made outside are room for a local firm; so are shortages.
+                    signal += m_ThisMonth[g].ImportValueCents;
+                }
+
+                if (!WorkersAvailableFor(i)) continue;
+                long expected = Math.Max(1, ExpectedMonthlyRevenue(i));
+                long chanceBp = Math.Min(8000, signal * EconomyMath.BasisPoints / (expected * 2));
+                if (chanceBp < 1500 && anyWorkers && m_Links.Count > 0 && PaysAtWorldPrices(i)) chanceBp = Math.Max(chanceBp, 1000);
+                if (signal * 2 < expected && chanceBp < 1000) continue;
+
+                Incentive incentive = Budget.IncentiveFor(i.Id);
+                if (incentive != null) chanceBp += EconomyMath.ApplyBp(chanceBp, incentive.TaxReliefBp + incentive.RentSubsidyBp);
+                if (!rng.Chance(chanceBp)) continue;
+
+                MapPoint near = PlaceFor(i, ref rng);
+                int area = i.StartWorkers * i.FloorAreaPerWorkerM2;
+                if (!Services.Sites.TryFindSite(i.LandUse, i.PollutionClass, area, i.Resource, near, out FirmSite site)) continue;
+                Firm f = Found(i, site, incentive);
+                budget--;
+                m_Events.Add(new EconomyEvent(0, "New firm: {0}", null, f.Position, i.Name));
+            }
+        }
+
+        MapPoint PlaceFor(IndustryDef i, ref EconomyRandom rng)
+        {
+            // Look near where people live (zoning decides the actual lot); with no
+            // residents yet, near a link out, else the middle of the map.
+            if (m_Households.Count > 0) return m_Households[rng.Range(m_Households.Count)].Home;
+            if (m_Links.Count > 0) return m_Links[rng.Range(m_Links.Count)].View.Position;
+            return new MapPoint(0, 0);
+        }
+
+        /// <summary>Opens a firm on a site. Founders bring capital for a few months of wages and stock.</summary>
+        public Firm Found(IndustryDef industry, FirmSite site, Incentive incentive = null)
+        {
+            int n = Catalog.Goods.Count;
+            var f = new Firm
+            {
+                Id = m_Firms.Count,
+                Industry = industry,
+                State = FirmState.Active,
+                SiteId = site.Id,
+                Position = site.Position,
+                FloorAreaM2 = site.FloorAreaM2,
+                FoundedMs = NowMs,
+                Stock = new long[n],
+                InTransit = new long[n],
+                Price = new long[n],
+                UnitCost = new long[n],
+                SoldToday = new long[n],
+                SoldYesterday = new long[n],
+                TargetWorkers = industry.StartWorkers,
+            };
+            for (int g = 0; g < n; g++)
+            {
+                long world = Catalog.Goods[g].WorldPriceCents;
+                f.UnitCost[g] = world;
+                f.Price[g] = industry.Kind == IndustryKind.Retail ? world + EconomyMath.ApplyBp(world, industry.MarkupBp) : world;
+            }
+
+            long wages = 0;
+            for (int s = 0; s < GoodDef.SkillCount; s++) wages += Labour[s].WageCents * industry.SkillMixMilli[s] / 1000;
+            f.Cash = wages * industry.StartWorkers * 4 + ExpectedMonthlyRevenue(industry);
+            if (incentive != null)
+            {
+                f.TaxReliefBp = incentive.TaxReliefBp;
+                f.TaxReliefUntilMs = NowMs + incentive.Years * 365L * EconomyMath.MsPerDay;
+            }
+
+            Services.Sites.Occupy(site.Id, f.Id);
+            m_Firms.Add(f);
+            m_OfferingDirty = true;
+            Founded++;
+            return f;
+        }
+    }
+
+    /// <summary>A service that wants to know when the economy closed a month (stand-ins use it to roll their figures).</summary>
+    public interface IEconomyMonthListener
+    {
+        void OnEconomyMonthClosed(long calendarMs);
+    }
+}

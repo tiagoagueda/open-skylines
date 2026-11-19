@@ -1,0 +1,220 @@
+using System.Collections.Generic;
+
+namespace OpenSkylines.Core.Economy
+{
+    public enum FirmState : byte
+    {
+        Active,
+        Closed,
+    }
+
+    /// <summary>One job filled at a firm.</summary>
+    public struct Employee
+    {
+        /// <summary>Person id from the people model; negative for in-commuters from outside.</summary>
+        public long PersonId;
+
+        /// <summary>Household paid the wage, or -1 for an in-commuter.</summary>
+        public int HouseholdId;
+
+        public SkillLevel Skill;
+        public long MonthlyWageCents;
+
+        /// <summary>Region an in-commuter comes from, or -1.</summary>
+        public int RegionId;
+    }
+
+    /// <summary>A firm's figures for one calendar month, in cents.</summary>
+    public struct FirmAccounts
+    {
+        public long Sales;
+        public long Exports;
+        public long Inputs;
+        public long Freight;
+        public long Wages;
+        public long Rent;
+        public long Taxes;
+
+        public long Revenue => Sales + Exports;
+        public long Costs => Inputs + Freight + Wages + Rent + Taxes;
+        public long Profit => Revenue - Costs;
+    }
+
+    /// <summary>
+    /// A firm: an agent with its own stock, prices, workers and cash. Founded,
+    /// grown, shrunk, moved and closed by <see cref="EconomyWorld"/>.
+    /// </summary>
+    public sealed class Firm
+    {
+        public int Id { get; internal set; }
+        public IndustryDef Industry { get; internal set; }
+        public FirmState State { get; internal set; }
+        public int SiteId { get; internal set; }
+        public MapPoint Position { get; internal set; }
+        public int FloorAreaM2 { get; internal set; }
+        public long FoundedMs { get; internal set; }
+
+        public long Cash { get; internal set; }
+
+        /// <summary>Stock per good, in milli-units.</summary>
+        public long[] Stock { get; internal set; }
+
+        /// <summary>Ordered and on the way, per good, in milli-units.</summary>
+        public long[] InTransit { get; internal set; }
+
+        /// <summary>Asking price per good this firm offers, cents per unit.</summary>
+        public long[] Price { get; internal set; }
+
+        /// <summary>Average cost of what is on the shelf (retail), cents per unit.</summary>
+        public long[] UnitCost { get; internal set; }
+
+        /// <summary>Sold yesterday and today so far, per good, in milli-units (for prices and stock targets).</summary>
+        public long[] SoldToday { get; internal set; }
+        public long[] SoldYesterday { get; internal set; }
+
+        /// <summary>Jobs the firm wants, in total; split by its industry's skill mix.</summary>
+        public int TargetWorkers { get; internal set; }
+
+        public List<Employee> Employees { get; } = new List<Employee>();
+
+        public FirmAccounts ThisMonth;
+        public FirmAccounts LastMonth;
+
+        /// <summary>Months in a row the firm made a loss.</summary>
+        public int LossMonths { get; internal set; }
+
+        /// <summary>Months in a row it could not find workers or sell.</summary>
+        public int IdleMonths { get; internal set; }
+
+        /// <summary>Tax relief granted when it was founded under an incentive, in bp of its business taxes, and until when.</summary>
+        public int TaxReliefBp { get; internal set; }
+        public long TaxReliefUntilMs { get; internal set; }
+
+        public int Workers => Employees.Count;
+
+        public int WorkersAt(SkillLevel skill)
+        {
+            int n = 0;
+            foreach (Employee e in Employees)
+            {
+                if (e.Skill == skill) n++;
+            }
+
+            return n;
+        }
+
+        /// <summary>Jobs wanted at a skill level, from the target and the skill mix.</summary>
+        public int TargetAt(SkillLevel skill)
+        {
+            // Largest-remainder split, so the levels always add up to the target.
+            int[] mix = Industry.SkillMixMilli;
+            int total = 0;
+            int[] share = new int[GoodDef.SkillCount];
+            for (int s = 0; s < share.Length; s++)
+            {
+                share[s] = TargetWorkers * mix[s] / 1000;
+                total += share[s];
+            }
+
+            for (int left = TargetWorkers - total, s = 0; left > 0; s = (s + 1) % share.Length)
+            {
+                if (mix[s] > 0)
+                {
+                    share[s]++;
+                    left--;
+                }
+            }
+
+            return share[(int)skill];
+        }
+
+        /// <summary>Most workers its premises hold.</summary>
+        public int Capacity => System.Math.Max(Industry.MinWorkers, System.Math.Min(Industry.MaxWorkers, FloorAreaM2 / System.Math.Max(1, Industry.FloorAreaPerWorkerM2)));
+
+        public override string ToString() => $"{Industry.Id}#{Id}";
+    }
+
+    public enum RegionKind : byte
+    {
+        /// <summary>A neighbouring municipality, summed per district.</summary>
+        Neighbour,
+        /// <summary>Everything beyond: the country and the world market.</summary>
+        OutsideWorld,
+    }
+
+    /// <summary>
+    /// A summed market outside the governed municipality: a neighbouring
+    /// district or the world. It buys and sells every good at its own price,
+    /// up to what it can absorb or supply in a day, and lends and borrows
+    /// workers. It switches to full agents when someone governs it (later).
+    /// </summary>
+    public sealed class ExternalRegion
+    {
+        public int Id { get; internal set; }
+        public string Name { get; set; }
+        public RegionKind Kind { get; set; }
+        public int Population { get; set; }
+
+        /// <summary>Price per good at the region, cents per unit.</summary>
+        public long[] Price { get; internal set; }
+
+        /// <summary>Most it buys from the city a day, per good, milli-units (long.MaxValue for the world).</summary>
+        public long[] DemandMuPerDay { get; internal set; }
+
+        /// <summary>Most it sells to the city a day, per good, milli-units.</summary>
+        public long[] SupplyMuPerDay { get; internal set; }
+
+        /// <summary>Already bought from / sold to the city today.</summary>
+        public long[] BoughtToday { get; internal set; }
+        public long[] SoldToday { get; internal set; }
+
+        /// <summary>Workers per skill willing to commute in, and their wage expectation per month in cents.</summary>
+        public int[] CommutersAvailable { get; } = new int[GoodDef.SkillCount];
+        public long[] WageCents { get; } = new long[GoodDef.SkillCount];
+
+        public override string ToString() => Name;
+    }
+
+    /// <summary>A connection to a region, with what it carried today.</summary>
+    public sealed class ExternalLink
+    {
+        public ExternalLinkView View;
+        public long UsedKgToday;
+
+        public int Id => View.Id;
+        public bool HasRoom(long kg) => View.CapacityKgPerDay <= 0 || UsedKgToday + kg <= View.CapacityKgPerDay;
+    }
+
+    /// <summary>Monthly figures of one good across the municipality, in milli-units and cents.</summary>
+    public struct GoodStats
+    {
+        public long ProducedMu;
+        public long ConsumedMu;
+        public long ImportedMu;
+        public long ExportedMu;
+        public long SoldToHouseholdsMu;
+
+        /// <summary>Wanted but not found anywhere (shortage), in milli-units.</summary>
+        public long UnmetMu;
+
+        /// <summary>Value of imports and of household purchases made outside, in cents: room for a local firm.</summary>
+        public long ImportValueCents;
+
+        /// <summary>Sum and count of local transaction prices, for the average.</summary>
+        public long PriceSumCents;
+        public long PriceCount;
+
+        public long AveragePriceCents => PriceCount == 0 ? 0 : PriceSumCents / PriceCount;
+    }
+
+    /// <summary>Labour market of one skill level.</summary>
+    public struct SkillMarket
+    {
+        /// <summary>Going monthly wage, in cents. Follows supply and demand.</summary>
+        public long WageCents;
+        public int Employed;
+        public int InCommuters;
+        public int Vacancies;
+        public int Seekers;
+    }
+}

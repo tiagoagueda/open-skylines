@@ -1,0 +1,317 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Economy;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>The economy model on its own: plain C#, a small hand-made catalogue, stand-in services.</summary>
+    public class EconomyModelTests
+    {
+        static readonly long Start = GameCalendar.ToMilliseconds(2026, 1, 1);
+        const long Hour = EconomyMath.MsPerHour;
+
+        /// <summary>Grain from farms, bread from bakeries, sold in shops; offices sell business services.</summary>
+        static GoodsCatalog SmallCatalog()
+        {
+            var c = new GoodsCatalog();
+            c.Add(new GoodDef { Id = "grain", Sector = GoodSector.Primary, Cargo = CargoClass.Bulk, WorldPriceCents = 230_00 });
+            c.Add(new GoodDef { Id = "bread", Cargo = CargoClass.General, WorldPriceCents = 3000_00, HouseholdMicroPerPersonDay = 1000, IncomeElasticityMilli = 300, Necessity = 5 });
+            c.Add(new GoodDef { Id = "advice", Sector = GoodSector.Service, Cargo = CargoClass.None, Unit = "h", WorldPriceCents = 60_00 });
+            var farm = new IndustryDef { Id = "farm", LandUse = "agricultural", SkillMixMilli = new[] { 1000, 0, 0, 0 }, StartWorkers = 2 };
+            farm.Outputs.Add(new GoodRate(0, 1000));
+            c.Add(farm);
+            var bakery = new IndustryDef { Id = "bakery", SkillMixMilli = new[] { 500, 500, 0, 0 }, StartWorkers = 4 };
+            bakery.Inputs.Add(new GoodRate(0, 400));
+            bakery.Inputs.Add(new GoodRate(2, 100));
+            bakery.Outputs.Add(new GoodRate(1, 250));
+            c.Add(bakery);
+            var shop = new IndustryDef { Id = "shop", Kind = IndustryKind.Retail, LandUse = "commercial", SkillMixMilli = new[] { 1000, 0, 0, 0 }, SalesCentsPerWorkerDay = 600_00, StartWorkers = 3 };
+            shop.Sells.Add(1);
+            c.Add(shop);
+            var office = new IndustryDef { Id = "office", Kind = IndustryKind.Office, LandUse = "commercial", SkillMixMilli = new[] { 0, 0, 1000, 0 }, StartWorkers = 2 };
+            office.Outputs.Add(new GoodRate(2, 3500));
+            c.Add(office);
+            return c;
+        }
+
+        static EconomyWorld World(GoodsCatalog catalog, int households = 400, bool links = true, uint seed = 11)
+        {
+            var services = new EconomyServices
+            {
+                Households = new SyntheticHouseholds(households, new MapPoint(0, 0), 1500, seed),
+                Sites = new VirtualSites(),
+            };
+            if (links)
+            {
+                var c = new FixedConnections();
+                c.Set(new[] { new ExternalLinkView { Id = 1, Mode = TransportMode.Road, Position = new MapPoint(-5000, 0), RegionId = 0 } });
+                services.Connections = c;
+            }
+
+            return new EconomyWorld(catalog, new FixedFiscalRules(), services, seed, Start);
+        }
+
+        static void RunHours(EconomyWorld w, long hours)
+        {
+            long now = w.NowMs;
+            for (long h = 0; h < hours; h++) w.Step(now += Hour);
+        }
+
+        [Test]
+        public void MoneyMathIsExactAndBig()
+        {
+            Assert.That(EconomyMath.Value(2500, 3000_00), Is.EqualTo(7500_00), "2.5 t at 3000 a tonne");
+            Assert.That(EconomyMath.MulDiv(long.MaxValue / 2, 4, 8), Is.EqualTo(long.MaxValue / 4));
+            Assert.That(EconomyMath.Sqrt(99_999_999L * 99_999_999L), Is.EqualTo(99_999_999L));
+            Assert.That(new MapPoint(0, 0).DistanceTo(new MapPoint(3000, 4000)), Is.EqualTo(5000));
+            Assert.That(MunicipalBudget.Annuity(1_200_00, 0, 12), Is.EqualTo(100_00));
+        }
+
+        [Test]
+        public void CatalogRejectsBadIndustries()
+        {
+            GoodsCatalog c = SmallCatalog();
+            Assert.Throws<System.ArgumentException>(() => c.Add(new GoodDef { Id = "grain", WorldPriceCents = 1 }), "duplicate id");
+            Assert.Throws<System.ArgumentException>(() => c.Add(new IndustryDef { Id = "nothing", SkillMixMilli = new[] { 1000, 0, 0, 0 } }), "makes nothing");
+            var badMix = new IndustryDef { Id = "badmix", SkillMixMilli = new[] { 500, 0, 0, 0 } };
+            badMix.Outputs.Add(new GoodRate(0, 1));
+            Assert.Throws<System.ArgumentException>(() => c.Add(badMix), "skill shares must add up to 1");
+            var serviceShop = new IndustryDef { Id = "serviceshop", Kind = IndustryKind.Retail, SkillMixMilli = new[] { 1000, 0, 0, 0 }, SalesCentsPerWorkerDay = 1 };
+            serviceShop.Sells.Add(2);
+            Assert.Throws<System.ArgumentException>(() => c.Add(serviceShop), "services are not stocked");
+        }
+
+        [Test]
+        public void ContentReaderBuildsTheCatalog()
+        {
+            var root = new Dictionary<string, object>
+            {
+                ["goods"] = new List<object>
+                {
+                    new Dictionary<string, object> { ["id"] = "ore", ["sector"] = "primary", ["cargo"] = "bulk", ["price"] = 120.0 },
+                    new Dictionary<string, object> { ["id"] = "tools", ["price"] = 9.99, ["household"] = 0.0001 },
+                },
+                ["industries"] = new List<object>
+                {
+                    new Dictionary<string, object>
+                    {
+                        ["id"] = "smithy", ["skills"] = new Dictionary<string, object> { ["basic"] = 0.25, ["skilled"] = 0.75 },
+                        ["inputs"] = new Dictionary<string, object> { ["ore"] = 0.5 },
+                        ["outputs"] = new Dictionary<string, object> { ["tools"] = 0.02 },
+                        ["workers"] = new Dictionary<string, object> { ["min"] = 1.0, ["max"] = 9.0, ["start"] = 2.0 },
+                    },
+                },
+            };
+            var c = new GoodsCatalog();
+            GoodsContentReader.Read(c, root, "test");
+            Assert.That(c.Good("tools").WorldPriceCents, Is.EqualTo(999));
+            Assert.That(c.Good("tools").HouseholdMicroPerPersonDay, Is.EqualTo(100));
+            IndustryDef smithy = c.Industry("smithy");
+            Assert.That(smithy.SkillMixMilli, Is.EqualTo(new[] { 250, 750, 0, 0 }));
+            Assert.That(smithy.Inputs.Single().MuPerWorkerDay, Is.EqualTo(500));
+            Assert.That(smithy.StartWorkers, Is.EqualTo(2));
+
+            root["industries"] = new List<object> { new Dictionary<string, object> { ["id"] = "x", ["outputs"] = new Dictionary<string, object> { ["gold"] = 1.0 } } };
+            var ex = Assert.Throws<GoodsContentReader.ContentException>(() => GoodsContentReader.Read(new GoodsCatalog(), root, "test"));
+            StringAssert.Contains("gold", ex.Message);
+        }
+
+        [Test]
+        public void SameSeedSameEconomy()
+        {
+            string Run()
+            {
+                EconomyWorld w = World(SmallCatalog());
+                RunHours(w, 24 * 120);
+                return string.Join(";", w.Firms.Select(f => $"{f.Industry.Id}{f.Id}:{f.Workers}:{f.Cash}:{string.Join(",", f.Stock)}"))
+                       + "|" + w.Budget.BalanceCents + "|" + string.Join(",", w.Labour.Select(l => l.WageCents));
+            }
+
+            string first = Run();
+            Assert.That(first.Length, Is.GreaterThan(10));
+            Assert.That(Run(), Is.EqualTo(first));
+        }
+
+        [Test]
+        public void HouseholdDemandFoundsShopsAndMakers()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            RunHours(w, 24 * 31 * 8);
+            List<Firm> firms = w.ActiveFirms.ToList();
+            Assert.That(firms.Any(f => f.Industry.Id == "shop"), "bread bought outside is room for a shop");
+            Assert.That(firms.Any(f => f.Industry.Id == "bakery"), "bread the shops import is room for a bakery");
+            Assert.That(firms.Sum(f => f.Workers), Is.GreaterThan(0));
+            Assert.That(w.GoodsLastMonth[1].SoldToHouseholdsMu, Is.GreaterThan(0), "households buy bread locally");
+        }
+
+        [Test]
+        public void BuyersTakeTheCheapestDeliveredOffer()
+        {
+            GoodsCatalog c = SmallCatalog();
+            EconomyWorld w = World(c, households: 0);
+            var sites = (VirtualSites)w.Services.Sites;
+            sites.TryFindSite("agricultural", 0, 100, null, new MapPoint(100, 0), out FirmSite farmSite);
+            Firm farm = w.Found(c.Industry("farm"), farmSite);
+            farm.Stock[0] = 50_000;
+            sites.TryFindSite("industrial", 0, 100, null, new MapPoint(200, 0), out FirmSite bakerySite);
+            Firm bakery = w.Found(c.Industry("bakery"), bakerySite);
+            // Staff the bakery by hand: there are no households.
+            for (int i = 0; i < 4; i++) bakery.Employees.Add(new Employee { PersonId = -100 - i, HouseholdId = -1, Skill = SkillLevel.Basic, RegionId = -1 });
+
+            RunHours(w, 48);
+            Assert.That(farm.Stock[0], Is.LessThan(50_000), "the farm next door beats grain from 5 km away");
+            Assert.That(w.GoodsThisMonth[0].ImportedMu, Is.EqualTo(0));
+
+            RunHours(w, 24);
+            Assert.That(bakery.Stock[0] + bakery.InTransit[0], Is.GreaterThan(0), "the grain arrives");
+            Assert.That(w.GoodsThisMonth[2].ImportedMu, Is.GreaterThan(0), "with no office, business services come from outside, without a link");
+        }
+
+        [Test]
+        public void WagesRiseWhenJobsGoUnfilled()
+        {
+            GoodsCatalog c = SmallCatalog();
+            EconomyWorld w = World(c, households: 30, links: false);
+            long before = w.Labour[2].WageCents;
+            var sites = (VirtualSites)w.Services.Sites;
+            for (int i = 0; i < 6; i++)
+            {
+                sites.TryFindSite("commercial", 0, 100, null, new MapPoint(0, 0), out FirmSite site);
+                Firm office = w.Found(c.Industry("office"), site);
+                office.TargetWorkers = 40;
+                office.Cash = 1_000_000_000_00;
+            }
+
+            RunHours(w, 24 * 70);
+            Assert.That(w.Labour[2].Vacancies, Is.GreaterThan(0));
+            Assert.That(w.Labour[2].WageCents, Is.GreaterThan(before), "a shortage of graduates raises their wage");
+            Assert.That(w.Labour[0].WageCents, Is.GreaterThanOrEqualTo(new FixedFiscalRules().MinimumWageMonthCents), "never below the minimum wage");
+        }
+
+        [Test]
+        public void TaxRatesStayWithinTheRules()
+        {
+            var b = new MunicipalBudget(new FixedFiscalRules(), Start);
+            Assert.That(b.TaxRateBp("income"), Is.EqualTo(300));
+            Assert.That(b.SetTaxRate("income", 900), Is.Not.Null, "above the legal maximum");
+            Assert.That(b.SetTaxRate("income", 450), Is.Null);
+            Assert.That(b.TaxRateBp("income"), Is.EqualTo(450));
+            Assert.That(b.SetTaxRate("vat", 100), Is.Not.Null, "no such tax");
+            Assert.That(b.SetFee("waste", 40_00), Is.Not.Null);
+            Assert.That(b.SetFee("waste", 12_00), Is.Null);
+        }
+
+        [Test]
+        public void LoansRespectTheDebtLimitAndRepay()
+        {
+            var rules = new FixedFiscalRules { StartingCashCents = 1_000_000_00 };
+            var b = new MunicipalBudget(rules, Start) { MinimumDebtLimitCents = 2_000_000_00 };
+            Assert.That(b.TakeLoan(3_000_000_00, 10, Start), Is.Not.Null, "over the limit");
+            int cheap = b.OfferedRateBp(100_000_00);
+            int dear = b.OfferedRateBp(1_900_000_00);
+            Assert.That(dear, Is.GreaterThan(cheap), "banks charge more near the limit");
+            Assert.That(b.TakeLoan(1_200_000_00, 2, Start), Is.Null);
+            Assert.That(b.BalanceCents, Is.EqualTo(2_200_000_00));
+            Assert.That(b.DebtCents, Is.EqualTo(1_200_000_00));
+
+            long now = Start;
+            for (int m = 0; m < 24; m++) b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 0, _ => true);
+            Assert.That(b.Loans, Is.Empty, "repaid after 24 instalments");
+            long interest = b.History.Sum(h => h.Expenses.Where(e => e.Key.StartsWith("interest:")).Sum(e => e.Value));
+            Assert.That(interest, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void GrantsAreDecidedAndClawedBack()
+        {
+            var b = new MunicipalBudget(new FixedFiscalRules(), Start);
+            long cash = b.BalanceCents;
+            Assert.That(b.ApplyForGrant("urban_mobility", 10_000, Start), Is.Null);
+            Assert.That(b.ApplyForGrant("urban_mobility", 10_000, Start), Is.Not.Null, "one open application at a time");
+
+            long now = Start;
+            b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            Grant g = b.Grants.Single();
+            Assert.That(g.Status, Is.EqualTo(GrantStatus.Approved));
+            Assert.That(b.History.Last().Income["grant:urban_mobility"], Is.EqualTo(2_000_000_00));
+
+            b.ReportProject("transit", 1_000_000_00);
+            Assert.That(g.Status, Is.EqualTo(GrantStatus.Approved), "the grant expects 2 000 000 / 60 % spent");
+            for (int m = 0; m < 37; m++) b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            Assert.That(g.Status, Is.EqualTo(GrantStatus.ClawedBack));
+
+            var b2 = new MunicipalBudget(new FixedFiscalRules(), Start);
+            b2.ApplyForGrant("urban_mobility", 10_000, Start);
+            now = Start;
+            b2.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            b2.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            b2.ReportProject("transit", 3_400_000_00);
+            Assert.That(b2.Grants.Single().Status, Is.EqualTo(GrantStatus.Completed));
+            Assert.That(cash, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void TaxesAndTransfersReachTheBudget()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            RunHours(w, 24 * 31 * 4);
+            BudgetMonth m = w.Budget.History.Last();
+            Assert.That(m.Income.ContainsKey("transfer:general_fund"));
+            Assert.That(m.Income.ContainsKey("tax:property_residential"));
+            Assert.That(m.Income.ContainsKey("fee:waste"));
+            Assert.That(m.CurrentRevenue, Is.GreaterThan(0));
+            Assert.That(w.Budget.DebtLimitCents, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void StateTaxesLeaveOnlyTheMunicipalShare()
+        {
+            var rules = new FixedFiscalRules();
+            rules.TaxList.Add(new TaxRate { Id = "vat", Name = "VAT", Base = TaxBase.Sales, RateBp = 2300, MinRateBp = 2300, MaxRateBp = 2300, SetByState = true, MunicipalShareBp = 0 });
+            rules.TaxList.Add(new TaxRate { Id = "irs_share", Name = "IRS share", Base = TaxBase.IncomeTaxCollected, RateBp = 500, MaxRateBp = 500, MunicipalShareBp = 10_000 });
+            var services = new EconomyServices { Households = new SyntheticHouseholds(300, new MapPoint(0, 0), 1000, 5), Sites = new VirtualSites() };
+            var c = new FixedConnections();
+            c.Set(new[] { new ExternalLinkView { Id = 1, Mode = TransportMode.Road, Position = new MapPoint(-3000, 0) } });
+            services.Connections = c;
+            var w = new EconomyWorld(SmallCatalog(), rules, services, 5, Start);
+            Assert.That(w.Budget.SetTaxRate("vat", 2000), Is.Not.Null, "the state sets VAT");
+            RunHours(w, 24 * 31 * 6);
+            Assert.That(w.Budget.History.Any(m => m.Income.ContainsKey("tax:vat")), Is.False, "none of the VAT reaches the municipality");
+            Assert.That(w.Budget.History.Any(m => m.Income.ContainsKey("tax:irs_share")), "a share of the state's income tax does");
+        }
+
+        [Test]
+        public void UnlimitedMoneyNeverRunsOut()
+        {
+            var b = new MunicipalBudget(new FixedFiscalRules { StartingCashCents = 0 }, Start) { UnlimitedMoney = true };
+            b.Pay("construction:roads", 1_000_000_000_00);
+            Assert.That(b.BalanceCents, Is.EqualTo(0));
+            Assert.That(b.CanAfford(long.MaxValue));
+            Assert.That(b.Current.Expenses["construction:roads"], Is.EqualTo(1_000_000_000_00), "still shown in the ledger");
+        }
+
+        [Test]
+        public void FreightTakesTheTripTime()
+        {
+            var f = new DirectFreight();
+            f.Dispatch(new Shipment { Id = 1, From = new MapPoint(0, 0), To = new MapPoint(10_000, 0), Mode = TransportMode.Road, DispatchedMs = 0 });
+            var done = new List<long>();
+            f.CollectDelivered(DirectFreight.LoadingMs, done);
+            Assert.That(done, Is.Empty);
+            f.CollectDelivered(2 * EconomyMath.MsPerHour, done);
+            Assert.That(done, Is.EqualTo(new[] { 1L }));
+        }
+
+        [Test]
+        public void NoResourceNoQuarry()
+        {
+            var sites = new VirtualSites();
+            Assert.That(sites.TryFindSite("industrial", 2, 100, "aggregates", new MapPoint(0, 0), out _), Is.False);
+            sites.Resources.Add("aggregates");
+            Assert.That(sites.TryFindSite("industrial", 2, 100, "aggregates", new MapPoint(0, 0), out _), Is.True);
+        }
+    }
+}

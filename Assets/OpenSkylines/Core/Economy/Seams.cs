@@ -189,19 +189,31 @@ namespace OpenSkylines.Core.Economy
 
     // ---------------- Rules ----------------
 
-    /// <summary>What a tax is levied on. The ruleset names it per tax.</summary>
+    /// <summary>What a tax is levied on, read from the ruleset's <c>base</c>.</summary>
     public enum TaxBase : byte
     {
-        /// <summary>Assessed value of homes, rate per year.</summary>
-        PropertyResidential,
-        /// <summary>Assessed value of business premises, rate per year.</summary>
-        PropertyBusiness,
-        /// <summary>Firms' profit.</summary>
+        /// <summary>Assessed value of property ("assessed_value"), rate per year, charged monthly.</summary>
+        Property,
+        /// <summary>Firms' monthly profit ("taxable_profit").</summary>
         BusinessProfit,
-        /// <summary>Wages of residents.</summary>
+        /// <summary>Residents' wages ("taxable_income").</summary>
         Income,
-        /// <summary>Retail and service sales to households.</summary>
+        /// <summary>The state's income tax on residents' wages ("income_tax_collected"), for a municipal share of it.</summary>
+        IncomeTaxCollected,
+        /// <summary>Shop and service sales to households ("sale_price"), paid by the customer on top of the price.</summary>
         Sales,
+    }
+
+    /// <summary>Which property a property tax applies to, from its id (residential, business, urban, rural).</summary>
+    public enum PropertyScope : byte
+    {
+        All,
+        Homes,
+        Business,
+        /// <summary>Homes and business premises outside farmland and natural land.</summary>
+        Urban,
+        /// <summary>Farmland and natural land.</summary>
+        Rural,
     }
 
     public struct TaxRate
@@ -209,9 +221,16 @@ namespace OpenSkylines.Core.Economy
         public string Id;
         public string Name;
         public TaxBase Base;
+        public PropertyScope Scope;
         public int RateBp;
         public int MinRateBp;
         public int MaxRateBp;
+
+        /// <summary>Share of what is collected that reaches the municipal budget, in bp; the rest goes to the state.</summary>
+        public int MunicipalShareBp;
+
+        /// <summary>True when the state sets the rate and the player cannot change it.</summary>
+        public bool SetByState;
     }
 
     public struct FeeRule
@@ -247,10 +266,9 @@ namespace OpenSkylines.Core.Economy
         public int MinPopulation;
     }
 
+    /// <summary>Bank lending terms. The legal debt limit itself is <see cref="IFiscalRules.DebtLimitCents"/>.</summary>
     public struct DebtRule
     {
-        /// <summary>Most debt allowed, as a share of the average yearly current revenue of the last three years, in bp.</summary>
-        public int LimitShareOfRevenueBp;
         /// <summary>Lowest interest rate a bank offers, in bp per year.</summary>
         public int BaseInterestBp;
         /// <summary>Extra interest per unit of debt-to-limit ratio, in bp per year.</summary>
@@ -261,9 +279,10 @@ namespace OpenSkylines.Core.Economy
     }
 
     /// <summary>
-    /// Fiscal rules from the ruleset script: which taxes and fees exist, their
-    /// allowed ranges, transfers from higher government, grants and the legal
-    /// debt limit. The scripting layer implements it over the Lua ruleset.
+    /// Fiscal rules: the taxes and the legal debt limit come from the ruleset
+    /// script; fees, transfers from higher government, grants, bank terms and
+    /// the minimum wage from the economy's fiscal profile for that ruleset.
+    /// The scripting layer implements it over both.
     /// </summary>
     public interface IFiscalRules
     {
@@ -280,10 +299,20 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Starting balance of a new game's municipality, in cents.</summary>
         long StartingCashCents { get; }
 
+        /// <summary>Effective rate of the state's income tax on wages, in bp, for taxes on "income_tax_collected".</summary>
+        int StateIncomeTaxBp { get; }
+
         /// <summary>
-        /// Tax owed in cents on <paramref name="baseCents"/> at <paramref name="rateBp"/>
-        /// (rate per year for property taxes, already divided by 12 by the caller).
-        /// Rulesets may add brackets and allowances.
+        /// Most the municipality may owe, in cents, given its revenue (taxes,
+        /// fees, transfers) in each past year, most recent first;
+        /// long.MaxValue when the rules set no limit.
+        /// </summary>
+        long DebtLimitCents(IReadOnlyList<long> yearlyRevenueCents);
+
+        /// <summary>
+        /// Tax owed in cents on <paramref name="baseCents"/> at <paramref name="rateBp"/>.
+        /// For property taxes the caller passes a twelfth of the assessed value
+        /// (they are yearly, charged monthly). Rulesets may add brackets and allowances.
         /// </summary>
         long TaxDue(string taxId, long baseCents, int rateBp);
     }
