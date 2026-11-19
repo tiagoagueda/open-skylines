@@ -82,8 +82,12 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Simulation rules get edit-mode tests in `Assets/OpenSkylines/Tests/EditMode`.
 - Keep maths out of MonoBehaviours where you can, so it can be tested without a
   scene (see `RtsCameraMath`).
-- Run tests from **Window > General > Test Runner** before opening a pull request.
-  CI runs them on every push.
+- Run tests from **Window > General > Test Runner** before opening a pull request,
+  or `Tools/ci/unity.sh test-editmode` (`unity.ps1` on Windows) with the editor closed.
+- Code that uses no Unity API also builds and tests as plain .NET in seconds:
+  `dotnet test DotNet/OpenSkylines.Pure.sln`. Link new Unity-free files there
+  (see [docs/CI.md](docs/CI.md)).
+- CI is prepared but not switched on yet; see [docs/CI.md](docs/CI.md).
 
 ## Commits and pull requests
 
