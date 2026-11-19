@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
@@ -33,6 +34,9 @@ namespace OpenSkylines.UI
         Label m_CityName;
         Label m_Date;
         Label m_Time;
+        VisualElement m_Weather;
+        Icon m_WeatherIcon;
+        Label m_WeatherTemperature;
         Button m_Pace;
         Button m_PauseButton;
         Icon m_PauseIcon;
@@ -273,6 +277,14 @@ namespace OpenSkylines.UI
             Ui.LocaliseTooltip(m_Pace, "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6).");
             date.Add(m_Pace);
             bar.Add(date);
+
+            // The weather: a pictogram and the temperature; details in the tooltip.
+            m_Weather = Ui.Box("os-topbar-section");
+            m_WeatherIcon = new Icon(IconKind.Sun) { style = { marginRight = 4 } };
+            m_WeatherTemperature = Ui.Raw("-", "os-stat-value");
+            m_Weather.Add(m_WeatherIcon);
+            m_Weather.Add(m_WeatherTemperature);
+            bar.Add(m_Weather);
 
             var speed = Ui.Box("os-topbar-section");
             m_PauseButton = new Button(GameSpeed.TogglePause);
@@ -622,6 +634,7 @@ namespace OpenSkylines.UI
 
             m_CityName.text = MapSession.Name ?? Translations.T("City");
             UpdateClock();
+            UpdateWeather();
 
             GameSetup setup = GameSetup.Current;
             if (setup.Has(Cheats.UnlimitedMoney))
@@ -679,6 +692,49 @@ namespace OpenSkylines.UI
             m_LastPace = clock.Pace;
             RefreshUnread();
         }
+
+        long m_WeatherHourShown = long.MinValue;
+        WeatherCondition m_WeatherConditionShown;
+
+        void UpdateWeather()
+        {
+            if (!WeatherReport.HasWeather || !TryGetClock(out SimClock clock))
+            {
+                m_Weather.SetShown(false);
+                return;
+            }
+
+            m_Weather.SetShown(true);
+            WeatherState w = WeatherReport.Current;
+            bool night = SkySession.SkyAt(clock.CalendarMs).IsNight;
+            m_WeatherIcon.Kind = WeatherIcon(w.Condition, night, w.WindSpeed);
+            // Refresh once an hour, or when forced weather changes the current hour.
+            long key = w.HourNumber * 64 + (long)w.Override * 4 + (long)w.Condition % 4;
+            if (key == m_WeatherHourShown && w.Condition == m_WeatherConditionShown)
+            {
+                return;
+            }
+
+            m_WeatherHourShown = key;
+            m_WeatherConditionShown = w.Condition;
+            m_WeatherTemperature.text = DisplayUnits.Temperature(w.Temperature);
+            m_Weather.tooltip = SkyConsoleCommands.DescribeWeather(w);
+        }
+
+        /// <summary>The pictogram for a weather condition.</summary>
+        public static IconKind WeatherIcon(WeatherCondition condition, bool night, float windSpeed) => condition switch
+        {
+            WeatherCondition.Clear => windSpeed > 12f ? IconKind.Wind : night ? IconKind.Moon : IconKind.Sun,
+            WeatherCondition.PartlyCloudy => night ? IconKind.CloudMoon : IconKind.CloudSun,
+            WeatherCondition.Overcast => IconKind.Cloud,
+            WeatherCondition.Fog => IconKind.Fog,
+            WeatherCondition.Drizzle => IconKind.Drizzle,
+            WeatherCondition.Rain or WeatherCondition.HeavyRain => IconKind.Rain,
+            WeatherCondition.Sleet => IconKind.Sleet,
+            WeatherCondition.Snow => IconKind.Snow,
+            WeatherCondition.Thunderstorm => IconKind.Storm,
+            _ => IconKind.Sun,
+        };
 
         void RefreshUnread()
         {

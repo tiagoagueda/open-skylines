@@ -28,6 +28,9 @@ closes. Commands are not case sensitive.
 | `saves` | Lists the saved games, newest first | Read only |
 | `autosave [minutes\|off]` | Shows or sets the minutes of play between autosaves (saved in `settings.json`) | This computer |
 | `statehash` | Shows a hash of the whole simulation state, to compare two runs (see [SAVES.md](SAVES.md)) | Read only |
+| `time [hh:mm\|+hours]` | Shows the time, the sun's height, sunrise, sunset, the moon's phase and the season; with a time (`time 21:30`) or a number of hours (`time +3`), moves the calendar forward to it, never back | Simulation, through the command queue (`AdvanceCalendarCommand`) |
+| `weather [kind] [hours]` | Shows the weather; with a kind (`clear`, `cloudy`, `fog`, `rain`, `heavyrain`, `snow`, `storm`, `wind`, `heat`, `cold`) forces it for some calendar hours (6 by default); `weather auto` hands it back to the simulation | Simulation, through the command queue (`SetWeatherCommand`) |
+| `climate` | Shows the map's climate, this month's normals and whether climate change is on | Read only |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with
@@ -99,6 +102,9 @@ Given to the game's executable, for scripted checks.
 | `-oseditor` | Scenario-editor pricing (terraforming is free) |
 | `-oslanduse` | Start with the land-use plan shown |
 | `-osterraformdemo` | Raise a mound and dig a terrace by the start point |
+| `-osdate yyyy-mm-dd` | Move the calendar forward to that date once the city runs |
+| `-ostime hh:mm` | Move the calendar forward to that time of day (with `-osdate`, on that date) |
+| `-osweather kind` | Force the weather for a day (the kinds of the `weather` command) |
 | `-osuipage new\|load\|mods\|settings` | Open a menu page |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |

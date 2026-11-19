@@ -61,6 +61,19 @@ namespace OpenSkylines.UI
         Notable,
         Warning,
         Critical,
+        Sun,
+        Moon,
+        CloudSun,
+        CloudMoon,
+        Cloud,
+        Fog,
+        Drizzle,
+        Rain,
+        Sleet,
+        Snow,
+        Storm,
+        Wind,
+        Temperature,
     }
 
     /// <summary>
@@ -124,6 +137,19 @@ namespace OpenSkylines.UI
             [IconKind.Notable] = "circle-alert",
             [IconKind.Warning] = "triangle-alert",
             [IconKind.Critical] = "octagon-alert",
+            [IconKind.Sun] = "sun",
+            [IconKind.Moon] = "moon",
+            [IconKind.CloudSun] = "cloud-sun",
+            [IconKind.CloudMoon] = "cloud-moon",
+            [IconKind.Cloud] = "cloud",
+            [IconKind.Fog] = "cloud-fog",
+            [IconKind.Drizzle] = "cloud-drizzle",
+            [IconKind.Rain] = "cloud-rain",
+            [IconKind.Sleet] = "cloud-hail",
+            [IconKind.Snow] = "cloud-snow",
+            [IconKind.Storm] = "cloud-lightning",
+            [IconKind.Wind] = "wind",
+            [IconKind.Temperature] = "thermometer",
         };
 
         IconKind m_Kind;

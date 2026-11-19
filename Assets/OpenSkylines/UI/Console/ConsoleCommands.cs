@@ -259,6 +259,7 @@ namespace OpenSkylines.UI
             });
 
             SaveConsoleCommands.Register();
+            SkyConsoleCommands.Register();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

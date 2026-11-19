@@ -21,6 +21,8 @@ ICONS = sorted(set("""
     landmark layers layout-grid leaf map menu message-circle minus monitor mountain
     music octagon-alert pause play plus route search settings spline square-dashed
     terminal triangle-alert undo-2 users volume-2 wallet waves x zap bus
+    sun moon cloud cloud-sun cloud-moon cloud-fog cloud-drizzle cloud-rain cloud-snow
+    cloud-lightning cloud-hail wind thermometer
 """.split()))
 
 
