@@ -1,0 +1,522 @@
+using System;
+using System.Collections.Generic;
+using Unity.Mathematics;
+
+// Lane model, turn movements and intersection control follow the mechanics of
+// A/B Street (https://github.com/a-b-street/abstreet, Apache-2.0). No code was
+// ported; see docs/design/TRAFFIC.md.
+
+namespace OpenSkylines.Core.Traffic
+{
+    /// <summary>What a lane is for. Decides which travel modes may use it.</summary>
+    public enum LaneKind : byte
+    {
+        Driving,
+        Bus,
+        Bike,
+        Parking,
+        Sidewalk,
+        Shoulder,
+    }
+
+    /// <summary>How an agent travels. Decides lanes, turns and speed.</summary>
+    public enum TravelMode : byte
+    {
+        Car,
+        Bus,
+        Bike,
+        Walk,
+    }
+
+    /// <summary>The kind of movement through an intersection.</summary>
+    public enum TurnKind : byte
+    {
+        Straight,
+        Left,
+        Right,
+        UTurn,
+
+        /// <summary>Pedestrians crossing a road; conflicts with the vehicle turns it crosses.</summary>
+        Crosswalk,
+
+        /// <summary>Pedestrians walking round a corner from one sidewalk to the next; conflicts with nothing.</summary>
+        SidewalkCorner,
+    }
+
+    /// <summary>Who may go when at an intersection.</summary>
+    public enum IntersectionControl : byte
+    {
+        /// <summary>No signs: the network's <see cref="PriorityRule"/> decides.</summary>
+        Uncontrolled,
+
+        /// <summary>Lanes listed as stop lanes stop first and give way to the others; all-way stop when every lane is one.</summary>
+        StopSign,
+
+        /// <summary>Traffic signals running a <see cref="SignalPlan"/>.</summary>
+        Signal,
+    }
+
+    /// <summary>
+    /// Who gives way at an uncontrolled intersection. Set by the ruleset; the
+    /// default (Portugal) is priority to the right.
+    /// </summary>
+    public enum PriorityRule : byte
+    {
+        FirstCome,
+        YieldToRight,
+        YieldToLeft,
+    }
+
+    /// <summary>
+    /// One lane of a road: a one-way strip for vehicles, or a sidewalk walked
+    /// both ways. Runs from <see cref="From"/> to <see cref="To"/> (intersection ids).
+    /// </summary>
+    public sealed class Lane
+    {
+        public int Id { get; internal set; }
+        public LaneKind Kind { get; internal set; }
+        public int From { get; internal set; }
+        public int To { get; internal set; }
+        public Polyline Path { get; internal set; }
+
+        /// <summary>Metres per second.</summary>
+        public float SpeedLimit { get; internal set; }
+
+        /// <summary>Optional id of the road segment this lane belongs to, for the road code's own bookkeeping.</summary>
+        public long RoadId { get; internal set; }
+
+        public float Length => Path.Length;
+
+        /// <summary>Turns attached at this lane's start.</summary>
+        public IReadOnlyList<int> TurnsAtStart => StartTurns;
+
+        /// <summary>Turns attached at this lane's end.</summary>
+        public IReadOnlyList<int> TurnsAtEnd => EndTurns;
+
+        public bool IsWalkway => Kind == LaneKind.Sidewalk || Kind == LaneKind.Shoulder;
+
+        internal readonly List<int> StartTurns = new();
+        internal readonly List<int> EndTurns = new();
+    }
+
+    /// <summary>
+    /// A movement through an intersection, from the end of one lane to the start
+    /// of another (vehicles), or between two sidewalk ends (pedestrians, who may
+    /// walk it either way).
+    /// </summary>
+    public sealed class Turn
+    {
+        public int Id { get; internal set; }
+        public int Intersection { get; internal set; }
+        public TurnKind Kind { get; internal set; }
+        public int FromLane { get; internal set; }
+
+        /// <summary>Whether the turn starts at the end of <see cref="FromLane"/> (always for vehicles).</summary>
+        public bool FromLaneEnd { get; internal set; }
+
+        public int ToLane { get; internal set; }
+
+        /// <summary>Whether the turn ends at the start of <see cref="ToLane"/> (always for vehicles).</summary>
+        public bool ToLaneStart { get; internal set; }
+
+        public Polyline Path { get; internal set; }
+        public float SpeedLimit { get; internal set; }
+        public float Length => Path.Length;
+        public bool IsWalking => Kind == TurnKind.Crosswalk || Kind == TurnKind.SidewalkCorner;
+
+        /// <summary>Turns at the same intersection that may not be used at the same time as this one.</summary>
+        public IReadOnlyCollection<int> Conflicts => ConflictSet;
+
+        public bool ConflictsWith(int turn) => ConflictSet.Contains(turn);
+
+        internal readonly HashSet<int> ConflictSet = new();
+    }
+
+    /// <summary>A junction (or a road end) where lanes meet.</summary>
+    public sealed class Intersection
+    {
+        public int Id { get; internal set; }
+        public float3 Position { get; internal set; }
+        public IntersectionControl Control { get; internal set; }
+
+        /// <summary>For <see cref="IntersectionControl.Signal"/>.</summary>
+        public SignalPlan Signals { get; internal set; }
+
+        /// <summary>For <see cref="IntersectionControl.StopSign"/>: incoming lanes that must stop.</summary>
+        public IReadOnlyCollection<int> StopLanes => StopLaneSet;
+
+        public IReadOnlyList<int> Turns => TurnList;
+
+        public bool MustStop(int lane) => StopLaneSet.Contains(lane);
+
+        internal readonly HashSet<int> StopLaneSet = new();
+        internal readonly List<int> TurnList = new();
+    }
+
+    /// <summary>
+    /// The network traffic moves on: lanes, turns and intersections, numbered
+    /// from 0. Built once by <see cref="TrafficNetworkBuilder"/> and then read
+    /// only; the road code rebuilds it when the roads change. This is the
+    /// interface between the road and lane model and the movement code.
+    /// </summary>
+    public sealed class TrafficNetwork
+    {
+        internal readonly List<Lane> LaneList = new();
+        internal readonly List<Turn> TurnList = new();
+        internal readonly List<Intersection> IntersectionList = new();
+
+        public IReadOnlyList<Lane> Lanes => LaneList;
+        public IReadOnlyList<Turn> Turns => TurnList;
+        public IReadOnlyList<Intersection> Intersections => IntersectionList;
+
+        /// <summary>Rule for uncontrolled intersections, from the ruleset.</summary>
+        public PriorityRule Priority { get; internal set; } = PriorityRule.YieldToRight;
+
+        /// <summary>Highest speed limit anywhere, for the pathfinder's estimate.</summary>
+        public float MaxSpeed { get; internal set; }
+
+        /// <summary>Number of things an agent can be on: every lane, then every turn.</summary>
+        public int TraversableCount => LaneList.Count + TurnList.Count;
+
+        public int LaneTraversable(int lane) => lane;
+        public int TurnTraversable(int turn) => LaneList.Count + turn;
+        public bool IsTurnTraversable(int traversable) => traversable >= LaneList.Count;
+        public int TurnOf(int traversable) => traversable - LaneList.Count;
+
+        public Polyline PathOf(int traversable) =>
+            traversable < LaneList.Count ? LaneList[traversable].Path : TurnList[traversable - LaneList.Count].Path;
+
+        public float LengthOf(int traversable) => PathOf(traversable).Length;
+
+        public float SpeedLimitOf(int traversable) =>
+            traversable < LaneList.Count ? LaneList[traversable].SpeedLimit : TurnList[traversable - LaneList.Count].SpeedLimit;
+
+        /// <summary>
+        /// Puts signals at an intersection. Intersection control is a setting the
+        /// player edits, so it can change on a built network; agents already in
+        /// the junction finish their movement.
+        /// </summary>
+        public void SetSignals(int intersection, SignalPlan plan)
+        {
+            plan.Validate(this, intersection);
+            Intersection i = IntersectionList[intersection];
+            i.Control = IntersectionControl.Signal;
+            i.Signals = plan;
+            i.StopLaneSet.Clear();
+        }
+
+        /// <summary>Stop signs on the given incoming lanes; the other lanes have priority.</summary>
+        public void SetStopSigns(int intersection, IEnumerable<int> stopLanes)
+        {
+            Intersection i = IntersectionList[intersection];
+            i.Control = IntersectionControl.StopSign;
+            i.Signals = null;
+            i.StopLaneSet.Clear();
+            foreach (int lane in stopLanes)
+            {
+                if (LaneList[lane].To != intersection)
+                {
+                    throw new ArgumentException($"Lane {lane} doesn't lead into intersection {intersection}.");
+                }
+
+                i.StopLaneSet.Add(lane);
+            }
+        }
+
+        /// <summary>Removes signals and signs: the <see cref="Priority"/> rule decides.</summary>
+        public void SetUncontrolled(int intersection)
+        {
+            Intersection i = IntersectionList[intersection];
+            i.Control = IntersectionControl.Uncontrolled;
+            i.Signals = null;
+            i.StopLaneSet.Clear();
+        }
+
+        /// <summary>Vehicle lanes leading into an intersection.</summary>
+        public List<int> IncomingLanes(int intersection)
+        {
+            var lanes = new List<int>();
+            foreach (Lane lane in LaneList)
+            {
+                if (lane.To == intersection && !lane.IsWalkway)
+                {
+                    lanes.Add(lane.Id);
+                }
+            }
+
+            return lanes;
+        }
+
+        /// <summary>Whether <paramref name="mode"/> may travel along <paramref name="lane"/>.</summary>
+        public static bool Allows(LaneKind lane, TravelMode mode) => mode switch
+        {
+            TravelMode.Car => lane == LaneKind.Driving,
+            TravelMode.Bus => lane == LaneKind.Driving || lane == LaneKind.Bus,
+            TravelMode.Bike => lane == LaneKind.Bike || lane == LaneKind.Driving,
+            TravelMode.Walk => lane == LaneKind.Sidewalk || lane == LaneKind.Shoulder,
+            _ => false,
+        };
+
+        /// <summary>Whether <paramref name="mode"/> may use <paramref name="turn"/>.</summary>
+        public bool Allows(Turn turn, TravelMode mode)
+        {
+            if (turn.IsWalking != (mode == TravelMode.Walk))
+            {
+                return false;
+            }
+
+            return Allows(LaneList[turn.FromLane].Kind, mode) && Allows(LaneList[turn.ToLane].Kind, mode);
+        }
+    }
+
+    /// <summary>
+    /// Builds a <see cref="TrafficNetwork"/>. The road code (or a test) adds
+    /// intersections, lanes and turns, then calls <see cref="Build"/>, which
+    /// works out which turns conflict.
+    /// </summary>
+    public sealed class TrafficNetworkBuilder
+    {
+        /// <summary>Speed limit inside junctions, in metres per second, unless a turn sets its own.</summary>
+        public const float DefaultTurnSpeed = 8f;
+
+        /// <summary>Walking speed limit on sidewalks and crossings; pedestrians walk at their own pace below it.</summary>
+        public const float WalkSpeedLimit = 2f;
+
+        TrafficNetwork m_Network = new();
+
+        public PriorityRule Priority
+        {
+            get => m_Network.Priority;
+            set => m_Network.Priority = value;
+        }
+
+        public int AddIntersection(float3 position, IntersectionControl control = IntersectionControl.Uncontrolled)
+        {
+            var intersection = new Intersection
+            {
+                Id = m_Network.IntersectionList.Count,
+                Position = position,
+                Control = control,
+            };
+            m_Network.IntersectionList.Add(intersection);
+            return intersection.Id;
+        }
+
+        public int AddLane(LaneKind kind, int from, int to, Polyline path, float speedLimit, long roadId = -1)
+        {
+            CheckIntersection(from);
+            CheckIntersection(to);
+            var lane = new Lane
+            {
+                Id = m_Network.LaneList.Count,
+                Kind = kind,
+                From = from,
+                To = to,
+                Path = path ?? throw new ArgumentNullException(nameof(path)),
+                SpeedLimit = kind == LaneKind.Sidewalk || kind == LaneKind.Shoulder ? WalkSpeedLimit : speedLimit,
+                RoadId = roadId,
+            };
+            m_Network.LaneList.Add(lane);
+            return lane.Id;
+        }
+
+        /// <summary>
+        /// A vehicle turn from the end of <paramref name="fromLane"/> to the start of
+        /// <paramref name="toLane"/>. Without a path, a curve is drawn between the two
+        /// lane ends; without a kind, it is worked out from the angle.
+        /// </summary>
+        public int AddTurn(int fromLane, int toLane, Polyline path = null, TurnKind? kind = null, float speedLimit = 0f)
+        {
+            Lane from = m_Network.LaneList[fromLane];
+            Lane to = m_Network.LaneList[toLane];
+            if (from.To != to.From)
+            {
+                throw new ArgumentException($"Lane {fromLane} does not end where lane {toLane} starts.");
+            }
+
+            path ??= Curve(from.Path.End, from.Path.EndHeading, to.Path.Start, to.Path.StartHeading);
+            TurnKind turnKind = kind ?? Classify(from.Path.EndHeading, to.Path.StartHeading);
+            float limit = speedLimit > 0f ? speedLimit : math.min(DefaultTurnSpeed, math.min(from.SpeedLimit, to.SpeedLimit));
+            return AddTurnRaw(from.To, turnKind, fromLane, true, toLane, true, path, limit);
+        }
+
+        /// <summary>
+        /// A walking turn between the ends of two sidewalks at <paramref name="intersection"/>:
+        /// a corner, or a crosswalk over a road. Walkable both ways.
+        /// </summary>
+        public int AddWalkingTurn(int intersection, int fromLane, int toLane, TurnKind kind, Polyline path = null)
+        {
+            if (kind != TurnKind.Crosswalk && kind != TurnKind.SidewalkCorner)
+            {
+                throw new ArgumentException("A walking turn is a crosswalk or a sidewalk corner.", nameof(kind));
+            }
+
+            Lane from = m_Network.LaneList[fromLane];
+            Lane to = m_Network.LaneList[toLane];
+            bool fromEnd = EndAt(from, intersection);
+            bool toStart = !EndAt(to, intersection);
+            float3 a = fromEnd ? from.Path.End : from.Path.Start;
+            float3 b = toStart ? to.Path.Start : to.Path.End;
+            path ??= new Polyline(a, b);
+            return AddTurnRaw(intersection, kind, fromLane, fromEnd, toLane, toStart, path, WalkSpeedLimit);
+        }
+
+        /// <summary>Finishes the network: works out conflicting turns. The builder can't be used afterwards.</summary>
+        public TrafficNetwork Build()
+        {
+            TrafficNetwork network = m_Network ?? throw new InvalidOperationException("Build was already called.");
+            m_Network = null;
+
+            float maxSpeed = 0f;
+            foreach (Lane lane in network.LaneList)
+            {
+                maxSpeed = math.max(maxSpeed, lane.SpeedLimit);
+            }
+
+            network.MaxSpeed = math.max(maxSpeed, 1f);
+
+            foreach (Intersection intersection in network.IntersectionList)
+            {
+                List<int> turns = intersection.TurnList;
+                for (int a = 0; a < turns.Count; a++)
+                {
+                    for (int b = a + 1; b < turns.Count; b++)
+                    {
+                        Turn ta = network.TurnList[turns[a]];
+                        Turn tb = network.TurnList[turns[b]];
+                        if (Conflict(ta, tb))
+                        {
+                            ta.ConflictSet.Add(tb.Id);
+                            tb.ConflictSet.Add(ta.Id);
+                        }
+                    }
+                }
+            }
+
+            return network;
+        }
+
+        /// <summary>
+        /// Two movements conflict when they can't safely happen at once: vehicles
+        /// merging into the same lane, or paths that cross. Movements from the same
+        /// lane never conflict (vehicles on it go one after the other), and
+        /// pedestrians never block each other.
+        /// </summary>
+        static bool Conflict(Turn a, Turn b)
+        {
+            if (a.IsWalking && b.IsWalking)
+            {
+                return false;
+            }
+
+            if (a.Kind == TurnKind.SidewalkCorner || b.Kind == TurnKind.SidewalkCorner)
+            {
+                return false;
+            }
+
+            if (!a.IsWalking && !b.IsWalking)
+            {
+                if (a.FromLane == b.FromLane)
+                {
+                    return false;
+                }
+
+                if (a.ToLane == b.ToLane)
+                {
+                    return true;
+                }
+            }
+
+            return Polyline.Crosses(a.Path, b.Path);
+        }
+
+        /// <summary>Kind of turn from the heading in to the heading out, on the ground plane.</summary>
+        public static TurnKind Classify(float2 headingIn, float2 headingOut)
+        {
+            float dot = math.dot(headingIn, headingOut);
+            float cross = headingIn.x * headingOut.y - headingIn.y * headingOut.x;
+            if (dot > 0.7f)
+            {
+                return TurnKind.Straight;
+            }
+
+            if (dot < -0.7f)
+            {
+                return TurnKind.UTurn;
+            }
+
+            // X is east and Z is north, seen from above: a positive cross product turns anticlockwise, to the left.
+            return cross > 0f ? TurnKind.Left : TurnKind.Right;
+        }
+
+        /// <summary>A smooth curve between two lane ends, sampled for the turn's path.</summary>
+        public static Polyline Curve(float3 start, float2 startHeading, float3 end, float2 endHeading)
+        {
+            float distance = math.distance(start.xz, end.xz);
+            if (math.dot(startHeading, endHeading) > 0.98f || distance < 0.5f)
+            {
+                return new Polyline(start, end);
+            }
+
+            float reach = distance * 0.5f;
+            float3 c1 = start + new float3(startHeading.x, 0f, startHeading.y) * reach;
+            float3 c2 = end - new float3(endHeading.x, 0f, endHeading.y) * reach;
+            const int samples = 8;
+            var points = new float3[samples + 1];
+            for (int i = 0; i <= samples; i++)
+            {
+                float t = i / (float)samples;
+                float u = 1f - t;
+                points[i] = u * u * u * start + 3f * u * u * t * c1 + 3f * u * t * t * c2 + t * t * t * end;
+            }
+
+            return new Polyline(points);
+        }
+
+        int AddTurnRaw(int intersection, TurnKind kind, int fromLane, bool fromEnd, int toLane, bool toStart, Polyline path, float limit)
+        {
+            var turn = new Turn
+            {
+                Id = m_Network.TurnList.Count,
+                Intersection = intersection,
+                Kind = kind,
+                FromLane = fromLane,
+                FromLaneEnd = fromEnd,
+                ToLane = toLane,
+                ToLaneStart = toStart,
+                Path = path,
+                SpeedLimit = limit,
+            };
+            m_Network.TurnList.Add(turn);
+            m_Network.IntersectionList[intersection].TurnList.Add(turn.Id);
+            Lane from = m_Network.LaneList[fromLane];
+            Lane to = m_Network.LaneList[toLane];
+            (fromEnd ? from.EndTurns : from.StartTurns).Add(turn.Id);
+            (toStart ? to.StartTurns : to.EndTurns).Add(turn.Id);
+            return turn.Id;
+        }
+
+        static bool EndAt(Lane lane, int intersection)
+        {
+            if (lane.To == intersection)
+            {
+                return true;
+            }
+
+            if (lane.From == intersection)
+            {
+                return false;
+            }
+
+            throw new ArgumentException($"Lane {lane.Id} doesn't touch intersection {intersection}.");
+        }
+
+        void CheckIntersection(int id)
+        {
+            if (id < 0 || id >= m_Network.IntersectionList.Count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(id), $"No intersection {id}.");
+            }
+        }
+    }
+}
