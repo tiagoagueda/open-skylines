@@ -31,6 +31,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);
             AddIfMissing<DevCommandLine>(city);
+            AddIfMissing<GameSpeedControls>(city);
         }
 
         static void AddIfMissing<T>(GameObject host) where T : Component

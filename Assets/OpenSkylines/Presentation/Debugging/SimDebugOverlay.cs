@@ -1,11 +1,12 @@
 using OpenSkylines.Core;
+using OpenSkylines.Simulation;
 using Unity.Entities;
 using UnityEngine;
 
 namespace OpenSkylines.Presentation.Debugging
 {
     /// <summary>
-    /// Developer overlay: frame time, simulation tick and in-game clock. Toggle with F3.
+    /// Developer overlay: frame time, simulation tick, game speed and calendar. Toggle with F3.
     /// Uses IMGUI on purpose: it is a debugging aid, not game UI (game UI is UI Toolkit).
     /// </summary>
     public sealed class SimDebugOverlay : MonoBehaviour
@@ -37,8 +38,8 @@ namespace OpenSkylines.Presentation.Debugging
             string text = $"{m_SmoothedDelta * 1000f:0.0} ms  ({1f / Mathf.Max(m_SmoothedDelta, 1e-5f):0} fps)";
             if (TryGetClock(out SimClock clock))
             {
-                int minute = clock.MinuteOfDay;
-                text += $"\ntick {clock.Tick}   day {clock.GameDays + 1}  {minute / 60:00}:{minute % 60:00}";
+                string speed = GameSpeed.Paused ? "paused" : $"{GameSpeed.Multiplier}x";
+                text += $"\ntick {clock.Tick}   {speed}   {clock.Date}   ({(int)clock.Pace} d/h)";
             }
             else
             {

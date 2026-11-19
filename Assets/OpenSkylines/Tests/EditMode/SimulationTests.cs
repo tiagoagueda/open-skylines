@@ -1,6 +1,7 @@
 using NUnit.Framework;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
 using OpenSkylines.Simulation;
 using Unity.Entities;
 
@@ -45,11 +46,31 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void ClockConvertsTicksToGameTime()
+        public void ClockStartsOnTheDefaultDateAtTheDefaultPace()
         {
-            var clock = new SimClock { Tick = (ulong)(SimConstants.TicksPerGameDay + SimConstants.TicksPerGameHour * 7 + SimConstants.TicksPerGameMinute * 5) };
-            Assert.That(clock.GameDays, Is.EqualTo(1ul));
-            Assert.That(clock.MinuteOfDay, Is.EqualTo(7 * 60 + 5));
+            m_World.CreateSystem<SimClockSystem>();
+            SimClock clock = Clock();
+            Assert.That(clock.Date, Is.EqualTo(new CalendarDate(2026, 1, 1, 6, 0)));
+            Assert.That(clock.Pace, Is.EqualTo(CalendarPace.DayPerHour));
+        }
+
+        [Test]
+        public void PaceCommandChangesTheCalendarButNotTheMovementClock()
+        {
+            SystemHandle clockSystem = m_World.CreateSystem<SimClockSystem>();
+            ApplyCommandsSystem applySystem = m_World.CreateSystemManaged<ApplyCommandsSystem>();
+            long start = Clock().CalendarMs;
+
+            clockSystem.Update(m_World.Unmanaged);
+            Assert.That(Clock().CalendarMs - start, Is.EqualTo(800));
+
+            CommandQueue.Enqueue(new SetCalendarPaceCommand(CalendarPace.MonthPerHour));
+            applySystem.Update();
+            clockSystem.Update(m_World.Unmanaged);
+
+            Assert.That(Clock().CalendarMs - start, Is.EqualTo(800 + 24000));
+            Assert.That(Clock().Tick, Is.EqualTo(2ul));
+            Assert.That(Clock().MovementSeconds, Is.EqualTo(2.0 / 30.0).Within(1e-12));
         }
 
         sealed class CreateMarkerCommand : ISimCommand

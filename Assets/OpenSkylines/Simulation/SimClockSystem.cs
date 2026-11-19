@@ -1,12 +1,14 @@
 using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
 using Unity.Burst;
 using Unity.Entities;
 
 namespace OpenSkylines.Simulation
 {
     /// <summary>
-    /// Creates the <see cref="SimClock"/> singleton and advances it once per tick.
-    /// Runs last in the tick so every other system sees the same tick number.
+    /// Creates the <see cref="SimClock"/> singleton and advances both its clocks
+    /// once per tick. Runs last in the tick so every other system sees the same
+    /// tick number and calendar time.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup), OrderLast = true)]
     [BurstCompile]
@@ -21,15 +23,14 @@ namespace OpenSkylines.Simulation
             {
                 Entity clock = state.EntityManager.CreateEntity(typeof(SimClock));
                 state.EntityManager.SetName(clock, "SimClock");
-                state.EntityManager.SetComponentData(clock, new SimClock { Tick = 0, WorldSeed = DefaultWorldSeed });
+                state.EntityManager.SetComponentData(clock, SimClock.Create(DefaultWorldSeed, GameCalendar.DefaultStartMs));
             }
         }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            ref SimClock clock = ref SystemAPI.GetSingletonRW<SimClock>().ValueRW;
-            clock.Tick++;
+            SystemAPI.GetSingletonRW<SimClock>().ValueRW.Advance();
         }
     }
 }

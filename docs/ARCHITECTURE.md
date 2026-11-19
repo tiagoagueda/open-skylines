@@ -25,12 +25,29 @@ Inside a tick:
    player command, in order, and records it in `CommandQueue.History`.
 2. Simulation systems. Fast systems (traffic) run every tick. Slow systems
    (economy, demand, land value) belong in sub-groups that run every N ticks,
-   decided from `SimClock.Tick`.
-3. `SimClockSystem` (last): advances `SimClock.Tick`.
+   decided from `SimClock.Tick`. Calendar systems (daily, monthly, yearly)
+   check `SimClock.StartedNewDay`, `StartedNewMonth` and `StartedNewYear`.
+3. `SimClockSystem` (last): advances both clocks.
 
-One in-game minute is `SimConstants.TicksPerGameMinute` (30) ticks, so at 1x
-speed a game minute takes one real second and a game day 24 real minutes.
-Speed controls and pause come with the first UI.
+## Two clocks
+
+`SimClock` holds two clocks that advance together, once per tick:
+
+- **Movement clock** (`SimClock.Tick`). Each tick is `SimConstants.TickSeconds`
+  (1/30 s) of real time for everything that moves, so vehicles and people
+  move at their real speeds whatever the pace.
+- **Calendar clock** (`SimClock.CalendarMs`, milliseconds since 1 January 1970,
+  decoded by `Core/Calendar/GameCalendar.cs`). It advances by a fixed number
+  of milliseconds per tick set by the `CalendarPace`: 1 hour of play = 1 day
+  (800 ms per tick, the default), 1 week (5 600 ms) or 1 month of 30 days
+  (24 000 ms). The pace changes only through `SetCalendarPaceCommand`, so it
+  replays the same. Integer arithmetic throughout.
+
+Game speed (`GameSpeed`: pause, 1x, 2x, 4x) only changes how many ticks run
+per real second, never what a tick does. `SimTickRateManager` runs the ticks
+and drops the backlog after a long stall instead of catching up for seconds.
+Until the game UI exists: Space pauses, `.` and `,` change speed, F6 cycles
+the pace.
 
 ## Determinism
 

@@ -10,14 +10,11 @@ namespace OpenSkylines.Core
         /// <summary>Simulation ticks per real second at 1x speed.</summary>
         public const int TicksPerSecond = 30;
 
-        /// <summary>Length of one tick in real seconds at 1x speed.</summary>
+        /// <summary>
+        /// Length of one tick in seconds of the movement clock: everything that
+        /// moves advances by its real speed times this, every tick, at any pace.
+        /// </summary>
         public const float TickSeconds = 1f / TicksPerSecond;
-
-        /// <summary>Simulation ticks per in-game minute (the plan's "30 ticks per in-game minute").</summary>
-        public const int TicksPerGameMinute = 30;
-
-        public const int TicksPerGameHour = TicksPerGameMinute * 60;
-        public const int TicksPerGameDay = TicksPerGameHour * 24;
 
         /// <summary>Side length of the buildable map in metres (4 km by 4 km).</summary>
         public const float MapSizeMetres = 4000f;
