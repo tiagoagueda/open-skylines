@@ -180,8 +180,11 @@ underground. One shared network framework, many utility types.
   the **Land-use plan** in game goes through politics.
 - **Policies.** City-wide or district rules (speed limits, parking, taxes by
   zone, heavy-traffic bans) that politics can enable and citizens react to.
-- **Districts and municipalities.** Named areas for policies and statistics;
-  possibly real administrative boundaries from OSM.
+- **Districts and municipalities.** The player governs one municipality
+  (as mayor, or as a regional authority over a small one), with real
+  administrative boundaries from OSM where available. Districts are named
+  areas inside it for policies and statistics. Neighbouring municipalities
+  exist around it.
 
 ### Hazards
 
@@ -244,27 +247,37 @@ flowchart LR
 
 Build order, each a playable step. Every milestone also extends the
 scenario editor, the UI, save and load, and performance targets for what it
-adds.
+adds. Modding and utilities run through every milestone from the start
+(decided 19 November 2026): each milestone loads its new content the same
+way a mod would, and adds the next utility types.
 
 **M1. Roads that carry traffic** (in progress)
 Lanes, junction rules, A* pathfinding, cars driving from A to B, traffic
-lights. Basic save and load. Content definitions for road types.
+lights. Basic save and load. Content definitions for road types, loaded from
+a content folder outside the build, the same path mods will use.
 
-**M2. A town grows**
-Land-use plan layer (scenario editor only). Zoning, growable buildings at
-real size, demand. Citizens with homes and jobs commuting by walking and car.
-Calendar and game speeds. First info panels and overlays. City budget with
-taxes and road upkeep. *First moment it is a game.*
+**M2. A town grows, with power and water**
+Start menu: new game (real place picked on the map, generated fictional
+map, or an existing map), load a saved game, load a scenario. Municipality
+boundary and the player as mayor. Land-use plan layer, seeded from OSM land
+use and editable in the scenario editor. Zoning, growable buildings at real
+size, demand. Households (one agent each) with homes and jobs, commuting by
+walking and car. Shared utility network framework with the first two
+utilities: electricity and drinking water. Calendar and game speeds. First
+info panels and overlays. City budget with taxes and upkeep. First modding
+release: community assets (buildings, road types, props) loaded from a mods
+folder. *First moment it is a game.*
 
-**M3. Below the surface and the first utilities**
+**M3. Below the surface**
 Subsurface geology layers (generated, then imported). Underground view and
-tools. Shared utility network framework. Water supply, sewage and
-electricity, with construction cost by ground type.
+tools, construction cost by ground type. Sewage (gravity, depth matters).
+Groundwater as a water source.
 
 **M4. Services and a living population**
 Garbage, police, fire, health, education, parks. Coverage by travel time.
-Demographics: ageing, households, education, migration. Environment fields
-(pollution, noise, land value).
+Demographics: ageing, households forming and splitting, education,
+migration. Environment fields (pollution, noise, land value). Neighbouring
+municipalities simulated coarsely around the player's.
 
 **M5. Getting around**
 Pedestrian and cycle networks; mode choice per trip. Buses, trolleybuses,
@@ -274,46 +287,66 @@ by road and rail; coaches.
 **M6. The local economy and trade**
 Firms and production chains, prices, wages. Natural resources and
 extraction. Cargo on roads and rail. External trade. Heavy rail cargo.
+District heating and fibre.
 
 **M7. Politics**
-Opinions, groups, elections. Consent for contested projects. Policies and
-districts. Changing the land-use plan through politics.
+Opinions, groups, local elections. Consent for contested projects. Policies
+and districts. Changing the land-use plan through politics. Relations with
+neighbouring municipalities and the region.
 
-**M8. Sea, air and the rest of the networks**
+**M8. Sea, air and the remaining networks**
 Ports, ferries, cargo and cruise ships, fishing. Airports, planes,
-helicopters, balloons. High-speed rail. District heating, fibre, oil and gas
-pipelines.
+helicopters, balloons. High-speed rail. Oil and gas pipelines.
 
 **M9. Natural disasters**
 Floods, earthquakes, fires, storms, landslides. Warning systems, emergency
 response, rebuilding.
 
-**M10. Open to the community**
-Content loaded from outside the build, documented modding API, mod manager.
-The groundwork (data definitions, ids, versioned saves) is laid from M1 on;
-this milestone opens it up. Could move earlier if contributors want to make
-assets sooner.
+**M10. Plugins**
+Assets are moddable from M2; this milestone opens code: a documented,
+versioned plugin API for new systems, tools and UI, a mod manager, and
+sharing.
 
 **M11. Multiplayer**
 Lockstep over the command stream, desync detection, join-in-progress.
+
+## Decisions
+
+From Tiago, 19 November 2026.
+
+- **Population is 1:1, simulated per household.** Every resident counts at
+  real numbers; the simulation runs one agent per household, with the
+  people in it as data. Finer detail (one agent per person) only if needed
+  later.
+- **Three ways to start a game**, from a start menu: a real place picked on
+  the map and generated from real data, a fictional generated map, or an
+  existing map. The same menu loads saved games and scenarios.
+- **The player is local government.** The mayor of a municipality, or a
+  regional authority over a small one. Never central government: national
+  rules, taxes and big infrastructure are given, not chosen.
+- **Modding and utilities from the beginning,** phased in scope: assets
+  first (M2), plugins later (M10); electricity and drinking water first
+  (M2), the other utilities later.
+- **Map grid is 8 m by default,** tunable per map.
+- **OSM land use seeds the land-use plan** by default when a real place is
+  generated.
 
 ## Open design questions
 
 Answers go here as they are decided.
 
 ### Scale and simulation
-- Does 1:1 extend to population? A real Lisbon has about 550 000 people in
-  the city and 2.9 million in the metro area. One agent per person, or one
-  agent per household or group with exact counts behind it?
 - How is a 200 x 200 km map simulated: full detail everywhere, or full detail
   near the player's city and statistical elsewhere?
 - What frame rate and agent count targets, on what reference PC?
 
 ### The game
-- Does a game start on empty land, or with the real city already there
-  (OSM roads and buildings imported), or both as options?
-- Who is the player: the mayor of one municipality with real boundaries, or
-  an all-powerful planner over the whole map? Politics points to a mayor.
+- With a real place, does the game import the existing city (OSM roads and
+  buildings) as a starting state, or only the land and water?
+- What happens outside the player's municipality on a large map: static
+  scenery, neighbours that grow on their own, or neighbours run by other
+  players in multiplayer?
+- Can the player lose office at an election, and what happens then?
 - Is there a win or lose condition, scenario goals, or pure sandbox?
 - How does time pass: real construction times, seasons, a year of play in
   how many real hours?
@@ -326,7 +359,6 @@ Answers go here as they are decided.
 - Economy: agent-based firms and households, or aggregated markets per
   district? How much is visible to the player?
 - Politics: elections on a fixed calendar? Referendums for single projects?
-  Can the player lose office?
 - Disasters: realistic frequency for the real place (rare), or tunable for
   gameplay? Can they be turned off?
 
