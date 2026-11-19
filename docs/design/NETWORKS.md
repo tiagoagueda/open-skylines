@@ -92,7 +92,38 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
 
 ## Public transport
 
-Not yet designed.
+### Operators (decided 19 November 2026)
+
+- Lines run by a municipal operator by default.
+- The player can also hand lines or networks to private operators under
+  contract (concessions): service targets, subsidies or fees, penalties
+  for missing targets, contract length.
+- Metro and heavy rail operators belong to the metropolitan authority or
+  the state (see Rail ownership).
+
+### Service (decided 19 November 2026)
+
+- The player sets service on a line in whichever way suits it: by
+  frequency ("every 8 minutes"), by timetable (departure times), or by the
+  number of vehicles running. The game derives the others from the one
+  chosen, using real running times.
+- Service can differ by time of day and day of week.
+
+### Fares (decided 19 November 2026)
+
+- The metropolitan authority sets the integrated pass and fare zones (as
+  Lisbon's Navegante). The player sets local fares, discounts and
+  subsidies within what the ruleset allows.
+
+### Fleet and depots (decided 19 November 2026)
+
+- Vehicles are bought one by one from content definitions: real capacity,
+  price, running cost, fuel or power type (diesel, electric, battery,
+  hydrogen, overhead wire).
+- Vehicles age, need maintenance at depots, and break down more when
+  neglected. Old vehicles can be sold or scrapped.
+- Depots are real buildings sized to the fleet they hold; lines need a
+  depot within reach.
 
 ## Utilities
 
