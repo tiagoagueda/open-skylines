@@ -367,6 +367,16 @@ From Tiago, 19 November 2026.
   the outside world run as summed markets per district, trading with it
   through real road, rail, sea and air connections. A neighbour switches to
   full detail when a human player or an AI mayor governs it.
+- **Politics follows real rules.** Elections on a fixed term (4 years for
+  Portuguese local elections, per country or scenario), and local
+  referendums for contested projects. Only cheats override them.
+- **Construction takes realistic time.** Only cheats speed it up.
+- **Target hardware is a modern gaming PC.** Optimisations or compromises
+  can come later as complexity grows.
+- **Mods are single-file packages with metadata,** like Linux packages: one
+  self-contained archive per mod or asset, with an id, a version,
+  dependencies, compatible game versions and conflicts. Sharing is probably
+  self-hosted (not settled). See "Mod packages" below.
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.
@@ -422,6 +432,39 @@ Rules that keep plugins safe and the simulation deterministic:
   system). They are unsandboxed, so the mod manager marks them clearly and
   multiplayer requires every player to have the same ones.
 
+## Mod packages
+
+Proposal, following the decision above. Each mod is one file, for example
+`metro-pack-1.2.0.osmod`: a zip archive with a manifest at its root.
+
+```toml
+id = "tiago.lisbon-metro-stations"   # unique, reverse-name style
+name = "Lisbon metro stations"
+version = "1.2.0"                     # semantic versioning
+game = ">=0.4, <0.6"                  # compatible game versions
+api = "1"                             # plugin API version, if it has scripts
+kind = ["assets", "lua"]              # assets, lua, csharp
+achievements = "keep"                 # or "disable"; asset-only mods keep them
+
+[dependencies]
+"core.rail" = ">=1.0"
+"someone.station-props" = "^2.1"
+
+[conflicts]
+"other.metro-overhaul" = "*"
+```
+
+- The game resolves dependencies and load order like a package manager and
+  refuses a set it cannot satisfy, saying why.
+- Saves record the exact mods and versions they use, so a save opens with
+  what it needs or says what is missing. Multiplayer requires the same set.
+- The game's own content ships as packages in the same format (`core.*`),
+  so the base game is the first mod.
+- Packages can be signed; the mod manager shows unsigned and C# packages
+  clearly.
+- A repository index (a plain file listing packages and versions) makes a
+  self-hosted server simple, and other hosts can be added later.
+
 ## Open design questions
 
 Answers go here as they are decided.
@@ -429,18 +472,14 @@ Answers go here as they are decided.
 ### Scale and simulation
 - How is a 200 x 200 km map simulated: full detail everywhere, or full detail
   near the player's city and statistical elsewhere?
-- What frame rate and agent count targets, on what reference PC?
 
 ### The game
-- Do construction times follow the real world (a metro line takes years)?
 
 ### Systems
 - How deep is geology: generated plausibly, or imported from real geological
   maps where available (e.g. national surveys)?
-- Politics: elections on a fixed calendar? Referendums for single projects?
 
 ### Platform
-- Asset format for community 3D models (glTF is the likely answer)?
 - How do the movement clock and the calendar clock stay consistent at the
   faster paces (1 month per hour), when a commute takes longer in real time
   than a simulated day lasts? Common answer: daily routines are scheduled on
@@ -448,4 +487,9 @@ Answers go here as they are decided.
 - Which achievement kinds survive which cheats and mods (for example,
   asset-only mods keep all achievements; unlimited money turns off economic
   ones)?
+- Realistic construction time against the pace setting: at the default
+  1 hour = 1 day, a 5-year metro line takes about 1 800 hours of play. Is
+  the answer simply the faster paces (1 month per hour makes it 60 hours),
+  or should the pace speed up automatically while nothing urgent happens?
+- Asset format for community 3D models (glTF is the likely answer)?
 - Where are mods shared: a self-hosted site, Steam Workshop, mod.io?
