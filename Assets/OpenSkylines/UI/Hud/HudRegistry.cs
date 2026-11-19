@@ -25,6 +25,13 @@ namespace OpenSkylines.UI
         /// <summary>Keyboard shortcut shown on the button, if any.</summary>
         public string Key;
 
+        /// <summary>
+        /// Feature id a scenario can lock (Core.Rules.Features: "tool.terraform",
+        /// "service.police"...); empty when the tool is never locked. A locked
+        /// tool stays on the toolbar, greyed, so the player sees what is to come.
+        /// </summary>
+        public string Feature = string.Empty;
+
         public Func<bool> IsActive = () => false;
 
         /// <summary>Called when the button is clicked: turn the tool on, or off when it is on.</summary>

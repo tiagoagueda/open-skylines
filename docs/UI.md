@@ -64,6 +64,18 @@ on the sandbox scene still goes straight into a city (default setup), which
 is the quickest way to test tools. Press Play on the menu scene to test the
 menu.
 
+## Scenarios
+
+The new-game screen lists the scenarios of the installed packages
+(`ScenarioCatalog`), and so does Load › Scenarios, whose Play button opens
+the new-game screen with that scenario selected. A scenario sets the
+ruleset (the rules dropdown is disabled), the start date and the starting
+money (`GameSetup.StartMoneyCents`, for the budget to read). The player still
+picks the map. Starting calls `GameContent.StartScenario`, which imposes the
+ruleset and queues the command that locks the scenario's features; the
+objectives are posted to the timeline. Unlocks and objective results arrive
+as notifications from the rules commands.
+
 ## Adding to the HUD
 
 New systems add their buttons without editing the HUD:
@@ -91,7 +103,12 @@ with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:
 the HUD hosts it in its layer, so it blocks the tools under it, and the
 owner shows and hides it.
 
-An overlay registered with `Coming = "..."` is listed but disabled; the HUD
+A tool that a scenario can lock names its feature (`Feature =
+Features.Terraform`, ids in `Core/Rules/RulesState.cs` and
+[RULESETS.md](RULESETS.md)); the toolbar shows it greyed while
+`RulesStateAccess.IsUnlocked` says no, and the tool itself should refuse too
+(as `TerraformTool.Select` does, so its keys respect the lock). An overlay
+registered with `Coming = "..."` is listed but disabled; the HUD
 lists the planned map modes this way. Notifications come from anywhere with
 `NotificationFeed.Post(calendarMs, area, importance, title, body, location)`;
 an entry with a location moves the camera there when clicked. Advisors (M2)

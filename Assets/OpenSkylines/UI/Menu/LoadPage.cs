@@ -29,8 +29,16 @@ namespace OpenSkylines.UI
         /// <summary>Saved games, newest first.</summary>
         public static System.Func<List<GameEntry>> ListSaves = () => new List<GameEntry>();
 
-        /// <summary>Scenarios from the installed packages.</summary>
-        public static System.Func<List<GameEntry>> ListScenarios = () => new List<GameEntry>();
+        /// <summary>Scenarios from the installed packages (Path is the scenario's "package/id").</summary>
+        public static System.Func<List<GameEntry>> ListScenarios = () =>
+            ScenarioCatalog.List().ConvertAll(s => new GameEntry { Title = s.Name, Detail = s.Description + " · " + s.FullId, Path = s.FullId });
+
+        /// <summary>Opens a scenario: the menu sets this to show the new-game screen with it selected.</summary>
+        public static System.Func<GameEntry, List<string>, bool> OpenScenario = (entry, errors) =>
+        {
+            errors.Add("Scenarios open from the main menu.");
+            return false;
+        };
 
         /// <summary>Opens a saved game or scenario; returns false with a reason when it cannot.</summary>
         public static System.Func<GameEntry, List<string>, bool> Open = (entry, errors) =>
@@ -98,10 +106,10 @@ namespace OpenSkylines.UI
                         item.Add(delete);
                     }
 
-                    item.Add(Ui.Button("Open", () =>
+                    item.Add(Ui.Button(showSaves ? "Open" : "Play", () =>
                     {
                         var errors = new List<string>();
-                        if (!GameCatalog.Open(e, errors))
+                        if (!(showSaves ? GameCatalog.Open(e, errors) : GameCatalog.OpenScenario(e, errors)))
                         {
                             error.text = OpenSkylines.Core.Localization.Translations.T(string.Join(" ", errors));
                         }

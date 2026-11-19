@@ -40,6 +40,7 @@ namespace OpenSkylines.UI
         Page m_Page = Page.Home;
         NewGamePage.Source m_NewGameSource = NewGamePage.Source.RealPlace;
         NewGamePage m_NewGamePage;
+        string m_PendingScenario;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -71,6 +72,12 @@ namespace OpenSkylines.UI
         {
             GameSpeed.Paused = true;
             m_Root = Ui.CreateDocument(gameObject);
+            GameCatalog.OpenScenario = (entry, errors) =>
+            {
+                m_PendingScenario = entry.Path;
+                Show(Page.NewGame);
+                return true;
+            };
             Build();
 
             string page = DevCommandLine.Value("-osuipage");
@@ -158,7 +165,8 @@ namespace OpenSkylines.UI
             switch (page)
             {
                 case Page.NewGame:
-                    m_NewGamePage = new NewGamePage(() => m_Root, m_NewGameSource);
+                    m_NewGamePage = new NewGamePage(() => m_Root, m_NewGameSource, m_PendingScenario);
+                    m_PendingScenario = null;
                     m_Content.Add(m_NewGamePage.Root);
                     break;
                 case Page.Load:

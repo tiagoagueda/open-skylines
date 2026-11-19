@@ -59,11 +59,13 @@ namespace OpenSkylines.UI
         public VisualElement Root { get; }
 
         /// <param name="modalHost">Where to put the progress dialog (the whole screen).</param>
-        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace)
+        /// <param name="scenarioId">A scenario to start with selected ("package/id"), or null for sandbox.</param>
+        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace, string scenarioId = null)
         {
             m_ModalHost = modalHost;
             m_Setup = (m_Settings.LastSetup ?? new GameSetup()).Clone();
-            m_Setup.Mode = GameMode.Sandbox;
+            m_Setup.Mode = string.IsNullOrEmpty(scenarioId) ? GameMode.Sandbox : GameMode.Scenario;
+            m_Setup.ScenarioId = scenarioId ?? string.Empty;
             m_CellSize = MapCreation.CellSizes.Contains(m_Settings.LastCellSize) ? m_Settings.LastCellSize : 8f;
             m_Source = startSource;
 
@@ -379,16 +381,21 @@ namespace OpenSkylines.UI
         void BuildRules(VisualElement side)
         {
             side.Add(Ui.Text("GAME", "os-h3"));
-            var scenarioNote = Ui.Text("No scenarios are installed yet. Scenarios come from packages, with a starting point and objectives.", "os-note");
+            m_Scenarios = ScenarioCatalog.List();
+            var scenarioPanel = Ui.Box("os-col");
             side.Add(Ui.Segmented(new List<(GameMode, string)> { (GameMode.Sandbox, "Sandbox"), (GameMode.Scenario, "Scenario") },
                 () => m_Setup.Mode, v =>
                 {
-                    // Until a package ships a scenario, sandbox is the only mode that can start.
-                    m_Setup.Mode = GameMode.Sandbox;
-                    scenarioNote.SetShown(v == GameMode.Scenario);
+                    m_Setup.Mode = v;
+                    if (v == GameMode.Scenario && SelectedScenario == null && m_Scenarios.Count > 0)
+                    {
+                        m_Setup.ScenarioId = m_Scenarios[0].FullId;
+                    }
+
+                    m_ModeChanged?.Invoke();
                 }));
-            scenarioNote.SetShown(false);
-            side.Add(scenarioNote);
+            side.Add(scenarioPanel);
+            BuildScenarioList(scenarioPanel);
 
             side.Add(Ui.Text("TIME", "os-h3"));
             side.Add(Ui.Segmented(new List<(CalendarPace, string)>
@@ -457,6 +464,8 @@ namespace OpenSkylines.UI
             var dropdown = new DropdownField(rules.Select(r => r.Item2).ToList(), Math.Max(0, rules.FindIndex(r => r.Item1 == m_Setup.RulesetId)));
             dropdown.RegisterValueChangedCallback(_ => m_Setup.RulesetId = rules[dropdown.index].Item1);
             side.Add(dropdown);
+            var imposed = Ui.Raw(string.Empty, "os-note");
+            side.Add(imposed);
             side.Add(Ui.Text("Country and local rules (election terms, taxes, land-use classes) are Lua rulesets from packages.", "os-note"));
 
             int community = (m_Setup.EnabledMods ?? new string[0]).Length;
@@ -466,9 +475,125 @@ namespace OpenSkylines.UI
                 : Translations.T("{0} community packages switched on (see Mods).", community), "os-note"));
 
             side.Add(Ui.Text("START DATE", "os-h3"));
+            long sandboxStart = m_Setup.StartCalendarMs;
             var year = new IntegerField { value = GameCalendar.ToDate(m_Setup.StartCalendarMs).Year };
-            year.RegisterValueChangedCallback(e => m_Setup.StartCalendarMs = GameCalendar.ToMilliseconds(Mathf.Clamp(e.newValue, 1900, 2200), 1, 1, 6));
+            year.RegisterValueChangedCallback(e =>
+            {
+                if (m_Setup.Mode == GameMode.Sandbox)
+                {
+                    m_Setup.StartCalendarMs = sandboxStart = GameCalendar.ToMilliseconds(Mathf.Clamp(e.newValue, 1900, 2200), 1, 1, 6);
+                }
+            });
             side.Add(Ui.Field("Year", year));
+
+            // A scenario sets its own ruleset, start date and money.
+            m_ModeChanged = () =>
+            {
+                bool scenario = m_Setup.Mode == GameMode.Scenario;
+                ScenarioInfo chosen = SelectedScenario;
+                scenarioPanel.SetShown(scenario);
+                dropdown.SetEnabled(!scenario);
+                year.SetEnabled(!scenario);
+                imposed.SetShown(scenario && chosen != null);
+                if (scenario && chosen != null)
+                {
+                    imposed.text = Translations.T("Set by the scenario: {0}", chosen.RulesetId);
+                    m_Setup.StartCalendarMs = chosen.StartCalendarMs ?? GameCalendar.DefaultStartMs;
+                    m_Setup.StartMoneyCents = chosen.StartMoneyCents ?? -1;
+                }
+                else
+                {
+                    m_Setup.StartCalendarMs = sandboxStart;
+                    m_Setup.StartMoneyCents = -1;
+                }
+
+                year.SetValueWithoutNotify(GameCalendar.ToDate(m_Setup.StartCalendarMs).Year);
+                m_RefreshScenarioList?.Invoke();
+            };
+            m_ModeChanged();
+        }
+
+        List<ScenarioInfo> m_Scenarios = new List<ScenarioInfo>();
+        Action m_ModeChanged;
+        Action m_RefreshScenarioList;
+
+        ScenarioInfo SelectedScenario => m_Scenarios.FirstOrDefault(s => s.FullId == m_Setup.ScenarioId);
+
+        /// <summary>Cards for the installed scenarios; the selected one shows its objectives.</summary>
+        void BuildScenarioList(VisualElement panel)
+        {
+            if (m_Scenarios.Count == 0)
+            {
+                panel.Add(Ui.Text("No scenarios are installed yet. Scenarios come from packages, with a starting point and objectives.", "os-note"));
+                return;
+            }
+
+            var cards = new List<(ScenarioInfo, VisualElement, VisualElement)>();
+            foreach (ScenarioInfo info in m_Scenarios)
+            {
+                ScenarioInfo s = info;
+                var card = Ui.Box("os-list-item", "os-col");
+                card.style.alignItems = Align.Stretch;
+                card.Add(Ui.Raw(s.Name, "os-list-item-title"));
+                if (!string.IsNullOrEmpty(s.Description))
+                {
+                    card.Add(Ui.Raw(s.Description, "os-note"));
+                }
+
+                var facts = Ui.Box("os-row");
+                facts.style.flexWrap = Wrap.Wrap;
+                if (s.StartCalendarMs.HasValue)
+                {
+                    facts.Add(Fact(IconKind.Calendar, GameDates.Day(s.StartCalendarMs.Value)));
+                }
+
+                if (s.StartMoneyCents.HasValue)
+                {
+                    facts.Add(Fact(IconKind.Money, DisplayUnits.Money(s.StartMoneyCents.Value / 100.0)));
+                }
+
+                facts.Add(Fact(IconKind.Politics, s.RulesetId));
+                card.Add(facts);
+
+                var objectives = Ui.Box("os-col");
+                foreach ((string text, bool optional) in s.Objectives)
+                {
+                    var row = Ui.Box("os-row");
+                    row.Add(new Icon(optional ? IconKind.Info : IconKind.Notable) { style = { width = 14, height = 14, marginRight = 6 } });
+                    Label label = Ui.Raw(text, "os-note");
+                    label.style.flexShrink = 1;
+                    row.Add(label);
+                    objectives.Add(row);
+                }
+
+                card.Add(objectives);
+                card.RegisterCallback<ClickEvent>(_ =>
+                {
+                    m_Setup.ScenarioId = s.FullId;
+                    m_ModeChanged?.Invoke();
+                });
+                cards.Add((s, card, objectives));
+                panel.Add(card);
+            }
+
+            m_RefreshScenarioList = () =>
+            {
+                foreach ((ScenarioInfo s, VisualElement card, VisualElement objectives) in cards)
+                {
+                    bool selected = s.FullId == m_Setup.ScenarioId;
+                    card.SetSelected(selected);
+                    objectives.SetShown(selected);
+                }
+            };
+        }
+
+        static VisualElement Fact(IconKind icon, string text)
+        {
+            var fact = Ui.Box("os-row");
+            fact.style.marginRight = 12;
+            fact.Add(new Icon(icon) { style = { width = 14, height = 14, marginRight = 4 } });
+            fact.Add(Ui.Raw(text, "os-small", "os-dim"));
+            return fact;
         }
 
         static void AddSide(VisualElement parent, [Localised] string english, Func<TrafficSide> get, Action<TrafficSide> set)
@@ -509,6 +634,17 @@ namespace OpenSkylines.UI
             m_Settings.LastSetup = m_Setup.Clone();
             m_Settings.Save();
             GameSetup setup = m_Setup.Clone();
+            if (setup.Mode == GameMode.Scenario && SelectedScenario == null)
+            {
+                m_Error.text = Translations.T("Pick a scenario first.");
+                return;
+            }
+
+            if (setup.Mode == GameMode.Sandbox)
+            {
+                setup.ScenarioId = string.Empty;
+            }
+
             if (!m_Settings.ShowCheats)
             {
                 // Hidden cheats are off, whatever was chosen while they were shown.

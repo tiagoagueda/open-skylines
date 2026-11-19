@@ -130,6 +130,9 @@ namespace OpenSkylines.Core.Setup
         /// <summary>Calendar date the game starts on, in calendar milliseconds.</summary>
         public long StartCalendarMs = GameCalendar.DefaultStartMs;
 
+        /// <summary>Money the municipality starts with, in cents, as a scenario sets it; -1 for the ruleset's default. Read by the budget once it exists.</summary>
+        public long StartMoneyCents = -1;
+
         /// <summary>Lua ruleset the player picked, or empty for the game's default.</summary>
         public string RulesetId = string.Empty;
 

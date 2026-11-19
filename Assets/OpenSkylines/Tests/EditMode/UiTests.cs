@@ -457,3 +457,39 @@ namespace OpenSkylines.Tests
         }
     }
 }
+
+namespace OpenSkylines.Tests
+{
+    public class ScenarioMenuTests
+    {
+        [Test]
+        public void TheShippedScenarioIsListed()
+        {
+            var errors = new List<string>();
+            List<ScenarioInfo> scenarios = ScenarioCatalog.List(errors);
+            ScenarioInfo river = scenarios.FirstOrDefault(s => s.FullId == "core.scenarios/river-town");
+            Assert.That(river, Is.Not.Null, string.Join("; ", errors));
+            Assert.That(river.RulesetId, Is.EqualTo("core.rules-portugal/portugal"));
+            Assert.That(river.StartCalendarMs.HasValue, Is.True);
+            Assert.That(river.Objectives.Count, Is.GreaterThan(0));
+            Assert.That(river.LockedFeatures, Is.GreaterThan(0));
+            Assert.That(GameCatalog.ListScenarios().Any(e => e.Path == river.FullId), Is.True);
+        }
+
+        [Test]
+        public void ChoosingAScenarioFixesTheRulesAndTheStart()
+        {
+            var page = new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated, "core.scenarios/river-town");
+            DropdownField rules = page.Root.Query<DropdownField>().ToList().First();
+            Assert.That(rules.enabledSelf, Is.False, "a scenario imposes its ruleset");
+            Assert.That(page.Root.Query<Label>().Where(l => l.text == "River town").ToList().Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TerraformIsALockableTool()
+        {
+            Assert.That(Core.Rules.Features.Terraform, Is.EqualTo("tool.terraform"));
+            Assert.That(new HudTool().Feature, Is.Empty, "tools are open unless they name a feature");
+        }
+    }
+}

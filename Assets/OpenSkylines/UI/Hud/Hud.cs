@@ -6,6 +6,7 @@ using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Cameras;
@@ -157,7 +158,7 @@ namespace OpenSkylines.UI
                 TerraformTool terraform = m_TerraformTool;
                 void Ground(string id, [Localised] string name, IconKind icon, string key, TerraformOperation operation) => HudRegistry.Register(new HudTool
                 {
-                    Id = id, Group = "Terrain", Order = 10, Name = name, Icon = icon, Key = key,
+                    Id = id, Group = "Terrain", Order = 10, Name = name, Icon = icon, Key = key, Feature = Features.Terraform,
                     IsActive = () => terraform != null && terraform.IsActive && terraform.Operation == operation,
                     Toggle = () =>
                     {
@@ -379,7 +380,11 @@ namespace OpenSkylines.UI
                 foreach (HudTool tool in group)
                 {
                     HudTool t = tool;
-                    var b = new Button(() => t.Toggle());
+                    Button b = null;
+                    b = new Button(() =>
+                    {
+                        if (!b.ClassListContains("os-locked")) t.Toggle();
+                    });
                     b.AddToClassList("os-tool");
                     b.Add(new Icon(t.Icon));
                     if (!string.IsNullOrEmpty(t.Key))
@@ -632,8 +637,24 @@ namespace OpenSkylines.UI
             }
 
             string hint = null;
+            World world = World.DefaultGameObjectInjectionWorld;
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
+                bool unlocked = string.IsNullOrEmpty(tool.Feature) || world == null || !world.IsCreated ||
+                                RulesStateAccess.IsUnlocked(world.EntityManager, tool.Feature);
+                if (button.ClassListContains("os-locked") == unlocked)
+                {
+                    button.EnableInClassList("os-locked", !unlocked);
+                    button.tooltip = unlocked
+                        ? Translations.T(tool.Name)
+                        : Translations.T("{0} (locked by the scenario)", Translations.T(tool.Name));
+                }
+
+                if (!unlocked && tool.IsActive())
+                {
+                    tool.Toggle();
+                }
+
                 bool active = tool.IsActive();
                 button.EnableInClassList("os-on", active);
                 if (active && hint == null)

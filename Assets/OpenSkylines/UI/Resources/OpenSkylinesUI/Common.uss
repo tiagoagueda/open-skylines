@@ -513,3 +513,6 @@
 .os-party-teal { background-color: #3BB3C3; }
 .os-party-yellow { background-color: #F2D04A; }
 .os-party-grey { background-color: #93A8B8; }
+
+/* A tool a scenario keeps locked: shown, greyed, does nothing. */
+.os-root .unity-button.os-locked { opacity: 0.3; }

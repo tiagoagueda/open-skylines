@@ -48,25 +48,50 @@ namespace OpenSkylines.UI
                 .Select(id => new ModRequest(id));
             installed.ForEach(p => p.Dispose());
 
-            if (!GameContent.StartGame(requests.ToList(), null, string.IsNullOrEmpty(setup.RulesetId) ? null : setup.RulesetId, errors))
+            // Clear the old session first: starting a scenario queues the command that locks its features.
+            ResetSessionState();
+            Scenarios.Clear();
+            bool scenario = setup.Mode == GameMode.Scenario && !string.IsNullOrEmpty(setup.ScenarioId);
+            bool started = scenario
+                ? GameContent.StartScenario(requests.ToList(), setup.ScenarioId, errors)
+                : GameContent.StartGame(requests.ToList(), null, string.IsNullOrEmpty(setup.RulesetId) ? null : setup.RulesetId, errors);
+            if (!started)
             {
                 map?.Dispose();
+                CommandQueue.Clear();
                 return false;
+            }
+
+            if (scenario && Scenarios.Current != null)
+            {
+                // The scenario's start wins over the screen's; its ruleset is now imposed.
+                setup.StartCalendarMs = Scenarios.Current.StartCalendarMs ?? setup.StartCalendarMs;
+                setup.StartMoneyCents = Scenarios.Current.StartMoneyCents ?? setup.StartMoneyCents;
+                setup.RulesetId = Rules.Current?.FullId ?? setup.RulesetId;
             }
 
             Rules.SetGodMode(setup.Has(Cheats.GodModeGovernment));
             GameSetup.Current = setup.Clone();
             UserSettings.Current.ReloadLanguage(); // the game's packages may bring translations
-            ResetSessionState();
             ResetClock(setup);
             GameSpeed.Reset();
 
             MapSession.Open(map, mapName, mapFolder);
             NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Notable,
                 Translations.T("Welcome to {0}", mapName),
-                setup.Mode == GameMode.Sandbox
+                setup.Mode == GameMode.Sandbox || Scenarios.Current == null
                     ? Translations.T("Sandbox: build what you like. Time runs at {0}.", PaceName(setup.Pace))
-                    : Translations.T("Scenario {0}.", setup.ScenarioId));
+                    : Translations.T("Scenario {0}: {1}", Scenarios.Current.Name, Scenarios.Current.Description));
+            if (scenario && Scenarios.Current != null)
+            {
+                foreach (Objective objective in Scenarios.Current.Objectives)
+                {
+                    NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, objective.Optional ? Importance.Info : Importance.Notable,
+                        objective.Optional ? Translations.T("Optional objective: {0}", objective.Text) : Translations.T("Objective: {0}", objective.Text),
+                        source: "scenario");
+                }
+            }
+
             if (setup.Cheats != Cheats.None)
             {
                 NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Info,
@@ -87,6 +112,7 @@ namespace OpenSkylines.UI
                 SceneManager.sceneLoaded -= Loaded;
                 // The city's views are gone now, so nothing reads the map any more.
                 MapSession.Close();
+                Scenarios.Clear();
                 RecreateWorld();
                 ResetSessionState();
                 GameSpeed.Paused = true;

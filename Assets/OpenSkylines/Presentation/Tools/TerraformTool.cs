@@ -74,8 +74,21 @@ namespace OpenSkylines.Presentation.Tools
 
         public void Deactivate() => m_Active = false;
 
+        /// <summary>False when a scenario keeps terraforming locked (see Core.Rules.Features.Terraform).</summary>
+        public static bool IsUnlocked()
+        {
+            Unity.Entities.World world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+            return world == null || !world.IsCreated ||
+                   OpenSkylines.Core.Rules.RulesStateAccess.IsUnlocked(world.EntityManager, OpenSkylines.Core.Rules.Features.Terraform);
+        }
+
         public void Select(TerraformOperation operation)
         {
+            if (!IsUnlocked())
+            {
+                return;
+            }
+
             m_Operation = operation;
             m_Active = true;
             ToolCoordinator.Activate(this);
