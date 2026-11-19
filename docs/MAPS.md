@@ -26,6 +26,13 @@ Terraforming is free in the scenario editor (`TerraformContext.ScenarioEditor`)
 and costs `Terraformer.GameCostPerCubicMetre` (400) per cubic metre moved in a
 game, refused when over budget. Each application moves a sample by at most 5 m.
 
+In play, the terraform tool (keys 4 to 8: raise, lower, flatten, smooth,
+restore; `[` and `]` for brush size) paints layer 1 through `TerraformCommand`,
+ten applications a second while the button is held. Its panel shows what each
+step moves and costs, and the running total. Until the scenario editor and the
+city budget exist, F9 (or `-oseditor`) switches between editor and game pricing
+and nothing is refused for lack of money.
+
 ## Never all at once
 
 Layer 0 is a pyramid of 256x256 tiles: level L samples every 2^L cells, and the

@@ -17,6 +17,8 @@ namespace OpenSkylines.Presentation.Debugging
     ///   -oscamera x,z,yaw,distance   start the camera at this view (x, z relative to the start point)
     ///   -osscreenshot file.png       save a screenshot after a few seconds, then quit
     ///   -osmap / -osnewmap           which map to open (see MapBootstrap)
+    ///   -oseditor                    scenario editor pricing (terraforming is free)
+    ///   -osterraformdemo             raise a mound and dig a terrace by the start point
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
     /// </summary>
@@ -38,6 +40,25 @@ namespace OpenSkylines.Presentation.Debugging
             if (Has("-osdemo"))
             {
                 EnqueueDemoTown(Terrain.MapBootstrap.StartPoint);
+            }
+
+            if (Has("-osterraformdemo"))
+            {
+                // A raised mound and a flattened terrace next to the start point.
+                float3 c = Terrain.MapBootstrap.StartPoint;
+                for (int k = 0; k < 20; k++)
+                {
+                    CommandQueue.Enqueue(new TerraformCommand(new OpenSkylines.Core.Terrain.TerraformBrush
+                    {
+                        Centre = c.xz + new float2(-150f, 0f), Radius = 90f, Strength = 2f,
+                        Operation = OpenSkylines.Core.Terrain.TerraformOperation.Raise,
+                    }, OpenSkylines.Core.GameSession.TerraformContext));
+                    CommandQueue.Enqueue(new TerraformCommand(new OpenSkylines.Core.Terrain.TerraformBrush
+                    {
+                        Centre = c.xz + new float2(150f, 0f), Radius = 90f, Strength = 0.5f, TargetHeight = c.y - 20f,
+                        Operation = OpenSkylines.Core.Terrain.TerraformOperation.Flatten,
+                    }, OpenSkylines.Core.GameSession.TerraformContext));
+                }
             }
 
             string camera = Value("-oscamera");

@@ -228,6 +228,22 @@ namespace OpenSkylines.Presentation.Roads
             }
         }
 
+        /// <summary>A flat ring draped on the ground, for brush outlines.</summary>
+        public void AddRing(float3 centre, float radius, float width, float y, int subMesh = AsphaltSubMesh)
+        {
+            int sides = math.clamp((int)(radius * 0.5f), 32, 128);
+            centre = Flat(centre);
+            float inner = math.max(0f, radius - width * 0.5f), outer = radius + width * 0.5f;
+            for (int i = 0; i < sides; i++)
+            {
+                math.sincos(2f * math.PI * i / sides, out float s0, out float c0);
+                math.sincos(2f * math.PI * (i + 1) / sides, out float s1, out float c1);
+                float3 d0 = new float3(c0, 0f, s0), d1 = new float3(c1, 0f, s1);
+                AddQuadUp(subMesh, centre + d0 * inner + Up(y), centre + d0 * outer + Up(y),
+                    centre + d1 * outer + Up(y), centre + d1 * inner + Up(y));
+            }
+        }
+
         // ------------------------------------------------------------------ primitives
 
         static float3 Up(float y) => new float3(0f, y, 0f);

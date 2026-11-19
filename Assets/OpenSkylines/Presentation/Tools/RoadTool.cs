@@ -79,6 +79,22 @@ namespace OpenSkylines.Presentation.Tools
         {
             m_Mode = mode;
             m_PointCount = 0;
+            if (mode != Mode.None)
+            {
+                ToolCoordinator.Activate(this);
+            }
+        }
+
+        void OnEnable() => ToolCoordinator.Activated += OnOtherToolActivated;
+        void OnDisable() => ToolCoordinator.Activated -= OnOtherToolActivated;
+
+        void OnOtherToolActivated(object tool)
+        {
+            if (tool != (object)this)
+            {
+                m_Mode = Mode.None;
+                m_PointCount = 0;
+            }
         }
 
         void Update()
@@ -118,7 +134,7 @@ namespace OpenSkylines.Presentation.Tools
             }
 
             Vector2 pointer = mouse.position.ReadValue();
-            bool overUi = m_ToolbarRect.Contains(new Vector2(pointer.x, Screen.height - pointer.y));
+            bool overUi = ToolCoordinator.IsOverPanel(pointer);
             if (overUi || !TryGroundPoint(pointer, out float3 ground))
             {
                 return;
@@ -297,6 +313,7 @@ namespace OpenSkylines.Presentation.Tools
             const float width = 380f;
             const float height = 64f;
             m_ToolbarRect = new Rect(10f, Screen.height - height - 10f, width, height);
+            ToolCoordinator.SetPanel(this, m_ToolbarRect);
             GUILayout.BeginArea(m_ToolbarRect, GUI.skin.box);
             GUILayout.BeginHorizontal();
             ToolButton("1 Road", Mode.StraightRoad);

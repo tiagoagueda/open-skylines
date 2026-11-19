@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
 using Unity.Collections;
 using Unity.Entities;
@@ -55,8 +56,22 @@ namespace OpenSkylines.Presentation.Roads
             m_NodeRoot.SetParent(transform, false);
         }
 
+        TerrainMap m_DrapedOn;
+        uint m_DrapedRevision;
+
         void LateUpdate()
         {
+            // Roads drape on the ground: when it changes, rebuild them all.
+            TerrainMap terrain = MapSession.Current;
+            if (terrain != m_DrapedOn || (terrain != null && terrain.DeltaRevision != m_DrapedRevision))
+            {
+                m_DrapedOn = terrain;
+                m_DrapedRevision = terrain?.DeltaRevision ?? 0;
+                foreach (View view in m_Segments.Values) view.Revision = 0;
+                foreach (View view in m_Nodes.Values) view.Revision = 0;
+                m_BuiltVersion = 0;
+            }
+
             World world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
             {
