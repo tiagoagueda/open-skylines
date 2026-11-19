@@ -354,7 +354,11 @@ From Tiago, 19 November 2026.
   Completing a scenario can unlock achievements, such as an asset or a
   feature.
 - **Cheats are a starting option:** unlimited money and resources, taking
-  over a municipality without an election, and similar.
+  over a municipality without an election, and similar. Cheats and mods
+  turn off some kinds of achievements, not all.
+- **Only scenarios can be lost.** Bankruptcy is not automatic: the player
+  accepts it, or the municipality declares it through politics. After
+  bankruptcy a scenario switches to sandbox mode and play continues.
 - **Who runs each municipality is the player's choice.** The host of a game
   decides which municipality they play, which go to other human players and
   which are run by AI mayors. In single player the other municipalities are
@@ -417,7 +421,6 @@ Answers go here as they are decided.
 - What frame rate and agent count targets, on what reference PC?
 
 ### The game
-- Can a sandbox game be lost (bankruptcy), or only scenarios?
 - Do construction times follow the real world (a metro line takes years)?
 
 ### Systems
@@ -437,5 +440,7 @@ Answers go here as they are decided.
   faster paces (1 month per hour), when a commute takes longer in real time
   than a simulated day lasts? Common answer: daily routines are scheduled on
   the calendar and agents in transit are sampled, not every trip simulated.
-- Do cheats or modded content disable achievements?
+- Which achievement kinds survive which cheats and mods (for example,
+  asset-only mods keep all achievements; unlimited money turns off economic
+  ones)?
 - Where are mods shared: a self-hosted site, Steam Workshop, mod.io?
