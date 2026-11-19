@@ -73,6 +73,15 @@ namespace OpenSkylines.Presentation.Cameras
             m_TargetFocus = RtsCameraMath.ClampToMap(new float3(focus.x, 0f, focus.z), SimConstants.MapHalfSize);
         }
 
+        /// <summary>Jumps straight to a view, with no smoothing. For scripted views and screenshots.</summary>
+        public void SetView(float3 focus, float yaw, float distance)
+        {
+            m_TargetFocus = m_Focus = RtsCameraMath.ClampToMap(new float3(focus.x, 0f, focus.z), SimConstants.MapHalfSize);
+            m_TargetYaw = m_Yaw = yaw;
+            m_TargetDistance = m_Distance = math.clamp(distance, m_MinDistance, m_MaxDistance);
+            ApplyTransform();
+        }
+
         void Awake()
         {
             m_TargetFocus = m_Focus = RtsCameraMath.ClampToMap(m_StartFocus, SimConstants.MapHalfSize);

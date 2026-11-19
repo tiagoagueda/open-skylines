@@ -1,0 +1,98 @@
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Roads
+{
+    /// <summary>
+    /// Dimensions of the one road type that exists so far: two lanes, one each
+    /// way, with a pavement on both sides. Part of the save format.
+    /// </summary>
+    public static class RoadSpec
+    {
+        /// <summary>Full width, kerb to kerb including pavements, in metres.</summary>
+        public const float Width = 12f;
+        public const float HalfWidth = Width * 0.5f;
+
+        /// <summary>Half the width of the carriageway (the asphalt between the kerbs).</summary>
+        public const float AsphaltHalfWidth = 3.5f;
+
+        /// <summary>Distance from the centre line to the middle of each lane.</summary>
+        public const float LaneOffset = 1.75f;
+
+        /// <summary>Shortest segment the road tool will build.</summary>
+        public const float MinSegmentLength = 8f;
+
+        /// <summary>
+        /// A new road end within this distance of a node joins that node; within
+        /// this distance of a segment it splits the segment and joins it there.
+        /// </summary>
+        public const float SnapRadius = 8f;
+
+        /// <summary>
+        /// A crossing this close to an existing junction joins that junction
+        /// instead of making a second one with a sliver of road between them.
+        /// </summary>
+        public const float JunctionMergeRadius = 16f;
+
+        /// <summary>Speed limit of the road type, in metres per second (50 km/h).</summary>
+        public const float SpeedLimit = 13.9f;
+
+        /// <summary>Speed limit inside junctions, in metres per second.</summary>
+        public const float JunctionSpeedLimit = 8f;
+    }
+
+    /// <summary>
+    /// Singleton describing the road network as a whole. <see cref="Version"/>
+    /// changes on every edit; views and derived data (meshes, lanes) rebuild when
+    /// it differs from the version they were built from.
+    /// </summary>
+    public struct RoadNetwork : IComponentData
+    {
+        public uint Version;
+    }
+
+    /// <summary>A point where segments meet, or where a road ends.</summary>
+    public struct RoadNode : IComponentData
+    {
+        public float3 Position;
+
+        /// <summary><see cref="RoadNetwork.Version"/> of the last edit that changed this node's shape.</summary>
+        public uint Revision;
+    }
+
+    /// <summary>Segments connected to a node, in no particular order.</summary>
+    [InternalBufferCapacity(4)]
+    public struct NodeSegment : IBufferElementData
+    {
+        public Entity Segment;
+    }
+
+    /// <summary>A stretch of road between two nodes, shaped by a Bezier curve.</summary>
+    public struct RoadSegment : IComponentData
+    {
+        public Entity Start;
+        public Entity End;
+
+        /// <summary>Centre line, from Start's position to End's position.</summary>
+        public Bezier3 Curve;
+
+        /// <summary>Arc length of the curve in metres.</summary>
+        public float Length;
+
+        /// <summary>
+        /// Metres cut off each end of the segment to make room for the junction
+        /// at that node. Lanes and the segment mesh cover only the part between.
+        /// </summary>
+        public float StartTrim;
+        public float EndTrim;
+
+        /// <summary><see cref="RoadNetwork.Version"/> of the last edit that changed this segment's shape.</summary>
+        public uint Revision;
+
+        public readonly float StartT => Length > 0f ? math.saturate(StartTrim / Length) : 0f;
+        public readonly float EndT => Length > 0f ? math.saturate(1f - EndTrim / Length) : 1f;
+
+        /// <summary>The centre line between the two junctions.</summary>
+        public readonly Bezier3 TrimmedCurve => Curve.Sub(StartT, EndT);
+    }
+}

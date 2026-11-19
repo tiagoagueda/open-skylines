@@ -10,7 +10,9 @@
     "Unity.Entities",
     "Unity.Mathematics",
     "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner"
+    "UnityEditor.TestRunner",
+    "Unity.Transforms",
+    "Unity.Burst"
   ],
   "includePlatforms": [
     "Editor"

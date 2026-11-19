@@ -8,7 +8,11 @@
     "Unity.Collections",
     "Unity.Entities",
     "Unity.Mathematics",
-    "Unity.InputSystem"
+    "Unity.InputSystem",
+    "Unity.Burst",
+    "Unity.Transforms",
+    "Unity.Entities.Graphics",
+    "Unity.RenderPipelines.Core.Runtime"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

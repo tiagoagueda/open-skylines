@@ -1,0 +1,78 @@
+using System;
+using System.Collections;
+using System.Globalization;
+using OpenSkylines.Commands;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Presentation.Cameras;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.Presentation.Debugging
+{
+    /// <summary>
+    /// Developer switches read from the player's command line, for scripted
+    /// checks without a person at the keyboard:
+    ///
+    ///   -osdemo                      build a small demo town (grid, curve, diagonal)
+    ///   -oscamera x,z,yaw,distance   start the camera at this view
+    ///   -osscreenshot file.png       save a screenshot after a few seconds, then quit
+    ///
+    /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
+    /// </summary>
+    public sealed class DevCommandLine : MonoBehaviour
+    {
+        public static bool Has(string flag) => Array.IndexOf(Environment.GetCommandLineArgs(), flag) >= 0;
+
+        public static string Value(string flag)
+        {
+            string[] args = Environment.GetCommandLineArgs();
+            int i = Array.IndexOf(args, flag);
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+
+        public static bool AnyActive => Has("-osdemo") || Has("-osscreenshot") || Has("-oscamera");
+
+        IEnumerator Start()
+        {
+            if (Has("-osdemo"))
+            {
+                EnqueueDemoTown();
+            }
+
+            string camera = Value("-oscamera");
+            if (camera != null)
+            {
+                float[] v = Array.ConvertAll(camera.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
+                FindAnyObjectByType<RtsCameraController>()?.SetView(new float3(v[0], 0f, v[1]), v[2], v[3]);
+            }
+
+            string screenshot = Value("-osscreenshot");
+            if (screenshot == null)
+            {
+                yield break;
+            }
+
+            float wait = float.TryParse(Value("-osscreenshotdelay"), NumberStyles.Float, CultureInfo.InvariantCulture, out float d) ? d : 3f;
+            yield return new WaitForSecondsRealtime(wait);
+            yield return new WaitForEndOfFrame();
+            var texture = new Texture2D(Screen.width, Screen.height, TextureFormat.RGB24, false);
+            texture.ReadPixels(new Rect(0, 0, Screen.width, Screen.height), 0, 0);
+            texture.Apply();
+            System.IO.File.WriteAllBytes(screenshot, texture.EncodeToPNG());
+            Destroy(texture);
+            Debug.Log($"OpenSkylines: screenshot saved to {screenshot}");
+            yield return new WaitForSecondsRealtime(1f);
+            Application.Quit();
+        }
+
+        /// <summary>A few blocks, a curve through them and a diagonal: every kind of junction the tool makes.</summary>
+        public static void EnqueueDemoTown()
+        {
+            CommandQueue.Enqueue(new BuildRoadGridCommand(float3.zero, 3, 120f));
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.FromQuadratic(
+                new float3(-300f, 0f, -100f), new float3(0f, 0f, 340f), new float3(300f, 0f, -100f))));
+            CommandQueue.Enqueue(BuildRoadCommand.Straight(new float3(180f, 0f, 180f), new float3(330f, 0f, 330f)));
+            CommandQueue.Enqueue(BuildRoadCommand.Straight(new float3(-180f, 0f, -60f), new float3(-320f, 0f, -20f)));
+        }
+    }
+}

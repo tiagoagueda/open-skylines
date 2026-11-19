@@ -1,0 +1,220 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Presentation.Rendering;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.Presentation.Roads
+{
+    /// <summary>
+    /// Keeps one mesh per road segment and per junction in step with the road
+    /// graph. Only meshes whose segment or node revision changed are rebuilt.
+    /// Reads simulation data, never writes it.
+    /// </summary>
+    public sealed class RoadMeshPresenter : MonoBehaviour
+    {
+        sealed class View
+        {
+            public GameObject GameObject;
+            public Mesh Mesh;
+            public uint Revision;
+            public bool Seen;
+        }
+
+        readonly Dictionary<Entity, View> m_Segments = new Dictionary<Entity, View>();
+        readonly Dictionary<Entity, View> m_Nodes = new Dictionary<Entity, View>();
+        readonly RoadMeshBuilder m_Builder = new RoadMeshBuilder();
+        readonly List<RoadMeshBuilder.JunctionArm> m_Arms = new List<RoadMeshBuilder.JunctionArm>();
+
+        World m_World;
+        EntityQuery m_NetworkQuery;
+        EntityQuery m_SegmentQuery;
+        EntityQuery m_NodeQuery;
+        uint m_BuiltVersion;
+        Material[] m_Materials;
+        Transform m_SegmentRoot;
+        Transform m_NodeRoot;
+
+        public int SegmentViewCount => m_Segments.Count;
+
+        public static Material[] CreateRoadMaterials() => new[]
+        {
+            CityMaterials.Lit(new Color(0.22f, 0.22f, 0.24f)),
+            CityMaterials.Lit(new Color(0.62f, 0.61f, 0.58f)),
+            CityMaterials.Lit(new Color(0.92f, 0.92f, 0.88f), 0.3f),
+        };
+
+        void Awake()
+        {
+            m_Materials = CreateRoadMaterials();
+            m_SegmentRoot = new GameObject("Road Segments").transform;
+            m_SegmentRoot.SetParent(transform, false);
+            m_NodeRoot = new GameObject("Road Junctions").transform;
+            m_NodeRoot.SetParent(transform, false);
+        }
+
+        void LateUpdate()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return;
+            }
+
+            EntityManager em = world.EntityManager;
+            if (m_World != world)
+            {
+                ClearAll();
+                m_World = world;
+                m_NetworkQuery = em.CreateEntityQuery(typeof(RoadNetwork));
+                m_SegmentQuery = em.CreateEntityQuery(typeof(RoadSegment));
+                m_NodeQuery = em.CreateEntityQuery(typeof(RoadNode), typeof(NodeSegment));
+                m_BuiltVersion = 0;
+            }
+
+            if (!m_NetworkQuery.TryGetSingleton(out RoadNetwork network) || network.Version == m_BuiltVersion)
+            {
+                return;
+            }
+
+            m_BuiltVersion = network.Version;
+            SyncSegments(em);
+            SyncNodes(em);
+        }
+
+        void SyncSegments(EntityManager em)
+        {
+            using NativeArray<Entity> entities = m_SegmentQuery.ToEntityArray(Allocator.Temp);
+            using NativeArray<RoadSegment> segments = m_SegmentQuery.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+
+            foreach (View view in m_Segments.Values)
+            {
+                view.Seen = false;
+            }
+
+            for (int i = 0; i < entities.Length; i++)
+            {
+                View view = GetOrCreate(m_Segments, entities[i], m_SegmentRoot, "Segment");
+                view.Seen = true;
+                if (view.Revision == segments[i].Revision && view.Revision != 0)
+                {
+                    continue;
+                }
+
+                RoadSegment s = segments[i];
+                m_Builder.Clear();
+                float trimmedLength = math.max(0.01f, s.Length - s.StartTrim - s.EndTrim);
+                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength);
+                m_Builder.ToMesh(view.Mesh);
+                view.Revision = math.max(1u, s.Revision);
+            }
+
+            RemoveUnseen(m_Segments);
+        }
+
+        void SyncNodes(EntityManager em)
+        {
+            using NativeArray<Entity> entities = m_NodeQuery.ToEntityArray(Allocator.Temp);
+            using NativeArray<RoadNode> nodes = m_NodeQuery.ToComponentDataArray<RoadNode>(Allocator.Temp);
+
+            foreach (View view in m_Nodes.Values)
+            {
+                view.Seen = false;
+            }
+
+            for (int i = 0; i < entities.Length; i++)
+            {
+                View view = GetOrCreate(m_Nodes, entities[i], m_NodeRoot, "Junction");
+                view.Seen = true;
+                if (view.Revision == nodes[i].Revision && view.Revision != 0)
+                {
+                    continue;
+                }
+
+                m_Arms.Clear();
+                DynamicBuffer<NodeSegment> buffer = em.GetBuffer<NodeSegment>(entities[i], isReadOnly: true);
+                for (int k = 0; k < buffer.Length; k++)
+                {
+                    RoadSegment s = em.GetComponentData<RoadSegment>(buffer[k].Segment);
+                    bool atStart = s.Start == entities[i];
+                    m_Arms.Add(new RoadMeshBuilder.JunctionArm
+                    {
+                        End = s.Curve.Position(atStart ? s.StartT : s.EndT),
+                        Direction = RoadGeometry.ArmDirection(s.Curve, atStart),
+                    });
+                }
+
+                m_Builder.Clear();
+                m_Builder.AddJunction(nodes[i].Position, m_Arms);
+                m_Builder.ToMesh(view.Mesh);
+                view.Revision = math.max(1u, nodes[i].Revision);
+            }
+
+            RemoveUnseen(m_Nodes);
+        }
+
+        View GetOrCreate(Dictionary<Entity, View> views, Entity entity, Transform parent, string label)
+        {
+            if (views.TryGetValue(entity, out View view))
+            {
+                return view;
+            }
+
+            var go = new GameObject($"{label} {entity.Index}");
+            go.transform.SetParent(parent, false);
+            var mesh = new Mesh { name = go.name };
+            mesh.MarkDynamic();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var renderer = go.AddComponent<MeshRenderer>();
+            renderer.sharedMaterials = m_Materials;
+            renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            view = new View { GameObject = go, Mesh = mesh };
+            views.Add(entity, view);
+            return view;
+        }
+
+        static readonly List<Entity> s_Remove = new List<Entity>();
+
+        static void RemoveUnseen(Dictionary<Entity, View> views)
+        {
+            s_Remove.Clear();
+            foreach (KeyValuePair<Entity, View> pair in views)
+            {
+                if (!pair.Value.Seen)
+                {
+                    s_Remove.Add(pair.Key);
+                }
+            }
+
+            foreach (Entity entity in s_Remove)
+            {
+                Destroy(views[entity].GameObject);
+                Destroy(views[entity].Mesh);
+                views.Remove(entity);
+            }
+        }
+
+        void ClearAll()
+        {
+            foreach (View view in m_Segments.Values)
+            {
+                Destroy(view.GameObject);
+                Destroy(view.Mesh);
+            }
+
+            foreach (View view in m_Nodes.Values)
+            {
+                Destroy(view.GameObject);
+                Destroy(view.Mesh);
+            }
+
+            m_Segments.Clear();
+            m_Nodes.Clear();
+        }
+
+        void OnDestroy() => ClearAll();
+    }
+}
