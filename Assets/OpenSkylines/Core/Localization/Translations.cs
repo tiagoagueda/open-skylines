@@ -1,294 +1,301 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Text;
 
 namespace OpenSkylines.Core.Localization
 {
     /// <summary>
-    /// The game's text in the player's language. The English text is the key
-    /// (gettext style), so the code and the UI files read naturally and a
-    /// missing translation falls back to English rather than to an id.
+    /// The game's text in the player's language.
     ///
-    /// Translations are community files in the gettext PO format, one per
-    /// language, in <c>StreamingAssets/Languages/&lt;code&gt;.po</c> (shipped)
-    /// or <c>&lt;persistent data&gt;/Languages</c> (community, wins over shipped).
-    /// Any PO editor (Poedit, Weblate) can edit them. Main thread only.
+    /// The game is written in British English (en-GB), and that English text
+    /// is the key (gettext style): code reads naturally, a missing translation
+    /// falls back to English instead of an id, and translators see the real
+    /// sentence. When the same English means two things, a context tells them
+    /// apart (<see cref="TC(string, string)"/>).
+    ///
+    /// <code>
+    /// Translations.T("New game")                                    // plain text
+    /// Translations.T("Welcome to {0}", city)                        // with values
+    /// Translations.TC("verb", "Load")                               // same English, other meaning
+    /// Translations.N(count, "{0} household", "{0} households")      // counted text
+    /// Translations.Mark("Residential zone")                         // English kept now, translated when shown
+    /// </code>
+    ///
+    /// Translations are gettext PO files: <c>StreamingAssets/Languages/&lt;code&gt;.po</c>,
+    /// a package's <c>languages/&lt;code&gt;.po</c>, then <c>&lt;persistent data&gt;/Languages</c>
+    /// for community files, each later one winning. The full guide is
+    /// docs/TRANSLATING.md. Main thread only.
     /// </summary>
     public static class Translations
     {
-        public const string English = "en";
+        /// <summary>The language the game is written in.</summary>
+        public const string English = "en-GB";
 
-        static Dictionary<string, string> s_Table = new Dictionary<string, string>(StringComparer.Ordinal);
+        /// <summary>A made-up language that shows which text is translated (see <see cref="PseudoLocale"/>).</summary>
+        public const string Pseudo = "qps-ploc";
 
-        /// <summary>Language code in use ("en", "pt"...).</summary>
+        static Catalog s_Catalog = new Catalog(English, PluralRule.OneOther);
+        static CultureInfo s_Culture = CultureInfo.InvariantCulture;
+
+        /// <summary>Language code in use ("en-GB", "pt-PT"...).</summary>
         public static string Language { get; private set; } = English;
+
+        /// <summary>Formats numbers the way the language writes them (decimal comma in pt-PT). Display only.</summary>
+        public static CultureInfo Culture => s_Culture;
 
         /// <summary>Raised after the language changes, so open screens can re-translate.</summary>
         public static event Action Changed;
 
+        /// <summary>Whether the made-up test language is on.</summary>
+        public static bool IsPseudo => Language == Pseudo;
+
+        // ---------- Looking up ----------
+
         /// <summary>The text in the current language, or <paramref name="english"/> when it has no translation.</summary>
-        public static string T(string english)
+        public static string T(string english) => Shown(s_Catalog.Get(null, english), english);
+
+        /// <summary>Translates a format string, then fills it in (<c>{0}</c>, <c>{1:N0}</c>...).</summary>
+        public static string T(string englishFormat, params object[] args) => Format(T(englishFormat), args);
+
+        /// <summary>
+        /// The text for one meaning of an English word or phrase: <c>TC("verb", "Load")</c>
+        /// and <c>TC("electrical", "Load")</c> can be translated differently.
+        /// </summary>
+        public static string TC(string context, string english) => Shown(s_Catalog.Get(context, english), english);
+
+        /// <summary><see cref="TC(string, string)"/> with values filled in.</summary>
+        public static string TC(string context, string englishFormat, params object[] args) => Format(TC(context, englishFormat), args);
+
+        /// <summary>
+        /// Counted text: the right plural form for <paramref name="count"/> in
+        /// the current language, filled in with the count as <c>{0}</c> and
+        /// <paramref name="args"/> as <c>{1}</c> onwards.
+        /// <c>N(3, "{0} household", "{0} households")</c> gives "3 households".
+        /// </summary>
+        public static string N(long count, string englishSingular, string englishPlural, params object[] args) =>
+            NC(null, count, englishSingular, englishPlural, args);
+
+        /// <summary><see cref="N"/> with a context.</summary>
+        public static string NC(string context, long count, string englishSingular, string englishPlural, params object[] args)
         {
-            if (string.IsNullOrEmpty(english))
+            string form = Shown(s_Catalog.GetPlural(context, englishSingular, englishPlural, count), count == 1 ? englishSingular : englishPlural);
+            var all = new object[(args?.Length ?? 0) + 1];
+            all[0] = count;
+            if (args != null)
             {
-                return english;
+                Array.Copy(args, 0, all, 1, args.Length);
             }
 
-            return s_Table.TryGetValue(english, out string translated) && translated.Length > 0 ? translated : english;
-        }
-
-        /// <summary>Translates a format string, then fills it in (invariant culture for numbers).</summary>
-        public static string T(string englishFormat, params object[] args) =>
-            string.Format(CultureInfo.InvariantCulture, T(englishFormat), args);
-
-        /// <summary>Uses <paramref name="table"/> as the current language. English needs no table.</summary>
-        public static void Use(string language, IDictionary<string, string> table)
-        {
-            Language = string.IsNullOrEmpty(language) ? English : language;
-            s_Table = table == null
-                ? new Dictionary<string, string>(StringComparer.Ordinal)
-                : new Dictionary<string, string>(table, StringComparer.Ordinal);
-            Changed?.Invoke();
+            return Format(form, all);
         }
 
         /// <summary>
-        /// Loads <paramref name="language"/> from the first folder that has it
-        /// (later folders win, so community files override shipped ones).
-        /// Falls back to English when no file is found.
+        /// Marks English to be translated later, when it is shown, and returns
+        /// it unchanged. Use it for text kept in tables or registries
+        /// (<c>Name = Translations.Mark("Traffic")</c>) so the string tools
+        /// find it; members marked <see cref="LocalisedAttribute"/> do not need it.
         /// </summary>
-        public static void Load(string language, params string[] folders)
+        public static string Mark(string english) => english;
+
+        /// <summary>Marks English with a context; show it later with <see cref="TC(string, string)"/> and the same context.</summary>
+        public static string Mark(string context, string english) => english;
+
+        /// <summary>
+        /// Fills in a format string with the language's number style. A
+        /// broken translation (a placeholder too many) shows the English
+        /// pattern's values rather than throwing.
+        /// </summary>
+        public static string Format(string format, params object[] args)
         {
-            if (string.IsNullOrEmpty(language) || language == English)
+            if (args == null || args.Length == 0 || format == null)
             {
-                Use(English, null);
-                return;
+                return format;
             }
 
-            var table = new Dictionary<string, string>(StringComparer.Ordinal);
-            bool found = false;
-            foreach (string folder in folders)
+            try
             {
-                string path = Path.Combine(folder ?? string.Empty, language + ".po");
-                if (!File.Exists(path))
-                {
-                    continue;
-                }
-
-                found = true;
-                foreach (KeyValuePair<string, string> entry in PoFile.Parse(File.ReadAllText(path, Encoding.UTF8)).Entries)
-                {
-                    table[entry.Key] = entry.Value;
-                }
+                return string.Format(s_Culture, format, args);
             }
+            catch (FormatException)
+            {
+                var sb = new StringBuilder(format);
+                foreach (object a in args)
+                {
+                    sb.Append(' ').Append(Convert.ToString(a, s_Culture));
+                }
 
-            Use(found ? language : English, found ? table : null);
+                return sb.ToString();
+            }
         }
 
-        /// <summary>Language codes with a file in any of the folders, plus English, sorted.</summary>
-        public static List<string> Available(params string[] folders)
+        static string Shown(string found, string english)
+        {
+            if (!IsPseudo || found == null)
+            {
+                return found;
+            }
+
+            return PseudoLocale.Transform(english);
+        }
+
+        // ---------- Choosing the language ----------
+
+        /// <summary>Puts a catalog in force. <see cref="English"/> needs none.</summary>
+        public static void Use(Catalog catalog)
+        {
+            s_Catalog = catalog ?? new Catalog(English, PluralRule.OneOther);
+            Language = s_Catalog.Language.Length == 0 ? English : s_Catalog.Language;
+            s_Culture = Catalog.NumberCulture(Language);
+            Changed?.Invoke();
+        }
+
+        /// <summary>Uses <paramref name="table"/> (English to translation) as <paramref name="language"/>.</summary>
+        public static void Use(string language, IDictionary<string, string> table)
+        {
+            var catalog = new Catalog(string.IsNullOrEmpty(language) ? English : language);
+            if (table != null)
+            {
+                catalog.Merge(table);
+            }
+
+            Use(catalog);
+        }
+
+        /// <summary>
+        /// Builds <paramref name="language"/> from every source that has it,
+        /// in order (later sources win entry by entry). For <c>pt-BR</c>, a
+        /// <c>pt.po</c> is read first and <c>pt-BR.po</c> over it. Falls back
+        /// to English when no source has the language. Problems with a file
+        /// are added to <paramref name="warnings"/> and the file is skipped.
+        /// </summary>
+        public static Catalog Build(string language, IEnumerable<TranslationSource> sources, List<string> warnings = null)
+        {
+            string code = LanguageCode.Normalise(language);
+            if (code.Length == 0 || code == English)
+            {
+                return new Catalog(English, PluralRule.OneOther);
+            }
+
+            if (code == Pseudo)
+            {
+                return new Catalog(Pseudo, PluralRule.OneOther);
+            }
+
+            var chain = new List<string>(LanguageCode.FallbackChain(code));
+            chain.Reverse(); // least specific first, so the regional file wins
+            var catalog = new Catalog(code);
+            bool found = false;
+            var list = new List<TranslationSource>(sources ?? Array.Empty<TranslationSource>());
+            foreach (string candidate in chain)
+            {
+                foreach (TranslationSource source in list)
+                {
+                    string text;
+                    try
+                    {
+                        text = source.Read(candidate);
+                    }
+                    catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+                    {
+                        warnings?.Add($"{source.Name}: could not read {candidate}.po ({e.Message})");
+                        continue;
+                    }
+
+                    if (text == null)
+                    {
+                        continue;
+                    }
+
+                    found = true;
+                    catalog.Merge(PoFile.Parse(TranslationSource.StripBom(text)));
+                }
+            }
+
+            return found ? catalog : new Catalog(English, PluralRule.OneOther);
+        }
+
+        /// <summary>Loads and uses <paramref name="language"/> from <paramref name="sources"/>; see <see cref="Build"/>.</summary>
+        public static void Load(string language, IEnumerable<TranslationSource> sources, List<string> warnings = null) =>
+            Use(Build(language, sources, warnings));
+
+        /// <summary>Loads <paramref name="language"/> from folders of PO files, later folders winning.</summary>
+        public static void Load(string language, params string[] folders) => Load(language, FolderSources(folders));
+
+        /// <summary>
+        /// Language codes any source has a file for, plus English, sorted.
+        /// The made-up test language is listed only when <paramref name="includePseudo"/> is set.
+        /// </summary>
+        public static List<string> Available(IEnumerable<TranslationSource> sources, bool includePseudo = false)
         {
             var codes = new SortedSet<string>(StringComparer.Ordinal) { English };
-            foreach (string folder in folders)
+            foreach (TranslationSource source in sources ?? Array.Empty<TranslationSource>())
             {
-                if (folder == null || !Directory.Exists(folder))
+                foreach (string code in source.Languages())
                 {
-                    continue;
+                    if (code.Length > 0)
+                    {
+                        codes.Add(code);
+                    }
                 }
+            }
 
-                foreach (string file in Directory.GetFiles(folder, "*.po"))
-                {
-                    codes.Add(Path.GetFileNameWithoutExtension(file));
-                }
+            if (includePseudo)
+            {
+                codes.Add(Pseudo);
             }
 
             return new List<string>(codes);
         }
 
-        /// <summary>The language's own name, read from the file's "Language-Name" header, or the code.</summary>
-        public static string NativeName(string language, params string[] folders)
+        public static List<string> Available(params string[] folders) => Available(FolderSources(folders));
+
+        /// <summary>The language's own name, from a file's "Language-Name" header, or the code.</summary>
+        public static string NativeName(string language, IEnumerable<TranslationSource> sources)
         {
-            if (language == English)
+            string code = LanguageCode.Normalise(language);
+            if (code == English || code.Length == 0)
             {
-                return "English";
+                return "English (UK)";
             }
 
-            foreach (string folder in folders)
+            if (code == Pseudo)
             {
-                string path = Path.Combine(folder ?? string.Empty, language + ".po");
-                if (File.Exists(path))
+                return "[Þšéûðö]";
+            }
+
+            string name = null;
+            foreach (TranslationSource source in sources ?? Array.Empty<TranslationSource>())
+            {
+                string text = source.Read(code);
+                if (text != null && PoFile.Parse(TranslationSource.StripBom(text)).Headers.TryGetValue("Language-Name", out string n) && n.Length > 0)
                 {
-                    PoFile file = PoFile.Parse(File.ReadAllText(path, Encoding.UTF8));
-                    if (file.Headers.TryGetValue("Language-Name", out string name) && name.Length > 0)
-                    {
-                        return name;
-                    }
+                    name = n;
                 }
             }
 
-            return language;
+            return name ?? code;
         }
 
-        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics()
+        public static string NativeName(string language, params string[] folders) => NativeName(language, FolderSources(folders));
+
+        static IEnumerable<TranslationSource> FolderSources(string[] folders)
         {
-            s_Table = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (string folder in folders ?? Array.Empty<string>())
+            {
+                yield return TranslationSource.Folder(folder);
+            }
+        }
+
+#if UNITY_5_3_OR_NEWER
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+#endif
+        internal static void ResetStatics()
+        {
+            s_Catalog = new Catalog(English, PluralRule.OneOther);
+            s_Culture = CultureInfo.InvariantCulture;
             Language = English;
             Changed = null;
-        }
-    }
-
-    /// <summary>
-    /// Reads the parts of the gettext PO format a translation needs: msgid,
-    /// msgstr, multi-line strings, escapes, comments and the header entry.
-    /// Plural forms and contexts are read but only the first form is used.
-    /// </summary>
-    public sealed class PoFile
-    {
-        public Dictionary<string, string> Entries { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
-        public Dictionary<string, string> Headers { get; } = new Dictionary<string, string>(StringComparer.Ordinal);
-
-        public static PoFile Parse(string text)
-        {
-            var file = new PoFile();
-            string id = null, str = null;
-            StringBuilder current = null;
-            bool fuzzy = false, nextFuzzy = false;
-
-            void Flush()
-            {
-                if (id != null && str != null)
-                {
-                    if (id.Length == 0)
-                    {
-                        foreach (string line in str.Split('\n'))
-                        {
-                            int colon = line.IndexOf(':');
-                            if (colon > 0)
-                            {
-                                file.Headers[line.Substring(0, colon).Trim()] = line.Substring(colon + 1).Trim();
-                            }
-                        }
-                    }
-                    else if (!fuzzy && str.Length > 0)
-                    {
-                        file.Entries[id] = str;
-                    }
-                }
-
-                id = null;
-                str = null;
-                current = null;
-            }
-
-            StringBuilder idBuilder = null, strBuilder = null;
-            foreach (string raw in text.Replace("\r\n", "\n").Split('\n'))
-            {
-                string line = raw.Trim();
-                if (line.Length == 0)
-                {
-                    continue;
-                }
-
-                if (line.StartsWith("#", StringComparison.Ordinal))
-                {
-                    if (line.StartsWith("#,", StringComparison.Ordinal) && line.Contains("fuzzy"))
-                    {
-                        nextFuzzy = true;
-                    }
-
-                    continue;
-                }
-
-                if (line.StartsWith("msgctxt", StringComparison.Ordinal) || line.StartsWith("msgid ", StringComparison.Ordinal))
-                {
-                    if (idBuilder != null)
-                    {
-                        id = idBuilder.ToString();
-                        str = strBuilder?.ToString();
-                        Flush();
-                    }
-
-                    fuzzy = nextFuzzy;
-                    nextFuzzy = false;
-                    idBuilder = null;
-                    strBuilder = null;
-                    if (line.StartsWith("msgctxt", StringComparison.Ordinal))
-                    {
-                        current = null; // context is ignored
-                        continue;
-                    }
-
-                    idBuilder = new StringBuilder(Unquote(line.Substring(6)));
-                    current = idBuilder;
-                }
-                else if (line.StartsWith("msgid_plural", StringComparison.Ordinal))
-                {
-                    current = null;
-                }
-                else if (line.StartsWith("msgstr", StringComparison.Ordinal))
-                {
-                    int quote = line.IndexOf('"');
-                    bool first = !line.StartsWith("msgstr[", StringComparison.Ordinal) || line.StartsWith("msgstr[0]", StringComparison.Ordinal);
-                    if (first && quote >= 0)
-                    {
-                        strBuilder = new StringBuilder(Unquote(line.Substring(quote)));
-                        current = strBuilder;
-                    }
-                    else
-                    {
-                        current = null;
-                    }
-                }
-                else if (line.StartsWith("\"", StringComparison.Ordinal))
-                {
-                    current?.Append(Unquote(line));
-                }
-            }
-
-            if (idBuilder != null)
-            {
-                id = idBuilder.ToString();
-                str = strBuilder?.ToString();
-                Flush();
-            }
-
-            return file;
-        }
-
-        static string Unquote(string s)
-        {
-            s = s.Trim();
-            if (s.Length >= 2 && s[0] == '"' && s[s.Length - 1] == '"')
-            {
-                s = s.Substring(1, s.Length - 2);
-            }
-
-            var sb = new StringBuilder(s.Length);
-            for (int i = 0; i < s.Length; i++)
-            {
-                char c = s[i];
-                if (c == '\\' && i + 1 < s.Length)
-                {
-                    char n = s[++i];
-                    sb.Append(n switch
-                    {
-                        'n' => '\n',
-                        't' => '\t',
-                        'r' => '\r',
-                        '"' => '"',
-                        '\\' => '\\',
-                        _ => n,
-                    });
-                }
-                else
-                {
-                    sb.Append(c);
-                }
-            }
-
-            return sb.ToString();
         }
     }
 }
