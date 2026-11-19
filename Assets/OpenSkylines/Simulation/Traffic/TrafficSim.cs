@@ -1036,11 +1036,11 @@ namespace OpenSkylines.Simulation.Traffic
 
         bool GivesWayUncontrolled(TrafficAgent agent, Turn turn, List<int> waiting)
         {
-            // Pedestrians waiting at a crossing go first (zebra crossings).
+            // Pedestrians waiting at a crossing go first (zebra crossings), where the ruleset says so.
             foreach (int id in waiting)
             {
                 TrafficAgent other = m_Agents[id];
-                if (!other.IsVehicle && turn.ConflictsWith(other.RequestedTurn))
+                if (m_Network.PedestriansFirstAtCrossings && !other.IsVehicle && turn.ConflictsWith(other.RequestedTurn))
                 {
                     return true;
                 }

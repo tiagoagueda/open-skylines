@@ -172,6 +172,9 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Rule for uncontrolled intersections, from the ruleset.</summary>
         public PriorityRule Priority { get; internal set; } = PriorityRule.YieldToRight;
 
+        /// <summary>Whether vehicles give way to pedestrians waiting at uncontrolled crossings, from the ruleset.</summary>
+        public bool PedestriansFirstAtCrossings { get; internal set; } = true;
+
         /// <summary>Highest speed limit anywhere, for the pathfinder's estimate.</summary>
         public float MaxSpeed { get; internal set; }
 
@@ -288,6 +291,12 @@ namespace OpenSkylines.Core.Traffic
         {
             get => m_Network.Priority;
             set => m_Network.Priority = value;
+        }
+
+        public bool PedestriansFirstAtCrossings
+        {
+            get => m_Network.PedestriansFirstAtCrossings;
+            set => m_Network.PedestriansFirstAtCrossings = value;
         }
 
         public int AddIntersection(float3 position, IntersectionControl control = IntersectionControl.Uncontrolled)

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Simulation.Traffic;
 using Unity.Entities;
@@ -19,11 +20,18 @@ namespace OpenSkylines.Commands
         public readonly int Size;
         public readonly int Trips;
 
-        public StartTrafficDemoCommand(float3 origin, int size = 4, int trips = 400)
+        /// <summary>The ruleset's junction priority and crossing rule, read by the caller (commands can't see rulesets).</summary>
+        public readonly PriorityRule Priority;
+        public readonly bool PedestriansFirstAtCrossings;
+
+        public StartTrafficDemoCommand(float3 origin, int size = 4, int trips = 400, PriorityRule priority = PriorityRule.YieldToRight,
+            bool pedestriansFirstAtCrossings = true)
         {
             Origin = origin;
             Size = math.clamp(size, 2, 12);
             Trips = math.clamp(trips, 0, 20000);
+            Priority = priority;
+            PedestriansFirstAtCrossings = pedestriansFirstAtCrossings;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -39,6 +47,9 @@ namespace OpenSkylines.Commands
                 Columns = Size,
                 Rows = Size,
                 Origin = Origin - new float3((Size - 1) * 50f, 0f, (Size - 1) * 50f),
+                DriveOnRight = GameSetup.Current.TrafficSides.Road == TrafficSide.Right,
+                Priority = Priority,
+                PedestriansFirstAtCrossings = PedestriansFirstAtCrossings,
             });
             var sim = new TrafficSim(network);
             system.Sim = sim;

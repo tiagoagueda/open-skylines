@@ -103,8 +103,11 @@ room. Requests are served in the order they were made, then by agent id.
   whatever the stage leaves alone.
 - **Stop signs**: listed lanes stop for a second at the line, then give way
   to lanes without a sign; all-way stop when every lane has one.
-- **Uncontrolled**: the ruleset's priority rule. Default (Portugal): priority
-  to the right. Vehicles also give way to pedestrians waiting at a crossing.
+- **Uncontrolled**: the ruleset's priority rule (`traffic.junction_priority`,
+  see [RULESETS.md](../RULESETS.md)). Default (Portugal): priority to the
+  right. Where the ruleset sets `pedestrian_priority_at_crossings`, vehicles
+  give way to pedestrians waiting at a crossing. The road side comes from the
+  game's setup (`GameSetup.TrafficSides.Road`).
   After 4 s of waiting a vehicle stops giving way, which breaks four-way
   stand-offs.
 

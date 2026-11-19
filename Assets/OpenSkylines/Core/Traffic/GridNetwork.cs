@@ -38,6 +38,8 @@ namespace OpenSkylines.Core.Traffic
 
             public PriorityRule Priority = PriorityRule.YieldToRight;
 
+            public bool PedestriansFirstAtCrossings = true;
+
             /// <summary>Map position of the south-west junction.</summary>
             public float3 Origin = float3.zero;
         }
@@ -45,7 +47,7 @@ namespace OpenSkylines.Core.Traffic
         public static TrafficNetwork Build(Options options = null)
         {
             options ??= new Options();
-            var builder = new TrafficNetworkBuilder { Priority = options.Priority };
+            var builder = new TrafficNetworkBuilder { Priority = options.Priority, PedestriansFirstAtCrossings = options.PedestriansFirstAtCrossings };
             int cols = options.Columns;
             int rows = options.Rows;
             var nodes = new int[cols, rows];
