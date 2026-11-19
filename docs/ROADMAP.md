@@ -265,63 +265,83 @@ way a mod would, and adds the next utility types.
 **M1. Roads that carry traffic** (in progress)
 Lanes, junction rules, A* pathfinding, cars driving from A to B, traffic
 lights. Basic save and load. Content definitions for road types, loaded from
-a content folder outside the build, the same path mods will use.
+a content folder outside the build, the same path mods will use. Bridges
+and elevated roads with real spans, piers and clearances; roundabouts.
 
 **M2. A town grows, with power and water**
-Start menu with sandbox mode and cheats; new game (real place picked on the map, generated fictional
-map, or an existing map), load a saved game, load a scenario. Municipality
-boundary and the player as mayor. Land-use plan layer, seeded from OSM land
-use and editable in the scenario editor. Zoning, growable buildings at real
-size, demand. Households (one agent each) with homes and jobs, commuting by
-walking and car. Shared utility network framework with the first two
-utilities: electricity and drinking water. Calendar with the 1 hour = 1 day pace setting, and game speeds. First
-info panels and overlays. City budget with taxes and upkeep. Lua runtime and the first ruleset
-script (taxes, land-use classes), so rules are data from day one.
-Generated buildings in a stylised look. First modding
-release: community assets (buildings, road types, props) loaded from a mods
-folder. *First moment it is a game.*
+Start menu with sandbox mode and cheats; new game (real place picked on the
+map, generated fictional map, or an existing map), load a saved game, load a
+scenario. Municipality boundary and the player as mayor. Land-use plan
+layer, seeded from OSM land use and editable in the scenario editor.
+Zoning with mixed-use buildings and lot sizes, growable buildings at real
+size, demand. Construction placed instantly, built over realistic time.
+Households (one agent each) with homes and jobs, commuting by walking and
+car; rent, household wealth and affordability. Shared utility network
+framework with the first two utilities: electricity and drinking water.
+Calendar with the 1 hour = 1 day pace setting, and game speeds. First info
+panels and overlays. City budget with taxes and upkeep. Lua runtime and the
+first ruleset script (taxes, land-use classes), so rules are data from day
+one. Generated buildings in a stylised look. Precise placement tools
+(props, trees, surface painting) and parking lots and garages. Tutorials
+and an advisor. First modding release: community assets (buildings, road
+types, props) loaded from a mods folder. *First moment it is a game.*
 
 **M3. Below the surface**
-Scenarios with objectives, achievements and unlocks.
-Subsurface geology layers (generated, then imported). Underground view and
-tools, construction cost by ground type. Sewage (gravity, depth matters).
-Groundwater as a water source.
+Scenarios with objectives, achievements and unlocks, including services
+unlocked by population or another rule the scenario sets. Subsurface
+geology layers. Underground view and tools, construction cost by ground
+type. Sewage (gravity, depth matters). Groundwater as a water source and
+groundwater pollution. Storm drains.
 
 **M4. Services and a living population**
-Garbage, police, fire, health, education, parks. Coverage by travel time.
-Demographics: ageing, households forming and splitting, education,
-migration. Environment fields (pollution, noise, land value). Neighbouring
-municipalities simulated coarsely around the player's.
+Garbage with recycling, incineration, waste-to-energy and transfer
+stations. Police, courts and prisons; fire; health, disease and deathcare;
+education; parks and leisure areas, sports venues and events. Coverage by
+travel time. Demographics: ageing, households forming and splitting,
+education, migration; homelessness and social housing. Environment fields
+(pollution, noise, land value). Day and night, with nightlife and leisure
+demand. Weather, climate and seasons affecting traffic, energy demand and
+growth. Road wear, maintenance and snow clearing. Before and after
+comparisons. Photo mode, cinematic and follow-a-citizen cameras.
+Neighbouring municipalities simulated coarsely around the player's.
 
 **M5. Getting around**
-Pedestrian and cycle networks; mode choice per trip. Buses, trolleybuses,
-trams, taxis. Metro (underground) and commuter rail. External connections
-by road and rail; coaches.
+Pedestrian and cycle networks; mode choice per trip; bike and scooter
+sharing. Buses, trolleybuses, trams, taxis. Metro (underground) and
+commuter rail. Funiculars, cable cars and street lifts. Multimodal hubs.
+External connections by road and rail; coaches. Lane connectors and
+junction tweaking tools.
 
 **M6. The local economy and trade**
-Firms and production chains, prices, wages. Natural resources and
-extraction. Cargo on roads and rail. External trade. Heavy rail cargo.
-District heating and fibre.
+Firms and production chains, prices, wages; deeper housing market.
+Natural resources and extraction; farming, forestry and vegetation that
+grows. Tourism: hotels, attractions, tourists as agents, seasonal peaks.
+Cargo on roads and rail. External trade, including trading power and water
+with neighbours. Heavy rail cargo. District heating, fibre and mobile
+coverage. Renewables driven by wind and sun; energy storage.
 
 **M7. Politics**
-Opinions, groups, local elections. Consent for contested projects. Policies
-and districts. Changing the land-use plan through politics. Relations with
-neighbouring municipalities and the region.
+Opinions, groups, local elections. A citizen news and opinion feed. Consent
+for contested projects. Policies and districts. Changing the land-use plan
+through politics. Relations with neighbouring municipalities and the
+region; growing the municipality by annexation or merger.
 
 **M8. Sea, air and the remaining networks**
 Ports, ferries, cargo and cruise ships, fishing. Airports, planes,
-helicopters, balloons. High-speed rail. Oil and gas pipelines.
+helicopters, balloons, airships. Monorail. High-speed rail. Oil and gas
+pipelines.
 
 **M9. Natural disasters**
-Floods, earthquakes, fires, storms, landslides. Warning systems, emergency
-response, rebuilding.
+Floods, earthquakes, fires, storms, landslides, meteor strikes. Flood
+defences. Warning systems, emergency shelters and evacuation, emergency
+response, rebuilding. God mode triggers any disaster by hand, including
+unrealistic ones such as a giant-monster attack.
 
 **M10. Plugins**
 Assets are moddable from M2; this milestone opens code: a documented,
 versioned plugin API in Lua (and C# for trusted plugins) for rules, events,
-tools and UI, a mod manager, and sharing. The Lua runtime itself can come
-in earlier, so the game's own scenario goals and events are written with
-it from M2 or M3.
+tools and UI, a mod manager, and sharing. A separate, lightweight asset
+editor tool (outside the game) for making and packaging assets.
 
 **M11. Multiplayer**
 Lockstep over the command stream, desync detection, join-in-progress.
@@ -409,6 +429,24 @@ From Tiago, 19 November 2026.
   the right; heavy rail runs on the left track; light rail, trams and metro
   run on the right track. Lanes, junctions, stations and signals must all
   respect it from M1 on.
+- **No buying map tiles.** The municipality grows only by annexation or
+  merger through politics.
+- **Unlocks are a scenario rule.** A scenario can unlock services by
+  population or another rule; sandbox has everything available.
+- **Construction is placed instantly and built over time.** Placing starts
+  a construction site; the result is usable when the realistic build time
+  ends. Buildings grow by redevelopment, not instant upgrades.
+- **Any disaster can be triggered in god mode,** including very improbable
+  ones such as meteors. Unrealistic disasters (a giant-monster attack) exist
+  in god mode only.
+- **The asset editor is a separate, lightweight tool,** not part of the
+  game.
+- **Gap review against the genre (19 November 2026):** day and night,
+  weather and seasons, tourism, leisure and events, housing market, mixed
+  use, deathcare and justice, citizen feed, 1:1 bridges, road maintenance,
+  funiculars and cable cars, waste types, storm drains, mobile coverage,
+  shelters, farming and forestry, photo mode, precise placement tools and
+  tutorials were added to the milestones above.
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.
