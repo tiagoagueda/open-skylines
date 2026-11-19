@@ -16,7 +16,8 @@ namespace OpenSkylines.Editor
     ///
     /// Batch:
     ///   Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.MapImport.ImportBatch
-    ///     -osimport-dem   folder of .tif files (e.g. Copernicus GLO-30 tiles)
+    ///     -osimport-dem   folder of .tif files (e.g. Copernicus GLO-30 tiles); leave out to download
+    ///                     elevation and OpenStreetMap water automatically (cached)
     ///     -osimport-out   output map folder
     ///     -osimport-name  "Lisbon"
     ///     -osimport-centre 38.72,-9.14      latitude,longitude
@@ -54,7 +55,7 @@ namespace OpenSkylines.Editor
         {
             try
             {
-                string dem = Arg("-osimport-dem") ?? throw new ArgumentException("-osimport-dem is required");
+                string dem = Arg("-osimport-dem");
                 string output = Arg("-osimport-out") ?? throw new ArgumentException("-osimport-out is required");
                 string name = Arg("-osimport-name") ?? Path.GetFileName(output);
                 double[] centre = Numbers(Arg("-osimport-centre") ?? throw new ArgumentException("-osimport-centre is required"));
@@ -64,6 +65,16 @@ namespace OpenSkylines.Editor
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 int lastPercent = -10;
                 string osm = Arg("-osimport-osm");
+                if (dem == null)
+                {
+                    // No local data: download what the place needs (cached) and build.
+                    var builder = new RealMapBuilder(Path.Combine(MapStorage.DefaultMapsFolder, "..", "Cache"));
+                    builder.Status += message => Debug.Log("OpenSkylines: " + message);
+                    builder.Build(name, centre[0], centre[1], (float)size[0], (float)size[1], output, cell);
+                    Debug.Log($"OpenSkylines: imported '{name}' to {output} in {watch.Elapsed.TotalSeconds:0.0} s");
+                    return;
+                }
+
                 MapImporter.Import(dem, output, name, centre[0], centre[1], (float)size[0], (float)size[1], cell, p =>
                 {
                     int percent = (int)(p * 100f);

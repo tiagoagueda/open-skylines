@@ -109,6 +109,27 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void FindsTheElevationTilesAPlaceNeeds()
+        {
+            MapDefinition lisbon = MapDefinition.Create(40_000f, 30_000f);
+            lisbon.CentreLatitude = 38.72;
+            lisbon.CentreLongitude = -9.14;
+            CollectionAssert.AreEquivalent(new[]
+            {
+                "Copernicus_DSM_COG_10_N38_00_W010_00_DEM",
+                "Copernicus_DSM_COG_10_N38_00_W009_00_DEM",
+            }, RealMapBuilder.CopernicusTiles(RealMapBuilder.GeographicBounds(lisbon)));
+
+            MapDefinition sydney = MapDefinition.Create(10_000f, 10_000f);
+            sydney.CentreLatitude = -33.87;
+            sydney.CentreLongitude = 151.21;
+            CollectionAssert.AreEquivalent(new[] { "Copernicus_DSM_COG_10_S34_00_E151_00_DEM" },
+                RealMapBuilder.CopernicusTiles(RealMapBuilder.GeographicBounds(sydney)));
+
+            StringAssert.Contains("(38.", RealMapBuilder.OverpassWaterQuery(RealMapBuilder.GeographicBounds(lisbon)));
+        }
+
+        [Test]
         public void ReadsGeoreferenceAndInterpolates()
         {
             string path = Path.Combine(m_Folder, "plane.tif");

@@ -92,6 +92,28 @@ Lisbon, 40 by 30 km from two GLO-30 tiles (N38 W010 and N38 W009), imports in
 about 25 seconds and takes 19 MB. There is also an editor menu, OpenSkylines >
 Maps > Import Elevation Data.
 
+### In one step
+
+`RealMapBuilder` makes a map of any place from a centre and a size alone: it
+works out which GLO-30 tiles and which OSM water the rectangle needs,
+downloads whatever is not cached yet (under the game's data folder,
+`Cache/`), and imports. Tiles that do not exist (open sea) are skipped and
+remembered. Downloads use the system's curl, which ships with Windows 10 and
+later, macOS and Linux, because overpass-api.de now accepts only TLS 1.3 and
+Unity's own TLS stack stops at 1.2; UnityWebRequest is the fallback.
+Overpass mirrors are tried in turn when one is busy.
+
+```
+Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.MapImport.ImportBatch ^
+  -osimport-out D:/maps/lisbon -osimport-name Lisbon -osimport-centre 38.72,-9.14 -osimport-size 40000,30000
+OpenSkylines.exe -osrealmap 38.72,-9.14,40000,30000,Lisbon
+```
+
+Lisbon builds this way in about two and a half minutes on the first run. The
+in-game version (point at a place, draw the rectangle) comes with the main
+menu; the grid spacing (`-osimport-cell`, 8 m by default) will be a setting
+there.
+
 ## Water
 
 Water is part of the original map, beside layer 0: a water surface height for

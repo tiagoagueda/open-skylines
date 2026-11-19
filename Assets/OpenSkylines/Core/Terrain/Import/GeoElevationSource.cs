@@ -228,13 +228,20 @@ namespace OpenSkylines.Core.Terrain.Import
         /// </summary>
         public static string Import(string elevationFolder, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
+            Action<float> progress = null, string osmWaterFile = null) =>
+            Import(Directory.GetFiles(elevationFolder, "*.tif"), outputFolder, name, latitude, longitude, width, length,
+                cellSize, progress, osmWaterFile);
+
+        /// <summary>The same, from a list of elevation files.</summary>
+        public static string Import(IEnumerable<string> elevationFiles, string outputFolder, string name,
+            double latitude, double longitude, float width, float length, float cellSize = 8f,
             Action<float> progress = null, string osmWaterFile = null)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
             definition.CentreLongitude = longitude;
 
-            GeoElevationSource elevation = GeoElevationSource.FromFolder(elevationFolder);
+            var elevation = new GeoElevationSource(elevationFiles);
             if (!elevation.Covers(definition))
             {
                 UnityEngine.Debug.LogWarning($"OpenSkylines: the elevation files do not cover all of '{name}'; the gaps become sea.");

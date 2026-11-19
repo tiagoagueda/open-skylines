@@ -1,0 +1,299 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Threading;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Terrain.Import
+{
+    /// <summary>
+    /// Makes a map of a real place in one step: works out which Copernicus
+    /// GLO-30 tiles and which OpenStreetMap water the rectangle needs,
+    /// downloads what is not cached yet, and imports it.
+    ///
+    /// Downloads are cached (by default under the game's data folder), so a
+    /// second map of the same area needs no network. Blocks until done and
+    /// should be called from the main thread (the UnityWebRequest fallback needs
+    /// it); the main menu will run it behind a loading screen.
+    /// </summary>
+    public sealed class RealMapBuilder
+    {
+        public const string CopernicusUrl = "https://copernicus-dem-30m.s3.amazonaws.com/{0}/{0}.tif";
+
+        public static readonly string[] OverpassUrls =
+        {
+            "https://overpass-api.de/api/interpreter",
+            "https://overpass.kumi.systems/api/interpreter",
+            "https://overpass.private.coffee/api/interpreter",
+        };
+
+        public readonly string CacheFolder;
+
+        /// <summary>Progress messages, for a log or a loading screen.</summary>
+        public event Action<string> Status;
+
+        public RealMapBuilder(string cacheFolder) => CacheFolder = cacheFolder;
+
+        /// <summary>The longitude/latitude rectangle a map covers, with a small margin: (west, south, east, north).</summary>
+        public static double4 GeographicBounds(in MapDefinition map, double marginDegrees = 0.01)
+        {
+            double west = double.MaxValue, south = double.MaxValue, east = double.MinValue, north = double.MinValue;
+            for (int i = 0; i <= 4; i++)
+            {
+                for (int j = 0; j <= 4; j++)
+                {
+                    float2 p = map.Min + (map.Max - map.Min) * new float2(i / 4f, j / 4f);
+                    double2 g = GeoElevationSource.ToGeographic(map, p);
+                    west = Math.Min(west, g.x);
+                    east = Math.Max(east, g.x);
+                    south = Math.Min(south, g.y);
+                    north = Math.Max(north, g.y);
+                }
+            }
+
+            return new double4(west - marginDegrees, south - marginDegrees, east + marginDegrees, north + marginDegrees);
+        }
+
+        /// <summary>Names of the Copernicus GLO-30 tiles (1 x 1 degree, named by their south-west corner) covering a rectangle.</summary>
+        public static List<string> CopernicusTiles(double4 bounds)
+        {
+            var names = new List<string>();
+            for (int lat = (int)Math.Floor(bounds.y); lat <= (int)Math.Floor(bounds.w); lat++)
+            {
+                for (int lon = (int)Math.Floor(bounds.x); lon <= (int)Math.Floor(bounds.z); lon++)
+                {
+                    string ns = lat >= 0 ? $"N{lat:00}" : $"S{-lat:00}";
+                    string ew = lon >= 0 ? $"E{lon:000}" : $"W{-lon:000}";
+                    names.Add($"Copernicus_DSM_COG_10_{ns}_00_{ew}_00_DEM");
+                }
+            }
+
+            return names;
+        }
+
+        /// <summary>The Overpass query for every kind of water the importer understands, inside a rectangle.</summary>
+        public static string OverpassWaterQuery(double4 b)
+        {
+            string box = string.Format(CultureInfo.InvariantCulture, "({0:0.#####},{1:0.#####},{2:0.#####},{3:0.#####})", b.y, b.x, b.w, b.z);
+            return "[timeout:300];(" +
+                   $"way[\"natural\"=\"water\"]{box};relation[\"natural\"=\"water\"]{box};" +
+                   $"way[\"waterway\"~\"^(river|riverbank|canal|stream|ditch|drain)$\"]{box};relation[\"waterway\"=\"riverbank\"]{box};" +
+                   $"way[\"landuse\"~\"^(reservoir|basin)$\"]{box};" +
+                   ");out geom;";
+        }
+
+        /// <summary>
+        /// Downloads what is missing and imports the map into outputFolder.
+        /// Elevation tiles that do not exist (open ocean) are skipped; the sea fills them.
+        /// </summary>
+        public string Build(string name, double latitude, double longitude, float width, float length,
+            string outputFolder, float cellSize = 8f, bool includeWater = true, Action<float> progress = null,
+            CancellationToken cancel = default)
+        {
+            MapDefinition definition = MapDefinition.Create(width, length, cellSize);
+            definition.CentreLatitude = latitude;
+            definition.CentreLongitude = longitude;
+            double4 bounds = GeographicBounds(definition);
+
+            string demFolder = Path.Combine(CacheFolder, "copernicus");
+            Directory.CreateDirectory(demFolder);
+            var files = new List<string>();
+            foreach (string tile in CopernicusTiles(bounds))
+            {
+                string path = Path.Combine(demFolder, tile + ".tif");
+                string missing = path + ".missing";
+                if (!File.Exists(path) && !File.Exists(missing))
+                {
+                    Status?.Invoke($"Downloading elevation {tile}");
+                    if (!Download(string.Format(CopernicusUrl, tile), null, path, cancel))
+                    {
+                        // Tiles over open sea do not exist; remember that.
+                        File.WriteAllText(missing, "");
+                    }
+                }
+
+                if (File.Exists(path))
+                {
+                    files.Add(path);
+                }
+            }
+
+            if (files.Count == 0)
+            {
+                throw new InvalidOperationException("There is no elevation data for this place (open sea?).");
+            }
+
+            string osm = null;
+            if (includeWater)
+            {
+                string waterFolder = Path.Combine(CacheFolder, "osm");
+                Directory.CreateDirectory(waterFolder);
+                string key = string.Format(CultureInfo.InvariantCulture, "water_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm",
+                    bounds.x, bounds.y, bounds.z, bounds.w);
+                osm = Path.Combine(waterFolder, key);
+                if (!File.Exists(osm))
+                {
+                    Status?.Invoke("Downloading water from OpenStreetMap");
+                    DownloadOverpass(OverpassWaterQuery(bounds), osm, cancel);
+                }
+            }
+
+            Status?.Invoke($"Building {name}");
+            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm);
+            Status?.Invoke($"{name} is ready");
+            return outputFolder;
+        }
+
+        /// <summary>
+        /// Fetches a URL into a file, with the system's curl when there is one
+        /// (Windows 10 and later, macOS and Linux ship it), else UnityWebRequest.
+        /// Returns false for 403/404, which is how S3 says a tile does not exist.
+        /// </summary>
+        static bool Download(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds = 300)
+        {
+            // Prefer the system's curl: some servers (overpass-api.de among them)
+            // only speak TLS 1.3, which Unity's own TLS stack does not.
+            bool? viaCurl = TryCurl(url, postData, path, cancel, timeoutSeconds);
+            if (viaCurl.HasValue)
+            {
+                return viaCurl.Value;
+            }
+
+            return DownloadWithUnity(url, postData, path, cancel, timeoutSeconds);
+        }
+
+        static bool s_NoCurl;
+
+        /// <summary>Null when curl is not installed; otherwise false for 403/404, true when downloaded.</summary>
+        static bool? TryCurl(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds)
+        {
+            if (s_NoCurl)
+            {
+                return null;
+            }
+
+            string partial = path + ".part";
+            string query = null;
+            var arguments = new System.Text.StringBuilder();
+            arguments.Append($"-sS -L --max-time {timeoutSeconds} -A \"OpenSkylines-map-builder/0.1\" -w \"%{{http_code}}\" -o \"{partial}\" ");
+            if (postData != null)
+            {
+                query = Path.GetTempFileName();
+                File.WriteAllText(query, postData);
+                arguments.Append($"--data-urlencode \"data@{query}\" ");
+            }
+
+            arguments.Append($"\"{url}\"");
+            var start = new System.Diagnostics.ProcessStartInfo("curl", arguments.ToString())
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+
+            try
+            {
+                using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start);
+                string output = process.StandardOutput.ReadToEnd();
+                string error = process.StandardError.ReadToEnd();
+                while (!process.WaitForExit(100))
+                {
+                    if (cancel.IsCancellationRequested)
+                    {
+                        process.Kill();
+                        cancel.ThrowIfCancellationRequested();
+                    }
+                }
+
+                int.TryParse(output.Trim(), out int status);
+                if (status == 403 || status == 404)
+                {
+                    if (File.Exists(partial)) File.Delete(partial);
+                    return false;
+                }
+
+                if (process.ExitCode != 0 || status < 200 || status >= 300)
+                {
+                    if (File.Exists(partial)) File.Delete(partial);
+                    throw new IOException($"{url}: HTTP {status} {error.Trim()}");
+                }
+
+                if (File.Exists(path)) File.Delete(path);
+                File.Move(partial, path);
+                return true;
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                s_NoCurl = true; // not installed
+                return null;
+            }
+            finally
+            {
+                if (query != null) File.Delete(query);
+            }
+        }
+
+        static bool DownloadWithUnity(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds)
+        {
+            using UnityEngine.Networking.UnityWebRequest request = postData == null
+                ? UnityEngine.Networking.UnityWebRequest.Get(url)
+                : UnityEngine.Networking.UnityWebRequest.Post(url, new Dictionary<string, string> { { "data", postData } });
+            string partial = path + ".part";
+            request.downloadHandler = new UnityEngine.Networking.DownloadHandlerFile(partial) { removeFileOnAbort = true };
+            request.timeout = timeoutSeconds;
+            request.SetRequestHeader("User-Agent", "OpenSkylines-map-builder/0.1");
+            UnityEngine.Networking.UnityWebRequestAsyncOperation operation = request.SendWebRequest();
+            while (!operation.isDone)
+            {
+                if (cancel.IsCancellationRequested)
+                {
+                    request.Abort();
+                    cancel.ThrowIfCancellationRequested();
+                }
+
+                Thread.Sleep(50);
+            }
+
+            if (request.responseCode == 403 || request.responseCode == 404)
+            {
+                File.Delete(partial);
+                return false;
+            }
+
+            if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
+            {
+                File.Delete(partial);
+                throw new IOException($"{url}: {request.error}");
+            }
+
+            if (File.Exists(path)) File.Delete(path);
+            File.Move(partial, path);
+            return true;
+        }
+
+        void DownloadOverpass(string query, string path, CancellationToken cancel)
+        {
+            Exception last = null;
+            for (int attempt = 0; attempt < 6; attempt++)
+            {
+                string url = OverpassUrls[attempt % OverpassUrls.Length];
+                try
+                {
+                    Download(url, query, path, cancel);
+                    return;
+                }
+                catch (Exception e) when (!cancel.IsCancellationRequested)
+                {
+                    // Public Overpass servers are often busy or slow; wait and try the next one.
+                    last = e;
+                    Status?.Invoke($"OpenStreetMap server failed ({e.GetBaseException().Message}); retrying");
+                    Thread.Sleep(TimeSpan.FromSeconds(5 * (attempt + 1)));
+                }
+            }
+
+            throw new IOException("Could not download water from OpenStreetMap.", last);
+        }
+    }
+}
