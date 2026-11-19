@@ -127,4 +127,44 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
 
 ## Utilities
 
-Not yet designed. Electricity and drinking water come first (M2).
+Electricity and drinking water come first (M2); the others follow the same
+framework.
+
+### Ownership (decided 19 November 2026)
+
+- Follows real roles, set by the ruleset. Portugal default: the
+  high-voltage transmission grid and most generation are national, and
+  reach the map as outside supply at connection points (substations,
+  bulk water mains). Local distribution is municipal, run directly or
+  handed to a concessionaire. The player can build municipal generation
+  (solar, waste-to-energy, small hydro) and municipal water sources.
+
+### Drawing networks (decided 19 November 2026)
+
+- The player draws major lines: trunk water mains, medium- and
+  high-voltage lines, substations, treatment plants, reservoirs, pumping
+  stations.
+- Local, lower-capacity lines can be drawn too, or follow a road or track
+  as **modules of its cross-section**: a regular road can be upgraded to
+  "regular road with water main" or "with power cables", the same way it
+  gets a bike lane. Modules are placed underground at real depths beside
+  each other under the road, so they share the road's construction and
+  roadworks.
+- The road cross-section model therefore includes underground modules
+  from M1 on, even before utilities exist.
+
+### Physics (decided 19 November 2026)
+
+- Water pressure comes from real elevation: high ground needs pumps or
+  high reservoirs; pipes have capacity by diameter.
+- Power lines and transformers have real capacity; overloads trip and
+  cause blackouts in the area they serve.
+- Kept simple: capacity and pressure checks over the network graph, not a
+  full electrical or hydraulic solver.
+
+### Demand (decided 19 November 2026)
+
+- Use varies by time of day, day of week, season and weather (heat waves
+  raise water and cooling demand, cold raises power and heating demand).
+- Outages lower citizens' happiness and stop or slow businesses; long
+  outages make people and firms leave.
