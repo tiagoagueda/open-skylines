@@ -356,6 +356,10 @@ From Tiago, 19 November 2026.
 - **Cheats are a starting option:** unlimited money and resources, taking
   over a municipality without an election, and similar. Cheats and mods
   turn off some kinds of achievements, not all.
+- **The land-use plan is inspired by the French PLU,** with a simpler,
+  game-friendly set of zone types rather than the legal categories.
+- **Disasters are a setting:** off, on with tunable frequency rates, or
+  triggered by hand as a cheat ("god mode").
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.
@@ -424,15 +428,13 @@ Answers go here as they are decided.
 - Do construction times follow the real world (a metro line takes years)?
 
 ### Systems
-- Land-use plan classes: follow the French PLU categories (U, AU, A, N)
-  closely, or a simpler game-friendly set inspired by them?
 - How deep is geology: generated plausibly, or imported from real geological
   maps where available (e.g. national surveys)?
-- Economy: agent-based firms and households, or aggregated markets per
-  district? How much is visible to the player?
+- Economy depth: every firm and household trading as an agent, markets
+  summed per district, or a hybrid (agents inside the player's
+  municipality, summed markets outside). Hybrid recommended; waiting on
+  Tiago.
 - Politics: elections on a fixed calendar? Referendums for single projects?
-- Disasters: realistic frequency for the real place (rare), or tunable for
-  gameplay? Can they be turned off?
 
 ### Platform
 - Asset format for community 3D models (glTF is the likely answer)?
