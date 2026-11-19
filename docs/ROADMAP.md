@@ -370,7 +370,9 @@ From Tiago, 19 November 2026.
 - **Politics follows real rules.** Elections on a fixed term (4 years for
   Portuguese local elections, per country or scenario), and local
   referendums for contested projects. Only cheats override them.
-- **Construction takes realistic time.** Only cheats speed it up.
+- **Construction takes realistic time.** Only cheats speed it up. The pace
+  does not speed up on its own; the player picks the pace setting.
+  Revisit only if playtesting shows it would help.
 - **Target hardware is a modern gaming PC.** Optimisations or compromises
   can come later as complexity grows.
 - **Mods are single-file packages with metadata,** like Linux packages: one
@@ -474,10 +476,6 @@ Answers move to Decisions as they are made.
   faster paces (1 month per hour), when a commute takes longer in real time
   than a simulated day lasts? Common answer: daily routines are scheduled on
   the calendar and agents in transit are sampled, not every trip simulated.
-- Realistic construction time against the pace setting: at the default
-  1 hour = 1 day, a 5-year metro line takes about 1 800 hours of play. Is
-  the answer simply the faster paces (1 month per hour makes it 60 hours),
-  or should the pace speed up automatically while nothing urgent happens?
 - Traffic and other non-economic systems outside governed municipalities:
   summed like the economy, or simulated in full? (The hybrid economy
   suggests summed.)
