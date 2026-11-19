@@ -21,6 +21,20 @@ are marked **Open**.
 - Placing a road is instant; it becomes a construction site and opens when
   its realistic build time ends.
 
+### Surfaces (decided 19 November 2026)
+
+- Each carriageway, sidewalk and strip has a surface: asphalt, concrete,
+  cobblestone (setts), Portuguese pavement (calçada) for sidewalks, gravel,
+  dirt. Surface affects speed, grip in rain, noise, wear rate, build and
+  upkeep cost, and the look. It is part of the composable cross-section.
+
+### Roadworks (decided 19 November 2026)
+
+- Building, rebuilding, resurfacing or changing a road closes lanes for the
+  realistic duration of the works, and traffic detours.
+- Works can be phased (for example half the carriageway at a time) to keep
+  the road partly open, at higher cost and longer duration.
+
 ### Engineering limits (decided 19 November 2026)
 
 - Roads follow real design rules per road class: maximum grade, minimum
@@ -56,8 +70,25 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
 
 ## Rail
 
-Not yet designed. Defaults already decided: heavy rail runs on the left
-track; light rail, trams and metro on the right.
+### Ownership (decided 19 November 2026)
+
+- Heavy rail (national, regional, high-speed and freight lines) belongs to
+  the state, like motorways: lobby, co-fund, object.
+- Metro, tram and light rail are local or metropolitan. The metropolitan
+  transport authority is a separate actor the player negotiates with.
+- The split is set by the ruleset script.
+
+### Realism (decided 19 November 2026)
+
+- Real track gauges (for example Iberian broad gauge 1 668 mm, standard
+  gauge 1 435 mm, metre gauge): a train runs only on track of its gauge.
+  Dual-gauge track and gauge changers are possible structures.
+- Electrification types (for example 25 kV AC overhead, 1.5 kV DC overhead,
+  third rail) or none: electric trains need matching electrification;
+  diesel trains run anywhere.
+- Signalling as fixed blocks at first; moving block (CBTC) later for metros.
+- Traffic side: heavy rail runs on the left track by default; light rail,
+  trams and metro on the right.
 
 ## Public transport
 
