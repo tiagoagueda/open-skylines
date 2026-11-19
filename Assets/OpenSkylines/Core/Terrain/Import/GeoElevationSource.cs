@@ -14,7 +14,7 @@ namespace OpenSkylines.Core.Terrain.Import
     /// metres north. Over 200 km that keeps distances within a fraction of a
     /// percent, which is plenty for a game.
     /// </summary>
-    public sealed class GeoElevationSource : IHeightSource
+    public sealed class GeoElevationSource : IHeightSource, IElevation
     {
         /// <summary>Metres per degree of latitude (WGS 84 mean).</summary>
         public const double MetresPerDegree = 111_320.0;
@@ -137,7 +137,83 @@ namespace OpenSkylines.Core.Terrain.Import
         }
     }
 
-    /// <summary>Turns real elevation data into a map folder.</summary>
+    /// <summary>
+    /// Layer 0 and water for an imported map: real elevation with OpenStreetMap
+    /// water carved into it. Both are computed together per tile and the water
+    /// is kept for the matching water request.
+    /// </summary>
+    public sealed class ImportedTerrain : IHeightSource, IWaterSource
+    {
+        readonly IElevation m_Elevation;
+        readonly WaterFeatures m_Water;
+        TileKey m_LastKey = new TileKey(-1, 0, 0);
+        readonly float[] m_LastWater = new float[HeightTile.Size * HeightTile.Size];
+
+        public ImportedTerrain(IElevation elevation, WaterFeatures water)
+        {
+            m_Elevation = elevation;
+            m_Water = water;
+        }
+
+        public void FillTile(in MapDefinition map, TileKey key, float[] heights)
+        {
+            int step = 1 << key.Level;
+            float spacing = map.CellSize * step;
+            float2 origin = map.Min + new float2(key.X, key.Z) * HeightTile.Size * spacing;
+            MapDefinition m = map;
+
+            float2 Position(int i, int j)
+            {
+                int gi = math.min(((key.X << HeightTile.Shift) + i) * step, m.SamplesX - 1);
+                int gj = math.min(((key.Z << HeightTile.Shift) + j) * step, m.SamplesZ - 1);
+                return m.Min + new float2(gi, gj) * m.CellSize;
+            }
+
+            for (int j = 0; j < HeightTile.Size; j++)
+            {
+                for (int i = 0; i < HeightTile.Size; i++)
+                {
+                    heights[(j << HeightTile.Shift) + i] = m_Elevation.HeightAt(map, Position(i, j));
+                }
+            }
+
+            if (m_Water != null)
+            {
+                m_Water.FillTile(origin, spacing, HeightTile.Size, heights, m_LastWater, Position, map.CellSize);
+            }
+            else
+            {
+                Array.Fill(m_LastWater, float.NaN);
+            }
+
+            for (int k = 0; k < heights.Length; k++)
+            {
+                if (float.IsNaN(m_LastWater[k]) && heights[k] < map.SeaLevel)
+                {
+                    m_LastWater[k] = map.SeaLevel;
+                }
+            }
+
+            m_LastKey = key;
+        }
+
+        public void FillTile(TerrainMap map, TileKey key, float[] surface)
+        {
+            if (!m_LastKey.Equals(key))
+            {
+                FillTile(map.Definition, key, new float[surface.Length]);
+            }
+
+            Array.Copy(m_LastWater, surface, surface.Length);
+        }
+
+        public void Dispose()
+        {
+            (m_Elevation as IDisposable)?.Dispose();
+        }
+    }
+
+    /// <summary>Turns real elevation data (and optionally OpenStreetMap water) into a map folder.</summary>
     public static class MapImporter
     {
         public const string CopernicusAttribution =
@@ -147,24 +223,39 @@ namespace OpenSkylines.Core.Terrain.Import
 
         /// <summary>
         /// Cuts a width x length metre rectangle centred on (latitude, longitude)
-        /// out of the elevation files and writes it as a map with every pyramid
-        /// level. Returns the folder.
+        /// out of the elevation files, carves in the water from an OSM file if
+        /// one is given, and writes it as a map with every pyramid level.
         /// </summary>
         public static string Import(string elevationFolder, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
-            Action<float> progress = null)
+            Action<float> progress = null, string osmWaterFile = null)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
             definition.CentreLongitude = longitude;
 
-            using GeoElevationSource source = GeoElevationSource.FromFolder(elevationFolder);
-            if (!source.Covers(definition))
+            GeoElevationSource elevation = GeoElevationSource.FromFolder(elevationFolder);
+            if (!elevation.Covers(definition))
             {
                 UnityEngine.Debug.LogWarning($"OpenSkylines: the elevation files do not cover all of '{name}'; the gaps become sea.");
             }
 
-            MapStorage.WriteTiles(outputFolder, name, definition, source, CopernicusAttribution, progress);
+            WaterFeatures water = null;
+            string attribution = CopernicusAttribution;
+            if (osmWaterFile != null)
+            {
+                water = WaterFeatures.LoadOsm(osmWaterFile, definition);
+                water.ComputeLevels(elevation, definition);
+                attribution += " " + WaterFeatures.Attribution;
+                UnityEngine.Debug.Log($"OpenSkylines: {water.Lines.Count} rivers and streams, {water.Areas.Count} lakes and other water areas");
+            }
+
+            using var terrain = new ImportedTerrain(elevation, water);
+            MapStorage.WriteTiles(outputFolder, name, definition, terrain, attribution, progress, terrain);
+            if (water != null)
+            {
+                MapStorage.WriteWaterLines(outputFolder, water.Lines);
+            }
             return outputFolder;
         }
     }

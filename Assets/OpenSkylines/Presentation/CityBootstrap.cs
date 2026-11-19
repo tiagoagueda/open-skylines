@@ -26,6 +26,7 @@ namespace OpenSkylines.Presentation
             city.AddComponent<CityBootstrap>();
             AddIfMissing<MapBootstrap>(city);
             AddIfMissing<TerrainRenderer>(city);
+            AddIfMissing<WaterLineRenderer>(city);
             AddIfMissing<RoadMeshPresenter>(city);
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);

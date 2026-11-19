@@ -22,6 +22,7 @@ namespace OpenSkylines.Editor
     ///     -osimport-centre 38.72,-9.14      latitude,longitude
     ///     -osimport-size   40000,30000      width,length in metres
     ///     -osimport-cell   8                metres between samples (optional)
+    ///     -osimport-osm    file.osm         OpenStreetMap water to carve in (optional; Overpass XML with geometry)
     /// </summary>
     public static class MapImport
     {
@@ -62,6 +63,7 @@ namespace OpenSkylines.Editor
 
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 int lastPercent = -10;
+                string osm = Arg("-osimport-osm");
                 MapImporter.Import(dem, output, name, centre[0], centre[1], (float)size[0], (float)size[1], cell, p =>
                 {
                     int percent = (int)(p * 100f);
@@ -70,7 +72,7 @@ namespace OpenSkylines.Editor
                         lastPercent = percent;
                         Debug.Log($"OpenSkylines: import {percent}%");
                     }
-                });
+                }, osm);
                 Debug.Log($"OpenSkylines: imported '{name}' to {output} in {watch.Elapsed.TotalSeconds:0.0} s");
             }
             catch (Exception e)

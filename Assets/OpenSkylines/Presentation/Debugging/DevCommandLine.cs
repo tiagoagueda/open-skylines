@@ -15,6 +15,7 @@ namespace OpenSkylines.Presentation.Debugging
     ///
     ///   -osdemo                      build a small demo town (grid, curve, diagonal)
     ///   -oscamera x,z,yaw,distance   start the camera at this view (x, z relative to the start point)
+    ///   -oscameraat x,z,yaw,distance the same, in map coordinates
     ///   -osscreenshot file.png       save a screenshot after a few seconds, then quit
     ///   -osmap / -osnewmap           which map to open (see MapBootstrap)
     ///   -oseditor                    scenario editor pricing (terraforming is free)
@@ -68,6 +69,13 @@ namespace OpenSkylines.Presentation.Debugging
                 // Relative to the start point, so the same view works on any map.
                 float3 start = Terrain.MapBootstrap.StartPoint;
                 FindAnyObjectByType<RtsCameraController>()?.SetView(start + new float3(v[0], 0f, v[1]), v[2], v[3]);
+            }
+
+            string at = Value("-oscameraat");
+            if (at != null)
+            {
+                float[] v = Array.ConvertAll(at.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
+                FindAnyObjectByType<RtsCameraController>()?.SetView(new float3(v[0], 0f, v[1]), v[2], v[3]);
             }
 
             string screenshot = Value("-osscreenshot");

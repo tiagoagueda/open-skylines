@@ -35,6 +35,9 @@ namespace OpenSkylines.Presentation.Terrain
         sealed class Chunk
         {
             public Mesh Mesh;
+
+            /// <summary>Water surface in this chunk; null when it is all dry.</summary>
+            public Mesh Water;
             public Matrix4x4 Matrix;
             public int LastUsedFrame;
         }
@@ -48,7 +51,6 @@ namespace OpenSkylines.Presentation.Terrain
         TerrainMap m_Map;
         Material m_TerrainMaterial;
         Material m_WaterMaterial;
-        Mesh m_WaterMesh;
         readonly System.Diagnostics.Stopwatch m_Stopwatch = new System.Diagnostics.Stopwatch();
 
         // Reused build buffers.
@@ -88,7 +90,6 @@ namespace OpenSkylines.Presentation.Terrain
             m_Map = map;
             m_Map.Changed += HandleTerrainChanged;
             m_TerrainMaterial.SetFloat("_SeaLevel", map.Definition.SeaLevel);
-            m_WaterMesh = BuildWaterMesh(map.Definition);
         }
 
         void Unbind()
@@ -101,13 +102,18 @@ namespace OpenSkylines.Presentation.Terrain
             m_Map = null;
             foreach (Chunk chunk in m_Chunks.Values)
             {
-                Destroy(chunk.Mesh);
+                DestroyChunk(chunk);
             }
 
             m_Chunks.Clear();
-            if (m_WaterMesh != null)
+        }
+
+        static void DestroyChunk(Chunk chunk)
+        {
+            Destroy(chunk.Mesh);
+            if (chunk.Water != null)
             {
-                Destroy(m_WaterMesh);
+                Destroy(chunk.Water);
             }
         }
 
@@ -133,7 +139,7 @@ namespace OpenSkylines.Presentation.Terrain
 
             foreach (ChunkKey key in m_Evict)
             {
-                Destroy(m_Chunks[key].Mesh);
+                DestroyChunk(m_Chunks[key]);
                 m_Chunks.Remove(key);
             }
         }
@@ -288,10 +294,14 @@ namespace OpenSkylines.Presentation.Terrain
                 Graphics.RenderMesh(terrainParams, chunk.Mesh, 0, chunk.Matrix);
             }
 
-            if (m_WaterMesh != null)
+            var waterParams = new RenderParams(m_WaterMaterial) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
+            foreach (ChunkKey key in m_Draw)
             {
-                var waterParams = new RenderParams(m_WaterMaterial) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false };
-                Graphics.RenderMesh(waterParams, m_WaterMesh, 0, Matrix4x4.identity);
+                Chunk chunk = m_Chunks[key];
+                if (chunk.Water != null)
+                {
+                    Graphics.RenderMesh(waterParams, chunk.Water, 0, chunk.Matrix);
+                }
             }
         }
 
@@ -314,7 +324,7 @@ namespace OpenSkylines.Presentation.Terrain
             m_Evict.Sort((a, b) => m_Chunks[a].LastUsedFrame.CompareTo(m_Chunks[b].LastUsedFrame));
             for (int i = 0; i < m_Evict.Count && m_Chunks.Count > m_MaxCachedMeshes * 3 / 4; i++)
             {
-                Destroy(m_Chunks[m_Evict[i]].Mesh);
+                DestroyChunk(m_Chunks[m_Evict[i]]);
                 m_Chunks.Remove(m_Evict[i]);
             }
         }
@@ -384,7 +394,8 @@ namespace OpenSkylines.Presentation.Terrain
             mesh.SetTriangles(m_Indices, 0, calculateBounds: true);
 
             Vector3 position = new Vector3(origin.x, 0f, origin.y);
-            return new Chunk { Mesh = mesh, Matrix = Matrix4x4.Translate(position) };
+            Mesh water = BuildWater(level, i0, j0, cellsX, cellsZ, origin);
+            return new Chunk { Mesh = mesh, Water = water, Matrix = Matrix4x4.Translate(position) };
         }
 
         /// <summary>Hangs a strip below each edge so gaps to a coarser neighbour show ground, not sky.</summary>
@@ -425,17 +436,97 @@ namespace OpenSkylines.Presentation.Terrain
             }
         }
 
-        static Mesh BuildWaterMesh(MapDefinition d)
+        /// <summary>
+        /// The water surface over a chunk. Wet samples sit at their water level;
+        /// dry samples beside them borrow the highest neighbouring level so the
+        /// surface runs a little under the shore instead of stopping short of it.
+        /// </summary>
+        Mesh BuildWater(int level, int i0, int j0, int cellsX, int cellsZ, float2 origin)
         {
-            var mesh = new Mesh { name = "Sea" };
-            float y = d.SeaLevel;
-            mesh.SetVertices(new List<Vector3>
+            int w = cellsX + 3, h = cellsZ + 3;
+            var wet = new float[w * h];
+            bool any = false;
+            for (int j = 0; j < h; j++)
             {
-                new Vector3(d.Min.x, y, d.Min.y), new Vector3(d.Min.x, y, d.Max.y),
-                new Vector3(d.Max.x, y, d.Max.y), new Vector3(d.Max.x, y, d.Min.y),
-            });
-            mesh.SetNormals(new List<Vector3> { Vector3.up, Vector3.up, Vector3.up, Vector3.up });
-            mesh.SetTriangles(new[] { 0, 1, 2, 0, 2, 3 }, 0);
+                for (int i = 0; i < w; i++)
+                {
+                    float v = m_Map.WaterSample(level, i0 + i - 1, j0 + j - 1);
+                    wet[j * w + i] = v;
+                    any |= !float.IsNaN(v);
+                }
+            }
+
+            if (!any)
+            {
+                return null;
+            }
+
+            int row = cellsX + 1;
+            var heights = new float[row * (cellsZ + 1)];
+            var isWet = new bool[heights.Length];
+            for (int j = 0; j <= cellsZ; j++)
+            {
+                for (int i = 0; i <= cellsX; i++)
+                {
+                    float v = wet[(j + 1) * w + i + 1];
+                    isWet[j * row + i] = !float.IsNaN(v);
+                    if (float.IsNaN(v))
+                    {
+                        for (int dz = 0; dz <= 2; dz++)
+                        for (int dx = 0; dx <= 2; dx++)
+                        {
+                            float n = wet[(j + dz) * w + i + dx];
+                            if (!float.IsNaN(n) && (float.IsNaN(v) || n > v)) v = n;
+                        }
+                    }
+
+                    heights[j * row + i] = v;
+                }
+            }
+
+            m_Vertices.Clear();
+            m_Normals.Clear();
+            m_Indices.Clear();
+            for (int j = 0; j <= cellsZ; j++)
+            {
+                for (int i = 0; i <= cellsX; i++)
+                {
+                    float2 p = m_Map.SamplePosition(level, i0 + i, j0 + j) - origin;
+                    float y = heights[j * row + i];
+                    m_Vertices.Add(new Vector3(p.x, float.IsNaN(y) ? 0f : y, p.y));
+                    m_Normals.Add(Vector3.up);
+                }
+            }
+
+            for (int j = 0; j < cellsZ; j++)
+            {
+                for (int i = 0; i < cellsX; i++)
+                {
+                    int a = j * row + i, b = a + 1, c = a + row, d = c + 1;
+                    if (float.IsNaN(heights[a]) || float.IsNaN(heights[b]) || float.IsNaN(heights[c]) || float.IsNaN(heights[d]))
+                    {
+                        continue;
+                    }
+
+                    if (!(isWet[a] || isWet[b] || isWet[c] || isWet[d]))
+                    {
+                        continue;
+                    }
+
+                    m_Indices.Add(a); m_Indices.Add(c); m_Indices.Add(b);
+                    m_Indices.Add(b); m_Indices.Add(c); m_Indices.Add(d);
+                }
+            }
+
+            if (m_Indices.Count == 0)
+            {
+                return null;
+            }
+
+            var mesh = new Mesh { name = $"Water L{level} {i0},{j0}" };
+            mesh.SetVertices(m_Vertices);
+            mesh.SetNormals(m_Normals);
+            mesh.SetTriangles(m_Indices, 0, calculateBounds: true);
             return mesh;
         }
     }

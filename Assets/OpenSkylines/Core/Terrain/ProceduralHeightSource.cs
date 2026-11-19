@@ -78,7 +78,7 @@ namespace OpenSkylines.Core.Terrain
         {
         }
 
-        [BurstCompile(FloatMode = FloatMode.Strict)]
+        [BurstCompile(FloatMode = FloatMode.Strict, CompileSynchronously = true)]
         struct GenerateJob : IJobParallelFor
         {
             public ProceduralSettings Settings;

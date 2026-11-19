@@ -84,11 +84,48 @@ Lisbon, 40 by 30 km from two GLO-30 tiles (N38 W010 and N38 W009), imports in
 about 25 seconds and takes 19 MB. There is also an editor menu, OpenSkylines >
 Maps > Import Elevation Data.
 
+## Water
+
+Water is part of the original map, beside layer 0: a water surface height for
+every sample (NaN where dry), in the same tile pyramid. Water is not tied to
+sea level: rivers fall as they flow and reservoirs sit above the valley.
+Invented maps get only the sea, wherever layer 0 is below sea level
+(`SeaWaterSource`). Imported maps take water from OpenStreetMap
+(`WaterFeatures`, read from an Overpass XML file):
+
+| OSM | Becomes |
+| --- | --- |
+| `waterway=river/canal/stream/ditch/drain` | A line at its real width (`width` tag, else 25 / 8 / 3 / 1.5 / 1.5 m) |
+| `natural=water`, `waterway=riverbank`, `landuse=reservoir/basin` (ways and multipolygons) | An area, holes for islands |
+| `tunnel=*`, `covered=yes`, fountains, reflecting pools | Ignored |
+
+Levels come from the elevation: a line's surface follows the lowest ground
+near it and never rises in the direction it flows (OSM ways point
+downstream); a lake sits at the 20th percentile of the ground inside it. The
+ground is only ever lowered: a U-shaped bed under each line, a bank sloping
+up from it, and a bed 2 m under each lake. Lines at least two cells wide are
+wet samples in the water raster; narrower ones (most streams) are kept as
+vector lines in `water/lines.bin` and drawn as ribbons at their true width,
+with the ground dipped under them. Areas are filled row by row and river
+segments binned per tile, so Lisbon's 3,080 lines and 3,675 areas import in
+under two minutes.
+
+Roads cannot be built on water until there are bridges.
+
+```
+curl --data-urlencode "data=[timeout:180];(way[natural=water](S,W,N,E);relation[natural=water](S,W,N,E);way[waterway~'^(river|riverbank|canal|stream|ditch|drain)$'](S,W,N,E);relation[waterway=riverbank](S,W,N,E);way[landuse~'^(reservoir|basin)$'](S,W,N,E););out geom;" https://overpass-api.de/api/interpreter -o water.osm
+```
+
+Then add `-osimport-osm water.osm` to the import. OSM data is (c)
+OpenStreetMap contributors under ODbL; the import records the attribution.
+
 ## On disk
 
 A map is a folder: `map.json` (definition and source), plus for tile maps
 `layer0/L{level}/{x}_{z}.bin`, each a deflate-compressed tile of 16-bit
-heights. `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
+heights, and for imported water `water/L{level}/{x}_{z}.bin` (only tiles with
+water; raw 0 means dry) and `water/lines.bin`. Further per-map rasters, such
+as subsurface geology, can sit beside these folders. `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
 
 ## Trying it
 

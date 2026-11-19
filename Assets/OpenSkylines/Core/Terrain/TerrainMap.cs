@@ -19,6 +19,11 @@ namespace OpenSkylines.Core.Terrain
     {
         public readonly MapDefinition Definition;
         readonly IHeightSource m_Source;
+        readonly IWaterSource m_Water;
+
+        // Water tile cache, same policy as layer 0.
+        readonly Dictionary<TileKey, LinkedListNode<HeightTile>> m_WaterCache = new Dictionary<TileKey, LinkedListNode<HeightTile>>();
+        readonly LinkedList<HeightTile> m_WaterLru = new LinkedList<HeightTile>();
 
         // Layer 0 tile cache, least recently used first.
         readonly Dictionary<TileKey, LinkedListNode<HeightTile>> m_Cache = new Dictionary<TileKey, LinkedListNode<HeightTile>>();
@@ -36,10 +41,11 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>Counts layer-1 edits; views compare it to know they are stale.</summary>
         public uint DeltaRevision { get; private set; }
 
-        public TerrainMap(MapDefinition definition, IHeightSource source)
+        public TerrainMap(MapDefinition definition, IHeightSource source, IWaterSource water = null)
         {
             Definition = definition;
             m_Source = source ?? throw new ArgumentNullException(nameof(source));
+            m_Water = water ?? new SeaWaterSource();
             LevelCount = 1;
             while (TilesX(LevelCount - 1) > 1 || TilesZ(LevelCount - 1) > 1)
             {
@@ -48,6 +54,10 @@ namespace OpenSkylines.Core.Terrain
         }
 
         public IHeightSource Source => m_Source;
+
+        /// <summary>Rivers, canals and streams as centre lines with true widths and water levels (imported maps only).</summary>
+        public IReadOnlyList<Import.WaterLine> WaterLines { get; internal set; } = Array.Empty<Import.WaterLine>();
+        public IWaterSource WaterSource => m_Water;
 
         /// <summary>Pyramid levels; the top level covers the whole map in one tile.</summary>
         public int LevelCount { get; }
@@ -103,6 +113,56 @@ namespace OpenSkylines.Core.Terrain
             j = math.clamp(j, 0, SamplesZ(level) - 1);
             HeightTile tile = GetBaseTile(level, i >> HeightTile.Shift, j >> HeightTile.Shift);
             return tile[i & HeightTile.Mask, j & HeightTile.Mask];
+        }
+
+        // ------------------------------------------------------------------ water
+
+        /// <summary>Water surface heights for a tile; NaN where dry.</summary>
+        public HeightTile GetWaterTile(int level, int tx, int tz)
+        {
+            var key = new TileKey(level, tx, tz);
+            if (m_WaterCache.TryGetValue(key, out LinkedListNode<HeightTile> node))
+            {
+                m_WaterLru.Remove(node);
+                m_WaterLru.AddLast(node);
+                return node.Value;
+            }
+
+            var surface = new float[HeightTile.Size * HeightTile.Size];
+            m_Water.FillTile(this, key, surface);
+            var tile = new HeightTile(key, surface);
+            m_WaterCache[key] = m_WaterLru.AddLast(tile);
+            while (m_WaterCache.Count > MaxCachedTiles / 2)
+            {
+                HeightTile oldest = m_WaterLru.First.Value;
+                m_WaterLru.RemoveFirst();
+                m_WaterCache.Remove(oldest.Key);
+            }
+
+            return tile;
+        }
+
+        /// <summary>Water surface at sample (i, j) of a level, NaN where dry. Clamped to the map.</summary>
+        public float WaterSample(int level, int i, int j)
+        {
+            i = math.clamp(i, 0, SamplesX(level) - 1);
+            j = math.clamp(j, 0, SamplesZ(level) - 1);
+            HeightTile tile = GetWaterTile(level, i >> HeightTile.Shift, j >> HeightTile.Shift);
+            return tile[i & HeightTile.Mask, j & HeightTile.Mask];
+        }
+
+        /// <summary>Water surface at the level-0 sample nearest a world position, NaN where dry.</summary>
+        public float WaterSurfaceAt(float2 xz)
+        {
+            float2 g = (Definition.Clamp(xz) - Definition.Min) / Definition.CellSize;
+            return WaterSample(0, (int)math.round(g.x), (int)math.round(g.y));
+        }
+
+        /// <summary>Whether there is water standing over the ground at a world position.</summary>
+        public bool IsWater(float2 xz)
+        {
+            float surface = WaterSurfaceAt(xz);
+            return !float.IsNaN(surface) && surface > HeightAt(xz) + 0.05f;
         }
 
         // ------------------------------------------------------------------ layer 1
@@ -256,7 +316,10 @@ namespace OpenSkylines.Core.Terrain
         public void Dispose()
         {
             m_Source.Dispose();
+            m_Water.Dispose();
             m_Cache.Clear();
+            m_WaterCache.Clear();
+            m_WaterLru.Clear();
             m_Lru.Clear();
             m_Delta.Clear();
         }

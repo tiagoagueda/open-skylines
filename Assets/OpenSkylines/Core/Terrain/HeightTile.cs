@@ -41,6 +41,9 @@ namespace OpenSkylines.Core.Terrain
         public float MinHeight { get; private set; }
         public float MaxHeight { get; private set; }
 
+        /// <summary>True when every sample is NaN (a water tile with no water).</summary>
+        public bool IsEmpty { get; private set; }
+
         public HeightTile(TileKey key, float[] heights)
         {
             if (heights == null || heights.Length != Size * Size)
@@ -60,12 +63,18 @@ namespace OpenSkylines.Core.Terrain
             float min = float.MaxValue, max = float.MinValue;
             foreach (float h in Heights)
             {
+                if (float.IsNaN(h))
+                {
+                    continue; // dry samples in a water tile
+                }
+
                 min = math.min(min, h);
                 max = math.max(max, h);
             }
 
             MinHeight = min;
             MaxHeight = max;
+            IsEmpty = min > max;
         }
     }
 }

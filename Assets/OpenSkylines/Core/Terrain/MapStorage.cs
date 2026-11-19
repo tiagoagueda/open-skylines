@@ -21,6 +21,71 @@ namespace OpenSkylines.Core.Terrain
     public static class MapStorage
     {
         public const string MapFileName = "map.json";
+        public const string WaterFolder = "water";
+        const string WaterLinesFile = "lines.bin";
+        const uint WaterLinesMagic = 0x4C57534F; // "OSWL"
+
+        /// <summary>Saves rivers, canals and streams as lines, for drawing at their true width.</summary>
+        public static void WriteWaterLines(string folder, IReadOnlyList<Import.WaterLine> lines)
+        {
+            string dir = Path.Combine(folder, WaterFolder);
+            Directory.CreateDirectory(dir);
+            using var writer = new BinaryWriter(new DeflateStream(File.Create(Path.Combine(dir, WaterLinesFile)), System.IO.Compression.CompressionLevel.Optimal));
+            writer.Write(WaterLinesMagic);
+            writer.Write(FormatVersion);
+            writer.Write(lines.Count);
+            foreach (Import.WaterLine line in lines)
+            {
+                writer.Write(line.Kind ?? "");
+                writer.Write(line.Width);
+                writer.Write(line.Depth);
+                writer.Write(line.Points.Length);
+                for (int i = 0; i < line.Points.Length; i++)
+                {
+                    writer.Write(line.Points[i].x);
+                    writer.Write(line.Points[i].y);
+                    writer.Write(line.Surface[i]);
+                }
+            }
+        }
+
+        public static List<Import.WaterLine> ReadWaterLines(string folder)
+        {
+            var lines = new List<Import.WaterLine>();
+            string path = Path.Combine(folder, WaterFolder, WaterLinesFile);
+            if (!File.Exists(path))
+            {
+                return lines;
+            }
+
+            using var reader = new BinaryReader(new DeflateStream(File.OpenRead(path), CompressionMode.Decompress));
+            if (reader.ReadUInt32() != WaterLinesMagic || reader.ReadInt32() > FormatVersion)
+            {
+                throw new InvalidDataException($"{path} is not a water lines file this version can read.");
+            }
+
+            int count = reader.ReadInt32();
+            for (int l = 0; l < count; l++)
+            {
+                var line = new Import.WaterLine { Kind = reader.ReadString(), Width = reader.ReadSingle(), Depth = reader.ReadSingle() };
+                int n = reader.ReadInt32();
+                line.Points = new float2[n];
+                line.Surface = new float[n];
+                float2 min = new float2(float.MaxValue), max = new float2(float.MinValue);
+                for (int i = 0; i < n; i++)
+                {
+                    line.Points[i] = new float2(reader.ReadSingle(), reader.ReadSingle());
+                    line.Surface[i] = reader.ReadSingle();
+                    min = math.min(min, line.Points[i]);
+                    max = math.max(max, line.Points[i]);
+                }
+
+                line.Bounds = new float4(min - line.Width, max + line.Width);
+                lines.Add(line);
+            }
+
+            return lines;
+        }
         const int FormatVersion = 1;
         const uint Layer1Magic = 0x314C534F; // "OSL1"
 
@@ -54,10 +119,10 @@ namespace OpenSkylines.Core.Terrain
         /// pyramid level from the given source (an importer, or a generator being baked).
         /// </summary>
         public static void WriteTiles(string folder, string name, MapDefinition definition, IHeightSource source,
-            string attribution = null, Action<float> progress = null)
+            string attribution = null, Action<float> progress = null, IWaterSource water = null)
         {
             Directory.CreateDirectory(folder);
-            var map = new TerrainMap(definition, source) { MaxCachedTiles = 4 };
+            var map = new TerrainMap(definition, source, water) { MaxCachedTiles = 4 };
             int total = 0, done = 0;
             for (int level = 0; level < map.LevelCount; level++)
             {
@@ -65,6 +130,7 @@ namespace OpenSkylines.Core.Terrain
             }
 
             var heights = new float[HeightTile.Size * HeightTile.Size];
+            var surface = new float[HeightTile.Size * HeightTile.Size];
             for (int level = 0; level < map.LevelCount; level++)
             {
                 string levelFolder = Path.Combine(folder, "layer0", "L" + level);
@@ -73,8 +139,21 @@ namespace OpenSkylines.Core.Terrain
                 {
                     for (int tx = 0; tx < map.TilesX(level); tx++)
                     {
-                        source.FillTile(definition, new TileKey(level, tx, tz), heights);
+                        var key = new TileKey(level, tx, tz);
+                        source.FillTile(definition, key, heights);
                         WriteTile(Path.Combine(levelFolder, $"{tx}_{tz}.bin"), definition, heights);
+
+                        if (water != null)
+                        {
+                            water.FillTile(map, key, surface);
+                            if (Array.Exists(surface, v => !float.IsNaN(v)))
+                            {
+                                string waterFolder = Path.Combine(folder, WaterFolder, "L" + level);
+                                Directory.CreateDirectory(waterFolder);
+                                WriteTile(Path.Combine(waterFolder, $"{tx}_{tz}.bin"), definition, surface, water: true);
+                            }
+                        }
+
                         progress?.Invoke(++done / (float)total);
                     }
                 }
@@ -100,18 +179,22 @@ namespace OpenSkylines.Core.Terrain
                 "tiles" => new TileFileHeightSource(folder),
                 _ => throw new InvalidDataException($"Unknown layer 0 source '{file.Source}'."),
             };
-            return new TerrainMap(file.Definition, source);
+            IWaterSource water = Directory.Exists(Path.Combine(folder, WaterFolder))
+                ? new TileFileWaterSource(folder)
+                : null;
+            return new TerrainMap(file.Definition, source, water) { WaterLines = ReadWaterLines(folder) };
         }
 
         static void WriteMapFile(string folder, MapFile file) =>
             File.WriteAllText(Path.Combine(folder, MapFileName), JsonUtility.ToJson(file, prettyPrint: true));
 
-        internal static void WriteTile(string path, in MapDefinition definition, float[] heights)
+        /// <summary>Writes a tile of 16-bit heights. Water tiles keep raw 0 for dry samples.</summary>
+        internal static void WriteTile(string path, in MapDefinition definition, float[] heights, bool water = false)
         {
             var raw = new byte[heights.Length * 2];
             for (int i = 0; i < heights.Length; i++)
             {
-                ushort v = definition.Encode(heights[i]);
+                ushort v = water && float.IsNaN(heights[i]) ? (ushort)0 : (ushort)Math.Max(water ? 1 : 0, definition.Encode(heights[i]));
                 raw[2 * i] = (byte)v;
                 raw[2 * i + 1] = (byte)(v >> 8);
             }
@@ -121,8 +204,30 @@ namespace OpenSkylines.Core.Terrain
             deflate.Write(raw, 0, raw.Length);
         }
 
-        internal static bool ReadTile(string path, in MapDefinition definition, float[] heights)
+        internal static bool ReadWaterTile(string path, in MapDefinition definition, float[] surface)
         {
+            if (!ReadTile(path, definition, surface, out ushort[] raw))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < surface.Length; i++)
+            {
+                if (raw[i] == 0)
+                {
+                    surface[i] = float.NaN;
+                }
+            }
+
+            return true;
+        }
+
+        internal static bool ReadTile(string path, in MapDefinition definition, float[] heights) =>
+            ReadTile(path, definition, heights, out _);
+
+        static bool ReadTile(string path, in MapDefinition definition, float[] heights, out ushort[] rawValues)
+        {
+            rawValues = null;
             if (!File.Exists(path))
             {
                 return false;
@@ -145,9 +250,11 @@ namespace OpenSkylines.Core.Terrain
                 }
             }
 
+            rawValues = new ushort[heights.Length];
             for (int i = 0; i < heights.Length; i++)
             {
-                heights[i] = definition.Decode((ushort)(raw[2 * i] | (raw[2 * i + 1] << 8)));
+                rawValues[i] = (ushort)(raw[2 * i] | (raw[2 * i + 1] << 8));
+                heights[i] = definition.Decode(rawValues[i]);
             }
 
             return true;

@@ -146,12 +146,12 @@ namespace OpenSkylines.Simulation.Roads
                     return false;
                 }
 
-                // No roads through the sea until there are bridges.
+                // No roads through water (sea, rivers, lakes) until there are bridges.
                 int steps = math.max(2, (int)(curve.Length() / map.CellSize));
                 for (int i = 0; i <= steps; i++)
                 {
                     float3 p = curve.Position(i / (float)steps);
-                    if (terrain.HeightAt(p.xz) < map.SeaLevel + 0.5f)
+                    if (terrain.IsWater(p.xz))
                     {
                         return false;
                     }
