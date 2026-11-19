@@ -334,7 +334,9 @@ helicopters, balloons, airships. Monorail. High-speed rail. Oil and gas
 pipelines.
 
 **M9. Natural disasters**
-Floods, earthquakes, fires, storms, landslides, meteor strikes. Flood
+Floods, earthquakes, wildfires, tsunamis, storms and thunderstorms,
+tornadoes, epidemics, volcanic eruptions, landslides, drought, meteor
+strikes (see [environment](design/ENVIRONMENT.md) for the full list). Flood
 defences. Warning systems, emergency shelters and evacuation, emergency
 response, rebuilding. God mode triggers any disaster by hand, including
 unrealistic ones such as a giant-monster attack.
