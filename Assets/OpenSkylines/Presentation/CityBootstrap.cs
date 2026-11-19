@@ -4,6 +4,7 @@ using OpenSkylines.Presentation.Roads;
 using OpenSkylines.Presentation.Sky;
 using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Presentation.Tools;
+using OpenSkylines.Presentation.Traffic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -41,6 +42,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<TerrainRenderer>(city);
             AddIfMissing<WaterLineRenderer>(city);
             AddIfMissing<RoadMeshPresenter>(city);
+            AddIfMissing<TrafficPresenter>(city);
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);
             AddIfMissing<LandUseTool>(city);

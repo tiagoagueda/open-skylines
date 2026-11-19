@@ -1,0 +1,206 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Traffic;
+using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Simulation.Traffic;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.Presentation.Traffic
+{
+    /// <summary>
+    /// Draws the traffic: vehicles and pedestrians as instanced boxes, the lanes of
+    /// a network that has no road meshes of its own (the demo grid), and the
+    /// signal heads. Reads the simulation only.
+    /// </summary>
+    public sealed class TrafficPresenter : MonoBehaviour
+    {
+        const int Batch = 1023;
+
+        static readonly Color CarColor = new(0.85f, 0.25f, 0.2f);
+        static readonly Color CarEventColor = new(0.85f, 0.55f, 0.2f);
+        static readonly Color PedestrianColor = new(0.2f, 0.35f, 0.85f);
+        static readonly Color LaneColor = new(0.25f, 0.25f, 0.27f);
+        static readonly Color SidewalkColor = new(0.7f, 0.7f, 0.68f);
+
+        readonly List<Matrix4x4> m_Cars = new();
+        readonly List<Matrix4x4> m_EventCars = new();
+        readonly List<Matrix4x4> m_People = new();
+        readonly List<Matrix4x4> m_Green = new();
+        readonly List<Matrix4x4> m_Amber = new();
+        readonly List<Matrix4x4> m_Red = new();
+        readonly Matrix4x4[] m_Buffer = new Matrix4x4[Batch];
+
+        Mesh m_Cube;
+        TrafficNetwork m_MeshNetwork;
+        Mesh m_LaneMesh;
+        Mesh m_SidewalkMesh;
+
+        /// <summary>Whether to draw lanes from the traffic network (off once roads build their own lanes).</summary>
+        public bool DrawLanes = true;
+
+        void Awake()
+        {
+            m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        }
+
+        void OnDestroy()
+        {
+            Destroy(m_LaneMesh);
+            Destroy(m_SidewalkMesh);
+        }
+
+        void LateUpdate()
+        {
+            TrafficSim sim = TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
+            if (sim == null)
+            {
+                return;
+            }
+
+            if (DrawLanes)
+            {
+                DrawNetwork(sim.Network);
+            }
+
+            m_Cars.Clear();
+            m_EventCars.Clear();
+            m_People.Clear();
+            foreach (int id in sim.Active)
+            {
+                TrafficAgent agent = sim.Agents[id];
+                if (agent.Finished)
+                {
+                    continue;
+                }
+
+                sim.GetPose(agent, out float3 position, out float3 direction);
+                position.y = MapSession.GroundHeight(position.x, position.z);
+                var heading = Quaternion.LookRotation(new Vector3(direction.x, 0f, direction.z).normalized + new Vector3(0f, 0f, 1e-4f));
+                if (agent.IsVehicle)
+                {
+                    var size = new Vector3(1.8f, 1.5f, agent.Profile.Length);
+                    Vector3 centre = (Vector3)position - heading * Vector3.forward * (agent.Profile.Length * 0.5f) + Vector3.up * 0.75f;
+                    (agent.Ticked ? m_Cars : m_EventCars).Add(Matrix4x4.TRS(centre, heading, size));
+                }
+                else
+                {
+                    m_People.Add(Matrix4x4.TRS((Vector3)position + Vector3.up * 0.9f, heading, new Vector3(0.5f, 1.8f, 0.5f)));
+                }
+            }
+
+            Draw(m_Cars, CityMaterials.Lit(CarColor));
+            Draw(m_EventCars, CityMaterials.Lit(CarEventColor));
+            Draw(m_People, CityMaterials.Lit(PedestrianColor));
+            DrawSignals(sim);
+        }
+
+        void DrawSignals(TrafficSim sim)
+        {
+            m_Green.Clear();
+            m_Amber.Clear();
+            m_Red.Clear();
+            TrafficNetwork network = sim.Network;
+            foreach (Intersection node in network.Intersections)
+            {
+                if (node.Control != IntersectionControl.Signal)
+                {
+                    continue;
+                }
+
+                (int stage, SignalPhase phase, _) = node.Signals.StateAt(sim.Tick);
+                foreach (int laneId in network.IncomingLanes(node.Id))
+                {
+                    bool go = false;
+                    foreach (int turn in network.Lanes[laneId].TurnsAtEnd)
+                    {
+                        go |= node.Signals.Allows(stage, turn, out _);
+                    }
+
+                    float3 p = network.Lanes[laneId].Path.End;
+                    p.y = MapSession.GroundHeight(p.x, p.z) + 4f;
+                    var m = Matrix4x4.TRS(p, Quaternion.identity, Vector3.one * 0.6f);
+                    (phase == SignalPhase.Amber && go ? m_Amber : phase == SignalPhase.Green && go ? m_Green : m_Red).Add(m);
+                }
+            }
+
+            Draw(m_Green, CityMaterials.Unlit(new Color(0.1f, 0.9f, 0.2f)));
+            Draw(m_Amber, CityMaterials.Unlit(new Color(1f, 0.7f, 0.1f)));
+            Draw(m_Red, CityMaterials.Unlit(new Color(0.95f, 0.1f, 0.1f)));
+        }
+
+        void Draw(List<Matrix4x4> matrices, Material material)
+        {
+            var parameters = new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
+            for (int start = 0; start < matrices.Count; start += Batch)
+            {
+                int count = Mathf.Min(Batch, matrices.Count - start);
+                matrices.CopyTo(start, m_Buffer, 0, count);
+                Graphics.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
+            }
+        }
+
+        void DrawNetwork(TrafficNetwork network)
+        {
+            if (m_MeshNetwork != network)
+            {
+                Destroy(m_LaneMesh);
+                Destroy(m_SidewalkMesh);
+                m_LaneMesh = BuildStrips(network, false, 3.5f);
+                m_SidewalkMesh = BuildStrips(network, true, 2.5f);
+                m_MeshNetwork = network;
+            }
+
+            Graphics.RenderMesh(new RenderParams(CityMaterials.Lit(LaneColor)), m_LaneMesh, 0, Matrix4x4.identity);
+            Graphics.RenderMesh(new RenderParams(CityMaterials.Lit(SidewalkColor)), m_SidewalkMesh, 0, Matrix4x4.identity);
+        }
+
+        static Mesh BuildStrips(TrafficNetwork network, bool walkways, float width)
+        {
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            void Strip(Polyline path, float w)
+            {
+                int first = vertices.Count;
+                for (int i = 0; i < path.PointCount; i++)
+                {
+                    float3 p = path[i];
+                    float3 dir = math.normalizesafe(path[math.min(i + 1, path.PointCount - 1)] - path[math.max(i - 1, 0)]);
+                    float3 side = new float3(dir.z, 0f, -dir.x) * (w * 0.5f);
+                    float y = MapSession.GroundHeight(p.x, p.z) + (walkways ? 0.2f : 0.12f);
+                    vertices.Add(new Vector3(p.x + side.x, y, p.z + side.z));
+                    vertices.Add(new Vector3(p.x - side.x, y, p.z - side.z));
+                    if (i > 0)
+                    {
+                        int a = first + (i - 1) * 2;
+                        triangles.AddRange(new[] { a, a + 1, a + 2, a + 1, a + 3, a + 2 });
+                    }
+                }
+            }
+
+            foreach (Lane lane in network.Lanes)
+            {
+                if (lane.IsWalkway == walkways)
+                {
+                    Strip(lane.Path, width);
+                }
+            }
+
+            foreach (Turn turn in network.Turns)
+            {
+                if (turn.IsWalking == walkways)
+                {
+                    Strip(turn.Path, walkways ? 2f : width);
+                }
+            }
+
+            var mesh = new Mesh { name = walkways ? "Traffic sidewalks" : "Traffic lanes", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+            mesh.SetVertices(vertices);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+    }
+}
