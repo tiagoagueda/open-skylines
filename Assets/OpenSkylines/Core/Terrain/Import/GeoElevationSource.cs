@@ -228,14 +228,14 @@ namespace OpenSkylines.Core.Terrain.Import
         /// </summary>
         public static string Import(string elevationFolder, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
-            Action<float> progress = null, string osmWaterFile = null) =>
+            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null) =>
             Import(Directory.GetFiles(elevationFolder, "*.tif"), outputFolder, name, latitude, longitude, width, length,
-                cellSize, progress, osmWaterFile);
+                cellSize, progress, osmWaterFile, osmLandUseFile);
 
         /// <summary>The same, from a list of elevation files.</summary>
         public static string Import(IEnumerable<string> elevationFiles, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
-            Action<float> progress = null, string osmWaterFile = null)
+            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
@@ -262,6 +262,15 @@ namespace OpenSkylines.Core.Terrain.Import
             if (water != null)
             {
                 MapStorage.WriteWaterLines(outputFolder, water.Lines);
+            }
+
+            if (osmLandUseFile != null)
+            {
+                // The first land-use plan, from what the land is used for today.
+                var landUse = LandUseFeatures.LoadOsm(osmLandUseFile, definition);
+                UnityEngine.Debug.Log($"OpenSkylines: {landUse.AreaCount} land-use areas");
+                using var plan = new Layers.CategoryLayer(Layers.LandUsePlan.LayerName, definition, Layers.LandUsePlan.CellFactor, landUse);
+                MapStorage.WriteCategoryLayer(outputFolder, plan, LandUseFeatures.Attribution);
             }
             return outputFolder;
         }

@@ -30,6 +30,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<RoadMeshPresenter>(city);
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);
+            AddIfMissing<LandUseTool>(city);
             AddIfMissing<DevCommandLine>(city);
             AddIfMissing<GameSpeedControls>(city);
         }

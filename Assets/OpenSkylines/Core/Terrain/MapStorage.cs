@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using Unity.Mathematics;
+using OpenSkylines.Core.Terrain.Layers;
 using UnityEngine;
 
 namespace OpenSkylines.Core.Terrain
@@ -22,6 +23,78 @@ namespace OpenSkylines.Core.Terrain
     {
         public const string MapFileName = "map.json";
         public const string WaterFolder = "water";
+        public const string LayersFolder = "layers";
+
+        [Serializable]
+        class LayerFile
+        {
+            public int Version = FormatVersion;
+            public int CellFactor;
+            public string Attribution;
+        }
+
+        /// <summary>Writes every tile of every level of a category layer from its source.</summary>
+        public static void WriteCategoryLayer(string folder, CategoryLayer layer, string attribution = null)
+        {
+            string root = Path.Combine(folder, LayersFolder, layer.Name);
+            Directory.CreateDirectory(root);
+            File.WriteAllText(Path.Combine(root, "layer.json"),
+                JsonUtility.ToJson(new LayerFile { CellFactor = layer.CellFactor, Attribution = attribution }, prettyPrint: true));
+            for (int level = 0; level < layer.LevelCount; level++)
+            {
+                string levelFolder = Path.Combine(root, "L" + level);
+                Directory.CreateDirectory(levelFolder);
+                for (int tz = 0; tz < layer.TilesZ(level); tz++)
+                {
+                    for (int tx = 0; tx < layer.TilesX(level); tx++)
+                    {
+                        byte[] cells = layer.GetTile(level, tx, tz);
+                        using FileStream stream = File.Create(Path.Combine(levelFolder, $"{tx}_{tz}.bin"));
+                        using var deflate = new DeflateStream(stream, System.IO.Compression.CompressionLevel.Optimal);
+                        deflate.Write(cells, 0, cells.Length);
+                    }
+                }
+            }
+        }
+
+        static void LoadCategoryLayers(string folder, TerrainMap map)
+        {
+            string root = Path.Combine(folder, LayersFolder);
+            if (!Directory.Exists(root)) return;
+            foreach (string dir in Directory.GetDirectories(root))
+            {
+                string json = Path.Combine(dir, "layer.json");
+                if (!File.Exists(json)) continue;
+                LayerFile file = JsonUtility.FromJson<LayerFile>(File.ReadAllText(json));
+                map.AddLayer(new CategoryLayer(Path.GetFileName(dir), map.Definition, file.CellFactor, new TileFileCategorySource(dir)));
+            }
+        }
+
+        /// <summary>Writes a layer's scenario or game changes (only the changed tiles) into a save stream.</summary>
+        public static void WriteLayerChanges(CategoryLayer layer, BinaryWriter writer)
+        {
+            var tiles = new List<KeyValuePair<int2, byte[]>>(layer.Overrides);
+            tiles.Sort((a, b) => a.Key.y != b.Key.y ? a.Key.y.CompareTo(b.Key.y) : a.Key.x.CompareTo(b.Key.x));
+            writer.Write(layer.Name);
+            writer.Write(tiles.Count);
+            foreach (KeyValuePair<int2, byte[]> tile in tiles)
+            {
+                writer.Write(tile.Key.x);
+                writer.Write(tile.Key.y);
+                writer.Write(tile.Value);
+            }
+        }
+
+        public static void ReadLayerChanges(TerrainMap map, BinaryReader reader)
+        {
+            CategoryLayer layer = map.Layer(reader.ReadString()) ?? throw new InvalidDataException("The save refers to a layer this map does not have.");
+            int count = reader.ReadInt32();
+            for (int t = 0; t < count; t++)
+            {
+                var key = new int2(reader.ReadInt32(), reader.ReadInt32());
+                layer.SetOverrideTile(key, reader.ReadBytes(CategoryLayer.Size * CategoryLayer.Size));
+            }
+        }
         const string WaterLinesFile = "lines.bin";
         const uint WaterLinesMagic = 0x4C57534F; // "OSWL"
 
@@ -182,7 +255,9 @@ namespace OpenSkylines.Core.Terrain
             IWaterSource water = Directory.Exists(Path.Combine(folder, WaterFolder))
                 ? new TileFileWaterSource(folder)
                 : null;
-            return new TerrainMap(file.Definition, source, water) { WaterLines = ReadWaterLines(folder) };
+            var map = new TerrainMap(file.Definition, source, water) { WaterLines = ReadWaterLines(folder) };
+            LoadCategoryLayers(folder, map);
+            return map;
         }
 
         static void WriteMapFile(string folder, MapFile file) =>
@@ -328,6 +403,38 @@ namespace OpenSkylines.Core.Terrain
             {
                 // A missing tile reads as sea floor rather than failing the whole map.
                 Array.Fill(heights, map.SeaLevel - 10f);
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
+
+    /// <summary>Category layer cells read from a map folder.</summary>
+    public sealed class TileFileCategorySource : ICategorySource
+    {
+        readonly string m_Folder;
+
+        public TileFileCategorySource(string folder) => m_Folder = folder;
+
+        public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
+        {
+            string path = Path.Combine(m_Folder, "L" + key.Level, $"{key.X}_{key.Z}.bin");
+            if (!File.Exists(path))
+            {
+                Array.Fill(cells, (byte)0);
+                return;
+            }
+
+            using FileStream stream = File.OpenRead(path);
+            using var inflate = new DeflateStream(stream, CompressionMode.Decompress);
+            int read = 0;
+            while (read < cells.Length)
+            {
+                int n = inflate.Read(cells, read, cells.Length - read);
+                if (n == 0) throw new InvalidDataException($"{path} is truncated.");
+                read += n;
             }
         }
 

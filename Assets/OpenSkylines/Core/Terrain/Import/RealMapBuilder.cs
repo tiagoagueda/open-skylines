@@ -88,7 +88,7 @@ namespace OpenSkylines.Core.Terrain.Import
         /// Elevation tiles that do not exist (open ocean) are skipped; the sea fills them.
         /// </summary>
         public string Build(string name, double latitude, double longitude, float width, float length,
-            string outputFolder, float cellSize = 8f, bool includeWater = true, Action<float> progress = null,
+            string outputFolder, float cellSize = 8f, bool includeWater = true, bool includeLandUse = true, Action<float> progress = null,
             CancellationToken cancel = default)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
@@ -139,8 +139,22 @@ namespace OpenSkylines.Core.Terrain.Import
                 }
             }
 
+            string landUse = null;
+            if (includeLandUse)
+            {
+                string folder = Path.Combine(CacheFolder, "osm");
+                Directory.CreateDirectory(folder);
+                landUse = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture,
+                    "landuse_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm", bounds.x, bounds.y, bounds.z, bounds.w));
+                if (!File.Exists(landUse))
+                {
+                    Status?.Invoke("Downloading land use from OpenStreetMap");
+                    DownloadOverpass(LandUseFeatures.OverpassQuery(bounds), landUse, cancel);
+                }
+            }
+
             Status?.Invoke($"Building {name}");
-            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm);
+            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse);
             Status?.Invoke($"{name} is ready");
             return outputFolder;
         }

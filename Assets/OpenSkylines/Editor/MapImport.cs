@@ -24,6 +24,7 @@ namespace OpenSkylines.Editor
     ///     -osimport-size   40000,30000      width,length in metres
     ///     -osimport-cell   8                metres between samples (optional)
     ///     -osimport-osm    file.osm         OpenStreetMap water to carve in (optional; Overpass XML with geometry)
+    ///     -osimport-landuse file.osm        OpenStreetMap land use to seed the land-use plan (optional)
     /// </summary>
     public static class MapImport
     {
@@ -83,7 +84,7 @@ namespace OpenSkylines.Editor
                         lastPercent = percent;
                         Debug.Log($"OpenSkylines: import {percent}%");
                     }
-                }, osm);
+                }, osm, Arg("-osimport-landuse"));
                 Debug.Log($"OpenSkylines: imported '{name}' to {output} in {watch.Elapsed.TotalSeconds:0.0} s");
             }
             catch (Exception e)

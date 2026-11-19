@@ -6,6 +6,9 @@ Shader "OpenSkylines/Terrain"
     {
         _SeaLevel ("Sea level", Float) = 0
         _SnowLine ("Snow line", Float) = 1800
+        _OverlayTex ("Overlay", 2D) = "black" {}
+        _OverlayRect ("Overlay origin (xy) and 1/size (zw)", Vector) = (0, 0, 1, 1)
+        _OverlayStrength ("Overlay strength", Float) = 0
     }
 
     SubShader
@@ -32,7 +35,12 @@ Shader "OpenSkylines/Terrain"
             CBUFFER_START(UnityPerMaterial)
                 float _SeaLevel;
                 float _SnowLine;
+                float4 _OverlayRect;
+                float _OverlayStrength;
             CBUFFER_END
+
+            TEXTURE2D(_OverlayTex);
+            SAMPLER(sampler_point_clamp);
 
             struct Attributes
             {
@@ -98,6 +106,14 @@ Shader "OpenSkylines/Terrain"
                 albedo = h < 0.0 ? seabed : albedo;
                 // Flat colours read as pastel under URP's bright ambient; deepen them.
                 albedo *= 0.72;
+
+                // Map overlay (land-use plan and the like), one texel per layer cell.
+                if (_OverlayStrength > 0.0)
+                {
+                    float2 uv = (input.positionWS.xz - _OverlayRect.xy) * _OverlayRect.zw;
+                    half4 overlay = SAMPLE_TEXTURE2D(_OverlayTex, sampler_point_clamp, uv);
+                    albedo = lerp(albedo, overlay.rgb * 0.8, overlay.a * _OverlayStrength);
+                }
 
                 Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
                 half3 ambient = SampleSH(n);

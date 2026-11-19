@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Terrain.Layers;
 using Unity.Mathematics;
+using PlanInfo = OpenSkylines.Core.Terrain.Layers.LandUsePlan;
 
 namespace OpenSkylines.Core.Terrain
 {
@@ -54,6 +56,29 @@ namespace OpenSkylines.Core.Terrain
         }
 
         public IHeightSource Source => m_Source;
+
+        readonly Dictionary<string, CategoryLayer> m_Layers = new Dictionary<string, CategoryLayer>();
+
+        /// <summary>
+        /// Per-map category layers by name, such as the land-use plan. Every map
+        /// has a land-use plan; on maps made without one it starts unplanned.
+        /// </summary>
+        public CategoryLayer Layer(string name)
+        {
+            if (!m_Layers.TryGetValue(name, out CategoryLayer layer) && name == PlanInfo.LayerName)
+            {
+                layer = new CategoryLayer(name, Definition, PlanInfo.CellFactor, new UniformCategorySource());
+                m_Layers[name] = layer;
+            }
+
+            return layer;
+        }
+
+        public CategoryLayer LandUsePlan => Layer(PlanInfo.LayerName);
+
+        public IEnumerable<CategoryLayer> AllLayers => m_Layers.Values;
+
+        internal void AddLayer(CategoryLayer layer) => m_Layers[layer.Name] = layer;
 
         /// <summary>Rivers, canals and streams as centre lines with true widths and water levels (imported maps only).</summary>
         public IReadOnlyList<Import.WaterLine> WaterLines { get; internal set; } = Array.Empty<Import.WaterLine>();
@@ -317,6 +342,8 @@ namespace OpenSkylines.Core.Terrain
         {
             m_Source.Dispose();
             m_Water.Dispose();
+            foreach (CategoryLayer layer in m_Layers.Values) layer.Dispose();
+            m_Layers.Clear();
             m_Cache.Clear();
             m_WaterCache.Clear();
             m_WaterLru.Clear();

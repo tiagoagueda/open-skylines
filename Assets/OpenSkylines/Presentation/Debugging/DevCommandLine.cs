@@ -19,6 +19,7 @@ namespace OpenSkylines.Presentation.Debugging
     ///   -osscreenshot file.png       save a screenshot after a few seconds, then quit
     ///   -osmap / -osnewmap           which map to open (see MapBootstrap)
     ///   -oseditor                    scenario editor pricing (terraforming is free)
+    ///   -oslanduse                   start with the land-use plan overlay shown
     ///   -osterraformdemo             raise a mound and dig a terrace by the start point
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900

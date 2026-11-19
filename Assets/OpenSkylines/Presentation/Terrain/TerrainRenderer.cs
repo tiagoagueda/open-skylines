@@ -38,6 +38,12 @@ namespace OpenSkylines.Presentation.Terrain
 
             /// <summary>Water surface in this chunk; null when it is all dry.</summary>
             public Mesh Water;
+
+            /// <summary>Overlay colours for this chunk, built while an overlay is shown.</summary>
+            public Texture2D Overlay;
+            public uint OverlayRevision;
+            public MaterialPropertyBlock Properties;
+            public ChunkKey Key;
             public Matrix4x4 Matrix;
             public int LastUsedFrame;
         }
@@ -108,8 +114,17 @@ namespace OpenSkylines.Presentation.Terrain
             m_Chunks.Clear();
         }
 
+        /// <summary>
+        /// A category layer to tint the terrain with (the land-use plan, for
+        /// example), and how each value is coloured. Null shows plain terrain.
+        /// </summary>
+        public static OpenSkylines.Core.Terrain.Layers.CategoryLayer Overlay;
+        public static System.Func<byte, Color32> OverlayColours;
+        const int OverlayTexels = 64;
+
         static void DestroyChunk(Chunk chunk)
         {
+            if (chunk.Overlay != null) Destroy(chunk.Overlay);
             Destroy(chunk.Mesh);
             if (chunk.Water != null)
             {
@@ -286,11 +301,21 @@ namespace OpenSkylines.Presentation.Terrain
                 layer = gameObject.layer,
             };
 
+            bool overlay = Overlay != null && OverlayColours != null;
+            m_TerrainMaterial.SetFloat("_OverlayStrength", overlay ? 0.75f : 0f);
+            int overlayBuilds = 0;
+
             int frame = Time.frameCount;
             foreach (ChunkKey key in m_Draw)
             {
                 Chunk chunk = m_Chunks[key];
                 chunk.LastUsedFrame = frame;
+                if (overlay && (chunk.Overlay == null || chunk.OverlayRevision != Overlay.Revision + 1) && overlayBuilds++ < 16)
+                {
+                    BuildOverlay(chunk);
+                }
+
+                terrainParams.matProps = overlay && chunk.Properties != null ? chunk.Properties : null;
                 Graphics.RenderMesh(terrainParams, chunk.Mesh, 0, chunk.Matrix);
             }
 
@@ -395,7 +420,7 @@ namespace OpenSkylines.Presentation.Terrain
 
             Vector3 position = new Vector3(origin.x, 0f, origin.y);
             Mesh water = BuildWater(level, i0, j0, cellsX, cellsZ, origin);
-            return new Chunk { Mesh = mesh, Water = water, Matrix = Matrix4x4.Translate(position) };
+            return new Chunk { Mesh = mesh, Water = water, Matrix = Matrix4x4.Translate(position), Key = key };
         }
 
         /// <summary>Hangs a strip below each edge so gaps to a coarser neighbour show ground, not sky.</summary>
@@ -434,6 +459,40 @@ namespace OpenSkylines.Presentation.Terrain
                     m_Indices.Add(b); m_Indices.Add(c); m_Indices.Add(d);
                 }
             }
+        }
+
+        void BuildOverlay(Chunk chunk)
+        {
+            float4 bounds = ChunkBounds(chunk.Key);
+            float extent = ChunkCells * m_Map.Spacing(chunk.Key.Level);
+            if (chunk.Overlay == null)
+            {
+                chunk.Overlay = new Texture2D(OverlayTexels, OverlayTexels, TextureFormat.RGBA32, false)
+                {
+                    filterMode = FilterMode.Point,
+                    wrapMode = TextureWrapMode.Clamp,
+                    name = "Overlay",
+                };
+                chunk.Properties = new MaterialPropertyBlock();
+            }
+
+            // Read the layer at about the resolution this chunk shows.
+            int level = (int)math.floor(math.log2(math.max(1f, extent / OverlayTexels / Overlay.CellSize)));
+            var pixels = new Color32[OverlayTexels * OverlayTexels];
+            for (int j = 0; j < OverlayTexels; j++)
+            {
+                for (int i = 0; i < OverlayTexels; i++)
+                {
+                    float2 p = bounds.xy + (new float2(i, j) + 0.5f) * (extent / OverlayTexels);
+                    pixels[j * OverlayTexels + i] = OverlayColours(Overlay.At(p, level));
+                }
+            }
+
+            chunk.Overlay.SetPixels32(pixels);
+            chunk.Overlay.Apply(false);
+            chunk.Properties.SetTexture("_OverlayTex", chunk.Overlay);
+            chunk.Properties.SetVector("_OverlayRect", new Vector4(bounds.x, bounds.y, 1f / extent, 1f / extent));
+            chunk.OverlayRevision = Overlay.Revision + 1;
         }
 
         /// <summary>

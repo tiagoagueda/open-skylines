@@ -266,6 +266,8 @@ namespace OpenSkylines.Core.Terrain.Import
         }
 
         /// <summary>Joins multipolygon member ways that share end points into closed rings.</summary>
+        internal static List<List<double2>> JoinRingsPublic(List<List<double2>> ways) => JoinRings(ways);
+
         static List<List<double2>> JoinRings(List<List<double2>> ways)
         {
             var open = new List<List<double2>>();

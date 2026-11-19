@@ -109,7 +109,10 @@ Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.Map
 OpenSkylines.exe -osrealmap 38.72,-9.14,40000,30000,Lisbon
 ```
 
-Lisbon builds this way in about two and a half minutes on the first run. The
+Land use is downloaded and seeded the same way (`-osimport-landuse` when
+importing from local files). Lisbon builds this way in about three minutes on
+the first run; its land use alone is a 73 MB download, so very large maps
+will need the land-use query split into pieces. The
 in-game version (point at a place, draw the rectangle) comes with the main
 menu; the grid spacing (`-osimport-cell`, 8 m by default) will be a setting
 there.
@@ -149,13 +152,36 @@ curl --data-urlencode "data=[timeout:180];(way[natural=water](S,W,N,E);relation[
 Then add `-osimport-osm water.osm` to the import. OSM data is (c)
 OpenStreetMap contributors under ODbL; the import records the attribution.
 
+## Map layers and the land-use plan
+
+Besides height and water, a map carries category layers: one byte per cell,
+in the same tile pyramid, at a cell size that is a power-of-two multiple of
+the terrain's (`CategoryLayer`). The original cells come from the map; any
+change made in a scenario or a game is kept apart as sparse override tiles
+(`MapStorage.WriteLayerChanges`), so it saves on its own and the original can
+be restored. Subsurface geology will be another such layer.
+
+The first is the land-use plan (`LandUse`, 16 m cells): unplanned,
+residential, commercial, light and heavy industry, agricultural, natural,
+protected reserve, park, transport. On real maps it is seeded from
+OpenStreetMap land use, natural cover, leisure and protected areas, painting
+larger areas first so smaller ones inside win, and protected areas last so
+nothing overrides them. Every map has a plan; invented maps start
+unplanned.
+
+In play, L shows the plan over the terrain with a legend. In the scenario
+editor (F9 for now) a class picked in the legend can be painted with the
+mouse; in a game the plan changes only through politics, which does not exist
+yet, so painting is refused there.
+
 ## On disk
 
 A map is a folder: `map.json` (definition and source), plus for tile maps
 `layer0/L{level}/{x}_{z}.bin`, each a deflate-compressed tile of 16-bit
 heights, and for imported water `water/L{level}/{x}_{z}.bin` (only tiles with
-water; raw 0 means dry) and `water/lines.bin`. Further per-map rasters, such
-as subsurface geology, can sit beside these folders. `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
+water; raw 0 means dry) and `water/lines.bin`, and `layers/{name}/` with a `layer.json` and deflated byte
+tiles per level for each category layer (the land-use plan is
+`layers/landuse`). `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
 
 ## Trying it
 
