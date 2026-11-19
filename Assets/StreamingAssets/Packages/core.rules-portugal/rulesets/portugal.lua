@@ -1,0 +1,238 @@
+-- Portugal: local government as Portuguese law has it (2025), simplified
+-- only where the game does not model the thing yet. The laws behind each
+-- part are named so they can be checked and kept up to date:
+--
+--   Lei Orgânica 1/2001   local elections (dates, D'Hondt, ties)
+--   Lei 169/99, art. 57   size of the câmara municipal
+--   Lei 46/2005           limit of three consecutive terms for mayors
+--   Lei 75/2013, art. 25  what the assembleia municipal decides
+--   Decreto-Lei 197/99    spending each body may authorise
+--   Lei 73/2013           local finances: taxes, debt limit (art. 52)
+--   CIMI, CIMT            property tax and property transfer tax
+--   Código da Estrada     the road code (Decreto-Lei 114/94, as amended)
+--   JAE Norma de Traçado  road design rules (1994)
+--
+-- Units: rates are fractions, money in euros, lengths in metres, speeds in
+-- km/h. The full format is in docs/RULESETS.md.
+
+-- The municipality applies "IMI familiar" (a fixed deduction for families
+-- with dependants living in their own home). Each câmara decides; most do.
+local IMI_FAMILIAR = true
+local IMI_FAMILIAR_DEDUCTION = { 30, 70, 140 }   -- 1, 2, 3 or more dependants (CIMI, art. 112.º-A)
+
+-- IMT on a buyer's own permanent home (CIMT, art. 17.º; 2024 table).
+-- Each row: up to this price, the rate, and the amount to deduct.
+local IMT_OWN_HOME = {
+  { up_to = 101917,     rate = 0,     deduct = 0 },
+  { up_to = 139412,     rate = 0.02,  deduct = 2038.34 },
+  { up_to = 190086,     rate = 0.05,  deduct = 6220.70 },
+  { up_to = 316772,     rate = 0.07,  deduct = 10022.42 },
+  { up_to = 633453,     rate = 0.08,  deduct = 13190.14 },
+  { up_to = 1102920,    rate = 0.06,  deduct = 0 },        -- single rate on the whole price
+  { up_to = math.huge,  rate = 0.075, deduct = 0 },
+}
+local IMT_OTHER_URBAN = 0.065
+local IMT_RURAL = 0.05
+
+local function imt(price, details)
+  local use = details.use or "own_home"
+  if use == "rural" then return price * IMT_RURAL end
+  if use ~= "own_home" then return price * IMT_OTHER_URBAN end
+  for _, row in ipairs(IMT_OWN_HOME) do
+    if price <= row.up_to then
+      return price * row.rate - row.deduct
+    end
+  end
+end
+
+return {
+  id = "portugal",
+  name = "Portugal",
+  country = "PT",
+  description = "Portuguese municipalities: a câmara and an assembleia elected by D'Hondt every four years, " ..
+    "IMI, derrama and a share of IRS set locally, health, police and the high-voltage grid run by the state.",
+
+  -- Elections ------------------------------------------------------------
+  -- Autárquicas every four years (last held 12 October 2025), on a Sunday
+  -- between 22 September and 14 October. The government picks the Sunday;
+  -- the game takes the first one in the window.
+  elections = {
+    term_years = 4,
+    cycle_year = 2025,
+    window = { from = { month = 9, day = 22 }, to = { month = 10, day = 14 } },
+    weekday = "sunday",
+    max_consecutive_terms = 3,
+    -- The first name on the most voted list for the câmara is mayor.
+    mayor_from = "camara",
+    bodies = {
+      { id = "camara", name = "Câmara Municipal", method = "dhondt", tie_break = "fewer_votes",
+        seats = function(electors, municipality)
+          if municipality == "Lisboa" then return 17 end
+          if municipality == "Porto" then return 13 end
+          if electors >= 100000 then return 11 end
+          if electors > 50000 then return 9 end
+          if electors > 10000 then return 7 end
+          return 5
+        end },
+      -- Directly elected members: at least three times the câmara. (The
+      -- presidents of the parish councils also sit, but parishes are not
+      -- modelled yet.)
+      { id = "assembleia", name = "Assembleia Municipal", method = "dhondt", tie_break = "fewer_votes",
+        seats_from = "camara", seats_multiple = 3 },
+    },
+  },
+
+  -- What needs a vote -------------------------------------------------------
+  -- "camara" is the elected executive (where the mayor may lack a
+  -- majority); "assembleia" is the deliberative assembly.
+  approvals = {
+    budget               = { by = "assembleia" },                       -- Lei 75/2013, art. 25.º 1 a)
+    tax_rate             = { by = "assembleia" },                       -- art. 25.º 1 d)
+    fees                 = { by = "assembleia" },                       -- taxas: art. 25.º 1 b)
+    loan                 = { by = "assembleia" },                       -- art. 25.º 1 f); Lei 73/2013, art. 49.º
+    land_use_plan_change = { by = "assembleia", consultation_days = 30, state_opinion = true },  -- PDM: public discussion, CCDR opinion
+    expropriation        = { by = "assembleia" },                       -- declaration of public utility
+    contested_project    = { by = "assembleia", consultation_days = 30, referendum_allowed = true },  -- local referendum: Lei Orgânica 4/2000
+    works = {                                                           -- Decreto-Lei 197/99, art. 18.º
+      { up_to = 149639.37, by = "mayor" },
+      { by = "camara" },
+    },
+    service_level        = { by = "mayor" },
+    transit_line         = { by = "camara" },
+    sell_land = {                                                       -- art. 25.º 1 i): above 1000 minimum monthly wages (870 € in 2025)
+      { up_to = 870000, by = "camara" },
+      { by = "assembleia" },
+    },
+    concession           = { by = "assembleia" },                       -- art. 25.º 1 p)
+    annexation           = { by = "state" },                            -- municipal boundaries are set by Parliament
+    merger               = { by = "state" },
+    heritage_demolition  = { by = "camara", state_opinion = true },     -- Património Cultural must agree for classified buildings
+  },
+
+  -- Taxes ------------------------------------------------------------------
+  -- The state sets most taxes. The municipality sets IMI on urban property,
+  -- the derrama and its share of IRS; it receives IMI and IMT in full.
+  taxes = {
+    { id = "imi_urban", name = "IMI, urban property", base = "assessed_value",
+      default_rate = 0.003, min_rate = 0.003, max_rate = 0.0045 },                    -- CIMI, art. 112.º
+    { id = "imi_rural", name = "IMI, rural property", base = "assessed_value",
+      set_by = "state", default_rate = 0.008, municipal_share = 1 },
+    { id = "irs_participation", name = "Share of IRS", base = "income_tax_collected",
+      default_rate = 0.05, min_rate = 0, max_rate = 0.05 },                           -- Lei 73/2013, art. 26.º; the rest goes back to taxpayers
+    { id = "derrama", name = "Derrama", base = "taxable_profit",
+      default_rate = 0.015, min_rate = 0, max_rate = 0.015 },                         -- Lei 73/2013, art. 18.º
+    { id = "imt", name = "IMT, property transfer", base = "sale_price", period = "transaction",
+      set_by = "state", default_rate = IMT_OTHER_URBAN, municipal_share = 1 },
+    { id = "irc", name = "IRC, corporate income tax", base = "taxable_profit",
+      set_by = "state", default_rate = 0.20 },                                       -- 2025
+    { id = "iva", name = "IVA, value added tax", base = "sale_price", period = "transaction",
+      set_by = "state", default_rate = 0.23 },
+  },
+
+  -- IMT brackets and IMI familiar. The game passes details it knows, such
+  -- as details.use ("own_home", "home", "other_urban", "rural"),
+  -- details.dependents and details.own_home.
+  tax_due = function(tax_id, base, rate, details)
+    if tax_id == "imt" then
+      return imt(base, details)
+    end
+    local due = base * rate
+    if tax_id == "imi_urban" and IMI_FAMILIAR and details.own_home and (details.dependents or 0) > 0 then
+      local n = math.min(details.dependents, 3)
+      due = due - IMI_FAMILIAR_DEDUCTION[n]
+    end
+    return due
+  end,
+
+  -- Total debt may not pass 1.5 times the average net current revenue of
+  -- the three previous years (Lei 73/2013, art. 52.º).
+  debt = { revenue_multiple = 1.5, years = 3 },
+
+  -- Land-use plan (PDM) categories, simplified from Decreto Regulamentar
+  -- 15/2015. Heights and densities are typical PDM values, not national law.
+  land_use_classes = {
+    { id = "espaco_central",        name = "Espaço central",            group = "mixed",        max_height_m = 25, max_floor_area_ratio = 3.0, other_use_share = 0.6,  parking_per_100m2 = 0.5 },
+    { id = "habitacional",          name = "Espaço habitacional",       group = "residential",  max_height_m = 16, max_floor_area_ratio = 1.6, other_use_share = 0.2,  front_setback_m = 3, parking_per_100m2 = 1 },
+    { id = "habitacional_baixa",    name = "Habitacional, baixa densidade", group = "residential", max_height_m = 7.5, max_floor_area_ratio = 0.5, other_use_share = 0.1, front_setback_m = 5, parking_per_100m2 = 1 },
+    { id = "atividades_economicas", name = "Espaço de atividades económicas", group = "industrial", max_height_m = 15, max_floor_area_ratio = 1.0, max_pollution_class = 2, other_use_share = 0.25, front_setback_m = 10, parking_per_100m2 = 1 },
+    { id = "industria_pesada",      name = "Indústria pesada",          group = "industrial",   max_height_m = 40, max_floor_area_ratio = 0.8, max_pollution_class = 3, front_setback_m = 15, parking_per_100m2 = 0.5 },
+    { id = "comercio_servicos",     name = "Comércio e serviços",       group = "commercial",   max_height_m = 20, max_floor_area_ratio = 2.0, other_use_share = 0.25, front_setback_m = 3, parking_per_100m2 = 2 },
+    { id = "agricola",              name = "Espaço agrícola",           group = "agricultural", max_height_m = 9,  max_floor_area_ratio = 0.03 },
+    { id = "florestal",             name = "Espaço florestal",          group = "natural",      max_height_m = 6,  max_floor_area_ratio = 0.005 },
+    { id = "natural",               name = "Espaço natural",            group = "natural" },
+    { id = "rede_natura",           name = "Rede Natura 2000 / REN",    group = "protected" },
+  },
+
+  -- Who runs what ------------------------------------------------------------
+  services = {
+    police = { owner = "state", municipal_option = true },   -- PSP and GNR; a municipal police is optional (Lei 19/2004)
+    fire = "municipality",                                   -- municipal and volunteer firefighters, funded locally
+    health = "state",                                        -- SNS; the player lobbies for health centres and hospitals
+    education_primary = "shared",                            -- buildings and non-teaching staff local, teachers national (Decreto-Lei 21/2019)
+    education_secondary = "shared",
+    higher_education = "state",
+    garbage = "municipality",                                -- collection; treatment is intermunicipal (networks.waste)
+    parks = "municipality",
+    deathcare = "municipality",                              -- cemeteries
+    civil_protection = "municipality",
+    social_housing = "shared",                               -- municipalities with IHRU funding
+    post = "private",                                        -- CTT
+    courts = "state",
+    prisons = "state",
+  },
+
+  networks = {
+    -- REN runs the very-high-voltage grid; E-Redes holds the national
+    -- high- and medium-voltage concession; low voltage is a municipal
+    -- concession.
+    power = { transmission = "state", high = "state", medium = "state", low = "municipality" },
+    gas = { transmission = "state", distribution = "private" },
+    -- Águas de Portugal's multimunicipal systems supply bulk water and treat
+    -- sewage; the municipality runs the pipes to homes.
+    water = { bulk = "state", distribution = "municipality" },
+    sewage = { treatment = "state", collection = "municipality" },
+    waste = { treatment = "intermunicipal", collection = "municipality" },
+    -- IP and CP for heavy rail; the Lisbon and Porto metros are state companies.
+    rail = { heavy = "state", metro = "state", light_rail = "state", tram = "municipality" },
+    -- Municipal lines are the municipality's; integrated passes and fare
+    -- zones belong to the metropolitan authority (Lei 52/2015).
+    transit = { authority = "municipality", integrated_fares = "intermunicipal" },
+  },
+
+  -- Road code ---------------------------------------------------------------
+  traffic = {
+    sides = { road = "right", heavy_rail = "left", light_rail = "right", tram = "right", metro = "right" },
+    junction_priority = "right",          -- art. 30.º
+    roundabout_priority = "circulating",  -- entering traffic gives way
+    turn_on_red = "where_signed",         -- only with a flashing amber arrow
+    pedestrian_priority_at_crossings = true,
+    min_driving_age = 18,
+    blood_alcohol_limit = 0.5,            -- art. 81.º
+    novice_blood_alcohol_limit = 0.2,     -- first three years, and professional drivers
+    -- JAE design norm: tightest curve per design speed.
+    min_curve_radius = { [40] = 55, [50] = 85, [60] = 130, [70] = 180, [80] = 240, [90] = 320, [100] = 420, [120] = 700 },
+    -- Speed limits from art. 27.º (cars; heavy goods vehicles), grades
+    -- approximately from the JAE norm.
+    road_classes = {
+      { id = "zona_30",    name = "Zona 30",                 owner = "municipality", urban = true, speed_limit = 30,  design_speed = 30,  max_grade = 0.12, min_curve_radius = 25 },
+      { id = "arruamento", name = "Arruamento",              owner = "municipality", urban = true, speed_limit = 50,  design_speed = 40,  max_grade = 0.12 },
+      { id = "avenida",    name = "Avenida",                 owner = "municipality", urban = true, speed_limit = 50,  design_speed = 60,  max_grade = 0.08 },
+      { id = "em",         name = "Estrada municipal",       owner = "municipality", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 60,  max_grade = 0.08 },
+      { id = "en",         name = "Estrada nacional",        owner = "state",        speed_limit = 90,  heavy_speed_limit = 80, design_speed = 80,  max_grade = 0.07 },
+      { id = "ic",         name = "Itinerário complementar", owner = "state",        speed_limit = 100, heavy_speed_limit = 80, design_speed = 100, max_grade = 0.05 },
+      { id = "autoestrada", name = "Autoestrada",            owner = "state",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
+    },
+  },
+
+  -- Each November the assembly must set next year's IMI rate, and tell the
+  -- tax authority by 31 December.
+  on_new_month = function(date)
+    if date.month == 11 then
+      game.command("post_notification", {
+        importance = "notable", area = "finance", source = "rules",
+        title = "Set next year's IMI rate",
+        body = "The Assembleia Municipal must approve the IMI rate for next year before 31 December.",
+      })
+    end
+  end,
+}
