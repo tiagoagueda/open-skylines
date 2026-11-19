@@ -33,6 +33,14 @@ namespace OpenSkylines.Core.Setup
 
         /// <summary>Any disaster can be triggered by hand, including unrealistic ones.</summary>
         GodModeDisasters = 1 << 4,
+
+        /// <summary>
+        /// God mode: the player also acts as the central government, and may
+        /// build, demolish, buy and sell national assets and services
+        /// (motorways, heavy rail, the national grid, state health and police)
+        /// outside the normal political process.
+        /// </summary>
+        GodModeGovernment = 1 << 5,
     }
 
     /// <summary>Which side a mode drives or runs on.</summary>

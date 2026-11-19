@@ -250,8 +250,8 @@ namespace OpenSkylines.Scripting
         /// <summary>Share of the running cost the municipal budget pays, in basis points.</summary>
         public int MunicipalCostShareBp { get; internal set; }
 
-        /// <summary>True when the player can build and run this service's buildings.</summary>
-        public bool PlayerBuilds => MunicipalOption || Owner == GovernmentLevel.Municipality || Owner == GovernmentLevel.Shared || Owner == GovernmentLevel.Intermunicipal;
+        /// <summary>True when the player can build and run this service's buildings (state services too, in god mode).</summary>
+        public bool PlayerBuilds => MunicipalOption || Owner == GovernmentLevel.Intermunicipal || Rules.PlayerActsAs(Owner);
     }
 
     /// <summary>A class of road: who owns it, its limits and its design rules.</summary>
@@ -271,6 +271,9 @@ namespace OpenSkylines.Scripting
         public long MinCurveRadiusCm { get; internal set; }
         /// <summary>Clear height under a structure over the road, in centimetres.</summary>
         public long MinClearanceCm { get; internal set; }
+
+        /// <summary>True when the player may build, rebuild and demolish roads of this class (state roads too, in god mode).</summary>
+        public bool PlayerBuilds => Rules.PlayerActsAs(Owner);
 
         /// <summary>The speed limit in centimetres per second, rounded down, for the traffic simulation.</summary>
         public int SpeedLimitCmPerS => (int)(SpeedLimitKmh * 100_000L / 3600);

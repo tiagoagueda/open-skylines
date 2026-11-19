@@ -205,7 +205,8 @@ networks = {
 Owners: `municipality`, `intermunicipal` (an association of municipalities
 or a metropolitan authority), `state`, `shared`, `private`. The player
 builds a service when the owner is the municipality, shared or
-intermunicipal, or when `municipal_option` is true. Services and network
+intermunicipal, or when `municipal_option` is true, and every state
+service in god mode. Services and network
 parts the ruleset leaves out are the municipality's. The service ids the
 game uses: `police`, `fire`, `health`, `education_primary`,
 `education_secondary`, `higher_education`, `garbage`, `parks`,
@@ -246,6 +247,18 @@ municipal classes and lobbies for the others.
 `on_new_day`, `on_new_month` and `on_new_year` get a `date` table
 (`year`, `month`, `day`) and run on the main thread at the start of each
 calendar day, after player commands. They act through `game.command`.
+
+### God mode
+
+With the god-mode cheat (`Cheats.GodModeGovernment`, chosen when a game
+starts) the player also acts as the central government. Everything a
+ruleset gives to the `state` becomes the player's to build, demolish, buy
+and sell: national roads and motorways, heavy rail, the national grid,
+state health, police, courts and the rest. Decisions with `by = "state"`
+become the player's alone. Local votes still apply, and intermunicipal and
+private assets are still negotiated or bought. Rulesets need nothing extra
+for this; the game reads it through `Rules.GodMode`, `PlayerBuilds`,
+`PlayerControlsNetwork` and `PlayerApprovalFor`.
 
 ## A scenario
 
@@ -368,7 +381,8 @@ saved game through `RulesStateAccess` (`Core/Rules/RulesState.cs`).
 | Economy and budget | `Tax(id)`, `TaxDue(...)`, `Debt.LimitCents(...)`, `RulesStateAccess.TaxRateBp(...)`, `SetTaxRateCommand` |
 | Politics | `Elections.NextElection(...)`, `SeatsFor(...)`, `AllocateSeats(...)` (or `SeatAllocation.Allocate`), `ApprovalFor(action, cents)` |
 | City services | `Service(id).Owner`, `.PlayerBuilds`, `.MunicipalCostShareBp` |
-| Utilities, rail, roads | `NetworkOwner(network, part)`, `RoadClass(id).Owner` |
+| Utilities, rail, roads | `NetworkOwner(network, part)`, `PlayerControlsNetwork(network, part)`, `RoadClass(id).Owner`, `.PlayerBuilds` |
+| Anything the player is about to decide | `PlayerApprovalFor(action, cents)` (god mode turns state decisions into the player's) |
 | Traffic | `Traffic.Sides`, `JunctionPriority`, `RoundaboutPriority`, `TurnOnRed`, `RoadClass(id).SpeedLimitCmPerS`, `MaxGradeBp`, `MinCurveRadiusCm` |
 | Zoning | `LandUse(id)` |
 | Any tool or building | `RulesStateAccess.IsUnlocked(entityManager, Features.Police)` |

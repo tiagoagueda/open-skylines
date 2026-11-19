@@ -404,7 +404,7 @@ namespace OpenSkylines.UI
             var cheats = Ui.Box("os-col");
             side.Add(cheats);
             cheats.Add(Ui.Text("CHEATS", "os-h3"));
-            foreach (Cheats cheat in new[] { Cheats.UnlimitedMoney, Cheats.UnlimitedResources, Cheats.TakeMunicipalityWithoutElection, Cheats.InstantConstruction, Cheats.GodModeDisasters })
+            foreach (Cheats cheat in new[] { Cheats.UnlimitedMoney, Cheats.UnlimitedResources, Cheats.TakeMunicipalityWithoutElection, Cheats.InstantConstruction, Cheats.GodModeDisasters, Cheats.GodModeGovernment })
             {
                 Cheats c = cheat;
                 var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c) };

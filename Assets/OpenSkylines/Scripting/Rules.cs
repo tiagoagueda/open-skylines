@@ -26,6 +26,25 @@ namespace OpenSkylines.Scripting
         public static bool ImposedByScenario { get; private set; }
 
         /// <summary>
+        /// God mode (the <c>GodModeGovernment</c> cheat): the player also acts
+        /// as the central government, so whatever the state owns or decides
+        /// becomes the player's to build, demolish, buy, sell and decide. Set
+        /// when a game starts, from its setup; it stays for that game.
+        /// </summary>
+        public static bool GodMode { get; private set; }
+
+        public static void SetGodMode(bool on) => GodMode = on;
+
+        /// <summary>
+        /// True when the player may build, run, demolish, buy or sell what
+        /// <paramref name="owner"/> holds: the municipality's own and shared
+        /// things always, everything in god mode. Intermunicipal and private
+        /// assets are negotiated or bought on the market, even in god mode.
+        /// </summary>
+        public static bool PlayerActsAs(GovernmentLevel owner) =>
+            owner == GovernmentLevel.Municipality || owner == GovernmentLevel.Shared || (GodMode && owner == GovernmentLevel.State);
+
+        /// <summary>
         /// Picks the ruleset to play with. A scenario's choice wins over the
         /// player's; a ruleset that is not loaded is an error, never a silent
         /// fallback, because the rules change the game.
@@ -61,6 +80,7 @@ namespace OpenSkylines.Scripting
             Current?.Dispose();
             Current = null;
             ImposedByScenario = false;
+            GodMode = false;
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

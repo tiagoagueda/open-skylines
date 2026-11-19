@@ -71,6 +71,9 @@ namespace OpenSkylines.Scripting
         public GovernmentLevel NetworkOwner(string network, string part) =>
             m_Networks.TryGetValue(network, out var parts) && parts.TryGetValue(part, out GovernmentLevel owner) ? owner : GovernmentLevel.Municipality;
 
+        /// <summary>True when the player may build, demolish, buy or sell that part of a network (state parts too, in god mode).</summary>
+        public bool PlayerControlsNetwork(string network, string part) => Rules.PlayerActsAs(NetworkOwner(network, part));
+
         public IEnumerable<(string network, string part, GovernmentLevel owner)> NetworkOwners =>
             m_Networks.SelectMany(n => n.Value.Select(p => (n.Key, p.Key, p.Value)));
 
@@ -87,6 +90,16 @@ namespace OpenSkylines.Scripting
             }
 
             return tiers.First(t => amountCents <= t.UpToCents);
+        }
+
+        /// <summary>
+        /// Like <see cref="ApprovalFor"/>, for what the player is about to do:
+        /// in god mode a decision the state would take is the player's alone.
+        /// </summary>
+        public ApprovalTier PlayerApprovalFor(string action, long amountCents = 0)
+        {
+            ApprovalTier tier = ApprovalFor(action, amountCents);
+            return Rules.GodMode && tier.By == ApproverKind.State ? ApprovalTier.MayorAlone : tier;
         }
 
         public IEnumerable<string> ApprovalActions => m_Approvals.Keys.OrderBy(k => k, StringComparer.Ordinal);

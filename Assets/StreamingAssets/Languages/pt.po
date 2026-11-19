@@ -177,6 +177,9 @@ msgstr "Construção instantânea"
 msgid "God mode disasters"
 msgstr "Catástrofes em modo deus"
 
+msgid "God mode: act as the central government"
+msgstr "Modo deus: agir como o governo central"
+
 msgid "Chosen now, fixed for the game. Cheats turn off some achievements."
 msgstr "Escolhidas agora, fixas para o jogo. As batotas desligam algumas conquistas."
 

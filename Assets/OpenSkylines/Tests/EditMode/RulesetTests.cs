@@ -208,6 +208,30 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void GodModeLetsThePlayerActAsTheCentralGovernment()
+        {
+            using Ruleset pt = LoadShipped("core.rules-portugal");
+            Assert.That(pt.Service("health").PlayerBuilds, Is.False);
+            Assert.That(pt.RoadClass("autoestrada").PlayerBuilds, Is.False);
+            Assert.That(pt.RoadClass("em").PlayerBuilds, Is.True);
+            Assert.That(pt.PlayerControlsNetwork("power", "transmission"), Is.False);
+            Assert.That(pt.PlayerApprovalFor(PoliticalActions.Merger).By, Is.EqualTo(ApproverKind.State));
+
+            Rules.SetGodMode(true);
+            Assert.That(pt.Service("health").PlayerBuilds, Is.True);
+            Assert.That(pt.Service("courts").PlayerBuilds, Is.True);
+            Assert.That(pt.RoadClass("autoestrada").PlayerBuilds, Is.True);
+            Assert.That(pt.PlayerControlsNetwork("power", "transmission"), Is.True);
+            Assert.That(pt.PlayerControlsNetwork("gas", "distribution"), Is.False, "private assets are still bought on the market");
+            Assert.That(pt.PlayerApprovalFor(PoliticalActions.Merger).By, Is.EqualTo(ApproverKind.Mayor));
+            Assert.That(pt.PlayerApprovalFor(PoliticalActions.Budget).BodyId, Is.EqualTo("assembleia"), "local votes still apply");
+            Assert.That(pt.ApprovalFor(PoliticalActions.Merger).By, Is.EqualTo(ApproverKind.State), "the ruleset's own data does not change");
+
+            Rules.Clear();
+            Assert.That(Rules.GodMode, Is.False, "god mode lasts one game");
+        }
+
+        [Test]
         public void PortugalFollowsThePortugueseRoadCode()
         {
             using Ruleset pt = LoadShipped("core.rules-portugal");

@@ -53,6 +53,7 @@ namespace OpenSkylines.UI
                 return false;
             }
 
+            Rules.SetGodMode(setup.Has(Cheats.GodModeGovernment));
             GameSetup.Current = setup.Clone();
             ResetSessionState();
             ResetClock(setup);
@@ -114,6 +115,7 @@ namespace OpenSkylines.UI
             Cheats.TakeMunicipalityWithoutElection => Translations.T("Take the municipality without an election"),
             Cheats.InstantConstruction => Translations.T("Instant construction"),
             Cheats.GodModeDisasters => Translations.T("God mode disasters"),
+            Cheats.GodModeGovernment => Translations.T("God mode: act as the central government"),
             _ => cheat.ToString(),
         };
 
