@@ -10,7 +10,7 @@ Forgejo starts nothing on push. The workflows wait in
 
 | Path | What it does |
 | --- | --- |
-| `DotNet/OpenSkylines.Pure.sln` | Builds the Unity-free game code as plain .NET and runs its tests with NUnit. No Unity, no license, about a minute. |
+| `DotNet/OpenSkylines.Pure.sln` | Builds the Unity-free game code as plain .NET and runs its tests with NUnit, including the string and translation checks. No Unity, no license, about a minute. |
 | `Tools/ci/unity.sh`, `Tools/ci/unity.ps1` | Run Unity in batch mode: edit-mode tests, or a Linux, Windows or macOS player. Same commands on every OS. |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs` | The build entry points the scripts and workflows call. |
@@ -64,6 +64,12 @@ library with C# 9, the same profile and language version Unity 6 uses, so code
 that builds here builds in Unity. The tests are the edit-mode test files that
 only touch that code (`EconomyModelTests`, `ModdingTests`), run by plain
 NUnit 3. They keep running in Unity's Test Runner too.
+
+The same solution holds the string tools (`OpenSkylines.I18n`) and their tests
+(`OpenSkylines.I18n.Tests`): the localisation code, plus a check of the whole
+repository that fails on hard-coded player-facing text, a translation template
+out of date with the code, or a broken language file. See "Text" in
+[UI.md](UI.md) and [TRANSLATING.md](TRANSLATING.md).
 
 Rules for keeping it working:
 

@@ -35,6 +35,11 @@ scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides
   declares which kinds of packages it allows; a resolved set reports the
   kinds loaded beyond the game's own (`ModResolution.ModdedKinds`, `None`
   for an unmodded game).
+- **Translations**: a package may carry gettext PO files in `languages/`
+  (`languages/pt-PT.po`). Once the package is part of a game they translate
+  its own text and may add to the game's, after the game's own files and
+  before the player's community files (`PackageLanguages`). How to write one:
+  [TRANSLATING.md](TRANSLATING.md).
 - **Where packages are found**: the game's own in
   `StreamingAssets/Packages` (folders in the editor, packed into `.osmod`
   files by every player build), community mods in `<persistent data>/Mods`.

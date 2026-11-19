@@ -45,6 +45,21 @@ merged, however good it is.
    git config merge.unityyamlmerge.driver "'<path to Unity>/Editor/Data/Tools/UnityYAMLMerge' merge -p %O %B %A %A"
    ```
 
+## Text and translations
+
+The game is written in British English. Every text a player reads goes through
+the translations (`Translations.T`, the `Ui` builders): see "Text" in
+[docs/UI.md](docs/UI.md). After adding or changing text, run
+
+```
+dotnet run --project DotNet/OpenSkylines.I18n -- extract
+dotnet test DotNet/OpenSkylines.Pure.sln
+```
+
+(.NET 8 SDK, no Unity needed) and commit the updated
+`Assets/StreamingAssets/Languages/openskylines.pot`. To translate the game,
+see [docs/TRANSLATING.md](docs/TRANSLATING.md).
+
 ## How the code is organised
 
 Four layers, each its own assembly. References only point down:

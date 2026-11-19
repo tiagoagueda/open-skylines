@@ -18,6 +18,9 @@ panels, no IMGUI). The design they follow is in
   commands, keyboard and mouse controls and command-line switches live in
   [COMMANDS.md](COMMANDS.md), updated in the same commit as the change. A
   test fails when a console command is missing from it.
+- **All player-facing text is British English and goes through the
+  translations** (Tiago, 19 November 2026): see "Text" below. Other languages
+  are community files; none ship yet.
 - **The UI never changes the simulation directly.** It reads it (the
   `SimClock` singleton, `MapSession`, `GameSession`) and acts through
   commands (`CommandQueue.Enqueue`), exactly like a tool. The only exceptions
@@ -40,9 +43,9 @@ panels, no IMGUI). The design they follow is in
 | Where | What |
 | --- | --- |
 | `Core/Setup/GameSetup.cs` | `GameSetup`, `Cheats`, `TrafficSides` (defaults: roads right, heavy rail left, light rail, tram and metro right) |
-| `Core/Setup/DisplayUnits.cs` | Metric or imperial text for lengths, areas, volumes. Display only |
+| `Core/Setup/DisplayUnits.cs` | Metric or imperial text for lengths, heights, areas, volumes, speeds and temperatures, numbers in the language's style. Display only |
 | `Core/Setup/WebMercator.cs` | Map-tile maths for the place picker |
-| `Core/Localization/Translations.cs` | `Translations.T("English")`, PO file reader |
+| `Core/Localization` | `Translations.T/TC/N/Mark`, `[Localised]`, PO files, plural rules, language codes, the made-up test language. Plain C#, also built and tested in .NET by `DotNet/` |
 | `Core/Notifications/NotificationFeed.cs` | The one timeline: `NotificationFeed.Post(...)`, filter by importance and area |
 | `UI/Common` | Shared panel and stylesheet, builders (`Ui.Text`, `Ui.Button`...), vector icons, tooltips, user settings |
 | `UI/Menu` | Start menu: new game (real place, generated, existing map), load, mods, settings |
@@ -92,21 +95,61 @@ should check `UserSettings.Current.IsAdvisorMuted(area)` before posting.
 Saved games and scenarios appear on the load page once `GameCatalog.ListSaves`,
 `ListScenarios` and `Open` are set by save and load (M1) and scenarios (M3).
 
-## Translations
+## Text
 
-English text is the key. Wrap every visible string in `Translations.T(...)`
-or build it with `Ui.Text`/`Ui.Button` (which translate and re-translate on a
-language change). Translations are gettext PO files:
-`StreamingAssets/Languages/<code>.po` ships with the game,
-`<persistent data>/Languages/<code>.po` is for community files and wins. The
-header `Language-Name` is what the settings page shows. A test checks that
-every shipped translation keeps the `{0}` placeholders of its English text.
+The game is written in **British English (en-GB)**, and that English is the
+key of every translation (gettext style). Translators work from
+`StreamingAssets/Languages/openskylines.pot`; their guide is
+[TRANSLATING.md](TRANSLATING.md). **Every text a player can read goes through
+the translations**; a check fails the build otherwise.
+
+How to write UI text:
+
+| You want | Write |
+| --- | --- |
+| A label, button, field or tooltip | `Ui.Text("Settings")`, `Ui.Button("Quit", ...)`, `Ui.Field("Resolution", control)`, `Ui.IconButton(icon, "Pause (Space)", ...)`, `Ui.LocaliseTooltip(element, "...")`. They translate, and re-translate when the language changes |
+| Text built in code | `Translations.T("New game")` |
+| Values in it | `Translations.T("Welcome to {0}", city)`: a format string with placeholders, **never** `$"Welcome to {city}"` (an interpolated string is a different key every time, so it can never be translated) |
+| A count | `Translations.N(count, "{0} household", "{0} households")`: languages have up to six plural forms; never pick singular or plural yourself |
+| The same English with two meanings | `Translations.TC("verb", "Load")` and `Translations.TC("electrical", "Load")` |
+| English kept in a table or field, translated when shown | `Translations.Mark("Off")` (or `Mark("month", "May")` with a context) so the tools find it; show it with `T`/`TC` |
+| A parameter or field that takes English | Mark it `[Localised]` (`[Localised("unit")]` for a context), as `Ui.Text`, `HudTool.Name`, `HudOverlay.Coming` and `ConsoleCommand.Help` are; the code that shows it translates it |
+| Distances, areas, speeds, money | `DisplayUnits.Length(metres)`, `Height`, `Area`, `Volume`, `Speed`, `Temperature`, `Money`, `Number`: metric or imperial by the player's setting, numbers in the language's style |
+| Dates | `GameDates.Day(ms)`, `GameDates.Short(ms)` |
+| A name, a number, a key, a brand | `Ui.Raw(text)`; a literal with words in `Ui.Raw` needs `// i18n-ignore: why` on the line |
+| A note for translators | A `// TRANSLATORS: ...` comment on the line above |
+
+Rules of thumb: whole sentences, not pieces glued together (word order
+changes between languages); no text in images; leave room, since other
+languages run longer than English. Notification titles and bodies are
+translated when posted (`NotificationFeed.Post(..., Translations.T("..."))`).
+Developer-only text (logs, exceptions, the IMGUI fallback panels of the tools,
+console command names) stays in English.
+
+**Checks.** `dotnet test DotNet/OpenSkylines.Pure.sln` (plain .NET 8,
+no Unity) tests the localisation code and fails on:
+
+- a literal with words reaching the screen untranslated: UI Toolkit `text`,
+  `tooltip`, `label` or `title`, `new Label("...")` and other controls,
+  `Ui.Raw("...")`, notification titles and bodies;
+- an interpolated string given to `T`, `TC`, `N` or a `[Localised]` member;
+- a template that is out of date with the code: run
+  `dotnet run --project DotNet/OpenSkylines.I18n -- extract` and commit
+  `openskylines.pot` with your change;
+- a shipped language file with broken placeholders or plural forms.
+
+`dotnet run --project DotNet/OpenSkylines.I18n -- check` prints the same
+problems with file and line; `-- audit` also lists word-like literals it cannot
+classify, to look over by hand. In the game, the console command
+`language qps-ploc` switches to a made-up language that shows every translated
+text accented and in brackets: anything still in plain English skipped the
+translations.
 
 ## Settings
 
 Four tabs, all saved in `settings.json` and applied at once:
 
-- **General**: language, units, interface size, advisors, notification filter, map data servers.
+- **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, advisors, notification filter, map data servers.
 - **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
 - **Sound**: master volume (the audio listener) and per-channel volumes in `GameAudio` (city sounds, ambience, interface) for the systems that will make sounds; mute in the background.
 - **Music**: on or off, volume, shuffle. `MusicPlayer` plays `.ogg`, `.mp3` and `.wav` files from `StreamingAssets/Music` and `<persistent data>/Music`.
@@ -116,7 +159,7 @@ Four tabs, all saved in `settings.json` and applied at once:
 **Ctrl+Shift+C** opens and closes the console, in the menu and in a city.
 Enter runs a command, Up and Down walk the history, Tab completes, Esc
 closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
-`pace day|week|month`, `date`, `notify`, `version`, `clear`.
+`pace day|week|month`, `date`, `notify`, `language`, `version`, `clear`.
 
 - **Cheats are hidden by default.** The cheats section of the new-game
   screen appears only after `cheats on`; the choice is saved in
