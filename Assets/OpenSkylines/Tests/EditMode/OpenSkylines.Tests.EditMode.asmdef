@@ -7,6 +7,7 @@
     "OpenSkylines.Commands",
     "OpenSkylines.Presentation",
     "OpenSkylines.Scripting",
+    "OpenSkylines.UI",
     "Unity.Collections",
     "Unity.Entities",
     "Unity.Mathematics",

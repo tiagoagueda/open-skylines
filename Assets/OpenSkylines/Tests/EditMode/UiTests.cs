@@ -1,0 +1,304 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using NUnit.Framework;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.UI;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.Tests
+{
+    public class TranslationTests
+    {
+        [TearDown]
+        public void BackToEnglish() => Translations.Use(Translations.English, null);
+
+        [Test]
+        public void PoFileReadsEntriesHeadersEscapesAndSkipsFuzzy()
+        {
+            const string po = "msgid \"\"\nmsgstr \"\"\n\"Language: pt\\n\"\n\"Language-Name: Português\\n\"\n\n" +
+                              "# a comment\nmsgid \"Start\"\nmsgstr \"Começar\"\n\n" +
+                              "msgid \"Two \"\n\"lines\"\nmsgstr \"Duas \"\n\"linhas\"\n\n" +
+                              "msgid \"Say \\\"hi\\\"\\n\"\nmsgstr \"Diga \\\"olá\\\"\\n\"\n\n" +
+                              "#, fuzzy\nmsgid \"Unsure\"\nmsgstr \"Incerto\"\n\n" +
+                              "msgid \"Empty\"\nmsgstr \"\"\n";
+            PoFile file = PoFile.Parse(po);
+            Assert.That(file.Headers["Language-Name"], Is.EqualTo("Português"));
+            Assert.That(file.Entries["Start"], Is.EqualTo("Começar"));
+            Assert.That(file.Entries["Two lines"], Is.EqualTo("Duas linhas"));
+            Assert.That(file.Entries["Say \"hi\"\n"], Is.EqualTo("Diga \"olá\"\n"));
+            Assert.That(file.Entries.ContainsKey("Unsure"), Is.False, "fuzzy entries are not used");
+            Assert.That(file.Entries.ContainsKey("Empty"), Is.False, "untranslated entries fall back to English");
+        }
+
+        [Test]
+        public void MissingTranslationsFallBackToEnglishAndFormatsFillIn()
+        {
+            Translations.Use("pt", new Dictionary<string, string> { { "Welcome to {0}", "Bem-vindo a {0}" } });
+            Assert.That(Translations.T("Welcome to {0}", "Lisboa"), Is.EqualTo("Bem-vindo a Lisboa"));
+            Assert.That(Translations.T("Not translated"), Is.EqualTo("Not translated"));
+        }
+
+        [Test]
+        public void ShippedPortugueseKeepsEveryPlaceholder()
+        {
+            string folder = Path.Combine(Application.streamingAssetsPath, "Languages");
+            PoFile file = PoFile.Parse(File.ReadAllText(Path.Combine(folder, "pt.po")));
+            Assert.That(file.Entries.Count, Is.GreaterThan(150));
+            Assert.That(file.Headers["Language-Name"], Is.EqualTo("Português"));
+            var placeholder = new Regex(@"\{\d+\}");
+            foreach (KeyValuePair<string, string> entry in file.Entries)
+            {
+                var english = placeholder.Matches(entry.Key).Select(m => m.Value).OrderBy(v => v);
+                var translated = placeholder.Matches(entry.Value).Select(m => m.Value).OrderBy(v => v);
+                Assert.That(translated, Is.EqualTo(english), $"placeholders differ in \"{entry.Key}\"");
+            }
+
+            Assert.That(Translations.Available(folder), Is.EquivalentTo(new[] { "en", "pt" }));
+        }
+
+        [Test]
+        public void LoadingAnUnknownLanguageStaysInEnglish()
+        {
+            Translations.Load("xx", Path.Combine(Application.streamingAssetsPath, "Languages"));
+            Assert.That(Translations.Language, Is.EqualTo(Translations.English));
+        }
+    }
+
+    public class DisplayTests
+    {
+        [Test]
+        public void LengthsAreMetricOrImperial()
+        {
+            Assert.That(DisplayUnits.Length(850, UnitSystem.Metric), Is.EqualTo("850 m"));
+            Assert.That(DisplayUnits.Length(12_400, UnitSystem.Metric), Is.EqualTo("12.4 km"));
+            Assert.That(DisplayUnits.Length(200_000, UnitSystem.Metric), Is.EqualTo("200 km"));
+            Assert.That(DisplayUnits.Length(100, UnitSystem.Imperial), Is.EqualTo("328 ft"));
+            Assert.That(DisplayUnits.Length(16_093.44, UnitSystem.Imperial), Is.EqualTo("10.0 mi"));
+        }
+
+        [Test]
+        public void AreasUseHectaresAndSquareKilometres()
+        {
+            Assert.That(DisplayUnits.Area(50_000, UnitSystem.Metric), Is.EqualTo("5 ha"));
+            Assert.That(DisplayUnits.Area(96_000_000, UnitSystem.Metric), Is.EqualTo("96 km²"));
+            Assert.That(DisplayUnits.Area(4046.8564224 * 10, UnitSystem.Imperial), Is.EqualTo("10 ac"));
+        }
+
+        [Test]
+        public void WeekdaysAndDates()
+        {
+            long start = GameCalendar.ToMilliseconds(2026, 1, 1, 6, 5);
+            Assert.That(GameDates.Weekday(GameCalendar.DayNumber(start)), Is.EqualTo(3), "1 January 2026 is a Thursday");
+            Assert.That(GameDates.Weekday(0), Is.EqualTo(3), "1 January 1970 was a Thursday");
+            Assert.That(GameDates.Day(start), Is.EqualTo("Thu 1 January 2026"));
+            Assert.That(GameDates.Time(start), Is.EqualTo("06:05"));
+        }
+    }
+
+    public class WebMercatorTests
+    {
+        [Test]
+        public void PixelsRoundTrip()
+        {
+            foreach ((double lat, double lon) in new[] { (38.7223, -9.1393), (-33.86, 151.21), (64.13, -21.9), (0.0, 0.0) })
+            {
+                double2 pixel = WebMercator.ToPixel(lat, lon, 12);
+                double2 back = WebMercator.ToLatLon(pixel, 12);
+                Assert.That(back.x, Is.EqualTo(lat).Within(1e-9));
+                Assert.That(back.y, Is.EqualTo(lon).Within(1e-9));
+            }
+        }
+
+        [Test]
+        public void ZoomZeroIsOneTile()
+        {
+            Assert.That(WebMercator.ToPixel(0, -180, 0).x, Is.EqualTo(0).Within(1e-9));
+            Assert.That(WebMercator.ToPixel(0, 180, 0).x, Is.EqualTo(256).Within(1e-9));
+            Assert.That(WebMercator.ToPixel(0, 0, 0).y, Is.EqualTo(128).Within(1e-9));
+        }
+
+        [Test]
+        public void AreaAndRectangleAgree()
+        {
+            WebMercator.AreaToRectangle(38.72, -9.14, 12_000, 8_000, out double2 sw, out double2 ne);
+            WebMercator.RectangleToArea(sw, ne, out double lat, out double lon, out double width, out double length);
+            Assert.That(lat, Is.EqualTo(38.72).Within(1e-9));
+            Assert.That(lon, Is.EqualTo(-9.14).Within(1e-9));
+            Assert.That(width, Is.EqualTo(12_000).Within(0.01));
+            Assert.That(length, Is.EqualTo(8_000).Within(0.01));
+            // A degree of latitude is about 111 km anywhere; a degree of longitude shrinks with latitude.
+            Assert.That(ne.x - sw.x, Is.EqualTo(8_000 / 111_000.0).Within(0.001));
+            Assert.That(WebMercator.MetresPerDegree(60).y, Is.EqualTo(55_800).Within(200));
+        }
+    }
+
+    public class NotificationTests
+    {
+        [SetUp]
+        public void Empty() => NotificationFeed.Clear();
+
+        [TearDown]
+        public void Clean() => NotificationFeed.Clear();
+
+        [Test]
+        public void FiltersByImportanceAndAreaNewestFirst()
+        {
+            NotificationFeed.Post(1, NotificationArea.Finance, Importance.Info, "a");
+            NotificationFeed.Post(2, NotificationArea.Transport, Importance.Warning, "b");
+            NotificationFeed.Post(3, NotificationArea.Finance, Importance.Critical, "c", location: new float3(1, 2, 3));
+            Assert.That(NotificationFeed.Filter(Importance.Info).Select(n => n.Title), Is.EqualTo(new[] { "c", "b", "a" }));
+            Assert.That(NotificationFeed.Filter(Importance.Warning).Select(n => n.Title), Is.EqualTo(new[] { "c", "b" }));
+            Assert.That(NotificationFeed.Filter(Importance.Info, new[] { NotificationArea.Finance }).Select(n => n.Title), Is.EqualTo(new[] { "c", "a" }));
+            Assert.That(NotificationFeed.Items[0].HasLocation, Is.False);
+            Assert.That(NotificationFeed.Items[2].HasLocation, Is.True);
+            Assert.That(NotificationFeed.Items.Select(n => n.Id), Is.Ordered.Ascending);
+        }
+
+        [Test]
+        public void KeepsOnlyTheMostRecent()
+        {
+            for (int i = 0; i < NotificationFeed.Capacity + 10; i++)
+            {
+                NotificationFeed.Post(i, NotificationArea.General, Importance.Info, i.ToString());
+            }
+
+            Assert.That(NotificationFeed.Items.Count, Is.EqualTo(NotificationFeed.Capacity));
+            Assert.That(NotificationFeed.Items[0].Title, Is.EqualTo("10"));
+        }
+    }
+
+    public class GameSetupTests
+    {
+        [Test]
+        public void DefaultsFollowTheDecisions()
+        {
+            var setup = new GameSetup();
+            Assert.That(setup.Mode, Is.EqualTo(GameMode.Sandbox));
+            Assert.That(setup.Pace, Is.EqualTo(CalendarPace.DayPerHour));
+            Assert.That(setup.Cheats, Is.EqualTo(Cheats.None));
+            Assert.That(setup.TrafficSides.Road, Is.EqualTo(TrafficSide.Right));
+            Assert.That(setup.TrafficSides.HeavyRail, Is.EqualTo(TrafficSide.Left));
+            Assert.That(setup.TrafficSides.LightRail, Is.EqualTo(TrafficSide.Right));
+            Assert.That(setup.TrafficSides.Tram, Is.EqualTo(TrafficSide.Right));
+            Assert.That(setup.TrafficSides.Metro, Is.EqualTo(TrafficSide.Right));
+            Assert.That(setup.Disasters, Is.EqualTo(DisasterSetting.Off));
+        }
+
+        [Test]
+        public void ClonesAreIndependentAndSurviveJson()
+        {
+            var setup = new GameSetup
+            {
+                Cheats = Cheats.UnlimitedMoney | Cheats.InstantConstruction,
+                Pace = CalendarPace.MonthPerHour,
+                EnabledMods = new[] { "someone.props" },
+            };
+            setup.TrafficSides.Road = TrafficSide.Left;
+            GameSetup copy = setup.Clone();
+            copy.EnabledMods[0] = "changed";
+            Assert.That(setup.EnabledMods[0], Is.EqualTo("someone.props"));
+
+            var back = JsonUtility.FromJson<GameSetup>(JsonUtility.ToJson(setup));
+            Assert.That(back.Has(Cheats.UnlimitedMoney), Is.True);
+            Assert.That(back.Has(Cheats.GodModeDisasters), Is.False);
+            Assert.That(back.Pace, Is.EqualTo(CalendarPace.MonthPerHour));
+            Assert.That(back.TrafficSides, Is.EqualTo(setup.TrafficSides));
+            Assert.That(back.EnabledMods, Is.EqualTo(new[] { "someone.props" }));
+        }
+    }
+
+    public class MenuTests
+    {
+        [Test]
+        public void ParsesNominatimResults()
+        {
+            const string json = "[{\"display_name\":\"Lisboa, Portugal\",\"lat\":\"38.7077507\",\"lon\":\"-9.1365919\"," +
+                                "\"boundingbox\":[\"38.6913994\",\"38.7967584\",\"-9.2298356\",\"-9.0863328\"]},{\"display_name\":\"bad\",\"lat\":\"x\",\"lon\":\"1\"}]";
+            List<PlaceSearch.Result> results = PlaceSearch.Parse(json);
+            Assert.That(results.Count, Is.EqualTo(1));
+            Assert.That(results[0].Name, Is.EqualTo("Lisboa, Portugal"));
+            Assert.That(results[0].Latitude, Is.EqualTo(38.7077507).Within(1e-9));
+            Assert.That(results[0].Bounds[3], Is.EqualTo(-9.0863328).Within(1e-9));
+        }
+
+        [Test]
+        public void ListsMapFoldersWithTheirSize()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "os-ui-maps-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                string folder = Path.Combine(root, "Somewhere");
+                Directory.CreateDirectory(folder);
+                Directory.CreateDirectory(Path.Combine(root, "not a map"));
+                var definition = Core.Terrain.MapDefinition.Create(12_000, 8_000);
+                OpenSkylines.Core.Terrain.MapStorage.WriteProcedural(folder, "Somewhere nice", definition,
+                    OpenSkylines.Core.Terrain.ProceduralSettings.Default(7));
+                List<MapListing> maps = MapCreation.ListExisting(root);
+                Assert.That(maps.Count, Is.EqualTo(1));
+                Assert.That(maps[0].Name, Is.EqualTo("Somewhere nice"));
+                Assert.That(maps[0].Definition.Width, Is.EqualTo(12_000));
+                Assert.That(maps[0].Definition.CellSize, Is.EqualTo(8));
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+
+        [Test]
+        public void SafeNamesAreFolderNames()
+        {
+            Assert.That(MapCreation.SafeName("Porto: centre/Ribeira"), Is.EqualTo("Porto_ centre_Ribeira"));
+            Assert.That(MapCreation.SafeName("  "), Is.EqualTo("Real place"));
+        }
+
+        [Test]
+        public void GeneratedPreviewMatchesTheMapShape()
+        {
+            Texture2D preview = MapCreation.Preview(24_000, 12_000, 2026, 128);
+            try
+            {
+                Assert.That(preview.width, Is.EqualTo(128));
+                Assert.That(preview.height, Is.EqualTo(64));
+            }
+            finally
+            {
+                Object.DestroyImmediate(preview);
+            }
+        }
+
+        [Test]
+        public void PagesBuildWithoutErrors()
+        {
+            Assert.That(SettingsPage.Build(null).Query<Button>().ToList().Count, Is.GreaterThan(10));
+            Assert.That(ModsPage.Build().Query<Toggle>().ToList().Count, Is.GreaterThan(0), "the core packages are listed");
+            Assert.That(LoadPage.Build().Query<Label>().ToList().Count, Is.GreaterThan(0));
+            foreach (NewGamePage.Source source in new[] { NewGamePage.Source.RealPlace, NewGamePage.Source.Generated, NewGamePage.Source.Existing })
+            {
+                var page = new NewGamePage(() => new VisualElement(), source);
+                Assert.That(page.Root.Query<Button>().Where(b => b.text == "Start").ToList().Count, Is.EqualTo(1));
+                if (source == NewGamePage.Source.RealPlace)
+                {
+                    Assert.That(page.Root.Query<PlacePicker>().ToList().Count, Is.EqualTo(1));
+                }
+            }
+        }
+
+        [Test]
+        public void IconsCoverEveryKind()
+        {
+            foreach (IconKind kind in System.Enum.GetValues(typeof(IconKind)))
+            {
+                var icon = new Icon(kind);
+                Assert.That(icon.Kind, Is.EqualTo(kind));
+            }
+        }
+    }
+}
