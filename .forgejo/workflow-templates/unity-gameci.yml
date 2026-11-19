@@ -1,10 +1,16 @@
-# Tests on every push and pull request; desktop builds on main and on demand.
+# INERT TEMPLATE. Forgejo only runs files in .forgejo/workflows/, so this does
+# nothing until it is copied there (docs/CI.md, "Turning CI on").
 #
-# Needs, once, on the server (see docs/CI.md):
-#   - a Forgejo runner with the label "unity", running jobs on the host
-#     (Docker installed, about 16 GB RAM and 50 GB free disk)
+# Option B in docs/CI.md: Unity in GameCI's Docker images, on a Linux runner.
+# Edit-mode tests on every push and pull request; desktop builds on main and
+# on demand. Use this OR unity-host.yml, not both.
+#
+# Needs, once, on the server:
+#   - a Linux Forgejo runner with the label "unity-docker", running jobs on
+#     the host (labels unity-docker:host; Docker installed, about 16 GB RAM
+#     and 50 GB free disk)
 #   - repository secrets UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD
-name: CI
+name: Unity (GameCI)
 
 on:
   push:
@@ -13,33 +19,13 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: unity-gameci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Check project
-    runs-on: unity
-    outputs:
-      ready: ${{ steps.check.outputs.ready }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: check
-        name: Check that the project has been opened in Unity once
-        run: |
-          if [ -f ProjectSettings/ProjectVersion.txt ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-            echo "Unity version: $(grep m_EditorVersion: ProjectSettings/ProjectVersion.txt)"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::ProjectSettings/ProjectVersion.txt is missing. Open the project in Unity once and commit the generated files (docs/FIRST_OPEN.md). Skipping tests and builds."
-          fi
-
   test:
     name: Tests
-    needs: check
-    if: needs.check.outputs.ready == 'true'
-    runs-on: unity
+    runs-on: unity-docker
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -50,14 +36,14 @@ jobs:
           path: Library
           key: library-test-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: library-test-
-      - name: Run edit-mode and play-mode tests
+      - name: Run edit-mode tests
         uses: https://github.com/game-ci/unity-test-runner@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
-          testMode: all
+          testMode: editmode
           artifactsPath: test-results
       - name: Upload test results
         if: always()
@@ -68,18 +54,21 @@ jobs:
 
   build:
     name: Build ${{ matrix.targetPlatform }}
-    needs: [check, test]
-    if: needs.check.outputs.ready == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
-    runs-on: unity
+    needs: test
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: unity-docker
     timeout-minutes: 90
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        targetPlatform:
-          - StandaloneLinux64
-          - StandaloneWindows64
-          - StandaloneOSX
+        include:
+          - targetPlatform: StandaloneLinux64
+            executable: OpenSkylines.x86_64
+          - targetPlatform: StandaloneWindows64
+            executable: OpenSkylines.exe
+          - targetPlatform: StandaloneOSX
+            executable: OpenSkylines.app
     steps:
       - uses: actions/checkout@v4
         with:
@@ -98,6 +87,8 @@ jobs:
         with:
           targetPlatform: ${{ matrix.targetPlatform }}
           buildName: OpenSkylines
+          buildMethod: OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine
+          customParameters: -buildOutput build/${{ matrix.targetPlatform }}/${{ matrix.executable }}
           versioning: None
       - name: Upload build
         uses: https://code.forgejo.org/forgejo/upload-artifact@v4

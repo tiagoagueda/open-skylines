@@ -1,0 +1,98 @@
+# INERT TEMPLATE. Forgejo only runs files in .forgejo/workflows/, so this does
+# nothing until it is copied there (docs/CI.md, "Turning CI on").
+#
+# Edit-mode tests on every push; Linux, Windows and macOS players on main and
+# on demand. Runs on a machine that already has Unity 6000.3.28f1 installed
+# and activated (option A in docs/CI.md), through Tools/ci/unity.sh or
+# unity.ps1. No Unity secrets are stored in Forgejo.
+#
+# Needs a Forgejo runner registered with the label "unity" in host mode
+# (labels unity:host), with Git LFS and Node.js on its PATH.
+name: Unity
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: unity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  editmode:
+    name: Edit-mode tests
+    runs-on: unity
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: library-${{ runner.os }}-editmode-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: library-${{ runner.os }}-editmode-
+      - name: Run edit-mode tests (Windows)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\Tools\ci\unity.ps1 test-editmode "${{ github.workspace }}\Logs\editmode-results.xml"
+      - name: Run edit-mode tests (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: Tools/ci/unity.sh test-editmode "${{ github.workspace }}/Logs/editmode-results.xml"
+      - name: Upload test results and log
+        if: always()
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: editmode-results
+          path: |
+            Logs/editmode-results.xml
+            Logs/ci-editmode.log
+
+  build:
+    name: Build ${{ matrix.platform }}
+    needs: editmode
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: unity
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      # One Unity at a time on the build machine.
+      max-parallel: 1
+      matrix:
+        include:
+          - platform: linux
+            folder: StandaloneLinux64
+          - platform: windows
+            folder: StandaloneWindows64
+          - platform: macos
+            folder: StandaloneOSX
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: library-${{ runner.os }}-${{ matrix.platform }}-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: library-${{ runner.os }}-${{ matrix.platform }}-
+      - name: Build (Windows host)
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: .\Tools\ci\unity.ps1 build ${{ matrix.platform }}
+      - name: Build (Linux or macOS host)
+        if: runner.os != 'Windows'
+        run: Tools/ci/unity.sh build ${{ matrix.platform }}
+      - name: Upload player
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: OpenSkylines-${{ matrix.platform }}
+          path: Build/${{ matrix.folder }}
+          retention-days: 14
+      - name: Upload build log
+        if: failure()
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: build-log-${{ matrix.platform }}
+          path: Logs/ci-build-${{ matrix.platform }}.log

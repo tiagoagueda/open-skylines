@@ -1,0 +1,39 @@
+# INERT TEMPLATE. Forgejo only runs files in .forgejo/workflows/, so this does
+# nothing until it is copied there (docs/CI.md, "Turning CI on").
+#
+# Plain .NET tests of the Unity-free code (DotNet/OpenSkylines.Pure.sln).
+# Needs no Unity and no license: any Forgejo runner with the default
+# "docker" label works. Takes about a minute.
+name: .NET tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: dotnet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unity-free tests
+    runs-on: docker
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: https://github.com/actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test
+        run: dotnet test DotNet/OpenSkylines.Pure.sln --logger "trx;LogFileName=dotnet-results.trx" --results-directory DotNet/TestResults
+      - name: List Unity-free files not covered yet
+        if: always()
+        run: Tools/ci/check-pure-sources.sh
+      - name: Upload test results
+        if: always()
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: dotnet-test-results
+          path: DotNet/TestResults
