@@ -16,6 +16,375 @@ msgstr ""
 msgid "Unlocked: {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+msgid "Commute"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+msgid "Housing costs"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+msgid "Public services"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Pollution"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Noise"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+msgid "Safety"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+msgid "Jobs"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+msgid "Taxes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} governs the town"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} has no majority in the assembly: votes need partners"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Public consultation opens: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Referendum called on {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Consultation closed: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "The state supports {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "The state objects to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Residents start a petition against {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Petition against {0} delivered with {1} signatures"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Enough signatures to force a referendum on {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Protest against {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} starts a petition against {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Assembly approves {0} ({1} for, {2} against)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Assembly rejects {0} ({1} for, {2} against)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Referendum: yes to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Referendum: no to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} is turned down"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} is approved"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Opponents take {0} to court"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Court annuls the approval of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Court upholds {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Not possible now"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "They stand too far from you"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} refuses to govern with {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} joins {1} in government"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} leaves the government"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Promises are made in the campaign"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Three promises at most"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Already promised"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} promises: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "The election campaign begins: choose up to three promises"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Promise kept: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Promise broken: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} leaves the government over a broken agreement"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} tables a motion of no confidence in the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "No confidence in the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "The mayor survives a motion of no confidence"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Motion of no confidence passes: {0} takes over the town"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "You are in opposition until the next election"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "The mayor cannot stand again: {0} fields a new candidate"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} is re-elected"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} wins the election"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "{0} wins the election; you lead the opposition"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "A new national government takes office"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Raise {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs Assets/OpenSkylines/Core/Politics/Promises.cs
+#, csharp-format
+msgid "Cut {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents are fed up with their commutes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents say homes cost too much"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents miss schools, clinics and parks nearby"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents complain about dirty air"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents complain about noise"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents feel unsafe in their streets"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents cannot find work"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents say local taxes are too high"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents praise how easy it is to get around"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents find homes affordable"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents are pleased with public services"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents enjoy the clean air"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents enjoy quiet streets"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents feel safe"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents find work easily"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+msgid "Residents find local taxes fair"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Add a park"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Build a transit line"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Build social housing"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Build a school"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Build a new road"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Shorter commutes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Cleaner air"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Safer streets"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Affordable homes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "Quieter neighbourhoods"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "More jobs"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+msgid "No new debt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Promises.cs
+#, csharp-format
+msgid "Freeze {0}"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -673,14 +1042,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Arrives with the environment fields (M4)."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Pollution"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Noise"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs

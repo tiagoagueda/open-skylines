@@ -1,0 +1,386 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Politics;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>The politics model on its own: parties, opinion, proposals, elections, promises and scandals.</summary>
+    public class PoliticsModelTests
+    {
+        static readonly long Start = GameCalendar.ToMilliseconds(2026, 1, 1);
+
+        sealed class Taxes : ICityReadings
+        {
+            public readonly Dictionary<string, int> Rates = new Dictionary<string, int>();
+            public long Debt;
+            public int Unemployment = 700;
+            public long MoneyCents => 0;
+            public long DebtCents => Debt;
+            public int UnemploymentRateBp => Unemployment;
+            public int TaxRateBp(string taxId) => Rates.TryGetValue(taxId, out int r) ? r : 40;
+        }
+
+        static PoliticsWorld World(out Taxes city, int households = 600, uint seed = 3, SimpleRules rules = null, Ideology? player = null)
+        {
+            city = new Taxes();
+            var services = new PoliticsServices
+            {
+                Voters = new StubVoters { Count = () => households, Seed = seed },
+                City = city,
+            };
+            var w = new PoliticsWorld(rules ?? new SimpleRules(), services, seed, Start, new PoliticsSetup { PlayerIdeology = player });
+            w.StepDay(Start);
+            return w;
+        }
+
+        static long DayMs(long day) => day * GameCalendar.MsPerDay;
+
+        static void RunDays(PoliticsWorld w, int days)
+        {
+            for (int i = 0; i < days; i++)
+            {
+                w.StepDay(DayMs(w.Day + 1));
+            }
+        }
+
+        static void RunUntil(PoliticsWorld w, long day)
+        {
+            while (w.Day < day) w.StepDay(DayMs(w.Day + 1));
+        }
+
+        /// <summary>Gives the player's party every seat's worth of partners, so its votes pass.</summary>
+        static void GoverningMajority(PoliticsWorld w)
+        {
+            foreach (Party p in w.Parties.OrderBy(p => p.Ideology.DistanceTo(w.PlayerParty.Ideology)))
+            {
+                if (w.CoalitionHasMajority) break;
+                if (!p.IsPlayer)
+                {
+                    p.TrustBp = 5_000;
+                    w.PlayerParty.TrustBp = 9_500;
+                    w.ProposeCoalition(p.Id, out _);
+                }
+            }
+        }
+
+        [Test]
+        public void PartiesAreGeneratedTheSameWayFromTheSameSeed()
+        {
+            List<Party> a = PartyGenerator.Generate(42, 5);
+            List<Party> b = PartyGenerator.Generate(42, 5);
+            Assert.AreEqual(5, a.Count);
+            Assert.IsTrue(a[0].IsPlayer);
+            Assert.IsFalse(a.Skip(1).Any(p => p.IsPlayer));
+            CollectionAssert.AreEqual(a.Select(p => p.Name), b.Select(p => p.Name));
+            CollectionAssert.AreEqual(a.Select(p => p.Ideology), b.Select(p => p.Ideology));
+            Assert.AreEqual(5, a.Select(p => p.Name).Distinct().Count(), "every party has its own name");
+            Assert.AreEqual(5, a.Select(p => p.Colour).Distinct().Count(), "every party has its own colour");
+            Assert.IsTrue(a.All(p => p.ShortName.Length >= 2));
+
+            // Spread out: no two parties stand on top of each other.
+            for (int i = 0; i < a.Count; i++)
+                for (int j = i + 1; j < a.Count; j++)
+                    Assert.Greater(a[i].Ideology.DistanceTo(a[j].Ideology), 60);
+        }
+
+        [Test]
+        public void ThePlayerStartsAsMayorOfAFullAssembly()
+        {
+            PoliticsWorld w = World(out _);
+            Assert.IsTrue(w.PlayerIsMayor);
+            Assert.AreEqual(21, w.TotalSeats("assembly"));
+            Assert.Greater(w.SeatsIn("assembly")[0], 0);
+            Assert.AreEqual(w.SeatsIn("assembly").Max(), w.SeatsIn("assembly")[0], "the player's party is the largest");
+            Assert.Greater(w.Electorate.Electors, 0);
+        }
+
+        [Test]
+        public void OpinionFollowsLivedExperience()
+        {
+            var good = new VoterHousehold { Electors = 2, CommuteMinutes = 15, HousingCostShareBp = 2_000, ServiceAccessBp = 8_000, MonthlyIncomeCents = 300_000, LocalTaxCents = 3_000 };
+            VoterHousehold bad = good;
+            bad.CommuteMinutes = 85;
+            bad.HousingCostShareBp = 5_500;
+            bad.PollutionBp = 6_000;
+            bad.CrimeBp = 4_000;
+            bad.Unemployed = 2;
+            foreach (Topic t in Topics.All)
+            {
+                Assert.GreaterOrEqual(Electorate.Target(t, good), Electorate.Target(t, bad), t.ToString());
+            }
+
+            Assert.Greater(Electorate.Target(Topic.Commute, good), 7_000);
+            Assert.Less(Electorate.Target(Topic.Commute, bad), 2_000);
+        }
+
+        [Test]
+        public void TheSameSeedGivesTheSameYear()
+        {
+            PoliticsWorld a = World(out _, seed: 9), b = World(out _, seed: 9);
+            RunDays(a, 200);
+            RunDays(b, 200);
+            Assert.AreEqual(a.ApprovalBp, b.ApprovalBp);
+            for (int i = 0; i < a.Parties.Count; i++)
+            {
+                Assert.AreEqual(a.PollBp(i), b.PollBp(i));
+                Assert.AreEqual(a.Parties[i].FundsCents, b.Parties[i].FundsCents);
+            }
+
+            CollectionAssert.AreEqual(a.News.Items.Select(n => n.Text()), b.News.Items.Select(n => n.Text()));
+            Assert.That(a.ApprovalBp, Is.InRange(1, 9_999));
+        }
+
+        [Test]
+        public void TheMayorsOwnDecisionsAreEnactedAtOnce()
+        {
+            PoliticsWorld w = World(out _);
+            Assert.IsTrue(PoliticsSessionGate(w, new ProposalRequest { Kind = Decisions.ServiceLevel, Title = "More buses", SponsorParty = w.PlayerPartyId }));
+            Proposal p = w.Proposals.Last();
+            Assert.AreEqual(ProposalStage.Enacted, p.Stage);
+        }
+
+        static bool PoliticsSessionGate(PoliticsWorld w, ProposalRequest r) => w.Submit(r).Stage == ProposalStage.Enacted;
+
+        [Test]
+        public void ATaxChangeGoesToTheAssemblyAndPassesWithACoalition()
+        {
+            PoliticsWorld w = World(out _);
+            GoverningMajority(w);
+            Assert.IsTrue(w.CoalitionHasMajority);
+            var enacted = new List<Proposal>();
+            w.Enacted += enacted.Add;
+            Proposal p = w.Submit(new ProposalRequest
+            {
+                Kind = Decisions.TaxRate, Title = "Cut property tax", SponsorParty = w.PlayerPartyId,
+                Effect = new ProposalEffect { Kind = Decisions.TaxRate, Target = "property_residential", Value = 30 },
+            });
+            Assert.AreEqual(ProposalStage.AwaitingVote, p.Stage);
+            RunDays(w, PoliticsWorld.VoteNoticeDays + 1);
+            Assert.IsNotNull(p.Vote);
+            Assert.AreEqual(Vote.For, p.Vote.ByParty[w.PlayerPartyId]);
+            foreach (int partner in w.Coalition) Assert.AreEqual(Vote.For, p.Vote.ByParty[partner], "coalition partners back the mayor");
+            Assert.IsTrue(p.Vote.Passed);
+            Assert.AreEqual(ProposalStage.Enacted, p.Stage);
+            CollectionAssert.Contains(enacted, p);
+            Assert.AreEqual(w.TotalSeats("assembly"), p.Vote.For + p.Vote.Against + p.Vote.Abstain);
+        }
+
+        [Test]
+        public void MajoritiesFollowTheRuleset()
+        {
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.Annexation] = new ApprovalRule { By = Approver.Body, BodyId = "assembly", Majority = VoteMajority.TwoThirds };
+            PoliticsWorld w = World(out _, rules: rules);
+            Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.Annexation, Title = "Annex the valley", SponsorParty = w.PlayerPartyId });
+            RunDays(w, PoliticsWorld.VoteNoticeDays + 1);
+            VoteRecord v = p.Vote;
+            Assert.IsNotNull(v);
+            Assert.AreEqual(v.For > 0 && v.For * 3 >= (v.For + v.Against) * 2, v.Passed);
+        }
+
+        [Test]
+        public void NeighboursOpposeALandfillMoreThanTheRestOfTown()
+        {
+            PoliticsWorld w = World(out _, households: 1_500);
+            var site = new MapPoint(2_000, 2_000);
+            var local = new int[Topics.Count];
+            local[(int)Topic.Pollution] = -8_000;
+            local[(int)Topic.Noise] = -4_000;
+            var p = new Proposal { HasLocation = true, Location = site, RadiusM = 800, Kind = Decisions.ContestedProject };
+            local.CopyTo(p.LocalImpactBp, 0);
+            long nearAgainst = 0, near = 0, farAgainst = 0, far = 0;
+            for (int i = 0; i < w.Electorate.Voters.Count; i++)
+            {
+                VoterHousehold v = w.Electorate.Voters[i];
+                int s = Electorate.Stance(w.Electorate.Opinions[i], v, p);
+                bool isNear = v.Home.DistanceTo(site) < 400;
+                if (isNear) { near++; if (s < -1_500) nearAgainst++; }
+                else if (v.Home.DistanceTo(site) > 1_000) { far++; if (s < -1_500) farAgainst++; }
+            }
+
+            Assert.Greater(near, 0);
+            Assert.Greater(nearAgainst * 10_000 / near, farAgainst * 10_000 / far + 3_000);
+        }
+
+        [Test]
+        public void AContestedProjectGoesThroughConsultationPetitionsAndMaybeCourt()
+        {
+            PoliticsWorld w = World(out _, households: 2_000);
+            GoverningMajority(w);
+            var local = new int[Topics.Count];
+            local[(int)Topic.Pollution] = -9_000;
+            local[(int)Topic.Noise] = -6_000;
+            Proposal p = w.Submit(new ProposalRequest
+            {
+                Kind = Decisions.ContestedProject, Title = "Landfill", SponsorParty = w.PlayerPartyId,
+                HasLocation = true, Location = new MapPoint(2_000, 2_000), RadiusM = 1_200, LocalImpactBp = local,
+                Stance = new Ideology(0, -60, 30, 0),
+            });
+            Assert.AreEqual(ProposalStage.Consultation, p.Stage);
+            Assert.AreEqual(w.Day + 30, p.StageEndsDay);
+            RunDays(w, 10);
+            Assert.Greater(p.LocalOppositionBp, 3_000, "neighbours are against it");
+            Assert.IsNotNull(p.Petition, "they start a petition");
+            Assert.Greater(p.Petition.Signatures, 0);
+            Assert.IsTrue(w.News.Items.Any(n => n.Kind == NewsKind.Petition));
+
+            RunDays(w, 900);
+            Assert.IsTrue(p.Settled, p.Stage.ToString());
+            Assert.IsNotNull(p.Vote);
+            if (p.Stage == ProposalStage.StruckDown || p.DelayDays > 100)
+            {
+                Assert.IsTrue(w.News.Items.Any(n => n.Kind == NewsKind.Court));
+            }
+        }
+
+        [Test]
+        public void TheMayorCanCallAReferendum()
+        {
+            PoliticsWorld w = World(out _);
+            Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.ContestedProject, Title = "Tower by the river", SponsorParty = w.PlayerPartyId, Stance = new Ideology(0, 0, 50, 0) });
+            Assert.IsTrue(w.CallReferendum(p.Id));
+            RunDays(w, 30);
+            Assert.AreEqual(ProposalStage.Referendum, p.Stage);
+            RunDays(w, PoliticsWorld.ReferendumDays + 1);
+            Assert.IsNotNull(p.Vote);
+            Assert.IsTrue(p.Vote.Referendum);
+            Assert.Greater(p.Vote.For + p.Vote.Against, 0);
+            Assert.AreEqual(p.Vote.Total, p.Vote.For + p.Vote.Against + p.Vote.Abstain);
+        }
+
+        [Test]
+        public void ElectionsAreHeldOnTimeAndFillTheSeats()
+        {
+            PoliticsWorld w = World(out _);
+            long election = w.NextElectionDay;
+            GameCalendar.CivilFromDays(election, out int y, out int m, out int d);
+            Assert.AreEqual(2030, y);
+            var held = new List<ElectionResult>();
+            w.ElectionHeld += held.Add;
+            RunUntil(w, election);
+            Assert.AreEqual(1, held.Count);
+            ElectionResult r = held[0];
+            Assert.AreEqual(election, r.Day);
+            Assert.AreEqual(21, r.Seats["assembly"].Sum());
+            Assert.Greater(r.Turnout, w.Electorate.Electors / 3);
+            Assert.LessOrEqual(r.Turnout, w.Electorate.Electors);
+            Assert.AreEqual(r.MayorParty, w.MayorPartyId);
+            Assert.Greater(w.NextElectionDay, election + 4 * 365 - 10);
+            Assert.IsTrue(w.Coalition.Contains(w.MayorPartyId));
+        }
+
+        [Test]
+        public void LosingIsNotGameOverAndTheAiMayorGovernsByItsLine()
+        {
+            // The player's party stands far from everyone and has lost all trust.
+            PoliticsWorld w = World(out Taxes city, player: new Ideology(100, -100, 100, -100));
+            w.PlayerParty.TrustBp = 500;
+            RunUntil(w, w.NextElectionDay);
+            Assert.IsFalse(w.PlayerIsMayor, "the player lost");
+            Assert.IsTrue(w.News.Items.Any(n => n.Headline.Contains("opposition")));
+
+            // In January the AI mayor moves taxes towards its party's line, through the assembly.
+            GameCalendar.CivilFromDays(w.Day, out int y, out _, out _);
+            RunUntil(w, GameCalendar.DaysFromCivil(y + 1, 1, 2));
+            Party mayor = w.MayorParty;
+            bool wantsChange = mayor.Ideology.Economy != 0;
+            if (wantsChange)
+            {
+                Assert.IsTrue(w.Proposals.Any(p => p.SponsorParty == mayor.Id && p.Effect.Kind == Decisions.TaxRate));
+            }
+
+            Assert.IsTrue(w.MayorAgenda.Any(a => a.StartsWith("stance:economy:")));
+
+            // In opposition the player can still table motions.
+            Proposal motion = w.Submit(new ProposalRequest { Kind = Decisions.TaxRate, Title = "Cut property tax", SponsorParty = w.PlayerPartyId });
+            Assert.AreEqual(ProposalStage.AwaitingVote, motion.Stage);
+            Proposal mayorOnly = w.Submit(new ProposalRequest { Kind = Decisions.ServiceLevel, Title = "More buses", SponsorParty = w.PlayerPartyId });
+            Assert.AreEqual(ProposalStage.AwaitingDecision, mayorOnly.Stage, "the player cannot decide alone in opposition");
+        }
+
+        [Test]
+        public void BrokenPromisesCostTrustAndKeptOnesEarnIt()
+        {
+            PoliticsWorld w = World(out Taxes city);
+            RunUntil(w, w.CampaignStartDay);
+            Assert.IsTrue(w.InCampaign);
+            PromiseSpec freeze = w.PromiseOptions().First(s => s.Kind == PromiseKind.FreezeTax);
+            PromiseSpec park = w.PromiseOptions().First(s => s.Kind == PromiseKind.Build && s.Target == "park");
+            Assert.IsTrue(w.MakePromise(freeze, out _));
+            Assert.IsTrue(w.MakePromise(park, out _));
+            Assert.IsFalse(w.MakePromise(freeze, out _), "no promising twice");
+            Assert.IsTrue(w.SetCampaignSpending(w.PlayerParty.FundsCents / 2));
+            Assert.Greater(w.CampaignReachBp(w.PlayerParty), 3_000);
+
+            // Force a win so the promises are tested.
+            foreach (Party p in w.Parties) p.TrustBp = p.IsPlayer ? 9_000 : 1_000;
+            RunUntil(w, w.NextElectionDay);
+            Assume.That(w.PlayerIsMayor, "the player won");
+            int trust = w.PlayerParty.TrustBp;
+
+            w.ReportBuilt("park");
+            RunDays(w, 1);
+            Assert.AreEqual(PromiseStatus.Kept, w.Promises.First(p => p.Spec.Equals(park)).Status);
+            Assert.Greater(w.PlayerParty.TrustBp, trust);
+
+            trust = w.PlayerParty.TrustBp;
+            city.Rates[freeze.Target] = 999;
+            RunDays(w, 1);
+            Assert.AreEqual(PromiseStatus.Broken, w.Promises.First(p => p.Spec.Equals(freeze)).Status);
+            Assert.Less(w.PlayerParty.TrustBp, trust);
+            Assert.IsTrue(w.News.Items.Any(n => n.Kind == NewsKind.Scandal && n.Text().Contains("broken")));
+        }
+
+        [Test]
+        public void ScandalsComeOnlyFromRealFailures()
+        {
+            PoliticsWorld w = World(out _);
+            int trust = w.MayorParty.TrustBp;
+            w.ReportFailure(FailureKind.CostOverrun, "the bridge", 1_000_000, 1_100_000);
+            Assert.AreEqual(trust, w.MayorParty.TrustBp, "a 10 % overrun is not a scandal");
+            Assert.AreEqual(0, w.Scandals);
+
+            w.ReportFailure(FailureKind.CostOverrun, "the bridge", 1_000_000, 1_800_000);
+            Assert.Less(w.MayorParty.TrustBp, trust);
+            Assert.AreEqual(1, w.Scandals);
+            Assert.IsTrue(w.News.Items.Any(n => n.Kind == NewsKind.Scandal && n.Sentiment < 0));
+        }
+
+        [Test]
+        public void ACloseKindredPartyJoinsACoalitionForItsGoal()
+        {
+            PoliticsWorld w = World(out _);
+            Party nearest = w.Parties.Where(p => !p.IsPlayer).OrderBy(p => p.Ideology.DistanceTo(w.PlayerParty.Ideology)).First();
+            Party farthest = w.Parties.Where(p => !p.IsPlayer).OrderBy(p => p.Ideology.DistanceTo(w.PlayerParty.Ideology)).Last();
+            bool joined = w.ProposeCoalition(nearest.Id, out _);
+            if (joined)
+            {
+                Assert.IsTrue(w.Coalition.Contains(nearest.Id));
+                Assert.IsTrue(w.Promises.Any(p => p.CoalitionTerm && p.WithParty == nearest.Id), "its price is a coalition term");
+            }
+
+            if (farthest.Ideology.DistanceTo(w.PlayerParty.Ideology) > 450)
+            {
+                Assert.IsFalse(w.ProposeCoalition(farthest.Id, out string reason));
+                Assert.IsNotNull(reason);
+            }
+
+            Assert.IsTrue(!joined || w.EndCoalition(nearest.Id));
+        }
+
+        [Test]
+        public void ThePlayersPartyVotesAsTheyChoose()
+        {
+            PoliticsWorld w = World(out _);
+            int ai = w.Parties.First(p => !p.IsPlayer).Id;
+            Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.TaxRate, Title = "Raise property tax", SponsorParty = ai, Stance = new Ideology(-50, 0, 0, 0) });
+            Assert.IsTrue(w.SetPlayerVote(p.Id, Vote.Against));
+            RunDays(w, PoliticsWorld.VoteNoticeDays + 1);
+            Assert.AreEqual(Vote.Against, p.Vote.ByParty[w.PlayerPartyId]);
+            Assert.AreEqual(Vote.For, p.Vote.ByParty[ai], "a party backs its own motion");
+        }
+    }
+}

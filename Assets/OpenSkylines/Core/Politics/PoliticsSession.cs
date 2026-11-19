@@ -1,0 +1,72 @@
+using System;
+
+namespace OpenSkylines.Core.Politics
+{
+    /// <summary>
+    /// The politics of the running game, and the services it is built on.
+    /// The simulation starts the <see cref="PoliticsWorld"/> on the first
+    /// calendar day once a ruleset is in force.
+    ///
+    /// Other systems connect by replacing a service, for example
+    /// <c>PoliticsSession.Services.Voters = new PeopleVoters(...)</c>, and ask
+    /// for decisions with <see cref="Gate"/>.
+    /// </summary>
+    public static class PoliticsSession
+    {
+        public static PoliticsServices Services { get; private set; } = new PoliticsServices();
+
+        /// <summary>Choices for the next game (the new-game screen may set them).</summary>
+        public static PoliticsSetup Setup { get; set; } = new PoliticsSetup();
+
+        /// <summary>The running politics, or null before the game's first day (and in games without a ruleset).</summary>
+        public static PoliticsWorld Current { get; private set; }
+
+        public static event Action<PoliticsWorld> Started;
+
+        public static PoliticsWorld Start(IPoliticalRules rules, uint seed, long calendarMs)
+        {
+            Current = new PoliticsWorld(rules, Services, seed, calendarMs, Setup);
+            Started?.Invoke(Current);
+            return Current;
+        }
+
+        /// <summary>
+        /// Asks politics to decide something. Returns true when the caller may
+        /// carry it out now (no politics running, or the mayor's own decision);
+        /// otherwise <paramref name="proposal"/> is on its way and the
+        /// requester learns the outcome through <see cref="PoliticsWorld.Enacted"/>
+        /// and <see cref="PoliticsWorld.Settled"/> (or by reading the proposal).
+        /// </summary>
+        public static bool Gate(ProposalRequest request, out Proposal proposal)
+        {
+            proposal = null;
+            if (Current == null)
+            {
+                return true;
+            }
+
+            proposal = Current.Submit(request);
+            return proposal.Stage == ProposalStage.Enacted;
+        }
+
+        /// <summary>Who a player action is proposed by: the player's party, or the mayor's office when nothing runs.</summary>
+        public static int PlayerSponsor => Current?.PlayerPartyId ?? -1;
+
+        public static void Reset()
+        {
+            Current = null;
+            Services = new PoliticsServices();
+            Setup = new PoliticsSetup();
+        }
+
+#if UNITY_5_3_OR_NEWER
+        // Enter Play Mode runs without a domain reload, so static state must be reset by hand.
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            Reset();
+            Started = null;
+        }
+#endif
+    }
+}
