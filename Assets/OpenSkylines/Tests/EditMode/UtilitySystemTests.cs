@@ -3,6 +3,7 @@ using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Utilities;
 using Unity.Collections;
@@ -214,6 +215,37 @@ namespace OpenSkylines.Tests
             UndergroundModule water = UndergroundModule.Standard(UtilityKind.Water, 150);
             Assert.That(sewer.Depth, Is.GreaterThan(water.Depth));
             Assert.That(UndergroundModule.Standard(UtilityKind.Power, 4).Offset, Is.Not.EqualTo(water.Offset));
+        }
+
+        [Test]
+        public void ANetworkSurvivesSaveAndLoad()
+        {
+            Town();
+            Entity homes = Homes(new float3(-50, 0, -50));
+            Apply(new SetUtilityOperatorCommand(UtilityLayer.PowerLowVoltage, UtilityOperator.Concession));
+            // Only the roads and the utilities: no map is loaded in these tests.
+            var sections = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Where(SaveRegistry.Sections,
+                x => x.Id == "core.roads" || x.Id == "utilities.networks"));
+            Assert.That(sections.Count, Is.EqualTo(2));
+            ulong saved = WorldSaver.StateHash(Em, sections);
+            var warnings = new System.Collections.Generic.List<string>();
+            var chunks = WorldSaver.Capture(Em, sections, warnings);
+            Assert.That(warnings, Is.Empty);
+
+            using var other = new World("Loaded Utility World");
+            Entity clock = other.EntityManager.CreateEntity(typeof(SimClock));
+            other.EntityManager.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            WorldSaver.Restore(other.EntityManager, chunks, sections, warnings);
+            Assert.That(WorldSaver.StateHash(other.EntityManager, sections), Is.EqualTo(saved));
+            Assert.That(UtilityEditor.OperatorOf(other.EntityManager, UtilityLayer.PowerLowVoltage), Is.EqualTo(UtilityOperator.Concession));
+
+            UtilitySystem loaded = other.CreateSystemManaged<UtilitySystem>();
+            loaded.SolveNow();
+            using EntityQuery consumers = other.EntityManager.CreateEntityQuery(typeof(UtilityService));
+            using NativeArray<UtilityService> services = consumers.ToComponentDataArray<UtilityService>(Allocator.Temp);
+            Assert.That(services.Length, Is.EqualTo(1));
+            Assert.That(services[0].Power, Is.EqualTo(PowerService.On), "the loaded town still has power");
+            Assert.That(services[0].Water, Is.EqualTo(WaterService.Ok));
         }
     }
 }

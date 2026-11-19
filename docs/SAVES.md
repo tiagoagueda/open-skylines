@@ -15,7 +15,7 @@ sections, migrations), `Simulation/Roads/RoadSaveSection.cs`, `UI/Saves`
 | Layer 1 | `core.map` | **Delta**: only the terraformed 256x256 tiles (`MapStorage.WriteLayer1`) |
 | Category layers | `core.map` | Only the changed tiles of each layer, such as the land-use plan (`MapStorage.WriteLayerChanges`) |
 | Mods and ruleset | header | The exact packages and versions in load order (`ModSetRecord`) and the ruleset's full id, and whether a scenario imposed it |
-| ECS entities | one section per system | Roads today (`core.roads`); every new system adds its own |
+| ECS entities | one section per system | Roads (`core.roads`, with the cables and mains under them), utilities (`utilities.networks`: points, lines, facilities, reservoir levels, operators); every new system adds its own |
 
 Not saved: commands queued but not yet applied (a save is taken between
 ticks, after the last one), the command history, the notification timeline,

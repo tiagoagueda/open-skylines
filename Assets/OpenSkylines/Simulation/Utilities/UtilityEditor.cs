@@ -4,6 +4,7 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Rules;
+using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Roads;
@@ -303,6 +304,7 @@ namespace OpenSkylines.Simulation.Utilities
         {
             Entity node = RoadNetworkEditor.FindNode(em, position, RoadAnchorRadius);
             Entity e = em.CreateEntity(typeof(UtilityPoint));
+            PersistentIds.Assign(em, e);
             em.SetComponentData(e, new UtilityPoint
             {
                 Position = new float3(position.x, GroundAt(position), position.z),
@@ -327,6 +329,7 @@ namespace OpenSkylines.Simulation.Utilities
 
             position.y = GroundAt(position);
             Entity facility = em.CreateEntity(typeof(UtilityFacility));
+            PersistentIds.Assign(em, facility);
             var data = new UtilityFacility
             {
                 Type = new FixedString64Bytes(type.Id),
@@ -403,6 +406,7 @@ namespace OpenSkylines.Simulation.Utilities
             float3 posB = em.GetComponentData<UtilityPoint>(pb).Position;
             float length = math.distance(posA.xz, posB.xz);
             Entity line = em.CreateEntity(typeof(UtilityLine));
+            PersistentIds.Assign(em, line);
             em.SetComponentData(line, new UtilityLine { A = pa, B = pb, Type = new FixedString64Bytes(type.Id), Length = length });
             costCents = (long)(type.CostCentsPerKm * (double)length / 1000.0);
             Bump(em);
