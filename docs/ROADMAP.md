@@ -1,8 +1,12 @@
 # Roadmap
 
-The full plan, with milestones and estimates, is the "Unity city builder plan"
-document. This file keeps the principles and the ideas that shape it, so they
-travel with the code.
+This is the working roadmap for OpenSkylines: every system the game needs,
+how they depend on each other, the order to build them in, and the design
+questions still open. Tiago's ideas from 19 November 2026 are decided scope;
+the order and the details are a proposal and will move as we learn.
+
+The original six-milestone plan is the "Unity city builder plan" document;
+this file supersedes its ordering from milestone 2 on.
 
 ## Principles
 
@@ -17,6 +21,13 @@ travel with the code.
   generated) never changes in play. Everything players do to the ground,
   including roads grading the terrain under them, is layer 1 terraforming:
   free in the scenario editor, very expensive in a game.
+- **Building takes more than money.** Cost, land-use rules, geology and the
+  consent of the people affected all gate construction.
+- **Deterministic simulation.** Fixed 30 Hz tick, seeded random streams,
+  every player action a command. Keeps bugs reproducible and lockstep
+  multiplayer possible.
+- **Open to the community.** Content is data, not code in the build, so
+  community assets and plugins are first-class from the start.
 - **Original game.** A city builder in the genre, not a recreation of any
   existing game's content. MIT licensed.
 
@@ -31,53 +42,297 @@ travel with the code.
   tool. See [MAPS.md](MAPS.md).
 - Water: rivers, streams, canals, lakes and reservoirs from OpenStreetMap,
   carved at their real widths, with rivers flowing downhill.
-
 - Roads grade the ground under them through layer 1, at terraforming cost.
 
-## Next
+## Systems
 
-- Lanes, A* pathfinding and cars (the rest of the first roads milestone).
+Each system below lists what it is, what it needs first (**needs**), and the
+pieces that make it up. Names in **bold** are other systems in this list.
 
-## Ideas for later
+### Foundations (cross-cutting)
 
-From Tiago, 19 November 2026. Not yet scheduled; each needs its own design
-before it gets a milestone.
+- **Save and load.** The whole world (map layers, networks, entities,
+  economy, politics) in a versioned format. Needed before anything gets long
+  to set up by hand; needed by **Modding** (content references) and
+  **Multiplayer** (join-in-progress).
+- **Scenario editor.** One mode of the game, not a separate tool: free
+  terraforming, land-use plan painting, starting conditions, goals. Grows
+  with every system that has scenario-time settings.
+- **Content definitions.** Every road type, building, vehicle, utility and
+  policy is a data definition (ScriptableObject at first, a loadable file
+  format later) referenced by id. Prerequisite for **Modding**.
+- **Simulation scale and level of detail.** How many agents run at full
+  detail, and how far-away parts of a 200 km map are simulated more coarsely.
+  Shapes every agent system (see open questions).
+- **UI framework.** Toolbars, info panels, overlays (map modes), charts,
+  notifications. Grows with every system.
+- **Time and calendar.** Game clock already exists (1 game day = 24 real
+  minutes at 1x). Needs speeds, pause, and a calendar (days, seasons, years)
+  for **Demographics**, **Economy**, **Politics** and **Disasters**.
 
-- **Community assets and plugins.** The game must support assets and plugins
-  written by the community. This shapes the architecture early: data-driven
-  asset definitions, a stable modding API, and loading content from outside
-  the build.
-- **Transport networks and modes.**
-  - Road: buses, trolleybuses, long-distance coaches, trams, taxis.
-  - Rail: commuter rail, light rail, metro, and heavy rail for passengers and
-    cargo, including high-speed trains.
-  - Water: ferries, cargo ships, cruise ships, fishing boats.
-  - Air: planes, helicopters, hot-air balloons.
-- **How citizens get around.** Walking, cycling, personal car and public
-  transport, each a real choice per trip.
-- **Utility networks.** Water supply, electricity, sewage, steam (district
-  heating), fibre optics, and other pipelines such as oil and gas. Most of
-  them run underground, so they share the underground model below.
-- **Natural disasters.**
-- **A complex local economy.**
-- **Demographics.**
-- **Politics.** Building takes more than money: some projects need the
-  population's consent. A landfill, for example, has to be accepted by the
-  people affected, through the political system.
-- **Land-use plan.** A map layer in the spirit of the French *Plan local
-  d'urbanisme*: zones that say what may be built where (a protected nature
-  reserve cannot take polluting industry). Defined in the scenario editor;
-  in a game it changes only through politics. It sits beside layers 0 and 1
-  as another per-map layer, saved with the scenario.
-- **External trade.**
-- **Multiplayer.** The deterministic fixed tick and command log already keep
-  lockstep multiplayer possible. The simulation must stay deterministic
-  (fixed tick, seeded random streams, every player action a command) so this
-  door stays open.
-- **Underground as rich as above ground.** Tunnels, underground lines and
-  structures, with construction cost and speed depending on what is
-  underneath: easier in soft ground than in bedrock. Natural resources lie at
-  real depths and can be found and extracted. This needs subsurface geology in
-  the map (layers of soil and rock below layer 0's surface); the map folder
-  format already leaves room for extra per-map rasters beside `layer0` and
-  `water`.
+### Map and ground
+
+- Done: layer 0, layer 1, streaming, Copernicus import, OSM water.
+- **Land-use plan layer** (*Plan local d'urbanisme*). Per-map zones that say
+  what may be built where: residential, commercial, industrial by intensity
+  and pollution class, agricultural, natural, protected nature reserve.
+  Painted in the scenario editor; changed in game only through **Politics**.
+  **Needs** the map layer system. Gates **Zoning and buildings**.
+- **Subsurface geology.** Strata below layer 0: soil, soft rock, bedrock,
+  water table, with depths per cell, imported or generated. **Needs** the map
+  layer system. Feeds **Underground**, **Natural resources**, and
+  **Disasters** (earthquake, landslide, subsidence).
+- **Natural resources.** Deposits at real depths (aggregates, clay, ore, oil,
+  gas, groundwater, geothermal heat). Found by survey, extracted by
+  industry. **Needs** geology.
+- **Environment fields.** Pollution (air, ground, water, noise), land value,
+  green cover, as rasters at a coarse resolution over the map.
+
+### Transport networks
+
+- **Roads, step 2: lanes.** Lanes per road type, lane connections across
+  junctions, turning rules, traffic lights and priorities, parking. Parked
+  work exists on a local branch.
+- **Pathfinding.** A* (or a hierarchical variant for 200 km maps) over a
+  multi-modal graph: road lanes, footpaths, bike lanes, transit lines,
+  transfers. Built once for cars, extended per mode.
+- **Vehicles.** Car agents following lanes, with car-following and lane
+  changes. Base for every road vehicle.
+- **Pedestrian and cycle networks.** Sidewalks as part of roads, separate
+  paths, crossings, bike lanes and tracks.
+- **Road public transport.** Bus, trolleybus (needs overhead power from
+  **Electricity**), long-distance coach (needs **External connections**),
+  tram (shares road space, own rails), taxi. Lines, stops, depots,
+  timetables or headways, fares.
+- **Rail.** Track network (its own graph, gradients and curve radii at 1:1),
+  signalling, stations. Commuter rail, light rail, metro (needs
+  **Underground**), heavy rail passenger and cargo, high-speed rail.
+- **Sea and inland water.** Ferries, cargo ships, cruise ships, fishing
+  boats. Ports, piers, shipping lanes on the OSM water already in the map.
+- **Air.** Airports, heliports, flight paths, planes, helicopters, hot-air
+  balloons (tourism).
+- **External connections.** Where the map's networks meet the outside world
+  (highways, rail lines, sea lanes, air routes). Carries **External trade**,
+  commuters and tourists.
+
+### Underground
+
+- **Underground view and building.** A separate camera mode and tools for
+  everything below the surface: tunnels, cut-and-cover, underground stations,
+  car parks, basements, utility galleries.
+- **Construction by geology.** Cost and time depend on what is dug through:
+  cheap in soft ground, expensive in bedrock, risky under the water table.
+  **Needs** geology.
+- **Depth as a real dimension.** Every underground object has a 3D position
+  and clearance; pipes, tunnels and foundations can conflict.
+
+### Utilities
+
+All are networks with producers, a carrier and consumers, usually
+underground. One shared network framework, many utility types.
+
+- **Water supply.** Sources (rivers, lakes, groundwater from **geology**),
+  treatment, pipes, pressure.
+- **Sewage.** Pipes by gravity (so terrain and depth matter), treatment,
+  outflow pollution into **Environment fields**.
+- **Electricity.** Plants, high-voltage lines (overhead or buried),
+  substations, local distribution. Feeds trolleybus and rail electrification.
+- **District heating (steam / hot water).** Plants or waste heat from
+  industry and power, insulated pipes, losses with distance.
+- **Fibre optics.** Telecom network; affects land value and commercial and
+  office demand.
+- **Oil and gas pipelines.** From **Natural resources** or
+  **External connections** to industry, power plants and homes.
+
+### People and city life
+
+- **Zoning and buildings.** Player zones what they want inside what the
+  **Land-use plan** allows; buildings grow, level up and are abandoned
+  according to demand. Plus placed (ploppable) buildings: services, utilities,
+  landmarks. Every building at real size, from content definitions.
+- **Citizens.** People with a home, a job or school, a household, and daily
+  trips. **Needs** zoning and buildings, and pathfinding.
+- **Citizen locomotion.** Walking, cycling, personal car, public transport,
+  each a real choice per trip by time, cost, comfort and what the household
+  owns. Starts with walking and car, adds modes as networks arrive.
+- **Demographics.** Birth, ageing, death, households forming and splitting,
+  education levels, migration in and out, cultures and income groups.
+  **Needs** citizens and a calendar.
+- **City services.** Garbage and landfill, police, fire, health, education,
+  parks, cemeteries, post. Coverage by real travel time over the networks,
+  not by circle radius.
+
+### Economy and trade
+
+- **Local economy.** Firms with inputs, outputs, workers and prices;
+  households with income and spending; production chains (farming, forestry,
+  extraction, manufacturing, commerce, offices, services). **Needs** citizens
+  and buildings.
+- **City budget.** Taxes, service and utility costs, loans, tariffs and fares.
+- **External trade.** Imports and exports through **External connections**,
+  with prices set outside the city. Cargo actually moves on the networks.
+
+### Governance
+
+- **Politics.** Citizens hold opinions on policies and projects; groups and
+  parties; elections; consent for contested projects (a landfill needs the
+  agreement of the people affected, through the political system). Changing
+  the **Land-use plan** in game goes through politics.
+- **Policies.** City-wide or district rules (speed limits, parking, taxes by
+  zone, heavy-traffic bans) that politics can enable and citizens react to.
+- **Districts and municipalities.** Named areas for policies and statistics;
+  possibly real administrative boundaries from OSM.
+
+### Hazards
+
+- **Natural disasters.** Floods (river and coastal, using the real water and
+  terrain), earthquakes (using **geology**), wildfire, storms, landslides,
+  drought, maybe tsunami for coastal maps. Warning, damage, emergency
+  response through **City services**, rebuilding.
+
+### Platform
+
+- **Modding.** Community assets (buildings, vehicles, props, road types) and
+  plugins (new systems, UI, rules). Content loaded from outside the build;
+  a stable, versioned API; a mod manager; sharing. **Needs** content
+  definitions and save and load.
+- **Multiplayer.** Lockstep over the deterministic command stream. **Needs**
+  save and load, and determinism kept everywhere. Late.
+- **Performance and scale.** Profiling targets for map size, agent count and
+  frame rate, owned per milestone rather than left to the end.
+- **Art, audio and localisation.** Asset pipeline at 1:1 scale, building
+  styles, sound, translations.
+
+## Dependencies
+
+```mermaid
+flowchart LR
+  MAP[Map layers 0/1] --> PLU[Land-use plan layer]
+  MAP --> GEO[Subsurface geology]
+  GEO --> RES[Natural resources]
+  GEO --> UG[Underground]
+  ROADS[Roads + lanes] --> PATH[Pathfinding]
+  PATH --> CARS[Vehicles]
+  PLU --> ZONE[Zoning and buildings]
+  ZONE --> CIT[Citizens]
+  PATH --> CIT
+  CIT --> LOCO[Locomotion: walk, car]
+  CIT --> SERV[City services]
+  CIT --> ECON[Local economy + budget]
+  CIT --> DEMO[Demographics]
+  NET[Utility network framework] --> UTIL[Water, sewage, power]
+  UG --> NET
+  UTIL --> UTIL2[Heating, fibre, oil and gas]
+  RES --> UTIL2
+  ECON --> TRADE[External trade]
+  EXT[External connections] --> TRADE
+  LOCO --> PT[Road public transport]
+  PT --> RAIL[Rail incl. metro]
+  UG --> RAIL
+  EXT --> SEA[Sea and air]
+  DEMO --> POL[Politics + policies]
+  ECON --> POL
+  POL -.changes.-> PLU
+  SERV --> DIS[Natural disasters]
+  GEO --> DIS
+  DEF[Content definitions] --> MOD[Modding]
+  SAVE[Save and load] --> MOD
+  SAVE --> MP[Multiplayer]
+```
+
+## Milestones
+
+Build order, each a playable step. Every milestone also extends the
+scenario editor, the UI, save and load, and performance targets for what it
+adds.
+
+**M1. Roads that carry traffic** (in progress)
+Lanes, junction rules, A* pathfinding, cars driving from A to B, traffic
+lights. Basic save and load. Content definitions for road types.
+
+**M2. A town grows**
+Land-use plan layer (scenario editor only). Zoning, growable buildings at
+real size, demand. Citizens with homes and jobs commuting by walking and car.
+Calendar and game speeds. First info panels and overlays. City budget with
+taxes and road upkeep. *First moment it is a game.*
+
+**M3. Below the surface and the first utilities**
+Subsurface geology layers (generated, then imported). Underground view and
+tools. Shared utility network framework. Water supply, sewage and
+electricity, with construction cost by ground type.
+
+**M4. Services and a living population**
+Garbage, police, fire, health, education, parks. Coverage by travel time.
+Demographics: ageing, households, education, migration. Environment fields
+(pollution, noise, land value).
+
+**M5. Getting around**
+Pedestrian and cycle networks; mode choice per trip. Buses, trolleybuses,
+trams, taxis. Metro (underground) and commuter rail. External connections
+by road and rail; coaches.
+
+**M6. The local economy and trade**
+Firms and production chains, prices, wages. Natural resources and
+extraction. Cargo on roads and rail. External trade. Heavy rail cargo.
+
+**M7. Politics**
+Opinions, groups, elections. Consent for contested projects. Policies and
+districts. Changing the land-use plan through politics.
+
+**M8. Sea, air and the rest of the networks**
+Ports, ferries, cargo and cruise ships, fishing. Airports, planes,
+helicopters, balloons. High-speed rail. District heating, fibre, oil and gas
+pipelines.
+
+**M9. Natural disasters**
+Floods, earthquakes, fires, storms, landslides. Warning systems, emergency
+response, rebuilding.
+
+**M10. Open to the community**
+Content loaded from outside the build, documented modding API, mod manager.
+The groundwork (data definitions, ids, versioned saves) is laid from M1 on;
+this milestone opens it up. Could move earlier if contributors want to make
+assets sooner.
+
+**M11. Multiplayer**
+Lockstep over the command stream, desync detection, join-in-progress.
+
+## Open design questions
+
+Answers go here as they are decided.
+
+### Scale and simulation
+- Does 1:1 extend to population? A real Lisbon has about 550 000 people in
+  the city and 2.9 million in the metro area. One agent per person, or one
+  agent per household or group with exact counts behind it?
+- How is a 200 x 200 km map simulated: full detail everywhere, or full detail
+  near the player's city and statistical elsewhere?
+- What frame rate and agent count targets, on what reference PC?
+
+### The game
+- Does a game start on empty land, or with the real city already there
+  (OSM roads and buildings imported), or both as options?
+- Who is the player: the mayor of one municipality with real boundaries, or
+  an all-powerful planner over the whole map? Politics points to a mayor.
+- Is there a win or lose condition, scenario goals, or pure sandbox?
+- How does time pass: real construction times, seasons, a year of play in
+  how many real hours?
+
+### Systems
+- Land-use plan classes: follow the French PLU categories (U, AU, A, N)
+  closely, or a simpler game-friendly set inspired by them?
+- How deep is geology: generated plausibly, or imported from real geological
+  maps where available (e.g. national surveys)?
+- Economy: agent-based firms and households, or aggregated markets per
+  district? How much is visible to the player?
+- Politics: elections on a fixed calendar? Referendums for single projects?
+  Can the player lose office?
+- Disasters: realistic frequency for the real place (rare), or tunable for
+  gameplay? Can they be turned off?
+
+### Platform
+- Modding: plugins as C# assemblies (powerful, harder to sandbox, risk to
+  determinism) or a sandboxed scripting language? Asset format for 3D models?
+- Where are mods shared: a self-hosted site, Steam Workshop, mod.io?
+- Multiplayer shape: co-op on one city, or neighbouring cities on one map
+  that trade and share a region?
