@@ -46,6 +46,8 @@ this file supersedes its ordering from milestone 2 on.
 
 ## Systems
 
+Detailed designs live in [docs/design](design/): [networks](design/NETWORKS.md).
+
 Each system below lists what it is, what it needs first (**needs**), and the
 pieces that make it up. Names in **bold** are other systems in this list.
 
