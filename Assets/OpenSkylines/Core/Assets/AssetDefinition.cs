@@ -1,0 +1,405 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using OpenSkylines.Core.Modding;
+
+namespace OpenSkylines.Core.Assets
+{
+    /// <summary>What a building is for. Decides its capacity and where it may grow.</summary>
+    public enum BuildingType
+    {
+        Residential,
+        Commercial,
+        Office,
+        Industrial,
+        Agricultural,
+        /// <summary>Public services: schools, hospitals, police, fire, deathcare...</summary>
+        Service,
+        /// <summary>Stations, depots, terminals.</summary>
+        Transport,
+        /// <summary>Plants, pumping stations, substations, treatment works.</summary>
+        Utility,
+        /// <summary>Unique buildings placed by hand.</summary>
+        Landmark,
+    }
+
+    /// <summary>Units a model file was made in. glTF says metres; some exporters forget.</summary>
+    public enum ModelUnits
+    {
+        Metres,
+        Centimetres,
+        Millimetres,
+        Inches,
+        Feet,
+    }
+
+    /// <summary>
+    /// One community asset: <c>assets/&lt;id&gt;/asset.toml</c> in a package,
+    /// next to its glTF model. Written by the asset editor and read by the
+    /// game with this same class, so both always agree. Lengths are metres,
+    /// in the model's axes (glTF: +Y up, the front faces +Z; width is along
+    /// X, depth along Z). Example:
+    /// <code>
+    /// id = "pombaline-corner"
+    /// name = "Pombaline corner building"
+    /// type = "residential"
+    /// zones = ["residential", "mixed"]
+    /// model = "model.glb"
+    /// model_units = "m"
+    /// width_m = 12.0
+    /// depth_m = 18.0
+    /// height_m = 21.5
+    /// storeys = 5
+    ///
+    /// [capacity]
+    /// households = 10
+    /// jobs = 4
+    ///
+    /// [underground]
+    /// basement_levels = 1
+    /// depth_m = 4.0
+    /// footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
+    /// </code>
+    /// </summary>
+    public sealed class AssetDefinition
+    {
+        public const string FileName = "asset.toml";
+        /// <summary>Folder of a package that holds one sub-folder per asset.</summary>
+        public const string Folder = "assets";
+
+        /// <summary>
+        /// Land-use groups a building can fit, as the rulesets name them
+        /// (<c>OpenSkylines.Scripting.LandUseGroup</c>; a test keeps the two in step).
+        /// </summary>
+        public static readonly string[] ZoneGroups = { "residential", "commercial", "industrial", "mixed", "agricultural", "natural", "protected" };
+
+        /// <summary>Default depth of one basement level, floor to floor plus slab.</summary>
+        public const double LevelDepthMetres = 3.5;
+        /// <summary>Foundations alone, for a building with no basement.</summary>
+        public const double FoundationMetres = 1.5;
+
+        static readonly Regex s_IdPattern = new Regex("^[a-z0-9][a-z0-9_-]{0,63}$", RegexOptions.CultureInvariant);
+
+        public string Id = string.Empty;
+        public string Name = string.Empty;
+        public string Description = string.Empty;
+        public BuildingType Type = BuildingType.Residential;
+        public List<string> Zones = new List<string>();
+        /// <summary>The model file, relative to the asset's folder.</summary>
+        public string Model = "model.glb";
+        public ModelUnits Units = ModelUnits.Metres;
+        public double WidthMetres;
+        public double DepthMetres;
+        public double HeightMetres;
+        public int Storeys = 1;
+        public int Households;
+        public int Jobs;
+        /// <summary>Visitors at once (shops, venues) or places (school pupils, hospital beds).</summary>
+        public int Visitors;
+        /// <summary>Levels below ground. Every building takes at least its foundations.</summary>
+        public int BasementLevels = 1;
+        /// <summary>How deep the building goes below ground, foundations included.</summary>
+        public double UndergroundDepthMetres = LevelDepthMetres + FoundationMetres;
+        /// <summary>Outline of what is underground, for clash checks with tunnels and pipes (x, z).</summary>
+        public List<(double X, double Z)> UndergroundFootprint = new List<(double, double)>();
+
+        public static bool IsValidId(string id) => id != null && s_IdPattern.IsMatch(id);
+
+        /// <summary>The id the game uses: &lt;package id&gt;/&lt;asset id&gt;.</summary>
+        public static string FullId(string packageId, string assetId) => packageId + "/" + assetId;
+
+        /// <summary>Path of an asset's definition inside its package.</summary>
+        public static string PathInPackage(string assetId) => $"{Folder}/{assetId}/{FileName}";
+
+        public static double UnitsToMetres(ModelUnits units) => units switch
+        {
+            ModelUnits.Centimetres => 0.01,
+            ModelUnits.Millimetres => 0.001,
+            ModelUnits.Inches => 0.0254,
+            ModelUnits.Feet => 0.3048,
+            _ => 1.0,
+        };
+
+        public static string UnitsName(ModelUnits units) => units switch
+        {
+            ModelUnits.Centimetres => "cm",
+            ModelUnits.Millimetres => "mm",
+            ModelUnits.Inches => "in",
+            ModelUnits.Feet => "ft",
+            _ => "m",
+        };
+
+        public static string TypeName(BuildingType type) => type.ToString().ToLowerInvariant();
+
+        /// <summary>Whether buildings of this type grow on zoned land (and so need zones).</summary>
+        public static bool IsGrowable(BuildingType type) =>
+            type == BuildingType.Residential || type == BuildingType.Commercial || type == BuildingType.Office ||
+            type == BuildingType.Industrial || type == BuildingType.Agricultural;
+
+        /// <summary>The zones a new asset of this type fits until the author changes them.</summary>
+        public static List<string> DefaultZones(BuildingType type) => type switch
+        {
+            BuildingType.Residential => new List<string> { "residential", "mixed" },
+            BuildingType.Commercial => new List<string> { "commercial", "mixed" },
+            BuildingType.Office => new List<string> { "commercial", "mixed" },
+            BuildingType.Industrial => new List<string> { "industrial" },
+            BuildingType.Agricultural => new List<string> { "agricultural" },
+            _ => new List<string>(),
+        };
+
+        /// <summary>Depth for a number of basement levels, foundations included.</summary>
+        public static double DepthFor(int basementLevels) => Math.Max(0, basementLevels) * LevelDepthMetres + FoundationMetres;
+
+        /// <summary>Gross floor area above ground, in square metres.</summary>
+        public double FloorArea => WidthMetres * DepthMetres * Math.Max(1, Storeys);
+
+        /// <summary>Sets the size and a rectangular underground footprint from a measured model.</summary>
+        public void FitTo(Bounds3 metres)
+        {
+            WidthMetres = Round(metres.Width);
+            DepthMetres = Round(metres.Depth);
+            HeightMetres = Round(HeightAboveGround(metres));
+            UndergroundFootprint = new List<(double, double)>
+            {
+                (Round(metres.MinX), Round(metres.MinZ)),
+                (Round(metres.MaxX), Round(metres.MinZ)),
+                (Round(metres.MaxX), Round(metres.MaxZ)),
+                (Round(metres.MinX), Round(metres.MaxZ)),
+            };
+        }
+
+        /// <summary>Height from the ground (y = 0) to the top; modelled basements below ground do not count.</summary>
+        public static double HeightAboveGround(Bounds3 metres) => metres.IsEmpty ? 0 : metres.MaxY - Math.Max(0, metres.MinY);
+
+        /// <summary>Centimetre precision: the game stores lengths in centimetres.</summary>
+        public static double Round(double metres) => Math.Round(metres * 100, MidpointRounding.ToEven) / 100;
+
+        /// <summary>Area of the underground footprint (shoelace formula), in square metres.</summary>
+        public double FootprintArea()
+        {
+            double sum = 0;
+            for (int i = 0; i < UndergroundFootprint.Count; i++)
+            {
+                (double x1, double z1) = UndergroundFootprint[i];
+                (double x2, double z2) = UndergroundFootprint[(i + 1) % UndergroundFootprint.Count];
+                sum += x1 * z2 - x2 * z1;
+            }
+
+            return Math.Abs(sum) * 0.5;
+        }
+
+        public string ToToml()
+        {
+            var w = new TomlWriter();
+            w.Comment("OpenSkylines asset. Lengths in metres, model axes (+Y up, front faces +Z). See docs/ASSETS.md.");
+            w.Set("id", Id);
+            w.Set("name", string.IsNullOrWhiteSpace(Name) ? Id : Name.Trim());
+            if (!string.IsNullOrWhiteSpace(Description)) w.Set("description", Description.Trim());
+            w.Set("type", TypeName(Type));
+            w.Set("zones", Zones);
+            w.Set("model", Model);
+            w.Set("model_units", UnitsName(Units));
+            w.Set("width_m", Round(WidthMetres));
+            w.Set("depth_m", Round(DepthMetres));
+            w.Set("height_m", Round(HeightMetres));
+            w.Set("storeys", Storeys);
+
+            w.Table("capacity");
+            w.Set("households", Households);
+            w.Set("jobs", Jobs);
+            w.Set("visitors", Visitors);
+
+            w.Table("underground");
+            w.Set("basement_levels", BasementLevels);
+            w.Set("depth_m", Round(UndergroundDepthMetres));
+            w.Set("footprint", UndergroundFootprint.Select(p => (Round(p.X), Round(p.Z))));
+            return w.ToString();
+        }
+
+        /// <summary>Reads an asset definition. Throws <see cref="ModException"/> with the reason when it cannot.</summary>
+        public static AssetDefinition Parse(string toml)
+        {
+            Dictionary<string, object> t;
+            try
+            {
+                t = TomlLite.Parse(toml);
+            }
+            catch (TomlLite.ParseException e)
+            {
+                throw new ModException($"{FileName}: {e.Message}");
+            }
+
+            var a = new AssetDefinition { Id = Str(t, "id") ?? throw new ModException($"{FileName} needs an \"id\"") };
+            if (!IsValidId(a.Id))
+            {
+                throw new ModException($"'{a.Id}' is not a valid asset id: lower-case letters, digits, '-' and '_'");
+            }
+
+            a.Name = Str(t, "name") ?? a.Id;
+            a.Description = Str(t, "description") ?? string.Empty;
+            string type = Str(t, "type") ?? "residential";
+            if (!Enum.TryParse(type, true, out a.Type) || !Enum.IsDefined(typeof(BuildingType), a.Type) || type.Any(char.IsDigit))
+            {
+                throw new ModException($"{a.Id}: unknown type '{type}' (expected {string.Join(", ", Enum.GetValues(typeof(BuildingType)).Cast<BuildingType>().Select(TypeName))})");
+            }
+
+            a.Zones = Strings(a.Id, t, "zones");
+            foreach (string z in a.Zones.Where(z => !ZoneGroups.Contains(z)))
+            {
+                throw new ModException($"{a.Id}: unknown zone '{z}' (expected {string.Join(", ", ZoneGroups)})");
+            }
+
+            a.Model = Str(t, "model") ?? throw new ModException($"{a.Id}: {FileName} needs a \"model\"");
+            a.Model = ModPaths.Normalise(a.Model);
+            string units = Str(t, "model_units") ?? "m";
+            a.Units = Enum.GetValues(typeof(ModelUnits)).Cast<ModelUnits>().FirstOrDefault(u => UnitsName(u) == units);
+            if (UnitsName(a.Units) != units)
+            {
+                throw new ModException($"{a.Id}: unknown model_units '{units}' (expected m, cm, mm, in or ft)");
+            }
+
+            a.WidthMetres = Num(a.Id, t, "width_m", 0);
+            a.DepthMetres = Num(a.Id, t, "depth_m", 0);
+            a.HeightMetres = Num(a.Id, t, "height_m", 0);
+            a.Storeys = (int)Num(a.Id, t, "storeys", 1);
+
+            Dictionary<string, object> capacity = Table(a.Id, t, "capacity");
+            a.Households = (int)Num(a.Id, capacity, "households", 0);
+            a.Jobs = (int)Num(a.Id, capacity, "jobs", 0);
+            a.Visitors = (int)Num(a.Id, capacity, "visitors", 0);
+
+            Dictionary<string, object> under = Table(a.Id, t, "underground");
+            a.BasementLevels = (int)Num(a.Id, under, "basement_levels", 1);
+            a.UndergroundDepthMetres = Num(a.Id, under, "depth_m", DepthFor(a.BasementLevels));
+            a.UndergroundFootprint = new List<(double, double)>();
+            if (under.TryGetValue("footprint", out object fp))
+            {
+                if (!(fp is List<object> points))
+                {
+                    throw new ModException($"{a.Id}: underground footprint must be a list of [x, z] pairs");
+                }
+
+                foreach (object p in points)
+                {
+                    if (!(p is List<object> pair) || pair.Count != 2 || !IsNumber(pair[0]) || !IsNumber(pair[1]))
+                    {
+                        throw new ModException($"{a.Id}: underground footprint must be a list of [x, z] pairs");
+                    }
+
+                    a.UndergroundFootprint.Add((ToDouble(pair[0]), ToDouble(pair[1])));
+                }
+            }
+            else
+            {
+                // No outline given: the building's own rectangle, centred.
+                double hw = a.WidthMetres / 2, hd = a.DepthMetres / 2;
+                a.UndergroundFootprint.AddRange(new[] { (-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd) });
+            }
+
+            return a;
+        }
+
+        /// <summary>
+        /// Every asset in a package, in id order. The game calls this when it
+        /// loads a package; the asset editor when it opens one. Unreadable
+        /// assets are skipped and reported in <paramref name="errors"/>.
+        /// </summary>
+        public static List<AssetDefinition> ReadAll(ModPackage package, List<string> errors = null)
+        {
+            var result = new List<AssetDefinition>();
+            foreach (string path in package.ListFiles())
+            {
+                string[] parts = path.Split('/');
+                if (parts.Length != 3 || parts[0] != Folder || parts[2] != FileName)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    AssetDefinition a = Parse(package.ReadText(path));
+                    if (a.Id != parts[1])
+                    {
+                        throw new ModException($"{path}: id '{a.Id}' must match its folder '{parts[1]}'");
+                    }
+
+                    result.Add(a);
+                }
+                catch (ModException e)
+                {
+                    errors?.Add($"{package.Id}: {e.Message}");
+                }
+            }
+
+            return result.OrderBy(a => a.Id, StringComparer.Ordinal).ToList();
+        }
+
+        static bool IsNumber(object o) => o is long || o is double;
+        static double ToDouble(object o) => o is long l ? l : (double)o;
+
+        static string Str(Dictionary<string, object> t, string key)
+        {
+            if (!t.TryGetValue(key, out object v))
+            {
+                return null;
+            }
+
+            return v as string ?? throw new ModException($"{FileName}: \"{key}\" must be a string");
+        }
+
+        static double Num(string id, Dictionary<string, object> t, string key, double fallback)
+        {
+            if (!t.TryGetValue(key, out object v))
+            {
+                return fallback;
+            }
+
+            if (!IsNumber(v))
+            {
+                throw new ModException($"{id}: \"{key}\" must be a number");
+            }
+
+            double d = ToDouble(v);
+            if (double.IsNaN(d) || double.IsInfinity(d))
+            {
+                throw new ModException($"{id}: \"{key}\" must be a finite number");
+            }
+
+            return d;
+        }
+
+        static List<string> Strings(string id, Dictionary<string, object> t, string key)
+        {
+            if (!t.TryGetValue(key, out object v))
+            {
+                return new List<string>();
+            }
+
+            if (v is string s)
+            {
+                return new List<string> { s };
+            }
+
+            if (v is List<object> list && list.All(o => o is string))
+            {
+                return list.Cast<string>().Distinct().ToList();
+            }
+
+            throw new ModException($"{id}: \"{key}\" must be a list of strings");
+        }
+
+        static Dictionary<string, object> Table(string id, Dictionary<string, object> t, string key)
+        {
+            if (!t.TryGetValue(key, out object v))
+            {
+                return new Dictionary<string, object>();
+            }
+
+            return v as Dictionary<string, object> ?? throw new ModException($"{id}: [{key}] must be a table");
+        }
+
+        public override string ToString() => string.Format(CultureInfo.InvariantCulture, "{0} ({1}, {2:0.##} x {3:0.##} x {4:0.##} m)", Id, TypeName(Type), WidthMetres, DepthMetres, HeightMetres);
+    }
+}
