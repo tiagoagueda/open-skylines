@@ -40,3 +40,21 @@ answers. Decisions are dated; open points are marked **Open**.
 - Religion is one generic attribute (religious or not), with no specific
   faiths. Religious people get a quality-of-life boost from religious
   services nearby.
+
+## City services (decided 19 November 2026)
+
+- **Who runs them** is set by the ruleset. Default ruleset: the
+  municipality runs every service (matching the default where every tax is
+  local). A Portugal-realistic ruleset gives health and most policing to
+  the state, which the player lobbies; schools are shared; fire services
+  are local.
+- **Staff and capacity.** Service buildings have real capacity (beds,
+  classrooms, vehicles, cells) and need staff hired from the local labour
+  market at the right skill levels. Staff shortages cut capacity (a nurse
+  shortage closes wards).
+- **Response.** Fire engines, ambulances, police and other service
+  vehicles drive through real traffic. Response time depends on the
+  network; emergency priority, bus lanes and signal pre-emption help.
+- **Private alternatives.** Private schools, clinics and security firms
+  are businesses. Households choose between public and private by price,
+  quality and distance.
