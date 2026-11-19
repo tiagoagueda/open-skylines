@@ -461,7 +461,7 @@ namespace OpenSkylines.UI
 
         static void AddSide(VisualElement parent, string english, Func<TrafficSide> get, Action<TrafficSide> set)
         {
-            parent.Add(Ui.Field(english, Ui.Segmented(new List<(TrafficSide, string)> { (TrafficSide.Right, "Right"), (TrafficSide.Left, "Left") }, get, set)));
+            parent.Add(Ui.Field(english, Ui.Segmented(new List<(TrafficSide, string)> { (TrafficSide.Left, "Left"), (TrafficSide.Right, "Right") }, get, set)));
         }
 
         static List<(string id, string name)> FindRulesets()
