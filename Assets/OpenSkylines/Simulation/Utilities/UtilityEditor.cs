@@ -1,0 +1,608 @@
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Rules;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Simulation.Roads;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Simulation.Utilities
+{
+    /// <summary>
+    /// Every change to the utility networks: placing facilities, drawing lines,
+    /// removing them, laying modules under roads, choosing operators. Called by
+    /// the commands (never by tools directly), so edits are deterministic. The
+    /// queries are shared with the utility tool so its preview snaps exactly
+    /// like the build.
+    /// </summary>
+    public static class UtilityEditor
+    {
+        /// <summary>A line end this close to a point of the same network joins it.</summary>
+        public const float SnapRadius = 12f;
+
+        /// <summary>A point this close to a road junction joins the road's underground modules there.</summary>
+        public const float RoadAnchorRadius = 20f;
+
+        /// <summary>Shortest line that may be built, metres.</summary>
+        public const float MinLineLength = 4f;
+
+        /// <summary>How far from the water's edge an intake or desalination plant may stand, metres.</summary>
+        public const float WaterReach = 80f;
+
+        public static Entity GetOrCreateNetworks(EntityManager em)
+        {
+            using var query = em.CreateEntityQuery(typeof(UtilityNetworks));
+            if (query.TryGetSingletonEntity<UtilityNetworks>(out Entity e))
+            {
+                return e;
+            }
+
+            e = em.CreateEntity(typeof(UtilityNetworks));
+            em.SetName(e, "UtilityNetworks");
+            return e;
+        }
+
+        public static UtilityNetworks GetNetworks(EntityManager em) => em.GetComponentData<UtilityNetworks>(GetOrCreateNetworks(em));
+
+        static void Bump(EntityManager em)
+        {
+            Entity e = GetOrCreateNetworks(em);
+            UtilityNetworks n = em.GetComponentData<UtilityNetworks>(e);
+            n.Version++;
+            em.SetComponentData(e, n);
+        }
+
+        public static UtilityOperator OperatorOf(EntityManager em, UtilityLayer layer) =>
+            GetNetworks(em).Operator(layer, UtilityRules.Current);
+
+        // ------------------------------------------------------------ queries
+
+        /// <summary>Closest point of a network within radius. Power points must match the voltage; any water point joins any pipe.</summary>
+        public static Entity FindPoint(EntityManager em, float3 p, UtilityKind kind, ushort rating, float radius)
+        {
+            using var query = em.CreateEntityQuery(typeof(UtilityPoint));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityPoint> points = query.ToComponentDataArray<UtilityPoint>(Allocator.Temp);
+            Entity best = Entity.Null;
+            float bestSq = radius * radius;
+            for (int i = 0; i < points.Length; i++)
+            {
+                UtilityPoint pt = points[i];
+                if (pt.Kind != kind || (kind == UtilityKind.Power && pt.Rating != rating))
+                {
+                    continue;
+                }
+
+                float d = math.distancesq(pt.Position.xz, p.xz);
+                if (d <= bestSq)
+                {
+                    bestSq = d;
+                    best = entities[i];
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>The facility whose footprint covers p (or comes within radius of it), or Entity.Null.</summary>
+        public static Entity FindFacility(EntityManager em, float3 p, float radius)
+        {
+            using var query = em.CreateEntityQuery(typeof(UtilityFacility));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityFacility> facilities = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
+            Entity best = Entity.Null;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < facilities.Length; i++)
+            {
+                FacilityType type = UtilityCatalog.Facility(facilities[i].Type.ToString());
+                float half = type != null ? type.Size * 0.5f : 5f;
+                float d = math.distance(facilities[i].Position.xz, p.xz);
+                if (d <= half + radius && d < bestDistance)
+                {
+                    bestDistance = d;
+                    best = entities[i];
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>The drawn line passing closest to p within radius, or Entity.Null.</summary>
+        public static Entity FindLine(EntityManager em, float3 p, float radius)
+        {
+            using var query = em.CreateEntityQuery(typeof(UtilityLine));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityLine> lines = query.ToComponentDataArray<UtilityLine>(Allocator.Temp);
+            Entity best = Entity.Null;
+            float bestDistance = radius;
+            for (int i = 0; i < lines.Length; i++)
+            {
+                float3 a = em.GetComponentData<UtilityPoint>(lines[i].A).Position;
+                float3 b = em.GetComponentData<UtilityPoint>(lines[i].B).Position;
+                float d = DistanceToSegmentXZ(p, a, b, out _);
+                if (d <= bestDistance)
+                {
+                    bestDistance = d;
+                    best = entities[i];
+                }
+            }
+
+            return best;
+        }
+
+        public static float DistanceToSegmentXZ(float3 p, float3 a, float3 b, out float t)
+        {
+            float2 ab = b.xz - a.xz;
+            float len = math.lengthsq(ab);
+            t = len > 0f ? math.saturate(math.dot(p.xz - a.xz, ab) / len) : 0f;
+            return math.distance(p.xz, a.xz + ab * t);
+        }
+
+        /// <summary>
+        /// Where a line of this kind drawn to p would end: an existing point, a
+        /// road junction (to join its underground modules), or p itself.
+        /// </summary>
+        public static float3 SnapLineEnd(EntityManager em, float3 p, UtilityKind kind, ushort rating, out bool snapped)
+        {
+            Entity point = FindPoint(em, p, kind, rating, SnapRadius);
+            if (point != Entity.Null)
+            {
+                snapped = true;
+                return em.GetComponentData<UtilityPoint>(point).Position;
+            }
+
+            Entity node = RoadNetworkEditor.FindNode(em, p, SnapRadius);
+            if (node != Entity.Null)
+            {
+                snapped = true;
+                return em.GetComponentData<RoadNode>(node).Position;
+            }
+
+            snapped = false;
+            return p;
+        }
+
+        // ------------------------------------------------------------ checks
+
+        /// <summary>Why a facility cannot go here, or null if it can.</summary>
+        public static string CheckFacility(EntityManager em, FacilityType type, float3 position, bool editor)
+        {
+            if (type == null)
+            {
+                return Translations.Mark("Unknown facility type.");
+            }
+
+            UtilityRules rules = UtilityRules.Current;
+            if (!editor && type.Role != FacilityRole.Consumer && !Unlocked(em, type.Kind))
+            {
+                return Translations.Mark("Not unlocked yet in this scenario.");
+            }
+
+            if (!editor && type.Role != FacilityRole.OutsideConnection && type.Role != FacilityRole.Consumer && !rules.PlayerMayBuild(type.Layer))
+            {
+                return Owner(rules.Layer(type.Layer).Owner);
+            }
+
+            if (!InsideMap(position))
+            {
+                return Translations.Mark("Outside the map.");
+            }
+
+            using (var query = em.CreateEntityQuery(typeof(UtilityFacility)))
+            using (NativeArray<UtilityFacility> others = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp))
+            {
+                foreach (UtilityFacility other in others)
+                {
+                    FacilityType otherType = UtilityCatalog.Facility(other.Type.ToString());
+                    float clearance = (type.Size + (otherType?.Size ?? 0f)) * 0.5f;
+                    if (math.distance(other.Position.xz, position.xz) < clearance)
+                    {
+                        return Translations.Mark("Too close to another facility.");
+                    }
+                }
+            }
+
+            if (type.Site != SiteRequirement.Anywhere && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site == SiteRequirement.Sea))
+            {
+                return type.Site == SiteRequirement.Sea ? Translations.Mark("Must stand by the sea.") : Translations.Mark("Must stand by a river or lake.");
+            }
+
+            if (type.Site == SiteRequirement.Anywhere && MapSession.HasMap && MapSession.Current.IsWater(position.xz))
+            {
+                return Translations.Mark("Cannot stand in the water.");
+            }
+
+            return null;
+        }
+
+        /// <summary>Why a line cannot go from a to b, or null if it can.</summary>
+        public static string CheckLine(EntityManager em, LineType type, float3 a, float3 b, bool editor)
+        {
+            if (type == null)
+            {
+                return Translations.Mark("Unknown line type.");
+            }
+
+            UtilityRules rules = UtilityRules.Current;
+            if (!editor && !Unlocked(em, type.Kind))
+            {
+                return Translations.Mark("Not unlocked yet in this scenario.");
+            }
+
+            if (!editor && !rules.PlayerMayBuild(type.Layer))
+            {
+                return Owner(rules.Layer(type.Layer).Owner);
+            }
+
+            if (math.distance(a.xz, b.xz) < MinLineLength)
+            {
+                return Translations.Mark("Too short.");
+            }
+
+            if (!InsideMap(a) || !InsideMap(b))
+            {
+                return Translations.Mark("Outside the map.");
+            }
+
+            return null;
+        }
+
+        /// <summary>Whether a scenario lets the player build this utility yet (always, in a sandbox).</summary>
+        public static bool Unlocked(EntityManager em, UtilityKind kind) =>
+            RulesStateAccess.IsUnlocked(em, kind == UtilityKind.Water ? Features.Water : Features.Electricity);
+
+/// <summary>Why the municipality may not build or run a layer another level owns (English, marked for translation).</summary>
+        static string Owner(UtilityOwner owner) => owner switch
+        {
+            UtilityOwner.State => Translations.Mark("The national operator builds and runs this, not the municipality."),
+            UtilityOwner.Regional => Translations.Mark("The regional operator builds and runs this, not the municipality."),
+            _ => Translations.Mark("Not the municipality's to build."),
+        };
+
+        static bool InsideMap(float3 p)
+        {
+            if (!MapSession.HasMap)
+            {
+                return true;
+            }
+
+            return MapSession.Current.Definition.Contains(p.xz);
+        }
+
+        static bool HasWaterNearby(float3 centre, float reach, bool sea)
+        {
+            TerrainMap map = MapSession.Current;
+            const int rings = 4, spokes = 16;
+            for (int r = 0; r <= rings; r++)
+            {
+                float radius = reach * r / rings;
+                for (int s = 0; s < (r == 0 ? 1 : spokes); s++)
+                {
+                    math.sincos(2f * math.PI * s / spokes, out float sin, out float cos);
+                    float2 xz = centre.xz + new float2(cos, sin) * radius;
+                    if (map.IsWater(xz) && (!sea || map.Definition.IsTidal(map.WaterSurfaceAt(xz))))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        // ------------------------------------------------------------ edits
+
+        static float GroundAt(float3 p) => MapSession.HasMap ? MapSession.GroundHeight(p.x, p.z) : p.y;
+
+        static Entity CreatePoint(EntityManager em, float3 position, UtilityKind kind, ushort rating, Entity facility, byte side)
+        {
+            Entity node = RoadNetworkEditor.FindNode(em, position, RoadAnchorRadius);
+            Entity e = em.CreateEntity(typeof(UtilityPoint));
+            em.SetComponentData(e, new UtilityPoint
+            {
+                Position = new float3(position.x, GroundAt(position), position.z),
+                Kind = kind,
+                Rating = kind == UtilityKind.Power ? rating : (ushort)0,
+                RoadNode = node,
+                Facility = facility,
+                Side = side,
+            });
+            return e;
+        }
+
+        /// <summary>Places a facility; returns it, or Entity.Null with the reason.</summary>
+        public static Entity PlaceFacility(EntityManager em, FacilityType type, float3 position, float yaw, bool editor, long capacityOverride, out string reason, out long costCents)
+        {
+            costCents = 0;
+            reason = CheckFacility(em, type, position, editor);
+            if (reason != null)
+            {
+                return Entity.Null;
+            }
+
+            position.y = GroundAt(position);
+            Entity facility = em.CreateEntity(typeof(UtilityFacility));
+            var data = new UtilityFacility
+            {
+                Type = new FixedString64Bytes(type.Id),
+                Position = position,
+                Yaw = yaw,
+                CapacityOverride = capacityOverride,
+                StoredLitres = type.StorageLitres / 2,
+            };
+
+            math.sincos(yaw, out float sin, out float cos);
+            float3 along = new float3(cos, 0f, -sin) * (type.Size * 0.3f);
+            switch (type.Role)
+            {
+                case FacilityRole.Transformer:
+                    data.PointA = CreatePoint(em, position - along, type.Kind, type.Rating, facility, 0);
+                    data.PointB = CreatePoint(em, position + along, type.Kind, type.LowRating, facility, 1);
+                    break;
+                case FacilityRole.Pump:
+                    data.PointA = CreatePoint(em, position - along, type.Kind, 0, facility, 0);
+                    data.PointB = CreatePoint(em, position + along, type.Kind, 0, facility, 1);
+                    break;
+                case FacilityRole.Consumer:
+                    em.AddComponentData(facility, new UtilityConsumer
+                    {
+                        Position = position, Category = type.Category, Units = type.Units, Floors = type.Floors,
+                    });
+                    em.AddComponentData(facility, new UtilityService());
+                    break;
+                default:
+                    data.PointA = CreatePoint(em, position, type.Kind, type.Rating, facility, 0);
+                    break;
+            }
+
+            em.SetComponentData(facility, data);
+            costCents = type.CostCents;
+            Bump(em);
+            return facility;
+        }
+
+        /// <summary>
+        /// Draws a line from a to b. Each end joins an existing point of the
+        /// same network (and voltage) within <see cref="SnapRadius"/>, or a
+        /// road junction, or starts a new pole or joint. Returns the line, or
+        /// Entity.Null with the reason.
+        /// </summary>
+        public static Entity BuildLine(EntityManager em, LineType type, float3 a, float3 b, bool editor, out string reason, out long costCents)
+        {
+            costCents = 0;
+            reason = CheckLine(em, type, a, b, editor);
+            if (reason != null)
+            {
+                return Entity.Null;
+            }
+
+            Entity pa = EndPoint(em, type, a, out reason);
+            if (reason != null)
+            {
+                return Entity.Null;
+            }
+
+            Entity pb = EndPoint(em, type, b, out reason);
+            if (reason != null)
+            {
+                return Entity.Null;
+            }
+
+            if (pa == pb)
+            {
+                reason = Translations.Mark("Both ends are the same point.");
+                return Entity.Null;
+            }
+
+            float3 posA = em.GetComponentData<UtilityPoint>(pa).Position;
+            float3 posB = em.GetComponentData<UtilityPoint>(pb).Position;
+            float length = math.distance(posA.xz, posB.xz);
+            Entity line = em.CreateEntity(typeof(UtilityLine));
+            em.SetComponentData(line, new UtilityLine { A = pa, B = pb, Type = new FixedString64Bytes(type.Id), Length = length });
+            costCents = (long)(type.CostCentsPerKm * (double)length / 1000.0);
+            Bump(em);
+            return line;
+        }
+
+        static Entity EndPoint(EntityManager em, LineType type, float3 p, out string reason)
+        {
+            reason = null;
+            Entity existing = FindPoint(em, p, type.Kind, type.Rating, SnapRadius);
+            if (existing != Entity.Null)
+            {
+                return existing;
+            }
+
+            if (type.Kind == UtilityKind.Power)
+            {
+                // A point of another voltage here: the player needs a transformer, not a joint.
+                using var query = em.CreateEntityQuery(typeof(UtilityPoint));
+                using NativeArray<UtilityPoint> points = query.ToComponentDataArray<UtilityPoint>(Allocator.Temp);
+                foreach (UtilityPoint pt in points)
+                {
+                    if (pt.Kind == UtilityKind.Power && pt.Rating != type.Rating && pt.Facility != Entity.Null && math.distance(pt.Position.xz, p.xz) <= SnapRadius * 0.5f)
+                    {
+                        reason = Translations.Mark("Lines of different voltages join only through a transformer.");
+                        return Entity.Null;
+                    }
+                }
+            }
+
+            Entity node = RoadNetworkEditor.FindNode(em, p, SnapRadius);
+            float3 at = node != Entity.Null ? em.GetComponentData<RoadNode>(node).Position : p;
+            return CreatePoint(em, at, type.Kind, type.Rating, Entity.Null, 0);
+        }
+
+        /// <summary>Removes the facility at p, or else the line nearest p, with whatever only it held. Returns what was removed.</summary>
+        public static string Remove(EntityManager em, float3 p, float radius)
+        {
+            Entity facility = FindFacility(em, p, radius);
+            if (facility != Entity.Null)
+            {
+                UtilityFacility f = em.GetComponentData<UtilityFacility>(facility);
+                foreach (Entity point in new[] { f.PointA, f.PointB })
+                {
+                    if (point != Entity.Null && em.Exists(point))
+                    {
+                        RemoveLinesAt(em, point);
+                        em.DestroyEntity(point);
+                    }
+                }
+
+                em.DestroyEntity(facility);
+                Bump(em);
+                return f.Type.ToString();
+            }
+
+            Entity line = FindLine(em, p, radius);
+            if (line == Entity.Null)
+            {
+                return null;
+            }
+
+            UtilityLine l = em.GetComponentData<UtilityLine>(line);
+            em.DestroyEntity(line);
+            RemoveIfOrphan(em, l.A);
+            RemoveIfOrphan(em, l.B);
+            Bump(em);
+            return l.Type.ToString();
+        }
+
+        static void RemoveLinesAt(EntityManager em, Entity point)
+        {
+            using var query = em.CreateEntityQuery(typeof(UtilityLine));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityLine> lines = query.ToComponentDataArray<UtilityLine>(Allocator.Temp);
+            var others = new List<Entity>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].A == point || lines[i].B == point)
+                {
+                    others.Add(lines[i].A == point ? lines[i].B : lines[i].A);
+                    em.DestroyEntity(entities[i]);
+                }
+            }
+
+            foreach (Entity other in others)
+            {
+                RemoveIfOrphan(em, other);
+            }
+        }
+
+        /// <summary>Removes a plain junction no line uses any more.</summary>
+        static void RemoveIfOrphan(EntityManager em, Entity point)
+        {
+            if (!em.Exists(point) || em.GetComponentData<UtilityPoint>(point).Facility != Entity.Null)
+            {
+                return;
+            }
+
+            using var query = em.CreateEntityQuery(typeof(UtilityLine));
+            using NativeArray<UtilityLine> lines = query.ToComponentDataArray<UtilityLine>(Allocator.Temp);
+            foreach (UtilityLine l in lines)
+            {
+                if (l.A == point || l.B == point)
+                {
+                    return;
+                }
+            }
+
+            em.DestroyEntity(point);
+        }
+
+        /// <summary>
+        /// Adds (or removes) an underground module to the road segment nearest p.
+        /// A stand-in until the roads' cross-section command owns this.
+        /// Returns false when there is no road there, or nothing to change.
+        /// </summary>
+        public static bool SetRoadModule(EntityManager em, float3 p, UtilityKind kind, ushort rating, bool add, out long costCents)
+        {
+            costCents = 0;
+            Entity segment = RoadNetworkEditor.FindSegment(em, p, RoadSpec.HalfWidth + 4f, out _);
+            if (segment == Entity.Null)
+            {
+                return false;
+            }
+
+            DynamicBuffer<SegmentUndergroundModule> modules = em.HasBuffer<SegmentUndergroundModule>(segment)
+                ? em.GetBuffer<SegmentUndergroundModule>(segment)
+                : em.AddBuffer<SegmentUndergroundModule>(segment);
+
+            int found = -1;
+            for (int i = 0; i < modules.Length; i++)
+            {
+                UndergroundModule m = modules[i].Module;
+                if (m.Kind == kind && (kind != UtilityKind.Power || m.Rating == rating))
+                {
+                    found = i;
+                    break;
+                }
+            }
+
+            if (add)
+            {
+                if (found >= 0 && modules[found].Module.Rating == rating)
+                {
+                    return false;
+                }
+
+                var module = new SegmentUndergroundModule(UndergroundModule.Standard(kind, rating));
+                if (found >= 0)
+                {
+                    modules[found] = module;   // a bigger or smaller water main replaces the old one
+                }
+                else
+                {
+                    modules.Add(module);
+                }
+
+                LineType type = UtilityCatalog.ForModule(kind, rating);
+                costCents = type == null ? 0 : (long)(type.CostCentsPerKm * (double)em.GetComponentData<RoadSegment>(segment).Length / 1000.0);
+            }
+            else
+            {
+                if (found < 0)
+                {
+                    return false;
+                }
+
+                modules.RemoveAt(found);
+            }
+
+            // Roads rebuild what depends on their cross-section when their version changes.
+            Entity network = RoadNetworkEditor.GetOrCreateNetwork(em);
+            RoadNetwork rn = em.GetComponentData<RoadNetwork>(network);
+            rn.Version++;
+            em.SetComponentData(network, rn);
+            Bump(em);
+            return true;
+        }
+
+        /// <summary>Hands a municipal layer to a concessionaire or takes it back. Returns why not, or null.</summary>
+        public static string SetOperator(EntityManager em, UtilityLayer layer, UtilityOperator op)
+        {
+            UtilityLayerRule rule = UtilityRules.Current.Layer(layer);
+            if (rule.Owner != UtilityOwner.Municipal)
+            {
+                return Owner(rule.Owner);
+            }
+
+            if (op == UtilityOperator.Concession && !rule.ConcessionAllowed)
+            {
+                return Translations.Mark("The rules do not allow a concession here.");
+            }
+
+            Entity e = GetOrCreateNetworks(em);
+            UtilityNetworks n = em.GetComponentData<UtilityNetworks>(e);
+            n.SetOperator(layer, op);
+            n.Version++;
+            em.SetComponentData(e, n);
+            return null;
+        }
+    }
+}

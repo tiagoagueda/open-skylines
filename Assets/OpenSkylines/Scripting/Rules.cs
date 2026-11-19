@@ -73,7 +73,18 @@ namespace OpenSkylines.Scripting
 
             Current = ruleset;
             ImposedByScenario = imposedByScenario;
+            Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
         }
+
+        /// <summary>The utility ownership a ruleset's <c>networks</c> table gives.</summary>
+        public static Core.Utilities.UtilityRules UtilityRulesOf(Ruleset ruleset) =>
+            Core.Utilities.UtilityRules.FromOwners((network, part) => ruleset.NetworkOwner(network, part) switch
+            {
+                GovernmentLevel.Municipality => Core.Utilities.UtilityOwner.Municipal,
+                GovernmentLevel.Shared => Core.Utilities.UtilityOwner.Municipal,
+                GovernmentLevel.Intermunicipal => Core.Utilities.UtilityOwner.Regional,
+                _ => Core.Utilities.UtilityOwner.State,
+            });
 
         public static void Clear()
         {
@@ -81,6 +92,7 @@ namespace OpenSkylines.Scripting
             Current = null;
             ImposedByScenario = false;
             GodMode = false;
+            Core.Utilities.UtilityRules.Current = null;
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

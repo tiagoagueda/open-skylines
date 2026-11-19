@@ -15,6 +15,12 @@ namespace OpenSkylines.Core
         /// <summary>Money spent on terraforming this session.</summary>
         public static double TerraformSpent;
 
+        /// <summary>Money the city spent on power lines, water mains and utility facilities it runs itself.</summary>
+        public static double UtilitySpent;
+
+        /// <summary>What concessionaires spent building the layers they run for the city (not the city's money).</summary>
+        public static double ConcessionSpent;
+
         public static TerraformContext TerraformContext =>
             IsScenarioEditor ? TerraformContext.ScenarioEditor : TerraformContext.Game;
 
@@ -23,6 +29,8 @@ namespace OpenSkylines.Core
         {
             IsScenarioEditor = false;
             TerraformSpent = 0;
+            UtilitySpent = 0;
+            ConcessionSpent = 0;
         }
     }
 }

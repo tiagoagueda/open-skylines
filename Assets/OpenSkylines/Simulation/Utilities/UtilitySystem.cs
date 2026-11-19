@@ -1,0 +1,623 @@
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Simulation.Roads;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Simulation.Utilities
+{
+    /// <summary>
+    /// Runs the electricity and water networks. Every few calendar minutes,
+    /// and right after any change to the networks, roads or consumers, it
+    /// builds a graph of each utility from the world (drawn lines, facilities,
+    /// road modules, consumers), works out demand for the time and weather,
+    /// solves power first (water plants and pumps need it), then water, and
+    /// writes what every consumer gets into its <see cref="UtilityService"/>.
+    ///
+    /// Runs on the main thread after player commands, at a fixed point in the
+    /// tick; everything it computes is integer and ordered by entity, so it is
+    /// deterministic.
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationTickGroup))]
+    [UpdateAfter(typeof(SimTickBeginGroup))]
+    public partial class UtilitySystem : SystemBase
+    {
+        /// <summary>Calendar time between solves when nothing changes.</summary>
+        public const long SolveIntervalMs = 10 * GameCalendar.MsPerMinute;
+
+        /// <summary>Calendar time each block keeps its turn in a rolling blackout.</summary>
+        public const long RotaMs = 2 * GameCalendar.MsPerHour;
+
+        /// <summary>How far a building may be from a line or main to connect to it, metres.</summary>
+        public const float ServiceReach = 80f;
+
+        /// <summary>How far a plant or pump may be from a power line to draw from it, metres beyond its footprint.</summary>
+        public const float PlantPowerReach = 120f;
+
+        /// <summary>Medium voltage and below can feed a plant directly.</summary>
+        const ushort PlantMaxRating = 150;
+
+        /// <summary>The low-voltage rating buildings connect to.</summary>
+        const ushort ServiceRating = 4;
+
+        uint m_Version = uint.MaxValue;
+        uint m_RoadVersion = uint.MaxValue;
+        int m_ConsumerOrder = -1;
+        long m_NextSolveMs = long.MinValue;
+        long m_LastSolveMs = long.MinValue;
+        bool m_PowerOutage;
+        bool m_WaterOutage;
+
+        /// <summary>Water each plant handled at the last solve, mL/s; sets its power draw at the next.</summary>
+        readonly Dictionary<Entity, long> m_PlantFlow = new Dictionary<Entity, long>();
+
+        EntityQuery m_Points, m_Lines, m_Facilities, m_Consumers, m_Segments, m_Clock;
+
+        protected override void OnCreate()
+        {
+            m_Clock = GetEntityQuery(typeof(SimClock));
+            m_Points = GetEntityQuery(typeof(UtilityPoint));
+            m_Lines = GetEntityQuery(typeof(UtilityLine));
+            m_Facilities = GetEntityQuery(typeof(UtilityFacility));
+            m_Consumers = GetEntityQuery(typeof(UtilityConsumer), typeof(UtilityService));
+            m_Segments = GetEntityQuery(typeof(RoadSegment), typeof(SegmentUndergroundModule));
+            RequireForUpdate(m_Clock);
+        }
+
+        protected override void OnUpdate()
+        {
+            SimClock clock = m_Clock.GetSingleton<SimClock>();
+            Entity networks = UtilityEditor.GetOrCreateNetworks(EntityManager);
+            uint version = EntityManager.GetComponentData<UtilityNetworks>(networks).Version;
+            uint roadVersion = RoadNetworkEditor.GetVersion(EntityManager);
+            int consumerOrder = m_Consumers.GetCombinedComponentOrderVersion(false);
+
+            bool changed = version != m_Version || roadVersion != m_RoadVersion || consumerOrder != m_ConsumerOrder;
+            if (!changed && clock.CalendarMs < m_NextSolveMs)
+            {
+                return;
+            }
+
+            CompleteDependency();
+            m_Version = version;
+            m_RoadVersion = roadVersion;
+            m_ConsumerOrder = consumerOrder;
+            Solve(clock, networks);
+            m_NextSolveMs = (GameCalendar.FloorDiv(clock.CalendarMs, SolveIntervalMs) + 1) * SolveIntervalMs;
+        }
+
+        /// <summary>For tests and the console: solve now, whatever the clock says.</summary>
+        public void SolveNow()
+        {
+            SimClock clock = m_Clock.GetSingleton<SimClock>();
+            Solve(clock, UtilityEditor.GetOrCreateNetworks(EntityManager));
+        }
+
+        // ------------------------------------------------------------------ graph building
+
+        /// <summary>A line, road module or service link a building can connect to.</summary>
+        struct Edge
+        {
+            public int NodeA, NodeB;
+            public float3 PosA, PosB;
+            public ushort Rating;
+            public bool Service;
+        }
+
+        sealed class Builder
+        {
+            public readonly UtilityGraph Graph;
+            public readonly List<Edge> Edges = new List<Edge>();
+            readonly Dictionary<(Entity, ushort, bool), int> m_Nodes = new Dictionary<(Entity, ushort, bool), int>();
+            readonly EntityManager m_Em;
+
+            public Builder(UtilityKind kind, EntityManager em)
+            {
+                Graph = new UtilityGraph(kind);
+                m_Em = em;
+            }
+
+            /// <summary>The graph node of a point: points at a road junction share the junction's node for their voltage.</summary>
+            public int NodeOf(Entity pointEntity, in UtilityPoint point)
+            {
+                if (point.RoadNode != Entity.Null && m_Em.Exists(point.RoadNode) && m_Em.HasComponent<RoadNode>(point.RoadNode))
+                {
+                    return RoadNodeOf(point.RoadNode, point.Rating);
+                }
+
+                if (!m_Nodes.TryGetValue((pointEntity, point.Rating, false), out int n))
+                {
+                    n = Graph.AddNode(Millimetres(point.Position), pointEntity.Index);
+                    m_Nodes[(pointEntity, point.Rating, false)] = n;
+                }
+
+                return n;
+            }
+
+            public int RoadNodeOf(Entity roadNode, ushort rating)
+            {
+                ushort key = Graph.Kind == UtilityKind.Power ? rating : (ushort)0;
+                if (!m_Nodes.TryGetValue((roadNode, key, true), out int n))
+                {
+                    float3 p = m_Em.GetComponentData<RoadNode>(roadNode).Position;
+                    n = Graph.AddNode(Millimetres(p), roadNode.Index);
+                    m_Nodes[(roadNode, key, true)] = n;
+                }
+
+                return n;
+            }
+
+            /// <summary>Connects a point to the nearest suitable edge within reach: a new node there, linked to the edge's nearer end.</summary>
+            public int Attach(float3 position, float reach, Func<Edge, bool> suitable)
+            {
+                int best = -1;
+                float bestDistance = reach;
+                float bestT = 0f;
+                for (int i = 0; i < Edges.Count; i++)
+                {
+                    Edge e = Edges[i];
+                    if (!suitable(e))
+                    {
+                        continue;
+                    }
+
+                    float d = UtilityEditor.DistanceToSegmentXZ(position, e.PosA, e.PosB, out float t);
+                    if (d < bestDistance)
+                    {
+                        bestDistance = d;
+                        best = i;
+                        bestT = t;
+                    }
+                }
+
+                if (best < 0)
+                {
+                    return -1;
+                }
+
+                Edge edge = Edges[best];
+                int end = bestT < 0.5f ? edge.NodeA : edge.NodeB;
+                float3 endPos = bestT < 0.5f ? edge.PosA : edge.PosB;
+                int node = Graph.AddNode(Millimetres(position));
+                Graph.AddLine(end, node, long.MaxValue / 4, (long)math.max(1f, math.distance(endPos.xz, position.xz)));
+                return node;
+            }
+        }
+
+        static long Millimetres(float3 p)
+        {
+            float ground = MapSession.HasMap ? MapSession.GroundHeight(p.x, p.z) : p.y;
+            return (long)math.round(ground * 1000f);
+        }
+
+        struct FacilityRef
+        {
+            public Entity Entity;
+            public UtilityFacility Data;
+            public FacilityType Type;
+        }
+
+        void Solve(SimClock clock, Entity networksEntity)
+        {
+            EntityManager em = EntityManager;
+            UtilityRules rules = UtilityRules.Current;
+            long now = clock.CalendarMs;
+            long elapsedMs = m_LastSolveMs == long.MinValue ? SolveIntervalMs : math.clamp(now - m_LastSolveMs, 0, SolveIntervalMs * 6);
+            m_LastSolveMs = now;
+
+            WeatherSample weather = Climate.Sample(clock.WorldSeed, now);
+            int solar = Climate.SolarFactorPermille(clock.WorldSeed, now);
+            int river = Climate.RiverFlowPermille(now);
+
+            using NativeArray<Entity> pointEntities = m_Points.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityPoint> points = m_Points.ToComponentDataArray<UtilityPoint>(Allocator.Temp);
+            using NativeArray<Entity> lineEntities = m_Lines.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityLine> lines = m_Lines.ToComponentDataArray<UtilityLine>(Allocator.Temp);
+            using NativeArray<Entity> facilityEntities = m_Facilities.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityFacility> facilityData = m_Facilities.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
+            using NativeArray<Entity> consumerEntities = m_Consumers.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityConsumer> consumers = m_Consumers.ToComponentDataArray<UtilityConsumer>(Allocator.Temp);
+            using NativeArray<Entity> segmentEntities = m_Segments.ToEntityArray(Allocator.Temp);
+            using NativeArray<RoadSegment> segments = m_Segments.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+
+            var facilities = new List<FacilityRef>();
+            for (int i = 0; i < facilityEntities.Length; i++)
+            {
+                FacilityType type = UtilityCatalog.Facility(facilityData[i].Type.ToString());
+                if (type != null)
+                {
+                    facilities.Add(new FacilityRef { Entity = facilityEntities[i], Data = facilityData[i], Type = type });
+                }
+            }
+
+            var pointIndex = new Dictionary<Entity, int>();
+            for (int i = 0; i < pointEntities.Length; i++)
+            {
+                pointIndex[pointEntities[i]] = i;
+            }
+
+            var power = new Builder(UtilityKind.Power, em);
+            var water = new Builder(UtilityKind.Water, em);
+            var lineLink = new Dictionary<Entity, (UtilityKind kind, int link)>();
+            var moduleLink = new List<((Entity, UtilityKind, ushort) key, UtilityKind kind, int link)>();
+
+            // Drawn lines.
+            for (int i = 0; i < lines.Length; i++)
+            {
+                UtilityLine line = lines[i];
+                LineType type = UtilityCatalog.Line(line.Type.ToString());
+                if (type == null || !pointIndex.TryGetValue(line.A, out int ia) || !pointIndex.TryGetValue(line.B, out int ib))
+                {
+                    continue;
+                }
+
+                Builder b = type.Kind == UtilityKind.Power ? power : water;
+                int na = b.NodeOf(line.A, points[ia]);
+                int nb = b.NodeOf(line.B, points[ib]);
+                int link = b.Graph.AddLine(na, nb, type.Capacity, (long)math.max(1f, line.Length), type.LossMmPerKmAtCapacity, lineEntities[i].Index);
+                lineLink[lineEntities[i]] = (type.Kind, link);
+                b.Edges.Add(new Edge { NodeA = na, NodeB = nb, PosA = points[ia].Position, PosB = points[ib].Position, Rating = type.Rating, Service = type.ServiceConnections });
+            }
+
+            // Underground modules under roads.
+            for (int i = 0; i < segmentEntities.Length; i++)
+            {
+                RoadSegment seg = segments[i];
+                if (!em.Exists(seg.Start) || !em.Exists(seg.End))
+                {
+                    continue;
+                }
+
+                DynamicBuffer<SegmentUndergroundModule> modules = em.GetBuffer<SegmentUndergroundModule>(segmentEntities[i], true);
+                for (int m = 0; m < modules.Length; m++)
+                {
+                    UndergroundModule module = modules[m].Module;
+                    if (module.Kind != UtilityKind.Power && module.Kind != UtilityKind.Water)
+                    {
+                        continue;
+                    }
+
+                    LineType type = UtilityCatalog.ForModule(module.Kind, module.Rating);
+                    if (type == null)
+                    {
+                        continue;
+                    }
+
+                    Builder b = module.Kind == UtilityKind.Power ? power : water;
+                    int na = b.RoadNodeOf(seg.Start, module.Rating);
+                    int nb = b.RoadNodeOf(seg.End, module.Rating);
+                    int link = b.Graph.AddLine(na, nb, type.Capacity, (long)math.max(1f, seg.Length), type.LossMmPerKmAtCapacity, segmentEntities[i].Index);
+                    moduleLink.Add(((segmentEntities[i], module.Kind, module.Kind == UtilityKind.Power ? module.Rating : (ushort)0), module.Kind, link));
+                    b.Edges.Add(new Edge
+                    {
+                        NodeA = na, NodeB = nb,
+                        PosA = em.GetComponentData<RoadNode>(seg.Start).Position,
+                        PosB = em.GetComponentData<RoadNode>(seg.End).Position,
+                        Rating = module.Kind == UtilityKind.Power ? module.Rating : type.Rating,
+                        Service = type.ServiceConnections,
+                    });
+                }
+            }
+
+            // Power facilities: connections, plants, transformers.
+            var powerSource = new Dictionary<Entity, int>();
+            var transformerLink = new Dictionary<Entity, int>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.Kind != UtilityKind.Power || !Point(f.Data.PointA, pointIndex, out int pa))
+                {
+                    continue;
+                }
+
+                int na = power.NodeOf(f.Data.PointA, points[pa]);
+                switch (f.Type.Role)
+                {
+                    case FacilityRole.OutsideConnection:
+                        powerSource[f.Entity] = power.Graph.AddSource(na, f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity, 0, f.Entity.Index);
+                        break;
+                    case FacilityRole.Producer:
+                        int permille = f.Type.Output switch
+                        {
+                            OutputProfile.Solar => solar,
+                            OutputProfile.RiverFlow => math.min(1000, river),
+                            _ => 1000,
+                        };
+                        long cap = f.Type.Capacity * permille / 1000;
+                        powerSource[f.Entity] = power.Graph.AddSource(na, cap, 0, f.Entity.Index);
+                        break;
+                    case FacilityRole.Transformer when Point(f.Data.PointB, pointIndex, out int pb):
+                        int nb = power.NodeOf(f.Data.PointB, points[pb]);
+                        transformerLink[f.Entity] = power.Graph.AddTransformer(na, nb, f.Type.Capacity, f.Entity.Index);
+                        break;
+                }
+            }
+
+            // Power consumers: buildings on low voltage, water plants and pumps on medium or low.
+            var powerConsumer = new int[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                UtilityConsumer c = consumers[i];
+                int node = power.Attach(c.Position, ServiceReach, e => e.Rating == ServiceRating);
+                powerConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node,
+                    DemandModel.Demand(UtilityKind.Power, c.Category, c.Units, now, weather), c.Priority, tag: consumerEntities[i].Index);
+            }
+
+            var plantConsumer = new Dictionary<Entity, int>();
+            var plantDraw = new Dictionary<Entity, long>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.WhPerM3 <= 0)
+                {
+                    continue;
+                }
+
+                long flow = m_PlantFlow.TryGetValue(f.Entity, out long last) ? last : f.Type.Capacity / 2;
+                long watts = flow * f.Type.WhPerM3 * 3600 / 1_000_000;
+                plantDraw[f.Entity] = watts;
+                int node = power.Attach(f.Data.Position, f.Type.Size * 0.5f + PlantPowerReach, e => e.Rating <= PlantMaxRating);
+                plantConsumer[f.Entity] = node < 0 ? -1 : power.Graph.AddConsumer(node, math.max(1, watts), priority: 5, tag: f.Entity.Index);
+            }
+
+            PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
+
+            bool Powered(Entity facility) => plantConsumer.TryGetValue(facility, out int ci) && ci >= 0 && pr.Consumer[ci] == PowerService.On;
+
+            // Water facilities.
+            var waterSource = new Dictionary<Entity, int>();
+            var reservoirIndex = new Dictionary<Entity, int>();
+            var pumpLink = new Dictionary<Entity, int>();
+            var available = new Dictionary<Entity, long>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.Kind != UtilityKind.Water || !Point(f.Data.PointA, pointIndex, out int pa))
+                {
+                    continue;
+                }
+
+                int na = water.NodeOf(f.Data.PointA, points[pa]);
+                long ground = Millimetres(f.Data.Position);
+                switch (f.Type.Role)
+                {
+                    case FacilityRole.OutsideConnection:
+                    {
+                        long cap = f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
+                        available[f.Entity] = cap;
+                        waterSource[f.Entity] = water.Graph.AddSource(na, cap, ground + f.Type.HeadAboveGroundMm, f.Entity.Index);
+                        break;
+                    }
+                    case FacilityRole.Producer:
+                    {
+                        long cap = f.Type.Capacity;
+                        if (f.Type.Output == OutputProfile.RiverFlow)
+                        {
+                            // Abstraction licences shrink in the dry season.
+                            cap = cap * math.min(1000, river * 2) / 1000;
+                        }
+
+                        if (f.Type.WhPerM3 > 0 && !Powered(f.Entity))
+                        {
+                            cap = 0;
+                        }
+
+                        available[f.Entity] = cap;
+                        waterSource[f.Entity] = water.Graph.AddSource(na, cap, ground + f.Type.HeadAboveGroundMm, f.Entity.Index);
+                        break;
+                    }
+                    case FacilityRole.Reservoir:
+                    {
+                        long seconds = math.max(1, SolveIntervalMs / 1000);
+                        long stored = math.clamp(f.Data.StoredLitres, 0, f.Type.StorageLitres);
+                        long draw = math.min(f.Type.Capacity, stored * 1000 / seconds);
+                        long fill = math.min(f.Type.Capacity, (f.Type.StorageLitres - stored) * 1000 / seconds);
+                        available[f.Entity] = draw;
+                        reservoirIndex[f.Entity] = water.Graph.AddReservoir(na, ground + f.Type.HeadAboveGroundMm, draw, fill, stored > 0, f.Entity.Index);
+                        break;
+                    }
+                    case FacilityRole.Pump when Point(f.Data.PointB, pointIndex, out int pb):
+                    {
+                        int nb = water.NodeOf(f.Data.PointB, points[pb]);
+                        long cap = Powered(f.Entity) ? f.Type.Capacity : 0;
+                        available[f.Entity] = cap;
+                        pumpLink[f.Entity] = water.Graph.AddPump(na, nb, cap, f.Type.HeadAboveGroundMm, f.Entity.Index);
+                        break;
+                    }
+                }
+            }
+
+            var waterConsumer = new int[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                UtilityConsumer c = consumers[i];
+                int node = water.Attach(c.Position, ServiceReach, e => e.Service);
+                waterConsumer[i] = node < 0 ? -1 : water.Graph.AddConsumer(node,
+                    DemandModel.Demand(UtilityKind.Water, c.Category, c.Units, now, weather), c.Priority,
+                    rules.MinPressureKpa(c.Floors), rules.MaxPressureKpa, consumerEntities[i].Index);
+            }
+
+            WaterResult wr = WaterSolver.Solve(water.Graph);
+
+            // ---- write back: consumers
+            int tripped = 0, shed = 0, dry = 0, low = 0, high = 0, shortWater = 0;
+            var powerTotals = new UtilityTotals { Demand = pr.TotalDemand, Served = pr.TotalServed, Capacity = pr.TotalCapacity, Consumers = consumers.Length };
+            var waterTotals = new UtilityTotals { Demand = wr.TotalDemand, Served = wr.TotalServed, Capacity = wr.TotalCapacity, Consumers = consumers.Length };
+            float3? firstDark = null, firstDry = null;
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                UtilityService old = em.GetComponentData<UtilityService>(consumerEntities[i]);
+                var s = new UtilityService
+                {
+                    Power = powerConsumer[i] < 0 ? PowerService.NotConnected : pr.Consumer[powerConsumer[i]],
+                    Water = waterConsumer[i] < 0 ? WaterService.NotConnected : wr.Consumer[waterConsumer[i]],
+                    WaterPressureKpa = waterConsumer[i] < 0 ? 0 : wr.ConsumerPressureKpa[waterConsumer[i]],
+                };
+                s.PowerOutageSinceMs = s.HasPower ? 0 : old.PowerOutageSinceMs != 0 ? old.PowerOutageSinceMs : now;
+                s.WaterOutageSinceMs = s.HasWater ? 0 : old.WaterOutageSinceMs != 0 ? old.WaterOutageSinceMs : now;
+                em.SetComponentData(consumerEntities[i], s);
+
+                switch (s.Power)
+                {
+                    case PowerService.On: powerTotals.Ok++; break;
+                    case PowerService.NotConnected: powerTotals.NotConnected++; break;
+                    case PowerService.Tripped: tripped++; powerTotals.Problems++; firstDark ??= consumers[i].Position; break;
+                    case PowerService.Shed: shed++; powerTotals.Problems++; firstDark ??= consumers[i].Position; break;
+                }
+
+                switch (s.Water)
+                {
+                    case WaterService.Ok: waterTotals.Ok++; break;
+                    case WaterService.NotConnected: waterTotals.NotConnected++; break;
+                    case WaterService.Dry: dry++; waterTotals.Problems++; firstDry ??= consumers[i].Position; break;
+                    case WaterService.LowPressure: low++; waterTotals.Problems++; break;
+                    case WaterService.HighPressure: high++; waterTotals.Problems++; break;
+                    case WaterService.Short: shortWater++; waterTotals.Problems++; firstDry ??= consumers[i].Position; break;
+                }
+            }
+
+            // ---- write back: facilities (reservoir levels, plant flows)
+            UtilityStatus.Facilities.Clear();
+            foreach (FacilityRef f in facilities)
+            {
+                var st = new FacilityStatus { NeedsPower = f.Type.WhPerM3 > 0 };
+                st.Powered = !st.NeedsPower || Powered(f.Entity);
+                st.PowerDraw = st.Powered && plantDraw.TryGetValue(f.Entity, out long draw) ? draw : 0;
+                available.TryGetValue(f.Entity, out st.Available);
+                if (powerSource.TryGetValue(f.Entity, out int ps))
+                {
+                    st.Output = pr.SourceOutput[ps];
+                    st.Available = power.Graph.Sources[ps].Capacity;
+                }
+                else if (transformerLink.TryGetValue(f.Entity, out int tl))
+                {
+                    st.Output = math.abs(pr.LinkFlow[tl]);
+                    st.Available = f.Type.Capacity;
+                    st.Tripped = pr.LinkTripped[tl];
+                }
+                else if (waterSource.TryGetValue(f.Entity, out int ws))
+                {
+                    st.Output = wr.SourceOutput[ws];
+                }
+                else if (pumpLink.TryGetValue(f.Entity, out int pl))
+                {
+                    st.Output = wr.LinkFlow[pl];
+                }
+                else if (reservoirIndex.TryGetValue(f.Entity, out int ri))
+                {
+                    st.Output = wr.ReservoirFlow[ri];
+                    UtilityFacility data = f.Data;
+                    data.StoredLitres = math.clamp(data.StoredLitres - st.Output * (elapsedMs / 1000) / 1000, 0, f.Type.StorageLitres);
+                    em.SetComponentData(f.Entity, data);
+                }
+
+                if (f.Type.WhPerM3 > 0)
+                {
+                    m_PlantFlow[f.Entity] = math.abs(st.Output);
+                }
+
+                UtilityStatus.Facilities[f.Entity] = st;
+            }
+
+            // ---- write back: lines and modules
+            UtilityStatus.Lines.Clear();
+            foreach (KeyValuePair<Entity, (UtilityKind kind, int link)> kv in lineLink)
+            {
+                UtilityStatus.Lines[kv.Key] = LinkStatus(kv.Value.kind == UtilityKind.Power ? power.Graph : water.Graph, kv.Value.link, pr, wr);
+            }
+
+            UtilityStatus.Modules.Clear();
+            foreach (((Entity, UtilityKind, ushort) key, UtilityKind kind, int link) in moduleLink)
+            {
+                UtilityStatus.Modules[key] = LinkStatus(kind == UtilityKind.Power ? power.Graph : water.Graph, link, pr, wr);
+            }
+
+            UtilityStatus.Power = powerTotals;
+            UtilityStatus.Water = waterTotals;
+            UtilityStatus.Tripped = tripped;
+            UtilityStatus.Shed = shed;
+            UtilityStatus.Dry = dry;
+            UtilityStatus.LowPressure = low;
+            UtilityStatus.HighPressure = high;
+            UtilityStatus.Short = shortWater;
+            UtilityStatus.Weather = weather;
+            UtilityStatus.SolarPermille = solar;
+            UtilityStatus.RiverPermille = river;
+            UtilityStatus.SolvedAtMs = now;
+            UtilityStatus.Revision++;
+
+            Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
+        }
+
+        static bool Point(Entity e, Dictionary<Entity, int> index, out int i)
+        {
+            i = -1;
+            return e != Entity.Null && index.TryGetValue(e, out i);
+        }
+
+        static LineStatus LinkStatus(UtilityGraph graph, int link, PowerResult pr, WaterResult wr)
+        {
+            UtilityGraphLink l = graph.Links[link];
+            long flow = graph.Kind == UtilityKind.Power ? pr.LinkFlow[link] : wr.LinkFlow[link];
+            var s = new LineStatus
+            {
+                Flow = math.abs(flow),
+                LoadPermille = l.Capacity <= 0 ? 0 : (int)math.min(int.MaxValue, math.abs(flow) * 1000 / l.Capacity),
+                Tripped = graph.Kind == UtilityKind.Power && pr.LinkTripped[link],
+            };
+
+            if (graph.Kind == UtilityKind.Water)
+            {
+                long ha = wr.NodeHeadMm[l.A], hb = wr.NodeHeadMm[l.B];
+                if (ha != long.MinValue && hb != long.MinValue)
+                {
+                    long ground = (graph.Nodes[l.A].ElevationMm + graph.Nodes[l.B].ElevationMm) / 2;
+                    s.PressureKpa = WaterSolver.KpaFromHeadMm((ha + hb) / 2 - ground);
+                    s.Live = true;
+                }
+            }
+            else
+            {
+                s.Live = !s.Tripped && s.Flow > 0;
+            }
+
+            return s;
+        }
+
+        void Notify(long now, int tripped, int shed, int dry, float3? dark, float3? dryAt)
+        {
+            bool powerOut = tripped + shed > 0;
+            if (powerOut && !m_PowerOutage)
+            {
+                string why = tripped > 0
+                    ? Translations.T("Overloaded lines tripped: {0} buildings are dark.", tripped)
+                    : Translations.T("Not enough electricity: rolling blackouts in {0} buildings.", shed);
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Blackout"), why, dark);
+            }
+            else if (!powerOut && m_PowerOutage)
+            {
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Info, Translations.T("Power is back everywhere"));
+            }
+
+            bool waterOut = dry > 0;
+            if (waterOut && !m_WaterOutage)
+            {
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Taps running dry"),
+                    Translations.T("{0} buildings get too little water or none.", dry), dryAt);
+            }
+            else if (!waterOut && m_WaterOutage)
+            {
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Info, Translations.T("Water is back everywhere"));
+            }
+
+            m_PowerOutage = powerOut;
+            m_WaterOutage = waterOut;
+        }
+    }
+}

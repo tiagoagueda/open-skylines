@@ -1,0 +1,219 @@
+using NUnit.Framework;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Simulation.Utilities;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>The utility system on a real ECS world (no map loaded: the ground is flat at 0 m).</summary>
+    public class UtilitySystemTests
+    {
+        World m_World;
+        UtilitySystem m_System;
+        EntityManager Em => m_World.EntityManager;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_World = new World("Utility Test World");
+            Entity clock = Em.CreateEntity(typeof(SimClock));
+            Em.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            m_System = m_World.CreateSystemManaged<UtilitySystem>();
+            UtilityRules.Current = null;
+            UtilityStatus.Clear();
+        }
+
+        [TearDown]
+        public void TearDown() => m_World.Dispose();
+
+        void Apply(ISimCommand command) => command.Apply(Em, 0);
+
+        /// <summary>A 2 by 2 block grid with power and water under every road, fed from the west.</summary>
+        void Town()
+        {
+            Apply(new BuildRoadGridCommand(float3.zero, 2, 100f));
+            foreach (float line in new[] { -100f, 0f, 100f })
+            {
+                foreach (float mid in new[] { -50f, 50f })
+                {
+                    foreach (float3 p in new[] { new float3(mid, 0, line), new float3(line, 0, mid) })
+                    {
+                        Apply(new SetRoadModuleCommand(p, UtilityKind.Power, 4));
+                        Apply(new SetRoadModuleCommand(p, UtilityKind.Water, 150));
+                    }
+                }
+            }
+
+            Apply(new PlaceUtilityFacilityCommand("power.transformer", new float3(-110, 0, -110), 0f, editor: true));
+            Apply(new PlaceUtilityFacilityCommand("power.grid_mv", new float3(-300, 0, -100), 0f, editor: true));
+            Apply(new BuildUtilityLineCommand("power.mv_overhead", new float3(-300, 0, -100), new float3(-111.2f, 0, -110), editor: true));
+            Apply(new PlaceUtilityFacilityCommand("water.bulk_connection", new float3(-300, 0, 100), 0f, editor: true));
+            Apply(new BuildUtilityLineCommand("water.pipe_300", new float3(-300, 0, 100), new float3(-100, 0, 100), editor: true));
+        }
+
+        Entity Homes(float3 at)
+        {
+            var place = new PlaceUtilityFacilityCommand("demand.homes", at, 0f, editor: true);
+            Apply(place);
+            Assert.That(place.Placed, Is.Not.EqualTo(Entity.Null), place.Reason);
+            return place.Placed;
+        }
+
+        [Test]
+        public void HomesInATownWithCablesAndMainsGetPowerAndWater()
+        {
+            Town();
+            Entity homes = Homes(new float3(-50, 0, -50));
+            m_System.SolveNow();
+
+            UtilityService s = Em.GetComponentData<UtilityService>(homes);
+            Assert.That(s.Power, Is.EqualTo(PowerService.On));
+            Assert.That(s.Water, Is.EqualTo(WaterService.Ok));
+            Assert.That(s.WaterPressureKpa, Is.InRange(400, 500), "50 m of head on flat ground, less a little friction");
+            Assert.That(UtilityStatus.Power.Served, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void HomesFarFromAnyLineAreNotConnected()
+        {
+            Town();
+            Entity far = Homes(new float3(800, 0, 800));
+            m_System.SolveNow();
+            UtilityService s = Em.GetComponentData<UtilityService>(far);
+            Assert.That(s.Power, Is.EqualTo(PowerService.NotConnected));
+            Assert.That(s.Water, Is.EqualTo(WaterService.NotConnected));
+            Assert.That(s.PowerOutageSinceMs, Is.Not.EqualTo(0));
+        }
+
+        [Test]
+        public void TooManyHomesTripTheTransformer()
+        {
+            Town();
+
+            // 32 blocks of 100 households: four in each block of the grid and a ring
+            // just outside it, about 0.9 MW at noon for a 630 kVA transformer.
+            Entity first = Entity.Null;
+            float[] rows = { -75, -25, 25, 75 };
+            foreach (float x in rows)
+            {
+                foreach (float z in rows)
+                {
+                    Entity e = Homes(new float3(x, 0, z));
+                    if (first == Entity.Null) first = e;
+                }
+
+                Homes(new float3(x, 0, 125));
+                Homes(new float3(x, 0, -125));
+                Homes(new float3(125, 0, x));
+                Homes(new float3(-125, 0, x));
+            }
+
+            m_System.SolveNow();
+            Assert.That(Em.GetComponentData<UtilityService>(first).Power, Is.EqualTo(PowerService.Tripped));
+            Assert.That(UtilityStatus.Tripped, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void RemovingTheFeederDarkensTheTown()
+        {
+            Town();
+            Entity homes = Homes(new float3(-50, 0, -50));
+            m_System.SolveNow();
+            Assert.That(Em.GetComponentData<UtilityService>(homes).Power, Is.EqualTo(PowerService.On));
+
+            var remove = new RemoveUtilityCommand(new float3(-200, 0, -104));
+            Apply(remove);
+            Assert.That(remove.Removed, Is.EqualTo("power.mv_overhead"));
+            m_System.SolveNow();
+            Assert.That(Em.GetComponentData<UtilityService>(homes).Power, Is.EqualTo(PowerService.NotConnected));
+        }
+
+        [Test]
+        public void TheRulesetDecidesWhatThePlayerMayBuild()
+        {
+            var line = new BuildUtilityLineCommand("power.mv_overhead", new float3(0, 0, 0), new float3(500, 0, 0), editor: false);
+            Apply(line);
+            Assert.That(line.Built, Is.Not.EqualTo(Entity.Null), "the default ruleset gives the town the whole grid");
+
+            // The Portugal ruleset: the state runs high and medium voltage.
+            UtilityRules.Current = UtilityRules.FromOwners((network, part) =>
+                part == "low" || part == "distribution" ? UtilityOwner.Municipal : UtilityOwner.State);
+            var refused = new BuildUtilityLineCommand("power.mv_overhead", new float3(0, 0, 200), new float3(500, 0, 200), editor: false);
+            Apply(refused);
+            Assert.That(refused.Built, Is.EqualTo(Entity.Null));
+            Assert.That(refused.Reason, Does.Contain("national"));
+
+            var connection = new PlaceUtilityFacilityCommand("power.grid_mv", new float3(0, 0, 400), 0f, editor: false);
+            Apply(connection);
+            Assert.That(connection.Placed, Is.Not.EqualTo(Entity.Null), "a connection is a request to the national operator");
+
+            var kiosk = new PlaceUtilityFacilityCommand("power.transformer", new float3(100, 0, 400), 0f, editor: false);
+            Apply(kiosk);
+            Assert.That(kiosk.Placed, Is.Not.EqualTo(Entity.Null), "transformer kiosks belong to the low-voltage network");
+        }
+
+        [Test]
+        public void ConcessionsPayForTheLayersTheyRun()
+        {
+            GameSession.UtilitySpent = 0;
+            GameSession.ConcessionSpent = 0;
+            Apply(new BuildUtilityLineCommand("power.lv_cable", new float3(0, 0, 0), new float3(100, 0, 0), editor: false));
+            Assert.That(GameSession.UtilitySpent, Is.GreaterThan(0), "run directly: the city pays");
+
+            var hand = new SetUtilityOperatorCommand(UtilityLayer.PowerLowVoltage, UtilityOperator.Concession);
+            Apply(hand);
+            Assert.That(hand.Reason, Is.Null);
+            double spent = GameSession.UtilitySpent;
+            Apply(new BuildUtilityLineCommand("power.lv_cable", new float3(0, 0, 50), new float3(100, 0, 50), editor: false));
+            Assert.That(GameSession.UtilitySpent, Is.EqualTo(spent), "under a concession the operator pays");
+            Assert.That(GameSession.ConcessionSpent, Is.GreaterThan(0));
+
+            UtilityRules.Current = UtilityRules.FromOwners((network, part) => part == "transmission" ? UtilityOwner.State : UtilityOwner.Municipal);
+            var refused = new SetUtilityOperatorCommand(UtilityLayer.PowerTransmission, UtilityOperator.Concession);
+            Apply(refused);
+            Assert.That(refused.Reason, Is.Not.Null);
+        }
+
+        [Test]
+        public void ALineJoinsAnExistingPointOfTheSameVoltageOnly()
+        {
+            Apply(new BuildUtilityLineCommand("power.mv_overhead", new float3(0, 0, 0), new float3(200, 0, 0), editor: true));
+            Apply(new BuildUtilityLineCommand("power.mv_overhead", new float3(205, 0, 3), new float3(200, 0, 200), editor: true));
+            using EntityQuery points = Em.CreateEntityQuery(typeof(UtilityPoint));
+            Assert.That(points.CalculateEntityCount(), Is.EqualTo(3), "the second line starts from the first one's end");
+
+            Apply(new BuildUtilityLineCommand("power.lv_overhead", new float3(203, 0, 2), new float3(300, 0, 0), editor: true));
+            Assert.That(points.CalculateEntityCount(), Is.EqualTo(5), "a 400 V line does not join a 15 kV pole");
+        }
+
+        [Test]
+        public void ReservoirsDrainAndRefill()
+        {
+            // A tower on its own: no source, so it gives water until it is empty.
+            var tower = new PlaceUtilityFacilityCommand("water.tower", new float3(0, 0, 0), 0f, editor: true);
+            Apply(tower);
+            Apply(new BuildUtilityLineCommand("water.pipe_150", new float3(0, 0, 0), new float3(0, 0, 300), editor: true));
+            Entity homes = Homes(new float3(30, 0, 200));
+            long before = Em.GetComponentData<UtilityFacility>(tower.Placed).StoredLitres;
+            m_System.SolveNow();
+            m_System.SolveNow();
+            Assert.That(Em.GetComponentData<UtilityService>(homes).Water, Is.EqualTo(WaterService.Ok));
+            Assert.That(Em.GetComponentData<UtilityFacility>(tower.Placed).StoredLitres, Is.LessThan(before));
+        }
+
+        [Test]
+        public void ModuleDefaultsPutTheSewerDeepest()
+        {
+            UndergroundModule sewer = UndergroundModule.Standard(UtilityKind.Sewage, 300);
+            UndergroundModule water = UndergroundModule.Standard(UtilityKind.Water, 150);
+            Assert.That(sewer.Depth, Is.GreaterThan(water.Depth));
+            Assert.That(UndergroundModule.Standard(UtilityKind.Power, 4).Offset, Is.Not.EqualTo(water.Offset));
+        }
+    }
+}

@@ -1,0 +1,109 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Utilities;
+using Unity.Entities;
+
+namespace OpenSkylines.Simulation.Utilities
+{
+    /// <summary>How a line, cable, pipe or road module did at the last solve.</summary>
+    public struct LineStatus
+    {
+        /// <summary>Watts or millilitres per second, either way.</summary>
+        public long Flow;
+
+        /// <summary>Thousandths of capacity.</summary>
+        public int LoadPermille;
+
+        public bool Tripped;
+
+        /// <summary>Water: pressure at the line's middle, kilopascals (0 when dry).</summary>
+        public int PressureKpa;
+
+        /// <summary>Whether anything flows or is supplied through it at all.</summary>
+        public bool Live;
+    }
+
+    /// <summary>How a facility did at the last solve.</summary>
+    public struct FacilityStatus
+    {
+        /// <summary>Watts or millilitres per second produced, passed through, or (reservoirs) given out (negative while filling).</summary>
+        public long Output;
+
+        /// <summary>The most it could have given now (after sun, river flow and power).</summary>
+        public long Available;
+
+        /// <summary>For facilities that need electricity (pumps, treatment, desalination).</summary>
+        public bool NeedsPower;
+        public bool Powered;
+
+        /// <summary>Watts of electricity it draws.</summary>
+        public long PowerDraw;
+
+        public bool Tripped;
+    }
+
+    /// <summary>Totals of one utility.</summary>
+    public struct UtilityTotals
+    {
+        public long Demand;
+        public long Served;
+        public long Capacity;
+        public int Consumers;
+        public int Ok;
+        /// <summary>Consumers with a problem (see the per-kind counts in <see cref="UtilityStatus"/>).</summary>
+        public int Problems;
+        public int NotConnected;
+    }
+
+    /// <summary>
+    /// The outcome of the last utility solve, for overlays, panels and the
+    /// console. Written by <see cref="UtilitySystem"/> only; read-only for
+    /// everyone else. Not saved: it is rebuilt by the next solve.
+    /// </summary>
+    public static class UtilityStatus
+    {
+        public static readonly Dictionary<Entity, LineStatus> Lines = new Dictionary<Entity, LineStatus>();
+
+        /// <summary>Road modules, by segment and kind (power modules of different voltages are told apart by rating).</summary>
+        public static readonly Dictionary<(Entity segment, UtilityKind kind, ushort rating), LineStatus> Modules = new Dictionary<(Entity, UtilityKind, ushort), LineStatus>();
+
+        public static readonly Dictionary<Entity, FacilityStatus> Facilities = new Dictionary<Entity, FacilityStatus>();
+
+        public static UtilityTotals Power;
+        public static UtilityTotals Water;
+
+        public static int Tripped;
+        public static int Shed;
+        public static int Dry;
+        public static int LowPressure;
+        public static int HighPressure;
+        public static int Short;
+
+        public static WeatherSample Weather;
+        public static int SolarPermille;
+        public static int RiverPermille;
+
+        /// <summary>Calendar time of the last solve; 0 before the first.</summary>
+        public static long SolvedAtMs;
+
+        /// <summary>Changes after every solve, so views know to refresh.</summary>
+        public static uint Revision;
+
+        public static void Clear()
+        {
+            Lines.Clear();
+            Modules.Clear();
+            Facilities.Clear();
+            Power = default;
+            Water = default;
+            Tripped = Shed = Dry = LowPressure = HighPressure = Short = 0;
+            Weather = default;
+            SolarPermille = RiverPermille = 0;
+            SolvedAtMs = 0;
+            Revision++;
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Clear();
+    }
+}

@@ -211,8 +211,8 @@ parts the ruleset leaves out are the municipality's. The service ids the
 game uses: `police`, `fire`, `health`, `education_primary`,
 `education_secondary`, `higher_education`, `garbage`, `parks`,
 `deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
-`prisons`. Network parts: `power` (`transmission`, `high`, `medium`,
-`low`), `gas`, `water` (`bulk`, `distribution`), `sewage` (`treatment`,
+`prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
+`medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`,
 `collection`), `waste`, `rail` (`heavy`, `metro`, `light_rail`, `tram`),
 `transit` (`authority`, `integrated_fares`).
 

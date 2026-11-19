@@ -1,0 +1,137 @@
+using OpenSkylines.Core.Networks;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Utilities
+{
+    /// <summary>
+    /// Singleton for the utility networks as a whole. <see cref="Version"/>
+    /// changes on every edit (a line, a facility, an operator), so the solver
+    /// knows to rebuild its graphs; road edits are tracked through
+    /// <c>RoadNetwork.Version</c>.
+    /// </summary>
+    public struct UtilityNetworks : IComponentData
+    {
+        public uint Version;
+
+        /// <summary>One bit per <see cref="UtilityLayer"/>: set when the municipality hands that layer to a concessionaire.</summary>
+        public uint ConcessionBits;
+
+        /// <summary>One bit per <see cref="UtilityLayer"/>: set once the operator was chosen in this game, so the ruleset's default no longer applies.</summary>
+        public uint OperatorChosenBits;
+
+        public readonly UtilityOperator Operator(UtilityLayer layer, UtilityRules rules)
+        {
+            uint bit = 1u << (int)layer;
+            if ((OperatorChosenBits & bit) == 0)
+            {
+                return rules?.Layer(layer).DefaultOperator ?? UtilityOperator.Direct;
+            }
+
+            return (ConcessionBits & bit) != 0 ? UtilityOperator.Concession : UtilityOperator.Direct;
+        }
+
+        public void SetOperator(UtilityLayer layer, UtilityOperator op)
+        {
+            uint bit = 1u << (int)layer;
+            OperatorChosenBits |= bit;
+            ConcessionBits = op == UtilityOperator.Concession ? ConcessionBits | bit : ConcessionBits & ~bit;
+        }
+    }
+
+    /// <summary>
+    /// A connection point of a drawn utility network: a pole, a cable joint, a
+    /// pipe junction, or one side of a facility. Lines run between points.
+    /// </summary>
+    public struct UtilityPoint : IComponentData
+    {
+        public float3 Position;
+        public UtilityKind Kind;
+
+        /// <summary>Power: voltage (units of 100 V). Water: 0, pipes of any size join.</summary>
+        public ushort Rating;
+
+        /// <summary>The road junction this point stands at, so it joins the road's underground modules there; Entity.Null if none.</summary>
+        public Entity RoadNode;
+
+        /// <summary>The facility this point belongs to, or Entity.Null for a plain junction.</summary>
+        public Entity Facility;
+
+        /// <summary>Which side of the facility: 0 the main (or high-voltage, or inlet) side, 1 the low-voltage or outlet side.</summary>
+        public byte Side;
+    }
+
+    /// <summary>A drawn power line or water pipe between two points.</summary>
+    public struct UtilityLine : IComponentData
+    {
+        public Entity A;
+        public Entity B;
+
+        /// <summary>Line type id from <see cref="UtilityCatalog"/>.</summary>
+        public FixedString64Bytes Type;
+
+        /// <summary>Metres along the ground, end to end.</summary>
+        public float Length;
+    }
+
+    /// <summary>A placed utility facility: a plant, a substation, a reservoir, an outside connection.</summary>
+    public struct UtilityFacility : IComponentData
+    {
+        /// <summary>Facility type id from <see cref="UtilityCatalog"/>.</summary>
+        public FixedString64Bytes Type;
+
+        public float3 Position;
+
+        /// <summary>Rotation about the vertical, radians.</summary>
+        public float Yaw;
+
+        /// <summary>Points of the facility (<see cref="UtilityPoint"/> entities); B is Entity.Null for one-sided facilities.</summary>
+        public Entity PointA;
+        public Entity PointB;
+
+        /// <summary>Outside connections: capacity agreed with the national or regional operator (watts or mL/s); 0 means the catalogue's.</summary>
+        public long CapacityOverride;
+
+        /// <summary>Reservoirs: water held now, litres.</summary>
+        public long StoredLitres;
+    }
+
+    /// <summary>
+    /// Anything that uses power and water: buildings (when zoning arrives) and,
+    /// until then, the stand-in demand blocks. The utility system connects it to
+    /// the nearest low-voltage line and water main within reach and writes what
+    /// it gets into <see cref="UtilityService"/>.
+    /// </summary>
+    public struct UtilityConsumer : IComponentData
+    {
+        public float3 Position;
+        public ConsumerCategory Category;
+
+        /// <summary>Households or jobs.</summary>
+        public int Units;
+
+        /// <summary>Floors above ground, ground floor included; sets the water pressure the building needs.</summary>
+        public int Floors;
+
+        /// <summary>Higher is shed last in a power shortage (hospitals, water pumps).</summary>
+        public int Priority;
+    }
+
+    /// <summary>What a consumer gets, written by the utility system after each solve.</summary>
+    public struct UtilityService : IComponentData
+    {
+        public PowerService Power;
+        public WaterService Water;
+        public int WaterPressureKpa;
+
+        /// <summary>Calendar time the current power outage began, or 0 while powered.</summary>
+        public long PowerOutageSinceMs;
+
+        /// <summary>Calendar time the current water outage began, or 0 while supplied.</summary>
+        public long WaterOutageSinceMs;
+
+        public readonly bool HasPower => Power == PowerService.On;
+        public readonly bool HasWater => Water == WaterService.Ok || Water == WaterService.LowPressure || Water == WaterService.HighPressure || Water == WaterService.Short;
+    }
+}
