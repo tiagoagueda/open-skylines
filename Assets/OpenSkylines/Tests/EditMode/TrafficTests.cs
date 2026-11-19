@@ -1,0 +1,590 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Traffic;
+using OpenSkylines.Simulation.Traffic;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Tests
+{
+    public class TrafficTests
+    {
+        // 3 by 3 grid, 100 m blocks. Node id = x * 3 + z, at (x * 100, 0, z * 100).
+        const int South = 3;   // (100, 0)
+        const int West = 1;    // (0, 100)
+        const int Centre = 4;  // (100, 100)
+        const int North = 5;   // (100, 200)
+        const int East = 7;    // (200, 100)
+
+        static TrafficNetwork Grid(IntersectionControl fourWay = IntersectionControl.Signal) =>
+            GridNetwork.Build(new GridNetwork.Options { FourWayControl = fourWay });
+
+        static ulong Run(TrafficSim sim, ulong from, int maxTicks, System.Action<TrafficSim> eachTick = null)
+        {
+            ulong tick = from;
+            for (int i = 0; i < maxTicks; i++)
+            {
+                sim.Step(++tick);
+                eachTick?.Invoke(sim);
+                if (sim.ActiveCount == 0 && sim.PendingCount == 0)
+                {
+                    break;
+                }
+            }
+
+            return tick;
+        }
+
+        static void AssertJunctionsSafe(TrafficSim sim)
+        {
+            TrafficNetwork network = sim.Network;
+            foreach (Turn turn in network.Turns)
+            {
+                if (sim.UsersOf(turn.Id) <= 0)
+                {
+                    continue;
+                }
+
+                foreach (int other in turn.Conflicts)
+                {
+                    Assert.That(sim.UsersOf(other), Is.EqualTo(0),
+                        $"Conflicting turns {turn.Id} ({turn.Kind}) and {other} ({network.Turns[other].Kind}) in use at once, tick {sim.Tick}");
+                }
+            }
+
+            foreach (Lane lane in network.Lanes)
+            {
+                Assert.That(sim.ReservedOn(lane.Id), Is.LessThanOrEqualTo(lane.Length + AgentProfile.Bus.Footprint),
+                    $"Lane {lane.Id} over-reserved at tick {sim.Tick}");
+            }
+        }
+
+        // ------------------------------------------------------------ geometry and network
+
+        [Test]
+        public void PolylineMeasuresAndSamples()
+        {
+            var line = new Polyline(new float3(0, 0, 0), new float3(10, 0, 0), new float3(10, 0, 5));
+            Assert.That(line.Length, Is.EqualTo(15f).Within(1e-4f));
+            Assert.That(line.PointAt(12f).z, Is.EqualTo(2f).Within(1e-4f));
+            Assert.That(line.PointAt(-3f).x, Is.EqualTo(0f));
+            Assert.That(line.PointAt(99f).z, Is.EqualTo(5f));
+            Assert.That(line.Reversed().Start.z, Is.EqualTo(5f));
+        }
+
+        [Test]
+        public void PolylinesCrossButDoNotCrossAtSharedEnds()
+        {
+            var a = new Polyline(new float3(-5, 0, 0), new float3(5, 0, 0));
+            var b = new Polyline(new float3(0, 0, -5), new float3(0, 0, 5));
+            var c = new Polyline(new float3(5, 0, 0), new float3(5, 0, 9));
+            Assert.That(Polyline.Crosses(a, b), Is.True);
+            Assert.That(Polyline.Crosses(a, c), Is.False);
+        }
+
+        [Test]
+        public void TurnsAreClassifiedFromHeadings()
+        {
+            var north = new float2(0, 1);
+            Assert.That(TrafficNetworkBuilder.Classify(north, north), Is.EqualTo(TurnKind.Straight));
+            Assert.That(TrafficNetworkBuilder.Classify(north, new float2(-1, 0)), Is.EqualTo(TurnKind.Left));
+            Assert.That(TrafficNetworkBuilder.Classify(north, new float2(1, 0)), Is.EqualTo(TurnKind.Right));
+            Assert.That(TrafficNetworkBuilder.Classify(north, -north), Is.EqualTo(TurnKind.UTurn));
+        }
+
+        [Test]
+        public void GridHasLanesTurnsAndConflicts()
+        {
+            TrafficNetwork network = Grid();
+            Assert.That(network.Lanes.Count, Is.EqualTo(12 * 4), "12 roads, 2 driving lanes and 2 sidewalks each");
+
+            int northIn = GridNetwork.DrivingLane(network, South, Centre);
+            int northOut = GridNetwork.DrivingLane(network, Centre, North);
+            int westIn = GridNetwork.DrivingLane(network, East, Centre);
+            int westOut = GridNetwork.DrivingLane(network, Centre, West);
+            Turn northStraight = TurnBetween(network, northIn, northOut);
+            Turn westStraight = TurnBetween(network, westIn, westOut);
+            Turn northRight = TurnBetween(network, northIn, GridNetwork.DrivingLane(network, Centre, East));
+            Assert.That(northStraight.Kind, Is.EqualTo(TurnKind.Straight));
+            Assert.That(northRight.Kind, Is.EqualTo(TurnKind.Right), "on the right-hand side, turning east from northbound is a right turn");
+            Assert.That(northStraight.ConflictsWith(westStraight.Id), Is.True, "crossing straight movements conflict");
+            Assert.That(northStraight.ConflictsWith(northRight.Id), Is.False, "movements from the same lane don't");
+
+            int crosswalks = 0;
+            foreach (int id in network.Intersections[Centre].Turns)
+            {
+                Turn turn = network.Turns[id];
+                if (turn.Kind == TurnKind.Crosswalk)
+                {
+                    crosswalks++;
+                    Assert.That(turn.Conflicts.Count, Is.GreaterThan(0), "a crosswalk crosses traffic");
+                }
+                else if (turn.Kind == TurnKind.SidewalkCorner)
+                {
+                    Assert.That(turn.Conflicts.Count, Is.EqualTo(0));
+                }
+            }
+
+            Assert.That(crosswalks, Is.EqualTo(4));
+            Assert.That(network.Intersections[Centre].Control, Is.EqualTo(IntersectionControl.Signal));
+            Assert.That(network.Intersections[0].Control, Is.EqualTo(IntersectionControl.Uncontrolled), "corners have two roads");
+        }
+
+        [Test]
+        public void DefaultSignalPlanNeverGreensConflictingProtectedMovements()
+        {
+            TrafficNetwork network = Grid();
+            SignalPlan plan = network.Intersections[Centre].Signals;
+            Assert.That(plan.Stages.Count, Is.EqualTo(2));
+            foreach (SignalStage stage in plan.Stages)
+            {
+                foreach (int a in stage.Protected)
+                {
+                    foreach (int b in stage.Protected)
+                    {
+                        Assert.That(network.Turns[a].ConflictsWith(b), Is.False, $"turns {a} and {b} both protected");
+                    }
+                }
+            }
+
+            (int s0, SignalPhase p0, _) = plan.StateAt(0);
+            Assert.That((s0, p0), Is.EqualTo((0, SignalPhase.Green)));
+            (int s1, SignalPhase p1, _) = plan.StateAt((ulong)(plan.Stages[0].GreenTicks + plan.AmberTicks + plan.AllRedTicks));
+            Assert.That((s1, p1), Is.EqualTo((1, SignalPhase.Green)));
+            Assert.That(plan.StateAt((ulong)plan.CycleTicks).stage, Is.EqualTo(0));
+        }
+
+        static Turn TurnBetween(TrafficNetwork network, int from, int to)
+        {
+            foreach (int id in network.Lanes[from].TurnsAtEnd)
+            {
+                if (network.Turns[id].ToLane == to)
+                {
+                    return network.Turns[id];
+                }
+            }
+
+            Assert.Fail($"No turn from lane {from} to {to}");
+            return null;
+        }
+
+        // ------------------------------------------------------------ pathfinding
+
+        [Test]
+        public void CarRouteAlternatesLanesAndTurnsOnDrivingLanesOnly()
+        {
+            TrafficNetwork network = Grid();
+            var finder = new Pathfinder(network);
+            int start = GridNetwork.DrivingLane(network, 0, 1);
+            int end = GridNetwork.DrivingLane(network, 7, 8);
+            Route route = finder.Find(TravelMode.Car, 16f, start, 10f, end, 40f);
+            Assert.That(route, Is.Not.Null);
+            Assert.That(route.Steps[0].Traversable, Is.EqualTo(start));
+            Assert.That(route.Steps[route.Steps.Count - 1].Traversable, Is.EqualTo(end));
+            for (int i = 0; i < route.Steps.Count; i++)
+            {
+                int trav = route.Steps[i].Traversable;
+                Assert.That(network.IsTurnTraversable(trav), Is.EqualTo(i % 2 == 1));
+                if (!network.IsTurnTraversable(trav))
+                {
+                    Assert.That(network.Lanes[trav].Kind, Is.EqualTo(LaneKind.Driving));
+                }
+            }
+
+            Route again = finder.Find(TravelMode.Car, 16f, start, 10f, end, 40f);
+            Assert.That(again.Steps, Is.EqualTo(route.Steps), "same query, same route");
+        }
+
+        [Test]
+        public void CarOnTheSameLaneBehindItsDestinationDrivesRoundTheBlock()
+        {
+            TrafficNetwork network = Grid();
+            var finder = new Pathfinder(network);
+            int lane = GridNetwork.DrivingLane(network, South, Centre);
+            Route ahead = finder.Find(TravelMode.Car, 16f, lane, 10f, lane, 50f);
+            Assert.That(ahead.Steps.Count, Is.EqualTo(1));
+            Route behind = finder.Find(TravelMode.Car, 16f, lane, 50f, lane, 10f);
+            Assert.That(behind, Is.Not.Null);
+            Assert.That(behind.Steps.Count, Is.GreaterThan(4));
+        }
+
+        [Test]
+        public void PedestriansWalkSidewalksEitherWayAndCrossAtCrosswalks()
+        {
+            TrafficNetwork network = Grid();
+            var finder = new Pathfinder(network);
+            int start = GridNetwork.Sidewalk(network, South, Centre);
+            int end = GridNetwork.Sidewalk(network, Centre, East);
+            Route route = finder.Find(TravelMode.Walk, 1.4f, start, 40f, end, 40f);
+            Assert.That(route, Is.Not.Null);
+            foreach (RouteStep step in route.Steps)
+            {
+                if (network.IsTurnTraversable(step.Traversable))
+                {
+                    Assert.That(network.Turns[network.TurnOf(step.Traversable)].IsWalking, Is.True);
+                }
+                else
+                {
+                    Assert.That(network.Lanes[step.Traversable].Kind, Is.EqualTo(LaneKind.Sidewalk));
+                }
+            }
+
+            Route back = finder.Find(TravelMode.Walk, 1.4f, start, 40f, start, 10f);
+            Assert.That(back.Steps.Count, Is.EqualTo(1));
+            Assert.That(back.Steps[0].Forward, Is.False, "walks back along the same sidewalk");
+            Assert.That(finder.Find(TravelMode.Car, 16f, start, 10f, end, 10f), Is.Null, "cars don't use sidewalks");
+        }
+
+        [Test]
+        public void BannedTurnsAreAvoided()
+        {
+            TrafficNetwork network = Grid();
+            var finder = new Pathfinder(network);
+            int start = GridNetwork.DrivingLane(network, South, Centre);
+            int end = GridNetwork.DrivingLane(network, Centre, North);
+            Route direct = finder.Find(TravelMode.Car, 16f, start, 10f, end, 50f);
+            int straight = network.TurnOf(direct.Steps[1].Traversable);
+            Route around = finder.Find(TravelMode.Car, 16f, start, 10f, end, 50f, new[] { straight });
+            Assert.That(around, Is.Not.Null);
+            foreach (RouteStep step in around.Steps)
+            {
+                Assert.That(step.Traversable, Is.Not.EqualTo(network.TurnTraversable(straight)));
+            }
+        }
+
+        // ------------------------------------------------------------ movement
+
+        [TestCase(DetailMode.Everything)]
+        [TestCase(DetailMode.Nothing)]
+        public void SingleCarArrivesInAboutFreeFlowTime(DetailMode detail)
+        {
+            TrafficNetwork network = Grid(IntersectionControl.Uncontrolled);
+            var sim = new TrafficSim(network);
+            sim.SetDetail(detail, default);
+            int start = GridNetwork.DrivingLane(network, South, Centre);
+            int end = GridNetwork.DrivingLane(network, Centre, North);
+            int id = sim.AddTrip(TravelMode.Car, start, 0f, end, 80f, 0);
+            Run(sim, 0, 60 * SimConstants.TicksPerSecond);
+
+            TrafficAgent car = sim.Agents[id];
+            Assert.That(car.Finished, Is.True);
+            Assert.That(sim.Stats.Arrived, Is.EqualTo(1));
+            double expected = car.Route.Seconds;
+            Assert.That(sim.Stats.TripSeconds, Is.InRange(expected * 0.6, expected * 1.6), "about the free-flow estimate");
+        }
+
+        [Test]
+        public void CarsQueueWithoutOverlapping()
+        {
+            TrafficNetwork network = Grid();
+            var sim = new TrafficSim(network);
+            int start = GridNetwork.DrivingLane(network, South, Centre);
+            int end = GridNetwork.DrivingLane(network, Centre, North);
+            for (int i = 0; i < 8; i++)
+            {
+                sim.AddTrip(TravelMode.Car, start, 5f, end, 80f, (ulong)(i * 20));
+            }
+
+            Run(sim, 0, 5 * 60 * SimConstants.TicksPerSecond, s =>
+            {
+                AssertJunctionsSafe(s);
+                IReadOnlyList<int> queue = s.QueueOf(start);
+                for (int i = 1; i < queue.Count; i++)
+                {
+                    TrafficAgent leader = s.Agents[queue[i - 1]];
+                    TrafficAgent follower = s.Agents[queue[i]];
+                    Assert.That(s.CurrentDistance(follower), Is.LessThanOrEqualTo(s.CurrentDistance(leader) - leader.Profile.Length + 0.01f),
+                        $"overlap at tick {s.Tick}");
+                }
+            });
+
+            Assert.That(sim.Stats.Arrived, Is.EqualTo(8));
+        }
+
+        [Test]
+        public void SignalsHoldTrafficOnRed()
+        {
+            TrafficNetwork network = Grid();
+            var sim = new TrafficSim(network);
+            SignalPlan plan = network.Intersections[Centre].Signals;
+            int start = GridNetwork.DrivingLane(network, South, Centre);
+            int end = GridNetwork.DrivingLane(network, Centre, North);
+            Turn straight = TurnBetween(network, start, end);
+            int stage = plan.Stages[0].Protected.Contains(straight.Id) ? 0 : 1;
+            bool sawRed = false;
+
+            // Arrive while the other stage is green.
+            ulong otherGreen = (ulong)(stage == 0 ? plan.Stages[0].GreenTicks + plan.AmberTicks + plan.AllRedTicks : 0);
+            sim.AddTrip(TravelMode.Car, start, 70f, end, 80f, otherGreen);
+            Run(sim, 0, 3 * 60 * SimConstants.TicksPerSecond, s =>
+            {
+                foreach (int id in s.Active)
+                {
+                    TrafficAgent car = s.Agents[id];
+                    sawRed |= car.Waiting == WaitReason.Signal;
+                    if (network.IsTurnTraversable(car.CurrentStep.Traversable))
+                    {
+                        (int now, SignalPhase phase, _) = plan.StateAt(s.Tick);
+                        Assert.That(now == stage || phase != SignalPhase.Green, Is.True, "entered on the other stage's green");
+                    }
+                }
+            });
+
+            Assert.That(sawRed, Is.True);
+            Assert.That(sim.Stats.Arrived, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PriorityToTheRightAtUncontrolledJunctions()
+        {
+            TrafficNetwork network = Grid(IntersectionControl.Uncontrolled);
+            var sim = new TrafficSim(network);
+            int northbound = sim.AddTrip(TravelMode.Car, GridNetwork.DrivingLane(network, South, Centre), 60f,
+                GridNetwork.DrivingLane(network, Centre, North), 60f, 0);
+            int westbound = sim.AddTrip(TravelMode.Car, GridNetwork.DrivingLane(network, East, Centre), 60f,
+                GridNetwork.DrivingLane(network, Centre, West), 60f, 0);
+            ulong northEntered = 0;
+            ulong westEntered = 0;
+            Run(sim, 0, 60 * SimConstants.TicksPerSecond, s =>
+            {
+                AssertJunctionsSafe(s);
+                if (northEntered == 0 && s.Agents[northbound].Step >= 1)
+                {
+                    northEntered = s.Tick;
+                }
+
+                if (westEntered == 0 && s.Agents[westbound].Step >= 1)
+                {
+                    westEntered = s.Tick;
+                }
+            });
+
+            Assert.That(westEntered, Is.GreaterThan(0ul));
+            Assert.That(westEntered, Is.LessThan(northEntered), "the car from the right goes first");
+            Assert.That(sim.Stats.Arrived, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void StopSignsMakeVehiclesStop()
+        {
+            TrafficNetwork network = Grid(IntersectionControl.StopSign);
+            var sim = new TrafficSim(network);
+            int id = sim.AddTrip(TravelMode.Car, GridNetwork.DrivingLane(network, South, Centre), 40f,
+                GridNetwork.DrivingLane(network, Centre, North), 60f, 0);
+            bool stopped = false;
+            Run(sim, 0, 60 * SimConstants.TicksPerSecond, s =>
+            {
+                TrafficAgent car = s.Agents[id];
+                if (!car.Finished && car.Step == 0 && car.Waiting == WaitReason.StopSign)
+                {
+                    stopped |= car.Speed < 0.1f;
+                }
+            });
+
+            Assert.That(stopped, Is.True);
+            Assert.That(sim.Stats.Arrived, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PedestriansCrossAndArrive()
+        {
+            TrafficNetwork network = Grid();
+            var sim = new TrafficSim(network);
+            int id = sim.AddTrip(TravelMode.Walk, GridNetwork.Sidewalk(network, South, Centre), 70f,
+                GridNetwork.Sidewalk(network, West, Centre), 70f, 0);
+            Assert.That(id, Is.GreaterThanOrEqualTo(0));
+            Run(sim, 0, 10 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+            Assert.That(sim.Agents[id].Finished, Is.True);
+            Assert.That(sim.Stats.Arrived, Is.EqualTo(1));
+        }
+
+        static TrafficSim BusyGrid(DetailMode detail, float4 area, uint seed)
+        {
+            TrafficNetwork network = Grid();
+            var sim = new TrafficSim(network);
+            sim.SetDetail(detail, area);
+            var random = new Random(seed);
+            var driving = new List<int>();
+            var sidewalks = new List<int>();
+            foreach (Lane lane in network.Lanes)
+            {
+                (lane.Kind == LaneKind.Driving ? driving : sidewalks).Add(lane.Id);
+            }
+
+            for (int i = 0; i < 120; i++)
+            {
+                bool walk = i % 4 == 3;
+                List<int> lanes = walk ? sidewalks : driving;
+                int a = lanes[random.NextInt(lanes.Count)];
+                int b = lanes[random.NextInt(lanes.Count)];
+                sim.AddTrip(walk ? TravelMode.Walk : TravelMode.Car, a, random.NextFloat(5f, 60f), b, random.NextFloat(5f, 60f),
+                    (ulong)random.NextInt(0, 60 * SimConstants.TicksPerSecond));
+            }
+
+            return sim;
+        }
+
+        [TestCase(DetailMode.Everything)]
+        [TestCase(DetailMode.Nothing)]
+        [TestCase(DetailMode.Area)]
+        public void BusyGridIsSafeAndEveryTripEnds(DetailMode detail)
+        {
+            TrafficSim sim = BusyGrid(detail, new float4(-50, -50, 120, 120), 7);
+            Run(sim, 0, 30 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+            TrafficStats stats = sim.Stats;
+            Assert.That(sim.ActiveCount + sim.PendingCount, Is.EqualTo(0), "every trip ends");
+            Assert.That(stats.Arrived + stats.GridlockRemovals + stats.StuckRemovals, Is.EqualTo(stats.TripsAdded - stats.NoRoute));
+            Assert.That(stats.Arrived, Is.GreaterThan((stats.TripsAdded - stats.NoRoute) * 9 / 10),
+                $"nearly all arrive: {stats.TripsAdded} trips, {stats.NoRoute} without a route, {stats.GridlocksFound} gridlocks, " +
+                $"{stats.Reroutes} rerouted, {stats.GridlockRemovals} removed in gridlock, {stats.StuckRemovals} removed when stuck");
+        }
+
+        [Test]
+        public void SameTripsGiveTheSameRun()
+        {
+            TrafficSim a = BusyGrid(DetailMode.Area, new float4(-50, -50, 120, 120), 11);
+            TrafficSim b = BusyGrid(DetailMode.Area, new float4(-50, -50, 120, 120), 11);
+            for (ulong tick = 1; tick <= 4 * 60 * SimConstants.TicksPerSecond; tick++)
+            {
+                a.Step(tick);
+                b.Step(tick);
+            }
+
+            Assert.That(a.Stats.Arrived, Is.EqualTo(b.Stats.Arrived));
+            Assert.That(a.Active, Is.EqualTo(b.Active));
+            foreach (int id in a.Active)
+            {
+                a.GetPose(a.Agents[id], out float3 pa, out _);
+                b.GetPose(b.Agents[id], out float3 pb, out _);
+                Assert.That(pa, Is.EqualTo(pb));
+            }
+        }
+
+        [Test]
+        public void MovingTheDetailAreaKeepsEveryAgent()
+        {
+            TrafficSim sim = BusyGrid(DetailMode.Nothing, default, 3);
+            ulong tick = 0;
+            for (int round = 0; round < 6; round++)
+            {
+                tick = Run(sim, tick, 30 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+                var positions = new Dictionary<int, float3>();
+                foreach (int id in sim.Active)
+                {
+                    sim.GetPose(sim.Agents[id], out float3 p, out _);
+                    positions[id] = p;
+                }
+
+                float x = round * 40f - 50f;
+                sim.SetDetail(round % 2 == 0 ? DetailMode.Area : DetailMode.Everything, new float4(x, -50, x + 120, 250));
+                foreach (int id in sim.Active)
+                {
+                    sim.GetPose(sim.Agents[id], out float3 p, out _);
+                    Assert.That(math.distance(p, positions[id]), Is.LessThan(0.5f), $"agent {id} jumped when the detail area moved");
+                }
+            }
+
+            Run(sim, tick, 30 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+            Assert.That(sim.ActiveCount + sim.PendingCount, Is.EqualTo(0));
+        }
+
+        [TestCase(DetailMode.Everything)]
+        [TestCase(DetailMode.Nothing)]
+        public void GridlockOnARingIsFoundAndBroken(DetailMode detail)
+        {
+            // Four one-way lanes round a square, 30 m each, every lane full of cars
+            // that want the lane after next: each front car waits for room that
+            // never comes.
+            var builder = new TrafficNetworkBuilder();
+            var corners = new[] { new float3(0, 0, 0), new float3(40, 0, 0), new float3(40, 0, 40), new float3(0, 0, 40) };
+            var nodes = new int[4];
+            for (int i = 0; i < 4; i++)
+            {
+                nodes[i] = builder.AddIntersection(corners[i]);
+            }
+
+            var lanes = new int[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float3 a = corners[i];
+                float3 b = corners[(i + 1) % 4];
+                float3 h = math.normalize(b - a);
+                lanes[i] = builder.AddLane(LaneKind.Driving, nodes[i], nodes[(i + 1) % 4], new Polyline(a + h * 5f, b - h * 5f), 13.9f);
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                builder.AddTurn(lanes[i], lanes[(i + 1) % 4]);
+            }
+
+            TrafficNetwork network = builder.Build();
+            var sim = new TrafficSim(network);
+            sim.SetDetail(detail, default);
+            for (int i = 0; i < 4; i++)
+            {
+                foreach (float d in new[] { 28f, 21f, 14f, 7f })
+                {
+                    sim.AddTrip(TravelMode.Car, lanes[i], d, lanes[(i + 2) % 4], 10f, 0);
+                }
+            }
+
+            Run(sim, 0, 20 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+            TrafficStats stats = sim.Stats;
+            Assert.That(stats.Spawned, Is.EqualTo(16));
+            Assert.That(stats.GridlocksFound, Is.GreaterThan(0));
+            Assert.That(stats.GridlockRemovals, Is.GreaterThan(0), "no other way round: a car is taken off");
+            Assert.That(stats.Arrived + stats.GridlockRemovals + stats.StuckRemovals, Is.EqualTo(16));
+            Assert.That(stats.Arrived, Is.GreaterThan(8));
+        }
+
+        [Test]
+        public void GridlockedCarsRerouteWhenThereIsAnotherWay()
+        {
+            // The same ring, plus a bypass from corner 0 to corner 2 through a fifth node.
+            var builder = new TrafficNetworkBuilder();
+            var corners = new[] { new float3(0, 0, 0), new float3(40, 0, 0), new float3(40, 0, 40), new float3(0, 0, 40) };
+            var nodes = new int[4];
+            for (int i = 0; i < 4; i++)
+            {
+                nodes[i] = builder.AddIntersection(corners[i]);
+            }
+
+            int bypassNode = builder.AddIntersection(new float3(-60, 0, -60));
+            var lanes = new int[4];
+            for (int i = 0; i < 4; i++)
+            {
+                float3 a = corners[i];
+                float3 b = corners[(i + 1) % 4];
+                float3 h = math.normalize(b - a);
+                lanes[i] = builder.AddLane(LaneKind.Driving, nodes[i], nodes[(i + 1) % 4], new Polyline(a + h * 5f, b - h * 5f), 13.9f);
+            }
+
+            int out1 = builder.AddLane(LaneKind.Driving, nodes[0], bypassNode, new Polyline(new float3(-4, 0, -4), new float3(-56, 0, -56)), 13.9f);
+            int back1 = builder.AddLane(LaneKind.Driving, bypassNode, nodes[1], new Polyline(new float3(-56, 0, -58), new float3(36, 0, -2)), 13.9f);
+            for (int i = 0; i < 4; i++)
+            {
+                builder.AddTurn(lanes[i], lanes[(i + 1) % 4]);
+            }
+
+            // Only the cars at the front of lane 3 can take the bypass, to lane 1.
+            builder.AddTurn(lanes[3], out1);
+            builder.AddTurn(out1, back1);
+            builder.AddTurn(back1, lanes[1]);
+
+            TrafficNetwork network = builder.Build();
+            var sim = new TrafficSim(network);
+            for (int i = 0; i < 4; i++)
+            {
+                foreach (float d in new[] { 28f, 21f, 14f, 7f })
+                {
+                    sim.AddTrip(TravelMode.Car, lanes[i], d, lanes[(i + 2) % 4], 10f, 0);
+                }
+            }
+
+            Run(sim, 0, 20 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+            Assert.That(sim.Stats.GridlocksFound, Is.GreaterThan(0));
+            Assert.That(sim.Stats.Reroutes, Is.GreaterThan(0));
+            Assert.That(sim.ActiveCount, Is.EqualTo(0));
+        }
+    }
+}

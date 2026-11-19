@@ -1,0 +1,1201 @@
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Traffic;
+using Unity.Mathematics;
+
+// Queue-based lanes, turn requests, "don't block the box" reservations and the
+// event-driven movement mode follow the mechanics of A/B Street
+// (https://github.com/a-b-street/abstreet, Apache-2.0). No code was ported;
+// see docs/design/TRAFFIC.md.
+
+namespace OpenSkylines.Simulation.Traffic
+{
+    /// <summary>Where agents are moved every tick; everywhere else they move by events.</summary>
+    public enum DetailMode : byte
+    {
+        Everything,
+        Nothing,
+        Area,
+    }
+
+    /// <summary>Running totals, for overlays and tests.</summary>
+    public sealed class TrafficStats
+    {
+        public int TripsAdded;
+        public int NoRoute;
+        public int Spawned;
+        public int Arrived;
+        public int Reroutes;
+        public int GridlockRemovals;
+        public int StuckRemovals;
+        public int GridlocksFound;
+        public double TripSeconds;
+    }
+
+    /// <summary>
+    /// Moves vehicles and pedestrians along lanes and through intersections.
+    ///
+    /// <para><b>One model, two speeds of bookkeeping.</b> Every lane and turn holds an
+    /// ordered queue of the vehicles on it, every vehicle reserves room on the lane
+    /// it is heading into before it enters a junction, and junctions let agents
+    /// through by request. On top of that, each lane or turn is either
+    /// <i>detailed</i>, where agents move every tick with car-following
+    /// (the Intelligent Driver Model), or <i>coarse</i>, where an agent is only
+    /// touched when it reaches the end of its free run (an event), as in A/B
+    /// Street. Agents switch mode when they cross into a lane of the other kind,
+    /// or when the detail area moves. Both modes share queues, reservations and
+    /// junction rules, so trips take about as long either way.</para>
+    ///
+    /// <para><b>Determinism.</b> The detail area is simulation state, changed only by
+    /// a command, never by where the camera happens to be; every loop runs in id
+    /// order; no clock but the movement tick.</para>
+    /// </summary>
+    public sealed class TrafficSim
+    {
+        /// <summary>A front vehicle asks for its turn within this distance of the line (or its braking distance, if longer).</summary>
+        const float RequestDistance = 20f;
+
+        /// <summary>Stop signs: stopped this long at the line before going.</summary>
+        static readonly int StopTicks = SimConstants.TicksPerSecond;
+
+        /// <summary>Uncontrolled junctions: after this long, a waiting vehicle stops giving way (breaks four-way stand-offs).</summary>
+        static readonly int GiveWayPatienceTicks = 4 * SimConstants.TicksPerSecond;
+
+        /// <summary>A cycle of full lanes, each front vehicle waiting this long for room, is a gridlock.</summary>
+        public static readonly int GridlockTicks = 20 * SimConstants.TicksPerSecond;
+
+        /// <summary>An agent that hasn't moved for this long is removed, whatever the reason.</summary>
+        public static readonly int StuckTicks = 10 * 60 * SimConstants.TicksPerSecond;
+
+        static readonly float Dt = SimConstants.TickSeconds;
+
+        readonly TrafficNetwork m_Network;
+        readonly Pathfinder m_Pathfinder;
+        readonly List<TrafficAgent> m_Agents = new();
+        readonly List<int> m_Active = new();
+        readonly List<int> m_Pending = new();
+        readonly List<int>[] m_Queues;
+        readonly float[] m_Reserved;
+        readonly bool[] m_Detailed;
+        readonly int[] m_TurnUsers;
+        readonly List<int>[] m_Waiting;
+        readonly SortedSet<int> m_BusyJunctions = new();
+        readonly MinHeap<ulong, (int agent, int generation)> m_Events = new();
+        long m_EventSequence;
+        float[] m_Accel = Array.Empty<float>();
+
+        public TrafficSim(TrafficNetwork network)
+        {
+            m_Network = network ?? throw new ArgumentNullException(nameof(network));
+            m_Pathfinder = new Pathfinder(network);
+            int traversables = network.TraversableCount;
+            m_Queues = new List<int>[traversables];
+            for (int i = 0; i < traversables; i++)
+            {
+                m_Queues[i] = new List<int>();
+            }
+
+            m_Reserved = new float[network.Lanes.Count];
+            m_Detailed = new bool[traversables];
+            m_TurnUsers = new int[network.Turns.Count];
+            m_Waiting = new List<int>[network.Intersections.Count];
+            for (int i = 0; i < m_Waiting.Length; i++)
+            {
+                m_Waiting[i] = new List<int>();
+            }
+
+            SetDetail(DetailMode.Everything, default);
+        }
+
+        public TrafficNetwork Network => m_Network;
+        public Pathfinder Pathfinder => m_Pathfinder;
+        public TrafficStats Stats { get; } = new();
+        public ulong Tick { get; private set; }
+        public DetailMode Detail { get; private set; }
+
+        /// <summary>The detail area (min X, min Z, max X, max Z) for <see cref="DetailMode.Area"/>.</summary>
+        public float4 DetailArea { get; private set; }
+
+        public IReadOnlyList<TrafficAgent> Agents => m_Agents;
+        public int ActiveCount => m_Active.Count;
+        public int PendingCount => m_Pending.Count;
+
+        /// <summary>Agent ids on the network, in id order.</summary>
+        public IReadOnlyList<int> Active => m_Active;
+
+        /// <summary>Vehicles on a lane or turn, front first.</summary>
+        public IReadOnlyList<int> QueueOf(int traversable) => m_Queues[traversable];
+
+        /// <summary>Metres of a lane taken or promised to vehicles heading into it.</summary>
+        public float ReservedOn(int lane) => m_Reserved[lane];
+
+        /// <summary>Agents inside or cleared into a turn right now.</summary>
+        public int UsersOf(int turn) => m_TurnUsers[turn];
+
+        public bool IsDetailed(int traversable) => m_Detailed[traversable];
+
+        /// <summary>
+        /// Adds a trip from <paramref name="startDist"/> metres along <paramref name="startLane"/>
+        /// to <paramref name="endDist"/> metres along <paramref name="endLane"/>, leaving at
+        /// <paramref name="departTick"/>. Returns the agent id, or -1 if there is no route.
+        /// </summary>
+        public int AddTrip(TravelMode mode, int startLane, float startDist, int endLane, float endDist, ulong departTick,
+            AgentProfile profile = null)
+        {
+            Stats.TripsAdded++;
+            profile ??= AgentProfile.For(mode);
+            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist);
+            if (route == null)
+            {
+                Stats.NoRoute++;
+                return -1;
+            }
+
+            var agent = new TrafficAgent
+            {
+                Id = m_Agents.Count,
+                Mode = mode,
+                Profile = profile,
+                Route = route,
+                EndLane = endLane,
+                EndDistance = endDist,
+                DepartTick = departTick,
+            };
+            m_Agents.Add(agent);
+            m_Pending.Add(agent.Id);
+            return agent.Id;
+        }
+
+        /// <summary>
+        /// Chooses where agents are moved every tick. Call it only from a command, so
+        /// every run of the same game makes the same choice at the same tick.
+        /// </summary>
+        public void SetDetail(DetailMode mode, float4 area)
+        {
+            Detail = mode;
+            DetailArea = area;
+            var next = new bool[m_Detailed.Length];
+            for (int t = 0; t < next.Length; t++)
+            {
+                next[t] = mode switch
+                {
+                    DetailMode.Everything => true,
+                    DetailMode.Nothing => false,
+                    _ => InArea(m_Network.PathOf(t), area),
+                };
+            }
+
+            // Work out where every agent is under the old mode before switching any.
+            var distances = new Dictionary<int, float>();
+            foreach (int id in m_Active)
+            {
+                TrafficAgent agent = m_Agents[id];
+                if (next[agent.CurrentStep.Traversable] != agent.Ticked)
+                {
+                    distances[id] = CurrentDistance(agent);
+                }
+            }
+
+            Array.Copy(next, m_Detailed, next.Length);
+            foreach (int id in m_Active)
+            {
+                if (distances.TryGetValue(id, out float distance))
+                {
+                    SwitchMode(m_Agents[id], distance);
+                }
+            }
+        }
+
+        /// <summary>Runs one movement-clock tick.</summary>
+        public void Step(ulong tick)
+        {
+            Tick = tick;
+            SpawnPending();
+            RunEvents();
+            MoveTicked();
+            foreach (int id in m_Active)
+            {
+                TrafficAgent agent = m_Agents[id];
+                if (!agent.Finished && agent.RequestedTurn < 0)
+                {
+                    MaybeRequest(agent);
+                }
+            }
+
+            AdmitAll();
+            if (tick % (ulong)SimConstants.TicksPerSecond == 0)
+            {
+                ResolveGridlock();
+            }
+
+            m_Active.RemoveAll(id => m_Agents[id].Finished);
+        }
+
+        /// <summary>Metres along the agent's current step, for either mode.</summary>
+        public float CurrentDistance(TrafficAgent agent)
+        {
+            if (agent.Ticked || !agent.Spawned)
+            {
+                return agent.Distance;
+            }
+
+            if (!agent.IsVehicle)
+            {
+                return FreeDistance(agent);
+            }
+
+            // Walk the queue from the front: nobody overlaps the vehicle ahead.
+            float limit = float.PositiveInfinity;
+            foreach (int id in m_Queues[agent.CurrentStep.Traversable])
+            {
+                TrafficAgent q = m_Agents[id];
+                float d = q.Ticked ? q.Distance : math.max(q.EnterDistance, math.min(FreeDistance(q), limit));
+                if (id == agent.Id)
+                {
+                    return d;
+                }
+
+                limit = d - q.Profile.Footprint;
+            }
+
+            return agent.Distance;
+        }
+
+        /// <summary>World position and heading of an agent on the network.</summary>
+        public void GetPose(TrafficAgent agent, out float3 position, out float3 direction)
+        {
+            RouteStep step = agent.CurrentStep;
+            Polyline path = m_Network.PathOf(step.Traversable);
+            float d = CurrentDistance(agent);
+            if (step.Forward)
+            {
+                position = path.PointAt(d);
+                direction = path.DirectionAt(d);
+            }
+            else
+            {
+                position = path.PointAt(path.Length - d);
+                direction = -path.DirectionAt(path.Length - d);
+            }
+        }
+
+        // ---------------------------------------------------------------- spawning
+
+        void SpawnPending()
+        {
+            for (int i = 0; i < m_Pending.Count; i++)
+            {
+                TrafficAgent agent = m_Agents[m_Pending[i]];
+                if (agent.DepartTick <= Tick && TrySpawn(agent))
+                {
+                    m_Pending.RemoveAt(i);
+                    i--;
+                }
+            }
+        }
+
+        bool TrySpawn(TrafficAgent agent)
+        {
+            int trav = agent.Route.Steps[0].Traversable;
+            float d = agent.Route.StartOffset;
+            int insertAt = 0;
+            if (agent.IsVehicle)
+            {
+                float footprint = agent.Profile.Footprint;
+                float length = m_Network.LengthOf(trav);
+                if (m_Reserved[trav] > 0f && length - m_Reserved[trav] < footprint)
+                {
+                    return false;
+                }
+
+                List<int> queue = m_Queues[trav];
+                insertAt = queue.Count;
+                for (int i = 0; i < queue.Count; i++)
+                {
+                    TrafficAgent other = m_Agents[queue[i]];
+                    float od = CurrentDistance(other);
+                    if (od < d)
+                    {
+                        insertAt = i;
+                        break;
+                    }
+                }
+
+                if (insertAt > 0)
+                {
+                    TrafficAgent leader = m_Agents[queue[insertAt - 1]];
+                    if (CurrentDistance(leader) - leader.Profile.Footprint < d)
+                    {
+                        return false;
+                    }
+                }
+                else if (queue.Count > 0 && m_Agents[queue[0]].RequestedTurn >= 0)
+                {
+                    return false; // never jump ahead of a vehicle already at the junction
+                }
+
+                if (insertAt < queue.Count)
+                {
+                    TrafficAgent follower = m_Agents[queue[insertAt]];
+                    if (d - footprint < CurrentDistance(follower))
+                    {
+                        return false;
+                    }
+                }
+
+                m_Reserved[trav] += footprint;
+            }
+
+            agent.Spawned = true;
+            agent.SpawnTick = Tick;
+            agent.LastProgressTick = Tick;
+            int slot = m_Active.BinarySearch(agent.Id);
+            m_Active.Insert(slot < 0 ? ~slot : slot, agent.Id);
+            Stats.Spawned++;
+            Enter(agent, 0, d, agent.Profile.MaxSpeed * 0.5f, insertAt);
+            return true;
+        }
+
+        // ---------------------------------------------------------------- entering and leaving
+
+        void Enter(TrafficAgent agent, int step, float distance, float speed, int queueIndex = -1)
+        {
+            agent.Step = step;
+            agent.Distance = distance;
+            int trav = agent.CurrentStep.Traversable;
+            agent.Speed = math.min(speed, FreeSpeed(agent, trav));
+            agent.Granted = false;
+            agent.RequestedTurn = -1;
+            agent.Waiting = WaitReason.None;
+            agent.StoppedSince = ulong.MaxValue;
+            agent.Queued = false;
+            if (agent.IsVehicle)
+            {
+                List<int> queue = m_Queues[trav];
+                queue.Insert(queueIndex < 0 ? queue.Count : queueIndex, agent.Id);
+            }
+
+            agent.Ticked = m_Detailed[trav];
+            if (!agent.Ticked)
+            {
+                StartFreeRun(agent, distance);
+            }
+        }
+
+        void StartFreeRun(TrafficAgent agent, float distance)
+        {
+            int trav = agent.CurrentStep.Traversable;
+            agent.EnterTick = Tick;
+            agent.EnterDistance = distance;
+            agent.Speed = FreeSpeed(agent, trav);
+            float target = Target(agent);
+            int ticks = (int)math.ceil(math.max(0f, target - distance) / agent.Speed / Dt);
+            agent.FreeExitTick = Tick + (ulong)math.max(ticks, 1);
+            agent.Queued = false;
+            Schedule(agent, agent.FreeExitTick);
+        }
+
+        void Schedule(TrafficAgent agent, ulong tick)
+        {
+            agent.EventGeneration++;
+            m_Events.Push(tick, m_EventSequence++, (agent.Id, agent.EventGeneration));
+        }
+
+        /// <summary>Moves the agent from its current step onto the next one.</summary>
+        void Advance(TrafficAgent agent, float overflow)
+        {
+            float speed = agent.Speed;
+            Leave(agent);
+            Enter(agent, agent.Step + 1, overflow, speed);
+            agent.LastProgressTick = Tick;
+        }
+
+        void Leave(TrafficAgent agent)
+        {
+            RouteStep step = agent.CurrentStep;
+            int trav = step.Traversable;
+            bool onTurn = m_Network.IsTurnTraversable(trav);
+            if (agent.IsVehicle)
+            {
+                List<int> queue = m_Queues[trav];
+                int index = queue.IndexOf(agent.Id);
+                queue.RemoveAt(index);
+                if (!onTurn)
+                {
+                    m_Reserved[trav] = math.max(0f, m_Reserved[trav] - agent.Profile.Footprint);
+                }
+
+                if (index == 0 && queue.Count > 0)
+                {
+                    WakeFront(m_Agents[queue[0]]);
+                }
+            }
+
+            if (onTurn)
+            {
+                int turn = m_Network.TurnOf(trav);
+                m_TurnUsers[turn]--;
+                m_BusyJunctions.Add(m_Network.Turns[turn].Intersection);
+            }
+        }
+
+        // A queued event-mode vehicle that just became the front catches up to the line.
+        void WakeFront(TrafficAgent front)
+        {
+            if (front.Ticked || !front.Queued)
+            {
+                return;
+            }
+
+            float catchUp = front.Profile.Footprint / FreeSpeed(front, front.CurrentStep.Traversable);
+            Schedule(front, Tick + (ulong)math.max(1, (int)math.ceil(catchUp / Dt)));
+        }
+
+        void Arrive(TrafficAgent agent)
+        {
+            Leave(agent);
+            Finish(agent);
+            Stats.Arrived++;
+            Stats.TripSeconds += (Tick - agent.SpawnTick) * (double)Dt;
+        }
+
+        void Finish(TrafficAgent agent)
+        {
+            agent.Finished = true;
+            agent.EventGeneration++;
+        }
+
+        /// <summary>Takes an agent off the network wherever it is (gridlock, stuck, or the player bulldozed its road).</summary>
+        public void Remove(TrafficAgent agent)
+        {
+            if (agent.Finished)
+            {
+                return;
+            }
+
+            if (!agent.Spawned)
+            {
+                m_Pending.Remove(agent.Id);
+                Finish(agent);
+                return;
+            }
+
+            CancelRequest(agent);
+            Leave(agent);
+            Finish(agent);
+        }
+
+        void CancelRequest(TrafficAgent agent)
+        {
+            if (agent.RequestedTurn < 0)
+            {
+                return;
+            }
+
+            Turn turn = m_Network.Turns[agent.RequestedTurn];
+            if (agent.Granted)
+            {
+                m_TurnUsers[turn.Id]--;
+                if (agent.IsVehicle)
+                {
+                    m_Reserved[turn.ToLane] = math.max(0f, m_Reserved[turn.ToLane] - agent.Profile.Footprint);
+                }
+            }
+            else
+            {
+                m_Waiting[turn.Intersection].Remove(agent.Id);
+            }
+
+            m_BusyJunctions.Add(turn.Intersection);
+            agent.RequestedTurn = -1;
+            agent.Granted = false;
+            agent.Waiting = WaitReason.None;
+        }
+
+        // ---------------------------------------------------------------- event mode
+
+        void RunEvents()
+        {
+            while (m_Events.Count > 0 && m_Events.PeekKey() <= Tick)
+            {
+                (int id, int generation) = m_Events.Pop(out _);
+                TrafficAgent agent = m_Agents[id];
+                if (agent.Finished || agent.Ticked || agent.EventGeneration != generation)
+                {
+                    continue;
+                }
+
+                OnFreeRunEnd(agent);
+            }
+        }
+
+        void OnFreeRunEnd(TrafficAgent agent)
+        {
+            agent.Queued = true;
+            agent.LastProgressTick = Tick;
+            if (agent.OnLastStep)
+            {
+                // Vehicles park at their destination even if others are queued ahead of it.
+                agent.Distance = Target(agent);
+                Arrive(agent);
+                return;
+            }
+
+            int trav = agent.CurrentStep.Traversable;
+            if (agent.IsVehicle && m_Queues[trav][0] != agent.Id)
+            {
+                return; // waits behind its leader; woken when the leader leaves
+            }
+
+            agent.Distance = Target(agent);
+            agent.Speed = 0f;
+            if (m_Network.IsTurnTraversable(trav))
+            {
+                Advance(agent, 0f); // off the turn: room was reserved before entering it
+                return;
+            }
+
+            if (agent.StoppedSince == ulong.MaxValue)
+            {
+                agent.StoppedSince = Tick;
+            }
+
+            if (agent.Granted)
+            {
+                Advance(agent, 0f);
+            }
+            else if (agent.RequestedTurn < 0)
+            {
+                Request(agent);
+            }
+        }
+
+        float FreeDistance(TrafficAgent agent)
+        {
+            float target = Target(agent);
+            if (agent.Queued || Tick >= agent.FreeExitTick)
+            {
+                return target;
+            }
+
+            float t = (Tick - agent.EnterTick) / (float)math.max(1ul, agent.FreeExitTick - agent.EnterTick);
+            return math.lerp(agent.EnterDistance, target, t);
+        }
+
+        float Target(TrafficAgent agent) =>
+            agent.OnLastStep ? agent.Route.EndOffset : m_Network.LengthOf(agent.CurrentStep.Traversable);
+
+        float FreeSpeed(TrafficAgent agent, int trav) => math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav)));
+
+        void SwitchMode(TrafficAgent agent, float distance)
+        {
+            int trav = agent.CurrentStep.Traversable;
+            agent.Distance = distance;
+            if (m_Detailed[trav])
+            {
+                agent.Ticked = true;
+                agent.EventGeneration++;
+                agent.Speed = agent.Queued ? 0f : FreeSpeed(agent, trav);
+                agent.Queued = false;
+                return;
+            }
+
+            agent.Ticked = false;
+            bool atLine = distance >= Target(agent) - 0.5f;
+            if (atLine && agent.Speed < 0.5f)
+            {
+                agent.EnterTick = Tick;
+                agent.EnterDistance = distance;
+                agent.FreeExitTick = Tick;
+                OnFreeRunEnd(agent);
+            }
+            else
+            {
+                StartFreeRun(agent, distance);
+            }
+        }
+
+        // ---------------------------------------------------------------- tick mode
+
+        void MoveTicked()
+        {
+            if (m_Accel.Length < m_Agents.Count)
+            {
+                m_Accel = new float[math.max(m_Agents.Count, m_Accel.Length * 2)];
+            }
+
+            // Accelerations from everyone's positions at the start of the tick...
+            foreach (int id in m_Active)
+            {
+                TrafficAgent agent = m_Agents[id];
+                if (agent.Ticked && !agent.Finished)
+                {
+                    m_Accel[id] = agent.IsVehicle ? VehicleAccel(agent) : 0f;
+                }
+            }
+
+            // ...then everyone moves.
+            foreach (int id in m_Active)
+            {
+                TrafficAgent agent = m_Agents[id];
+                if (agent.Ticked && !agent.Finished)
+                {
+                    MoveOne(agent, m_Accel[id]);
+                }
+            }
+        }
+
+        void MoveOne(TrafficAgent agent, float accel)
+        {
+            int trav = agent.CurrentStep.Traversable;
+            float v0 = FreeSpeed(agent, trav);
+            float stop = StopLimit(agent);
+            float dx;
+            if (agent.IsVehicle)
+            {
+                float v = math.clamp(agent.Speed + accel * Dt, 0f, v0);
+                dx = (agent.Speed + v) * 0.5f * Dt;
+                agent.Speed = v;
+            }
+            else
+            {
+                agent.Speed = v0;
+                dx = v0 * Dt;
+            }
+
+            float room = stop - agent.Distance;
+            if (dx >= room)
+            {
+                dx = math.max(0f, room);
+                if (agent.IsVehicle && room < 0.05f)
+                {
+                    agent.Speed = 0f;
+                }
+            }
+
+            agent.Distance += dx;
+            if (dx > 0.001f)
+            {
+                agent.LastProgressTick = Tick;
+            }
+
+            float length = m_Network.LengthOf(trav);
+            bool atLine = length - agent.Distance < 1.5f;
+            if (agent.Speed < 0.1f && atLine)
+            {
+                if (agent.StoppedSince == ulong.MaxValue)
+                {
+                    agent.StoppedSince = Tick;
+                }
+            }
+            else
+            {
+                agent.StoppedSince = ulong.MaxValue;
+            }
+
+            // Cross onto the following steps while there is distance left over.
+            while (!agent.Finished)
+            {
+                if (agent.OnLastStep)
+                {
+                    if (agent.Distance >= agent.Route.EndOffset - 0.01f)
+                    {
+                        Arrive(agent);
+                    }
+
+                    return;
+                }
+
+                length = m_Network.LengthOf(agent.CurrentStep.Traversable);
+                if (agent.Distance < length)
+                {
+                    return;
+                }
+
+                bool onTurn = m_Network.IsTurnTraversable(agent.CurrentStep.Traversable);
+                if (!onTurn && !agent.Granted)
+                {
+                    agent.Distance = length;
+                    return;
+                }
+
+                Advance(agent, agent.Distance - length);
+                if (!agent.Ticked)
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Furthest the agent may go this tick on its current step: a stop line, or its destination.</summary>
+        float StopLimit(TrafficAgent agent)
+        {
+            int trav = agent.CurrentStep.Traversable;
+            if (agent.OnLastStep)
+            {
+                return agent.Route.EndOffset;
+            }
+
+            if (!m_Network.IsTurnTraversable(trav) && !agent.Granted)
+            {
+                return m_Network.LengthOf(trav);
+            }
+
+            return float.PositiveInfinity;
+        }
+
+        /// <summary>Intelligent Driver Model acceleration towards the free speed, behind the vehicle or line ahead.</summary>
+        float VehicleAccel(TrafficAgent agent)
+        {
+            AgentProfile p = agent.Profile;
+            int trav = agent.CurrentStep.Traversable;
+            float v = agent.Speed;
+            float v0 = FreeSpeed(agent, trav);
+            (float gap, float leaderSpeed) = GapAhead(agent);
+            float free = 1f - math.pow(v / v0, 4f);
+            if (float.IsPositiveInfinity(gap))
+            {
+                return p.Accel * free;
+            }
+
+            float s = math.max(gap, 0.01f);
+            float desired = p.MinGap + math.max(0f, v * p.Headway + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
+            float accel = p.Accel * (free - (desired / s) * (desired / s));
+            return math.max(accel, -9f);
+        }
+
+        /// <summary>Bumper gap to the next obstacle (vehicle or stop line) within two steps, and its speed.</summary>
+        (float gap, float speed) GapAhead(TrafficAgent agent)
+        {
+            int trav = agent.CurrentStep.Traversable;
+            List<int> queue = m_Queues[trav];
+            int index = queue.IndexOf(agent.Id);
+            if (index > 0)
+            {
+                TrafficAgent leader = m_Agents[queue[index - 1]];
+                return (CurrentDistance(leader) - leader.Profile.Length - agent.Distance, LeaderSpeed(leader));
+            }
+
+            float ahead = m_Network.LengthOf(trav) - agent.Distance;
+            if (agent.OnLastStep)
+            {
+                return (float.PositiveInfinity, 0f);
+            }
+
+            // A stop line counts as a stopped vehicle at the line, less the stopping gap.
+            if (!m_Network.IsTurnTraversable(trav) && !agent.Granted)
+            {
+                return (ahead + agent.Profile.MinGap, 0f);
+            }
+
+            for (int step = agent.Step + 1; step < agent.Route.Steps.Count && step <= agent.Step + 2; step++)
+            {
+                int next = agent.Route.Steps[step].Traversable;
+                List<int> nextQueue = m_Queues[next];
+                if (nextQueue.Count > 0)
+                {
+                    TrafficAgent last = m_Agents[nextQueue[nextQueue.Count - 1]];
+                    return (ahead + CurrentDistance(last) - last.Profile.Length, LeaderSpeed(last));
+                }
+
+                ahead += m_Network.LengthOf(next);
+                bool isLane = !m_Network.IsTurnTraversable(next);
+                if (isLane && step + 1 < agent.Route.Steps.Count)
+                {
+                    return (ahead + agent.Profile.MinGap, 0f); // next junction's line; we haven't asked for it yet
+                }
+            }
+
+            return (float.PositiveInfinity, 0f);
+        }
+
+        float LeaderSpeed(TrafficAgent leader) => leader.Ticked ? leader.Speed : leader.Queued ? 0f : leader.Speed;
+
+        // ---------------------------------------------------------------- junctions
+
+        void MaybeRequest(TrafficAgent agent)
+        {
+            if (!agent.Spawned || !agent.Ticked || agent.OnLastStep)
+            {
+                return;
+            }
+
+            int trav = agent.CurrentStep.Traversable;
+            if (m_Network.IsTurnTraversable(trav))
+            {
+                return;
+            }
+
+            float remaining = m_Network.LengthOf(trav) - agent.Distance;
+            if (agent.IsVehicle)
+            {
+                if (m_Queues[trav][0] != agent.Id)
+                {
+                    return;
+                }
+
+                float braking = agent.Speed * agent.Speed / (2f * agent.Profile.Decel);
+                if (remaining > math.max(RequestDistance, braking + 5f))
+                {
+                    return;
+                }
+            }
+            else if (remaining > 0.01f)
+            {
+                return;
+            }
+
+            Request(agent);
+        }
+
+        void Request(TrafficAgent agent)
+        {
+            RouteStep next = agent.Route.Steps[agent.Step + 1];
+            int turn = m_Network.TurnOf(next.Traversable);
+            agent.RequestedTurn = turn;
+            agent.Granted = false;
+            agent.RequestTick = Tick;
+            int junction = m_Network.Turns[turn].Intersection;
+            m_Waiting[junction].Add(agent.Id);
+            m_BusyJunctions.Add(junction);
+        }
+
+        void AdmitAll()
+        {
+            if (m_BusyJunctions.Count == 0)
+            {
+                return;
+            }
+
+            // Signals change on their own, so junctions with anyone waiting stay busy.
+            var junctions = new List<int>(m_BusyJunctions);
+            m_BusyJunctions.Clear();
+            foreach (int junction in junctions)
+            {
+                Admit(junction);
+                if (m_Waiting[junction].Count > 0)
+                {
+                    m_BusyJunctions.Add(junction);
+                }
+            }
+        }
+
+        void Admit(int junction)
+        {
+            List<int> waiting = m_Waiting[junction];
+            if (waiting.Count == 0)
+            {
+                return;
+            }
+
+            waiting.Sort((a, b) =>
+            {
+                int c = m_Agents[a].RequestTick.CompareTo(m_Agents[b].RequestTick);
+                return c != 0 ? c : a.CompareTo(b);
+            });
+
+            for (int i = 0; i < waiting.Count; i++)
+            {
+                TrafficAgent agent = m_Agents[waiting[i]];
+                WaitReason reason = CanGo(agent, junction, waiting);
+                agent.Waiting = reason;
+                if (reason != WaitReason.None)
+                {
+                    continue;
+                }
+
+                waiting.RemoveAt(i);
+                i--;
+                Grant(agent);
+            }
+        }
+
+        void Grant(TrafficAgent agent)
+        {
+            Turn turn = m_Network.Turns[agent.RequestedTurn];
+            agent.Granted = true;
+            agent.Waiting = WaitReason.None;
+            agent.BlockedLane = -1;
+            m_TurnUsers[turn.Id]++;
+            if (agent.IsVehicle)
+            {
+                m_Reserved[turn.ToLane] += agent.Profile.Footprint;
+            }
+
+            if (!agent.Ticked && agent.Queued)
+            {
+                Advance(agent, 0f);
+            }
+        }
+
+        WaitReason CanGo(TrafficAgent agent, int junction, List<int> waiting)
+        {
+            Intersection node = m_Network.Intersections[junction];
+            Turn turn = m_Network.Turns[agent.RequestedTurn];
+            bool walking = !agent.IsVehicle;
+
+            if (turn.Kind == TurnKind.SidewalkCorner)
+            {
+                return WaitReason.None;
+            }
+
+            switch (node.Control)
+            {
+                case IntersectionControl.Signal:
+                {
+                    (int stage, SignalPhase phase, int ticksLeft) = node.Signals.StateAt(Tick);
+                    if (phase != SignalPhase.Green || !node.Signals.Allows(stage, turn.Id, out bool isProtected))
+                    {
+                        return WaitReason.Signal;
+                    }
+
+                    if (walking && ticksLeft < turn.Length / agent.Profile.MaxSpeed / Dt)
+                    {
+                        return WaitReason.Signal; // don't start crossing on a flashing man
+                    }
+
+                    if (!isProtected && YieldsTo(agent, turn, waiting, other => node.Signals.Allows(stage, other.RequestedTurn, out bool p) && p))
+                    {
+                        return WaitReason.GiveWay;
+                    }
+
+                    break;
+                }
+
+                case IntersectionControl.StopSign:
+                {
+                    bool mustStop = !walking && node.MustStop(turn.FromLane);
+                    if (mustStop && (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)StopTicks))
+                    {
+                        return WaitReason.StopSign;
+                    }
+
+                    if (mustStop && YieldsTo(agent, turn, waiting, other => !other.IsVehicle || !node.MustStop(m_Network.Turns[other.RequestedTurn].FromLane)))
+                    {
+                        return WaitReason.GiveWay;
+                    }
+
+                    break;
+                }
+
+                default:
+                {
+                    if (!walking && GivesWayUncontrolled(agent, turn, waiting))
+                    {
+                        return WaitReason.GiveWay;
+                    }
+
+                    break;
+                }
+            }
+
+            foreach (int other in turn.Conflicts)
+            {
+                if (m_TurnUsers[other] > 0)
+                {
+                    return WaitReason.Conflict;
+                }
+            }
+
+            if (!walking)
+            {
+                float footprint = agent.Profile.Footprint;
+                float length = m_Network.Lanes[turn.ToLane].Length;
+                float reserved = m_Reserved[turn.ToLane];
+                if (reserved > 0f && length - reserved < footprint)
+                {
+                    agent.BlockedLane = turn.ToLane;
+                    return WaitReason.NoRoom;
+                }
+            }
+
+            agent.BlockedLane = -1;
+            return WaitReason.None;
+        }
+
+        /// <summary>Whether another waiting agent with a conflicting turn, matching <paramref name="hasPriority"/>, goes first.</summary>
+        bool YieldsTo(TrafficAgent agent, Turn turn, List<int> waiting, Func<TrafficAgent, bool> hasPriority)
+        {
+            foreach (int id in waiting)
+            {
+                if (id == agent.Id)
+                {
+                    continue;
+                }
+
+                TrafficAgent other = m_Agents[id];
+                if (turn.ConflictsWith(other.RequestedTurn) && hasPriority(other))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        bool GivesWayUncontrolled(TrafficAgent agent, Turn turn, List<int> waiting)
+        {
+            // Pedestrians waiting at a crossing go first (zebra crossings).
+            foreach (int id in waiting)
+            {
+                TrafficAgent other = m_Agents[id];
+                if (!other.IsVehicle && turn.ConflictsWith(other.RequestedTurn))
+                {
+                    return true;
+                }
+            }
+
+            PriorityRule rule = m_Network.Priority;
+            if (rule == PriorityRule.FirstCome || Tick - agent.RequestTick > (ulong)GiveWayPatienceTicks)
+            {
+                return false;
+            }
+
+            float2 heading = m_Network.Lanes[turn.FromLane].Path.EndHeading;
+            foreach (int id in waiting)
+            {
+                if (id == agent.Id)
+                {
+                    continue;
+                }
+
+                TrafficAgent other = m_Agents[id];
+                if (!other.IsVehicle)
+                {
+                    continue;
+                }
+
+                Turn otherTurn = m_Network.Turns[other.RequestedTurn];
+                if (!turn.ConflictsWith(otherTurn.Id))
+                {
+                    continue;
+                }
+
+                float2 otherHeading = m_Network.Lanes[otherTurn.FromLane].Path.EndHeading;
+                float cross = heading.x * otherHeading.y - heading.y * otherHeading.x;
+
+                // A vehicle coming from our right travels to our left (anticlockwise of our heading).
+                if (rule == PriorityRule.YieldToRight && cross > 0.5f || rule == PriorityRule.YieldToLeft && cross < -0.5f)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // ---------------------------------------------------------------- gridlock
+
+        /// <summary>
+        /// Finds cycles of full lanes (each front vehicle waiting for room on the next
+        /// lane of the cycle) and breaks each by rerouting one vehicle away from its
+        /// blocked turn, or, when there's no other way, taking it off the network.
+        /// Also removes agents that haven't moved for <see cref="StuckTicks"/>.
+        /// </summary>
+        void ResolveGridlock()
+        {
+            var waitsFor = new Dictionary<int, TrafficAgent>();
+            foreach (List<int> list in m_Waiting)
+            {
+                foreach (int id in list)
+                {
+                    TrafficAgent agent = m_Agents[id];
+                    if (agent.Waiting == WaitReason.NoRoom && agent.BlockedLane >= 0 && Tick - agent.RequestTick >= (ulong)GridlockTicks)
+                    {
+                        waitsFor[agent.CurrentStep.Traversable] = agent;
+                    }
+                }
+            }
+
+            if (waitsFor.Count > 0)
+            {
+                var lanes = new List<int>(waitsFor.Keys);
+                lanes.Sort();
+                var visited = new HashSet<int>();
+                foreach (int startLane in lanes)
+                {
+                    if (visited.Contains(startLane))
+                    {
+                        continue;
+                    }
+
+                    var path = new List<int>();
+                    var onPath = new Dictionary<int, int>();
+                    int lane = startLane;
+                    while (waitsFor.TryGetValue(lane, out TrafficAgent agent) && !visited.Contains(lane))
+                    {
+                        visited.Add(lane);
+                        onPath[lane] = path.Count;
+                        path.Add(lane);
+                        lane = agent.BlockedLane;
+                    }
+
+                    if (!onPath.TryGetValue(lane, out int cycleStart))
+                    {
+                        continue;
+                    }
+
+                    Stats.GridlocksFound++;
+                    var cycle = new List<TrafficAgent>();
+                    for (int i = cycleStart; i < path.Count; i++)
+                    {
+                        cycle.Add(waitsFor[path[i]]);
+                    }
+
+                    cycle.Sort((a, b) => a.Id.CompareTo(b.Id));
+                    BreakGridlock(cycle);
+                }
+            }
+
+            foreach (int id in m_Active)
+            {
+                TrafficAgent agent = m_Agents[id];
+                bool still = agent.Ticked || agent.Queued; // an event-mode agent on its free run is moving
+                if (!agent.Finished && still && Tick - agent.LastProgressTick > (ulong)StuckTicks)
+                {
+                    Remove(agent);
+                    Stats.StuckRemovals++;
+                }
+            }
+        }
+
+        /// <summary>The first vehicle of the cycle (by id) with another way round reroutes; if none has one, the first is removed.</summary>
+        void BreakGridlock(List<TrafficAgent> cycle)
+        {
+            foreach (TrafficAgent agent in cycle)
+            {
+                int lane = agent.CurrentStep.Traversable;
+                float distance = CurrentDistance(agent);
+                Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance,
+                    new[] { agent.RequestedTurn });
+                if (route == null || route.Steps.Count < 2)
+                {
+                    continue;
+                }
+
+                CancelRequest(agent);
+                agent.Route = route;
+                agent.Step = 0;
+                agent.Distance = distance;
+                agent.LastProgressTick = Tick;
+                if (!agent.Ticked)
+                {
+                    OnFreeRunEnd(agent);
+                }
+
+                Stats.Reroutes++;
+                return;
+            }
+
+            Remove(cycle[0]);
+            Stats.GridlockRemovals++;
+        }
+
+        static bool InArea(Polyline path, float4 area)
+        {
+            float3 mid = path.PointAt(path.Length * 0.5f);
+            return mid.x >= area.x && mid.z >= area.y && mid.x <= area.z && mid.z <= area.w;
+        }
+    }
+}
