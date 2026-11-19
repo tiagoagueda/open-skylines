@@ -1,4 +1,5 @@
 using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
 using Unity.Entities;
 
 namespace OpenSkylines.Simulation.Traffic
@@ -8,7 +9,8 @@ namespace OpenSkylines.Simulation.Traffic
     /// and before the clocks advance. Holds the one <see cref="TrafficSim"/> of the
     /// world; commands replace it when the lane network is rebuilt, and
     /// presentation reads it. Also holds what traffic offers the economy:
-    /// <see cref="Freight"/>, <see cref="TravelTimes"/> and <see cref="ExternalConnections"/>.
+    /// <see cref="Freight"/>, <see cref="TravelTimes"/> and <see cref="ExternalConnections"/>,
+    /// which it plugs into <see cref="EconomySession.Services"/>.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
     public sealed partial class TrafficSystem : SystemBase
@@ -39,7 +41,28 @@ namespace OpenSkylines.Simulation.Traffic
         protected override void OnUpdate()
         {
             Tick = SystemAPI.GetSingleton<SimClock>().Tick;
+            PlugIntoEconomy();
             Sim?.Step(Tick);
+        }
+
+        // The economy forgets its services on every new game, so check each tick (three reference compares).
+        void PlugIntoEconomy()
+        {
+            EconomyServices services = EconomySession.Services;
+            if (services.Freight != Freight)
+            {
+                services.Freight = Freight;
+            }
+
+            if (services.Travel != TravelTimes)
+            {
+                services.Travel = TravelTimes;
+            }
+
+            if (services.Connections != ExternalConnections)
+            {
+                services.Connections = ExternalConnections;
+            }
         }
 
         /// <summary>The traffic of a world, or null when the world has no traffic system or no network yet.</summary>

@@ -129,7 +129,8 @@ how removals show up for the player.
 ## What traffic offers the economy
 
 `TrafficSystem` holds the traffic side of the economy's seams
-(`Core/Economy/Seams.cs`), ready to be set in `EconomySession.Services`:
+(`Core/Economy/Seams.cs`) and plugs them into `EconomySession.Services`
+(again after each new game resets them):
 
 - **`Freight`** (`IFreightCarrier`): a road shipment becomes a truck
   (10 m, 80 km/h) from the driving lane nearest the seller to the one
