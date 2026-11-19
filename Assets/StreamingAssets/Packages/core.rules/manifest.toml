@@ -1,9 +1,9 @@
 # The game's own rules, shipped as a package like any mod.
 id = "core.rules"
 name = "Default rules"
-description = "Taxes, land-use plan classes and election terms for a generic European municipality."
+description = "A generic municipality that runs every city service and sets every tax itself."
 author = "OpenSkylines"
-version = "1.0.0"
+version = "1.1.0"
 game = ">=0.1"
 api = "1"
 kind = ["lua"]

@@ -150,12 +150,12 @@ namespace OpenSkylines.Tests
                 Assert.That(imposed, Is.False);
                 Assert.That(rules.FullId, Is.EqualTo(Rules.DefaultRulesetId));
                 Assert.That(rules.ElectionTermYears, Is.EqualTo(4));
-                Assert.That(rules.Tax("property_residential").DefaultRateBp, Is.EqualTo(35));
+                Assert.That(rules.Tax("property_residential").DefaultRateBp, Is.EqualTo(40));
                 Assert.That(rules.LandUse("residential_high").MaxHeightCm, Is.EqualTo(6000));
                 Assert.That(rules.LandUse("residential_low").MaxFloorAreaRatioMilli, Is.EqualTo(600));
                 Assert.That(rules.LandUse("industrial_heavy").MaxPollutionClass, Is.EqualTo(3));
                 Assert.That(rules.LandUse("protected").Group, Is.EqualTo(LandUseGroup.Protected));
-                Assert.That(rules.TaxDue("property_residential", 20_000_000, 35, ClockAt(0)), Is.EqualTo(70_000));
+                Assert.That(rules.TaxDue("property_residential", 20_000_000, 40, ClockAt(0)), Is.EqualTo(80_000));
             }
             finally
             {
@@ -172,7 +172,7 @@ namespace OpenSkylines.Tests
                 Assert.That(GameContent.StartGame(new[] { new ModRequest("core.rules") }, null, null, errors), Is.True, string.Join("; ", errors));
                 Assert.That(Rules.Current.FullId, Is.EqualTo(Rules.DefaultRulesetId));
                 Assert.That(Rules.ImposedByScenario, Is.False);
-                Assert.That(GameContent.Loaded.ToRecord().Serialise(), Is.EqualTo("core.rules 1.0.0\n"));
+                Assert.That(GameContent.Loaded.ToRecord().Serialise(), Is.EqualTo("core.rules 1.1.0\n"));
 
                 Assert.That(GameContent.StartGame(new[] { new ModRequest("core.rules") }, "core.rules/missing", null, errors), Is.False);
             }
@@ -188,7 +188,7 @@ return {
   election_term_years = 4,
   taxes = { { id = 'imi', default_rate = 0.003, min_rate = 0.003, max_rate = 0.0045 } },
   land_use_classes = { { id = 'urbano', group = 'mixed', max_height_m = 25.5 } },
-  tax_due = function(id, base, rate) return math.max(0, base - 1000) * rate + 0.5 end,
+  tax_due = function(id, base, rate) return math.max(0, base - 1000) * rate end,
   on_new_month = function(date) game.command('set_calendar_pace', { pace = 'month' }) end,
 }";
 
@@ -207,8 +207,8 @@ return {
             Assert.Throws<ScriptException>(() => Rules.Choose(available, "missing/rules", null, out _));
 
             Assert.That(custom.LandUse("urbano").MaxHeightCm, Is.EqualTo(2550));
-            // (11000 - 1000) * 0.003 + 0.5 = 30.5, rounds half to even: 30.
-            Assert.That(custom.TaxDue("imi", 11_000, 30, clock), Is.EqualTo(30));
+            // The hook works in euros: (110 000 - 1 000) * 0.003 = 327 euros.
+            Assert.That(custom.TaxDue("imi", 11_000_000, 30, clock), Is.EqualTo(32_700));
 
             var commands = new List<ISimCommand>();
             custom.Sandbox.CommandSink = commands.Add;

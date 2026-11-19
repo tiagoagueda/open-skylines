@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Lua;
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Notifications;
 
 namespace OpenSkylines.Scripting
 {
@@ -101,6 +102,47 @@ namespace OpenSkylines.Scripting
                     default: throw new ArgumentException($"set_calendar_pace: pace must be \"day\", \"week\" or \"month\", not \"{pace}\"");
                 }
             });
+            RegisterRulesCommands();
+        }
+
+        static void RegisterRulesCommands()
+        {
+            Register("set_tax_rate", args =>
+            {
+                string id = args.String("tax");
+                Ruleset rules = Rules.Current ?? throw new ArgumentException("set_tax_rate: no ruleset is in force");
+                TaxRule tax = rules.Tax(id) ?? throw new ArgumentException($"set_tax_rate: {rules.FullId} has no tax '{id}'");
+                if (!tax.MunicipalitySetsRate)
+                {
+                    throw new ArgumentException($"set_tax_rate: '{id}' is set by the {tax.SetBy.ToString().ToLowerInvariant()}, not the municipality");
+                }
+
+                long rate = args.Fixed("rate", 10_000);
+                if (rate < tax.MinRateBp || rate > tax.MaxRateBp)
+                {
+                    throw new ArgumentException(FormattableString.Invariant($"set_tax_rate: '{id}' must be from {tax.MinRateBp / 10_000.0} to {tax.MaxRateBp / 10_000.0}"));
+                }
+
+                return new SetTaxRateCommand(id, (int)rate, tax.MinRateBp, tax.MaxRateBp);
+            });
+            Register("unlock", args =>
+                new UnlockFeatureCommand(args.String("feature"), args.Has("message") ? args.String("message") : null));
+            Register("post_notification", args =>
+            {
+                Importance importance = args.Has("importance") ? ParseWord<Importance>(args.String("importance"), "post_notification", "importance") : Importance.Info;
+                NotificationArea area = args.Has("area") ? ParseWord<NotificationArea>(args.String("area"), "post_notification", "area") : NotificationArea.General;
+                return new PostNotificationCommand(importance, area, args.String("title"), args.Has("body") ? args.String("body") : null, args.Has("source") ? args.String("source") : "script");
+            });
+        }
+
+        static T ParseWord<T>(string word, string command, string key) where T : struct
+        {
+            if (word.Length == 0 || char.IsDigit(word[0]) || !Enum.TryParse(word.Replace("_", string.Empty), true, out T value))
+            {
+                throw new ArgumentException($"{command}: '{key}' must be one of {string.Join(", ", Enum.GetNames(typeof(T)))} (in lower case), not \"{word}\"");
+            }
+
+            return value;
         }
 
         public static IEnumerable<string> Names => s_Factories.Keys;

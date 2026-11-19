@@ -27,6 +27,7 @@ namespace OpenSkylines.Core.Modding
     /// api = "1"
     /// kind = ["assets", "lua"]
     /// rulesets = ["rulesets/portugal.lua"]
+    /// scenarios = ["scenarios/river-town.lua"]
     ///
     /// [dependencies]
     /// "core.rail" = "&gt;=1.0"
@@ -58,6 +59,8 @@ namespace OpenSkylines.Core.Modding
         public IReadOnlyDictionary<string, VersionRange> Conflicts => m_Conflicts;
         /// <summary>Lua ruleset files inside the package (paths relative to its root).</summary>
         public IReadOnlyList<string> Rulesets => m_Rulesets;
+        /// <summary>Lua scenario files inside the package (paths relative to its root).</summary>
+        public IReadOnlyList<string> Scenarios => m_Scenarios;
         public string Description { get; private set; } = string.Empty;
         public string Author { get; private set; } = string.Empty;
 
@@ -69,6 +72,7 @@ namespace OpenSkylines.Core.Modding
         readonly Dictionary<string, VersionRange> m_Dependencies = new Dictionary<string, VersionRange>(StringComparer.Ordinal);
         readonly Dictionary<string, VersionRange> m_Conflicts = new Dictionary<string, VersionRange>(StringComparer.Ordinal);
         readonly List<string> m_Rulesets = new List<string>();
+        readonly List<string> m_Scenarios = new List<string>();
 
         ModManifest()
         {
@@ -132,6 +136,14 @@ namespace OpenSkylines.Core.Modding
                 foreach (string path in StringList(m.Id, "rulesets", rulesets))
                 {
                     m.m_Rulesets.Add(ModPaths.Normalise(path));
+                }
+            }
+
+            if (toml.TryGetValue("scenarios", out object scenarios))
+            {
+                foreach (string path in StringList(m.Id, "scenarios", scenarios))
+                {
+                    m.m_Scenarios.Add(ModPaths.Normalise(path));
                 }
             }
 

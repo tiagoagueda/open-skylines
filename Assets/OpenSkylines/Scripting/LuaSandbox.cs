@@ -200,6 +200,20 @@ namespace OpenSkylines.Scripting
                 CommandSink?.Invoke(command);
                 return new ValueTask<int>(context.Return());
             });
+            game["stat"] = new LuaFunction("game.stat", (context, ct) =>
+            {
+                string name = context.GetArgument<string>(0);
+                if (!RuleStats.IsKnown(name))
+                {
+                    throw new LuaRuntimeException(context.State, $"unknown statistic '{name}' (known: {string.Join(", ", RuleStats.Names)})", 1);
+                }
+
+                return new ValueTask<int>(context.Return(RuleStats.ReadForScript(name)));
+            });
+            game["has_stat"] = new LuaFunction("game.has_stat", (context, ct) =>
+                new ValueTask<int>(context.Return(RuleStats.Has(context.GetArgument<string>(0)))));
+            game["is_unlocked"] = new LuaFunction("game.is_unlocked", (context, ct) =>
+                new ValueTask<int>(context.Return(RulesQueries.IsUnlocked(context.GetArgument<string>(0)))));
             return game;
         }
 

@@ -1,0 +1,181 @@
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Rules;
+using Unity.Collections;
+using Unity.Entities;
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>
+    /// Starts the rule state of a game: sandbox (everything unlocked) or a
+    /// scenario that locks some features until its unlock rules are met.
+    /// Issued once when a game starts, so a replay sets the same state.
+    /// </summary>
+    public sealed class BeginRulesCommand : ISimCommand
+    {
+        public readonly UnlockMode Mode;
+        public readonly IReadOnlyList<string> LockedFeatures;
+
+        public BeginRulesCommand(UnlockMode mode, IReadOnlyList<string> lockedFeatures = null)
+        {
+            Mode = mode;
+            LockedFeatures = lockedFeatures ?? Array.Empty<string>();
+        }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            Entity e = RulesStateAccess.GetOrCreate(em);
+            em.SetComponentData(e, new RulesState { Mode = Mode, Outcome = ScenarioOutcome.Running });
+            em.GetBuffer<UnlockedFeature>(e).Clear();
+            em.GetBuffer<ObjectiveResult>(e).Clear();
+            DynamicBuffer<LockedFeature> locked = em.GetBuffer<LockedFeature>(e);
+            locked.Clear();
+            foreach (string id in LockedFeatures)
+            {
+                locked.Add(new LockedFeature { Id = new FixedString64Bytes(id) });
+            }
+        }
+    }
+
+    /// <summary>Unlocks a feature the scenario had locked. Unlocking twice, or something never locked, does nothing.</summary>
+    public sealed class UnlockFeatureCommand : ISimCommand
+    {
+        public readonly string FeatureId;
+        public readonly string Message;
+
+        public UnlockFeatureCommand(string featureId, string message = null)
+        {
+            FeatureId = featureId ?? throw new ArgumentNullException(nameof(featureId));
+            Message = message;
+        }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            Entity e = RulesStateAccess.GetOrCreate(em);
+            if (RulesStateAccess.IsUnlocked(em, FeatureId))
+            {
+                return;
+            }
+
+            long now = RulesCommandUtil.CalendarMs(em);
+            em.GetBuffer<UnlockedFeature>(e).Add(new UnlockedFeature { Id = new FixedString64Bytes(FeatureId), CalendarMs = now });
+            NotificationFeed.Post(now, NotificationArea.General, Importance.Notable, Message ?? $"Unlocked: {FeatureId}", source: "scenario");
+        }
+    }
+
+    /// <summary>Records that a scenario objective was met or failed, and the scenario's outcome when that settles it.</summary>
+    public sealed class ObjectiveResultCommand : ISimCommand
+    {
+        public readonly string ObjectiveId;
+        public readonly bool Failed;
+        public readonly ScenarioOutcome OutcomeAfter;
+        public readonly string Message;
+
+        public ObjectiveResultCommand(string objectiveId, bool failed, ScenarioOutcome outcomeAfter, string message = null)
+        {
+            ObjectiveId = objectiveId ?? throw new ArgumentNullException(nameof(objectiveId));
+            Failed = failed;
+            OutcomeAfter = outcomeAfter;
+            Message = message;
+        }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            Entity e = RulesStateAccess.GetOrCreate(em);
+            if (RulesStateAccess.HasObjective(em, ObjectiveId, out _))
+            {
+                return;
+            }
+
+            long now = RulesCommandUtil.CalendarMs(em);
+            em.GetBuffer<ObjectiveResult>(e).Add(new ObjectiveResult { Id = new FixedString64Bytes(ObjectiveId), CalendarMs = now, Failed = Failed });
+            RulesState state = em.GetComponentData<RulesState>(e);
+            if (state.Outcome == ScenarioOutcome.Running)
+            {
+                state.Outcome = OutcomeAfter;
+                em.SetComponentData(e, state);
+            }
+
+            if (Message != null)
+            {
+                NotificationFeed.Post(now, NotificationArea.General, Failed ? Importance.Critical : Importance.Notable, Message, source: "scenario");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Sets a municipal tax rate. The ruleset's range is checked where the
+    /// command is built (the tax tool or a script) and again here, so a
+    /// stale command can never apply an out-of-range rate.
+    /// </summary>
+    public sealed class SetTaxRateCommand : ISimCommand
+    {
+        public readonly string TaxId;
+        public readonly int RateBp;
+        public readonly int MinRateBp;
+        public readonly int MaxRateBp;
+
+        public SetTaxRateCommand(string taxId, int rateBp, int minRateBp, int maxRateBp)
+        {
+            TaxId = taxId ?? throw new ArgumentNullException(nameof(taxId));
+            RateBp = rateBp;
+            MinRateBp = minRateBp;
+            MaxRateBp = maxRateBp;
+        }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            if (RateBp < MinRateBp || RateBp > MaxRateBp)
+            {
+                return;
+            }
+
+            Entity e = RulesStateAccess.GetOrCreate(em);
+            DynamicBuffer<TaxRateSetting> rates = em.GetBuffer<TaxRateSetting>(e);
+            var id = new FixedString64Bytes(TaxId);
+            for (int i = 0; i < rates.Length; i++)
+            {
+                if (rates[i].TaxId == id)
+                {
+                    rates[i] = new TaxRateSetting { TaxId = id, RateBp = RateBp };
+                    return;
+                }
+            }
+
+            rates.Add(new TaxRateSetting { TaxId = id, RateBp = RateBp });
+        }
+    }
+
+    /// <summary>A message on the notification timeline from a ruleset or scenario script.</summary>
+    public sealed class PostNotificationCommand : ISimCommand
+    {
+        public readonly Importance Importance;
+        public readonly NotificationArea Area;
+        public readonly string Title;
+        public readonly string Body;
+        public readonly string Source;
+
+        public PostNotificationCommand(Importance importance, NotificationArea area, string title, string body, string source)
+        {
+            Importance = importance;
+            Area = area;
+            Title = title ?? throw new ArgumentNullException(nameof(title));
+            Body = body;
+            Source = source;
+        }
+
+        public void Apply(EntityManager em, ulong tick) =>
+            NotificationFeed.Post(RulesCommandUtil.CalendarMs(em), Area, Importance, Title, Body, source: Source);
+    }
+
+    static class RulesCommandUtil
+    {
+        public static long CalendarMs(EntityManager em)
+        {
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            return q.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+        }
+    }
+}

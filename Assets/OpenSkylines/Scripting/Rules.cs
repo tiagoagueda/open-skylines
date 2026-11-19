@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenSkylines.Commands;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Rules;
 using OpenSkylines.Simulation;
 using Unity.Entities;
 
@@ -89,6 +91,8 @@ namespace OpenSkylines.Scripting
             }
 
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            EntityManager em = EntityManager;
+            RulesQueries.IsUnlocked = id => RulesStateAccess.IsUnlocked(em, id);
             try
             {
                 rules.RunCalendarHooks(clock);
@@ -96,6 +100,52 @@ namespace OpenSkylines.Scripting
             catch (ScriptException e)
             {
                 // A broken hook must not stop the city; report it and carry on.
+                UnityEngine.Debug.LogError(e.Message);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Runs the scenario of the game, if any, once per calendar day after the
+    /// ruleset's hooks: checks its unlock rules and objectives and runs its
+    /// calendar hooks. What changes is queued as commands, applied at the
+    /// start of the next tick like a player's.
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationTickGroup))]
+    [UpdateAfter(typeof(RulesetHookSystem))]
+    public partial class ScenarioSystem : SystemBase
+    {
+        protected override void OnCreate()
+        {
+            RequireForUpdate<SimClock>();
+        }
+
+        protected override void OnUpdate()
+        {
+            Scenario scenario = Scenarios.Current;
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (scenario == null || !clock.StartedNewDay)
+            {
+                return;
+            }
+
+            EntityManager em = EntityManager;
+            if (!RulesStateAccess.TryGet(em, out _) || RulesStateAccess.State(em).Outcome != ScenarioOutcome.Running)
+            {
+                // Not begun yet (the begin command is still queued), or already won or lost.
+                return;
+            }
+
+            RulesQueries.IsUnlocked = id => RulesStateAccess.IsUnlocked(em, id);
+            try
+            {
+                foreach (ISimCommand command in scenario.Evaluate(clock, id => RulesStateAccess.HasObjective(em, id, out bool failed) ? failed : (bool?)null))
+                {
+                    CommandQueue.Enqueue(command);
+                }
+            }
+            catch (ScriptException e)
+            {
                 UnityEngine.Debug.LogError(e.Message);
             }
         }

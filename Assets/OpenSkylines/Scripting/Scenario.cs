@@ -1,0 +1,416 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Lua;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Rules;
+
+namespace OpenSkylines.Scripting
+{
+    /// <summary>
+    /// Answers scripts' questions about the running game that live in the
+    /// simulation (is a feature unlocked?). The system that runs scripts sets
+    /// these before each entry, from its own world.
+    /// </summary>
+    public static class RulesQueries
+    {
+        public static Func<string, bool> IsUnlocked = _ => true;
+
+        public static void Reset() => IsUnlocked = _ => true;
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Reset();
+    }
+
+    /// <summary>
+    /// A condition from a scenario: statistics at least or at most some
+    /// values, other features unlocked first, a date reached, and an
+    /// optional Lua function. All parts must hold.
+    /// </summary>
+    internal sealed class ScenarioCondition
+    {
+        public readonly List<(string stat, double value)> AtLeast = new List<(string, double)>();
+        public readonly List<(string stat, double value)> AtMost = new List<(string, double)>();
+        public readonly List<string> After = new List<string>();
+        public long FromCalendarMs = long.MinValue;
+        public LuaValue When = LuaValue.Nil;
+
+        public static ScenarioCondition Read(LuaTableReader r)
+        {
+            var c = new ScenarioCondition();
+            ReadStats(r, "at_least", c.AtLeast);
+            ReadStats(r, "at_most", c.AtMost);
+            c.After.AddRange(r.Strings("after"));
+            LuaTableReader date = r.Table("date");
+            if (date != null)
+            {
+                c.FromCalendarMs = Scenario.ReadDate(date);
+            }
+
+            c.When = r.Function("when");
+            return c;
+        }
+
+        static void ReadStats(LuaTableReader r, string key, List<(string, double)> into)
+        {
+            LuaTableReader t = r.Table(key);
+            foreach ((string stat, LuaValue value) in r.Entries(key))
+            {
+                if (!RuleStats.IsKnown(stat))
+                {
+                    throw t.Error($"unknown statistic '{stat}' (known: {string.Join(", ", RuleStats.Names)})");
+                }
+
+                if (!value.TryRead(out double d) || double.IsNaN(d) || double.IsInfinity(d))
+                {
+                    throw t.Error($"'{stat}' must be a number");
+                }
+
+                into.Add((stat, d));
+            }
+        }
+
+        public bool IsEmpty => AtLeast.Count == 0 && AtMost.Count == 0 && After.Count == 0 && FromCalendarMs == long.MinValue && When.Type != LuaValueType.Function;
+
+        public bool Holds(LuaSandbox sandbox, in SimClock clock, string what)
+        {
+            if (clock.CalendarMs < FromCalendarMs)
+            {
+                return false;
+            }
+
+            foreach (string feature in After)
+            {
+                if (!RulesQueries.IsUnlocked(feature))
+                {
+                    return false;
+                }
+            }
+
+            foreach ((string stat, double value) in AtLeast)
+            {
+                if (RuleStats.ReadForScript(stat) < value)
+                {
+                    return false;
+                }
+            }
+
+            foreach ((string stat, double value) in AtMost)
+            {
+                if (RuleStats.ReadForScript(stat) > value)
+                {
+                    return false;
+                }
+            }
+
+            if (When.Type != LuaValueType.Function)
+            {
+                return true;
+            }
+
+            sandbox.Enter(clock);
+            LuaValue[] r = sandbox.Call(When, what);
+            return r.Length > 0 && r[0].TryRead(out bool ok) && ok;
+        }
+    }
+
+    /// <summary>A feature a scenario locks until its condition holds.</summary>
+    public sealed class UnlockRule
+    {
+        public string Feature { get; internal set; }
+        public string Message { get; internal set; }
+        internal ScenarioCondition Condition;
+    }
+
+    /// <summary>A goal of a scenario. Non-optional objectives decide whether it is won or lost.</summary>
+    public sealed class Objective
+    {
+        public string Id { get; internal set; }
+        public string Text { get; internal set; }
+        public bool Optional { get; internal set; }
+        /// <summary>Calendar time the objective must be met by, or long.MaxValue for no deadline.</summary>
+        public long DeadlineMs { get; internal set; } = long.MaxValue;
+        internal ScenarioCondition Condition;
+    }
+
+    /// <summary>
+    /// A scenario: a starting point, the ruleset it imposes, features it
+    /// keeps locked until unlock rules are met, and objectives. Loaded from a
+    /// Lua file listed under <c>scenarios</c> in a package manifest; the
+    /// format is in docs/RULESETS.md ("Scenarios"). Sandbox games have no
+    /// scenario and everything unlocked.
+    /// </summary>
+    public sealed class Scenario : IDisposable
+    {
+        public string FullId { get; private set; }
+        public string Id { get; private set; }
+        public string Name { get; private set; }
+        public string Description { get; private set; }
+        public string PackageId { get; private set; }
+        /// <summary>Full id of the ruleset the scenario imposes.</summary>
+        public string RulesetId { get; private set; }
+        /// <summary>Calendar date the game starts on, or null to keep the new-game setting.</summary>
+        public long? StartCalendarMs { get; private set; }
+        /// <summary>Money the municipality starts with, in cents, or null for the economy's default.</summary>
+        public long? StartMoneyCents { get; private set; }
+        public IReadOnlyList<UnlockRule> Unlocks { get; private set; }
+        public IReadOnlyList<Objective> Objectives { get; private set; }
+
+        /// <summary>Features locked when the scenario starts.</summary>
+        public IReadOnlyList<string> LockedFeatures => Unlocks.Select(u => u.Feature).ToList();
+
+        readonly LuaSandbox m_Sandbox;
+        CalendarHooks m_Hooks;
+        readonly HashSet<string> m_Issued = new HashSet<string>(StringComparer.Ordinal);
+
+        Scenario(LuaSandbox sandbox)
+        {
+            m_Sandbox = sandbox;
+        }
+
+        public LuaSandbox Sandbox => m_Sandbox;
+
+        public static List<Scenario> LoadAll(IEnumerable<ModPackage> loadOrder, in SimClock clock, List<string> errors = null)
+        {
+            var result = new List<Scenario>();
+            foreach (ModPackage package in loadOrder)
+            {
+                foreach (string path in package.Manifest.Scenarios)
+                {
+                    try
+                    {
+                        result.Add(FromSource(package.Id, package.ReadText(path), path, clock));
+                    }
+                    catch (Exception e) when (e is ScriptException || e is ModException)
+                    {
+                        if (errors == null)
+                        {
+                            throw;
+                        }
+
+                        errors.Add(e.Message);
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        public static Scenario FromSource(string packageId, string source, string chunkName, in SimClock clock)
+        {
+            var sandbox = new LuaSandbox(packageId);
+            try
+            {
+                sandbox.Enter(clock);
+                LuaValue[] returned = sandbox.Run(source, chunkName);
+                if (returned.Length == 0 || !returned[0].TryRead(out LuaTable table))
+                {
+                    throw new ScriptException($"{packageId}: {chunkName} must return a table");
+                }
+
+                var reader = new LuaTableReader(table, $"{packageId}: {chunkName}");
+                var s = new Scenario(sandbox) { PackageId = packageId };
+                s.Id = reader.String("id");
+                s.FullId = packageId + "/" + s.Id;
+                s.Name = reader.String("name", s.Id);
+                s.Description = reader.String("description", string.Empty);
+                s.RulesetId = reader.String("ruleset", Rules.DefaultRulesetId);
+                LuaTableReader start = reader.Table("start");
+                if (start != null)
+                {
+                    if (start.Has("year"))
+                    {
+                        s.StartCalendarMs = ReadDate(start) + 6 * GameCalendar.MsPerHour;
+                    }
+
+                    if (start.Has("money"))
+                    {
+                        s.StartMoneyCents = start.Fixed("money", 100, 0, -(1L << 52), 1L << 52);
+                    }
+                }
+
+                var unlocks = new List<UnlockRule>();
+                foreach (LuaTableReader u in reader.List("unlocks"))
+                {
+                    var rule = new UnlockRule { Feature = u.String("feature"), Message = u.String("message", null), Condition = ScenarioCondition.Read(u) };
+                    if (rule.Condition.IsEmpty)
+                    {
+                        throw u.Error("an unlock needs a condition: 'at_least', 'at_most', 'after', 'date' or 'when'");
+                    }
+
+                    unlocks.Add(rule);
+                }
+
+                var objectives = new List<Objective>();
+                foreach (LuaTableReader o in reader.List("objectives"))
+                {
+                    var obj = new Objective
+                    {
+                        Id = o.String("id"),
+                        Optional = o.Bool("optional", false),
+                        Condition = ScenarioCondition.Read(o),
+                    };
+                    obj.Text = o.String("text", obj.Id);
+                    LuaTableReader by = o.Table("by");
+                    if (by != null)
+                    {
+                        obj.DeadlineMs = ReadDate(by);
+                    }
+
+                    if (obj.Condition.IsEmpty)
+                    {
+                        throw o.Error("an objective needs a condition: 'at_least', 'at_most', 'after', 'date' or 'when'");
+                    }
+
+                    objectives.Add(obj);
+                }
+
+                Dup(unlocks.Select(u => u.Feature), "unlock of feature", reader.Where);
+                Dup(objectives.Select(o => o.Id), "objective", reader.Where);
+                foreach (string after in unlocks.SelectMany(u => u.Condition.After).Concat(objectives.SelectMany(o => o.Condition.After)))
+                {
+                    if (unlocks.All(u => u.Feature != after))
+                    {
+                        throw reader.Error($"'after' names '{after}', which this scenario never locks");
+                    }
+                }
+
+                s.Unlocks = unlocks;
+                s.Objectives = objectives;
+                s.m_Hooks = new CalendarHooks(reader);
+                return s;
+            }
+            catch
+            {
+                sandbox.Dispose();
+                throw;
+            }
+        }
+
+        internal static long ReadDate(LuaTableReader d)
+        {
+            int year = (int)d.Integer("year", 0, 1, 9999);
+            int month = (int)d.Integer("month", 1, 1, 12);
+            int day = (int)d.Integer("day", 1, 1, GameCalendar.DaysInMonth(year, month));
+            return GameCalendar.ToMilliseconds(year, month, day);
+        }
+
+        static void Dup(IEnumerable<string> ids, string what, string where)
+        {
+            string dup = ids.GroupBy(i => i).FirstOrDefault(g => g.Count() > 1)?.Key;
+            if (dup != null)
+            {
+                throw new ScriptException($"{where}: {what} '{dup}' is listed twice");
+            }
+        }
+
+        /// <summary>The command that starts this scenario's rule state: its features locked.</summary>
+        public ISimCommand BeginCommand() => new BeginRulesCommand(UnlockMode.ScenarioUnlocks, LockedFeatures);
+
+        /// <summary>
+        /// Checks unlock rules and objectives against the game now, and returns
+        /// the commands for what changed (each issued once). Runs the
+        /// scenario's calendar hooks too. Called once per calendar day by
+        /// <see cref="ScenarioSystem"/>; <paramref name="objectiveState"/>
+        /// says whether an objective is already met (false), failed (true) or
+        /// open (null).
+        /// </summary>
+        public List<ISimCommand> Evaluate(in SimClock clock, Func<string, bool?> objectiveState)
+        {
+            var commands = new List<ISimCommand>();
+            foreach (UnlockRule u in Unlocks)
+            {
+                if (!m_Issued.Contains("unlock:" + u.Feature) && !RulesQueries.IsUnlocked(u.Feature) && u.Condition.Holds(m_Sandbox, clock, $"unlock {u.Feature}"))
+                {
+                    m_Issued.Add("unlock:" + u.Feature);
+                    commands.Add(new UnlockFeatureCommand(u.Feature, u.Message));
+                }
+            }
+
+            // Outcome after this evaluation, counting results already recorded.
+            var met = new HashSet<string>(StringComparer.Ordinal);
+            var failed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Objective o in Objectives)
+            {
+                bool? state = objectiveState(o.Id);
+                if (state == false) met.Add(o.Id);
+                if (state == true) failed.Add(o.Id);
+            }
+
+            var results = new List<(Objective o, bool fail)>();
+            foreach (Objective o in Objectives)
+            {
+                if (met.Contains(o.Id) || failed.Contains(o.Id) || m_Issued.Contains("objective:" + o.Id))
+                {
+                    continue;
+                }
+
+                if (clock.CalendarMs > o.DeadlineMs)
+                {
+                    failed.Add(o.Id);
+                    results.Add((o, true));
+                }
+                else if (o.Condition.Holds(m_Sandbox, clock, $"objective {o.Id}"))
+                {
+                    met.Add(o.Id);
+                    results.Add((o, false));
+                }
+            }
+
+            ScenarioOutcome outcome = Objectives.Any(o => !o.Optional && failed.Contains(o.Id)) ? ScenarioOutcome.Lost
+                : Objectives.Any(o => !o.Optional) && Objectives.Where(o => !o.Optional).All(o => met.Contains(o.Id)) ? ScenarioOutcome.Won
+                : ScenarioOutcome.Running;
+            foreach ((Objective o, bool fail) in results)
+            {
+                m_Issued.Add("objective:" + o.Id);
+                string message = fail ? $"Objective missed: {o.Text}" : $"Objective met: {o.Text}";
+                commands.Add(new ObjectiveResultCommand(o.Id, fail, outcome, message));
+            }
+
+            var sink = m_Sandbox.CommandSink;
+            m_Sandbox.CommandSink = commands.Add;
+            try
+            {
+                m_Hooks.Run(m_Sandbox, clock);
+            }
+            finally
+            {
+                m_Sandbox.CommandSink = sink;
+            }
+
+            return commands;
+        }
+
+        public void Dispose() => m_Sandbox.Dispose();
+
+        public override string ToString() => FullId;
+    }
+
+    /// <summary>The scenario of the running game, or null in sandbox.</summary>
+    public static class Scenarios
+    {
+        public static Scenario Current { get; private set; }
+
+        public static void Activate(Scenario scenario)
+        {
+            if (Current != null && Current != scenario)
+            {
+                Current.Dispose();
+            }
+
+            Current = scenario;
+        }
+
+        public static void Clear()
+        {
+            Current?.Dispose();
+            Current = null;
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Clear();
+    }
+}

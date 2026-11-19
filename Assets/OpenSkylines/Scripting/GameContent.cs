@@ -34,6 +34,7 @@ namespace OpenSkylines.Scripting
         /// </summary>
         public static bool StartGame(IEnumerable<ModRequest> requests, string scenarioRulesetId, string playerRulesetId, List<string> errors)
         {
+            Scenarios.Clear();
             List<ModPackage> installed = FindInstalled(errors);
             requests ??= installed.Select(p => p.Id).Distinct().Select(id => new ModRequest(id));
             ModResolution resolution = ModResolver.Resolve(installed, requests);
@@ -62,6 +63,45 @@ namespace OpenSkylines.Scripting
             rulesets.Where(r => r != chosen).ToList().ForEach(r => r.Dispose());
             Rules.Activate(chosen, imposed);
             Loaded = resolution;
+            return true;
+        }
+
+        /// <summary>
+        /// Starts a scenario: resolves the packages, finds the scenario
+        /// (<c>package/id</c>), imposes its ruleset and queues the command that
+        /// locks its features. Returns false and fills <paramref name="errors"/>
+        /// when it cannot. The UI also applies <see cref="Scenario.StartCalendarMs"/>
+        /// to the game setup.
+        /// </summary>
+        public static bool StartScenario(IEnumerable<ModRequest> requests, string scenarioId, List<string> errors)
+        {
+            List<ModPackage> installed = FindInstalled(errors);
+            requests ??= installed.Select(p => p.Id).Distinct().Select(id => new ModRequest(id));
+            ModResolution resolution = ModResolver.Resolve(installed, requests);
+            if (!resolution.Success)
+            {
+                errors.AddRange(resolution.Errors);
+                return false;
+            }
+
+            SimClock clock = SimClock.Create(SimClockSystem.DefaultWorldSeed, GameCalendar.DefaultStartMs);
+            List<Scenario> scenarios = Scenario.LoadAll(resolution.LoadOrder, clock, errors);
+            Scenario chosen = scenarios.FirstOrDefault(s => s.FullId == scenarioId);
+            scenarios.Where(s => s != chosen).ToList().ForEach(s => s.Dispose());
+            if (chosen == null)
+            {
+                errors.Add($"scenario '{scenarioId}' is not loaded (loaded: {(scenarios.Count == 0 ? "none" : string.Join(", ", scenarios.Select(s => s.FullId)))})");
+                return false;
+            }
+
+            if (!StartGame(resolution.LoadOrder.Select(p => new ModRequest(p.Id)), chosen.RulesetId, null, errors))
+            {
+                chosen.Dispose();
+                return false;
+            }
+
+            Scenarios.Activate(chosen);
+            OpenSkylines.Commands.CommandQueue.Enqueue(chosen.BeginCommand());
             return true;
         }
 

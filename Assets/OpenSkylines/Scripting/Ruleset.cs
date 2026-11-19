@@ -4,66 +4,27 @@ using System.Linq;
 using Lua;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Setup;
 
 namespace OpenSkylines.Scripting
 {
-    /// <summary>Broad families of land-use plan zones, inspired by the French PLU.</summary>
-    public enum LandUseGroup
-    {
-        Residential,
-        Commercial,
-        Industrial,
-        Mixed,
-        Agricultural,
-        Natural,
-        Protected,
-    }
-
-    /// <summary>One zone type of the land-use plan, as a ruleset defines it.</summary>
-    public sealed class LandUseClass
-    {
-        public string Id { get; internal set; }
-        public string Name { get; internal set; }
-        public LandUseGroup Group { get; internal set; }
-        /// <summary>Tallest building allowed, in centimetres; 0 means nothing may be built.</summary>
-        public long MaxHeightCm { get; internal set; }
-        /// <summary>Most floor area per unit of plot area, in thousandths (800 = 0.8).</summary>
-        public long MaxFloorAreaRatioMilli { get; internal set; }
-        /// <summary>Most polluting industry class allowed, 0 (none) to 3 (heavy).</summary>
-        public int MaxPollutionClass { get; internal set; }
-    }
-
-    /// <summary>One tax the municipality may levy, with the range the national rules allow.</summary>
-    public sealed class TaxRule
-    {
-        public string Id { get; internal set; }
-        public string Name { get; internal set; }
-        /// <summary>Rates in basis points (100 = 1 %).</summary>
-        public int DefaultRateBp { get; internal set; }
-        public int MinRateBp { get; internal set; }
-        public int MaxRateBp { get; internal set; }
-    }
-
     /// <summary>
     /// Country and local rules as data, loaded from a Lua ruleset in a package
     /// (see the <c>rulesets</c> key of the manifest). The game ships
-    /// <c>core.rules/default</c>; a scenario can impose another, or the player
-    /// picks one for a sandbox game.
+    /// <c>core.rules/default</c> (the municipality runs and taxes everything)
+    /// and <c>core.rules-portugal/portugal</c>; a scenario can impose one, or
+    /// the player picks one for a sandbox game.
     ///
-    /// A ruleset script returns a table:
-    /// <code>
-    /// return {
-    ///   id = "default", name = "Default rules",
-    ///   election_term_years = 4,
-    ///   taxes = { { id = "residential", name = "...", default_rate = 0.09, min_rate = 0, max_rate = 0.29 }, ... },
-    ///   land_use_classes = { { id = "residential_low", name = "...", group = "residential",
-    ///                          max_height_m = 12, max_floor_area_ratio = 0.8, max_pollution_class = 0 }, ... },
-    ///   tax_due = function(tax_id, base, rate) return base * rate end,   -- optional
-    ///   on_new_day = function(date) end, on_new_month = function(date) end, -- optional
-    /// }
-    /// </code>
-    /// Numbers are converted to fixed point (centimetres, basis points,
-    /// thousandths, cents) once, when the ruleset loads or a hook returns.
+    /// The full format, every field and every hook is documented for script
+    /// authors in docs/RULESETS.md. Numbers are converted to fixed point
+    /// (centimetres, basis points, thousandths, cents) once, when the ruleset
+    /// loads or a hook returns.
+    ///
+    /// Other systems read the rules through this class (usually as
+    /// <see cref="Rules.Current"/>): taxes and debt (economy), elections,
+    /// seats and approvals (politics), services (city services), network
+    /// owners (utilities, rail, roads), the road code (traffic) and land-use
+    /// classes (zoning). Main thread only.
     /// </summary>
     public sealed class Ruleset : IDisposable
     {
@@ -71,17 +32,26 @@ namespace OpenSkylines.Scripting
         public string FullId { get; private set; }
         public string Id { get; private set; }
         public string Name { get; private set; }
+        public string Description { get; private set; }
         public string PackageId { get; private set; }
-        public int ElectionTermYears { get; private set; }
+        /// <summary>The country these rules model, as an ISO 3166 code ("PT"), or empty for a generic ruleset.</summary>
+        public string Country { get; private set; }
+
+        public ElectionRules Elections { get; private set; }
+        public int ElectionTermYears => Elections.TermYears;
         public IReadOnlyList<TaxRule> Taxes { get; private set; }
         public IReadOnlyList<LandUseClass> LandUseClasses { get; private set; }
+        public IReadOnlyList<ServiceRule> Services { get; private set; }
+        public TrafficRules Traffic { get; private set; }
+        public DebtRules Debt { get; private set; }
 
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
         readonly LuaSandbox m_Sandbox;
         LuaValue m_TaxDue = LuaValue.Nil;
-        LuaValue m_OnNewDay = LuaValue.Nil;
-        LuaValue m_OnNewMonth = LuaValue.Nil;
+        CalendarHooks m_Hooks;
+        readonly Dictionary<string, List<ApprovalTier>> m_Approvals = new Dictionary<string, List<ApprovalTier>>(StringComparer.Ordinal);
+        readonly Dictionary<string, Dictionary<string, GovernmentLevel>> m_Networks = new Dictionary<string, Dictionary<string, GovernmentLevel>>(StringComparer.Ordinal);
 
         Ruleset(LuaSandbox sandbox)
         {
@@ -90,6 +60,36 @@ namespace OpenSkylines.Scripting
 
         public TaxRule Tax(string id) => Taxes.FirstOrDefault(t => t.Id == id);
         public LandUseClass LandUse(string id) => LandUseClasses.FirstOrDefault(c => c.Id == id);
+        public ElectedBody Body(string id) => Elections.Bodies.FirstOrDefault(b => b.Id == id);
+        public RoadClassRule RoadClass(string id) => Traffic.RoadClasses.FirstOrDefault(c => c.Id == id);
+
+        /// <summary>Who runs a service ("police", "health", ...). A service the ruleset does not name is the municipality's.</summary>
+        public ServiceRule Service(string id) =>
+            Services.FirstOrDefault(s => s.Id == id) ?? new ServiceRule { Id = id, Owner = GovernmentLevel.Municipality, MunicipalCostShareBp = 10_000 };
+
+        /// <summary>Who owns a part of a network: ("power", "transmission"), ("rail", "heavy"), ("water", "bulk"). Unnamed parts are the municipality's.</summary>
+        public GovernmentLevel NetworkOwner(string network, string part) =>
+            m_Networks.TryGetValue(network, out var parts) && parts.TryGetValue(part, out GovernmentLevel owner) ? owner : GovernmentLevel.Municipality;
+
+        public IEnumerable<(string network, string part, GovernmentLevel owner)> NetworkOwners =>
+            m_Networks.SelectMany(n => n.Value.Select(p => (n.Key, p.Key, p.Value)));
+
+        /// <summary>
+        /// Who must approve a decision of a kind (see <see cref="PoliticalActions"/>)
+        /// costing <paramref name="amountCents"/>. A kind the ruleset does not
+        /// name is the mayor's alone.
+        /// </summary>
+        public ApprovalTier ApprovalFor(string action, long amountCents = 0)
+        {
+            if (action == null || !m_Approvals.TryGetValue(action, out List<ApprovalTier> tiers))
+            {
+                return ApprovalTier.MayorAlone;
+            }
+
+            return tiers.First(t => amountCents <= t.UpToCents);
+        }
+
+        public IEnumerable<string> ApprovalActions => m_Approvals.Keys.OrderBy(k => k, StringComparer.Ordinal);
 
         /// <summary>Loads every ruleset the packages declare, in load order.</summary>
         public static List<Ruleset> LoadAll(IEnumerable<ModPackage> loadOrder, in SimClock clock, List<string> errors = null)
@@ -134,50 +134,22 @@ namespace OpenSkylines.Scripting
                 }
 
                 var r = new Ruleset(sandbox) { PackageId = packageId };
-                var reader = new TableReader(table, $"{packageId}: {chunkName}");
+                var reader = new LuaTableReader(table, $"{packageId}: {chunkName}");
                 r.Id = reader.String("id");
                 r.FullId = packageId + "/" + r.Id;
                 r.Name = reader.String("name", r.Id);
-                r.ElectionTermYears = (int)reader.Integer("election_term_years", 4, 1, 20);
-
-                var taxes = new List<TaxRule>();
-                foreach (TableReader t in reader.List("taxes"))
-                {
-                    var tax = new TaxRule
-                    {
-                        Id = t.String("id"),
-                        Name = t.String("name", null),
-                        MinRateBp = (int)t.Fixed("min_rate", 10_000, 0, 0, 10_000),
-                        MaxRateBp = (int)t.Fixed("max_rate", 10_000, 10_000, 0, 10_000),
-                    };
-                    tax.Name ??= tax.Id;
-                    tax.DefaultRateBp = (int)t.Fixed("default_rate", 10_000, tax.MinRateBp, tax.MinRateBp, tax.MaxRateBp);
-                    taxes.Add(tax);
-                }
-
-                var classes = new List<LandUseClass>();
-                foreach (TableReader c in reader.List("land_use_classes"))
-                {
-                    var luc = new LandUseClass
-                    {
-                        Id = c.String("id"),
-                        Name = c.String("name", null),
-                        Group = c.Enum<LandUseGroup>("group"),
-                        MaxHeightCm = c.Fixed("max_height_m", 100, 0, 0, 100_000),
-                        MaxFloorAreaRatioMilli = c.Fixed("max_floor_area_ratio", 1000, 0, 0, 100_000),
-                        MaxPollutionClass = (int)c.Integer("max_pollution_class", 0, 0, 3),
-                    };
-                    luc.Name ??= luc.Id;
-                    classes.Add(luc);
-                }
-
-                RejectDuplicates(taxes.Select(t => t.Id), "tax", r.FullId);
-                RejectDuplicates(classes.Select(c => c.Id), "land-use class", r.FullId);
-                r.Taxes = taxes;
-                r.LandUseClasses = classes;
+                r.Description = reader.String("description", string.Empty);
+                r.Country = reader.String("country", string.Empty);
+                r.Elections = ReadElections(reader);
+                r.Taxes = ReadTaxes(reader);
+                r.LandUseClasses = ReadLandUse(reader);
+                r.ReadApprovals(reader);
+                r.Services = ReadServices(reader);
+                r.ReadNetworks(reader);
+                r.Traffic = ReadTraffic(reader);
+                r.Debt = ReadDebt(reader);
                 r.m_TaxDue = reader.Function("tax_due");
-                r.m_OnNewDay = reader.Function("on_new_day");
-                r.m_OnNewMonth = reader.Function("on_new_month");
+                r.m_Hooks = new CalendarHooks(reader);
                 return r;
             }
             catch
@@ -187,22 +159,452 @@ namespace OpenSkylines.Scripting
             }
         }
 
-        static void RejectDuplicates(IEnumerable<string> ids, string what, string ruleset)
+        // ---- reading ---------------------------------------------------------
+
+        static ElectionRules ReadElections(LuaTableReader root)
+        {
+            LuaTableReader e = root.Table("elections");
+            var rules = new ElectionRules();
+            if (e == null)
+            {
+                // Short form: just a term; one assembly of 21 seats by D'Hondt.
+                rules.TermYears = (int)root.Integer("election_term_years", 4, 1, 20);
+                rules.WindowStartMonth = rules.WindowEndMonth = 10;
+                rules.WindowStartDay = rules.WindowEndDay = 1;
+                rules.MayorFrom = "assembly";
+                rules.Bodies = new[]
+                {
+                    new ElectedBody { Id = "assembly", Name = "Municipal assembly", Method = SeatMethod.DHondt, FixedSeats = 21 },
+                };
+                return rules;
+            }
+
+            rules.TermYears = (int)e.Integer("term_years", root.Integer("election_term_years", 4, 1, 20), 1, 20);
+            rules.CycleYear = (int)e.Integer("cycle_year", 0, 0, 9999);
+            LuaTableReader window = e.Table("window");
+            LuaTableReader from = window?.Table("from");
+            LuaTableReader to = window?.Table("to");
+            rules.WindowStartMonth = (int)(from?.Integer("month", 10, 1, 12) ?? 10);
+            rules.WindowStartDay = (int)(from?.Integer("day", 1, 1, 31) ?? 1);
+            rules.WindowEndMonth = (int)(to?.Integer("month", rules.WindowStartMonth, 1, 12) ?? rules.WindowStartMonth);
+            rules.WindowEndDay = (int)(to?.Integer("day", rules.WindowStartDay, 1, 31) ?? rules.WindowStartDay);
+            if ((rules.WindowEndMonth, rules.WindowEndDay).CompareTo((rules.WindowStartMonth, rules.WindowStartDay)) < 0)
+            {
+                throw e.Error("the election window must end on or after it starts, within one year");
+            }
+
+            rules.Weekday = e.Has("weekday") ? e.Enum<DayOfWeek>("weekday") : (DayOfWeek?)null;
+            rules.MaxConsecutiveTerms = (int)e.Integer("max_consecutive_terms", 0, 0, 20);
+
+            var bodies = new List<ElectedBody>();
+            foreach (LuaTableReader b in e.List("bodies"))
+            {
+                var body = new ElectedBody
+                {
+                    Id = b.String("id"),
+                    Method = b.Enum("method", SeatMethod.DHondt),
+                    TieBreak = b.Enum("tie_break", SeatTieBreak.FewerVotes),
+                    ThresholdBp = (int)b.Fixed("threshold", 10_000, 0, 0, 10_000),
+                };
+                body.Name = b.String("name", body.Id);
+                LuaValue seats = b.Raw("seats");
+                if (b.Has("seats_from"))
+                {
+                    body.SeatsFromBody = b.String("seats_from");
+                    body.SeatsMultiple = (int)b.Integer("seats_multiple", 1, 1, 100);
+                }
+                else if (seats.Type == LuaValueType.Number)
+                {
+                    body.FixedSeats = (int)b.Integer("seats", 0, 1, 1000);
+                }
+                else if (seats.Type == LuaValueType.Function)
+                {
+                    body.SeatsFunction = seats;
+                }
+                else if (seats.Type == LuaValueType.Table)
+                {
+                    body.SeatBrackets = new List<(long, int)>();
+                    foreach (LuaTableReader bracket in b.List("seats"))
+                    {
+                        long upTo = bracket.Has("up_to_electors") ? bracket.Integer("up_to_electors", 0, 0, 1L << 50) : long.MaxValue;
+                        body.SeatBrackets.Add((upTo, (int)bracket.Integer("seats", 0, 1, 1000)));
+                    }
+
+                    if (body.SeatBrackets.Count == 0 || body.SeatBrackets[body.SeatBrackets.Count - 1].upToElectors != long.MaxValue)
+                    {
+                        throw b.Error("the last 'seats' bracket must have no 'up_to_electors'");
+                    }
+                }
+                else
+                {
+                    throw b.Error("'seats' must be a number, a list of brackets or a function, or use 'seats_from'");
+                }
+
+                bodies.Add(body);
+            }
+
+            if (bodies.Count == 0)
+            {
+                throw e.Error("'bodies' must list at least one elected body");
+            }
+
+            RejectDuplicates(bodies.Select(b => b.Id), "elected body", e.Where);
+            foreach (ElectedBody b in bodies.Where(b => b.SeatsFromBody != null))
+            {
+                ElectedBody source = bodies.FirstOrDefault(o => o.Id == b.SeatsFromBody);
+                if (source == null || source.SeatsFromBody != null)
+                {
+                    throw e.Error($"body '{b.Id}': 'seats_from' must name another body that sets its own seats");
+                }
+            }
+
+            rules.Bodies = bodies;
+            rules.MayorFrom = e.String("mayor_from", bodies[0].Id);
+            if (bodies.All(b => b.Id != rules.MayorFrom))
+            {
+                throw e.Error($"'mayor_from' names no elected body: '{rules.MayorFrom}'");
+            }
+
+            return rules;
+        }
+
+        static List<TaxRule> ReadTaxes(LuaTableReader root)
+        {
+            var taxes = new List<TaxRule>();
+            foreach (LuaTableReader t in root.List("taxes"))
+            {
+                var tax = new TaxRule
+                {
+                    Id = t.String("id"),
+                    SetBy = t.Enum("set_by", GovernmentLevel.Municipality),
+                    Base = t.String("base", string.Empty),
+                    Period = t.String("period", "year"),
+                };
+                tax.Name = t.String("name", tax.Id);
+                if (tax.SetBy == GovernmentLevel.Municipality)
+                {
+                    tax.MinRateBp = (int)t.Fixed("min_rate", 10_000, 0, 0, 10_000);
+                    tax.MaxRateBp = (int)t.Fixed("max_rate", 10_000, 10_000, 0, 10_000);
+                    if (tax.MinRateBp > tax.MaxRateBp)
+                    {
+                        throw t.Error("'min_rate' must not be above 'max_rate'");
+                    }
+
+                    tax.DefaultRateBp = (int)t.Fixed("default_rate", 10_000, tax.MinRateBp, tax.MinRateBp, tax.MaxRateBp);
+                }
+                else
+                {
+                    // A rate the player cannot change: one value.
+                    tax.DefaultRateBp = (int)t.Fixed("default_rate", 10_000, 0, 0, 10_000);
+                    tax.MinRateBp = tax.MaxRateBp = tax.DefaultRateBp;
+                }
+
+                tax.MunicipalShareBp = (int)t.Fixed("municipal_share", 10_000, tax.SetBy == GovernmentLevel.Municipality ? 10_000 : 0, 0, 10_000);
+                if (tax.Period != "year" && tax.Period != "month" && tax.Period != "transaction")
+                {
+                    throw t.Error("'period' must be \"year\", \"month\" or \"transaction\"");
+                }
+
+                taxes.Add(tax);
+            }
+
+            RejectDuplicates(taxes.Select(t => t.Id), "tax", root.Where);
+            return taxes;
+        }
+
+        static List<LandUseClass> ReadLandUse(LuaTableReader root)
+        {
+            var classes = new List<LandUseClass>();
+            foreach (LuaTableReader c in root.List("land_use_classes"))
+            {
+                var luc = new LandUseClass
+                {
+                    Id = c.String("id"),
+                    Group = c.Enum<LandUseGroup>("group"),
+                    MaxHeightCm = c.Fixed("max_height_m", 100, 0, 0, 100_000),
+                    MaxFloorAreaRatioMilli = c.Fixed("max_floor_area_ratio", 1000, 0, 0, 100_000),
+                    MaxPollutionClass = (int)c.Integer("max_pollution_class", 0, 0, 3),
+                    OtherUseShareBp = (int)c.Fixed("other_use_share", 10_000, 0, 0, 10_000),
+                    FrontSetbackCm = c.Fixed("front_setback_m", 100, 0, 0, 100_000),
+                    ParkingPer100M2Milli = c.Fixed("parking_per_100m2", 1000, 0, 0, 100_000),
+                };
+                luc.Name = c.String("name", luc.Id);
+                classes.Add(luc);
+            }
+
+            RejectDuplicates(classes.Select(c => c.Id), "land-use class", root.Where);
+            return classes;
+        }
+
+        void ReadApprovals(LuaTableReader root)
+        {
+            LuaTableReader table = root.Table("approvals");
+            foreach ((string action, LuaValue value) in root.Entries("approvals"))
+            {
+                LuaTableReader spec = table.Child(value, action);
+                List<LuaTableReader> tierSpecs = spec.IsList ? spec.Items().ToList() : new List<LuaTableReader> { spec };
+                var tiers = new List<ApprovalTier>();
+                long previous = -1;
+                for (int i = 0; i < tierSpecs.Count; i++)
+                {
+                    LuaTableReader t = tierSpecs[i];
+                    var tier = new ApprovalTier
+                    {
+                        UpToCents = t.Has("up_to") ? t.Fixed("up_to", 100, 0, 0, 1L << 52) : long.MaxValue,
+                        Majority = t.Enum("majority", Majority.Simple),
+                        ConsultationDays = (int)t.Integer("consultation_days", 0, 0, 3650),
+                        StateOpinion = t.Bool("state_opinion", false),
+                        ReferendumAllowed = t.Bool("referendum_allowed", false),
+                    };
+                    string by = t.String("by");
+                    switch (by)
+                    {
+                        case "mayor": tier.By = ApproverKind.Mayor; break;
+                        case "referendum": tier.By = ApproverKind.Referendum; break;
+                        case "state": tier.By = ApproverKind.State; break;
+                        default:
+                            if (Body(by) == null)
+                            {
+                                throw t.Error($"'by' must be \"mayor\", \"referendum\", \"state\" or an elected body ({string.Join(", ", Elections.Bodies.Select(b => b.Id))}), not \"{by}\"");
+                            }
+
+                            tier.By = ApproverKind.Body;
+                            tier.BodyId = by;
+                            break;
+                    }
+
+                    if (tier.UpToCents <= previous)
+                    {
+                        throw t.Error("'up_to' amounts must rise from one tier to the next");
+                    }
+
+                    if (tier.UpToCents == long.MaxValue && i != tierSpecs.Count - 1)
+                    {
+                        throw t.Error("only the last tier may have no 'up_to'");
+                    }
+
+                    previous = tier.UpToCents;
+                    tiers.Add(tier);
+                }
+
+                if (tiers.Count == 0 || tiers[tiers.Count - 1].UpToCents != long.MaxValue)
+                {
+                    throw spec.Error("the last tier must have no 'up_to'");
+                }
+
+                m_Approvals[action] = tiers;
+            }
+        }
+
+        static List<ServiceRule> ReadServices(LuaTableReader root)
+        {
+            var services = new List<ServiceRule>();
+            LuaTableReader table = root.Table("services");
+            foreach ((string id, LuaValue value) in root.Entries("services"))
+            {
+                var s = new ServiceRule { Id = id };
+                if (value.TryRead(out string owner))
+                {
+                    s.Owner = table.ParseEnum<GovernmentLevel>(owner, id);
+                    s.MunicipalCostShareBp = DefaultCostShare(s.Owner);
+                }
+                else
+                {
+                    LuaTableReader spec = table.Child(value, id);
+                    s.Owner = spec.Enum<GovernmentLevel>("owner");
+                    s.MunicipalOption = spec.Bool("municipal_option", false);
+                    s.MunicipalCostShareBp = (int)spec.Fixed("municipal_cost_share", 10_000, DefaultCostShare(s.Owner), 0, 10_000);
+                }
+
+                services.Add(s);
+            }
+
+            return services;
+        }
+
+        static int DefaultCostShare(GovernmentLevel owner)
+        {
+            switch (owner)
+            {
+                case GovernmentLevel.Municipality: return 10_000;
+                case GovernmentLevel.Shared:
+                case GovernmentLevel.Intermunicipal: return 5_000;
+                default: return 0;
+            }
+        }
+
+        void ReadNetworks(LuaTableReader root)
+        {
+            LuaTableReader networks = root.Table("networks");
+            foreach ((string network, LuaValue value) in root.Entries("networks"))
+            {
+                LuaTableReader parts = networks.Child(value, network);
+                var owners = new Dictionary<string, GovernmentLevel>(StringComparer.Ordinal);
+                foreach ((string part, LuaValue owner) in parts.Entries())
+                {
+                    if (!owner.TryRead(out string word))
+                    {
+                        throw parts.Error($"'{part}' must name an owner such as \"municipality\" or \"state\"");
+                    }
+
+                    owners[part] = parts.ParseEnum<GovernmentLevel>(word, part);
+                }
+
+                m_Networks[network] = owners;
+            }
+        }
+
+        static TrafficRules ReadTraffic(LuaTableReader root)
+        {
+            LuaTableReader t = root.Table("traffic") ?? new LuaTableReader(new LuaTable(), $"{root.Where}: traffic");
+            var rules = new TrafficRules
+            {
+                JunctionPriority = t.Enum("junction_priority", JunctionPriority.Right),
+                RoundaboutPriority = t.Enum("roundabout_priority", RoundaboutPriority.Circulating),
+                TurnOnRed = t.Enum("turn_on_red", TurnOnRed.Never),
+                PedestrianPriorityAtCrossings = t.Bool("pedestrian_priority_at_crossings", true),
+                MinDrivingAge = (int)t.Integer("min_driving_age", 18, 14, 25),
+                BloodAlcoholLimitMgPerL = (int)t.Fixed("blood_alcohol_limit", 1000, 500, 0, 5000),
+            };
+            rules.NoviceBloodAlcoholLimitMgPerL = (int)t.Fixed("novice_blood_alcohol_limit", 1000, rules.BloodAlcoholLimitMgPerL, 0, 5000);
+
+            TrafficSides sides = TrafficSides.Default;
+            LuaTableReader s = t.Table("sides");
+            if (s != null)
+            {
+                sides.Road = s.Enum("road", sides.Road);
+                sides.HeavyRail = s.Enum("heavy_rail", sides.HeavyRail);
+                sides.LightRail = s.Enum("light_rail", sides.LightRail);
+                sides.Tram = s.Enum("tram", sides.Tram);
+                sides.Metro = s.Enum("metro", sides.Metro);
+            }
+
+            rules.Sides = sides;
+            if (!t.Has("junction_priority") && sides.Road == TrafficSide.Left)
+            {
+                rules.JunctionPriority = JunctionPriority.Left;
+            }
+
+            // Tightest curve per design speed (km/h -> metres).
+            var radii = new SortedDictionary<long, long>();
+            LuaTableReader radiusTable = t.Table("min_curve_radius");
+            if (radiusTable != null)
+            {
+                foreach (KeyValuePair<LuaValue, LuaValue> pair in radiusTable.Source)
+                {
+                    if (!pair.Key.TryRead(out double speed) || speed <= 0 || speed != Math.Floor(speed) || !pair.Value.TryRead(out double metres) || metres < 0)
+                    {
+                        throw radiusTable.Error("entries must be [design speed in km/h] = radius in metres");
+                    }
+
+                    radii[(long)speed] = ScriptValues.ToFixed(metres, 100);
+                }
+            }
+
+            var classes = new List<RoadClassRule>();
+            foreach (LuaTableReader c in t.List("road_classes"))
+            {
+                var rc = new RoadClassRule
+                {
+                    Id = c.String("id"),
+                    Owner = c.Enum("owner", GovernmentLevel.Municipality),
+                    Urban = c.Bool("urban", false),
+                    SpeedLimitKmh = (int)c.Integer("speed_limit", 50, 5, 200),
+                    MaxGradeBp = (int)c.Fixed("max_grade", 10_000, 1_000, 0, 5_000),
+                    MinClearanceCm = c.Fixed("min_clearance", 100, 450, 0, 2_000),
+                };
+                rc.Name = c.String("name", rc.Id);
+                rc.HeavySpeedLimitKmh = (int)c.Integer("heavy_speed_limit", rc.SpeedLimitKmh, 5, rc.SpeedLimitKmh);
+                rc.DesignSpeedKmh = (int)c.Integer("design_speed", rc.SpeedLimitKmh, 5, 300);
+                if (c.Has("min_curve_radius"))
+                {
+                    rc.MinCurveRadiusCm = c.Fixed("min_curve_radius", 100, 0, 0, 10_000_000);
+                }
+                else
+                {
+                    // The radius for the design speed, or the next faster speed listed.
+                    KeyValuePair<long, long> match = radii.FirstOrDefault(p => p.Key >= rc.DesignSpeedKmh);
+                    rc.MinCurveRadiusCm = match.Key != 0 ? match.Value : radii.Count > 0 ? radii.Last().Value : 0;
+                }
+
+                classes.Add(rc);
+            }
+
+            RejectDuplicates(classes.Select(c => c.Id), "road class", t.Where);
+            rules.RoadClasses = classes;
+            return rules;
+        }
+
+        static DebtRules ReadDebt(LuaTableReader root)
+        {
+            LuaTableReader d = root.Table("debt");
+            return new DebtRules
+            {
+                RevenueMultipleMilli = (int)(d?.Fixed("revenue_multiple", 1000, 0, 0, 100_000) ?? 0),
+                Years = (int)(d?.Integer("years", 1, 1, 10) ?? 1),
+            };
+        }
+
+        static void RejectDuplicates(IEnumerable<string> ids, string what, string where)
         {
             string dup = ids.GroupBy(i => i).FirstOrDefault(g => g.Count() > 1)?.Key;
             if (dup != null)
             {
-                throw new ScriptException($"{ruleset}: {what} '{dup}' is defined twice");
+                throw new ScriptException($"{where}: {what} '{dup}' is defined twice");
             }
+        }
+
+        // ---- hooks -----------------------------------------------------------
+
+        /// <summary>
+        /// Seats of an elected body for a municipality with
+        /// <paramref name="electors"/> registered voters. Runs the body's
+        /// seats function when it has one.
+        /// </summary>
+        public int SeatsFor(string bodyId, long electors, string municipality, in SimClock clock)
+        {
+            ElectedBody body = Body(bodyId) ?? throw new ArgumentException($"{FullId} has no elected body '{bodyId}'");
+            if (body.SeatsFromBody != null)
+            {
+                return SeatsFor(body.SeatsFromBody, electors, municipality, clock) * body.SeatsMultiple;
+            }
+
+            if (body.SeatBrackets != null)
+            {
+                return body.SeatBrackets.First(b => electors <= b.upToElectors).seats;
+            }
+
+            if (body.SeatsFunction.Type != LuaValueType.Function)
+            {
+                return body.FixedSeats;
+            }
+
+            m_Sandbox.Enter(clock);
+            LuaValue[] r = m_Sandbox.Call(body.SeatsFunction, $"seats of {bodyId}", (double)electors, municipality ?? string.Empty);
+            if (r.Length == 0 || !r[0].TryRead(out double seats) || seats != Math.Floor(seats) || seats < 1 || seats > 1000)
+            {
+                throw new ScriptException($"{FullId}: seats of {bodyId} must return a whole number from 1 to 1000");
+            }
+
+            return (int)seats;
+        }
+
+        /// <summary>Shares out a body's seats from the votes per list, by the body's method, threshold and tie rule.</summary>
+        public int[] AllocateSeats(string bodyId, long[] votes, int seats, uint seed)
+        {
+            ElectedBody body = Body(bodyId) ?? throw new ArgumentException($"{FullId} has no elected body '{bodyId}'");
+            return SeatAllocation.Allocate(body.Method, votes, seats, body.ThresholdBp, body.TieBreak, seed);
         }
 
         /// <summary>
         /// Tax owed, in cents, on a base amount in cents at a rate in basis
         /// points. Runs the ruleset's tax_due hook when it has one (for
-        /// brackets, allowances and so on), otherwise base * rate. The result is
-        /// rounded to whole cents and never negative.
+        /// brackets, allowances and so on), otherwise base * rate. The hook
+        /// sees euros (base / 100) and a fraction rate, plus optional
+        /// <paramref name="details"/> (strings, bools or numbers, for example use = "own_home", dependents = 2);
+        /// the result is rounded to whole cents and never negative.
         /// </summary>
-        public long TaxDue(string taxId, long baseCents, int rateBp, in SimClock clock)
+        public long TaxDue(string taxId, long baseCents, int rateBp, in SimClock clock, IReadOnlyDictionary<string, object> details = null)
         {
             if (Tax(taxId) == null)
             {
@@ -214,40 +616,35 @@ namespace OpenSkylines.Scripting
                 return Math.Max(0, baseCents * rateBp / 10_000);
             }
 
+            var detailTable = new LuaTable();
+            if (details != null)
+            {
+                foreach (KeyValuePair<string, object> d in details.OrderBy(d => d.Key, StringComparer.Ordinal))
+                {
+                    switch (d.Value)
+                    {
+                        case string s: detailTable[d.Key] = s; break;
+                        case bool b: detailTable[d.Key] = b; break;
+                        case int i: detailTable[d.Key] = (double)i; break;
+                        case long l: detailTable[d.Key] = (double)l; break;
+                        case double x: detailTable[d.Key] = x; break;
+                        default: throw new ArgumentException($"tax detail '{d.Key}' must be a string, bool or number");
+                    }
+                }
+            }
+
             m_Sandbox.Enter(clock);
-            LuaValue[] r = m_Sandbox.Call(m_TaxDue, "tax_due", taxId, (double)baseCents, rateBp / 10_000.0);
+            LuaValue[] r = m_Sandbox.Call(m_TaxDue, "tax_due", taxId, baseCents / 100.0, rateBp / 10_000.0, detailTable);
             if (r.Length == 0 || !r[0].TryRead(out double owed) || double.IsNaN(owed) || double.IsInfinity(owed))
             {
                 throw new ScriptException($"{FullId}: tax_due must return a number");
             }
 
-            return Math.Max(0, ScriptValues.ToFixed(owed, 1));
+            return Math.Max(0, ScriptValues.ToFixed(owed, 100));
         }
 
         /// <summary>Runs the calendar hooks that apply this tick. Called by <see cref="RulesetHookSystem"/>.</summary>
-        public void RunCalendarHooks(in SimClock clock)
-        {
-            if (!clock.StartedNewDay || (m_OnNewDay.Type != LuaValueType.Function && m_OnNewMonth.Type != LuaValueType.Function))
-            {
-                return;
-            }
-
-            m_Sandbox.Enter(clock);
-            Core.Calendar.CalendarDate d = clock.Date;
-            var date = new LuaTable();
-            date["year"] = (double)d.Year;
-            date["month"] = (double)d.Month;
-            date["day"] = (double)d.Day;
-            if (m_OnNewDay.Type == LuaValueType.Function)
-            {
-                m_Sandbox.Call(m_OnNewDay, "on_new_day", date);
-            }
-
-            if (clock.StartedNewMonth && m_OnNewMonth.Type == LuaValueType.Function)
-            {
-                m_Sandbox.Call(m_OnNewMonth, "on_new_month", date);
-            }
-        }
+        public void RunCalendarHooks(in SimClock clock) => m_Hooks.Run(m_Sandbox, clock);
 
         /// <summary>For tests and tools: where this ruleset's game.command and print go.</summary>
         public LuaSandbox Sandbox => m_Sandbox;
@@ -255,122 +652,50 @@ namespace OpenSkylines.Scripting
         public void Dispose() => m_Sandbox.Dispose();
 
         public override string ToString() => FullId;
+    }
 
-        /// <summary>Reads a Lua table with checks and messages for ruleset authors.</summary>
-        sealed class TableReader
+    /// <summary>on_new_day, on_new_month and on_new_year hooks of a ruleset or scenario.</summary>
+    internal sealed class CalendarHooks
+    {
+        readonly LuaValue m_Day;
+        readonly LuaValue m_Month;
+        readonly LuaValue m_Year;
+
+        public CalendarHooks(LuaTableReader reader)
         {
-            readonly LuaTable m_Table;
-            readonly string m_Where;
+            m_Day = reader.Function("on_new_day");
+            m_Month = reader.Function("on_new_month");
+            m_Year = reader.Function("on_new_year");
+        }
 
-            public TableReader(LuaTable table, string where)
+        static bool Has(LuaValue f) => f.Type == LuaValueType.Function;
+
+        public void Run(LuaSandbox sandbox, in SimClock clock)
+        {
+            if (!clock.StartedNewDay || (!Has(m_Day) && !Has(m_Month) && !Has(m_Year)))
             {
-                m_Table = table;
-                m_Where = where;
+                return;
             }
 
-            LuaValue Raw(string key) => m_Table[key];
-
-            public string String(string key)
+            sandbox.Enter(clock);
+            Core.Calendar.CalendarDate d = clock.Date;
+            var date = new LuaTable();
+            date["year"] = (double)d.Year;
+            date["month"] = (double)d.Month;
+            date["day"] = (double)d.Day;
+            if (Has(m_Day))
             {
-                if (!Raw(key).TryRead(out string s) || s.Length == 0)
-                {
-                    throw new ScriptException($"{m_Where}: '{key}' must be a non-empty string");
-                }
-
-                return s;
+                sandbox.Call(m_Day, "on_new_day", date);
             }
 
-            public string String(string key, string fallback)
+            if (clock.StartedNewMonth && Has(m_Month))
             {
-                LuaValue v = Raw(key);
-                return v.Type == LuaValueType.Nil ? fallback : String(key);
+                sandbox.Call(m_Month, "on_new_month", date);
             }
 
-            double Number(string key, double fallback)
+            if (clock.StartedNewYear && Has(m_Year))
             {
-                LuaValue v = Raw(key);
-                if (v.Type == LuaValueType.Nil)
-                {
-                    return fallback;
-                }
-
-                if (!v.TryRead(out double d) || double.IsNaN(d) || double.IsInfinity(d))
-                {
-                    throw new ScriptException($"{m_Where}: '{key}' must be a number");
-                }
-
-                return d;
-            }
-
-            public long Integer(string key, long fallback, long min, long max)
-            {
-                double d = Number(key, fallback);
-                if (d != Math.Floor(d) || d < min || d > max)
-                {
-                    throw new ScriptException($"{m_Where}: '{key}' must be a whole number from {min} to {max}");
-                }
-
-                return (long)d;
-            }
-
-            /// <summary>A decimal number stored as whole 1/scale units; bounds and fallback are in those units.</summary>
-            public long Fixed(string key, long scale, long fallback, long min, long max)
-            {
-                LuaValue v = Raw(key);
-                long value = v.Type == LuaValueType.Nil ? fallback : ScriptValues.ToFixed(Number(key, 0), scale);
-                if (value < min || value > max)
-                {
-                    throw new ScriptException($"{m_Where}: '{key}' must be from {min / (double)scale} to {max / (double)scale}");
-                }
-
-                return value;
-            }
-
-            public T Enum<T>(string key) where T : struct
-            {
-                string s = String(key);
-                if (!System.Enum.TryParse(s, true, out T value) || s.Any(char.IsDigit))
-                {
-                    throw new ScriptException($"{m_Where}: '{key}' must be one of {string.Join(", ", System.Enum.GetNames(typeof(T)).Select(n => n.ToLowerInvariant()))}");
-                }
-
-                return value;
-            }
-
-            public LuaValue Function(string key)
-            {
-                LuaValue v = Raw(key);
-                if (v.Type != LuaValueType.Nil && v.Type != LuaValueType.Function)
-                {
-                    throw new ScriptException($"{m_Where}: '{key}' must be a function");
-                }
-
-                return v;
-            }
-
-            /// <summary>The array part of a list-of-tables field, in order.</summary>
-            public IEnumerable<TableReader> List(string key)
-            {
-                LuaValue v = Raw(key);
-                if (v.Type == LuaValueType.Nil)
-                {
-                    yield break;
-                }
-
-                if (!v.TryRead(out LuaTable list))
-                {
-                    throw new ScriptException($"{m_Where}: '{key}' must be a list of tables");
-                }
-
-                for (int i = 1; i <= list.ArrayLength; i++)
-                {
-                    if (!list[(double)i].TryRead(out LuaTable item))
-                    {
-                        throw new ScriptException($"{m_Where}: {key}[{i}] must be a table");
-                    }
-
-                    yield return new TableReader(item, $"{m_Where}: {key}[{i}]");
-                }
+                sandbox.Call(m_Year, "on_new_year", date);
             }
         }
     }
