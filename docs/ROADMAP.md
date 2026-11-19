@@ -395,6 +395,20 @@ From Tiago, 19 November 2026.
 - **glTF is the 3D model format** for community assets.
 - **Outside governed municipalities, traffic is summed** the same way as
   the economy, and becomes full agents when someone governs there.
+- **Trips at fast paces are sampled.** Households plan their day on the
+  calendar clock; at faster paces only a sample of trips is driven as
+  visible agents and scaled up for statistics. At the default pace every
+  trip is driven.
+- **Each achievement declares what it allows.** Some allow cheats or mods
+  outside their area; some allow no mods at all, not even asset mods,
+  beyond the content shipped with the game.
+- **English first, Portuguese next;** translations are community files.
+- **Metric by default, imperial as a display option.** The simulation is
+  always metric.
+- **Traffic side is a setting per mode.** Defaults: road vehicles drive on
+  the right; heavy rail runs on the left track; light rail, trams and metro
+  run on the right track. Lanes, junctions, stations and signals must all
+  respect it from M1 on.
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.
@@ -462,7 +476,7 @@ version = "1.2.0"                     # semantic versioning
 game = ">=0.4, <0.6"                  # compatible game versions
 api = "1"                             # plugin API version, if it has scripts
 kind = ["assets", "lua"]              # assets, lua, csharp
-achievements = "keep"                 # or "disable"; asset-only mods keep them
+# Achievements declare which mod kinds they allow, not the mod.
 
 [dependencies]
 "core.rail" = ">=1.0"
@@ -488,15 +502,10 @@ achievements = "keep"                 # or "disable"; asset-only mods keep them
 Answers move to Decisions as they are made.
 
 ### Simulation and time
-- How do the movement clock and the calendar clock stay consistent at the
-  faster paces (1 month per hour), when a commute takes longer in real time
-  than a simulated day lasts? Common answer: daily routines are scheduled on
-  the calendar and agents in transit are sampled, not every trip simulated.
+- Sampling rate and how statistics are scaled at each pace (with M2).
 
 ### Systems
-- Which achievement kinds survive which cheats and mods (for example,
-  asset-only mods keep all achievements; unlimited money turns off economic
-  ones)?
+- The exact list of achievements and what each allows (with M3).
 
 ### Platform
 - Where are mods shared: self-hosted (likely), Steam Workshop, mod.io?
