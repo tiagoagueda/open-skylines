@@ -43,6 +43,12 @@ this file supersedes its ordering from milestone 2 on.
 - Water: rivers, streams, canals, lakes and reservoirs from OpenStreetMap,
   carved at their real widths, with rivers flowing downhill.
 - Roads grade the ground under them through layer 1, at terraforming cost.
+- Traffic engine, first cut: lane and turn network interface, A* routes for
+  cars and pedestrians, junctions with signals, stop signs and priority to
+  the right, "don't block the box", gridlock detection and recovery, and the
+  hybrid engine (every tick in a detail area, events elsewhere), on a demo
+  street grid until lanes come from the roads. See
+  [design/TRAFFIC.md](design/TRAFFIC.md).
 
 ## Systems
 
@@ -599,7 +605,9 @@ Answers move to Decisions as they are made.
   (much cheaper for whole cities), or tick for watched areas and events
   elsewhere? Tiago leans towards the mix (19 November 2026) and will settle
   it during development; until then, keep the lane and turn model separate
-  from the movement code.
+  from the movement code. The engine is built for the mix
+  (see [design/TRAFFIC.md](design/TRAFFIC.md)): both modes share queues,
+  reservations and junction rules, and the detail area is set by a command.
 
 ### Systems
 - The exact list of achievements and what each allows (with M3).
