@@ -145,6 +145,16 @@ Player tax changes (`SetTaxRateCommand`) already go through politics: with
 the default rules the assembly votes on them, and the approved copy applies
 when the vote passes. Scripts set taxes directly (they are the rules).
 
+**Saved games.** The `politics` section (`Scripting/PoliticsSaveSection.cs`)
+writes the whole state with `PoliticsWorld.Write`: parties, seats, the
+coalition, proposals, promises, elections, the news and every household's
+opinion. A load keeps the bytes in `PoliticsSession.PendingLoad` until the
+game's first tick, when `PoliticsSystem` rebuilds politics under the loaded
+ruleset. A proposal's `Payload` is not saved: after a load, an enacted
+proposal is carried out from its `Effect` (tax rates are), so a system that
+puts its own command in `Payload` should also give an `Effect` or watch
+`Enacted` for the proposal's id. Change the layout? Bump
+`PoliticsWorld.SaveVersion` (the section's version) and read the old one.
+
 Not built yet: agreements with neighbouring municipalities, lobbying the
-state, saving politics in a save game (the state is plain data, ready for
-a save section).
+state.

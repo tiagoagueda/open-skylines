@@ -34,7 +34,7 @@ namespace OpenSkylines.Core.Politics
     /// Each household is looked at again once a week, a seventh of them each
     /// day; approval of the mayor is summed every day.
     /// </summary>
-    public sealed class Electorate
+    public sealed partial class Electorate
     {
         readonly uint m_Seed;
         readonly Dictionary<int, HouseholdOpinion> m_ById = new Dictionary<int, HouseholdOpinion>();

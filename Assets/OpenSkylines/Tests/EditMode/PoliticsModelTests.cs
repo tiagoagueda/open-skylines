@@ -396,5 +396,48 @@ namespace OpenSkylines.Tests
             RunUntil(w, w.NextElectionDay);
             Assert.IsTrue(w.PlayerIsMayor);
         }
+
+        static byte[] Save(PoliticsWorld w)
+        {
+            using var stream = new System.IO.MemoryStream();
+            using (var o = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, true)) w.Write(o);
+            return stream.ToArray();
+        }
+
+        [Test]
+        public void ASavedGamePlaysOnExactlyLikeTheOriginal()
+        {
+            PoliticsWorld a = World(out _, households: 500, seed: 21);
+            GoverningMajority(a);
+            var local = new int[Topics.Count];
+            local[(int)Topic.Pollution] = -9_000;
+            a.Submit(new ProposalRequest
+            {
+                Kind = Decisions.ContestedProject, Title = "Landfill at {0}", TitleArgs = new object[] { "the quarry" }, SponsorParty = a.PlayerPartyId,
+                HasLocation = true, Location = new MapPoint(2_000, 2_000), RadiusM = 1_200, LocalImpactBp = local,
+            });
+            a.Submit(new ProposalRequest { Kind = Decisions.TaxRate, Title = "Cut {0}", TitleArgs = new object[] { "tax" }, SponsorParty = a.PlayerPartyId,
+                Effect = new ProposalEffect { Kind = Decisions.TaxRate, Target = "property_residential", Value = 30 } });
+            RunDays(a, 300);
+            a.ReportFailure(FailureKind.Delay, new LocalText("the bridge over {0}", "the river"), 100, 300);
+
+            byte[] saved = Save(a);
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 500, Seed = 21 }, City = new Taxes() };
+            PoliticsWorld b;
+            using (var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(saved)))
+            {
+                b = PoliticsWorld.Read(reader, new SimpleRules(), services);
+            }
+
+            CollectionAssert.AreEqual(saved, Save(b), "a loaded game saves to the same bytes");
+            Assert.AreEqual(a.Proposals.Count, b.Proposals.Count);
+            Assert.AreEqual(a.Proposals[0].Title.ToString(), b.Proposals[0].Title.ToString());
+
+            // Both play on through an election and stay identical.
+            RunUntil(a, a.NextElectionDay + 30);
+            RunUntil(b, b.NextElectionDay + 30);
+            Assert.AreEqual(1, a.Elections.Count);
+            CollectionAssert.AreEqual(Save(a), Save(b));
+        }
     }
 }

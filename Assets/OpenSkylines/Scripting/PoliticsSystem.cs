@@ -82,6 +82,7 @@ namespace OpenSkylines.Scripting
                 city.Tax = id => RulesStateAccess.TaxRateBp(em, id, rules.Tax(id)?.DefaultRateBp ?? 0);
             }
 
+            // A loaded game rebuilds its saved politics; a new one starts fresh.
             m_World = PoliticsSession.Start(m_Rules, clock.WorldSeed, clock.CalendarMs);
             m_World.PlayerKeepsOffice = GameSetup.Current.Has(Cheats.TakeMunicipalityWithoutElection);
             m_World.PlayerActsAsState = Rules.GodMode;

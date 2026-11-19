@@ -59,7 +59,7 @@ namespace OpenSkylines.Core.Politics
     }
 
     /// <summary>The news and opinion feed politics writes and households read.</summary>
-    public sealed class NewsFeed
+    public sealed partial class NewsFeed
     {
         readonly List<NewsItem> m_Items = new List<NewsItem>();
         long m_NextId = 1;

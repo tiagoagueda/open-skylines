@@ -53,7 +53,7 @@ namespace OpenSkylines.Core.Politics
     /// talks to it through commands; tests run it directly. Deterministic
     /// from the seed and the calls made to it.
     /// </summary>
-    public sealed class PoliticsWorld
+    public sealed partial class PoliticsWorld
     {
         public const int CampaignDays = 90;
         public const int MaxCampaignPromises = 3;

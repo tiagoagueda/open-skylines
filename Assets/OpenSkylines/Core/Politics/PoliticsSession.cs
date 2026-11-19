@@ -25,7 +25,20 @@ namespace OpenSkylines.Core.Politics
 
         public static PoliticsWorld Start(IPoliticalRules rules, uint seed, long calendarMs)
         {
-            Current = new PoliticsWorld(rules, Services, seed, calendarMs, Setup);
+            if (PendingLoad != null)
+            {
+                using (var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(PendingLoad)))
+                {
+                    Current = PoliticsWorld.Read(reader, rules, Services);
+                }
+
+                PendingLoad = null;
+            }
+            else
+            {
+                Current = new PoliticsWorld(rules, Services, seed, calendarMs, Setup);
+            }
+
             Started?.Invoke(Current);
             return Current;
         }
@@ -55,12 +68,23 @@ namespace OpenSkylines.Core.Politics
         /// <summary>Makes a world the running one (tests).</summary>
         internal static void Use(PoliticsWorld world) => Current = world;
 
+        /// <summary>
+        /// Politics read from a saved game (the bytes of <see cref="PoliticsWorld.Write"/>),
+        /// waiting for the game's first tick to be rebuilt under its ruleset; null for a new game.
+        /// </summary>
+        public static byte[] PendingLoad { get; set; }
+
         /// <summary>Forgets the running game's politics but keeps the plugged-in services (the world is being thrown away).</summary>
-        public static void EndGame() => Current = null;
+        public static void EndGame()
+        {
+            Current = null;
+            PendingLoad = null;
+        }
 
         public static void Reset()
         {
             Current = null;
+            PendingLoad = null;
             Services = new PoliticsServices();
             Setup = new PoliticsSetup();
         }

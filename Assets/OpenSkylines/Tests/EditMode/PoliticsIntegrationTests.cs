@@ -7,6 +7,8 @@ using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Rules;
+using OpenSkylines.Core.Saving;
+using System.Collections.Generic;
 using OpenSkylines.Scripting;
 using Unity.Entities;
 using UnityEngine;
@@ -100,6 +102,40 @@ namespace OpenSkylines.Tests
             Assert.That(motion.Petition.ByPlayer, Is.True);
             new SetCampaignSpendingCommand(w.PlayerParty.FundsCents + 1).Apply(em, 3);
             Assert.That(w.PlayerParty.CampaignCents, Is.EqualTo(0), "not more than the party has");
+        }
+
+        [Test]
+        public void PoliticsIsInSavedGames()
+        {
+            using var world = new World("Politics save world");
+            EntityManager em = world.EntityManager;
+            em.CreateEntity(typeof(SimClock));
+            SaveSection section = SaveRegistry.Find("politics");
+            Assert.That(section, Is.Not.Null, "the section registers itself");
+            var sections = new[] { section };
+            var warnings = new List<string>();
+
+            PoliticsWorld w = new PoliticsWorld(new SimpleRules(), Voters(300), 42, Start);
+            w.StepDay(Start);
+            for (int d = 1; d <= 120; d++) w.StepDay(Start + d * GameCalendar.MsPerDay);
+            w.Submit(new ProposalRequest { Kind = Decisions.TaxRate, Title = "Cut {0}", TitleArgs = new object[] { "tax" }, SponsorParty = w.PlayerPartyId });
+            PoliticsSession.Use(w);
+            ulong hash = WorldSaver.StateHash(em, sections);
+            List<SaveChunk> chunks = WorldSaver.Capture(em, sections, warnings);
+
+            // A new game, then the load: politics waits for the first tick, and saves the same meanwhile.
+            PoliticsSession.EndGame();
+            WorldSaver.Restore(em, chunks, sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(PoliticsSession.PendingLoad, Is.Not.Null);
+            Assert.That(WorldSaver.StateHash(em, sections), Is.EqualTo(hash));
+
+            PoliticsWorld loaded = PoliticsSession.Start(new SimpleRules(), 42, Start);
+            Assert.That(PoliticsSession.PendingLoad, Is.Null);
+            Assert.That(loaded.Day, Is.EqualTo(w.Day));
+            Assert.That(loaded.Proposals.Select(p => p.Title.ToString()), Is.EqualTo(w.Proposals.Select(p => p.Title.ToString())));
+            Assert.That(loaded.Parties.Select(p => p.Name), Is.EqualTo(w.Parties.Select(p => p.Name)));
+            Assert.That(WorldSaver.StateHash(em, sections), Is.EqualTo(hash), "the rebuilt politics saves to the same bytes");
         }
     }
 }
