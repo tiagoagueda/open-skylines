@@ -1,0 +1,201 @@
+using System.IO;
+using NUnit.Framework;
+using OpenSkylines.Core.Terrain;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Tests
+{
+    public class TerrainTests
+    {
+        static TerrainMap Flat(float width = 2048f, float length = 1024f, float height = 10f) =>
+            new TerrainMap(MapDefinition.Create(width, length, 8f), new FlatHeightSource(height));
+
+        [Test]
+        public void DefinitionRoundsToWholeCellsAndAllowsAnyRatio()
+        {
+            MapDefinition d = MapDefinition.Create(50_003f, 3_000f, 8f);
+            Assert.That(d.Width, Is.EqualTo(50_000f));
+            Assert.That(d.Length, Is.EqualTo(3_000f));
+            Assert.That(d.SamplesX, Is.EqualTo(6251));
+            Assert.That(d.SamplesZ, Is.EqualTo(376));
+            Assert.That(d.Contains(new float2(24_999f, -1_499f)), Is.True);
+            Assert.That(d.Contains(new float2(0f, 1_600f)), Is.False);
+        }
+
+        [Test]
+        public void DefinitionIsCappedAt200Kilometres()
+        {
+            MapDefinition d = MapDefinition.Create(500_000f, 1_000f, 8f);
+            Assert.That(d.Width, Is.EqualTo(MapDefinition.MaxSide));
+        }
+
+        [Test]
+        public void PyramidEndsInOneTileForTheLargestMap()
+        {
+            var map = new TerrainMap(MapDefinition.Create(200_000f, 200_000f, 8f), new FlatHeightSource());
+            int top = map.LevelCount - 1;
+            Assert.That(map.TilesX(top), Is.EqualTo(1));
+            Assert.That(map.TilesZ(top), Is.EqualTo(1));
+            Assert.That(map.TilesX(0), Is.EqualTo(98)); // 25001 samples
+        }
+
+        [Test]
+        public void LevelSamplesIncludeTheFarEdge()
+        {
+            var map = Flat(2056f, 1024f); // 258 samples: 257 cells, not a multiple of 2
+            Assert.That(map.SamplesX(0), Is.EqualTo(258));
+            Assert.That(map.SamplesX(1), Is.EqualTo(130)); // 0,2,...,256 then the edge at 257
+            Assert.That(map.SamplePosition(1, 129, 0).x, Is.EqualTo(map.Definition.Max.x));
+        }
+
+        [Test]
+        public void ProceduralTerrainIsDeterministicAndHasSeaAndHills()
+        {
+            MapDefinition d = MapDefinition.Create(20_000f, 12_000f, 8f);
+            var a = new TerrainMap(d, new ProceduralHeightSource(ProceduralSettings.Default(42)));
+            var b = new TerrainMap(d, new ProceduralHeightSource(ProceduralSettings.Default(42)));
+            var other = new TerrainMap(d, new ProceduralHeightSource(ProceduralSettings.Default(7)));
+
+            int top = a.LevelCount - 1;
+            HeightTile ta = a.GetBaseTile(top, 0, 0);
+            HeightTile tb = b.GetBaseTile(top, 0, 0);
+            CollectionAssert.AreEqual(ta.Heights, tb.Heights);
+            CollectionAssert.AreNotEqual(ta.Heights, other.GetBaseTile(top, 0, 0).Heights);
+
+            Assert.That(ta.MaxHeight - ta.MinHeight, Is.GreaterThan(20f), "terrain should not be flat");
+        }
+
+        [Test]
+        public void CoarseLevelsArePointSamplesOfTheFineSurface()
+        {
+            MapDefinition d = MapDefinition.Create(4096f, 4096f, 8f);
+            var map = new TerrainMap(d, new ProceduralHeightSource(ProceduralSettings.Default(3)));
+            for (int k = 0; k < 20; k++)
+            {
+                int i = k * 13, j = k * 7;
+                Assert.That(map.BaseSample(2, i, j), Is.EqualTo(map.BaseSample(0, i * 4, j * 4)).Within(1e-3f));
+            }
+        }
+
+        [Test]
+        public void TileCacheStaysBounded()
+        {
+            var map = new TerrainMap(MapDefinition.Create(20_000f, 20_000f, 8f), new FlatHeightSource()) { MaxCachedTiles = 5 };
+            for (int x = 0; x < 9; x++)
+            {
+                map.GetBaseTile(0, x, 0);
+            }
+
+            Assert.That(map.CachedTileCount, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void HeightIsBilinearBetweenSamples()
+        {
+            var map = Flat();
+            Assert.That(map.HeightAt(new float2(3f, -5f)), Is.EqualTo(10f).Within(1e-4f));
+        }
+
+        [Test]
+        public void RaycastFindsTheGround()
+        {
+            var map = Flat(height: 25f);
+            Assert.That(map.Raycast(new float3(0, 500, -300), math.normalize(new float3(0, -1, 1)), 5000f, out float3 hit), Is.True);
+            Assert.That(hit.y, Is.EqualTo(25f).Within(0.05f));
+            Assert.That(hit.z, Is.EqualTo(175f).Within(0.1f));
+        }
+
+        [Test]
+        public void TerraformingChangesLayer1OnlyAndCanBeRestored()
+        {
+            var map = Flat();
+            var brush = new TerraformBrush { Centre = new float2(100f, 100f), Radius = 40f, Strength = 3f, Operation = TerraformOperation.Raise };
+            TerraformResult result = Terraformer.Apply(map, brush, TerraformContext.ScenarioEditor);
+
+            Assert.That(result.Applied, Is.True);
+            Assert.That(result.Cost, Is.EqualTo(0.0));
+            Assert.That(result.Volume, Is.GreaterThan(0.0));
+            Assert.That(map.HeightAt(new float2(100f, 100f)), Is.EqualTo(13f).Within(1e-3f));
+            Assert.That(map.BaseHeightAt(new float2(100f, 100f)), Is.EqualTo(10f), "layer 0 must not change");
+            Assert.That(map.HeightAt(new float2(300f, 100f)), Is.EqualTo(10f));
+
+            brush.Operation = TerraformOperation.Restore;
+            brush.Strength = 1f;
+            brush.Radius = 80f;
+            Terraformer.Apply(map, brush, TerraformContext.ScenarioEditor);
+            Assert.That(map.HeightAt(new float2(100f, 100f)), Is.EqualTo(10f).Within(1e-3f));
+            Assert.That(map.DeltaTileCount, Is.EqualTo(0), "empty delta tiles are dropped");
+        }
+
+        [Test]
+        public void TerraformingInAGameIsPricedAndRefusedOverBudget()
+        {
+            var map = Flat();
+            var brush = new TerraformBrush { Centre = float2.zero, Radius = 30f, Strength = 2f, Operation = TerraformOperation.Lower };
+            TerraformResult estimate = Terraformer.Estimate(map, brush, TerraformContext.Game);
+            Assert.That(estimate.Applied, Is.False);
+            Assert.That(estimate.Cost, Is.EqualTo(estimate.Volume * Terraformer.GameCostPerCubicMetre).Within(1e-6));
+
+            TerraformResult refused = Terraformer.Apply(map, brush, TerraformContext.Game, budget: estimate.Cost * 0.5);
+            Assert.That(refused.Applied, Is.False);
+            Assert.That(map.HeightAt(float2.zero), Is.EqualTo(10f));
+
+            TerraformResult done = Terraformer.Apply(map, brush, TerraformContext.Game, budget: estimate.Cost);
+            Assert.That(done.Applied, Is.True);
+            Assert.That(map.HeightAt(float2.zero), Is.EqualTo(8f).Within(1e-3f));
+        }
+
+        [Test]
+        public void Layer1SurvivesASaveRoundTrip()
+        {
+            var map = Flat();
+            Terraformer.Apply(map, new TerraformBrush { Centre = new float2(-500f, 200f), Radius = 50f, Strength = 4f, Operation = TerraformOperation.Raise },
+                TerraformContext.ScenarioEditor);
+            float raised = map.HeightAt(new float2(-500f, 200f));
+
+            var stream = new MemoryStream();
+            MapStorage.WriteLayer1(map, new BinaryWriter(stream));
+            stream.Position = 0;
+
+            var loaded = Flat();
+            MapStorage.ReadLayer1(loaded, new BinaryReader(stream));
+            Assert.That(loaded.HeightAt(new float2(-500f, 200f)), Is.EqualTo(raised));
+            Assert.That(loaded.DeltaTileCount, Is.EqualTo(map.DeltaTileCount));
+        }
+
+        [Test]
+        public void TileMapsAndProceduralMapsSaveAndLoad()
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "OpenSkylinesMapTest_" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                MapDefinition d = MapDefinition.Create(3000f, 1500f, 8f);
+                var source = new ProceduralHeightSource(ProceduralSettings.Default(11));
+                var original = new TerrainMap(d, source);
+
+                MapStorage.WriteTiles(Path.Combine(folder, "tiles"), "Baked", d, source, "test data");
+                TerrainMap baked = MapStorage.Load(Path.Combine(folder, "tiles"), out string bakedName);
+                Assert.That(bakedName, Is.EqualTo("Baked"));
+                Assert.That(baked.Definition.Width, Is.EqualTo(3000f));
+                Assert.That(baked.Definition.IsGeographic, Is.False);
+                for (int k = 0; k < 10; k++)
+                {
+                    float2 p = new float2(-1400f + k * 280f, -700f + k * 140f);
+                    // Stored with 0.1 m steps; Burst and managed noise may also differ by a few centimetres.
+                    Assert.That(baked.BaseHeightAt(p), Is.EqualTo(original.BaseHeightAt(p)).Within(0.1f));
+                }
+
+                MapStorage.WriteProcedural(Path.Combine(folder, "proc"), "Invented", d, ProceduralSettings.Default(11));
+                TerrainMap proc = MapStorage.Load(Path.Combine(folder, "proc"), out _);
+                Assert.That(proc.BaseHeightAt(new float2(100f, 100f)), Is.EqualTo(original.BaseHeightAt(new float2(100f, 100f))).Within(0.05f));
+            }
+            finally
+            {
+                if (Directory.Exists(folder))
+                {
+                    Directory.Delete(folder, true);
+                }
+            }
+        }
+    }
+}

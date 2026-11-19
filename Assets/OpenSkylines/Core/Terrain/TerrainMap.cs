@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Terrain
+{
+    /// <summary>
+    /// The ground of a city. Two layers:
+    ///
+    /// - Layer 0, the original terrain (from real elevation data or a generator).
+    ///   Never changes once a game starts; read in tiles from its source on demand
+    ///   and kept in a bounded cache, so a 200 km map never sits in memory whole.
+    /// - Layer 1, the terraforming delta added on top. Sparse: only tiles someone
+    ///   has edited exist. Saved with the game.
+    ///
+    /// The ground anywhere is layer 0 + layer 1. Main thread only.
+    /// </summary>
+    public sealed class TerrainMap : IDisposable
+    {
+        public readonly MapDefinition Definition;
+        readonly IHeightSource m_Source;
+
+        // Layer 0 tile cache, least recently used first.
+        readonly Dictionary<TileKey, LinkedListNode<HeightTile>> m_Cache = new Dictionary<TileKey, LinkedListNode<HeightTile>>();
+        readonly LinkedList<HeightTile> m_Lru = new LinkedList<HeightTile>();
+
+        // Layer 1: level-0 tiles of deltas in metres, keyed by tile coordinate.
+        readonly Dictionary<int2, float[]> m_Delta = new Dictionary<int2, float[]>();
+
+        /// <summary>Most layer-0 tiles kept in memory (256 KB each).</summary>
+        public int MaxCachedTiles = 768;
+
+        /// <summary>Raised after layer 1 changes, with the changed area in world X/Z (min.xy, max.xy).</summary>
+        public event Action<float4> Changed;
+
+        /// <summary>Counts layer-1 edits; views compare it to know they are stale.</summary>
+        public uint DeltaRevision { get; private set; }
+
+        public TerrainMap(MapDefinition definition, IHeightSource source)
+        {
+            Definition = definition;
+            m_Source = source ?? throw new ArgumentNullException(nameof(source));
+            LevelCount = 1;
+            while (TilesX(LevelCount - 1) > 1 || TilesZ(LevelCount - 1) > 1)
+            {
+                LevelCount++;
+            }
+        }
+
+        public IHeightSource Source => m_Source;
+
+        /// <summary>Pyramid levels; the top level covers the whole map in one tile.</summary>
+        public int LevelCount { get; }
+
+        public int CachedTileCount => m_Cache.Count;
+        public int DeltaTileCount => m_Delta.Count;
+
+        // ------------------------------------------------------------------ grid
+
+        public int SamplesX(int level) => ((Definition.SamplesX - 1) >> level) + 1 + (((Definition.SamplesX - 1) & ((1 << level) - 1)) != 0 ? 1 : 0);
+        public int SamplesZ(int level) => ((Definition.SamplesZ - 1) >> level) + 1 + (((Definition.SamplesZ - 1) & ((1 << level) - 1)) != 0 ? 1 : 0);
+        public int TilesX(int level) => (SamplesX(level) + HeightTile.Mask) >> HeightTile.Shift;
+        public int TilesZ(int level) => (SamplesZ(level) + HeightTile.Mask) >> HeightTile.Shift;
+
+        /// <summary>Distance between samples at a level, in metres.</summary>
+        public float Spacing(int level) => Definition.CellSize * (1 << level);
+
+        /// <summary>World X/Z of sample (i, j) at a level, clamped to the map.</summary>
+        public float2 SamplePosition(int level, int i, int j) =>
+            Definition.Clamp(Definition.Min + new float2(i, j) * Spacing(level));
+
+        // ------------------------------------------------------------------ layer 0
+
+        public HeightTile GetBaseTile(int level, int tx, int tz)
+        {
+            var key = new TileKey(level, tx, tz);
+            if (m_Cache.TryGetValue(key, out LinkedListNode<HeightTile> node))
+            {
+                m_Lru.Remove(node);
+                m_Lru.AddLast(node);
+                return node.Value;
+            }
+
+            var heights = new float[HeightTile.Size * HeightTile.Size];
+            m_Source.FillTile(Definition, key, heights);
+            var tile = new HeightTile(key, heights);
+            m_Cache[key] = m_Lru.AddLast(tile);
+
+            while (m_Cache.Count > MaxCachedTiles)
+            {
+                HeightTile oldest = m_Lru.First.Value;
+                m_Lru.RemoveFirst();
+                m_Cache.Remove(oldest.Key);
+            }
+
+            return tile;
+        }
+
+        /// <summary>Original height at sample (i, j) of a level, clamped to the map.</summary>
+        public float BaseSample(int level, int i, int j)
+        {
+            i = math.clamp(i, 0, SamplesX(level) - 1);
+            j = math.clamp(j, 0, SamplesZ(level) - 1);
+            HeightTile tile = GetBaseTile(level, i >> HeightTile.Shift, j >> HeightTile.Shift);
+            return tile[i & HeightTile.Mask, j & HeightTile.Mask];
+        }
+
+        // ------------------------------------------------------------------ layer 1
+
+        /// <summary>Terraforming delta at level-0 sample (i, j); 0 where nobody has terraformed.</summary>
+        public float Delta(int i, int j)
+        {
+            if (m_Delta.Count == 0)
+            {
+                return 0f;
+            }
+
+            i = math.clamp(i, 0, Definition.SamplesX - 1);
+            j = math.clamp(j, 0, Definition.SamplesZ - 1);
+            return m_Delta.TryGetValue(new int2(i >> HeightTile.Shift, j >> HeightTile.Shift), out float[] tile)
+                ? tile[((j & HeightTile.Mask) << HeightTile.Shift) + (i & HeightTile.Mask)]
+                : 0f;
+        }
+
+        /// <summary>
+        /// Sets the delta at a level-0 sample. Only <see cref="Terraformer"/> and
+        /// loading a save call this, so costs are always accounted for.
+        /// </summary>
+        internal void SetDelta(int i, int j, float value)
+        {
+            if (i < 0 || j < 0 || i >= Definition.SamplesX || j >= Definition.SamplesZ)
+            {
+                return;
+            }
+
+            var key = new int2(i >> HeightTile.Shift, j >> HeightTile.Shift);
+            if (!m_Delta.TryGetValue(key, out float[] tile))
+            {
+                if (value == 0f)
+                {
+                    return;
+                }
+
+                tile = new float[HeightTile.Size * HeightTile.Size];
+                m_Delta.Add(key, tile);
+            }
+
+            tile[((j & HeightTile.Mask) << HeightTile.Shift) + (i & HeightTile.Mask)] = value;
+        }
+
+        /// <summary>Drops delta tiles that went back to all zeros, and tells views what changed.</summary>
+        internal void CommitDeltas(float4 changedArea)
+        {
+            var empty = new List<int2>();
+            foreach (KeyValuePair<int2, float[]> pair in m_Delta)
+            {
+                if (Array.TrueForAll(pair.Value, v => v == 0f))
+                {
+                    empty.Add(pair.Key);
+                }
+            }
+
+            foreach (int2 key in empty)
+            {
+                m_Delta.Remove(key);
+            }
+
+            DeltaRevision++;
+            Changed?.Invoke(changedArea);
+        }
+
+        /// <summary>The non-empty layer-1 tiles, for saving.</summary>
+        public IEnumerable<KeyValuePair<int2, float[]>> DeltaTiles => m_Delta;
+
+        internal void ClearDeltas() => m_Delta.Clear();
+
+        internal void SetDeltaTile(int2 key, float[] values) => m_Delta[key] = values;
+
+        // ------------------------------------------------------------------ combined
+
+        /// <summary>Ground height at sample (i, j) of a level: layer 0 + layer 1.</summary>
+        public float Sample(int level, int i, int j) => BaseSample(level, i, j) + Delta(i << level, j << level);
+
+        /// <summary>Ground height at a world position, bilinear between level-0 samples.</summary>
+        public float HeightAt(float2 xz) => Interpolate(xz, includeDelta: true);
+
+        /// <summary>Original (layer 0) height at a world position.</summary>
+        public float BaseHeightAt(float2 xz) => Interpolate(xz, includeDelta: false);
+
+        float Interpolate(float2 xz, bool includeDelta)
+        {
+            float2 g = (Definition.Clamp(xz) - Definition.Min) / Definition.CellSize;
+            int i = (int)math.floor(g.x);
+            int j = (int)math.floor(g.y);
+            float fx = g.x - i;
+            float fz = g.y - j;
+
+            float h00 = Height(i, j), h10 = Height(i + 1, j), h01 = Height(i, j + 1), h11 = Height(i + 1, j + 1);
+            return math.lerp(math.lerp(h00, h10, fx), math.lerp(h01, h11, fx), fz);
+
+            float Height(int x, int z) => includeDelta ? Sample(0, x, z) : BaseSample(0, x, z);
+        }
+
+        /// <summary>Surface normal at a world position.</summary>
+        public float3 NormalAt(float2 xz)
+        {
+            float d = Definition.CellSize;
+            float hx = HeightAt(xz + new float2(d, 0f)) - HeightAt(xz - new float2(d, 0f));
+            float hz = HeightAt(xz + new float2(0f, d)) - HeightAt(xz - new float2(0f, d));
+            return math.normalize(new float3(-hx, 2f * d, -hz));
+        }
+
+        /// <summary>
+        /// Where a ray first meets the ground, for picking with the mouse. Marches
+        /// with steps that grow with distance, then refines by bisection.
+        /// </summary>
+        public bool Raycast(float3 origin, float3 direction, float maxDistance, out float3 hit)
+        {
+            hit = default;
+            direction = math.normalize(direction);
+            float t = 0f;
+            float previousT = 0f;
+            float previousGap = origin.y - HeightAt(origin.xz);
+            if (previousGap < 0f)
+            {
+                return false;
+            }
+
+            while (t < maxDistance)
+            {
+                t += math.max(Definition.CellSize * 0.5f, t * 0.005f);
+                float3 p = origin + direction * t;
+                float gap = p.y - HeightAt(p.xz);
+                if (gap <= 0f)
+                {
+                    float lo = previousT, hi = t;
+                    for (int k = 0; k < 20; k++)
+                    {
+                        float mid = (lo + hi) * 0.5f;
+                        float3 m = origin + direction * mid;
+                        if (m.y - HeightAt(m.xz) > 0f) lo = mid;
+                        else hi = mid;
+                    }
+
+                    hit = origin + direction * hi;
+                    return Definition.Contains(hit.xz);
+                }
+
+                previousT = t;
+                previousGap = gap;
+            }
+
+            return false;
+        }
+
+        public void Dispose()
+        {
+            m_Source.Dispose();
+            m_Cache.Clear();
+            m_Lru.Clear();
+            m_Delta.Clear();
+        }
+    }
+}
