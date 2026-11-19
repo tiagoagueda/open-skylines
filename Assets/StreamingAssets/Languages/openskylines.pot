@@ -274,6 +274,16 @@ msgstr ""
 msgid "Cheats on: {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Saves/SaveGameController.cs
+#, csharp-format
+msgid "Could not open {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+#, csharp-format
+msgid "Loaded {0}"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "1 week per hour"
 msgstr ""
@@ -544,7 +554,7 @@ msgstr ""
 msgid "Menu (Esc)"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/SaveGames.cs
 msgid "City"
 msgstr ""
 
@@ -589,8 +599,8 @@ msgstr ""
 msgid "Save"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Saving a city arrives with basic save and load (M1)."
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/LoadPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
+msgid "Load"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -603,6 +613,19 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Back"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Name"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Replace it?"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/SaveGameController.cs
+#, csharp-format
+msgid "Saved {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -660,16 +683,20 @@ msgstr ""
 msgid "Loading games is not available yet."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Menu/LoadPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
-msgid "Load"
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
-msgid "No saved games yet. Saving and loading a city arrives with basic save and load; your saves will be listed here."
+msgid "No saved games yet. Save a city from its menu (Esc), or wait for an autosave; your saves will be listed here."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "No scenarios installed yet. Scenarios come in packages, with a starting point and objectives; installed ones will be listed here."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+msgid "Delete"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+msgid "Delete?"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
@@ -768,10 +795,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Search"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Name"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -1136,6 +1159,30 @@ msgid "Interface size"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "AUTOSAVE"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "5 min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "10 min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "20 min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "30 min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Minutes of play between autosaves. The last three are kept in the saves folder."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "ADVISORS"
 msgstr ""
 
@@ -1306,4 +1353,89 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Open the music folder"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Saves the city, under the map's name and date when no name is given."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+#, csharp-format
+msgid "Saved to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Opens a saved game, by its name or file."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Which save? Type saves for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+#, csharp-format
+msgid "No save called '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+#, csharp-format
+msgid "Opening {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Lists the saved games, newest first."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "No saved games yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Shows or sets the minutes of play between autosaves."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Give a number of minutes, or off."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+#, csharp-format
+msgid "Autosave every {0} minutes of play, keeping {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Autosave is off."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Shows a hash of the whole simulation state, to compare two runs."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "There is no city."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveGameController.cs
+msgid "Autosave failed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveGameController.cs
+msgid "Could not save"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveGameController.cs
+msgid "No quicksave yet. F5 makes one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveGames.cs
+msgid "There is no city to save."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveGames.cs
+#, csharp-format
+msgid "Could not save: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveGames.cs
+msgid "needs a newer version of the game"
 msgstr ""

@@ -257,6 +257,8 @@ namespace OpenSkylines.UI
                 Name = "version", Help = "Shows the game and Unity versions.",
                 Run = _ => $"OpenSkylines {GameVersion.Current} · Unity {UnityEngine.Application.unityVersion}",
             });
+
+            SaveConsoleCommands.Register();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

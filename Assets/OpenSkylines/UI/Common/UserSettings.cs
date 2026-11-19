@@ -59,6 +59,12 @@ namespace OpenSkylines.UI
         /// <summary>Whether the new-game screen shows the cheats. Off until switched on from the console.</summary>
         public bool ShowCheats;
 
+        /// <summary>Minutes of play (unpaused) between autosaves; 0 switches autosave off.</summary>
+        public int AutosaveMinutes = 10;
+
+        /// <summary>How many autosaves are kept; the oldest is overwritten.</summary>
+        public int AutosaveSlots = 3;
+
         /// <summary>Lowest importance the notification timeline shows by default.</summary>
         public Importance TimelineMinimum = Importance.Info;
 

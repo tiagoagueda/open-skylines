@@ -105,6 +105,7 @@
     color: var(--os-dim);
 }
 .os-root .unity-button.os-quiet:hover { color: var(--os-text); background-color: rgba(255, 255, 255, 0.06); }
+.os-root .unity-button.os-danger { color: var(--os-danger); }
 
 /* Segmented choice: a row of buttons where one is selected. */
 .os-segmented { flex-direction: row; flex-wrap: wrap; }

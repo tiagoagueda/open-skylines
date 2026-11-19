@@ -445,10 +445,8 @@ namespace OpenSkylines.UI
             panel.Add(Ui.Text("Paused", "os-h2"));
             panel.Add(Ui.Button("Resume", () => SetPauseMenu(false), "os-menu-item", "os-primary"));
             panel.Add(Ui.Button("Settings", ShowSettings, "os-menu-item"));
-            var save = Ui.Button("Save", () => { }, "os-menu-item");
-            save.SetEnabled(false);
-            Ui.LocaliseTooltip(save, "Saving a city arrives with basic save and load (M1).");
-            panel.Add(save);
+            panel.Add(Ui.Button("Save", ShowSave, "os-menu-item"));
+            panel.Add(Ui.Button("Load", ShowLoad, "os-menu-item"));
             panel.Add(Ui.Button("Quit to the main menu", GameFlow.ReturnToMenu, "os-menu-item"));
             panel.Add(Ui.Button("Quit the game", GameFlow.Quit, "os-menu-item", "os-quiet"));
             m_PauseMenu.Add(panel);
@@ -482,6 +480,93 @@ namespace OpenSkylines.UI
                 m_PausedBeforeMenu = paused;
             }, "os-primary")));
             m_PauseMenu.Add(panel);
+        }
+
+        /// <summary>The pause menu's save page: a name (the map and date by default) and a Save button.</summary>
+        void ShowSave()
+        {
+            if (m_PauseMenu == null)
+            {
+                return;
+            }
+
+            m_PauseMenu.Clear();
+            var panel = Ui.Box("os-panel", "os-modal", "os-col");
+            panel.style.width = 480;
+            panel.Add(Ui.Text("Save", "os-h2"));
+            var name = new TextField { value = SaveGames.DefaultTitle() };
+            panel.Add(Ui.Field("Name", name));
+            var error = Ui.Raw(string.Empty, "os-error");
+            Button save = null;
+            save = Ui.Button("Save", () =>
+            {
+                string title = string.IsNullOrWhiteSpace(name.value) ? SaveGames.DefaultTitle() : name.value.Trim();
+                if (System.IO.File.Exists(SaveGames.PathFor(title)) && !save.ClassListContains("os-danger"))
+                {
+                    // Two presses to replace an existing save.
+                    save.AddToClassList("os-danger");
+                    Ui.Localise(save, "Replace it?");
+                    return;
+                }
+
+                var errors = new List<string>();
+                if (SaveGames.Save(title, errors) == null)
+                {
+                    error.text = string.Join(" ", errors);
+                    return;
+                }
+
+                NotificationFeed.Post(CalendarNow(), NotificationArea.General, Importance.Info, Translations.T("Saved {0}", title));
+                BackToPauseMenu();
+                SetPauseMenu(false);
+            }, "os-primary");
+            name.RegisterValueChangedCallback(_ =>
+            {
+                save.RemoveFromClassList("os-danger");
+                Ui.Localise(save, "Save");
+            });
+            panel.Add(error);
+            panel.Add(Ui.Box("os-footer").With(Ui.Button("Back", BackToPauseMenu), Ui.Box("os-grow"), save));
+            m_PauseMenu.Add(panel);
+        }
+
+        /// <summary>The pause menu's load page: the same list as the start menu's.</summary>
+        void ShowLoad()
+        {
+            if (m_PauseMenu == null)
+            {
+                return;
+            }
+
+            m_PauseMenu.Clear();
+            var panel = Ui.Box("os-panel", "os-modal", "os-col");
+            panel.style.width = 760;
+            panel.style.height = Length.Percent(80);
+            panel.Add(LoadPage.Build());
+            panel.Add(Ui.Box("os-footer").With(Ui.Button("Back", BackToPauseMenu, "os-primary")));
+            m_PauseMenu.Add(panel);
+        }
+
+        void BackToPauseMenu()
+        {
+            if (m_PauseMenu == null)
+            {
+                return;
+            }
+
+            m_PauseMenu.RemoveFromHierarchy();
+            m_PauseMenu = null;
+            bool paused = m_PausedBeforeMenu;
+            SetPauseMenu(true);
+            m_PausedBeforeMenu = paused;
+        }
+
+        static long CalendarNow()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return 0;
+            using EntityQuery query = world.EntityManager.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
         }
 
         // ---------- Every frame ----------

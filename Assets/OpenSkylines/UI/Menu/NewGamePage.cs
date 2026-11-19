@@ -535,7 +535,7 @@ namespace OpenSkylines.UI
                         }
 
                         TerrainMap map = MapStorage.Load(m_SelectedMap.Folder, out string name);
-                        Launch(setup, map, name);
+                        Launch(setup, map, name, m_SelectedMap.Folder);
                         break;
                     }
                 }
@@ -547,10 +547,10 @@ namespace OpenSkylines.UI
             }
         }
 
-        void Launch(GameSetup setup, TerrainMap map, string name)
+        void Launch(GameSetup setup, TerrainMap map, string name, string folder = null)
         {
             var errors = new List<string>();
-            if (!GameFlow.StartGame(setup, map, name, errors))
+            if (!GameFlow.StartGame(setup, map, name, errors, folder))
             {
                 m_Error.text = Translations.T("Could not start: {0}", string.Join(" ", errors));
             }
@@ -562,7 +562,7 @@ namespace OpenSkylines.UI
                 m_Picker.AreaWidth, m_Picker.AreaLength, m_CellSize, m_IncludeWater, m_IncludeLandUse);
             if (job.Done && job.Error == null)
             {
-                Launch(setup, job.Open(out string name), name);
+                Launch(setup, job.Open(out string name), name, job.OutputFolder);
                 return;
             }
 
@@ -607,7 +607,7 @@ namespace OpenSkylines.UI
                 }
                 else
                 {
-                    Launch(setup, job.Open(out string name), name);
+                    Launch(setup, job.Open(out string name), name, job.OutputFolder);
                 }
             }).Every(100);
         }

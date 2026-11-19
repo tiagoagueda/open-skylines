@@ -17,8 +17,8 @@ namespace OpenSkylines.UI
 
     /// <summary>
     /// Where the load page finds saved games and scenarios. Save and load
-    /// (M1) and scenarios (M3) plug in here by replacing these delegates; until
-    /// then both lists are empty and the page says so.
+    /// (<see cref="SaveGames"/>) and scenarios (M3) plug in here by replacing
+    /// these delegates.
     /// </summary>
     public static class GameCatalog
     {
@@ -38,11 +38,15 @@ namespace OpenSkylines.UI
             errors.Add(Translations.Mark("Loading games is not available yet."));
             return false;
         };
+
+        /// <summary>Deletes a saved game's file; null when saves cannot be deleted.</summary>
+        public static System.Func<string, bool> Delete;
     }
 
     public static class LoadPage
     {
-        public static VisualElement Build()
+        /// <summary>The load page. <paramref name="onOpened"/> runs after a save opened (the pause menu closes itself with it).</summary>
+        public static VisualElement Build(System.Action onOpened = null)
         {
             var page = Ui.Box("os-col", "os-grow");
             page.Add(Ui.Text("Load", "os-h2"));
@@ -61,7 +65,7 @@ namespace OpenSkylines.UI
                 if (entries.Count == 0)
                 {
                     body.Add(Ui.Box("os-empty").With(Ui.Text(showSaves
-                        ? "No saved games yet. Saving and loading a city arrives with basic save and load; your saves will be listed here."
+                        ? "No saved games yet. Save a city from its menu (Esc), or wait for an autosave; your saves will be listed here."
                         : "No scenarios installed yet. Scenarios come in packages, with a starting point and objectives; installed ones will be listed here.")));
                     return;
                 }
@@ -71,13 +75,39 @@ namespace OpenSkylines.UI
                 {
                     GameEntry e = entry;
                     var item = Ui.Box("os-list-item");
-                    item.Add(Ui.Box("os-col", "os-grow").With(Ui.Raw(e.Title, "os-list-item-title"), Ui.Raw(e.Detail, "os-note")));
+                    string when = e.Modified == default ? string.Empty : " · " + e.Modified.ToString("g", System.Globalization.CultureInfo.CurrentCulture);
+                    item.Add(Ui.Box("os-col", "os-grow").With(Ui.Raw(e.Title, "os-list-item-title"), Ui.Raw(e.Detail + when, "os-note")));
+                    if (showSaves && GameCatalog.Delete != null)
+                    {
+                        Button delete = null;
+                        delete = Ui.Button("Delete", () =>
+                        {
+                            // Two presses: the first asks, the second deletes.
+                            if (!delete.ClassListContains("os-danger"))
+                            {
+                                delete.AddToClassList("os-danger");
+                                Ui.Localise(delete, "Delete?");
+                                return;
+                            }
+
+                            if (GameCatalog.Delete(e.Path))
+                            {
+                                Show(true);
+                            }
+                        }, "os-quiet");
+                        item.Add(delete);
+                    }
+
                     item.Add(Ui.Button("Open", () =>
                     {
                         var errors = new List<string>();
                         if (!GameCatalog.Open(e, errors))
                         {
                             error.text = OpenSkylines.Core.Localization.Translations.T(string.Join(" ", errors));
+                        }
+                        else
+                        {
+                            onOpened?.Invoke();
                         }
                     }, "os-primary"));
                     list.Add(item);

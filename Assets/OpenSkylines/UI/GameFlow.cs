@@ -6,6 +6,7 @@ using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Terrain;
@@ -37,7 +38,7 @@ namespace OpenSkylines.UI
         /// scene. Returns false with reasons when the packages or ruleset
         /// cannot be loaded; the map is then left closed.
         /// </summary>
-        public static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors)
+        public static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors, string mapFolder = null)
         {
             List<ModPackage> installed = GameContent.FindInstalled(errors);
             IEnumerable<ModRequest> requests = installed
@@ -60,7 +61,7 @@ namespace OpenSkylines.UI
             ResetClock(setup);
             GameSpeed.Reset();
 
-            MapSession.Open(map, mapName);
+            MapSession.Open(map, mapName, mapFolder);
             NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Notable,
                 Translations.T("Welcome to {0}", mapName),
                 setup.Mode == GameMode.Sandbox
@@ -77,7 +78,9 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>Leaves the city for the start menu, throwing the world away.</summary>
-        public static void ReturnToMenu()
+        public static void ReturnToMenu() => ReturnToMenu(null);
+
+        static void ReturnToMenu(System.Action then)
         {
             void Loaded(Scene scene, LoadSceneMode mode)
             {
@@ -87,10 +90,97 @@ namespace OpenSkylines.UI
                 RecreateWorld();
                 ResetSessionState();
                 GameSpeed.Paused = true;
+                then?.Invoke();
             }
 
             SceneManager.sceneLoaded += Loaded;
             SceneManager.LoadScene(MenuScene);
+        }
+
+        /// <summary>
+        /// Opens a saved game: checks that its map and packages are here,
+        /// loads the packages and ruleset it was played with, then builds a
+        /// fresh world from it and opens the city, paused. From a running
+        /// city, the city is left first. Returns false with reasons when the
+        /// save cannot be opened; the running game is then untouched.
+        /// </summary>
+        public static bool LoadGame(string path, List<string> errors)
+        {
+            SaveFile file = SaveGames.Open(path, errors);
+            if (file == null)
+            {
+                return false;
+            }
+
+            // Everything that can fail without changing the running game first.
+            MapSaveSection.Reference map = MapSaveSection.Resolve(file, errors);
+            if (map == null)
+            {
+                return false;
+            }
+
+            SaveHeader header = file.Header;
+            string ruleset = string.IsNullOrEmpty(header.RulesetId) ? null : header.RulesetId;
+            if (!GameContent.StartGame(SaveGames.ModRequests(header), header.RulesetImposed ? ruleset : null,
+                    header.RulesetImposed ? null : ruleset, errors))
+            {
+                return false;
+            }
+
+            if (InMenu)
+            {
+                return Restore(file, map, errors);
+            }
+
+            ReturnToMenu(() =>
+            {
+                var late = new List<string>();
+                if (!Restore(file, map, late))
+                {
+                    NotificationFeed.Post(header.CalendarMs, NotificationArea.General, Importance.Warning,
+                        Translations.T("Could not open {0}", header.Title), string.Join(" ", late));
+                }
+            });
+            return true;
+        }
+
+        static bool Restore(SaveFile file, MapSaveSection.Reference map, List<string> errors)
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                RecreateWorld();
+                world = World.DefaultGameObjectInjectionWorld;
+            }
+
+            ResetSessionState();
+            var warnings = new List<string>();
+            try
+            {
+                MapSession.Open(map.Open(out string mapName), mapName, map.Folder);
+                WorldSaver.Restore(world.EntityManager, file.Chunks, SaveRegistry.Sections, warnings);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                errors.Add(e.Message);
+                MapSession.Close();
+                RecreateWorld();
+                return false;
+            }
+
+            GameSpeed.Reset();
+            GameSpeed.Paused = true;
+            SceneManager.LoadScene(CityScene);
+            NotificationFeed.Post(file.Header.CalendarMs, NotificationArea.General, Importance.Info,
+                Translations.T("Loaded {0}", file.Header.Title));
+            foreach (string w in warnings)
+            {
+                Debug.LogWarning("OpenSkylines: " + w);
+                NotificationFeed.Post(file.Header.CalendarMs, NotificationArea.General, Importance.Warning, w);
+            }
+
+            return true;
         }
 
         public static void Quit()

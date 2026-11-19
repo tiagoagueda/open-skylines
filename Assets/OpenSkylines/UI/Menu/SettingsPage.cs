@@ -193,6 +193,18 @@ namespace OpenSkylines.UI
             });
             scroll.Add(Ui.Field("Interface size", Ui.Box("os-row").With(scale, scaleValue)));
 
+            scroll.Add(Ui.Text("AUTOSAVE", "os-h3"));
+            scroll.Add(Ui.Segmented(new List<(int, string)>
+                {
+                    (0, "Off"),
+                    (5, "5 min"),
+                    (10, "10 min"),
+                    (20, "20 min"),
+                    (30, "30 min"),
+                },
+                () => settings.AutosaveMinutes, v => { settings.AutosaveMinutes = v; Changed(); }));
+            scroll.Add(Ui.Text("Minutes of play between autosaves. The last three are kept in the saves folder.", "os-note"));
+
             scroll.Add(Ui.Text("ADVISORS", "os-h3"));
             scroll.Add(Ui.Text("Advisors warn about problems in their area and suggest fixes. Switch off the ones you do not want to hear from.", "os-note"));
             var advisors = Ui.Box("os-segmented");
