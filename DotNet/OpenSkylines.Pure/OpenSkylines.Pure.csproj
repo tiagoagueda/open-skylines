@@ -23,6 +23,7 @@
     <Compile Include="$(OsDir)Core\Modding\**\*.cs" />
     <Compile Include="$(OsDir)Core\Setup\DisplayUnits.cs" />
     <Compile Include="$(OsDir)Core\Setup\GameSetup.cs" />
+    <Compile Include="$(OsDir)Core\Sky\*.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GeoTiff.cs" />
     <Compile Include="$(OsDir)UI\Common\LucideIcons.cs" />
     <Compile Include="$(OsDir)UI\Hud\GameDates.cs" />
