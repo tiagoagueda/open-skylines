@@ -86,10 +86,12 @@ namespace OpenSkylines.Core.Politics
         public int TermYears { get; set; } = 4;
         public int MaxConsecutiveTerms { get; set; }
         public string MayorFrom => "assembly";
+        // i18n-ignore: test rules, never shown in a game
         public IReadOnlyList<BodyView> Bodies { get; } = new[] { new BodyView { Id = "assembly", Name = "Municipal assembly" } };
 
         public IReadOnlyList<TaxView> MunicipalTaxes { get; set; } = new[]
         {
+            // i18n-ignore: test rules, never shown in a game
             new TaxView { Id = "property_residential", Name = "Property tax, homes", DefaultRateBp = 40, MinRateBp = 10, MaxRateBp = 200 },
         };
 

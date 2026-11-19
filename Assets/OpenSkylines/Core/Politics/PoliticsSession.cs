@@ -52,6 +52,12 @@ namespace OpenSkylines.Core.Politics
         /// <summary>Who a player action is proposed by: the player's party, or the mayor's office when nothing runs.</summary>
         public static int PlayerSponsor => Current?.PlayerPartyId ?? -1;
 
+        /// <summary>Makes a world the running one (tests).</summary>
+        internal static void Use(PoliticsWorld world) => Current = world;
+
+        /// <summary>Forgets the running game's politics but keeps the plugged-in services (the world is being thrown away).</summary>
+        public static void EndGame() => Current = null;
+
         public static void Reset()
         {
             Current = null;

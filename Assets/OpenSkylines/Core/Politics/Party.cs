@@ -51,6 +51,8 @@ namespace OpenSkylines.Core.Politics
     /// <summary>Invents a town's parties on the ideology axes, deterministically from the seed.</summary>
     public static class PartyGenerator
     {
+        // Party names are proper nouns, generated once per game and not translated (like a real party abroad).
+        // i18n-ignore: generated party names
         static readonly string[] s_Kinds = { "Party", "Alliance", "Movement", "Union", "List", "Citizens", "Front", "Platform" };
 
         /// <summary>
@@ -155,9 +157,13 @@ namespace OpenSkylines.Core.Politics
             string[] words;
             switch (axis)
             {
+                // i18n-ignore: generated party names
                 case Axis.Economy: words = value >= 0 ? new[] { "Free Enterprise", "Liberal", "Taxpayers'", "Enterprise" } : new[] { "Workers'", "Solidarity", "Social", "Fair Share" }; break;
+                // i18n-ignore: generated party names
                 case Axis.Environment: words = value >= 0 ? new[] { "Green", "Clean Air", "Ecology", "Nature" } : new[] { "Industry", "Jobs First", "Development", "Prosperity" }; break;
+                // i18n-ignore: generated party names
                 case Axis.Growth: words = value >= 0 ? new[] { "Progress", "Build", "Growth", "Forward" } : new[] { "Heritage", "Conservation", "Our Town", "Village" }; break;
+                // i18n-ignore: generated party names
                 default: words = value >= 0 ? new[] { "Open City", "Future", "Equality", "New Generation" } : new[] { "Family", "Tradition", "Common Sense", "Community" }; break;
             }
 

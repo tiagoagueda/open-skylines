@@ -123,7 +123,8 @@ namespace OpenSkylines.Scripting
                     throw new ArgumentException(FormattableString.Invariant($"set_tax_rate: '{id}' must be from {tax.MinRateBp / 10_000.0} to {tax.MaxRateBp / 10_000.0}"));
                 }
 
-                return new SetTaxRateCommand(id, (int)rate, tax.MinRateBp, tax.MaxRateBp);
+                // The rules themselves set it: no vote.
+                return new SetTaxRateCommand(id, (int)rate, tax.MinRateBp, tax.MaxRateBp, approved: true);
             });
             Register("unlock", args =>
                 new UnlockFeatureCommand(args.String("feature"), args.Has("message") ? args.String("message") : null));

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Rules;
 using Unity.Collections;
 using Unity.Entities;
@@ -110,6 +111,11 @@ namespace OpenSkylines.Commands
     /// Sets a municipal tax rate. The ruleset's range is checked where the
     /// command is built (the tax tool or a script) and again here, so a
     /// stale command can never apply an out-of-range rate.
+    ///
+    /// While politics runs, a player's change goes through it first: if the
+    /// ruleset wants the assembly to vote on tax rates, the command becomes
+    /// a proposal and its approved copy is applied once the vote passes.
+    /// Scripts (the rules themselves) and approved copies apply at once.
     /// </summary>
     public sealed class SetTaxRateCommand : ISimCommand
     {
@@ -118,17 +124,26 @@ namespace OpenSkylines.Commands
         public readonly int MinRateBp;
         public readonly int MaxRateBp;
 
-        public SetTaxRateCommand(string taxId, int rateBp, int minRateBp, int maxRateBp)
+        /// <summary>Already approved (by politics, or because a script set it): apply without asking.</summary>
+        public readonly bool Approved;
+
+        public SetTaxRateCommand(string taxId, int rateBp, int minRateBp, int maxRateBp, bool approved = false)
         {
             TaxId = taxId ?? throw new ArgumentNullException(nameof(taxId));
             RateBp = rateBp;
             MinRateBp = minRateBp;
             MaxRateBp = maxRateBp;
+            Approved = approved;
         }
 
         public void Apply(EntityManager em, ulong tick)
         {
             if (RateBp < MinRateBp || RateBp > MaxRateBp)
+            {
+                return;
+            }
+
+            if (!Approved && PoliticsSession.Current != null && !PoliticalGate.TaxRate(em, this))
             {
                 return;
             }
@@ -147,6 +162,8 @@ namespace OpenSkylines.Commands
 
             rates.Add(new TaxRateSetting { TaxId = id, RateBp = RateBp });
         }
+
+        public SetTaxRateCommand AsApproved() => new SetTaxRateCommand(TaxId, RateBp, MinRateBp, MaxRateBp, approved: true);
     }
 
     /// <summary>A message on the notification timeline from a ruleset or scenario script.</summary>

@@ -37,7 +37,7 @@ namespace OpenSkylines.Core.Politics
     /// <summary>The national government: its own agenda and its own elections.</summary>
     public sealed class NationalGovernment
     {
-        public string Name = "National government";
+        public string Name = Translations.Mark("National government");
         public Ideology Ideology;
         public long NextElectionDay;
 
@@ -110,6 +110,9 @@ namespace OpenSkylines.Core.Politics
         public PoliticsServices Services => m_Services;
         public uint Seed => m_Seed;
 
+        /// <summary>True once the first day has been stepped (the founding assembly exists).</summary>
+        public bool Started => m_Started;
+
         /// <summary>The calendar day (days since 1 January 1970) politics last stepped to.</summary>
         public long Day { get; private set; }
 
@@ -119,6 +122,12 @@ namespace OpenSkylines.Core.Politics
         public int MayorPartyId { get; private set; }
         public Party MayorParty => MayorPartyId >= 0 && MayorPartyId < m_Parties.Count ? m_Parties[MayorPartyId] : null;
         public bool PlayerIsMayor => MayorPartyId == PlayerPartyId;
+
+        /// <summary>Cheat: the player governs whatever the elections say (elections still fill the assembly).</summary>
+        public bool PlayerKeepsOffice;
+
+        /// <summary>Cheat (god mode): the player also acts as the national government and decides what the state decides.</summary>
+        public bool PlayerActsAsState;
 
         /// <summary>Consecutive terms the mayor's party has held the office (a new candidate resets it).</summary>
         public int MayorTerms { get; private set; } = 1;
@@ -340,7 +349,8 @@ namespace OpenSkylines.Core.Politics
             m_Proposals.Add(p);
 
             bool mayorsSide = p.SponsorParty < 0 || p.SponsorParty == MayorPartyId;
-            if (p.Rule.By == Approver.Mayor && p.Rule.ConsultationDays == 0 && !p.Rule.StateOpinion && mayorsSide)
+            bool asState = p.Rule.By == Approver.State && PlayerActsAsState && (p.SponsorParty == PlayerPartyId || p.SponsorParty < 0);
+            if ((p.Rule.By == Approver.Mayor && p.Rule.ConsultationDays == 0 && !p.Rule.StateOpinion && mayorsSide) || asState)
             {
                 p.Stage = ProposalStage.Enacted;
                 p.SettledDay = Day;
@@ -1143,10 +1153,11 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>
         /// A real failure another system noticed: a project over budget or
-        /// late, a disaster handled badly. Big enough failures become
+        /// late, a disaster handled badly. <paramref name="subject"/> is a name
+        /// or a <see cref="LocalText"/> ("the bridge over {0}"). Big enough failures become
         /// scandals for the mayor's party; there is no other way to have one.
         /// </summary>
-        public void ReportFailure(FailureKind kind, string subject, long expected, long actual, MapPoint? where = null)
+        public void ReportFailure(FailureKind kind, object subject, long expected, long actual, MapPoint? where = null)
         {
             int severity;
             switch (kind)
@@ -1165,9 +1176,9 @@ namespace OpenSkylines.Core.Politics
 
             Party mayor = MayorParty;
             mayor.TrustBp = Math.Max(500, mayor.TrustBp - Math.Min(3_000, severity / 4));
-            string headline = kind == FailureKind.CostOverrun ? "Scandal: {0} runs far over budget"
-                : kind == FailureKind.Delay ? "Scandal: {0} is badly delayed"
-                : "Scandal: {0} was handled poorly";
+            string headline = kind == FailureKind.CostOverrun ? Translations.Mark("Scandal: {0} runs far over budget")
+                : kind == FailureKind.Delay ? Translations.Mark("Scandal: {0} is badly delayed")
+                : Translations.Mark("Scandal: {0} was handled poorly");
             Publish(NewsKind.Scandal, headline, mayor.Id, -Math.Min(8_000, 2_000 + severity / 2), 3, decayDays: 150,
                 location: where, radius: where.HasValue ? 1_500 : 0, args: subject);
             Scandals++;
@@ -1201,7 +1212,7 @@ namespace OpenSkylines.Core.Politics
 
         void NoConfidenceResult(Proposal p, VoteRecord record)
         {
-            if (!record.Passed)
+            if (!record.Passed || (PlayerKeepsOffice && PlayerIsMayor))
             {
                 Publish(NewsKind.Vote, "The mayor survives a motion of no confidence", MayorPartyId, 800, 1);
                 Settle(p, ProposalStage.Rejected);
@@ -1333,6 +1344,11 @@ namespace OpenSkylines.Core.Politics
             }
 
             bool playerWasMayor = PlayerIsMayor;
+            if (PlayerKeepsOffice)
+            {
+                winner = PlayerPartyId;
+            }
+
             MayorTerms = winner == MayorPartyId && !freshCandidate ? MayorTerms + 1 : 1;
             MayorPartyId = winner;
             result.MayorParty = winner;

@@ -1,0 +1,194 @@
+using System;
+using System.Globalization;
+using System.Linq;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Politics;
+using OpenSkylines.Core.Rules;
+using Unity.Entities;
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>Puts player decisions through politics before they apply.</summary>
+    public static class PoliticalGate
+    {
+        /// <summary>True when the tax change may apply now; otherwise it is on its way as a proposal (or changes nothing).</summary>
+        public static bool TaxRate(EntityManager em, SetTaxRateCommand command)
+        {
+            PoliticsWorld w = PoliticsSession.Current;
+            TaxView tax = w.Rules.MunicipalTaxes.FirstOrDefault(t => t.Id == command.TaxId);
+            int now = RulesStateAccess.TaxRateBp(em, command.TaxId, tax.Id != null ? tax.DefaultRateBp : command.RateBp);
+            if (now == command.RateBp)
+            {
+                return true;
+            }
+
+            bool raise = command.RateBp > now;
+            var city = new int[Topics.Count];
+            city[(int)Topic.Taxes] = raise ? -2_000 : 2_000;
+            city[(int)Topic.Services] = raise ? 800 : -800;
+            string rate = (command.RateBp / 100.0).ToString("0.##", CultureInfo.CurrentCulture);
+            var request = new ProposalRequest
+            {
+                Kind = Decisions.TaxRate,
+                Title = raise ? "Raise {0} to {1} %" : "Cut {0} to {1} %",
+                TitleArgs = new object[] { tax.Name ?? command.TaxId, rate },
+                SponsorParty = w.PlayerPartyId,
+                Stance = new Ideology(raise ? -50 : 50, 0, 0, 0),
+                CityImpactBp = city,
+                Effect = new ProposalEffect { Kind = Decisions.TaxRate, Target = command.TaxId, Value = command.RateBp },
+                Payload = command.AsApproved(),
+            };
+            return PoliticsSession.Gate(request, out _);
+        }
+    }
+
+    /// <summary>A player action in politics. Does nothing when no politics runs (no ruleset).</summary>
+    public abstract class PoliticsCommand : ISimCommand
+    {
+        public void Apply(EntityManager em, ulong tick)
+        {
+            PoliticsWorld w = PoliticsSession.Current;
+            if (w == null)
+            {
+                return;
+            }
+
+            string refusal = Act(w);
+            if (refusal != null)
+            {
+                using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+                long now = q.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+                NotificationFeed.Post(now, NotificationArea.Politics, Importance.Info, Translations.T(refusal), source: "politics");
+            }
+        }
+
+        /// <summary>Does it; returns null, or English saying why it could not (shown to the player).</summary>
+        protected abstract string Act(PoliticsWorld w);
+    }
+
+    /// <summary>How the player's party votes on a proposal (null: by the party's line).</summary>
+    public sealed class SetPartyVoteCommand : PoliticsCommand
+    {
+        public readonly int ProposalId;
+        public readonly Vote? Vote;
+
+        public SetPartyVoteCommand(int proposalId, Vote? vote)
+        {
+            ProposalId = proposalId;
+            Vote = vote;
+        }
+
+        protected override string Act(PoliticsWorld w) => w.SetPlayerVote(ProposalId, Vote) ? null : Translations.Mark("That vote is over");
+    }
+
+    /// <summary>The mayor puts a proposal to a local referendum.</summary>
+    public sealed class CallReferendumCommand : PoliticsCommand
+    {
+        public readonly int ProposalId;
+
+        public CallReferendumCommand(int proposalId) => ProposalId = proposalId;
+
+        protected override string Act(PoliticsWorld w) => w.CallReferendum(ProposalId) ? null : Translations.Mark("A referendum cannot be called on this");
+    }
+
+    /// <summary>The player's party starts a petition against a proposal.</summary>
+    public sealed class StartPetitionCommand : PoliticsCommand
+    {
+        public readonly int ProposalId;
+
+        public StartPetitionCommand(int proposalId) => ProposalId = proposalId;
+
+        protected override string Act(PoliticsWorld w) => w.StartPetition(ProposalId) ? null : Translations.Mark("A petition is already running, or it is too late");
+    }
+
+    /// <summary>The player takes back a proposal of theirs.</summary>
+    public sealed class WithdrawProposalCommand : PoliticsCommand
+    {
+        public readonly int ProposalId;
+
+        public WithdrawProposalCommand(int proposalId) => ProposalId = proposalId;
+
+        protected override string Act(PoliticsWorld w) => w.Withdraw(ProposalId, w.PlayerPartyId) ? null : Translations.Mark("Only its sponsor can withdraw it, before it is decided");
+    }
+
+    /// <summary>The player, as mayor, decides a proposal that is the mayor's to decide.</summary>
+    public sealed class DecideProposalCommand : PoliticsCommand
+    {
+        public readonly int ProposalId;
+        public readonly bool Approve;
+
+        public DecideProposalCommand(int proposalId, bool approve)
+        {
+            ProposalId = proposalId;
+            Approve = approve;
+        }
+
+        protected override string Act(PoliticsWorld w) => w.DecideAsMayor(ProposalId, Approve) ? null : Translations.Mark("Only the mayor decides this");
+    }
+
+    /// <summary>The player, as mayor, asks a party into the government.</summary>
+    public sealed class ProposeCoalitionCommand : PoliticsCommand
+    {
+        public readonly int PartyId;
+
+        public ProposeCoalitionCommand(int partyId) => PartyId = partyId;
+
+        protected override string Act(PoliticsWorld w) => w.ProposeCoalition(PartyId, out string reason) ? null : reason;
+    }
+
+    /// <summary>The player, as mayor, ends the coalition with a party.</summary>
+    public sealed class EndCoalitionCommand : PoliticsCommand
+    {
+        public readonly int PartyId;
+
+        public EndCoalitionCommand(int partyId) => PartyId = partyId;
+
+        protected override string Act(PoliticsWorld w) => w.EndCoalition(PartyId) ? null : Translations.Mark("That party is not in the government");
+    }
+
+    /// <summary>The player's campaign makes a promise from the list.</summary>
+    public sealed class MakePromiseCommand : PoliticsCommand
+    {
+        public readonly PromiseKind Kind;
+        public readonly string Target;
+        public readonly Topic Topic;
+
+        public MakePromiseCommand(PromiseKind kind, string target, Topic topic)
+        {
+            Kind = kind;
+            Target = target;
+            Topic = topic;
+        }
+
+        protected override string Act(PoliticsWorld w)
+        {
+            var wanted = new PromiseSpec { Kind = Kind, Target = Target, Topic = Topic };
+            PromiseSpec[] options = w.PromiseOptions().Where(o => o.Equals(wanted)).ToArray();
+            if (options.Length == 0)
+            {
+                return Translations.Mark("Already promised");
+            }
+
+            return w.MakePromise(options[0], out string reason) ? null : reason;
+        }
+    }
+
+    /// <summary>How much of the party funds the player's campaign spends.</summary>
+    public sealed class SetCampaignSpendingCommand : PoliticsCommand
+    {
+        public readonly long Cents;
+
+        public SetCampaignSpendingCommand(long cents) => Cents = cents;
+
+        protected override string Act(PoliticsWorld w) => w.SetCampaignSpending(Cents) ? null : Translations.Mark("The party does not have that much");
+    }
+
+    /// <summary>The player's party, in opposition, tables a motion of no confidence in the mayor.</summary>
+    public sealed class NoConfidenceCommand : PoliticsCommand
+    {
+        protected override string Act(PoliticsWorld w) =>
+            w.TableNoConfidence(w.PlayerPartyId) != null ? null : Translations.Mark("A motion cannot be tabled now");
+    }
+}

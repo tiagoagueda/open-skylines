@@ -382,5 +382,19 @@ namespace OpenSkylines.Tests
             Assert.AreEqual(Vote.Against, p.Vote.ByParty[w.PlayerPartyId]);
             Assert.AreEqual(Vote.For, p.Vote.ByParty[ai], "a party backs its own motion");
         }
+
+        [Test]
+        public void CheatsLetThePlayerKeepTheOfficeAndActAsTheState()
+        {
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.Merger] = new ApprovalRule { By = Approver.State };
+            PoliticsWorld w = World(out _, rules: rules, player: new Ideology(100, -100, 100, -100));
+            w.PlayerKeepsOffice = true;
+            w.PlayerActsAsState = true;
+            w.PlayerParty.TrustBp = 500;
+            Assert.AreEqual(ProposalStage.Enacted, w.Submit(new ProposalRequest { Kind = Decisions.Merger, Title = "Merge with the next town", SponsorParty = w.PlayerPartyId }).Stage);
+            RunUntil(w, w.NextElectionDay);
+            Assert.IsTrue(w.PlayerIsMayor);
+        }
     }
 }
