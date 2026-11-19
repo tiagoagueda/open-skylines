@@ -541,7 +541,9 @@ Answers move to Decisions as they are made.
 - Traffic engine: keep moving visible agents every tick (our 30 Hz DOTS
   design, smooth to watch), or adopt A/B Street's discrete-event engine
   (much cheaper for whole cities), or tick for watched areas and events
-  elsewhere?
+  elsewhere? Tiago leans towards the mix (19 November 2026) and will settle
+  it during development; until then, keep the lane and turn model separate
+  from the movement code.
 
 ### Systems
 - The exact list of achievements and what each allows (with M3).
