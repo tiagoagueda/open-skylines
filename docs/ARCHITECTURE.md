@@ -61,6 +61,14 @@ Kept where it is cheap:
 That makes bugs reproducible from a seed and a command log, and leaves
 lockstep multiplayer possible later, without promising it.
 
+## Saves
+
+Each system saves its own state through a `SaveSection` (see
+[SAVES.md](SAVES.md)). Entities that a save must refer to carry a
+`PersistentId` from a saved counter, so a city saves to the same bytes
+however its entity indices were shuffled, and `WorldSaver.StateHash` can
+compare two runs.
+
 ## Presentation
 
 GameObjects and MonoBehaviours, because the hot path is not here and the tooling

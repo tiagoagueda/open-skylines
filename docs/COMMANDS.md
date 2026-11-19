@@ -23,6 +23,11 @@ closes. Commands are not case sensitive.
 | `notify info\|notable\|warning\|critical <text>` | Posts a test notification to the timeline | Notification timeline |
 | `language [code]` | Lists the languages, or switches to one (`language en-GB`, `language pt-PT`), saved in `settings.json`. `language qps-ploc` is a made-up test language: translated text comes out accented and in brackets, so anything still in plain English skipped the translations | This computer |
 | `version` | Shows the game and Unity versions | Read only |
+| `save [name]` | Saves the city; without a name, under the map's name and date | Saves folder |
+| `load <name>` | Opens a saved game, by its name or file | Leaves the city and opens the save |
+| `saves` | Lists the saved games, newest first | Read only |
+| `autosave [minutes\|off]` | Shows or sets the minutes of play between autosaves (saved in `settings.json`) | This computer |
+| `statehash` | Shows a hash of the whole simulation state, to compare two runs (see [SAVES.md](SAVES.md)) | Read only |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with
@@ -53,6 +58,8 @@ games stay deterministic and replay the same. Systems add commands with
 | F6 | Change the calendar pace (1 day, 1 week or 1 month per hour) |
 | Esc | Cancel the current road or tool; with no tool on, open the pause menu |
 | F10 | Open or close the pause menu |
+| F5 | Quicksave (to the save called Quicksave) |
+| F8 | Open the quicksave |
 | 1 | Road tool (straight) |
 | 2 | Road tool (curved) |
 | 3 | Bulldoze |

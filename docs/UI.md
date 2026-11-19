@@ -92,8 +92,10 @@ lists the planned map modes this way. Notifications come from anywhere with
 an entry with a location moves the camera there when clicked. Advisors (M2)
 should check `UserSettings.Current.IsAdvisorMuted(area)` before posting.
 
-Saved games and scenarios appear on the load page once `GameCatalog.ListSaves`,
-`ListScenarios` and `Open` are set by save and load (M1) and scenarios (M3).
+Saved games appear on the load page through `GameCatalog.ListSaves`, `Open`
+and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
+scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages
+use the same code.
 
 ## Text
 
@@ -159,7 +161,8 @@ Four tabs, all saved in `settings.json` and applied at once:
 **Ctrl+Shift+C** opens and closes the console, in the menu and in a city.
 Enter runs a command, Up and Down walk the history, Tab completes, Esc
 closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
-`pace day|week|month`, `date`, `notify`, `language`, `version`, `clear`.
+`pace day|week|month`, `date`, `notify`, `language`, `version`, `clear`,
+`save`, `load`, `saves`, `autosave`, `statehash`.
 
 - **Cheats are hidden by default.** The cheats section of the new-game
   screen appears only after `cheats on`; the choice is saved in
