@@ -310,6 +310,11 @@ namespace OpenSkylines.Presentation.Tools
 
         void OnGUI()
         {
+            if (ToolCoordinator.GameUiShowsToolbar)
+            {
+                return;
+            }
+
             const float width = 380f;
             const float height = 64f;
             m_ToolbarRect = new Rect(10f, Screen.height - height - 10f, width, height);
@@ -331,7 +336,8 @@ namespace OpenSkylines.Presentation.Tools
             else if (!on && m_Mode == mode) SetMode(Mode.None);
         }
 
-        string Hint()
+        /// <summary>One line telling the player what to do next with the current mode.</summary>
+        public string Hint()
         {
             switch (m_Mode)
             {

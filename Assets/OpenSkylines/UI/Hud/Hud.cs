@@ -1,0 +1,645 @@
+using System.Collections.Generic;
+using System.Linq;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Presentation.Cameras;
+using OpenSkylines.Presentation.Tools;
+using OpenSkylines.Simulation;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// The in-game interface: the top bar (menu, city, date and pace, game
+    /// speed, money, population, timeline), the toolbar with the tools and
+    /// overlays, the notification timeline and the pause menu.
+    ///
+    /// It only reads the simulation and issues commands; game speed is local
+    /// to this machine (see <see cref="GameSpeed"/>). Installs itself in any
+    /// scene with the city camera, next to the city views.
+    /// </summary>
+    public sealed class Hud : MonoBehaviour
+    {
+        VisualElement m_Root;
+        Label m_CityName;
+        Label m_Date;
+        Label m_Time;
+        Button m_Pace;
+        Button m_PauseButton;
+        Icon m_PauseIcon;
+        readonly Dictionary<int, Button> m_SpeedButtons = new Dictionary<int, Button>();
+        Label m_Money;
+        Label m_MoneyLabel;
+        Label m_Population;
+        Label m_Hint;
+        VisualElement m_Toolbar;
+        readonly List<(HudTool tool, Button button)> m_ToolButtons = new List<(HudTool, Button)>();
+        Button m_OverlayButton;
+        VisualElement m_OverlayPopup;
+        Timeline m_Timeline;
+        Button m_TimelineButton;
+        Label m_Unread;
+        VisualElement m_PauseMenu;
+        bool m_PausedBeforeMenu;
+        bool m_AnyToolWasActive;
+        bool m_ToolbarDirty = true;
+
+        EntityQuery m_ClockQuery;
+        World m_QueryWorld;
+        long m_LastDay = long.MinValue;
+        long m_LastMonth = long.MinValue;
+        CalendarPace? m_LastPace;
+
+        RoadTool m_RoadTool;
+        TerraformTool m_TerraformTool;
+        LandUseTool m_LandUseTool;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Install()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            InstallInActiveScene();
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => InstallInActiveScene();
+
+        static void InstallInActiveScene()
+        {
+            if (FindAnyObjectByType<RtsCameraController>() == null || FindAnyObjectByType<Hud>() != null)
+            {
+                return;
+            }
+
+            new GameObject("Game UI").AddComponent<Hud>();
+        }
+
+        void Start()
+        {
+            // The city views and tools are added by CityBootstrap in the same frame.
+            m_RoadTool = FindAnyObjectByType<RoadTool>();
+            m_TerraformTool = FindAnyObjectByType<TerraformTool>();
+            m_LandUseTool = FindAnyObjectByType<LandUseTool>();
+            RegisterBuiltIns();
+
+            m_Root = Ui.CreateDocument(gameObject);
+            Build();
+            ToolCoordinator.GameUiShowsToolbar = true;
+            ToolCoordinator.PointerOverUi = screen => Ui.IsPointerOver(m_Root, screen);
+            HudRegistry.Changed += MarkToolbarDirty;
+            Translations.Changed += Rebuild;
+        }
+
+        void OnDestroy()
+        {
+            ToolCoordinator.GameUiShowsToolbar = false;
+            ToolCoordinator.PointerOverUi = null;
+            HudRegistry.Changed -= MarkToolbarDirty;
+            Translations.Changed -= Rebuild;
+
+            // The tools these entries drive belong to this city; a new city registers its own.
+            HudRegistry.Clear();
+        }
+
+        void MarkToolbarDirty() => m_ToolbarDirty = true;
+
+        void Rebuild()
+        {
+            if (m_Root == null)
+            {
+                return;
+            }
+
+            bool timelineOpen = m_Timeline != null && m_Timeline.IsOpen;
+            Build();
+            if (timelineOpen)
+            {
+                m_Timeline.SetOpen(true);
+            }
+        }
+
+        // ---------- Built-in tools and overlays ----------
+
+        void RegisterBuiltIns()
+        {
+            if (m_RoadTool != null)
+            {
+                RoadTool road = m_RoadTool;
+                void Road(string id, string name, IconKind icon, string key, RoadTool.Mode mode) => HudRegistry.Register(new HudTool
+                {
+                    Id = id, Group = "Roads", Order = 0, Name = name, Icon = icon, Key = key,
+                    IsActive = () => road != null && road.CurrentMode == mode,
+                    Toggle = () => road.SetMode(road.CurrentMode == mode ? RoadTool.Mode.None : mode),
+                    Hint = () => road.Hint(),
+                });
+                Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
+                Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
+                Road("road.bulldoze", "Bulldoze", IconKind.Bulldoze, "3", RoadTool.Mode.Bulldoze);
+            }
+
+            if (m_TerraformTool != null)
+            {
+                TerraformTool terraform = m_TerraformTool;
+                void Ground(string id, string name, IconKind icon, string key, TerraformOperation operation) => HudRegistry.Register(new HudTool
+                {
+                    Id = id, Group = "Terrain", Order = 10, Name = name, Icon = icon, Key = key,
+                    IsActive = () => terraform != null && terraform.IsActive && terraform.Operation == operation,
+                    Toggle = () =>
+                    {
+                        if (terraform.IsActive && terraform.Operation == operation) terraform.Deactivate();
+                        else terraform.Select(operation);
+                    },
+                    Hint = () =>
+                    {
+                        string how = GameSession.IsScenarioEditor
+                            ? Translations.T("Hold the left button on the ground. [ and ] change the brush. Free in the scenario editor.")
+                            : Translations.T("Hold the left button on the ground. [ and ] change the brush. Moving earth costs money in a game.");
+                        if (!terraform.HasHover)
+                        {
+                            return how;
+                        }
+
+                        return how + "\n" + Translations.T("Brush {0}: each step moves {1} for {2}.",
+                            DisplayUnits.Length(terraform.Radius), DisplayUnits.Volume(terraform.Estimate.Volume), DisplayUnits.Money(terraform.Estimate.Cost));
+                    },
+                });
+                Ground("terrain.raise", "Raise the ground", IconKind.Raise, "4", TerraformOperation.Raise);
+                Ground("terrain.lower", "Lower the ground", IconKind.Lower, "5", TerraformOperation.Lower);
+                Ground("terrain.flatten", "Flatten to where the stroke starts", IconKind.Flatten, "6", TerraformOperation.Flatten);
+                Ground("terrain.smooth", "Smooth", IconKind.Smooth, "7", TerraformOperation.Smooth);
+                Ground("terrain.restore", "Restore the original ground", IconKind.Restore, "8", TerraformOperation.Restore);
+            }
+
+            if (m_LandUseTool != null)
+            {
+                LandUseTool landUse = m_LandUseTool;
+                HudRegistry.Register(new HudTool
+                {
+                    Id = "planning.landuse", Group = "Planning", Order = 20, Name = "Land-use plan", Icon = IconKind.LandUse, Key = "L",
+                    IsActive = () => landUse != null && landUse.Shown,
+                    Toggle = () => landUse.Show(!landUse.Shown),
+                    Hint = () => GameSession.IsScenarioEditor
+                        ? Translations.T("Pick a class in the legend and paint. In a game the plan changes only through politics.")
+                        : Translations.T("What may be built where. In a game the plan changes only through politics."),
+                });
+                HudRegistry.Register(new HudOverlay
+                {
+                    Id = "landuse", Name = "Land-use plan",
+                    IsShown = () => landUse != null && landUse.Shown,
+                    Show = shown => landUse.Show(shown),
+                });
+            }
+
+            // Map modes from the player experience design, listed with the milestone that brings each.
+            void Coming(string id, string name, string coming) => HudRegistry.Register(new HudOverlay { Id = id, Name = name, Coming = coming });
+            Coming("traffic", "Traffic", "Arrives with cars on the roads (M1).");
+            Coming("zoning", "Zoning", "Arrives with zoning and buildings (M2).");
+            Coming("utilities", "Electricity and water", "Arrives with the first utilities (M2).");
+            Coming("geology", "Geology", "Arrives with the subsurface layers (M3).");
+            Coming("landvalue", "Land value", "Arrives with the environment fields (M4).");
+            Coming("pollution", "Pollution", "Arrives with the environment fields (M4).");
+            Coming("noise", "Noise", "Arrives with the environment fields (M4).");
+            Coming("services", "Service coverage", "Arrives with city services (M4).");
+            Coming("opinion", "Opinion", "Arrives with politics (M7).");
+        }
+
+        // ---------- Layout ----------
+
+        void Build()
+        {
+            m_Root.Clear();
+            m_ToolButtons.Clear();
+            m_SpeedButtons.Clear();
+            var hud = Ui.Box("os-hud", "os-fill");
+            hud.pickingMode = PickingMode.Ignore;
+            m_Root.Add(hud);
+
+            hud.Add(BuildTopBar());
+            hud.Add(BuildBottom());
+
+            m_Timeline = new Timeline();
+            m_Timeline.OpenChanged += _ => RefreshUnread();
+            m_Timeline.FocusRequested += FocusOn;
+            hud.Add(m_Timeline.Root);
+
+            m_OverlayPopup = Ui.Box("os-panel", "os-popup", "os-hidden");
+            hud.Add(m_OverlayPopup);
+
+            Tooltips.Enable(m_Root);
+            m_ToolbarDirty = true;
+            RefreshUnread();
+        }
+
+        VisualElement BuildTopBar()
+        {
+            var top = Ui.Box("os-hud-top");
+            top.pickingMode = PickingMode.Ignore;
+            var bar = Ui.Box("os-panel", "os-topbar");
+
+            var menu = Ui.Box("os-topbar-section");
+            menu.Add(Ui.IconButton(IconKind.Menu, "Menu (Esc)", () => SetPauseMenu(true)));
+            m_CityName = Ui.Raw(MapSession.Name ?? Translations.T("City"), "os-city-name");
+            m_CityName.style.marginLeft = 6;
+            menu.Add(m_CityName);
+            bar.Add(menu);
+
+            var date = Ui.Box("os-topbar-section");
+            var dateText = Ui.Box("os-col");
+            m_Date = Ui.Raw("-", "os-date");
+            m_Time = Ui.Raw("-", "os-tiny", "os-dim");
+            m_Time.style.unityTextAlign = TextAnchor.MiddleCenter;
+            dateText.Add(m_Date);
+            dateText.Add(m_Time);
+            date.Add(dateText);
+            m_Pace = Ui.Button(string.Empty, CyclePace, "os-pace");
+            Ui.LocaliseTooltip(m_Pace, "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6).");
+            date.Add(m_Pace);
+            bar.Add(date);
+
+            var speed = Ui.Box("os-topbar-section");
+            m_PauseButton = new Button(GameSpeed.TogglePause);
+            m_PauseButton.AddToClassList("os-icon-button");
+            m_PauseIcon = new Icon(IconKind.Pause);
+            m_PauseButton.Add(m_PauseIcon);
+            Ui.LocaliseTooltip(m_PauseButton, "Pause (Space)");
+            speed.Add(m_PauseButton);
+            foreach (int step in GameSpeed.Steps)
+            {
+                int s = step;
+                Button b = Ui.Button(string.Empty, () => { GameSpeed.Multiplier = s; GameSpeed.Paused = false; }, "os-speed");
+                b.text = $"{s}×";
+                Ui.LocaliseTooltip(b, "Game speed (comma and period keys)");
+                m_SpeedButtons[s] = b;
+                speed.Add(b);
+            }
+
+            bar.Add(speed);
+
+            var stats = Ui.Box("os-topbar-section");
+            var money = Ui.Box("os-stat");
+            m_Money = Ui.Raw("-", "os-stat-value");
+            m_MoneyLabel = Ui.Text("Spent", "os-stat-label");
+            money.Add(m_Money);
+            money.Add(m_MoneyLabel);
+            Ui.LocaliseTooltip(money, "Money spent this game. The city budget, with taxes and upkeep, arrives in M2.");
+            stats.Add(money);
+            var population = Ui.Box("os-stat");
+            m_Population = Ui.Raw("0", "os-stat-value");
+            population.Add(m_Population);
+            population.Add(Ui.Text("Residents", "os-stat-label"));
+            Ui.LocaliseTooltip(population, "Residents arrive with households, homes and jobs (M2).");
+            stats.Add(population);
+            bar.Add(stats);
+
+            var right = Ui.Box("os-topbar-section", "os-last");
+            m_TimelineButton = Ui.IconButton(IconKind.Bell, "Notifications", () => m_Timeline.SetOpen(!m_Timeline.IsOpen));
+            m_Unread = Ui.Raw(string.Empty, "os-unread");
+            m_Unread.pickingMode = PickingMode.Ignore;
+            m_TimelineButton.Add(m_Unread);
+            right.Add(m_TimelineButton);
+            bar.Add(right);
+
+            top.Add(bar);
+            return top;
+        }
+
+        VisualElement BuildBottom()
+        {
+            var bottom = Ui.Box("os-hud-bottom");
+            bottom.pickingMode = PickingMode.Ignore;
+            m_Hint = Ui.Raw(string.Empty, "os-hint");
+            m_Hint.pickingMode = PickingMode.Ignore;
+            bottom.Add(m_Hint);
+            m_Toolbar = Ui.Box("os-panel", "os-toolbar");
+            bottom.Add(m_Toolbar);
+            return bottom;
+        }
+
+        void RebuildToolbar()
+        {
+            m_ToolbarDirty = false;
+            m_Toolbar.Clear();
+            m_ToolButtons.Clear();
+            VisualElement lastGroup = null;
+            foreach (IGrouping<string, HudTool> group in HudRegistry.Tools.GroupBy(t => t.Group).OrderBy(g => g.Min(t => t.Order)))
+            {
+                var box = Ui.Box("os-tool-group");
+                var buttons = Ui.Box("os-tool-group-buttons");
+                foreach (HudTool tool in group)
+                {
+                    HudTool t = tool;
+                    var b = new Button(() => t.Toggle());
+                    b.AddToClassList("os-tool");
+                    b.Add(new Icon(t.Icon));
+                    if (!string.IsNullOrEmpty(t.Key))
+                    {
+                        var key = Ui.Raw(t.Key, "os-tool-key");
+                        key.pickingMode = PickingMode.Ignore;
+                        b.Add(key);
+                    }
+
+                    Ui.LocaliseTooltip(b, t.Name);
+                    buttons.Add(b);
+                    m_ToolButtons.Add((t, b));
+                }
+
+                box.Add(buttons);
+                box.Add(Ui.Raw(Translations.T(group.Key).ToUpperInvariant(), "os-tool-group-label"));
+                m_Toolbar.Add(box);
+                lastGroup = box;
+            }
+
+            // Overlays (map modes).
+            var overlays = Ui.Box("os-tool-group");
+            m_OverlayButton = new Button(ToggleOverlayPopup);
+            m_OverlayButton.AddToClassList("os-tool");
+            m_OverlayButton.Add(new Icon(IconKind.Layers));
+            Ui.LocaliseTooltip(m_OverlayButton, "Overlays");
+            overlays.Add(Ui.Box("os-tool-group-buttons").With(m_OverlayButton));
+            overlays.Add(Ui.Text("VIEW", "os-tool-group-label"));
+            overlays.AddToClassList("os-last");
+            m_Toolbar.Add(overlays);
+        }
+
+        void ToggleOverlayPopup()
+        {
+            bool show = m_OverlayPopup.ClassListContains("os-hidden");
+            m_OverlayPopup.SetShown(show);
+            if (!show)
+            {
+                return;
+            }
+
+            m_OverlayPopup.Clear();
+            m_OverlayPopup.Add(Ui.Text("OVERLAYS", "os-h3"));
+            foreach (HudOverlay overlay in HudRegistry.Overlays)
+            {
+                HudOverlay o = overlay;
+                var b = Ui.Button(o.Name, () =>
+                {
+                    if (!o.Available) return;
+                    bool now = !o.IsShown();
+                    foreach (HudOverlay other in HudRegistry.Overlays.Where(x => x != o && x.Available && x.IsShown()))
+                    {
+                        other.Show(false);
+                    }
+
+                    o.Show(now);
+                    ToggleOverlayPopup();
+                }, "os-popup-item");
+                b.EnableInClassList("os-on", o.Available && o.IsShown());
+                b.SetEnabled(o.Available);
+                if (!o.Available)
+                {
+                    Ui.LocaliseTooltip(b, o.Coming);
+                }
+
+                m_OverlayPopup.Add(b);
+            }
+
+            // Place it above the overlay button.
+            m_OverlayPopup.schedule.Execute(() =>
+            {
+                Rect button = m_OverlayButton.worldBound;
+                Vector2 local = m_OverlayPopup.parent.WorldToLocal(new Vector2(button.xMax, button.yMin));
+                m_OverlayPopup.style.left = Mathf.Max(8f, local.x - 270f);
+                m_OverlayPopup.style.top = local.y - m_OverlayPopup.layout.height - 10f;
+            });
+        }
+
+        // ---------- Pause menu ----------
+
+        void SetPauseMenu(bool open)
+        {
+            if (open == (m_PauseMenu != null))
+            {
+                return;
+            }
+
+            if (!open)
+            {
+                m_PauseMenu.RemoveFromHierarchy();
+                m_PauseMenu = null;
+                GameSpeed.Paused = m_PausedBeforeMenu;
+                return;
+            }
+
+            m_PausedBeforeMenu = GameSpeed.Paused;
+            GameSpeed.Paused = true;
+            m_PauseMenu = Ui.Box("os-modal-backdrop");
+            var panel = Ui.Box("os-panel", "os-modal", "os-col");
+            panel.style.width = 360;
+            panel.Add(Ui.Text("Paused", "os-h2"));
+            panel.Add(Ui.Button("Resume", () => SetPauseMenu(false), "os-menu-item", "os-primary"));
+            panel.Add(Ui.Button("Settings", ShowSettings, "os-menu-item"));
+            var save = Ui.Button("Save", () => { }, "os-menu-item");
+            save.SetEnabled(false);
+            Ui.LocaliseTooltip(save, "Saving a city arrives with basic save and load (M1).");
+            panel.Add(save);
+            panel.Add(Ui.Button("Quit to the main menu", GameFlow.ReturnToMenu, "os-menu-item"));
+            panel.Add(Ui.Button("Quit the game", GameFlow.Quit, "os-menu-item", "os-quiet"));
+            m_PauseMenu.Add(panel);
+            m_Root.Add(m_PauseMenu);
+        }
+
+        void ShowSettings()
+        {
+            if (m_PauseMenu == null)
+            {
+                return;
+            }
+
+            m_PauseMenu.Clear();
+            var panel = Ui.Box("os-panel", "os-modal", "os-col");
+            panel.style.width = 760;
+            panel.style.height = Length.Percent(80);
+            panel.Add(SettingsPage.Build(() =>
+            {
+                // The HUD rebuilds itself on the language change; reopen the menu on top.
+                m_PauseMenu = null;
+                SetPauseMenu(true);
+                ShowSettings();
+            }));
+            panel.Add(Ui.Box("os-footer").With(Ui.Button("Back", () =>
+            {
+                m_PauseMenu.RemoveFromHierarchy();
+                m_PauseMenu = null;
+                bool paused = m_PausedBeforeMenu;
+                SetPauseMenu(true);
+                m_PausedBeforeMenu = paused;
+            }, "os-primary")));
+            m_PauseMenu.Add(panel);
+        }
+
+        // ---------- Every frame ----------
+
+        void Update()
+        {
+            if (m_Root == null)
+            {
+                return;
+            }
+
+            Keyboard keyboard = Keyboard.current;
+            if (keyboard != null)
+            {
+                if (keyboard.escapeKey.wasPressedThisFrame && (m_PauseMenu != null || !m_AnyToolWasActive))
+                {
+                    if (!m_OverlayPopup.ClassListContains("os-hidden")) m_OverlayPopup.SetShown(false);
+                    else SetPauseMenu(m_PauseMenu == null);
+                }
+
+                if (keyboard.f10Key.wasPressedThisFrame)
+                {
+                    SetPauseMenu(m_PauseMenu == null);
+                }
+            }
+
+            if (m_ToolbarDirty)
+            {
+                RebuildToolbar();
+            }
+
+            string hint = null;
+            foreach ((HudTool tool, Button button) in m_ToolButtons)
+            {
+                bool active = tool.IsActive();
+                button.EnableInClassList("os-on", active);
+                if (active && hint == null)
+                {
+                    hint = tool.Hint();
+                }
+            }
+
+            m_Hint.text = hint ?? string.Empty;
+            m_Hint.SetShown(!string.IsNullOrEmpty(hint));
+            m_OverlayButton?.EnableInClassList("os-on", HudRegistry.Overlays.Any(o => o.Available && o.IsShown()));
+
+            m_PauseIcon.Kind = GameSpeed.Paused ? IconKind.Play : IconKind.Pause;
+            m_PauseButton.EnableInClassList("os-on", GameSpeed.Paused);
+            foreach (KeyValuePair<int, Button> pair in m_SpeedButtons)
+            {
+                pair.Value.EnableInClassList("os-on", !GameSpeed.Paused && GameSpeed.Multiplier == pair.Key);
+            }
+
+            m_CityName.text = MapSession.Name ?? Translations.T("City");
+            UpdateClock();
+
+            GameSetup setup = GameSetup.Current;
+            if (setup.Has(Cheats.UnlimitedMoney))
+            {
+                m_Money.text = Translations.T("Unlimited");
+                m_MoneyLabel.text = Translations.T("Money (cheat)");
+            }
+            else
+            {
+                m_Money.text = DisplayUnits.Money(GameSession.TerraformSpent);
+                m_MoneyLabel.text = Translations.T("Spent");
+            }
+        }
+
+        void LateUpdate()
+        {
+            m_AnyToolWasActive = m_ToolButtons.Any(t => t.tool.Group != "Planning" && t.tool.IsActive());
+        }
+
+        void UpdateClock()
+        {
+            if (!TryGetClock(out SimClock clock))
+            {
+                m_Date.text = "-";
+                return;
+            }
+
+            m_Date.text = GameDates.Day(clock.CalendarMs);
+            m_Time.text = GameDates.Time(clock.CalendarMs);
+            m_Pace.text = GameFlow.PaceName(clock.Pace);
+
+            long day = clock.DayNumber;
+            long month = GameCalendar.MonthNumber(clock.CalendarMs);
+            if (m_LastMonth != long.MinValue && month != m_LastMonth)
+            {
+                CalendarDate d = clock.Date;
+                bool newYear = d.Month == 1;
+                NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, newYear ? Importance.Notable : Importance.Info,
+                    newYear ? Translations.T("Happy new year: {0}", d.Year) : Translations.T("{0} {1} begins", GameDates.MonthName(d.Month), d.Year));
+            }
+
+            if (m_LastPace.HasValue && m_LastPace.Value != clock.Pace)
+            {
+                NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, Importance.Info,
+                    Translations.T("Time now runs at {0}.", GameFlow.PaceName(clock.Pace)));
+            }
+
+            m_LastDay = day;
+            m_LastMonth = month;
+            m_LastPace = clock.Pace;
+            RefreshUnread();
+        }
+
+        void RefreshUnread()
+        {
+            if (m_Unread == null || m_Timeline == null)
+            {
+                return;
+            }
+
+            int unread = m_Timeline.Unread;
+            m_Unread.text = unread > 99 ? "99+" : unread.ToString();
+            m_Unread.SetShown(unread > 0);
+        }
+
+        void CyclePace()
+        {
+            if (!TryGetClock(out SimClock clock))
+            {
+                return;
+            }
+
+            CalendarPace next = clock.Pace switch
+            {
+                CalendarPace.DayPerHour => CalendarPace.WeekPerHour,
+                CalendarPace.WeekPerHour => CalendarPace.MonthPerHour,
+                _ => CalendarPace.DayPerHour,
+            };
+            CommandQueue.Enqueue(new SetCalendarPaceCommand(next));
+        }
+
+        void FocusOn(Notification n)
+        {
+            if (!n.HasLocation)
+            {
+                return;
+            }
+
+            FindAnyObjectByType<RtsCameraController>()?.JumpTo(n.Location);
+        }
+
+        bool TryGetClock(out SimClock clock)
+        {
+            clock = default;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return false;
+            }
+
+            if (m_QueryWorld != world)
+            {
+                m_ClockQuery = world.EntityManager.CreateEntityQuery(typeof(SimClock));
+                m_QueryWorld = world;
+            }
+
+            return m_ClockQuery.TryGetSingleton(out clock);
+        }
+    }
+}

@@ -12,6 +12,18 @@ namespace OpenSkylines.Presentation.Tools
     {
         public static event Action<object> Activated;
 
+        /// <summary>
+        /// Set by the game UI: whether a screen position (origin bottom left) is
+        /// over one of its panels. Tools ignore clicks there, as for IMGUI panels.
+        /// </summary>
+        public static Func<Vector2, bool> PointerOverUi;
+
+        /// <summary>
+        /// True when the game UI shows the tool buttons, so tools hide their
+        /// IMGUI stand-in toolbars.
+        /// </summary>
+        public static bool GameUiShowsToolbar;
+
         static readonly Dictionary<object, Rect> s_Panels = new Dictionary<object, Rect>();
 
         public static void Activate(object tool) => Activated?.Invoke(tool);
@@ -22,6 +34,11 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>Whether a screen position (origin bottom left, as the Input System reports it) is over a panel.</summary>
         public static bool IsOverPanel(Vector2 screen)
         {
+            if (PointerOverUi != null && PointerOverUi(screen))
+            {
+                return true;
+            }
+
             var gui = new Vector2(screen.x, Screen.height - screen.y);
             foreach (Rect rect in s_Panels.Values)
             {
@@ -38,6 +55,8 @@ namespace OpenSkylines.Presentation.Tools
         static void ResetStatics()
         {
             Activated = null;
+            PointerOverUi = null;
+            GameUiShowsToolbar = false;
             s_Panels.Clear();
         }
     }

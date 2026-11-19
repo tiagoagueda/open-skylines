@@ -58,7 +58,9 @@ namespace OpenSkylines.Presentation.Tools
             if (tool != (object)this) m_Brush = null;
         }
 
-        void Show(bool shown)
+        public bool Shown => m_Shown;
+
+        public void Show(bool shown)
         {
             m_Shown = shown;
             TerrainRenderer.Overlay = shown && MapSession.HasMap ? MapSession.Current.LandUsePlan : null;

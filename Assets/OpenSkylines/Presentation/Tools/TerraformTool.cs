@@ -63,7 +63,18 @@ namespace OpenSkylines.Presentation.Tools
             }
         }
 
-        void Select(TerraformOperation operation)
+        public bool IsActive => m_Active;
+        public float Radius => m_Radius;
+
+        /// <summary>Volume and cost of one application of the brush where the pointer is.</summary>
+        public TerraformResult Estimate => m_Estimate;
+
+        public bool HasHover => m_HasHover;
+        public TerraformOperation Operation => m_Operation;
+
+        public void Deactivate() => m_Active = false;
+
+        public void Select(TerraformOperation operation)
         {
             m_Operation = operation;
             m_Active = true;
@@ -156,6 +167,11 @@ namespace OpenSkylines.Presentation.Tools
 
         void OnGUI()
         {
+            if (ToolCoordinator.GameUiShowsToolbar)
+            {
+                return;
+            }
+
             const float width = 480f;
             const float height = 84f;
             m_Panel = new Rect(10f, Screen.height - 64f - 20f - height, width, height);
