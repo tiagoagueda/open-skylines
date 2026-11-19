@@ -117,6 +117,13 @@ namespace OpenSkylines.Core.Setup
         /// <summary>Disasters per simulated decade, relative to a realistic rate (1 = realistic).</summary>
         public float DisasterFrequency = 1f;
 
+        /// <summary>
+        /// Climate change: off by default (decided 19 November 2026). When on,
+        /// the climate warms from the start year (hotter, drier summers,
+        /// heavier storms); see docs/SKY.md.
+        /// </summary>
+        public bool ClimateChange;
+
         /// <summary>Seed every random stream of the game derives from.</summary>
         public uint Seed = DefaultSeed;
 

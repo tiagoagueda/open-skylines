@@ -440,6 +440,11 @@ namespace OpenSkylines.UI
             side.Add(frequencyRow);
             side.Add(Ui.Text("1 is a realistic rate for the place. Disasters arrive in a later milestone; the choice is kept with the game.", "os-note"));
 
+            side.Add(Ui.Text("CLIMATE CHANGE", "os-h3"));
+            side.Add(Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") },
+                () => m_Setup.ClimateChange, v => m_Setup.ClimateChange = v));
+            side.Add(Ui.Text("When on, the climate warms over the decades: hotter, drier summers and heavier storms.", "os-note"));
+
             side.Add(Ui.Text("RULES", "os-h3"));
             List<(string id, string name)> rulesets = FindRulesets();
             if (!rulesets.Any(r => r.id == m_Setup.RulesetId))
