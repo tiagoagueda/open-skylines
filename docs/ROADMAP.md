@@ -173,7 +173,8 @@ underground. One shared network framework, many utility types.
 
 ### Economy and trade
 
-- **Local economy.** Firms with inputs, outputs, workers and prices;
+- **Local economy.** Hybrid (see Decisions). Firms with inputs, outputs,
+  workers and prices;
   households with income and spending; production chains (farming, forestry,
   extraction, manufacturing, commerce, offices, services). **Needs** citizens
   and buildings.
@@ -360,6 +361,12 @@ From Tiago, 19 November 2026.
   game-friendly set of zone types rather than the legal categories.
 - **Disasters are a setting:** off, on with tunable frequency rates, or
   triggered by hand as a cheat ("god mode").
+- **The economy is a hybrid.** Inside a governed municipality every firm and
+  household is an agent with its own stock, prices, wages and trips, and
+  goods physically move on the networks. Neighbouring municipalities and
+  the outside world run as summed markets per district, trading with it
+  through real road, rail, sea and air connections. A neighbour switches to
+  full detail when a human player or an AI mayor governs it.
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.
@@ -430,10 +437,6 @@ Answers go here as they are decided.
 ### Systems
 - How deep is geology: generated plausibly, or imported from real geological
   maps where available (e.g. national surveys)?
-- Economy depth: every firm and household trading as an agent, markets
-  summed per district, or a hybrid (agents inside the player's
-  municipality, summed markets outside). Hybrid recommended; waiting on
-  Tiago.
 - Politics: elections on a fixed calendar? Referendums for single projects?
 
 ### Platform
