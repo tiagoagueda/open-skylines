@@ -17,6 +17,15 @@ built. Decisions are dated; open points are marked **Open**.
 - State-owned infrastructure (motorways, heavy rail, national grid) is
   lobbied for, co-funded or objected to, not built by the player.
 
+## God mode exception (decided 19 November 2026)
+
+In god mode the player can also act as the central government: build,
+destroy, buy and sell national assets and services (motorways, national
+roads, heavy and high-speed rail, the high-voltage grid and national power
+plants, ports, airports, state-run health, police and other services),
+outside the normal political process.
+In normal play the player stays local government only.
+
 ## The assembly (decided 19 November 2026)
 
 - An elected municipal assembly with seats per party, from the election

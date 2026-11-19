@@ -460,6 +460,11 @@ From Tiago, 19 November 2026.
 - **The project will be public,** with no fixed milestone gate for when.
   Contributions are very welcome: a contribution guide, a code of conduct,
   and the design files as the reference for decisions.
+- **God mode can act as central government.** Build,
+  destroy, buy and sell national assets and services (motorways, national
+  roads, heavy and high-speed rail, the high-voltage grid and national power
+  plants, ports, airports, state-run health, police and other services),
+  outside the normal political process.
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.

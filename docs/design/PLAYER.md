@@ -38,3 +38,11 @@ from Tiago's answers. Decisions are dated; open points are marked **Open**.
 
 - Mouse-oriented gameplay first, with keyboard shortcuts.
 - Nothing in the design rules out gamepad support later.
+
+## God mode (decided 19 November 2026)
+
+- God mode is a cheat chosen at the start. It can trigger any disaster by
+  hand, and lets the player act as the central government: build, destroy,
+  buy and sell national assets and services (motorways, heavy rail, the
+  high-voltage grid, ports, airports, state services).
+- God mode turns off the achievements that do not allow cheats.
