@@ -126,6 +126,26 @@ its destination reroutes; if none has, the first is taken off the network
 minutes is removed. **Open:** whether removed trips are retried later, and
 how removals show up for the player.
 
+## What traffic offers the economy
+
+`TrafficSystem` holds the traffic side of the economy's seams
+(`Core/Economy/Seams.cs`), ready to be set in `EconomySession.Services`:
+
+- **`Freight`** (`IFreightCarrier`): a road shipment becomes a truck
+  (10 m, 80 km/h) from the driving lane nearest the seller to the one
+  nearest the buyer, and is delivered when the truck arrives, or is taken
+  off in a gridlock (goods never vanish). Without a network or a route, and
+  for rail, sea, air and pipelines until they exist, a shipment arrives after
+  1.3 times the straight line at a typical speed per mode. Times are on the
+  movement clock, like the trucks.
+- **`TravelTimes`** (`ITravelTimes`): walk to the nearest driving lane, the
+  quickest free-flow drive, walk to the door; -1 when either end is more
+  than 1 km from a road or there is no route; a straight-line estimate when
+  there is no network yet. **Open:** congestion and transit in commute times.
+- **`ExternalConnections`** (`IExternalConnections`): every road node within
+  40 m of the map edge links to the outside world, with a placeholder
+  capacity until links have road classes.
+
 ## What exists
 
 | Piece | File |
@@ -140,6 +160,8 @@ how removals show up for the player.
 | Commands | `Commands/TrafficCommands.cs` |
 | Drawing | `Presentation/Traffic/TrafficPresenter.cs` |
 | Console | `UI/Console/TrafficConsoleCommands.cs` (`traffic`) |
+| Nearest lane to a point | `Simulation/Traffic/LaneLocator.cs` |
+| Economy seams | `Simulation/Traffic/TrafficEconomy.cs` |
 | Tests | `Tests/EditMode/TrafficTests.cs` |
 
 Not yet: lanes from the player's roads (the road thread builds the lane

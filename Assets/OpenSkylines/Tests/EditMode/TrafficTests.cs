@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Simulation.Traffic;
 using Unity.Mathematics;
@@ -585,6 +586,70 @@ namespace OpenSkylines.Tests
             Assert.That(sim.Stats.GridlocksFound, Is.GreaterThan(0));
             Assert.That(sim.Stats.Reroutes, Is.GreaterThan(0));
             Assert.That(sim.ActiveCount, Is.EqualTo(0));
+        }
+
+        // ------------------------------------------------------------ economy seams
+
+        [Test]
+        public void FreightGoesByTruckAndIsDeliveredOnArrival()
+        {
+            TrafficSim sim = new TrafficSim(Grid());
+            ulong tick = 0;
+            var carrier = new TrafficFreightCarrier(() => sim, () => tick);
+            carrier.Dispatch(new Shipment { Id = 42, From = new MapPoint(3, 50), To = new MapPoint(197, 150), Mode = TransportMode.Road });
+            Assert.That(carrier.TrucksOnTheRoad, Is.EqualTo(1));
+            var delivered = new List<long>();
+            while (tick < 10 * 60 * SimConstants.TicksPerSecond && delivered.Count == 0)
+            {
+                sim.Step(++tick);
+                carrier.CollectDelivered(0, delivered);
+            }
+
+            Assert.That(delivered, Is.EqualTo(new[] { 42L }));
+            Assert.That(tick, Is.GreaterThan((ulong)(20 * SimConstants.TicksPerSecond)), "a truck takes time to drive 300 m");
+            Assert.That(carrier.TrucksOnTheRoad, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void FreightWithoutANetworkArrivesAfterAnEstimate()
+        {
+            ulong tick = 0;
+            var carrier = new TrafficFreightCarrier(() => null, () => tick);
+            carrier.Dispatch(new Shipment { Id = 1, From = new MapPoint(0, 0), To = new MapPoint(10000, 0), Mode = TransportMode.Road });
+            carrier.Dispatch(new Shipment { Id = 2, From = new MapPoint(0, 0), To = new MapPoint(1000, 0), Mode = TransportMode.Rail });
+            var delivered = new List<long>();
+            carrier.CollectDelivered(0, delivered);
+            Assert.That(delivered, Is.Empty);
+            tick = 2 * 60 * 60 * SimConstants.TicksPerSecond;
+            carrier.CollectDelivered(0, delivered);
+            Assert.That(delivered, Is.EqualTo(new[] { 2L, 1L }), "in arrival order");
+        }
+
+        [Test]
+        public void CommuteTimesComeFromTheNetwork()
+        {
+            TrafficSim sim = new TrafficSim(Grid());
+            var times = new TrafficTravelTimes(() => sim);
+            int near = times.CommuteSeconds(new MapPoint(3, 30), new MapPoint(3, 70));
+            int far = times.CommuteSeconds(new MapPoint(3, 30), new MapPoint(197, 170));
+            Assert.That(near, Is.GreaterThan(0));
+            Assert.That(far, Is.GreaterThan(near));
+            Assert.That(times.CommuteSeconds(new MapPoint(50000, 0), new MapPoint(3, 30)), Is.EqualTo(-1), "too far from any road");
+            Assert.That(new TrafficTravelTimes(() => null).CommuteSeconds(new MapPoint(0, 0), new MapPoint(1000, 0)), Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void LaneLocatorFindsTheNearestAllowedLane()
+        {
+            TrafficNetwork network = Grid();
+            var locator = new LaneLocator(network);
+            Assert.That(locator.TryNearest(new float2(100f + 1.75f, 50f), TravelMode.Car, 100f, out int lane, out float along, out float away), Is.True);
+            Assert.That(network.Lanes[lane].Kind, Is.EqualTo(LaneKind.Driving));
+            Assert.That(away, Is.LessThan(0.01f));
+            Assert.That(along, Is.EqualTo(42f).Within(0.5f));
+            Assert.That(locator.TryNearest(new float2(100f + 1.75f, 50f), TravelMode.Walk, 100f, out lane, out _, out away), Is.True);
+            Assert.That(network.Lanes[lane].Kind, Is.EqualTo(LaneKind.Sidewalk));
+            Assert.That(away, Is.EqualTo(3.25f).Within(0.01f));
         }
     }
 }

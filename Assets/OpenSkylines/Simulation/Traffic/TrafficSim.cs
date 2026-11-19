@@ -117,6 +117,12 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>The detail area (min X, min Z, max X, max Z) for <see cref="DetailMode.Area"/>.</summary>
         public float4 DetailArea { get; private set; }
 
+        /// <summary>
+        /// Raised when a trip ends: the agent arrived (<see cref="TrafficAgent.Arrived"/>)
+        /// or was taken off the network. Freight uses it to deliver.
+        /// </summary>
+        public event Action<TrafficAgent> TripEnded;
+
         public IReadOnlyList<TrafficAgent> Agents => m_Agents;
         public int ActiveCount => m_Active.Count;
         public int PendingCount => m_Pending.Count;
@@ -455,6 +461,7 @@ namespace OpenSkylines.Simulation.Traffic
         void Arrive(TrafficAgent agent)
         {
             Leave(agent);
+            agent.Arrived = true;
             Finish(agent);
             Stats.Arrived++;
             Stats.TripSeconds += (Tick - agent.SpawnTick) * (double)Dt;
@@ -464,6 +471,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             agent.Finished = true;
             agent.EventGeneration++;
+            TripEnded?.Invoke(agent);
         }
 
         /// <summary>Takes an agent off the network wherever it is (gridlock, stuck, or the player bulldozed its road).</summary>

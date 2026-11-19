@@ -21,6 +21,7 @@ namespace OpenSkylines.Simulation.Traffic
         public float Headway;
 
         public static readonly AgentProfile Car = new() { Length = 4.5f, MaxSpeed = 16.7f, Accel = 1.5f, Decel = 2.5f, MinGap = 2f, Headway = 1.2f };
+        public static readonly AgentProfile Truck = new() { Length = 10f, MaxSpeed = 22.2f, Accel = 0.8f, Decel = 2f, MinGap = 2.5f, Headway = 1.6f };
         public static readonly AgentProfile Bus = new() { Length = 12f, MaxSpeed = 13.9f, Accel = 1f, Decel = 2f, MinGap = 2.5f, Headway = 1.5f };
         public static readonly AgentProfile Bike = new() { Length = 1.8f, MaxSpeed = 5.5f, Accel = 1f, Decel = 2f, MinGap = 1f, Headway = 1f };
         public static readonly AgentProfile Pedestrian = new() { Length = 0.5f, MaxSpeed = 1.4f, Accel = 1f, Decel = 1f, MinGap = 0f, Headway = 0f };
@@ -79,6 +80,9 @@ namespace OpenSkylines.Simulation.Traffic
 
         public bool Spawned { get; internal set; }
         public bool Finished { get; internal set; }
+
+        /// <summary>Finished by reaching its destination (not removed).</summary>
+        public bool Arrived { get; internal set; }
         public bool IsVehicle => Mode != TravelMode.Walk;
 
         public int EndLane { get; internal set; }
