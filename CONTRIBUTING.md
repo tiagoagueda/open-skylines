@@ -1,0 +1,98 @@
+# Contributing to OpenSkylines
+
+Thanks for helping. OpenSkylines is run by one person for now, so reviews may
+take a few days. Small, focused changes get merged fastest.
+
+## Before you start
+
+- For anything bigger than a bug fix, open an issue first and say what you plan
+  to do. The roadmap moves one milestone at a time, and work outside the current
+  milestone may have to wait.
+- By contributing you agree that your contribution is licensed under the
+  project's [MIT license](LICENSE).
+
+## Ground rules on code and assets
+
+These protect the project's license. A pull request that breaks them cannot be
+merged, however good it is.
+
+1. **Write your own code.** Do not copy or translate code from other games or
+   engines unless its license is MIT-compatible (MIT, BSD, Apache 2.0, zlib, CC0)
+   and you keep its notice. In particular, **do not port code from Egregoria**
+   or any other GPL project: reading it for ideas is fine, translating it is not.
+2. **No Asset Store content in the repository.** Its license does not allow
+   redistribution in an open-source repo.
+3. **Art, audio and fonts** must be your own work or CC0 / CC BY. Add the source
+   and license to `Assets/ThirdParty/CREDITS.md` in the same pull request.
+4. **Original look and name.** This is a game in the city-builder genre, not a
+   copy of a specific one. Do not reproduce another game's logos, UI, icons,
+   building designs or text.
+
+## Setting up
+
+1. Install Git LFS and run `git lfs install`.
+2. Clone the repo and open it with the Unity version in
+   `ProjectSettings/ProjectVersion.txt` (a Unity 6 LTS release).
+3. Optional, for fewer scene and prefab merge conflicts: register Unity's merge
+   tool with Git.
+
+   ```
+   git config merge.unityyamlmerge.name "Unity SmartMerge"
+   git config merge.unityyamlmerge.driver "'<path to Unity>/Editor/Data/Tools/UnityYAMLMerge' merge -p %O %B %A %A"
+   ```
+
+## How the code is organised
+
+Four layers, each its own assembly. References only point down:
+
+| Layer | Assembly | May reference |
+| --- | --- | --- |
+| Presentation | `OpenSkylines.Presentation` | Commands, Simulation, Core |
+| Tools and commands | `OpenSkylines.Commands` | Simulation, Core |
+| Simulation systems | `OpenSkylines.Simulation` | Core |
+| Core data | `OpenSkylines.Core` | Unity packages only |
+
+- **Presentation never writes simulation state.** It reads components and
+  enqueues commands.
+- **Every player action is an `ISimCommand`.** Tools build a command and call
+  `CommandQueue.Enqueue`; the simulation applies it at the start of the next tick.
+- **Simulation systems run in `SimulationTickGroup`**, on a fixed tick. Do not
+  read `Time.deltaTime` or wall-clock time in simulation code; use `SimClock`.
+- **Randomness comes from `SimRandom`**, seeded by world seed, a stream id unique
+  to your system, and the tick. Never use `UnityEngine.Random` or
+  `System.Random` in the simulation.
+- **Prefer `ISystem` and Burst** for anything that touches many entities. A
+  managed `SystemBase` is fine for glue code that runs rarely.
+
+More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Style
+
+- Follow `.editorconfig`. Braces on their own line, four spaces.
+- Private fields: `m_Name`; private static fields: `s_Name`; constants: `PascalCase`.
+- One public type per file, file named after the type.
+- Comments explain why, not what.
+
+## Tests
+
+- Simulation rules get edit-mode tests in `Assets/OpenSkylines/Tests/EditMode`.
+- Keep maths out of MonoBehaviours where you can, so it can be tested without a
+  scene (see `RtsCameraMath`).
+- Run tests from **Window > General > Test Runner** before opening a pull request.
+  CI runs them on every push.
+
+## Commits and pull requests
+
+- Branch from `main`; name it after what it does (`roads/bezier-segments`).
+- Write commit messages in the imperative: "Add lane graph", not "Added".
+- Keep pull requests to one change. Include a short note on how you tested it
+  and, for anything visible, a screenshot or clip.
+- Do not commit `Library/`, `Temp/`, `UserSettings/` or IDE files; `.gitignore`
+  covers them.
+- Binary files go through Git LFS automatically via `.gitattributes`. If you add
+  a new binary type, add it there too.
+
+## Reporting bugs
+
+Open an issue with: what you did, what you expected, what happened, your OS and
+GPU, and the `Player.log` (or `Editor.log`) if there was an error.

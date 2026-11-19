@@ -1,0 +1,20 @@
+{
+  "name": "OpenSkylines.Commands",
+  "rootNamespace": "OpenSkylines.Commands",
+  "references": [
+    "OpenSkylines.Core",
+    "OpenSkylines.Simulation",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

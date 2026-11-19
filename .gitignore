@@ -1,0 +1,50 @@
+# Unity generated
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/[Rr]ecordings/
+
+# Entities / Burst
+/Assets/StreamingAssets/EntityScenes/
+/Assets/StreamingAssets/EntityScenes.meta
+*_BurstDebugInformation_DoNotShip/
+
+# Asset Store tools and packages: never commit Asset Store content (see CONTRIBUTING)
+/[Aa]ssets/AssetStoreTools*
+*.unitypackage
+
+# IDE and OS
+.vs/
+.vscode/
+.idea/
+*.csproj
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.pidb
+*.booproj
+*.svd
+*.pdb
+*.mdb
+*.opendb
+*.VC.db
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Crash reports and builds
+sysinfo.txt
+crashlytics-build.properties
+*.apk
+*.aab
+
+# Local Unity license files (CI reads them from secrets)
+*.ulf
+*.alf

@@ -1,0 +1,22 @@
+{
+  "name": "OpenSkylines.Presentation",
+  "rootNamespace": "OpenSkylines.Presentation",
+  "references": [
+    "OpenSkylines.Core",
+    "OpenSkylines.Simulation",
+    "OpenSkylines.Commands",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.InputSystem"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
