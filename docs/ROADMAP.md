@@ -467,29 +467,28 @@ achievements = "keep"                 # or "disable"; asset-only mods keep them
 
 ## Open design questions
 
-Answers go here as they are decided.
+Answers move to Decisions as they are made.
 
-### Scale and simulation
-- How is a 200 x 200 km map simulated: full detail everywhere, or full detail
-  near the player's city and statistical elsewhere?
-
-### The game
-
-### Systems
-- How deep is geology: generated plausibly, or imported from real geological
-  maps where available (e.g. national surveys)?
-
-### Platform
+### Simulation and time
 - How do the movement clock and the calendar clock stay consistent at the
   faster paces (1 month per hour), when a commute takes longer in real time
   than a simulated day lasts? Common answer: daily routines are scheduled on
   the calendar and agents in transit are sampled, not every trip simulated.
-- Which achievement kinds survive which cheats and mods (for example,
-  asset-only mods keep all achievements; unlimited money turns off economic
-  ones)?
 - Realistic construction time against the pace setting: at the default
   1 hour = 1 day, a 5-year metro line takes about 1 800 hours of play. Is
   the answer simply the faster paces (1 month per hour makes it 60 hours),
   or should the pace speed up automatically while nothing urgent happens?
+- Traffic and other non-economic systems outside governed municipalities:
+  summed like the economy, or simulated in full? (The hybrid economy
+  suggests summed.)
+
+### Systems
+- How deep is geology: generated plausibly, or imported from real geological
+  maps where available (e.g. national surveys)?
+- Which achievement kinds survive which cheats and mods (for example,
+  asset-only mods keep all achievements; unlimited money turns off economic
+  ones)?
+
+### Platform
 - Asset format for community 3D models (glTF is the likely answer)?
-- Where are mods shared: a self-hosted site, Steam Workshop, mod.io?
+- Where are mods shared: self-hosted (likely), Steam Workshop, mod.io?
