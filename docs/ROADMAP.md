@@ -66,9 +66,18 @@ pieces that make it up. Names in **bold** are other systems in this list.
   Shapes every agent system (see open questions).
 - **UI framework.** Toolbars, info panels, overlays (map modes), charts,
   notifications. Grows with every system.
-- **Time and calendar.** Game clock already exists (1 game day = 24 real
-  minutes at 1x). Needs speeds, pause, and a calendar (days, seasons, years)
-  for **Demographics**, **Economy**, **Politics** and **Disasters**.
+- **Time and calendar.** Default pace: 1 hour of play = 1 simulated day,
+  tunable to 1 week or 1 month per hour (decided 19 November 2026). The
+  current code runs 1 game day in 24 real minutes and needs changing. Two
+  clocks: a movement clock where vehicles and people move at their real
+  speeds every tick, and a calendar clock (days, seasons, years) that the
+  pace setting stretches, for **Demographics**, **Economy**, **Politics**
+  and **Disasters**. Plus game speeds and pause.
+- **Game modes and settings.** Sandbox, or a scenario with a starting point
+  and objectives; once the objectives are met the player can keep playing
+  or stop. Cheats chosen at the start (unlimited money or resources, take a
+  municipality without an election, and so on). Achievements, some of which
+  unlock assets or features.
 
 ### Map and ground
 
@@ -257,18 +266,19 @@ lights. Basic save and load. Content definitions for road types, loaded from
 a content folder outside the build, the same path mods will use.
 
 **M2. A town grows, with power and water**
-Start menu: new game (real place picked on the map, generated fictional
+Start menu with sandbox mode and cheats; new game (real place picked on the map, generated fictional
 map, or an existing map), load a saved game, load a scenario. Municipality
 boundary and the player as mayor. Land-use plan layer, seeded from OSM land
 use and editable in the scenario editor. Zoning, growable buildings at real
 size, demand. Households (one agent each) with homes and jobs, commuting by
 walking and car. Shared utility network framework with the first two
-utilities: electricity and drinking water. Calendar and game speeds. First
+utilities: electricity and drinking water. Calendar with the 1 hour = 1 day pace setting, and game speeds. First
 info panels and overlays. City budget with taxes and upkeep. First modding
 release: community assets (buildings, road types, props) loaded from a mods
 folder. *First moment it is a game.*
 
 **M3. Below the surface**
+Scenarios with objectives, achievements and unlocks.
 Subsurface geology layers (generated, then imported). Underground view and
 tools, construction cost by ground type. Sewage (gravity, depth matters).
 Groundwater as a water source.
@@ -339,6 +349,18 @@ From Tiago, 19 November 2026.
   under an AI mayor or another player; the player stays in the game as a
   political actor, can influence public opinion and decisions, and can be
   re-elected.
+- **Sandbox or scenarios.** Scenarios have a starting point and
+  objectives; after meeting them the player can continue or stop.
+  Completing a scenario can unlock achievements, such as an asset or a
+  feature.
+- **Cheats are a starting option:** unlimited money and resources, taking
+  over a municipality without an election, and similar.
+- **Who runs each municipality is the player's choice.** The host of a game
+  decides which municipality they play, which go to other human players and
+  which are run by AI mayors. In single player the other municipalities are
+  AI-run or left static.
+- **Time pace is a setting.** Default 1 hour of play = 1 simulated day;
+  options for 1 week or 1 month per hour.
 - **Plugins are written in Lua,** with C# allowed for trusted plugins. See
   "Plugin scripting" below.
 - **OSM land use seeds the land-use plan** by default when a real place is
@@ -395,9 +417,8 @@ Answers go here as they are decided.
 - What frame rate and agent count targets, on what reference PC?
 
 ### The game
-- Is there a win or lose condition, scenario goals, or pure sandbox?
-- How does time pass: real construction times, seasons, a year of play in
-  how many real hours?
+- Can a sandbox game be lost (bankruptcy), or only scenarios?
+- Do construction times follow the real world (a metro line takes years)?
 
 ### Systems
 - Land-use plan classes: follow the French PLU categories (U, AU, A, N)
@@ -412,6 +433,9 @@ Answers go here as they are decided.
 
 ### Platform
 - Asset format for community 3D models (glTF is the likely answer)?
-- In single player, are neighbouring municipalities static, or run by AI
-  mayors?
+- How do the movement clock and the calendar clock stay consistent at the
+  faster paces (1 month per hour), when a commute takes longer in real time
+  than a simulated day lasts? Common answer: daily routines are scheduled on
+  the calendar and agents in transit are sampled, not every trip simulated.
+- Do cheats or modded content disable achievements?
 - Where are mods shared: a self-hosted site, Steam Workshop, mod.io?
