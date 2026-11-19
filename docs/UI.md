@@ -184,7 +184,8 @@ Four tabs, all saved in `settings.json` and applied at once:
 Enter runs a command, Up and Down walk the history, Tab completes, Esc
 closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 `pace day|week|month`, `date`, `notify`, `language`, `version`, `clear`,
-`save`, `load`, `saves`, `autosave`, `statehash`.
+`save`, `load`, `saves`, `autosave`, `statehash`, and the utilities'
+`power`, `water` and `utility`.
 
 - **Cheats are hidden by default.** The cheats section of the new-game
   screen appears only after `cheats on`; the choice is saved in

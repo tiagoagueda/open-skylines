@@ -126,6 +126,16 @@ namespace OpenSkylines.UI
         Religious,
         Infant,
         Statistics,
+        PowerLine,
+        Cable,
+        RoadModule,
+        Transformer,
+        Connection,
+        Water,
+        WaterSource,
+        Tank,
+        Pump,
+        Remove,
     }
 
     /// <summary>
@@ -254,6 +264,16 @@ namespace OpenSkylines.UI
             [IconKind.Religious] = "hand-heart",
             [IconKind.Infant] = "blocks",
             [IconKind.Statistics] = "chart-no-axes-column",
+            [IconKind.PowerLine] = "utility-pole",
+            [IconKind.Cable] = "cable",
+            [IconKind.RoadModule] = "rows-3",
+            [IconKind.Transformer] = "plug-zap",
+            [IconKind.Connection] = "plug",
+            [IconKind.Water] = "droplet",
+            [IconKind.WaterSource] = "droplets",
+            [IconKind.Tank] = "cylinder",
+            [IconKind.Pump] = "chevrons-up",
+            [IconKind.Remove] = "trash-2",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

@@ -212,12 +212,13 @@ namespace OpenSkylines.UI
                 });
             }
 
+            UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
+
             // Map modes from the player experience design, listed with the milestone that brings each.
             void Coming(string id, [Localised] string name, IconKind icon, [Localised] string coming) =>
                 HudRegistry.Register(new HudOverlay { Id = id, Name = name, Icon = icon, Coming = coming });
             Coming("traffic", "Traffic", IconKind.Traffic, "Arrives with cars on the roads (M1).");
             Coming("zoning", "Zoning", IconKind.Zoning, "Arrives with zoning and buildings (M2).");
-            Coming("utilities", "Electricity and water", IconKind.Utilities, "Arrives with the first utilities (M2).");
             Coming("geology", "Geology", IconKind.Geology, "Arrives with the subsurface layers (M3).");
             Coming("landvalue", "Land value", IconKind.LandValue, "Arrives with the environment fields (M4).");
             Coming("pollution", "Pollution", IconKind.Pollution, "Arrives with the environment fields (M4).");

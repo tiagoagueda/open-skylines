@@ -1,0 +1,461 @@
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Presentation.Tools;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Utilities;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenSkylines.Presentation.Utilities
+{
+    /// <summary>
+    /// Drawing the utilities: power lines and water mains (click to click,
+    /// chaining from the last end), facilities (click to place, R to turn),
+    /// cables and mains under roads (click or drag along roads), and removal.
+    /// Shows the matching overlay while it is on. Every change goes through a
+    /// command; the preview uses the same snapping and checks as the build.
+    ///
+    /// Keys: P power line, O water main, Esc or right click to stop.
+    /// </summary>
+    public sealed class UtilityTool : MonoBehaviour
+    {
+        public enum Mode
+        {
+            None,
+            Line,
+            Facility,
+            RoadModule,
+            Remove,
+        }
+
+        public Mode CurrentMode { get; private set; }
+
+        /// <summary>Line or facility type id for <see cref="Mode.Line"/> and <see cref="Mode.Facility"/>.</summary>
+        public string TypeId { get; private set; }
+
+        public UtilityKind ModuleKind { get; private set; }
+        public ushort ModuleRating { get; private set; }
+
+        /// <summary>What the last command said, for the hint.</summary>
+        public string LastMessage { get; private set; }
+
+        bool m_HasStart;
+        float3 m_Start;
+        bool m_HasHover;
+        float3 m_Hover;
+        bool m_Valid;
+        string m_Reason;
+        float m_Yaw;
+        Entity m_LastModuleSegment;
+        Vector2 m_RightPress;
+        ISimCommand m_Pending;
+
+        Mesh m_Mesh;
+        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(3);
+        Material m_Ok, m_No, m_Snap;
+
+        public bool IsActive => CurrentMode != Mode.None;
+
+        void Awake()
+        {
+            m_Mesh = new Mesh { name = "Utility tool preview" };
+            m_Mesh.MarkDynamic();
+            m_Ok = CityMaterials.Unlit(new Color(0.35f, 0.65f, 1f));
+            m_No = CityMaterials.Unlit(new Color(1f, 0.35f, 0.3f));
+            m_Snap = CityMaterials.Unlit(new Color(1f, 0.85f, 0.2f));
+        }
+
+        void OnDestroy() => Destroy(m_Mesh);
+        void OnEnable() => ToolCoordinator.Activated += OnOtherTool;
+        void OnDisable() => ToolCoordinator.Activated -= OnOtherTool;
+
+        void OnOtherTool(object tool)
+        {
+            if (tool != (object)this)
+            {
+                Leave();
+            }
+        }
+
+        // ------------------------------------------------------------------ families ([ and ] pick within one)
+
+        public static readonly string[] OverheadLines = { "power.lv_overhead", "power.mv_overhead", "power.hv_overhead" };
+        public static readonly string[] Cables = { "power.lv_cable", "power.mv_cable", "power.hv_cable" };
+        public static readonly string[] Transformers = { "power.transformer", "power.substation" };
+        public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv" };
+        public static readonly string[] Plants = { "power.solar", "power.waste_to_energy", "power.small_hydro" };
+        public static readonly string[] Mains = { "water.pipe_100", "water.pipe_150", "water.pipe_200", "water.pipe_300", "water.pipe_400", "water.pipe_600", "water.pipe_800" };
+        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.well", "water.desalination" };
+        public static readonly string[] Storage = { "water.reservoir", "water.tower" };
+        public static readonly string[] Pumps = { "water.pump" };
+        public static readonly string[] Demand = { "demand.homes", "demand.shops", "demand.industry" };
+        public static readonly ushort[] PowerModules = { 4, 150 };
+        public static readonly ushort[] WaterModules = { 100, 150, 200, 300 };
+
+        readonly System.Collections.Generic.Dictionary<object, int> m_Picked = new System.Collections.Generic.Dictionary<object, int>();
+        object m_Family;
+
+        /// <summary>Turns on a family of lines or facilities at the variant last used in it.</summary>
+        public void SelectFamily(string[] family)
+        {
+            m_Picked.TryGetValue(family, out int i);
+            string id = family[i];
+            if (UtilityCatalog.Line(id) != null) SelectLine(id);
+            else SelectFacility(id);
+            m_Family = family;
+        }
+
+        public void SelectModuleFamily(UtilityKind kind)
+        {
+            ushort[] family = kind == UtilityKind.Power ? PowerModules : WaterModules;
+            m_Picked.TryGetValue(family, out int i);
+            SelectModule(kind, family[i]);
+            m_Family = family;
+        }
+
+        public bool InFamily(object family) => CurrentMode != Mode.None && ReferenceEquals(m_Family, family);
+
+        void Cycle(int direction)
+        {
+            if (m_Family == null)
+            {
+                return;
+            }
+
+            m_Picked.TryGetValue(m_Family, out int i);
+            int count = m_Family is string[] ids ? ids.Length : ((ushort[])m_Family).Length;
+            m_Picked[m_Family] = (i + direction + count) % count;
+            if (m_Family is string[] f) SelectFamily(f);
+            else SelectModuleFamily(ModuleKind);
+        }
+
+        // ------------------------------------------------------------------ selection (HUD and keys)
+
+        public void SelectLine(string id)
+        {
+            LineType type = UtilityCatalog.Line(id);
+            if (type == null)
+            {
+                return;
+            }
+
+            Enter(Mode.Line, id, type.Kind);
+        }
+
+        public void SelectFacility(string id)
+        {
+            FacilityType type = UtilityCatalog.Facility(id);
+            if (type != null)
+            {
+                Enter(Mode.Facility, id, type.Kind == UtilityKind.None ? UtilityKind.Power : type.Kind);
+            }
+        }
+
+        public void SelectModule(UtilityKind kind, ushort rating)
+        {
+            ModuleKind = kind;
+            ModuleRating = rating;
+            Enter(Mode.RoadModule, null, kind);
+        }
+
+        public void SelectRemove() => Enter(Mode.Remove, null, UtilityView.Overlay == UtilityOverlay.Water ? UtilityKind.Water : UtilityKind.Power);
+
+        public void Leave()
+        {
+            if (CurrentMode != Mode.None)
+            {
+                UtilityView.Overlay = UtilityOverlay.Off;
+            }
+
+            CurrentMode = Mode.None;
+            TypeId = null;
+            m_HasStart = false;
+        }
+
+        /// <summary>Is this exact tool on? For the HUD's button states.</summary>
+        public bool Is(Mode mode, string id = null) => CurrentMode == mode && (id == null || TypeId == id);
+
+        public bool IsModule(UtilityKind kind, ushort rating) => CurrentMode == Mode.RoadModule && ModuleKind == kind && ModuleRating == rating;
+
+        void Enter(Mode mode, string id, UtilityKind kind)
+        {
+            CurrentMode = mode;
+            TypeId = id;
+            m_Family = null;
+            m_HasStart = false;
+            LastMessage = null;
+            UtilityView.Overlay = kind == UtilityKind.Water ? UtilityOverlay.Water : UtilityOverlay.Power;
+            ToolCoordinator.Activate(this);
+        }
+
+        // ------------------------------------------------------------------ input
+
+        void Update()
+        {
+            CollectResult();
+            Keyboard keyboard = ToolCoordinator.TextInputActive ? null : Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (keyboard == null || mouse == null)
+            {
+                return;
+            }
+
+            if (keyboard.pKey.wasPressedThisFrame) SelectFamily(OverheadLines);
+            if (keyboard.oKey.wasPressedThisFrame) SelectFamily(Mains);
+            if (CurrentMode == Mode.None)
+            {
+                m_HasHover = false;
+                return;
+            }
+
+            if (keyboard.rKey.wasPressedThisFrame) m_Yaw += math.radians(15f);
+            if (keyboard.leftBracketKey.wasPressedThisFrame) Cycle(-1);
+            if (keyboard.rightBracketKey.wasPressedThisFrame) Cycle(1);
+
+            if (mouse.rightButton.wasPressedThisFrame) m_RightPress = mouse.position.ReadValue();
+            bool rightClick = mouse.rightButton.wasReleasedThisFrame && (mouse.position.ReadValue() - m_RightPress).sqrMagnitude < 25f;
+            if (keyboard.escapeKey.wasPressedThisFrame || rightClick)
+            {
+                if (m_HasStart) m_HasStart = false;
+                else Leave();
+                return;
+            }
+
+            World world = World.DefaultGameObjectInjectionWorld;
+            m_HasHover = false;
+            Vector2 pointer = mouse.position.ReadValue();
+            if (world == null || !world.IsCreated || ToolCoordinator.IsOverPanel(pointer) || !TryGround(pointer, out float3 ground))
+            {
+                return;
+            }
+
+            EntityManager em = world.EntityManager;
+            m_HasHover = true;
+            m_Hover = ground;
+            m_Reason = null;
+            bool editor = GameSession.IsScenarioEditor;
+
+            switch (CurrentMode)
+            {
+                case Mode.Line:
+                {
+                    LineType type = UtilityCatalog.Line(TypeId);
+                    m_Hover = UtilityEditor.SnapLineEnd(em, ground, type.Kind, type.Rating, out _);
+                    m_Reason = m_HasStart ? UtilityEditor.CheckLine(em, type, m_Start, m_Hover, editor) : null;
+                    m_Valid = m_Reason == null;
+                    if (mouse.leftButton.wasPressedThisFrame)
+                    {
+                        if (!m_HasStart)
+                        {
+                            m_Start = m_Hover;
+                            m_HasStart = true;
+                        }
+                        else if (m_Valid)
+                        {
+                            Send(new BuildUtilityLineCommand(TypeId, m_Start, m_Hover));
+                            m_Start = m_Hover;   // keep drawing from here
+                        }
+                    }
+
+                    break;
+                }
+
+                case Mode.Facility:
+                {
+                    FacilityType type = UtilityCatalog.Facility(TypeId);
+                    m_Reason = UtilityEditor.CheckFacility(em, type, ground, editor);
+                    m_Valid = m_Reason == null;
+                    if (mouse.leftButton.wasPressedThisFrame && m_Valid)
+                    {
+                        Send(new PlaceUtilityFacilityCommand(TypeId, ground, m_Yaw));
+                    }
+
+                    break;
+                }
+
+                case Mode.RoadModule:
+                {
+                    Entity segment = RoadNetworkEditor.FindSegment(em, ground, RoadSpec.HalfWidth + 4f, out _);
+                    m_Valid = segment != Entity.Null;
+                    m_Reason = m_Valid ? null : Translations.Mark("No road here.");
+                    if (!mouse.leftButton.isPressed)
+                    {
+                        m_LastModuleSegment = Entity.Null;
+                    }
+                    else if (m_Valid && segment != m_LastModuleSegment)
+                    {
+                        // Dragging lays the cable or main along every road the cursor passes over.
+                        Send(new SetRoadModuleCommand(ground, ModuleKind, ModuleRating, !keyboard.shiftKey.isPressed));
+                        m_LastModuleSegment = segment;
+                    }
+
+                    break;
+                }
+
+                case Mode.Remove:
+                {
+                    m_Valid = UtilityEditor.FindFacility(em, ground, 4f) != Entity.Null || UtilityEditor.FindLine(em, ground, 8f) != Entity.Null;
+                    if (mouse.leftButton.wasPressedThisFrame && m_Valid)
+                    {
+                        Send(new RemoveUtilityCommand(ground));
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        void Send(ISimCommand command)
+        {
+            CommandQueue.Enqueue(command);
+            m_Pending = command;
+        }
+
+        /// <summary>Picks up what the last command said once the simulation applied it.</summary>
+        void CollectResult()
+        {
+            switch (m_Pending)
+            {
+                case BuildUtilityLineCommand line when line.Built != Entity.Null || line.Reason != null:
+                    LastMessage = (line.Reason != null ? Translations.T(line.Reason) : null) ?? (line.CostCents > 0 ? DisplayUnits.Money(line.CostCents / 100.0) : null);
+                    m_Pending = null;
+                    break;
+                case PlaceUtilityFacilityCommand place when place.Placed != Entity.Null || place.Reason != null:
+                    LastMessage = (place.Reason != null ? Translations.T(place.Reason) : null) ?? (place.CostCents > 0 ? DisplayUnits.Money(place.CostCents / 100.0) : null);
+                    m_Pending = null;
+                    break;
+            }
+        }
+
+        static bool TryGround(Vector2 screen, out float3 point)
+        {
+            point = default;
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return false;
+            }
+
+            Ray ray = camera.ScreenPointToRay(screen);
+            if (MapSession.HasMap)
+            {
+                if (!MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+                {
+                    return false;
+                }
+
+                point = new float3(hit.x, 0f, hit.z);
+                return true;
+            }
+
+            if (math.abs(ray.direction.y) < 1e-4f)
+            {
+                return false;
+            }
+
+            float distance = -ray.origin.y / ray.direction.y;
+            if (distance < 0f)
+            {
+                return false;
+            }
+
+            Vector3 p = ray.origin + ray.direction * distance;
+            point = new float3(p.x, 0f, p.z);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ preview
+
+        void LateUpdate()
+        {
+            if (!m_HasHover || CurrentMode == Mode.None)
+            {
+                return;
+            }
+
+            m_Builder.Clear();
+            int bucket = m_Valid ? 0 : 1;
+            switch (CurrentMode)
+            {
+                case Mode.Line:
+                    if (m_HasStart)
+                    {
+                        LineType type = UtilityCatalog.Line(TypeId);
+                        m_Builder.AddRibbon(bucket, m_Start, m_Hover, 1.5f, type.Overhead ? UtilityView.OverheadHeight(type.Rating) : 0.8f);
+                        m_Builder.AddDisc(2, m_Start, 4f, 0.9f);
+                    }
+
+                    m_Builder.AddDisc(2, m_Hover, 4f, 0.9f);
+                    break;
+                case Mode.Facility:
+                {
+                    FacilityType type = UtilityCatalog.Facility(TypeId);
+                    m_Builder.AddBox(bucket, m_Hover, m_Yaw, new float3(type.Size, math.min(6f, UtilityView.FacilityHeight(type)), type.Size));
+                    break;
+                }
+                default:
+                    m_Builder.AddDisc(bucket, m_Hover, 8f, 1f);
+                    break;
+            }
+
+            m_Builder.ToMesh(m_Mesh);
+            Material[] materials = { m_Ok, m_No, m_Snap };
+            for (int i = 0; i < 3; i++)
+            {
+                if (m_Mesh.GetSubMesh(i).indexCount > 0)
+                {
+                    var rp = new RenderParams(materials[i]) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
+                    Graphics.RenderMesh(rp, m_Mesh, i, Matrix4x4.identity);
+                }
+            }
+        }
+
+        /// <summary>A line type's name in the player's language.</summary>
+        public static string LineName(LineType type) =>
+            type == null ? string.Empty : type.NameArgument != 0 ? Translations.T(type.Name, type.NameArgument) : Translations.T(type.Name);
+
+        /// <summary>One line for the HUD: what to do now, and why the cursor spot is refused.</summary>
+        public string Hint()
+        {
+            string what;
+            switch (CurrentMode)
+            {
+                case Mode.Line:
+                    what = (m_HasStart ? Translations.T("Click where the line goes next. Esc to stop.") : Translations.T("Click where the line starts."))
+                           + " " + LineName(UtilityCatalog.Line(TypeId));
+                    break;
+                case Mode.Facility:
+                    what = Translations.T("Click to place. R turns it.") + " " + (UtilityCatalog.Facility(TypeId) is FacilityType f ? Translations.T(f.Name) : string.Empty);
+                    break;
+                case Mode.RoadModule:
+                    what = (ModuleKind == UtilityKind.Power
+                        ? Translations.T("Click or drag along roads to lay a cable under them (Shift takes it out).")
+                        : Translations.T("Click or drag along roads to lay a water main under them (Shift takes it out)."))
+                        + " " + (ModuleKind == UtilityKind.Power ? UtilityCatalog.Voltage(ModuleRating) : LineName(UtilityCatalog.ForModule(ModuleKind, ModuleRating)));
+                    break;
+                case Mode.Remove:
+                    what = Translations.T("Click a utility facility or line to remove it.");
+                    break;
+                default:
+                    return null;
+            }
+
+            if (m_Family != null)
+            {
+                what += " " + Translations.T("[ and ] change the size or type.");
+            }
+
+            string extra = m_HasHover && !m_Valid && m_Reason != null ? Translations.T(m_Reason) : LastMessage;
+            return string.IsNullOrEmpty(extra) ? what : what + "\n" + extra;
+        }
+    }
+}

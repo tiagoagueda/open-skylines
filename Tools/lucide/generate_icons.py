@@ -34,6 +34,7 @@ ICONS = sorted(set("""
     award chart-column store banknote piggy-bank arrow-down-left arrow-up-right
     baby flower-2 plane-landing plane-takeoff briefcase user-search backpack
     graduation-cap armchair hand-heart blocks chart-no-axes-column
+    utility-pole cable rows-3 plug-zap plug sun droplet droplets cylinder chevrons-up trash-2
 """.split()))
 
 

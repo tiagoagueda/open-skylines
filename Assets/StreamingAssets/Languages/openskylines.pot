@@ -702,6 +702,103 @@ msgctxt "unit"
 msgid "{0}%"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Low-voltage cable, 400 V"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Low-voltage overhead line, 400 V"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Medium-voltage cable, 15 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Medium-voltage overhead line, 15 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "High-voltage overhead line, 60 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "High-voltage cable, 60 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "National grid connection, 60 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Distribution feeder connection, 15 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Substation, 60/15 kV, 2 × 20 MVA"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Transformer kiosk, 15 kV/400 V, 630 kVA"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Solar farm, 5 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Waste-to-energy plant, 10 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Small hydro plant, 2 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Bulk water connection"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "River intake and treatment works, 200 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Borehole well, 15 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Desalination plant, 100 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Service reservoir, 5 000 m³"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Water tower, 1 000 m³"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Pumping station, 150 L/s, 60 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Homes (100 households, stand-in)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Shops and offices (200 jobs, stand-in)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Industry (100 jobs, stand-in)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Water main, {0} mm"
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
 msgid "Demo car"
 msgstr ""
@@ -732,6 +829,129 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Pick a tool. F3 debug overlay."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "No road here."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click where the line goes next. Esc to stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click where the line starts."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click to place. R turns it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay a cable under them (Shift takes it out)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay a water main under them (Shift takes it out)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click a utility facility or line to remove it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "[ and ] change the size or type."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Unknown facility type."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Not unlocked yet in this scenario."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Outside the map."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Too close to another facility."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Must stand by the sea."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Must stand by a river or lake."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Cannot stand in the water."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Unknown line type."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Too short."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "The national operator builds and runs this, not the municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "The regional operator builds and runs this, not the municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Not the municipality's to build."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Both ends are the same point."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Lines of different voltages join only through a transformer."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "The rules do not allow a concession here."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
+#, csharp-format
+msgid "Overloaded lines tripped: {0} buildings are dark."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
+#, csharp-format
+msgid "Not enough electricity: rolling blackouts in {0} buildings."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
+msgid "Blackout"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
+msgid "Power is back everywhere"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
+msgid "Taps running dry"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
+#, csharp-format
+msgid "{0} buildings get too little water or none."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
+msgid "Water is back everywhere"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Camera/CameraHud.cs
@@ -1303,6 +1523,22 @@ msgstr ""
 msgid "No household {0}."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Chooses and composes the cross-section the road tool builds. Without arguments, shows it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Counts the lanes, turns and junctions of the lane network, by how junctions are controlled."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "No such preset or change. Try: road list"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "No roads yet."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 #, csharp-format
 msgid "{0} {1} · sun {2}° · sunrise {3}, sunset {4} · moon {5}% lit, {6} · {7}"
@@ -1493,6 +1729,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
 msgid "Use: traffic demo, traffic detail view, traffic stats or traffic clear."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows electricity use, supply and buildings without power, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows water use, supply and buildings with water problems, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power and water."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
@@ -2162,14 +2410,6 @@ msgid "Arrives with zoning and buildings (M2)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Electricity and water"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Arrives with the first utilities (M2)."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Geology"
 msgstr ""
 
@@ -2521,6 +2761,80 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs
 msgid "Click to look"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Electricity"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Water"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Overhead power line"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Underground power cable"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Power cable under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Transformer or substation"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Connection to the national grid"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Municipal power plant"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Water main"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Water main under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Water source"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Reservoir or water tower"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Pumping station"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Remove a utility"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Planning"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Homes and jobs (stand-in until zoning)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Electricity: {0} used of {1} available; {2} of {3} buildings powered, {4} tripped, {5} shed, {6} not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Water: {0} delivered of {1} asked, sources {2}; {3} of {4} buildings fine, {5} dry, {6} short, {7} low pressure, {8} high pressure, {9} not connected."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
@@ -2933,10 +3247,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Finance"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Planning"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs

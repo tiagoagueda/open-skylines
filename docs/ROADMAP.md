@@ -49,6 +49,10 @@ this file supersedes its ordering from milestone 2 on.
   hybrid engine (every tick in a detail area, events elsewhere), on a demo
   street grid until lanes come from the roads. See
   [design/TRAFFIC.md](design/TRAFFIC.md).
+- Utilities, phase 1: electricity and drinking water with ownership from the
+  ruleset, drawn lines and cables or mains under roads, capacity and
+  blackout checks, pressure from elevation, demand by time and weather, and
+  map modes. See "Phase 1 as built" in [networks](design/NETWORKS.md).
 
 ## Systems
 

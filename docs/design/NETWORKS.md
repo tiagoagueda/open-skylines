@@ -168,3 +168,54 @@ framework.
   raise water and cooling demand, cold raises power and heating demand).
 - Outages lower citizens' happiness and stop or slow businesses; long
   outages make people and firms leave.
+
+### Phase 1 as built (electricity and drinking water, 19 November 2026)
+
+Code: `Core/Utilities` (model, pure C#), `Simulation/Utilities` (system and
+edits), `Commands/UtilityCommands.cs`, `Presentation/Utilities` (tool and
+views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
+
+- **Ownership from the ruleset.** The ruleset's `networks` table (see
+  [RULESETS.md](../RULESETS.md)) names the owner of each part: `power`
+  `generation`, `transmission`, `high`, `medium`, `low`; `water` `sources`,
+  `bulk`, `distribution`. The player builds parts the municipality (alone,
+  shared or with neighbours) owns; state and private parts reach the map as
+  outside supply at connection points the player requests. Whoever owns
+  them, the municipality may build its own generation (solar, waste to
+  energy, small hydro) and water sources (wells). Transformer kiosks belong
+  with low voltage, and service reservoirs, towers and booster pumps with
+  street mains, as in Portugal. Each municipal layer is run directly or
+  handed to a concessionaire (`utility operator`); building costs go to the
+  city, or to the concessionaire. A scenario can lock `utility.electricity`
+  and `utility.water`. `power_supplied` and `water_supplied` are statistics
+  rulesets can read.
+- **Drawn networks and road modules.** Lines run between points (poles,
+  joints, facility sides); a point at a road junction joins the road's
+  underground modules there. Modules come from the road cross-section
+  (`SegmentUndergroundModule` on road segments, written by roads; the
+  utilities only read them), and buildings connect to the nearest 400 V
+  line or service main (300 mm and below) within 80 m.
+- **Electricity.** Max flow over lines and transformers with their real
+  ratings. Overloaded links (the saturated cut nearest the supply, when the
+  area beyond still lacks power) trip and darken what they fed. When supply
+  itself is short, consumers are shed in a rota that moves every two hours,
+  lowest priority first.
+- **Water.** Sources: bulk connections, river intake works (output follows
+  the river's seasonal flow), wells, desalination on the coast; plants and
+  pumps need electricity. Water is routed within pipe capacities (1.5 m/s
+  design velocity); service reservoirs and towers cover peaks from storage
+  and refill from spare supply. Pressure is the hydraulic head (source,
+  tank level or pump outlet, less Hazen-Williams friction) minus the ground:
+  high ground needs a pump or a high tank. Buildings need 100 kPa plus 40
+  kPa per floor (DR 23/95) and take at most 600 kPa.
+- **Demand.** Per household or job, by hour, weekday or weekend, with more
+  power below 15 °C and more cooling and water above 24 °C. Weather comes
+  from a seeded Lisbon stand-in (`Climate`) until weather arrives in M4.
+- **When it runs.** Every 10 calendar minutes and right after any change to
+  utilities, roads or consumers. Results go to each consumer's
+  `UtilityService` (with when an outage began, for happiness and moving
+  out later) and to `UtilityStatus` for the overlays and console.
+
+Simplifications to revisit: treatment is part of each source; pressure uses
+the highest head that reaches a node rather than a solved network; a
+building joins the nearer end of the line it connects to.

@@ -59,6 +59,11 @@ closes. Commands are not case sensitive.
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
 | `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h>]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; without arguments, shows it | This computer (the road tool); building goes through the command queue |
 | `lanes` | Counts lanes, turns, conflicts and junctions by control | Read only |
+| `power` | Electricity used and available, and how many buildings are powered, tripped, shed or not connected, from the last check of the network | Read only |
+| `water` | Water delivered and asked for, and how many buildings are fine, dry, short, at low or high pressure, or not connected | Read only |
+| `utility operator` | Lists each utility layer (power generation to water distribution) with its owner and, for municipal layers, who runs it | Read only |
+| `utility operator <layer> direct\|concession` | Runs a municipal layer directly or hands it to a concessionaire, as the ruleset allows (layers as `utility operator` lists them, such as `power_low_voltage`) | Simulation, through the command queue (`SetUtilityOperatorCommand`) |
+| `utility demo` | Builds a small town at the map centre with cables and mains under its roads, a 15 kV feeder, a transformer, a bulk water connection, and blocks of homes and shops | Simulation, through the command queue |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with
@@ -112,6 +117,11 @@ games stay deterministic and replay the same. Systems add commands with
 | [ and ] | Smaller or bigger brush (terrain, land-use painting) |
 | L | Show or hide the land-use plan |
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
+| P | Overhead power line tool (400 V, 15 kV or 60 kV with [ and ]) |
+| O | Water main tool (100 to 800 mm with [ and ]) |
+| [ and ] (utility tools) | Change the voltage, pipe size or facility type of the utility tool that is on |
+| R (utility tools) | Turn the facility being placed by 15° |
+| Shift + click (cables and mains under roads) | Take the cable or main out of the road |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
 | H | Show or hide the population panel (also a click on the residents count) |

@@ -1,0 +1,299 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Utilities;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.Presentation.Utilities
+{
+    /// <summary>The map modes of the utilities.</summary>
+    public enum UtilityOverlay
+    {
+        Off,
+        /// <summary>Lines by load, buildings by whether they have power.</summary>
+        Power,
+        /// <summary>Mains by pressure, buildings by water service.</summary>
+        Water,
+    }
+
+    /// <summary>
+    /// Draws the utilities: facilities as simple boxes and overhead lines on
+    /// poles, always; buried cables, mains, road modules and consumers' service
+    /// only in the overlay, coloured by load (power) or pressure (water). The
+    /// view only reads the world and <see cref="UtilityStatus"/>.
+    /// </summary>
+    public sealed class UtilityView : MonoBehaviour
+    {
+        public static UtilityOverlay Overlay;
+
+        const int Wire = 0, Main = 1, Good = 2, Warn = 3, Bad = 4, Dim = 5, PowerPlant = 6, WaterPlant = 7, Stand = 8, Pole = 9, Buckets = 10;
+
+        static readonly Color[] s_Colours =
+        {
+            new Color(0.18f, 0.18f, 0.2f),   // wire
+            new Color(0.2f, 0.45f, 0.85f),   // main
+            new Color(0.25f, 0.8f, 0.35f),   // good
+            new Color(0.98f, 0.72f, 0.15f),  // warning
+            new Color(0.92f, 0.22f, 0.18f),  // bad
+            new Color(0.45f, 0.45f, 0.48f),  // dim
+            new Color(0.95f, 0.85f, 0.35f),  // power facility
+            new Color(0.55f, 0.78f, 0.95f),  // water facility
+            new Color(0.85f, 0.8f, 0.7f),    // demand stand-in
+            new Color(0.35f, 0.3f, 0.25f),   // pole
+        };
+
+        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(Buckets);
+        Mesh m_Mesh;
+        Material[] m_Lit;
+        Material[] m_Unlit;
+        (uint, uint, uint, UtilityOverlay) m_Built = (uint.MaxValue, 0, 0, UtilityOverlay.Off);
+
+        void Awake()
+        {
+            m_Mesh = new Mesh { name = "Utilities" };
+            m_Mesh.MarkDynamic();
+            m_Lit = new Material[Buckets];
+            m_Unlit = new Material[Buckets];
+            for (int i = 0; i < Buckets; i++)
+            {
+                m_Lit[i] = CityMaterials.Lit(s_Colours[i]);
+                m_Unlit[i] = CityMaterials.Unlit(s_Colours[i]);
+            }
+        }
+
+        void OnDestroy() => Destroy(m_Mesh);
+
+        void LateUpdate()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return;
+            }
+
+            EntityManager em = world.EntityManager;
+            uint version = UtilityEditor.GetNetworks(em).Version;
+            var key = (UtilityStatus.Revision, version, RoadNetworkEditor.GetVersion(em), Overlay);
+            if (key != m_Built)
+            {
+                m_Built = key;
+                Rebuild(em);
+            }
+
+            Material[] materials = Overlay == UtilityOverlay.Off ? m_Lit : m_Unlit;
+            for (int i = 0; i < Buckets; i++)
+            {
+                if (m_Mesh.subMeshCount > i && m_Mesh.GetSubMesh(i).indexCount > 0)
+                {
+                    Graphics.RenderMesh(new RenderParams(i >= PowerPlant ? m_Lit[i] : materials[i]), m_Mesh, i, Matrix4x4.identity);
+                }
+            }
+        }
+
+        public static float OverheadHeight(ushort rating) => rating >= 600 ? 22f : rating >= 100 ? 11f : 7f;
+
+        public static float FacilityHeight(FacilityType type) => type.Id switch
+        {
+            "power.grid_hv" => 12f,
+            "power.substation" => 8f,
+            "power.transformer" => 2.6f,
+            "power.solar" => 2.5f,
+            "power.waste_to_energy" => 30f,
+            "power.small_hydro" => 10f,
+            "water.tower" => 35f,
+            "water.reservoir" => 6f,
+            "water.desalination" => 14f,
+            "water.river_works" => 10f,
+            "water.pump" => 5f,
+            _ => type.Role == FacilityRole.Consumer ? 3f * math.max(1, type.Floors) : 4f,
+        };
+
+        void Rebuild(EntityManager em)
+        {
+            m_Builder.Clear();
+            bool overlay = Overlay != UtilityOverlay.Off;
+
+            // Facilities.
+            using (var query = em.CreateEntityQuery(typeof(UtilityFacility)))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            using (NativeArray<UtilityFacility> facilities = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp))
+            {
+                for (int i = 0; i < facilities.Length; i++)
+                {
+                    UtilityFacility f = facilities[i];
+                    FacilityType type = UtilityCatalog.Facility(f.Type.ToString());
+                    if (type == null)
+                    {
+                        continue;
+                    }
+
+                    int bucket = type.Role == FacilityRole.Consumer ? Stand : type.Kind == UtilityKind.Power ? PowerPlant : WaterPlant;
+                    if (overlay && UtilityStatus.Facilities.TryGetValue(entities[i], out FacilityStatus st) && (st.Tripped || !st.Powered))
+                    {
+                        bucket = Bad;
+                    }
+
+                    float side = type.Role == FacilityRole.Consumer ? type.Size * 0.8f : type.Size;
+                    m_Builder.AddBox(bucket, f.Position, f.Yaw, new float3(side, FacilityHeight(type), side));
+
+                    if (overlay && em.HasComponent<UtilityService>(entities[i]))
+                    {
+                        UtilityService s = em.GetComponentData<UtilityService>(entities[i]);
+                        m_Builder.AddDisc(ServiceBucket(s), f.Position, type.Size * 0.6f, 0.5f);
+                    }
+                }
+            }
+
+            // Buildings that are not stand-ins (zoning will add them): their service, in the overlay.
+            if (overlay)
+            {
+                using var query = em.CreateEntityQuery(typeof(UtilityConsumer), typeof(UtilityService));
+                using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+                using NativeArray<UtilityConsumer> consumers = query.ToComponentDataArray<UtilityConsumer>(Allocator.Temp);
+                using NativeArray<UtilityService> services = query.ToComponentDataArray<UtilityService>(Allocator.Temp);
+                for (int i = 0; i < consumers.Length; i++)
+                {
+                    if (!em.HasComponent<UtilityFacility>(entities[i]))
+                    {
+                        m_Builder.AddDisc(ServiceBucket(services[i]), consumers[i].Position, 6f, 0.6f);
+                    }
+                }
+            }
+
+            // Drawn lines.
+            using (var query = em.CreateEntityQuery(typeof(UtilityLine)))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            using (NativeArray<UtilityLine> lines = query.ToComponentDataArray<UtilityLine>(Allocator.Temp))
+            {
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    LineType type = UtilityCatalog.Line(lines[i].Type.ToString());
+                    if (type == null || !em.Exists(lines[i].A) || !em.Exists(lines[i].B))
+                    {
+                        continue;
+                    }
+
+                    float3 a = em.GetComponentData<UtilityPoint>(lines[i].A).Position;
+                    float3 b = em.GetComponentData<UtilityPoint>(lines[i].B).Position;
+                    UtilityStatus.Lines.TryGetValue(entities[i], out LineStatus st);
+                    if (type.Overhead)
+                    {
+                        float h = OverheadHeight(type.Rating);
+                        bool shown = overlay && Overlay == UtilityOverlay.Power;
+                        m_Builder.AddRibbon(shown ? LoadBucket(st) : Wire, a, b, shown ? 1.5f : 0.15f, h);
+                        AddPoles(a, b, type.Rating, h);
+                    }
+                    else if (overlay && Overlay == (type.Kind == UtilityKind.Power ? UtilityOverlay.Power : UtilityOverlay.Water))
+                    {
+                        int bucket = type.Kind == UtilityKind.Power ? LoadBucket(st) : PressureBucket(st);
+                        m_Builder.AddRibbon(bucket, a, b, type.Kind == UtilityKind.Water ? 1.2f + type.Rating / 400f : 1.2f, 0.7f);
+                    }
+                }
+            }
+
+            // Modules under roads, in the overlay.
+            if (overlay)
+            {
+                UtilityKind wanted = Overlay == UtilityOverlay.Power ? UtilityKind.Power : UtilityKind.Water;
+                using var query = em.CreateEntityQuery(typeof(RoadSegment), typeof(SegmentUndergroundModule));
+                using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+                using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+                for (int i = 0; i < segments.Length; i++)
+                {
+                    DynamicBuffer<SegmentUndergroundModule> modules = em.GetBuffer<SegmentUndergroundModule>(entities[i], true);
+                    foreach (SegmentUndergroundModule m in modules)
+                    {
+                        if (m.Module.Kind != wanted)
+                        {
+                            continue;
+                        }
+
+                        ushort rating = wanted == UtilityKind.Power ? m.Module.Rating : (ushort)0;
+                        UtilityStatus.Modules.TryGetValue((entities[i], wanted, rating), out LineStatus st);
+                        int bucket = wanted == UtilityKind.Power ? LoadBucket(st) : PressureBucket(st);
+                        Bezier3 curve = segments[i].Curve.Offset(m.Module.Offset);
+                        const int steps = 8;
+                        for (int s = 0; s < steps; s++)
+                        {
+                            m_Builder.AddRibbon(bucket, curve.Position(s / (float)steps), curve.Position((s + 1) / (float)steps), 1.1f, 0.8f);
+                        }
+                    }
+                }
+            }
+
+            m_Builder.ToMesh(m_Mesh);
+        }
+
+        void AddPoles(float3 a, float3 b, ushort rating, float height)
+        {
+            float spacing = rating >= 600 ? 300f : rating >= 100 ? 80f : 40f;
+            float width = rating >= 600 ? 8f : 0.4f;
+            float length = math.distance(a.xz, b.xz);
+            int count = math.max(1, (int)math.round(length / spacing));
+            float yaw = math.atan2(b.x - a.x, b.z - a.z);
+            for (int i = 0; i <= count; i++)
+            {
+                float3 p = math.lerp(a, b, i / (float)count);
+                m_Builder.AddBox(Pole, p, yaw, new float3(width, height + 0.5f, width * (rating >= 600 ? 0.5f : 1f)));
+            }
+        }
+
+        static int LoadBucket(in LineStatus s)
+        {
+            if (s.Tripped)
+            {
+                return Bad;
+            }
+
+            if (!s.Live)
+            {
+                return Dim;
+            }
+
+            return s.LoadPermille >= 900 ? Bad : s.LoadPermille >= 700 ? Warn : Good;
+        }
+
+        static int PressureBucket(in LineStatus s)
+        {
+            if (!s.Live || s.PressureKpa <= 0)
+            {
+                return Dim;
+            }
+
+            if (s.LoadPermille >= 950)
+            {
+                return Bad;
+            }
+
+            return s.PressureKpa < 150 ? Warn : s.PressureKpa > 600 ? Warn : Main;
+        }
+
+        int ServiceBucket(in UtilityService s)
+        {
+            if (Overlay == UtilityOverlay.Power)
+            {
+                return s.Power switch
+                {
+                    PowerService.On => Good,
+                    PowerService.NotConnected => Dim,
+                    _ => Bad,
+                };
+            }
+
+            return s.Water switch
+            {
+                WaterService.Ok => Good,
+                WaterService.NotConnected => Dim,
+                WaterService.LowPressure => Warn,
+                WaterService.HighPressure => Warn,
+                _ => Bad,
+            };
+        }
+    }
+}
