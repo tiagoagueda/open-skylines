@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    osi18n, the string tools: extract the translation template from the code,
+    check for hard-coded text, create or update a language file, audit.
+    Reads the game's C# with Roslyn (syntax only), so it needs no Unity.
+    Usage: docs/TRANSLATING.md and "Text" in docs/UI.md. Commands:
+    extract, check, audit, update CODE (after "dotnet run project DotNet/OpenSkylines.I18n").
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>OpenSkylines.I18n</RootNamespace>
+    <AssemblyName>osi18n</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSkylines.Pure\OpenSkylines.Pure.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
+  </ItemGroup>
+</Project>

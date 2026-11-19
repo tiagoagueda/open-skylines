@@ -7,6 +7,10 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenSkylines.Pure", "OpenSk
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenSkylines.Pure.Tests", "OpenSkylines.Pure.Tests\OpenSkylines.Pure.Tests.csproj", "{DA0E95FB-3E09-4132-A0F4-19DB4FF2369B}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenSkylines.I18n.Tests", "OpenSkylines.I18n.Tests\OpenSkylines.I18n.Tests.csproj", "{FC2E474F-BF3A-4FAB-BFA4-AAC06522C164}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenSkylines.I18n", "OpenSkylines.I18n\OpenSkylines.I18n.csproj", "{C338EFBB-746C-41CD-8649-3588C7230C43}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +28,13 @@ Global
 		{DA0E95FB-3E09-4132-A0F4-19DB4FF2369B}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{DA0E95FB-3E09-4132-A0F4-19DB4FF2369B}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{DA0E95FB-3E09-4132-A0F4-19DB4FF2369B}.Release|Any CPU.Build.0 = Release|Any CPU
+		{FC2E474F-BF3A-4FAB-BFA4-AAC06522C164}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{FC2E474F-BF3A-4FAB-BFA4-AAC06522C164}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{FC2E474F-BF3A-4FAB-BFA4-AAC06522C164}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{FC2E474F-BF3A-4FAB-BFA4-AAC06522C164}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C338EFBB-746C-41CD-8649-3588C7230C43}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C338EFBB-746C-41CD-8649-3588C7230C43}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C338EFBB-746C-41CD-8649-3588C7230C43}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C338EFBB-746C-41CD-8649-3588C7230C43}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal
