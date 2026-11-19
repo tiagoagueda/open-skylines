@@ -1,0 +1,143 @@
+using System;
+using OpenSkylines.Core.Calendar;
+
+namespace OpenSkylines.Core.Setup
+{
+    /// <summary>Sandbox (everything open, no objectives) or a scenario with a starting point and objectives.</summary>
+    public enum GameMode : byte
+    {
+        Sandbox,
+        Scenario,
+    }
+
+    /// <summary>
+    /// Cheats are chosen when a game starts and stay for that game. They turn
+    /// off some achievements (each achievement declares which it allows).
+    /// </summary>
+    [Flags]
+    public enum Cheats : uint
+    {
+        None = 0,
+
+        /// <summary>The budget never runs out.</summary>
+        UnlimitedMoney = 1 << 0,
+
+        /// <summary>Natural resources and materials never run out.</summary>
+        UnlimitedResources = 1 << 1,
+
+        /// <summary>Govern the chosen municipality without winning an election.</summary>
+        TakeMunicipalityWithoutElection = 1 << 2,
+
+        /// <summary>Construction finishes the moment it is placed.</summary>
+        InstantConstruction = 1 << 3,
+
+        /// <summary>Any disaster can be triggered by hand, including unrealistic ones.</summary>
+        GodModeDisasters = 1 << 4,
+    }
+
+    /// <summary>Which side a mode drives or runs on.</summary>
+    public enum TrafficSide : byte
+    {
+        Right,
+        Left,
+    }
+
+    /// <summary>
+    /// Side of the road or track per transport mode. Part of the game's rules,
+    /// not a display option: lanes, junctions, stations and signals follow it.
+    /// </summary>
+    [Serializable]
+    public struct TrafficSides : IEquatable<TrafficSides>
+    {
+        public TrafficSide Road;
+        public TrafficSide HeavyRail;
+        public TrafficSide LightRail;
+        public TrafficSide Tram;
+        public TrafficSide Metro;
+
+        /// <summary>Roads on the right, heavy rail on the left track, light rail, tram and metro on the right.</summary>
+        public static TrafficSides Default => new TrafficSides
+        {
+            Road = TrafficSide.Right,
+            HeavyRail = TrafficSide.Left,
+            LightRail = TrafficSide.Right,
+            Tram = TrafficSide.Right,
+            Metro = TrafficSide.Right,
+        };
+
+        public readonly bool Equals(TrafficSides o) =>
+            Road == o.Road && HeavyRail == o.HeavyRail && LightRail == o.LightRail && Tram == o.Tram && Metro == o.Metro;
+
+        public override readonly bool Equals(object obj) => obj is TrafficSides o && Equals(o);
+
+        public override readonly int GetHashCode() =>
+            (int)Road | (int)HeavyRail << 1 | (int)LightRail << 2 | (int)Tram << 3 | (int)Metro << 4;
+    }
+
+    /// <summary>Whether natural disasters happen by themselves.</summary>
+    public enum DisasterSetting : byte
+    {
+        Off,
+        On,
+    }
+
+    /// <summary>
+    /// Everything chosen on the new-game screen that changes how the game
+    /// plays. It belongs to the game (it will be stored in the save), so the
+    /// simulation may read it; changing it during play goes through commands.
+    /// Display preferences (language, units) are not here: they belong to the
+    /// player's machine.
+    /// </summary>
+    [Serializable]
+    public sealed class GameSetup
+    {
+        public const uint DefaultSeed = 2026;
+
+        public GameMode Mode = GameMode.Sandbox;
+
+        /// <summary>Scenario package and id when <see cref="Mode"/> is Scenario; empty in sandbox.</summary>
+        public string ScenarioId = string.Empty;
+
+        public Cheats Cheats = Cheats.None;
+
+        public CalendarPace Pace = GameCalendar.DefaultPace;
+
+        public TrafficSides TrafficSides = TrafficSides.Default;
+
+        public DisasterSetting Disasters = DisasterSetting.Off;
+
+        /// <summary>Disasters per simulated decade, relative to a realistic rate (1 = realistic).</summary>
+        public float DisasterFrequency = 1f;
+
+        /// <summary>Seed every random stream of the game derives from.</summary>
+        public uint Seed = DefaultSeed;
+
+        /// <summary>Calendar date the game starts on, in calendar milliseconds.</summary>
+        public long StartCalendarMs = GameCalendar.DefaultStartMs;
+
+        /// <summary>Lua ruleset the player picked, or empty for the game's default.</summary>
+        public string RulesetId = string.Empty;
+
+        /// <summary>Packages the player switched on, as "id" lines; core packages are always on.</summary>
+        public string[] EnabledMods = Array.Empty<string>();
+
+        public bool Has(Cheats cheat) => (Cheats & cheat) == cheat;
+
+        public GameSetup Clone()
+        {
+            var copy = (GameSetup)MemberwiseClone();
+            copy.EnabledMods = (string[])EnabledMods.Clone();
+            return copy;
+        }
+
+        /// <summary>
+        /// The setup of the running game. Set by the start menu before the city
+        /// opens; a game started straight from a scene (the editor's Play button
+        /// on the sandbox scene) gets the defaults.
+        /// </summary>
+        public static GameSetup Current { get; set; } = new GameSetup();
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Current = new GameSetup();
+    }
+}
