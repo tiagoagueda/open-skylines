@@ -88,7 +88,8 @@ pieces that make it up. Names in **bold** are other systems in this list.
   Painted in the scenario editor; changed in game only through **Politics**.
   **Needs** the map layer system. Gates **Zoning and buildings**.
 - **Subsurface geology.** Strata below layer 0: soil, soft rock, bedrock,
-  water table, with depths per cell, imported or generated. **Needs** the map
+  water table, with depths per cell. Set in the scenario and map editor,
+  from real survey data or drawn by hand. **Needs** the map
   layer system. Feeds **Underground**, **Natural resources**, and
   **Disasters** (earthquake, landslide, subsidence).
 - **Natural resources.** Deposits at real depths (aggregates, clay, ore, oil,
@@ -274,7 +275,9 @@ use and editable in the scenario editor. Zoning, growable buildings at real
 size, demand. Households (one agent each) with homes and jobs, commuting by
 walking and car. Shared utility network framework with the first two
 utilities: electricity and drinking water. Calendar with the 1 hour = 1 day pace setting, and game speeds. First
-info panels and overlays. City budget with taxes and upkeep. First modding
+info panels and overlays. City budget with taxes and upkeep. Lua runtime and the first ruleset
+script (taxes, land-use classes), so rules are data from day one.
+Generated buildings in a stylised look. First modding
 release: community assets (buildings, road types, props) loaded from a mods
 folder. *First moment it is a game.*
 
@@ -379,6 +382,19 @@ From Tiago, 19 November 2026.
   self-contained archive per mod or asset, with an id, a version,
   dependencies, compatible game versions and conflicts. Sharing is probably
   self-hosted (not settled). See "Mod packages" below.
+- **Buildings are generated first.** Growable buildings come from
+  footprint, height and style rules (OSM footprints when importing a real
+  city); hand-made landmarks come later, along with community assets.
+- **Stylised look for now,** true to scale: clean colours, simple
+  materials.
+- **Rules are scripts.** Country and local rules (election terms, taxes,
+  land-use classes, building codes) are Lua rulesets, loaded by the player
+  or imposed by a scenario. The game ships a default ruleset.
+- **Geology is set in the scenario and map editor,** fetched from real data
+  where available or drawn by the user.
+- **glTF is the 3D model format** for community assets.
+- **Outside governed municipalities, traffic is summed** the same way as
+  the economy, and becomes full agents when someone governs there.
 - **Only scenarios can be lost.** Bankruptcy is not automatic: the player
   accepts it, or the municipality declares it through politics. After
   bankruptcy a scenario switches to sandbox mode and play continues.
@@ -476,17 +492,11 @@ Answers move to Decisions as they are made.
   faster paces (1 month per hour), when a commute takes longer in real time
   than a simulated day lasts? Common answer: daily routines are scheduled on
   the calendar and agents in transit are sampled, not every trip simulated.
-- Traffic and other non-economic systems outside governed municipalities:
-  summed like the economy, or simulated in full? (The hybrid economy
-  suggests summed.)
 
 ### Systems
-- How deep is geology: generated plausibly, or imported from real geological
-  maps where available (e.g. national surveys)?
 - Which achievement kinds survive which cheats and mods (for example,
   asset-only mods keep all achievements; unlimited money turns off economic
   ones)?
 
 ### Platform
-- Asset format for community 3D models (glTF is the likely answer)?
 - Where are mods shared: self-hosted (likely), Steam Workshop, mod.io?
