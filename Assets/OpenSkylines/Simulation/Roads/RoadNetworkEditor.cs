@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
 using Unity.Collections;
 using Unity.Entities;
@@ -423,14 +424,16 @@ namespace OpenSkylines.Simulation.Roads
 
         static Entity CreateNode(EntityManager em, float3 position)
         {
-            Entity node = em.CreateEntity(typeof(RoadNode), typeof(NodeSegment));
+            Entity node = em.CreateEntity(typeof(RoadNode), typeof(NodeSegment), typeof(PersistentId));
             em.SetComponentData(node, new RoadNode { Position = position });
+            em.SetComponentData(node, new PersistentId { Value = PersistentIds.Take(em) });
             return node;
         }
 
         static Entity CreateSegment(EntityManager em, Entity start, Entity end, Bezier3 curve)
         {
-            Entity segment = em.CreateEntity(typeof(RoadSegment));
+            Entity segment = em.CreateEntity(typeof(RoadSegment), typeof(PersistentId));
+            em.SetComponentData(segment, new PersistentId { Value = PersistentIds.Take(em) });
             em.SetComponentData(segment, new RoadSegment
             {
                 Start = start,
