@@ -184,7 +184,9 @@ namespace OpenSkylines.Presentation.Cameras
 
             // Zoom first so pan speed uses the new distance.
             float scroll = m_Scroll.ReadValue<Vector2>().y;
-            float zoomSteps = math.sign(scroll) + m_ZoomKeys.ReadValue<float>() * dt * 8f;
+            // Keys do nothing while the player types in a text field.
+            bool keys = !Tools.ToolCoordinator.TextInputActive;
+            float zoomSteps = math.sign(scroll) + (keys ? m_ZoomKeys.ReadValue<float>() : 0f) * dt * 8f;
             if (zoomSteps != 0f)
             {
                 m_TargetDistance = RtsCameraMath.Zoom(m_TargetDistance, zoomSteps, m_ZoomStep, m_MinDistance, MaxDistance);
@@ -193,7 +195,7 @@ namespace OpenSkylines.Presentation.Cameras
             float2 delta = m_PointerDelta.ReadValue<Vector2>();
 
             // Rotation: keys, or right-drag horizontally.
-            float rotate = m_Rotate.ReadValue<float>() * m_RotateKeySpeed * dt;
+            float rotate = (keys ? m_Rotate.ReadValue<float>() : 0f) * m_RotateKeySpeed * dt;
             if (m_DragRotate.IsPressed())
             {
                 rotate += delta.x * m_RotateDragSpeed;
@@ -201,7 +203,7 @@ namespace OpenSkylines.Presentation.Cameras
             m_TargetYaw = Mathf.Repeat(m_TargetYaw + rotate, 360f);
 
             // Pan: keys and screen edges move at a speed proportional to distance.
-            float2 pan = (float2)m_Move.ReadValue<Vector2>();
+            float2 pan = keys ? (float2)m_Move.ReadValue<Vector2>() : float2.zero;
             if (CanEdgeScroll())
             {
                 pan += RtsCameraMath.EdgeScroll(m_PointerPosition.ReadValue<Vector2>(), new float2(Screen.width, Screen.height), m_EdgeScrollBorder);

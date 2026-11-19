@@ -1,19 +1,32 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Presentation.Audio;
+using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace OpenSkylines.UI
 {
     /// <summary>
-    /// The player's own preferences (language, units, UI size, advisors,
-    /// notifications). Used by the start menu and the in-game pause menu.
-    /// Every change is saved at once.
+    /// The player's own preferences, one tab each: general (language, units,
+    /// interface, advisors, notifications, map servers), graphics, sound and
+    /// music. Used by the start menu and the in-game pause menu. Every change
+    /// is applied and saved at once.
     /// </summary>
     public static class SettingsPage
     {
+        public enum Tab
+        {
+            General,
+            Graphics,
+            Sound,
+            Music,
+        }
+
         /// <summary>The advisor areas the player experience design names.</summary>
         public static readonly NotificationArea[] AdvisorAreas =
         {
@@ -24,6 +37,8 @@ namespace OpenSkylines.UI
             NotificationArea.Services,
             NotificationArea.Politics,
         };
+
+        static Tab s_LastTab = Tab.General;
 
         public static string AreaName(NotificationArea area) => area switch
         {
@@ -48,30 +63,97 @@ namespace OpenSkylines.UI
         };
 
         /// <param name="languageChanged">Called after the language changes, so the caller can rebuild its screens.</param>
-        public static VisualElement Build(Action languageChanged)
+        /// <param name="tab">Tab to open; by default the one used last.</param>
+        public static VisualElement Build(Action languageChanged, Tab? tab = null)
+        {
+            var page = Ui.Box("os-col", "os-grow");
+            page.Add(Ui.Text("Settings", "os-h2"));
+            var tabs = Ui.Box("os-tabs");
+            var body = Ui.Box("os-col", "os-grow");
+            var buttons = new Dictionary<Tab, Button>();
+
+            void Show(Tab t)
+            {
+                s_LastTab = t;
+                foreach (KeyValuePair<Tab, Button> pair in buttons)
+                {
+                    pair.Value.SetSelected(pair.Key == t);
+                }
+
+                body.Clear();
+                var scroll = new ScrollView(ScrollViewMode.Vertical);
+                switch (t)
+                {
+                    case Tab.Graphics: BuildGraphics(scroll); break;
+                    case Tab.Sound: BuildSound(scroll); break;
+                    case Tab.Music: BuildMusic(scroll); break;
+                    default: BuildGeneral(scroll, languageChanged); break;
+                }
+
+                body.Add(scroll);
+            }
+
+            void AddTab(Tab t, string english)
+            {
+                Button b = Ui.Button(english, () => Show(t));
+                buttons[t] = b;
+                tabs.Add(b);
+            }
+
+            AddTab(Tab.General, "General");
+            AddTab(Tab.Graphics, "Graphics");
+            AddTab(Tab.Sound, "Sound");
+            AddTab(Tab.Music, "Music");
+            page.Add(tabs);
+            page.Add(body);
+            Show(tab ?? s_LastTab);
+            return page;
+        }
+
+        static void Changed()
+        {
+            UserSettings.Current.Apply();
+            UserSettings.Current.Save();
+        }
+
+        /// <summary>A 0 to 100% slider bound to a setting.</summary>
+        static VisualElement Volume(string english, Func<float> get, Action<float> set)
+        {
+            var slider = new Slider(0f, 1f) { value = get() };
+            var value = Ui.Raw($"{get() * 100f:0}%", "os-dim");
+            value.style.width = 50;
+            slider.style.flexGrow = 1;
+            slider.RegisterValueChangedCallback(e =>
+            {
+                set((float)Math.Round(e.newValue, 2));
+                value.text = $"{get() * 100f:0}%";
+                Changed();
+            });
+            return Ui.Field(english, Ui.Box("os-row").With(slider, value));
+        }
+
+        static Toggle Check(Func<bool> get, Action<bool> set, Action after = null)
+        {
+            var toggle = new Toggle { value = get() };
+            toggle.RegisterValueChangedCallback(e =>
+            {
+                set(e.newValue);
+                if (after != null) after();
+                else Changed();
+            });
+            return toggle;
+        }
+
+        // ---------- General ----------
+
+        static void BuildGeneral(VisualElement scroll, Action languageChanged)
         {
             UserSettings settings = UserSettings.Current;
-            var scroll = new ScrollView(ScrollViewMode.Vertical);
 
-            void Changed()
-            {
-                settings.Apply();
-                settings.Save();
-            }
-
-            scroll.Add(Ui.Text("Settings", "os-h2"));
-
-            // Language.
             scroll.Add(Ui.Text("LANGUAGE", "os-h3"));
             string[] folders = UserSettings.LanguageFolders;
-            var languages = new List<(string, string)>();
-            foreach (string code in Translations.Available(folders))
-            {
-                languages.Add((code, Translations.NativeName(code, folders)));
-            }
-
             var languageRow = Ui.Box("os-segmented");
-            foreach ((string code, string name) in languages)
+            foreach (string code in Translations.Available(folders))
             {
                 string c = code;
                 Button b = Ui.Button(string.Empty, () =>
@@ -80,7 +162,7 @@ namespace OpenSkylines.UI
                     Changed();
                     languageChanged?.Invoke();
                 });
-                b.text = name; // a language's own name is never translated
+                b.text = Translations.NativeName(code, folders); // a language's own name is never translated
                 b.SetSelected(settings.Language == code);
                 languageRow.Add(b);
             }
@@ -88,7 +170,6 @@ namespace OpenSkylines.UI
             scroll.Add(languageRow);
             scroll.Add(Ui.Text("Translations are community files in the gettext PO format. Put a new one in the Languages folder of the game's data folder.", "os-note"));
 
-            // Units.
             scroll.Add(Ui.Text("UNITS", "os-h3"));
             scroll.Add(Ui.Segmented(new List<(UnitSystem, string)>
                 {
@@ -98,11 +179,11 @@ namespace OpenSkylines.UI
                 () => settings.Units, v => { settings.Units = v; Changed(); }));
             scroll.Add(Ui.Text("Display only: the city is always simulated in metres.", "os-note"));
 
-            // Display.
-            scroll.Add(Ui.Text("DISPLAY", "os-h3"));
-            var scale = new Slider(0.7f, 1.6f) { value = settings.UiScale, showInputField = false };
+            scroll.Add(Ui.Text("INTERFACE", "os-h3"));
+            var scale = new Slider(0.7f, 1.6f) { value = settings.UiScale };
             var scaleValue = Ui.Raw($"{settings.UiScale * 100f:0}%", "os-dim");
             scaleValue.style.width = 50;
+            scale.style.flexGrow = 1;
             scale.RegisterValueChangedCallback(e =>
             {
                 settings.UiScale = (float)Math.Round(e.newValue * 20f) / 20f;
@@ -110,18 +191,7 @@ namespace OpenSkylines.UI
                 Changed();
             });
             scroll.Add(Ui.Field("Interface size", Ui.Box("os-row").With(scale, scaleValue)));
-            scale.style.flexGrow = 1;
 
-            var fullscreen = new Toggle { value = settings.Fullscreen };
-            fullscreen.RegisterValueChangedCallback(e =>
-            {
-                settings.Fullscreen = e.newValue;
-                settings.Apply(window: true);
-                settings.Save();
-            });
-            scroll.Add(Ui.Field("Full screen", fullscreen));
-
-            // Advisors.
             scroll.Add(Ui.Text("ADVISORS", "os-h3"));
             scroll.Add(Ui.Text("Advisors warn about problems in their area and suggest fixes. Switch off the ones you do not want to hear from.", "os-note"));
             var advisors = Ui.Box("os-segmented");
@@ -142,7 +212,6 @@ namespace OpenSkylines.UI
 
             scroll.Add(advisors);
 
-            // Notifications.
             scroll.Add(Ui.Text("NOTIFICATIONS", "os-h3"));
             scroll.Add(Ui.Segmented(new List<(Importance, string)>
                 {
@@ -154,7 +223,6 @@ namespace OpenSkylines.UI
                 () => settings.TimelineMinimum, v => { settings.TimelineMinimum = v; Changed(); }));
             scroll.Add(Ui.Text("What the timeline shows by default. You can change the filter in the timeline at any time.", "os-note"));
 
-            // Map data.
             scroll.Add(Ui.Text("MAP DATA SERVERS", "os-h3"));
             var tiles = new TextField { value = settings.TileServer };
             tiles.RegisterValueChangedCallback(e => { settings.TileServer = e.newValue; settings.Save(); });
@@ -163,8 +231,138 @@ namespace OpenSkylines.UI
             search.RegisterValueChangedCallback(e => { settings.SearchServer = e.newValue; settings.Save(); });
             scroll.Add(Ui.Field("Place search", search));
             scroll.Add(Ui.Text("Used only by the place picker of a new game. OpenStreetMap's servers allow light use; point these at your own servers for heavy use.", "os-note"));
+        }
 
-            return scroll;
+        // ---------- Graphics ----------
+
+        static void BuildGraphics(VisualElement scroll)
+        {
+            UserSettings s = UserSettings.Current;
+
+            scroll.Add(Ui.Text("SCREEN", "os-h3"));
+            scroll.Add(Ui.Field("Full screen", Check(() => s.Fullscreen, v => s.Fullscreen = v, () => { s.Apply(window: true); s.Save(); })));
+
+            var resolutions = Screen.resolutions
+                .Select(r => (r.width, r.height)).Distinct()
+                .OrderByDescending(r => r.width * r.height).ToList();
+            var labels = new List<string> { Translations.T("The screen's own") };
+            labels.AddRange(resolutions.Select(r => $"{r.width} × {r.height}"));
+            int current = resolutions.FindIndex(r => r.width == s.ResolutionWidth && r.height == s.ResolutionHeight) + 1;
+            var resolution = new DropdownField(labels, Math.Max(0, current));
+            resolution.RegisterValueChangedCallback(_ =>
+            {
+                int i = resolution.index - 1;
+                s.ResolutionWidth = i >= 0 ? resolutions[i].width : 0;
+                s.ResolutionHeight = i >= 0 ? resolutions[i].height : 0;
+                s.Apply(window: true);
+                s.Save();
+            });
+            scroll.Add(Ui.Field("Resolution", resolution));
+
+            scroll.Add(Ui.Field("Vertical sync", Check(() => s.VSync, v => s.VSync = v)));
+            scroll.Add(Ui.Field("Frame rate limit", Ui.Segmented(
+                GraphicsOptions.FrameCaps.Select(c => (c, c == 0 ? "None" : c.ToString())).ToList(),
+                () => s.FrameRateCap, v => { s.FrameRateCap = v; Changed(); })));
+
+            scroll.Add(Ui.Text("QUALITY", "os-h3"));
+            var qualities = QualitySettings.names.ToList();
+            string active = string.IsNullOrEmpty(s.Quality) ? QualitySettings.names[QualitySettings.GetQualityLevel()] : s.Quality;
+            var quality = new DropdownField(qualities, Math.Max(0, qualities.IndexOf(active)));
+            quality.RegisterValueChangedCallback(e => { s.Quality = e.newValue; Changed(); });
+            scroll.Add(Ui.Field("Quality preset", quality));
+
+            var scale = new Slider(0.5f, 1.5f) { value = s.RenderScale };
+            var scaleValue = Ui.Raw($"{s.RenderScale * 100f:0}%", "os-dim");
+            scaleValue.style.width = 50;
+            scale.style.flexGrow = 1;
+            scale.RegisterValueChangedCallback(e =>
+            {
+                s.RenderScale = (float)Math.Round(e.newValue * 20f) / 20f;
+                scaleValue.text = $"{s.RenderScale * 100f:0}%";
+                Changed();
+            });
+            scroll.Add(Ui.Field("Render scale", Ui.Box("os-row").With(scale, scaleValue)));
+
+            scroll.Add(Ui.Field("Shadow distance", Ui.Segmented(
+                GraphicsOptions.ShadowDistances.Select(d => (d, DisplayUnits.Length(d))).ToList(),
+                () => s.ShadowDistance, v => { s.ShadowDistance = v; Changed(); })));
+            scroll.Add(Ui.Field("Antialiasing", Ui.Segmented(
+                GraphicsOptions.MsaaSamples.Select(m => (m, m == 1 ? "Off" : $"{m}×")).ToList(),
+                () => s.Msaa, v => { s.Msaa = v; Changed(); })));
+
+            scroll.Add(Ui.Text(GraphicsOptions.CanChangePipeline
+                ? "Render scale draws the city at a lower or higher resolution than the screen; the interface stays sharp."
+                : "Render scale, shadow distance and antialiasing are saved here and apply in the built game; the editor keeps the project's settings.", "os-note"));
+        }
+
+        // ---------- Sound ----------
+
+        static void BuildSound(VisualElement scroll)
+        {
+            UserSettings s = UserSettings.Current;
+            scroll.Add(Ui.Text("VOLUME", "os-h3"));
+            scroll.Add(Volume("Master", () => s.MasterVolume, v => s.MasterVolume = v));
+            scroll.Add(Volume("City sounds", () => s.EffectsVolume, v => s.EffectsVolume = v));
+            scroll.Add(Volume("Ambience", () => s.AmbienceVolume, v => s.AmbienceVolume = v));
+            scroll.Add(Volume("Interface", () => s.InterfaceVolume, v => s.InterfaceVolume = v));
+            scroll.Add(Ui.Text("BACKGROUND", "os-h3"));
+            scroll.Add(Ui.Field("Mute in the background", Check(() => s.MuteInBackground, v => s.MuteInBackground = v)));
+            scroll.Add(Ui.Text("City sounds (traffic, construction, sirens) and ambience arrive with the systems that make them; their volumes are kept for them. Music has its own tab.", "os-note"));
+        }
+
+        // ---------- Music ----------
+
+        static void BuildMusic(VisualElement scroll)
+        {
+            UserSettings s = UserSettings.Current;
+            MusicPlayer player = MusicPlayer.Instance;
+            scroll.Add(Ui.Text("MUSIC", "os-h3"));
+            scroll.Add(Ui.Field("Play music", Check(() => s.MusicEnabled, v => s.MusicEnabled = v)));
+            scroll.Add(Volume("Music volume", () => s.MusicVolume, v => s.MusicVolume = v));
+            scroll.Add(Ui.Field("Order", Ui.Segmented(new List<(bool, string)> { (true, "Shuffle"), (false, "In order") },
+                () => s.MusicShuffle, v => { s.MusicShuffle = v; Changed(); })));
+
+            scroll.Add(Ui.Text("TRACKS", "os-h3"));
+            var nowPlaying = Ui.Raw(string.Empty, "os-dim");
+            var list = Ui.Box("os-col");
+
+            void Fill()
+            {
+                if (list.panel == null && list.parent == null)
+                {
+                    return;
+                }
+
+                string playing = player.NowPlaying;
+                nowPlaying.text = playing == null ? Translations.T("Nothing playing.") : Translations.T("Now playing: {0}", playing);
+                list.Clear();
+                if (player.Tracks.Count == 0)
+                {
+                    list.Add(Ui.Text("No music yet. Put .ogg, .mp3 or .wav files in the Music folder of the game's data folder.", "os-note"));
+                }
+
+                foreach (string track in player.Tracks)
+                {
+                    var item = Ui.Box("os-list-item");
+                    item.Add(Ui.Raw(Path.GetFileNameWithoutExtension(track), "os-grow"));
+                    item.SetSelected(Path.GetFileNameWithoutExtension(track) == playing);
+                    list.Add(item);
+                }
+            }
+
+            MusicPlayer.Changed += Fill;
+            list.RegisterCallback<DetachFromPanelEvent>(_ => MusicPlayer.Changed -= Fill);
+            scroll.Add(nowPlaying);
+            scroll.Add(Ui.Box("os-row").With(
+                Ui.Button("Next track", player.Next),
+                Ui.Button("Look for new tracks", player.Rescan),
+                Ui.Button("Open the music folder", () =>
+                {
+                    Directory.CreateDirectory(MusicPlayer.UserFolder);
+                    Application.OpenURL("file:///" + MusicPlayer.UserFolder.Replace('\\', '/'));
+                })));
+            scroll.Add(list);
+            Fill();
         }
     }
 }

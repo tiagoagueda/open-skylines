@@ -489,7 +489,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            Keyboard keyboard = Keyboard.current;
+            Keyboard keyboard = GameConsole.OwnsKeyboard || ToolCoordinator.TextInputActive ? null : Keyboard.current;
             if (keyboard != null)
             {
                 if (keyboard.escapeKey.wasPressedThisFrame && (m_PauseMenu != null || !m_AnyToolWasActive))

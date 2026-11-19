@@ -99,7 +99,7 @@ namespace OpenSkylines.Presentation.Tools
 
         void Update()
         {
-            Keyboard keyboard = Keyboard.current;
+            Keyboard keyboard = ToolCoordinator.TextInputActive ? null : Keyboard.current;
             Mouse mouse = Mouse.current;
             if (keyboard == null || mouse == null)
             {

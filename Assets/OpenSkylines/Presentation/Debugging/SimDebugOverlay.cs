@@ -21,7 +21,7 @@ namespace OpenSkylines.Presentation.Debugging
         {
             m_SmoothedDelta = Mathf.Lerp(m_SmoothedDelta <= 0f ? Time.unscaledDeltaTime : m_SmoothedDelta, Time.unscaledDeltaTime, 0.05f);
 
-            var keyboard = UnityEngine.InputSystem.Keyboard.current;
+            var keyboard = Tools.ToolCoordinator.TextInputActive ? null : UnityEngine.InputSystem.Keyboard.current;
             if (keyboard != null && keyboard.f3Key.wasPressedThisFrame)
             {
                 m_Visible = !m_Visible;

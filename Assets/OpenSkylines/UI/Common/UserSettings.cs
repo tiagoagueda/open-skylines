@@ -3,6 +3,7 @@ using System.IO;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Presentation.Audio;
 using UnityEngine;
 
 namespace OpenSkylines.UI
@@ -23,6 +24,37 @@ namespace OpenSkylines.UI
         public UnitSystem Units = UnitSystem.Metric;
         public float UiScale = 1f;
         public bool Fullscreen = true;
+
+        // Graphics.
+        /// <summary>Quality level by name (Unity quality settings); empty for the project's default.</summary>
+        public string Quality = string.Empty;
+        public bool VSync = true;
+        /// <summary>Frames per second cap; 0 for none (or the screen's rate with vertical sync).</summary>
+        public int FrameRateCap = 0;
+        /// <summary>Resolution in full screen; 0 for the screen's own.</summary>
+        public int ResolutionWidth;
+        public int ResolutionHeight;
+        /// <summary>3D rendering resolution relative to the screen (the interface stays sharp).</summary>
+        public float RenderScale = 1f;
+        /// <summary>How far shadows reach, metres. A city seen from 4 km needs long shadows.</summary>
+        public float ShadowDistance = 1500f;
+        /// <summary>Antialiasing samples: 1 (off), 2, 4 or 8.</summary>
+        public int Msaa = 4;
+
+        // Sound.
+        public float MasterVolume = 0.8f;
+        public float EffectsVolume = 1f;
+        public float AmbienceVolume = 1f;
+        public float InterfaceVolume = 0.8f;
+        public bool MuteInBackground = true;
+
+        // Music.
+        public bool MusicEnabled = true;
+        public float MusicVolume = 0.6f;
+        public bool MusicShuffle = true;
+
+        /// <summary>Whether the new-game screen shows the cheats. Off until switched on from the console.</summary>
+        public bool ShowCheats;
 
         /// <summary>Lowest importance the notification timeline shows by default.</summary>
         public Importance TimelineMinimum = Importance.Info;
@@ -52,6 +84,21 @@ namespace OpenSkylines.UI
         public float LastCellSize = 8f;
 
         static UserSettings s_Current;
+
+        /// <summary>Raised after <see cref="ShowCheats"/> changes.</summary>
+        public static event Action CheatsVisibilityChanged;
+
+        public void SetShowCheats(bool shown)
+        {
+            if (ShowCheats == shown)
+            {
+                return;
+            }
+
+            ShowCheats = shown;
+            Save();
+            CheatsVisibilityChanged?.Invoke();
+        }
 
         public static UserSettings Current => s_Current ??= Load();
 
@@ -127,16 +174,48 @@ namespace OpenSkylines.UI
 
             DisplayUnits.System = Units;
             Ui.ApplyScale(UiScale);
-            if (window && !Application.isEditor && Screen.fullScreen != Fullscreen)
+            if (window && !Application.isEditor)
             {
-                Screen.fullScreenMode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+                FullScreenMode mode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
+                if (Fullscreen && ResolutionWidth > 0 && ResolutionHeight > 0)
+                {
+                    Screen.SetResolution(ResolutionWidth, ResolutionHeight, mode);
+                }
+                else if (Fullscreen)
+                {
+                    Resolution native = Screen.currentResolution;
+                    Screen.SetResolution(native.width, native.height, mode);
+                }
+                else
+                {
+                    Screen.fullScreenMode = mode;
+                }
             }
+
+            GraphicsOptions.Apply(this);
+
+            GameAudio.Master = MasterVolume;
+            GameAudio.SetVolume(AudioChannel.Effects, EffectsVolume);
+            GameAudio.SetVolume(AudioChannel.Ambience, AmbienceVolume);
+            GameAudio.SetVolume(AudioChannel.Interface, InterfaceVolume);
+            GameAudio.SetVolume(AudioChannel.Music, MusicVolume);
+            GameAudio.MuteInBackground = MuteInBackground;
+            MusicPlayer.Enabled = MusicEnabled;
+            MusicPlayer.Shuffle = MusicShuffle;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => s_Current = null;
+        static void ResetStatics()
+        {
+            s_Current = null;
+            CheatsVisibilityChanged = null;
+        }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void ApplyAtStart() => Current.Apply();
+        static void ApplyAtStart()
+        {
+            Current.Apply();
+            _ = MusicPlayer.Instance;
+        }
     }
 }

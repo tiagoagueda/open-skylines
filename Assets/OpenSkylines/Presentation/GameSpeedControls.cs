@@ -5,6 +5,7 @@ using OpenSkylines.Simulation;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using OpenSkylines.Presentation.Tools;
 
 namespace OpenSkylines.Presentation
 {
@@ -17,7 +18,7 @@ namespace OpenSkylines.Presentation
     {
         void Update()
         {
-            Keyboard keyboard = Keyboard.current;
+            Keyboard keyboard = ToolCoordinator.TextInputActive ? null : Keyboard.current;
             if (keyboard == null)
             {
                 return;

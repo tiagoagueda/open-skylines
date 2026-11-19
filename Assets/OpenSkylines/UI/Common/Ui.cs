@@ -5,6 +5,7 @@ using OpenSkylines.Core.Localization;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem.UI;
+using OpenSkylines.Presentation.Tools;
 using UnityEngine.UIElements;
 
 namespace OpenSkylines.UI
@@ -80,7 +81,27 @@ namespace OpenSkylines.UI
             root.styleSheets.Add(Style);
             root.AddToClassList("os-root");
             root.pickingMode = PickingMode.Ignore;
+
+            // While a text field has the focus, game shortcuts and camera keys stay quiet.
+            root.RegisterCallback<FocusInEvent>(e => ToolCoordinator.TextInputActive = IsTextInput(e.target as VisualElement), TrickleDown.TrickleDown);
+            root.RegisterCallback<FocusOutEvent>(e =>
+            {
+                if (IsTextInput(e.target as VisualElement)) ToolCoordinator.TextInputActive = false;
+            }, TrickleDown.TrickleDown);
             return root;
+        }
+
+        static bool IsTextInput(VisualElement element)
+        {
+            for (VisualElement e = element; e != null; e = e.parent)
+            {
+                if (e.ClassListContains(TextField.ussClassName) || e.ClassListContains("unity-base-text-field"))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>

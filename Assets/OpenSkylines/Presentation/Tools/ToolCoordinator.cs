@@ -24,6 +24,12 @@ namespace OpenSkylines.Presentation.Tools
         /// </summary>
         public static bool GameUiShowsToolbar;
 
+        /// <summary>
+        /// True while the player types in a text field (the console, a search
+        /// box): keyboard shortcuts and camera keys are ignored meanwhile.
+        /// </summary>
+        public static bool TextInputActive;
+
         static readonly Dictionary<object, Rect> s_Panels = new Dictionary<object, Rect>();
 
         public static void Activate(object tool) => Activated?.Invoke(tool);
@@ -57,6 +63,7 @@ namespace OpenSkylines.Presentation.Tools
             Activated = null;
             PointerOverUi = null;
             GameUiShowsToolbar = false;
+            TextInputActive = false;
             s_Panels.Clear();
         }
     }
