@@ -52,3 +52,32 @@ built. Decisions are dated; open points are marked **Open**.
 - Then an assembly vote or a local referendum decides.
 - Opponents can challenge an approved project in court, which delays it
   and can stop it.
+
+## Campaigns (decided 19 November 2026)
+
+- Before an election the player campaigns with promises chosen from a list
+  (build a line, freeze a tax, add a park, ...). Voters remember promises;
+  broken ones cost trust, kept ones earn it.
+- Campaigns are paid from party funds, not the city budget.
+
+## Scandals (decided 19 November 2026)
+
+- No corruption mechanic for the player to exploit.
+- Scandals come from real failures: large cost overruns, badly delayed
+  projects, a disaster handled poorly, a broken promise. They move opinion
+  and can trigger motions against the mayor.
+
+## Other governments (decided 19 November 2026)
+
+- Agreements with neighbouring municipalities: shared services (landfill,
+  water supply, transit), cost sharing, boundary changes.
+- A national government with its own agenda and its own elections. A
+  change in national government shifts transfers, rules and priorities
+  for state infrastructure.
+
+## In opposition (decided 19 November 2026)
+
+- Out of office, the player can propose motions, vote in the assembly with
+  their party's seats, start petitions, negotiate coalitions and campaign
+  for the next election.
+- An AI mayor governs according to their party's ideology and promises.
