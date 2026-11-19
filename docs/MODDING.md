@@ -17,6 +17,7 @@ game = ">=0.4, <0.6"                  # compatible game versions (default "*")
 api = "1"                             # plugin API version, if it has scripts
 kind = ["assets", "lua"]              # assets, lua, csharp (default assets)
 rulesets = ["rulesets/portugal.lua"]  # Lua rulesets it provides
+scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides
 
 [dependencies]
 "core.rail" = ">=1.0"
@@ -61,10 +62,11 @@ touches the interpreter.
 - `math.random` uses the game's seeded random streams, reseeded on every
   entry from the world seed, the package id and the tick. `math.randomseed`
   does nothing. There is no wall clock.
-- `game.tick()`, `game.date()`, `game.log(text)`, and
-  `game.command(name, args)`, which queues a command for the next tick like a
-  player action. Scripts change the world only this way. The commands they
-  may call are registered in `ScriptCommands` (today: `set_calendar_pace`).
+- `game.tick()`, `game.date()`, `game.log(text)`, `game.stat(name)`,
+  `game.is_unlocked(feature)`, and `game.command(name, args)`, which queues a
+  command for the next tick like a player action. Scripts change the world
+  only this way. The commands they may call are registered in
+  `ScriptCommands` and listed in [RULESETS.md](RULESETS.md).
 - `sortedpairs(t)` iterates in a fixed key order; use it whenever the result
   depends on iteration order.
 - Every entry has an instruction budget (5 million by default); a script
@@ -74,34 +76,20 @@ touches the interpreter.
   even. Avoid `math.sin` and friends in results that matter: they may differ
   between platforms.
 
-## Rulesets
+## Rulesets and scenarios
 
-Country and local rules are Lua rulesets. A package lists them under
-`rulesets`; each file returns a table:
+Country and local rules are Lua rulesets; scenarios add a starting point,
+unlock rules and objectives. A package lists them under `rulesets` and
+`scenarios` in its manifest. The game ships `core.rules/default` (the
+municipality runs every service and sets every tax),
+`core.rules-portugal/portugal` and the example scenario
+`core.scenarios/river-town`.
 
-```lua
-return {
-  id = "default", name = "Default rules",
-  election_term_years = 4,
-  taxes = {
-    { id = "property_residential", name = "Property tax, homes",
-      default_rate = 0.0035, min_rate = 0.003, max_rate = 0.0045 },
-  },
-  land_use_classes = {
-    { id = "residential_low", name = "Houses", group = "residential",
-      max_height_m = 10, max_floor_area_ratio = 0.6, max_pollution_class = 0 },
-  },
-  tax_due = function(tax_id, base, rate) return base * rate end,  -- optional
-  on_new_day = function(date) end,                                -- optional
-  on_new_month = function(date) end,                              -- optional
-}
-```
-
-Land-use groups: residential, commercial, industrial, mixed, agricultural,
-natural, protected. A ruleset's full id is `<package id>/<ruleset id>`; the
-game ships `core.rules/default`.
+Everything a ruleset or scenario can contain, every hook, command and
+statistic, and the C# calls other systems use, is in
+[RULESETS.md](RULESETS.md).
 
 `Rules.Choose` picks the ruleset for a game: a scenario's choice is imposed
 and locked; otherwise the player's; otherwise the default. `Rules.Activate`
 puts it in force, and `RulesetHookSystem` runs its calendar hooks on the
-main thread after player commands, every new day and month.
+main thread after player commands, every new day, month and year.

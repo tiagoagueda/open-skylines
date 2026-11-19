@@ -1,0 +1,391 @@
+# Writing rulesets and scenarios
+
+A guide for script authors. Rulesets are the country and local rules of a
+game: elections, what needs a vote, taxes, debt, the land-use plan, who
+runs each service and network, and the road code. Scenarios add a starting
+point, features that unlock as the game goes on, and objectives. Both are
+Lua files inside a package (see [MODDING.md](MODDING.md) for packages and
+the Lua sandbox).
+
+The game ships three packages you can read as examples:
+
+| Package | What it holds |
+| --- | --- |
+| `core.rules` | `core.rules/default`: the municipality runs every service and sets every tax |
+| `core.rules-portugal` | `core.rules-portugal/portugal`: Portuguese local government, with the laws named |
+| `core.scenarios` | `core.scenarios/river-town`: a village that unlocks services as it grows |
+
+All three live in `Assets/StreamingAssets/Packages/`.
+
+## Units
+
+Scripts use the units people use; the game turns every number into fixed
+point (cents, basis points, centimetres) once, when the file loads or a
+hook returns, rounding half to even.
+
+| Kind | In scripts | Example |
+| --- | --- | --- |
+| Rates and shares | fractions | `0.0045` is 0.45 % |
+| Money | euros (the game currency) | `149639.37` |
+| Lengths and heights | metres | `max_height_m = 25` |
+| Speeds | km/h, whole numbers | `speed_limit = 50` |
+| Grades | fractions | `max_grade = 0.08` is 8 % |
+| Blood alcohol | grams per litre | `0.5` |
+| Words | snake_case strings | `"dhondt"`, `"fewer_votes"`, `"state"` |
+
+## A ruleset
+
+A package lists its rulesets in `manifest.toml`:
+
+```toml
+rulesets = ["rulesets/portugal.lua"]
+```
+
+Each file returns one table. Only `id` is required; everything else has a
+default. A ruleset's full id is `<package id>/<id>`.
+
+```lua
+return {
+  id = "portugal",
+  name = "Portugal",
+  country = "PT",                  -- ISO code, or leave out for a generic ruleset
+  description = "...",
+  elections = { ... },
+  approvals = { ... },
+  taxes = { ... },
+  tax_due = function(tax_id, base, rate, details) ... end,
+  debt = { revenue_multiple = 1.5, years = 3 },
+  land_use_classes = { ... },
+  services = { ... },
+  networks = { ... },
+  traffic = { ... },
+  on_new_day = function(date) end,
+  on_new_month = function(date) end,
+  on_new_year = function(date) end,
+}
+```
+
+A scenario imposes its ruleset; otherwise the player picks one on the
+new-game screen; otherwise `core.rules/default` applies.
+
+### Elections
+
+```lua
+elections = {
+  term_years = 4,
+  cycle_year = 2025,                                    -- a year with an election; leave out to hold the first one term after the game starts
+  window = { from = { month = 9, day = 22 }, to = { month = 10, day = 14 } },
+  weekday = "sunday",                                   -- first such day in the window; leave out for the window's first day
+  max_consecutive_terms = 3,                            -- 0 or left out: no limit
+  mayor_from = "camara",                                -- the body whose winning list gives the mayor
+  bodies = {
+    { id = "camara", name = "Câmara Municipal", method = "dhondt", tie_break = "fewer_votes",
+      threshold = 0,                                    -- share of votes a list needs to win seats
+      seats = function(electors, municipality) return electors > 50000 and 9 or 7 end },
+    { id = "assembleia", name = "Assembleia Municipal", seats_from = "camara", seats_multiple = 3 },
+  },
+}
+```
+
+- `method`: `dhondt` (default), `sainte_lague`, `modified_sainte_lague`,
+  `hare_largest_remainder`.
+- `tie_break`, when two lists are level for the last seat: `fewer_votes`
+  (Portuguese law, the default), `more_votes`, `lot`. Draws use the game's
+  seeded random stream, so every machine gets the same result.
+- `seats` is a number, a list of brackets
+  (`{ { up_to_electors = 10000, seats = 5 }, { seats = 7 } }`, the last
+  with no limit), a function of the number of electors and the
+  municipality's name, or `seats_from` another body times `seats_multiple`.
+- A ruleset with no `elections` table may give just
+  `election_term_years = 4`: one assembly of 21 seats by D'Hondt.
+
+### What needs a vote
+
+`approvals` maps a kind of decision to who must approve it. A decision can
+have tiers by cost: the first tier whose `up_to` (euros) covers the cost
+applies; the last tier has no `up_to`.
+
+```lua
+approvals = {
+  budget = { by = "assembleia" },
+  works  = { { up_to = 149639.37, by = "mayor" }, { by = "camara" } },
+  land_use_plan_change = { by = "assembleia", consultation_days = 30, state_opinion = true },
+  contested_project = { by = "assembleia", majority = "absolute", referendum_allowed = true },
+  merger = { by = "state" },
+}
+```
+
+- `by`: `"mayor"`, `"referendum"`, `"state"` (the player can only ask), or
+  the id of an elected body.
+- `majority`: `simple` (default), `absolute` (more than half of all seats),
+  `two_thirds`.
+- `consultation_days`: public consultation before the decision.
+- `state_opinion`: a national body must give its opinion first.
+- `referendum_allowed`: the player may call a local referendum instead.
+
+The kinds of decision the game asks about are `budget`, `tax_rate`,
+`fees`, `loan`, `land_use_plan_change`, `expropriation`,
+`contested_project`, `works`, `service_level`, `transit_line`,
+`sell_land`, `concession`, `annexation`, `merger` and
+`heritage_demolition`. A kind the ruleset leaves out is the mayor's alone.
+Mods may add new kinds.
+
+### Taxes
+
+```lua
+taxes = {
+  { id = "imi_urban", name = "IMI, urban property", base = "assessed_value",
+    default_rate = 0.003, min_rate = 0.003, max_rate = 0.0045 },
+  { id = "iva", name = "IVA", base = "sale_price", period = "transaction",
+    set_by = "state", default_rate = 0.23, municipal_share = 0 },
+}
+```
+
+- `set_by`: `municipality` (the default: the player sets the rate inside
+  `min_rate` and `max_rate`) or `state` (a fixed `default_rate`).
+- `municipal_share`: the share of the revenue that reaches the municipal
+  budget (1 for local taxes, 0 for state taxes unless given).
+- `base`: what the rate applies to, for the economy: `assessed_value`,
+  `taxable_income`, `taxable_profit`, `sale_price`,
+  `income_tax_collected`, ...
+- `period`: `year` (default), `month` or `transaction`.
+
+Without a hook, the tax owed is `base * rate`. A `tax_due` hook can add
+brackets, allowances and deductions. It gets the tax id, the base in
+euros, the rate as a fraction and a `details` table of what the game knows
+about the case (for example `use = "own_home"`, `dependents = 2`,
+`own_home = true`), and returns euros:
+
+```lua
+tax_due = function(tax_id, base, rate, details)
+  if tax_id == "imi_urban" and details.own_home and (details.dependents or 0) > 0 then
+    return base * rate - 70
+  end
+  return base * rate
+end,
+```
+
+Negative results count as 0.
+
+### Debt
+
+`debt = { revenue_multiple = 1.5, years = 3 }`: total debt may reach 1.5
+times the average yearly revenue of the last three years. Leave it out
+for no legal limit.
+
+### Land-use plan zones
+
+```lua
+land_use_classes = {
+  { id = "habitacional", name = "Espaço habitacional", group = "residential",
+    max_height_m = 16, max_floor_area_ratio = 1.6, max_pollution_class = 0,
+    other_use_share = 0.2, front_setback_m = 3, parking_per_100m2 = 1 },
+}
+```
+
+Groups: `residential`, `commercial`, `industrial`, `mixed`,
+`agricultural`, `natural`, `protected`. Zones are not exclusive:
+`other_use_share` is the floor area that may go to other uses (shops under
+flats). `max_pollution_class` runs from 0 (none) to 3 (heavy industry).
+
+### Services and networks
+
+```lua
+services = {
+  health = "state",
+  police = { owner = "state", municipal_option = true },   -- the town may add its own
+  education_primary = { owner = "shared", municipal_cost_share = 0.4 },
+},
+networks = {
+  power = { transmission = "state", high = "state", medium = "state", low = "municipality" },
+  rail = { heavy = "state", metro = "state", tram = "municipality" },
+},
+```
+
+Owners: `municipality`, `intermunicipal` (an association of municipalities
+or a metropolitan authority), `state`, `shared`, `private`. The player
+builds a service when the owner is the municipality, shared or
+intermunicipal, or when `municipal_option` is true. Services and network
+parts the ruleset leaves out are the municipality's. The service ids the
+game uses: `police`, `fire`, `health`, `education_primary`,
+`education_secondary`, `higher_education`, `garbage`, `parks`,
+`deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
+`prisons`. Network parts: `power` (`transmission`, `high`, `medium`,
+`low`), `gas`, `water` (`bulk`, `distribution`), `sewage` (`treatment`,
+`collection`), `waste`, `rail` (`heavy`, `metro`, `light_rail`, `tram`),
+`transit` (`authority`, `integrated_fares`).
+
+### The road code
+
+```lua
+traffic = {
+  sides = { road = "right", heavy_rail = "left", light_rail = "right", tram = "right", metro = "right" },
+  junction_priority = "right",          -- right, left, first_to_arrive
+  roundabout_priority = "circulating",  -- circulating, entering
+  turn_on_red = "where_signed",         -- never, where_signed, kerb_side_after_stop
+  pedestrian_priority_at_crossings = true,
+  min_driving_age = 18,
+  blood_alcohol_limit = 0.5, novice_blood_alcohol_limit = 0.2,
+  min_curve_radius = { [40] = 55, [60] = 130, [120] = 700 },   -- design speed (km/h) = metres
+  road_classes = {
+    { id = "autoestrada", name = "Autoestrada", owner = "state", urban = false,
+      speed_limit = 120, heavy_speed_limit = 90, design_speed = 120,
+      max_grade = 0.04, min_clearance = 5.0 },
+  },
+}
+```
+
+`sides` is what the new-game screen starts from; the player can still
+change the side per mode. A road class without `min_curve_radius` takes
+it from the table at its design speed (or the next faster speed listed).
+The road class decides who may build the road: the player builds only
+municipal classes and lobbies for the others.
+
+### Calendar hooks
+
+`on_new_day`, `on_new_month` and `on_new_year` get a `date` table
+(`year`, `month`, `day`) and run on the main thread at the start of each
+calendar day, after player commands. They act through `game.command`.
+
+## A scenario
+
+A package lists its scenarios in `manifest.toml` and depends on the
+package of the ruleset the scenario imposes:
+
+```toml
+scenarios = ["scenarios/river-town.lua"]
+
+[dependencies]
+"core.rules-portugal" = "^1.0"
+```
+
+```lua
+return {
+  id = "river-town",
+  name = "River town",
+  description = "...",
+  ruleset = "core.rules-portugal/portugal",        -- imposed: the player cannot change it
+  start = { year = 2026, month = 1, day = 1, money = 2000000 },
+
+  unlocks = {
+    { feature = "service.fire", at_least = { population = 1000 }, message = "A fire station can now be built." },
+    { feature = "transport.bus", at_least = { population = 3000, road_length_m = 20000 } },
+    { feature = "service.education_secondary", at_least = { population = 4000 }, after = { "service.fire" } },
+    { feature = "zone.industria_pesada", at_least = { jobs = 1500 }, date = { year = 2028 } },
+    { feature = "service.deathcare", when = function() return game.stat("households") >= 800 end },
+  },
+
+  objectives = {
+    { id = "town", text = "Reach 10 000 residents by 2036", at_least = { population = 10000 },
+      by = { year = 2036, month = 1, day = 1 } },
+    { id = "solvent", text = "No debt at 5 000 residents", at_least = { population = 5000 },
+      at_most = { debt = 0 }, optional = true },
+  },
+
+  on_new_year = function(date) end,     -- calendar hooks work as in rulesets
+}
+```
+
+- Every feature in `unlocks` starts locked; everything else is available.
+  Sandbox games have everything unlocked.
+- A condition is any mix of `at_least` and `at_most` (statistics, in
+  script units), `after` (features that must be unlocked first), `date`
+  (on or after) and `when` (a function returning true). All parts must
+  hold. The game checks once per calendar day; each feature unlocks once.
+- An objective is met when its condition holds, and missed when its `by`
+  date passes first. The scenario is won when every objective that is not
+  `optional` is met, and lost when one of them is missed. Losing switches
+  the game to sandbox; play continues.
+
+### Features
+
+Feature ids name what a scenario can lock: `service.<service id>`
+(`service.police`), `transport.<mode>` (`transport.bus`, `transport.tram`,
+`transport.metro`), `utility.<network>` (`utility.electricity`,
+`utility.water`, `utility.sewage`), `zone.<land-use class id>`,
+`policy.<id>` and `tool.<id>` (`tool.terraform`). Systems check them with
+`RulesStateAccess.IsUnlocked`.
+
+## What scripts can call
+
+| Function | What it does |
+| --- | --- |
+| `game.tick()` | The simulation tick |
+| `game.date()` | `year`, `month`, `day`, `hour`, `minute` |
+| `game.stat(name)` | A statistic, in script units (below) |
+| `game.has_stat(name)` | Whether anything provides that statistic yet |
+| `game.is_unlocked(feature)` | Whether a feature is available |
+| `game.log(text)`, `print(...)` | Write to the log |
+| `game.command(name, args)` | Queue a command for the next tick, like a player action |
+| `sortedpairs(t)` | `pairs` in a fixed key order |
+
+### Commands
+
+| Command | Arguments | Effect |
+| --- | --- | --- |
+| `set_calendar_pace` | `pace`: `"day"`, `"week"` or `"month"` | Calendar time per hour of play |
+| `set_tax_rate` | `tax`, `rate` | Sets a municipal tax inside the ruleset's range; state taxes refuse |
+| `unlock` | `feature`, optional `message` | Unlocks a feature the scenario locked |
+| `post_notification` | `title`, optional `body`, `importance` (`info`, `notable`, `warning`, `critical`), `area` (`general`, `finance`, `planning`, `transport`, `utilities`, `services`, `politics`, `environment`, `citizens`), `source` | A message on the notification timeline |
+
+A command with bad arguments stops the script with a message saying what
+is wrong.
+
+### Statistics
+
+| Name | Unit in scripts | Meaning |
+| --- | --- | --- |
+| `population` | people | People living in the municipality |
+| `households` | households | Households living in the municipality |
+| `electors` | people | Residents old enough to vote in local elections |
+| `jobs` | jobs | Jobs in the municipality, filled or not |
+| `workers` | people | Residents with a job anywhere |
+| `unemployed` | people | Residents looking for work |
+| `buildings` | buildings | Finished buildings |
+| `homes` | dwellings | Dwellings in finished buildings |
+| `road_length_m` | metres | Length of public road |
+| `money` | euros | The municipality's cash |
+| `debt` | euros | Outstanding loans |
+| `monthly_income` | euros | Income over the last full month |
+| `monthly_spending` | euros | Spending over the last full month |
+| `approval` | fraction | Share of residents who approve of the mayor |
+| `unemployment_rate` | fraction | Unemployed as a share of the labour force |
+| `power_supplied` | fraction | Share of electricity demand met |
+| `water_supplied` | fraction | Share of drinking water demand met |
+
+A statistic no system provides yet reads 0, and `game.has_stat` says
+false. Naming a statistic that does not exist is an error, so typos show
+up when the file loads.
+
+## For the game's own systems (C#)
+
+Other systems read the rules in force through `Rules.Current`
+(`Assets/OpenSkylines/Scripting/Ruleset.cs`) and the rule state of the
+saved game through `RulesStateAccess` (`Core/Rules/RulesState.cs`).
+
+| System | Calls |
+| --- | --- |
+| Economy and budget | `Tax(id)`, `TaxDue(...)`, `Debt.LimitCents(...)`, `RulesStateAccess.TaxRateBp(...)`, `SetTaxRateCommand` |
+| Politics | `Elections.NextElection(...)`, `SeatsFor(...)`, `AllocateSeats(...)` (or `SeatAllocation.Allocate`), `ApprovalFor(action, cents)` |
+| City services | `Service(id).Owner`, `.PlayerBuilds`, `.MunicipalCostShareBp` |
+| Utilities, rail, roads | `NetworkOwner(network, part)`, `RoadClass(id).Owner` |
+| Traffic | `Traffic.Sides`, `JunctionPriority`, `RoundaboutPriority`, `TurnOnRed`, `RoadClass(id).SpeedLimitCmPerS`, `MaxGradeBp`, `MinCurveRadiusCm` |
+| Zoning | `LandUse(id)` |
+| Any tool or building | `RulesStateAccess.IsUnlocked(entityManager, Features.Police)` |
+| Owners of statistics | `RuleStats.Register("population", () => count)` in `OnCreate`, `Unregister` in `OnDestroy` |
+
+A scenario starts with `GameContent.StartScenario(requests, "package/id",
+errors)`, which imposes its ruleset and queues the command that locks its
+features; `ScenarioSystem` then checks its unlocks and objectives once per
+calendar day. Politics is not built yet: decisions are applied directly
+today, and `ApprovalFor` is the seam politics will put a vote behind.
+
+## Testing a ruleset
+
+`Assets/OpenSkylines/Tests/EditMode/RulesetTests.cs` loads every shipped
+package, checks that they resolve and that every scenario's ruleset is
+shipped, and tests the two rulesets and the example scenario. Copy its
+patterns for your own package: `Ruleset.FromSource(packageId, source,
+chunkName, clock)` and `Scenario.FromSource(...)` load a file without a
+game, and `RuleStats.Register` stands in for the systems that provide
+statistics.
