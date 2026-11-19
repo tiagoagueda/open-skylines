@@ -255,7 +255,8 @@ namespace OpenSkylines.Tests
                 Assert.That(d.Service(s).Owner, Is.EqualTo(GovernmentLevel.Municipality), s);
             }
 
-            Assert.That(d.NetworkOwner("power", "transmission"), Is.EqualTo(GovernmentLevel.Municipality));
+            Assert.That(d.NetworkOwner("power", "transmission"), Is.EqualTo(GovernmentLevel.State), "the very-high-voltage grid is national");
+            Assert.That(d.NetworkOwner("power", "high"), Is.EqualTo(GovernmentLevel.Municipality));
             Assert.That(d.NetworkOwner("rail", "heavy"), Is.EqualTo(GovernmentLevel.State));
             Assert.That(d.RoadClass("motorway").Owner, Is.EqualTo(GovernmentLevel.State));
             Assert.That(d.Elections.Bodies.Select(b => b.Id), Is.EqualTo(new[] { "assembly" }));

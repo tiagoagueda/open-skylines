@@ -10,7 +10,7 @@
 return {
   id = "default",
   name = "Default rules",
-  description = "The municipality runs every service and sets every tax. Motorways and heavy rail belong to the state.",
+  description = "The municipality runs every service and sets every tax. Motorways, heavy rail and the very-high-voltage grid belong to the state.",
 
   -- Elections ------------------------------------------------------------
   -- One municipal assembly, elected every four years by D'Hondt; the head
@@ -101,10 +101,12 @@ return {
     post = "municipality", social_housing = "municipality", courts = "state", prisons = "state",
   },
 
-  -- Networks: the municipality owns its utilities at every level; motorways,
-  -- national roads and heavy rail are the state's (the player lobbies).
+  -- Networks: the very-high-voltage transmission grid is national (the
+  -- state's); high, medium and low voltage and the other utilities are the
+  -- municipality's. Motorways, national roads and heavy rail are the state's
+  -- (the player lobbies).
   networks = {
-    power = { transmission = "municipality", high = "municipality", medium = "municipality", low = "municipality" },
+    power = { transmission = "state", high = "municipality", medium = "municipality", low = "municipality" },
     water = { bulk = "municipality", distribution = "municipality" },
     sewage = { treatment = "municipality", collection = "municipality" },
     rail = { heavy = "state", metro = "municipality", light_rail = "municipality", tram = "municipality" },
