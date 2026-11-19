@@ -15,6 +15,11 @@
 *.cginc     text eol=lf
 *.compute   text eol=lf
 *.inputactions text eol=lf
+*.sh        text eol=lf
+*.ps1       text eol=crlf
+*.csproj    text eol=lf
+*.props     text eol=lf
+*.sln       text eol=crlf
 
 # Unity YAML: text, merged with UnityYAMLMerge if configured (see CONTRIBUTING)
 *.unity      text eol=lf merge=unityyamlmerge linguist-generated
