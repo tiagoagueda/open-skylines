@@ -32,9 +32,10 @@ travel with the code.
 - Water: rivers, streams, canals, lakes and reservoirs from OpenStreetMap,
   carved at their real widths, with rivers flowing downhill.
 
+- Roads grade the ground under them through layer 1, at terraforming cost.
+
 ## Next
 
-- Roads grade the ground under them through layer 1, at terraforming cost.
 - Lanes, A* pathfinding and cars (the rest of the first roads milestone).
 
 ## Ideas for later
@@ -63,6 +64,11 @@ before it gets a milestone.
 - **Politics.** Building takes more than money: some projects need the
   population's consent. A landfill, for example, has to be accepted by the
   people affected, through the political system.
+- **Land-use plan.** A map layer in the spirit of the French *Plan local
+  d'urbanisme*: zones that say what may be built where (a protected nature
+  reserve cannot take polluting industry). Defined in the scenario editor;
+  in a game it changes only through politics. It sits beside layers 0 and 1
+  as another per-map layer, saved with the scenario.
 - **External trade.**
 - **Multiplayer.** The deterministic fixed tick and command log already keep
   lockstep multiplayer possible. The simulation must stay deterministic

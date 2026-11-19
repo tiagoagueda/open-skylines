@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Terrain
@@ -158,6 +159,94 @@ namespace OpenSkylines.Core.Terrain
                 default:
                     return 0f;
             }
+        }
+
+        /// <summary>Cut and fill slopes beside a graded road: metres of height per metre sideways (1:1.5).</summary>
+        public const float EmbankmentSlope = 1f / 1.5f;
+
+        /// <summary>Furthest a road's cuttings and embankments reach beyond its flat strip, in metres.</summary>
+        public const float MaxEmbankmentWidth = 45f;
+
+        /// <summary>
+        /// Grades the ground along a path for a road: flat across
+        /// <paramref name="flatHalfWidth"/> either side of the centre line at the
+        /// path's heights, with 1:1.5 cuttings and embankments beyond. Written to
+        /// layer 1 and priced like any other terraforming.
+        /// </summary>
+        public static TerraformResult GradeCorridor(TerrainMap map, float3[] path, float flatHalfWidth,
+            TerraformContext context, double budget = double.PositiveInfinity, bool apply = true)
+        {
+            MapDefinition d = map.Definition;
+            float cell = d.CellSize;
+            float reach = flatHalfWidth + MaxEmbankmentWidth;
+
+            float2 min = new float2(float.MaxValue), max = new float2(float.MinValue);
+            foreach (float3 p in path)
+            {
+                min = math.min(min, p.xz);
+                max = math.max(max, p.xz);
+            }
+
+            int2 lo = math.max((int2)math.floor((min - reach - d.Min) / cell), 0);
+            int2 hi = math.min((int2)math.ceil((max + reach - d.Min) / cell), new int2(d.SamplesX - 1, d.SamplesZ - 1));
+            if (math.any(hi < lo) || path.Length < 2)
+            {
+                return default;
+            }
+
+            var changes = new List<(int i, int j, float delta)>();
+            double volume = 0.0;
+            for (int j = lo.y; j <= hi.y; j++)
+            {
+                for (int i = lo.x; i <= hi.x; i++)
+                {
+                    float2 xz = d.Min + new float2(i, j) * cell;
+                    float best = float.MaxValue, level = 0f;
+                    for (int k = 1; k < path.Length; k++)
+                    {
+                        float2 a = path[k - 1].xz, ab = path[k].xz - a;
+                        float t = math.saturate(math.dot(xz - a, ab) / math.max(math.dot(ab, ab), 1e-6f));
+                        float dist = math.distance(xz, a + ab * t);
+                        if (dist < best)
+                        {
+                            best = dist;
+                            level = math.lerp(path[k - 1].y, path[k].y, t);
+                        }
+                    }
+
+                    if (best > reach)
+                    {
+                        continue;
+                    }
+
+                    float delta = map.Delta(i, j);
+                    float ground = map.BaseSample(0, i, j) + delta;
+                    float slack = math.max(0f, best - flatHalfWidth) * EmbankmentSlope;
+                    float graded = math.clamp(ground, level - slack, level + slack);
+                    if (math.abs(graded - ground) < 0.01f)
+                    {
+                        continue;
+                    }
+
+                    changes.Add((i, j, delta + graded - ground));
+                    volume += math.abs(graded - ground) * cell * cell;
+                }
+            }
+
+            var result = new TerraformResult { Volume = volume, Cost = Price(volume, context) };
+            if (!apply || result.Cost > budget || changes.Count == 0)
+            {
+                return result;
+            }
+
+            foreach ((int i, int j, float delta) in changes)
+            {
+                map.SetDelta(i, j, delta);
+            }
+
+            map.CommitDeltas(new float4(d.Min + (float2)lo * cell, d.Min + (float2)hi * cell));
+            result.Applied = true;
+            return result;
         }
     }
 }

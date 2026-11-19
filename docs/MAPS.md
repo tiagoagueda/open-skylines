@@ -33,6 +33,14 @@ step moves and costs, and the running total. Until the scenario editor and the
 city budget exist, F9 (or `-oseditor`) switches between editor and game pricing
 and nothing is refused for lack of money.
 
+Roads grade the ground under them the same way. Each new segment gets a
+height profile that follows the ground smoothed over about 30 m, meets its
+junctions at their heights and is never steeper than 10 %. The ground is
+levelled a little beyond the kerbs to that profile, with 1:1.5 cuttings and
+embankments up to 45 m beyond. It all goes into layer 1 and is priced as
+terraforming in the road command's context, so a road over a hill costs real
+money in a game and nothing in the scenario editor.
+
 ## Never all at once
 
 Layer 0 is a pyramid of 256x256 tiles: level L samples every 2^L cells, and the
@@ -139,9 +147,6 @@ OpenSkylines.exe -osmap path/to/map/folder
 
 ## Known limits
 
-- Roads drape over the ground with every vertex lifted onto it; they do not
-  yet grade the terrain under them. Whether road grading should write layer 1
-  (and cost money) is an open design question.
 - World positions are floats; at 100 km from the centre that is about 8 mm of
   precision. Fine for now; a floating origin may be needed for very large maps.
 - Procedural layer 0 run through Burst and through managed code can differ by

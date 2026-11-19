@@ -171,8 +171,16 @@ namespace OpenSkylines.Simulation.Roads
         /// segments; wherever the road crosses an existing road, both are split and
         /// joined with a junction. Returns the number of segments created.
         /// </summary>
-        public static int BuildRoad(EntityManager em, Bezier3 curve)
+        public static int BuildRoad(EntityManager em, Bezier3 curve) =>
+            BuildRoad(em, curve, TerraformContext.ScenarioEditor, out _);
+
+        /// <summary>
+        /// Builds a road and, with a map open, grades the ground under each new
+        /// segment through layer 1. The grading is priced in the given context.
+        /// </summary>
+        public static int BuildRoad(EntityManager em, Bezier3 curve, TerraformContext context, out TerraformResult grading)
         {
+            grading = default;
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
             if (!IsBuildable(curve))
             {
@@ -219,7 +227,22 @@ namespace OpenSkylines.Simulation.Roads
                     continue;
                 }
 
-                CreateSegment(em, n0, n1, piece);
+                Entity segment = CreateSegment(em, n0, n1, piece);
+                if (MapSession.HasMap)
+                {
+                    TerraformResult result = RoadGrading.Grade(MapSession.Current, em.GetComponentData<RoadSegment>(segment),
+                        Position(em, n0).y, Position(em, n1).y, context, out float3[] profile);
+                    grading.Volume += result.Volume;
+                    grading.Cost += result.Cost;
+                    grading.Applied |= result.Applied;
+
+                    // Keep the curve's inner control points at the profile's heights.
+                    RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+                    data.Curve.B.y = profile[profile.Length / 3].y;
+                    data.Curve.C.y = profile[profile.Length * 2 / 3].y;
+                    em.SetComponentData(segment, data);
+                }
+
                 touched.Add(n0);
                 touched.Add(n1);
                 created++;
@@ -312,7 +335,7 @@ namespace OpenSkylines.Simulation.Roads
                 return SplitSegment(em, segment, t, touched);
             }
 
-            node = CreateNode(em, new float3(p.x, 0f, p.z));
+            node = CreateNode(em, OnGround(p));
             touched.Add(node);
             return node;
         }
@@ -375,7 +398,7 @@ namespace OpenSkylines.Simulation.Roads
                 segment = FindSegment(em, point, 1f, out t);
                 if (segment == Entity.Null)
                 {
-                    Entity lone = CreateNode(em, point);
+                    Entity lone = CreateNode(em, OnGround(point));
                     touched.Add(lone);
                     return lone;
                 }
@@ -394,6 +417,9 @@ namespace OpenSkylines.Simulation.Roads
 
             return SplitSegment(em, segment, t, touched);
         }
+
+        /// <summary>Height of the ground for a new free-standing node, or 0 with no map.</summary>
+        static float3 OnGround(float3 p) => new float3(p.x, MapSession.HasMap ? MapSession.Current.HeightAt(p.xz) : 0f, p.z);
 
         static Entity CreateNode(EntityManager em, float3 position)
         {
