@@ -1,5 +1,6 @@
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Presentation.Utilities;
@@ -21,9 +22,15 @@ namespace OpenSkylines.UI
                 return;
             }
 
+            // A scenario can lock electricity or water; their buttons then stay greyed.
+            string FeatureOf(string[] family) =>
+                family == UtilityTool.Demand ? string.Empty
+                : UtilityCatalog.Line(family[0])?.Kind == UtilityKind.Water || UtilityCatalog.Facility(family[0])?.Kind == UtilityKind.Water
+                    ? Features.Water : Features.Electricity;
+
             void Family(string id, string group, int order, string name, IconKind icon, string key, string[] family) => HudRegistry.Register(new HudTool
             {
-                Id = id, Group = group, Order = order, Name = name, Icon = icon, Key = key,
+                Id = id, Group = group, Order = order, Name = name, Icon = icon, Key = key, Feature = FeatureOf(family),
                 IsActive = () => tool != null && tool.InFamily(family),
                 Toggle = () =>
                 {
@@ -36,6 +43,7 @@ namespace OpenSkylines.UI
             void Modules(string id, string group, int order, string name, UtilityKind kind) => HudRegistry.Register(new HudTool
             {
                 Id = id, Group = group, Order = order, Name = name, Icon = IconKind.RoadModule,
+                Feature = kind == UtilityKind.Water ? Features.Water : Features.Electricity,
                 IsActive = () => tool != null && tool.InFamily(kind == UtilityKind.Power ? UtilityTool.PowerModules : UtilityTool.WaterModules),
                 Toggle = () =>
                 {
