@@ -56,6 +56,9 @@ namespace OpenSkylines.UI
         public float MusicVolume = 0.6f;
         public bool MusicShuffle = true;
 
+        /// <summary>Tracks left out of the playlist (<see cref="MusicTrack.Key"/>).</summary>
+        public string[] ExcludedMusic = Array.Empty<string>();
+
         /// <summary>Whether the new-game screen shows the cheats. Off until switched on from the console.</summary>
         public bool ShowCheats;
 
@@ -154,6 +157,7 @@ namespace OpenSkylines.UI
             settings.Language = NormaliseLanguage(settings.Language);
             settings.LastSetup ??= new GameSetup();
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
+            settings.ExcludedMusic ??= Array.Empty<string>();
             return settings;
         }
 
@@ -247,6 +251,8 @@ namespace OpenSkylines.UI
             GameAudio.MuteInBackground = MuteInBackground;
             MusicPlayer.Enabled = MusicEnabled;
             MusicPlayer.Shuffle = MusicShuffle;
+            MusicPlayer.Excluded.Clear();
+            MusicPlayer.Excluded.UnionWith(ExcludedMusic ?? Array.Empty<string>());
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]

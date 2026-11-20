@@ -88,6 +88,8 @@ namespace OpenSkylines.UI
         Jobs,
         Check,
         Seat,
+        Previous,
+        Next,
     }
 
     /// <summary>
@@ -178,6 +180,8 @@ namespace OpenSkylines.UI
             [IconKind.Jobs] = "briefcase",
             [IconKind.Check] = "check",
             [IconKind.Seat] = "circle-dot",
+            [IconKind.Previous] = "skip-back",
+            [IconKind.Next] = "skip-forward",
         };
 
         IconKind m_Kind;

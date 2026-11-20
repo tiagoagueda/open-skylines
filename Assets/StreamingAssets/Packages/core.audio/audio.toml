@@ -1,0 +1,72 @@
+# Sounds of the base game. Every id can be replaced by a mod's audio.toml
+# (later packages win); see docs/AUDIO.md for the ids and what plays them.
+# Where each file comes from, and its licence, is in CREDITS.md.
+
+[sounds]
+# Interface (the Interface volume).
+"ui.click" = ["sounds/ui/kenney/click_002.ogg", "sounds/ui/kenney/click_003.ogg", "sounds/ui/kenney/click_004.ogg"]
+"ui.hover" = "sounds/ui/kenney/tick_002.ogg"
+"ui.slider" = "sounds/ui/kenney/tick_004.ogg"
+"ui.toggle.on" = "sounds/ui/kenney/toggle_001.ogg"
+"ui.toggle.off" = "sounds/ui/kenney/toggle_002.ogg"
+"ui.select" = "sounds/ui/kenney/select_007.ogg"
+"ui.open" = "sounds/ui/kenney/maximize_008.ogg"
+"ui.close" = "sounds/ui/kenney/minimize_008.ogg"
+"ui.error" = "sounds/ui/kenney/error_004.ogg"
+"ui.notify.info" = "sounds/ui/kenney/glass_002.ogg"
+"ui.notify.notable" = "sounds/ui/kenney/confirmation_001.ogg"
+"ui.notify.warning" = "sounds/ui/notify-warning.ogg"
+"ui.notify.critical" = "sounds/ui/notify-critical.ogg"
+
+# City actions (the City sounds volume).
+"city.road.build" = ["sounds/city/road-build-1.ogg", "sounds/city/road-build-2.ogg"]
+"city.bulldoze" = "sounds/city/bulldoze.ogg"
+"city.terraform" = ["sounds/city/terraform-1.ogg", "sounds/city/terraform-2.ogg"]
+
+# Ambience loops, mixed by what the camera sees (one of a list is chosen per
+# session), and the details played on top of them now and then.
+"ambience.wind" = "ambience/wind.ogg"
+"ambience.sea" = "ambience/sea.ogg"
+"ambience.sea.detail" = ["ambience/sea-detail-1.ogg", "ambience/sea-detail-2.ogg"]
+"ambience.water" = "ambience/water-river.ogg"
+"ambience.water.detail" = ["ambience/water-detail-1.ogg", "ambience/water-detail-2.ogg"]
+"ambience.birds" = ["ambience/birds-dawn.ogg", "ambience/birds-breeze.ogg"]
+"ambience.birds.detail" = ["ambience/birds-detail-1.ogg", "ambience/birds-detail-2.ogg", "ambience/birds-detail-3.ogg"]
+"ambience.insects" = "ambience/insects-pond.ogg"
+"ambience.insects.detail" = "ambience/insects-detail.ogg"
+"ambience.crowd" = "ambience/crowd.ogg"
+"ambience.traffic" = "ambience/traffic.ogg"
+"ambience.traffic.detail" = ["ambience/traffic-detail-1.ogg", "ambience/traffic-detail-2.ogg"]
+"ambience.industry" = "ambience/industry.ogg"
+"ambience.industry.detail" = "ambience/industry-detail.ogg"
+"ambience.rain" = "ambience/rain.ogg"
+"ambience.rain.detail" = ["ambience/rain-detail-1.ogg", "ambience/rain-detail-2.ogg"]
+
+[gain]
+"ui.hover" = 0.3
+"ui.slider" = 0.4
+"ui.click" = 0.6
+"ui.toggle.on" = 0.7
+"ui.toggle.off" = 0.7
+"ui.select" = 0.7
+"ui.open" = 0.6
+"ui.close" = 0.6
+"ui.notify.info" = 0.7
+"ambience.birds.detail" = 0.6
+"ambience.traffic.detail" = 0.5
+"ambience.insects.detail" = 0.6
+
+[commands]
+BuildRoadCommand = "city.road.build"
+BuildRoadGridCommand = "city.road.build"
+BulldozeRoadCommand = "city.bulldoze"
+TerraformCommand = "city.terraform"
+
+[music]
+# CC BY: the author's name stays in the title, so the player sees it.
+"music/local-forecast-slower.mp3" = "Local Forecast (Slower), by Kevin MacLeod"
+"music/easy-lemon.mp3" = "Easy Lemon, by Kevin MacLeod"
+"music/airport-lounge.mp3" = "Airport Lounge, by Kevin MacLeod"
+"music/harbour-morning.ogg" = "Harbour morning"
+"music/long-avenue.ogg" = "Long avenue"
+"music/lights-at-dusk.ogg" = "Lights at dusk"

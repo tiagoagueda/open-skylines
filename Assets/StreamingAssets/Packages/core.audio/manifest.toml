@@ -1,0 +1,9 @@
+# The game's own sounds and music, shipped as a package like any mod.
+# A sound mod replaces any of these by giving the same id in its own audio.toml.
+id = "core.audio"
+name = "Sounds and music"
+description = "Interface sounds, city sounds, ambience and the music playlist."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+kind = ["assets"]

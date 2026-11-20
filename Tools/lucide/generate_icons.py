@@ -25,6 +25,7 @@ ICONS = sorted(set("""
     cloud-lightning cloud-hail wind thermometer
     vote megaphone gavel handshake thumbs-up thumbs-down scroll-text pen-line flag
     crown shield-check briefcase check circle-dot
+    skip-back skip-forward
 """.split()))
 
 

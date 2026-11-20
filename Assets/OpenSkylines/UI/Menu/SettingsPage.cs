@@ -320,7 +320,16 @@ namespace OpenSkylines.UI
             scroll.Add(Volume("Interface", () => s.InterfaceVolume, v => s.InterfaceVolume = v));
             scroll.Add(Ui.Text("BACKGROUND", "os-h3"));
             scroll.Add(Ui.Field("Mute in the background", Check(() => s.MuteInBackground, v => s.MuteInBackground = v)));
-            scroll.Add(Ui.Text("City sounds (traffic, construction, sirens) and ambience arrive with the systems that make them; their volumes are kept for them. Music has its own tab.", "os-note"));
+            scroll.Add(Ui.Text("City sounds are traffic, industry and building work; ambience is wind, water, birds and crowds. Both follow what the camera sees, and the city is muffled while the game is paused. Music has its own tab.", "os-note"));
+
+            if (AudioSystem.Errors.Count > 0)
+            {
+                scroll.Add(Ui.Text("PROBLEMS WITH SOUND PACKAGES", "os-h3"));
+                foreach (string error in AudioSystem.Errors.Take(12))
+                {
+                    scroll.Add(Ui.Raw(error, "os-note"));
+                }
+            }
         }
 
         // ---------- Music ----------
@@ -335,9 +344,28 @@ namespace OpenSkylines.UI
             scroll.Add(Ui.Field("Order", Ui.Segmented(new List<(bool, string)> { (true, "Shuffle"), (false, "In order") },
                 () => s.MusicShuffle, v => { s.MusicShuffle = v; Changed(); })));
 
-            scroll.Add(Ui.Text("TRACKS", "os-h3"));
-            var nowPlaying = Ui.Raw(string.Empty, "os-dim");
+            scroll.Add(Ui.Text("PLAYLIST", "os-h3"));
+            var nowPlaying = Ui.Raw(string.Empty, "os-grow");
+            var progress = Ui.Raw(string.Empty, "os-dim");
+            var playIcon = new Icon(IconKind.Pause);
+            var play = new Button(player.TogglePause);
+            play.AddToClassList("os-icon-button");
+            play.Add(playIcon);
+            var controls = Ui.Box("os-row").With(
+                Ui.IconButton(IconKind.Previous, "Previous track", player.Previous),
+                play,
+                Ui.IconButton(IconKind.Next, "Next track", player.Next),
+                nowPlaying,
+                progress);
+            controls.style.alignItems = Align.Center;
             var list = Ui.Box("os-col");
+
+            static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";
+
+            void Tick()
+            {
+                progress.text = player.Length > 0f ? $"{Clock(player.Position)} / {Clock(player.Length)}" : string.Empty;
+            }
 
             void Fill()
             {
@@ -348,33 +376,55 @@ namespace OpenSkylines.UI
 
                 string playing = player.NowPlaying;
                 nowPlaying.text = playing == null ? Translations.T("Nothing playing.") : Translations.T("Now playing: {0}", playing);
+                playIcon.Kind = player.Paused ? IconKind.Play : IconKind.Pause;
+                play.tooltip = player.Paused ? Translations.T("Play music") : Translations.T("Pause music");
+                Tick();
                 list.Clear();
                 if (player.Tracks.Count == 0)
                 {
-                    list.Add(Ui.Text("No music yet. Put .ogg, .mp3 or .wav files in the Music folder of the game's data folder.", "os-note"));
+                    list.Add(Ui.Text("No music yet. Put .ogg, .mp3 or .wav files in the Music folder of the game's data folder, or install a music package.", "os-note"));
                 }
 
-                foreach (string track in player.Tracks)
+                foreach (MusicTrack track in player.Tracks)
                 {
                     var item = Ui.Box("os-list-item");
-                    item.Add(Ui.Raw(Path.GetFileNameWithoutExtension(track), "os-grow"));
-                    item.SetSelected(Path.GetFileNameWithoutExtension(track) == playing);
+                    var include = new Toggle { value = MusicPlayer.IsIncluded(track) };
+                    Ui.LocaliseTooltip(include, "In the playlist");
+                    include.RegisterValueChangedCallback(e =>
+                    {
+                        player.SetIncluded(track, e.newValue);
+                        s.ExcludedMusic = MusicPlayer.Excluded.OrderBy(k => k, StringComparer.Ordinal).ToArray();
+                        s.Save();
+                    });
+                    item.Add(include);
+                    var title = Ui.Raw(track.Title, "os-grow");
+                    title.tooltip = track.File != null ? track.File.Package.Id : Translations.T("Your Music folder");
+                    item.Add(title);
+                    item.SetSelected(player.Current == track && playing != null);
+                    item.RegisterCallback<ClickEvent>(e =>
+                    {
+                        if (!(e.target is VisualElement v && v.GetFirstAncestorOfType<Toggle>() != null) && !(e.target is Toggle))
+                        {
+                            player.Play(track);
+                        }
+                    });
+                    Ui.LocaliseTooltip(item, "Click to play");
                     list.Add(item);
                 }
             }
 
             MusicPlayer.Changed += Fill;
             list.RegisterCallback<DetachFromPanelEvent>(_ => MusicPlayer.Changed -= Fill);
-            scroll.Add(nowPlaying);
+            list.schedule.Execute(Tick).Every(500);
+            scroll.Add(controls);
+            scroll.Add(list);
             scroll.Add(Ui.Box("os-row").With(
-                Ui.Button("Next track", player.Next),
                 Ui.Button("Look for new tracks", player.Rescan),
                 Ui.Button("Open the music folder", () =>
                 {
                     Directory.CreateDirectory(MusicPlayer.UserFolder);
                     Application.OpenURL("file:///" + MusicPlayer.UserFolder.Replace('\\', '/'));
                 })));
-            scroll.Add(list);
             Fill();
         }
     }

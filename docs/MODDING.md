@@ -55,6 +55,10 @@ scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides
 
 Code: `Assets/OpenSkylines/Core/Modding/`.
 
+**Sounds and music.** A package adds or replaces sounds and music tracks with
+an `audio.toml` at its root; the base game's are the package `core.audio`.
+See [AUDIO.md](AUDIO.md).
+
 ## Lua
 
 Lua 5.2 through [Lua-CSharp](https://github.com/nuskey8/Lua-CSharp), wrapped
