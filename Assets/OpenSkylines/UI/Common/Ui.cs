@@ -83,6 +83,7 @@ namespace OpenSkylines.UI
             root.styleSheets.Add(Style);
             root.AddToClassList("os-root");
             root.pickingMode = PickingMode.Ignore;
+            UiSounds.Attach(root);
 
             // While a text field has the focus, game shortcuts and camera keys stay quiet.
             root.RegisterCallback<FocusInEvent>(e => ToolCoordinator.TextInputActive = IsTextInput(e.target as VisualElement), TrickleDown.TrickleDown);

@@ -9,6 +9,7 @@ using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Presentation.Audio;
 using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation;
@@ -110,6 +111,7 @@ namespace OpenSkylines.UI
         {
             ToolCoordinator.GameUiShowsToolbar = false;
             ToolCoordinator.PointerOverUi = null;
+            AudioSystem.CoveredByMenu = false;
             HudRegistry.Changed -= MarkToolbarDirty;
             Translations.Changed -= Rebuild;
 
@@ -325,6 +327,8 @@ namespace OpenSkylines.UI
             stats.Add(population);
             bar.Add(stats);
 
+            bar.Add(MusicWidget.Build());
+
             var right = Ui.Box("os-topbar-section", "os-last");
             m_TimelineButton = Ui.IconButton(IconKind.Bell, "Notifications", () => m_Timeline.SetOpen(!m_Timeline.IsOpen));
             m_Unread = Ui.Raw(string.Empty, "os-unread");
@@ -467,6 +471,8 @@ namespace OpenSkylines.UI
                 return;
             }
 
+            AudioSystem.CoveredByMenu = open;
+            UiSounds.Play(open ? "ui.open" : "ui.close");
             if (!open)
             {
                 m_PauseMenu.RemoveFromHierarchy();

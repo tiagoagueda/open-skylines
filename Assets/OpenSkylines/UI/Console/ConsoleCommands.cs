@@ -260,6 +260,7 @@ namespace OpenSkylines.UI
 
             SaveConsoleCommands.Register();
             SkyConsoleCommands.Register();
+            AudioConsole.Register();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

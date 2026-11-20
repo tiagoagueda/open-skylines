@@ -550,6 +550,101 @@ msgstr ""
 msgid "Pick a tool. F3 debug overlay."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Controls the music player; without an argument, says what is playing."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Lists or plays the loaded sounds, shows the ambience levels, or reloads the sound packages."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Music is off (settings, Music tab)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "Nothing playing; {0} track in the playlist."
+msgid_plural "Nothing playing; {0} tracks in the playlist."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "Paused: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+#, csharp-format
+msgid "Now playing: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Next track."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Previous track."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Music paused."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Music playing."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "(left out)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "No music."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Use: music play <number>, with a number from music list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "{0} track."
+msgid_plural "{0} tracks."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Use: music, music next, music previous, music pause, music list, music play <number> or music rescan."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "No sounds loaded."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Use: sound play <id>, with an id from sound list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "Playing {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "No sound '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "Sounds: {0}. Music tracks: {1}. Packages: {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Use: sound list, sound play <id>, sound ambience or sound reload."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
 #, csharp-format
 msgid "Unknown command '{0}'. Type help for the list."
@@ -1249,6 +1344,26 @@ msgstr ""
 msgid "Time now runs at {0}."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Previous track"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Next track"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Play music"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Pause music"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Music"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs
 msgid "Close"
 msgstr ""
@@ -1730,10 +1845,6 @@ msgid "Sound"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Music"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "LANGUAGE"
 msgstr ""
 
@@ -1906,15 +2017,15 @@ msgid "Mute in the background"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "City sounds (traffic, construction, sirens) and ambience arrive with the systems that make them; their volumes are kept for them. Music has its own tab."
+msgid "City sounds are traffic, industry and building work; ambience is wind, water, birds and crowds. Both follow what the camera sees, and the city is muffled while the game is paused. Music has its own tab."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "PROBLEMS WITH SOUND PACKAGES"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "MUSIC"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Play music"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
@@ -1934,7 +2045,7 @@ msgid "In order"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "TRACKS"
+msgid "PLAYLIST"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
@@ -1942,16 +2053,19 @@ msgid "Nothing playing."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-#, csharp-format
-msgid "Now playing: {0}"
+msgid "No music yet. Put .ogg, .mp3 or .wav files in the Music folder of the game's data folder, or install a music package."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "No music yet. Put .ogg, .mp3 or .wav files in the Music folder of the game's data folder."
+msgid "In the playlist"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Next track"
+msgid "Your Music folder"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Click to play"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs

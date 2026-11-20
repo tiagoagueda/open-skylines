@@ -22,6 +22,8 @@ closes. Commands are not case sensitive.
 | `date` | Shows the calendar date, the simulation tick and the pace | Read only |
 | `notify info\|notable\|warning\|critical <text>` | Posts a test notification to the timeline | Notification timeline |
 | `language [code]` | Lists the languages, or switches to one (`language en-GB`, `language pt-PT`), saved in `settings.json`. `language qps-ploc` is a made-up test language: translated text comes out accented and in brackets, so anything still in plain English skipped the translations | This computer |
+| `music [next\|previous\|pause\|list\|play <number>\|rescan]` | Controls the music player; without an argument, says what is playing. `list` numbers the playlist for `play` | This computer |
+| `sound [list [prefix]\|play <id>\|ambience\|reload]` | Lists the sounds of the loaded packages (and their problems), plays one, shows the ambience levels playing now, or reads the sound packages again | This computer |
 | `version` | Shows the game and Unity versions | Read only |
 | `save [name]` | Saves the city; without a name, under the map's name and date | Saves folder |
 | `load <name>` | Opens a saved game, by its name or file | Leaves the city and opens the save |
