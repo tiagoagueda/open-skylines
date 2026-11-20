@@ -39,8 +39,9 @@ namespace OpenSkylines.Core.Utilities
             public int CoolingPerDegree;
         }
 
-        public const int HeatingBelowDeci = 150;
-        public const int CoolingAboveDeci = 240;
+        /// <summary>Heating and cooling start where the weather's own effects say (WeatherEffects.HeatingBase and CoolingBase), so every system agrees.</summary>
+        public const int HeatingBelowDeci = 155;
+        public const int CoolingAboveDeci = 220;
 
         // Index: category * 2 + (power ? 0 : 1).
         static readonly Profile[] s_Profiles = new Profile[8];

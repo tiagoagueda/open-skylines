@@ -209,8 +209,11 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   high ground needs a pump or a high tank. Buildings need 100 kPa plus 40
   kPa per floor (DR 23/95) and take at most 600 kPa.
 - **Demand.** Per household or job, by hour, weekday or weekend, with more
-  power below 15 °C and more cooling and water above 24 °C. Weather comes
-  from a seeded Lisbon stand-in (`Climate`) until weather arrives in M4.
+  power below 15 °C and more cooling and water above 24 °C. Temperature and cloud come
+  from the sky's weather (`WeatherNow`), with heating and cooling starting
+  at the same temperatures as `WeatherEffects`; solar farms follow the real
+  sun and cloud. Without the weather (tests) a seeded stand-in climate is
+  used (`StandInClimate`).
 - **When it runs.** Every 10 calendar minutes and right after any change to
   utilities, roads or consumers. Results go to each consumer's
   `UtilityService` (with when an outage began, for happiness and moving

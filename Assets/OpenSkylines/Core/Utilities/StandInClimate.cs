@@ -24,13 +24,14 @@ namespace OpenSkylines.Core.Utilities
     }
 
     /// <summary>
-    /// A stand-in climate until weather and seasons arrive (M4): temperature
+    /// The utilities' fallback climate, used where no weather runs (tests,
+    /// worlds without the sky's WeatherNow): temperature
     /// and cloud from monthly normals for Lisbon, a daily swing, and a few days'
     /// spells of warmer, colder or cloudier weather drawn from the world seed,
     /// including the odd summer heat wave. Integer only, so the same seed and
     /// date give the same weather everywhere.
     /// </summary>
-    public static class Climate
+    public static class StandInClimate
     {
         // Lisbon 1991-2020 normals, rounded: daily mean temperature (tenths of °C),
         // daily temperature range (tenths), cloud cover (permille), day length (minutes).

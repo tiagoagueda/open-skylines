@@ -6,6 +6,7 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Roads;
@@ -60,11 +61,12 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>Water each plant handled at the last solve, mL/s; sets its power draw at the next.</summary>
         readonly Dictionary<Entity, long> m_PlantFlow = new Dictionary<Entity, long>();
 
-        EntityQuery m_Points, m_Lines, m_Facilities, m_Consumers, m_Segments, m_Clock;
+        EntityQuery m_Points, m_Lines, m_Facilities, m_Consumers, m_Segments, m_Clock, m_Weather;
 
         protected override void OnCreate()
         {
             m_Clock = GetEntityQuery(typeof(SimClock));
+            m_Weather = GetEntityQuery(typeof(WeatherNow));
             m_Points = GetEntityQuery(typeof(UtilityPoint));
             m_Lines = GetEntityQuery(typeof(UtilityLine));
             m_Facilities = GetEntityQuery(typeof(UtilityFacility));
@@ -214,9 +216,8 @@ namespace OpenSkylines.Simulation.Utilities
             long elapsedMs = m_LastSolveMs == long.MinValue ? SolveIntervalMs : math.clamp(now - m_LastSolveMs, 0, SolveIntervalMs * 6);
             m_LastSolveMs = now;
 
-            WeatherSample weather = Climate.Sample(clock.WorldSeed, now);
-            int solar = Climate.SolarFactorPermille(clock.WorldSeed, now);
-            int river = Climate.RiverFlowPermille(now);
+            Weather(clock, out WeatherSample weather, out int solar);
+            int river = StandInClimate.RiverFlowPermille(now);
 
             using NativeArray<Entity> pointEntities = m_Points.ToEntityArray(Allocator.Temp);
             using NativeArray<UtilityPoint> points = m_Points.ToComponentDataArray<UtilityPoint>(Allocator.Temp);
@@ -553,6 +554,25 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Revision++;
 
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
+        }
+
+        /// <summary>
+        /// The weather the networks see: the sky's WeatherNow when the weather
+        /// runs, turned into whole numbers once, else the stand-in climate.
+        /// Solar output is the sunlight on a panel against 1000 W/m².
+        /// </summary>
+        void Weather(in SimClock clock, out WeatherSample weather, out int solarPermille)
+        {
+            if (m_Weather.TryGetSingleton(out WeatherNow w))
+            {
+                weather = new WeatherSample((int)math.round(w.State.Temperature * 10f), (int)math.round(math.saturate(w.State.CloudCover) * 1000f));
+                double elevation = SkySession.SkyAt(clock.CalendarMs).Sun.ElevationDegrees;
+                solarPermille = (int)math.clamp(math.round(WeatherEffects.SolarIrradiance(elevation, w.State.CloudCover)), 0f, 1000f);
+                return;
+            }
+
+            weather = StandInClimate.Sample(clock.WorldSeed, clock.CalendarMs);
+            solarPermille = StandInClimate.SolarFactorPermille(clock.WorldSeed, clock.CalendarMs);
         }
 
         static bool Point(Entity e, Dictionary<Entity, int> index, out int i)

@@ -412,25 +412,25 @@ namespace OpenSkylines.Tests
         {
             long july = GameCalendar.ToMilliseconds(2027, 7, 20, 15);
             long january = GameCalendar.ToMilliseconds(2027, 1, 20, 5);
-            Assert.That(Climate.Sample(1, july).TemperatureDeci, Is.GreaterThan(Climate.Sample(1, january).TemperatureDeci + 80));
+            Assert.That(StandInClimate.Sample(1, july).TemperatureDeci, Is.GreaterThan(StandInClimate.Sample(1, january).TemperatureDeci + 80));
         }
 
         [Test]
         public void WeatherIsTheSameForTheSameSeedAndTime()
         {
             long t = GameCalendar.ToMilliseconds(2027, 3, 3, 9, 41);
-            Assert.That(Climate.Sample(42, t).TemperatureDeci, Is.EqualTo(Climate.Sample(42, t).TemperatureDeci));
-            Assert.That(Climate.Sample(42, t).CloudPermille, Is.EqualTo(Climate.Sample(42, t).CloudPermille));
+            Assert.That(StandInClimate.Sample(42, t).TemperatureDeci, Is.EqualTo(StandInClimate.Sample(42, t).TemperatureDeci));
+            Assert.That(StandInClimate.Sample(42, t).CloudPermille, Is.EqualTo(StandInClimate.Sample(42, t).CloudPermille));
         }
 
         [Test]
         public void WeatherChangesGraduallyFromHourToHour()
         {
             long t = GameCalendar.ToMilliseconds(2027, 5, 1, 0);
-            int last = Climate.Sample(7, t).TemperatureDeci;
+            int last = StandInClimate.Sample(7, t).TemperatureDeci;
             for (int h = 1; h < 24 * 30; h++)
             {
-                int now = Climate.Sample(7, t + h * GameCalendar.MsPerHour).TemperatureDeci;
+                int now = StandInClimate.Sample(7, t + h * GameCalendar.MsPerHour).TemperatureDeci;
                 Assert.That(System.Math.Abs(now - last), Is.LessThanOrEqualTo(15), $"hour {h}");
                 last = now;
             }
@@ -439,17 +439,17 @@ namespace OpenSkylines.Tests
         [Test]
         public void TheSunShinesOnlyByDay()
         {
-            Assert.That(Climate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 6, 21, 2)), Is.EqualTo(0));
-            Assert.That(Climate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 6, 21, 13, 30)), Is.GreaterThan(400));
-            Assert.That(Climate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 12, 21, 13, 30)),
-                Is.LessThan(Climate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 6, 21, 13, 30)) + 1));
+            Assert.That(StandInClimate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 6, 21, 2)), Is.EqualTo(0));
+            Assert.That(StandInClimate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 6, 21, 13, 30)), Is.GreaterThan(400));
+            Assert.That(StandInClimate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 12, 21, 13, 30)),
+                Is.LessThan(StandInClimate.SolarFactorPermille(1, GameCalendar.ToMilliseconds(2027, 6, 21, 13, 30)) + 1));
         }
 
         [Test]
         public void RiversRunLowInLateSummer()
         {
-            Assert.That(Climate.RiverFlowPermille(GameCalendar.ToMilliseconds(2027, 8, 15)),
-                Is.LessThan(Climate.RiverFlowPermille(GameCalendar.ToMilliseconds(2027, 2, 15)) / 2));
+            Assert.That(StandInClimate.RiverFlowPermille(GameCalendar.ToMilliseconds(2027, 8, 15)),
+                Is.LessThan(StandInClimate.RiverFlowPermille(GameCalendar.ToMilliseconds(2027, 2, 15)) / 2));
         }
     }
 

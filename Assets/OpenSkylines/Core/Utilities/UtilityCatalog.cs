@@ -50,7 +50,7 @@ namespace OpenSkylines.Core.Utilities
     public enum OutputProfile : byte
     {
         Constant,
-        /// <summary>Follows the sun (see <see cref="Climate.SolarFactorPermille"/>).</summary>
+        /// <summary>Follows the sun (see the sun and cloud).</summary>
         Solar,
         /// <summary>Follows the river's seasonal flow.</summary>
         RiverFlow,
