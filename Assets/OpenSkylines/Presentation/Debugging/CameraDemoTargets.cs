@@ -64,6 +64,7 @@ namespace OpenSkylines.Presentation.Debugging
 
         readonly List<ICameraTarget> m_Targets = new List<ICameraTarget>();
         readonly List<Mover> m_Movers = new List<Mover>();
+        Cameras.RtsCameraController m_Camera;
 
         public static CameraDemoTargets Spawn(float3 centre)
         {
@@ -157,9 +158,20 @@ namespace OpenSkylines.Presentation.Debugging
         {
             // Demo movers keep the game's speed: they stop when it is paused.
             float dt = Time.deltaTime * (GameSpeed.Paused ? 0f : GameSpeed.Multiplier);
+            if (m_Camera == null)
+            {
+                m_Camera = FindAnyObjectByType<Cameras.RtsCameraController>();
+            }
+
+            // Through someone's eyes, their own body would fill the view: hide it.
+            ICameraTarget eyes = m_Camera != null && m_Camera.View == Cameras.FollowView.Eyes ? m_Camera.Target : null;
             foreach (Mover mover in m_Movers)
             {
                 mover.Step(dt);
+                if (mover.Body != null)
+                {
+                    mover.Body.GetComponent<Renderer>().enabled = !ReferenceEquals(mover, eyes);
+                }
             }
         }
 

@@ -76,6 +76,10 @@ Views (`FollowView`):
 | Chase | Behind the target, turning with it; a look around drifts back | Vehicles, people |
 | Eyes | From the target's eyes; right-drag looks around, within a neck's reach | Citizen cam |
 
+In the Eyes view a source should hide the target's own model (check
+`RtsCameraController.View` and `Target`, or listen to `FollowChanged`), or the
+body fills the screen; `CameraDemoTargets` shows how.
+
 Following never lags: the camera keeps an offset from the target that shrinks
 to zero, so a fast car stays in the middle of the screen. Panning (keys, edges,
 middle-drag) or Esc stops following; a target that becomes invalid stops it too
