@@ -19,7 +19,7 @@ by default.
 | Sky at a moment, street lamps and lit windows | `Core/Sky/SkyNow.cs` |
 | Current weather for managed code | `Core/Sky/WeatherReport.cs` |
 | Map place, zone and climate; ECS singleton | `Core/Sky/Ecs/SkySession.cs`, `Core/Sky/Ecs/WeatherNow.cs` |
-| The system that advances the weather | `Simulation/Sky/WeatherSystem.cs` |
+| The system that advances the weather, and its save section | `Simulation/Sky/WeatherSystem.cs`, `WeatherSaveSection.cs` |
 | Commands that force weather or move time on | `Commands/SkyCommands.cs` |
 | Console commands `time`, `weather`, `climate` | `UI/Console/SkyConsoleCommands.cs` |
 | Light, sky, fog, lightning, shader globals | `Presentation/Sky/SkyPresenter.cs` |
@@ -83,7 +83,8 @@ Twenty simulated years of Lisbon reproduce its monthly temperatures within
 **Determinism.** Random numbers come from `SkyRandom` (integer SplitMix64)
 seeded by the world seed and the day or hour number, so the weather of an
 hour depends only on the seed, the map's place and the hours before.
-`WeatherNow` (an ECS singleton) holds the state and is part of the save.
+`WeatherNow` (an ECS singleton) holds the state; the `sky.weather` save
+section stores it with the climate-change setting.
 
 **Climate change** is `GameSetup.ClimateChange`, off by default, chosen on the
 new-game screen. When on, temperatures rise by 0.025 °C a year from the game's
