@@ -51,6 +51,8 @@ namespace OpenSkylines.Presentation
             AddIfMissing<SkyPresenter>(city);
             AddIfMissing<StreetLampPresenter>(city);
             AddIfMissing<WeatherParticles>(city);
+            AddIfMissing<CameraBookmarks>(city);
+            AddIfMissing<ScreenshotKey>(city);
         }
 
         static void AddIfMissing<T>(GameObject host) where T : Component
