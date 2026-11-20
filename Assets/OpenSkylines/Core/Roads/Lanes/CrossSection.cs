@@ -1,0 +1,355 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using OpenSkylines.Core.Networks;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Roads.Lanes
+{
+    /// <summary>Kind of road, for rules (speed limits, who builds it, design limits) and junction control. Append only.</summary>
+    public enum RoadClass : byte
+    {
+        /// <summary>A street serving the buildings along it.</summary>
+        Local,
+        /// <summary>Collects local streets towards the main roads.</summary>
+        Collector,
+        /// <summary>A main urban road or avenue.</summary>
+        Arterial,
+        /// <summary>A road between towns.</summary>
+        Rural,
+        /// <summary>Grade-separated, state owned in the default rules.</summary>
+        Motorway,
+        /// <summary>Pedestrian street or path.</summary>
+        Footway,
+    }
+
+    /// <summary>
+    /// One strip across a road: a lane, a sidewalk, parking, a median. Widths are
+    /// real metres. Part of the save format.
+    /// </summary>
+    [Serializable]
+    public struct LaneSpec : IEquatable<LaneSpec>
+    {
+        public LaneType Type;
+        public LaneDirection Direction;
+        public float Width;
+        public Surface Surface;
+
+        /// <summary>Movements marked on the lane at the junction it leads into; None for no marking.</summary>
+        public TurnMask Turns;
+
+        public LaneSpec(LaneType type, LaneDirection direction, float width = 0f, Surface? surface = null, TurnMask turns = TurnMask.None)
+        {
+            Type = type;
+            Direction = direction;
+            Width = width > 0f ? width : type.DefaultWidth();
+            Surface = surface ?? type.DefaultSurface();
+            Turns = turns;
+        }
+
+        public bool Equals(LaneSpec other) =>
+            Type == other.Type && Direction == other.Direction && Width.Equals(other.Width) &&
+            Surface == other.Surface && Turns == other.Turns;
+
+        public override bool Equals(object obj) => obj is LaneSpec other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine((int)Type, (int)Direction, Width, (int)Surface, (int)Turns);
+
+        public override string ToString() => $"{Type} {Direction} {Width:0.##} m {Surface}";
+    }
+
+    /// <summary>
+    /// A road's cross-section: every strip from the left edge to the right edge,
+    /// looking from the segment's Start towards its End, as in osm2streets'
+    /// lane_specs_ltr. The segment's centre line is the middle of the total width.
+    /// Presets are cross-sections; editing a road changes its cross-section in
+    /// place. Built for right-hand traffic and mirrored for left-hand traffic.
+    /// </summary>
+    [Serializable]
+    public sealed class CrossSection
+    {
+        /// <summary>Preset id this was made from, such as "core.local-street". Kept after edits so the UI can show its origin.</summary>
+        public string Id;
+
+        /// <summary>Name shown in tooltips (translated through Translations.T by the UI).</summary>
+        public string Name;
+
+        public RoadClass Class;
+
+        /// <summary>Speed limit in metres per second. Rulesets may override per class.</summary>
+        public float SpeedLimit;
+
+        public readonly List<LaneSpec> Lanes = new List<LaneSpec>();
+
+        /// <summary>
+        /// Utility lines laid under the road (water mains, power cables, sewers), with
+        /// offsets on the same axis as the lanes. Shared with the utility networks,
+        /// which read them from each segment's SegmentUndergroundModule buffer.
+        /// </summary>
+        public readonly List<UndergroundModule> Modules = new List<UndergroundModule>();
+
+        public CrossSection()
+        {
+        }
+
+        public CrossSection(string id, string name, RoadClass roadClass, float speedLimit, IEnumerable<LaneSpec> lanes)
+        {
+            Id = id;
+            Name = name;
+            Class = roadClass;
+            SpeedLimit = speedLimit;
+            Lanes.AddRange(lanes);
+        }
+
+        public CrossSection Clone()
+        {
+            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes);
+            copy.Modules.AddRange(Modules);
+            return copy;
+        }
+
+        /// <summary>Kerb to kerb including sidewalks, in metres.</summary>
+        public float TotalWidth
+        {
+            get
+            {
+                float w = 0f;
+                foreach (LaneSpec lane in Lanes)
+                {
+                    w += lane.Width;
+                }
+
+                return w;
+            }
+        }
+
+        public float HalfWidth => TotalWidth * 0.5f;
+
+        /// <summary>
+        /// Distance of a lane's middle from the segment's centre line, positive to the
+        /// right looking from Start to End (the side <see cref="Bezier3.Offset"/> moves to).
+        /// </summary>
+        public float LaneOffset(int index)
+        {
+            float left = -HalfWidth;
+            for (int i = 0; i < index; i++)
+            {
+                left += Lanes[i].Width;
+            }
+
+            return left + Lanes[index].Width * 0.5f;
+        }
+
+        /// <summary>Left and right edges of a lane, as offsets from the centre line.</summary>
+        public float2 LaneEdges(int index)
+        {
+            float middle = LaneOffset(index);
+            float half = Lanes[index].Width * 0.5f;
+            return new float2(middle - half, middle + half);
+        }
+
+        /// <summary>
+        /// The carriageway: from the left edge of the first lane vehicles use to the right
+        /// edge of the last one, as offsets from the centre line. Parking and bike lanes
+        /// inside the kerbs count. Zero width when there are none.
+        /// </summary>
+        public float2 CarriagewayEdges()
+        {
+            int first = -1, last = -1;
+            for (int i = 0; i < Lanes.Count; i++)
+            {
+                if (IsCarriageway(Lanes[i].Type))
+                {
+                    if (first < 0)
+                    {
+                        first = i;
+                    }
+
+                    last = i;
+                }
+            }
+
+            return first < 0 ? float2.zero : new float2(LaneEdges(first).x, LaneEdges(last).y);
+        }
+
+        static bool IsCarriageway(LaneType type) =>
+            type == LaneType.Driving || type == LaneType.Bus || type == LaneType.Biking || type == LaneType.Parking ||
+            type == LaneType.SharedLeftTurn || type == LaneType.LightRail || type == LaneType.Construction ||
+            type == LaneType.Shoulder;
+
+        /// <summary>Number of lanes of a type going one way.</summary>
+        public int Count(LaneType type, LaneDirection direction)
+        {
+            int n = 0;
+            foreach (LaneSpec lane in Lanes)
+            {
+                if (lane.Type == type && lane.Direction == direction)
+                {
+                    n++;
+                }
+            }
+
+            return n;
+        }
+
+        public bool Has(LaneType type)
+        {
+            foreach (LaneSpec lane in Lanes)
+            {
+                if (lane.Type == type)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether general traffic can only go one way.</summary>
+        public bool IsOneWay => Count(LaneType.Driving, LaneDirection.Forward) == 0 ^ Count(LaneType.Driving, LaneDirection.Backward) == 0;
+
+        /// <summary>
+        /// The same road for the other traffic side: the strips in reverse order, so
+        /// traffic going forward ends up on the left. Directions stay the same.
+        /// </summary>
+        public CrossSection Mirrored()
+        {
+            CrossSection copy = Clone();
+            copy.Lanes.Reverse();
+            for (int i = 0; i < copy.Lanes.Count; i++)
+            {
+                LaneSpec lane = copy.Lanes[i];
+                lane.Turns = MirrorTurns(lane.Turns);
+                copy.Lanes[i] = lane;
+            }
+
+            NegateModuleOffsets(copy);
+            return copy;
+        }
+
+        static TurnMask MirrorTurns(TurnMask turns)
+        {
+            TurnMask result = turns & (TurnMask.Straight | TurnMask.UTurn);
+            if ((turns & TurnMask.Left) != 0) result |= TurnMask.Right;
+            if ((turns & TurnMask.Right) != 0) result |= TurnMask.Left;
+            if ((turns & TurnMask.SlightLeft) != 0) result |= TurnMask.SlightRight;
+            if ((turns & TurnMask.SlightRight) != 0) result |= TurnMask.SlightLeft;
+            return result;
+        }
+
+        /// <summary>The same road seen from its End: strips reversed and directions swapped.</summary>
+        public CrossSection Reversed()
+        {
+            CrossSection copy = Clone();
+            copy.Lanes.Reverse();
+            for (int i = 0; i < copy.Lanes.Count; i++)
+            {
+                LaneSpec lane = copy.Lanes[i];
+                lane.Direction = lane.Direction switch
+                {
+                    LaneDirection.Forward => LaneDirection.Backward,
+                    LaneDirection.Backward => LaneDirection.Forward,
+                    _ => lane.Direction,
+                };
+                copy.Lanes[i] = lane;
+            }
+
+            NegateModuleOffsets(copy);
+            return copy;
+        }
+
+        static void NegateModuleOffsets(CrossSection section)
+        {
+            for (int i = 0; i < section.Modules.Count; i++)
+            {
+                UndergroundModule module = section.Modules[i];
+                module.Offset = -module.Offset;
+                section.Modules[i] = module;
+            }
+        }
+
+        /// <summary>Problems that make the cross-section unusable; empty when it is fine.</summary>
+        public List<string> Validate()
+        {
+            var problems = new List<string>();
+            if (Lanes.Count == 0)
+            {
+                problems.Add("a road needs at least one lane");
+            }
+
+            for (int i = 0; i < Lanes.Count; i++)
+            {
+                LaneSpec lane = Lanes[i];
+                if (lane.Width < lane.Type.MinWidth() - 1e-4f)
+                {
+                    problems.Add($"lane {i} ({lane.Type}) is {lane.Width:0.##} m wide, under the {lane.Type.MinWidth():0.##} m minimum");
+                }
+
+                bool directed = lane.Type.IsForMovingVehicles() || lane.Type == LaneType.Parking;
+                if (directed && lane.Direction == LaneDirection.Both)
+                {
+                    problems.Add($"lane {i} ({lane.Type}) needs a direction");
+                }
+            }
+
+            foreach (UndergroundModule module in Modules)
+            {
+                if (math.abs(module.Offset) > HalfWidth + 1e-3f)
+                {
+                    problems.Add($"the {module.Kind} line at {module.Offset:0.##} m is outside the road");
+                }
+
+                if (module.Depth <= 0f)
+                {
+                    problems.Add($"the {module.Kind} line must be underground");
+                }
+            }
+
+            if (SpeedLimit <= 0f)
+            {
+                problems.Add("the speed limit must be above zero");
+            }
+
+            return problems;
+        }
+
+        /// <summary>A short text form, such as "S2.5 D3.5< D3.5> S2.5", for logs and tests.</summary>
+        public override string ToString()
+        {
+            var text = new StringBuilder();
+            foreach (LaneSpec lane in Lanes)
+            {
+                if (text.Length > 0)
+                {
+                    text.Append(' ');
+                }
+
+                text.Append(lane.Type switch
+                {
+                    LaneType.Driving => "D",
+                    LaneType.Parking => "P",
+                    LaneType.Sidewalk => "S",
+                    LaneType.Shoulder => "H",
+                    LaneType.Biking => "B",
+                    LaneType.Bus => "U",
+                    LaneType.SharedLeftTurn => "T",
+                    LaneType.Construction => "C",
+                    LaneType.Buffer => "|",
+                    LaneType.Median => "M",
+                    LaneType.LightRail => "R",
+                    LaneType.Planting => "G",
+                    _ => "?",
+                });
+                text.Append(lane.Width.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+                text.Append(lane.Direction switch
+                {
+                    LaneDirection.Forward => ">",
+                    LaneDirection.Backward => "<",
+                    _ => "",
+                });
+            }
+
+            return text.ToString();
+        }
+    }
+}

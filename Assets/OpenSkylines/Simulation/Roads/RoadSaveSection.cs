@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Saving;
 using Unity.Entities;
 
@@ -8,14 +9,19 @@ namespace OpenSkylines.Simulation.Roads
 {
     /// <summary>
     /// The road graph: nodes with their segment lists, segments with their
-    /// curves, trims and underground modules, and the network version. Lanes and
-    /// meshes are derived data and are rebuilt after a load.
+    /// curves, trims, cross-sections and underground modules, junction outlines,
+    /// and the network version. The lane network and meshes are derived data and
+    /// are rebuilt after a load.
+    ///
+    /// Version 2 adds each segment's cross-section (preset id, class, speed limit,
+    /// lanes) and each node's junction outline. Version 1 roads load as the
+    /// default local street.
     /// </summary>
     [SaveSection]
     public sealed class RoadSaveSection : SaveSection
     {
         public override string Id => "core.roads";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 100;
 
         public override ComponentType[] OwnedComponents => new[]
@@ -42,6 +48,20 @@ namespace OpenSkylines.Simulation.Roads
                 foreach (NodeSegment s in segments)
                 {
                     w.WriteEntity(s.Segment);
+                }
+
+                if (em.HasBuffer<JunctionOutline>(node))
+                {
+                    DynamicBuffer<JunctionOutline> outline = em.GetBuffer<JunctionOutline>(node, isReadOnly: true);
+                    w.Out.Write(outline.Length);
+                    foreach (JunctionOutline p in outline)
+                    {
+                        w.Write(p.Point);
+                    }
+                }
+                else
+                {
+                    w.Out.Write(0);
                 }
             }
 
@@ -78,6 +98,20 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     w.Out.Write(-1);
                 }
+
+                CrossSection section = SegmentCrossSection.Read(em, segment);
+                w.Out.Write(section.Id ?? string.Empty);
+                w.Out.Write((byte)section.Class);
+                w.Out.Write(section.SpeedLimit);
+                w.Out.Write(section.Lanes.Count);
+                foreach (LaneSpec lane in section.Lanes)
+                {
+                    w.Out.Write((byte)lane.Type);
+                    w.Out.Write((byte)lane.Direction);
+                    w.Out.Write(lane.Width);
+                    w.Out.Write((byte)lane.Surface);
+                    w.Out.Write((byte)lane.Turns);
+                }
             }
         }
 
@@ -100,11 +134,27 @@ namespace OpenSkylines.Simulation.Roads
                     segments[k] = r.ReadEntity();
                 }
 
+                var outline = new List<JunctionOutline>();
+                if (r.Version >= 2)
+                {
+                    int points = r.In.ReadInt32();
+                    for (int k = 0; k < points; k++)
+                    {
+                        outline.Add(new JunctionOutline { Point = r.ReadFloat2() });
+                    }
+                }
+
                 em.AddComponentData(node, data);
                 DynamicBuffer<NodeSegment> buffer = em.AddBuffer<NodeSegment>(node);
                 foreach (Entity s in segments)
                 {
                     buffer.Add(new NodeSegment { Segment = s });
+                }
+
+                DynamicBuffer<JunctionOutline> outlineBuffer = em.AddBuffer<JunctionOutline>(node);
+                foreach (JunctionOutline p in outline)
+                {
+                    outlineBuffer.Add(p);
                 }
             }
 
@@ -125,21 +175,37 @@ namespace OpenSkylines.Simulation.Roads
                 em.AddComponentData(segment, data);
 
                 int modules = r.In.ReadInt32();
-                if (modules >= 0)
+                var list = new List<UndergroundModule>();
+                for (int k = 0; k < modules; k++)
                 {
-                    var list = new SegmentUndergroundModule[modules];
-                    for (int k = 0; k < modules; k++)
-                    {
-                        list[k] = new SegmentUndergroundModule(new UndergroundModule(
-                            (UtilityKind)r.In.ReadByte(), r.In.ReadUInt16(), r.In.ReadSingle(), r.In.ReadSingle()));
-                    }
+                    list.Add(new UndergroundModule(
+                        (UtilityKind)r.In.ReadByte(), r.In.ReadUInt16(), r.In.ReadSingle(), r.In.ReadSingle()));
+                }
 
-                    DynamicBuffer<SegmentUndergroundModule> buffer = em.AddBuffer<SegmentUndergroundModule>(segment);
-                    foreach (SegmentUndergroundModule m in list)
+                CrossSection section;
+                if (r.Version >= 2)
+                {
+                    section = new CrossSection { Id = r.In.ReadString(), Class = (RoadClass)r.In.ReadByte(), SpeedLimit = r.In.ReadSingle() };
+                    int lanes = r.In.ReadInt32();
+                    for (int k = 0; k < lanes; k++)
                     {
-                        buffer.Add(m);
+                        section.Lanes.Add(new LaneSpec
+                        {
+                            Type = (LaneType)r.In.ReadByte(),
+                            Direction = (LaneDirection)r.In.ReadByte(),
+                            Width = r.In.ReadSingle(),
+                            Surface = (Surface)r.In.ReadByte(),
+                            Turns = (TurnMask)r.In.ReadByte(),
+                        });
                     }
                 }
+                else
+                {
+                    section = RoadPresets.Get(RoadPresets.Default);
+                }
+
+                section.Modules.AddRange(list);
+                SegmentCrossSection.Write(em, segment, section);
             }
         }
 

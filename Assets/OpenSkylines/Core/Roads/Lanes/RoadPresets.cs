@@ -1,0 +1,147 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Setup;
+
+namespace OpenSkylines.Core.Roads.Lanes
+{
+    /// <summary>
+    /// The road presets that ship with the game, written for right-hand traffic.
+    /// They are content: the core.roads package defines them as data, and these
+    /// built-in copies are the fallback when no package is loaded (tests, an
+    /// empty content folder). Mods add more through their own packages.
+    /// </summary>
+    public static class RoadPresets
+    {
+        public const string LocalStreet = "core.local-street";
+        public const string LocalStreetParking = "core.local-street-parking";
+        public const string OneWayStreet = "core.one-way-street";
+        public const string Collector = "core.collector";
+        public const string Avenue = "core.avenue";
+        public const string RuralRoad = "core.rural-road";
+        public const string CountryLane = "core.country-lane";
+        public const string Motorway = "core.motorway";
+        public const string PedestrianStreet = "core.pedestrian-street";
+
+        /// <summary>The preset the road tool starts with.</summary>
+        public const string Default = LocalStreet;
+
+        const float Kmh = 1f / 3.6f;
+
+        static readonly Dictionary<string, CrossSection> s_Registered = new Dictionary<string, CrossSection>();
+        static readonly List<string> s_Order = new List<string>();
+
+        static RoadPresets() => ResetToBuiltIn();
+
+        /// <summary>Preset ids in the order they were registered (built-in first, then packages in load order).</summary>
+        public static IReadOnlyList<string> Ids => s_Order;
+
+        /// <summary>A copy of a preset for right-hand traffic, or null if no preset has that id.</summary>
+        public static CrossSection Get(string id) => s_Registered.TryGetValue(id, out CrossSection section) ? section.Clone() : null;
+
+        /// <summary>A copy of a preset laid out for the given traffic side.</summary>
+        public static CrossSection Get(string id, TrafficSide side)
+        {
+            CrossSection section = Get(id);
+            return section == null || side == TrafficSide.Right ? section : section.Mirrored();
+        }
+
+        /// <summary>Adds or replaces a preset (packages loaded later win). Returns the problems that stopped it, if any.</summary>
+        public static List<string> Register(CrossSection section)
+        {
+            List<string> problems = section.Validate();
+            if (string.IsNullOrEmpty(section.Id))
+            {
+                problems.Add("a preset needs an id");
+            }
+
+            if (problems.Count > 0)
+            {
+                return problems;
+            }
+
+            if (!s_Registered.ContainsKey(section.Id))
+            {
+                s_Order.Add(section.Id);
+            }
+
+            s_Registered[section.Id] = section.Clone();
+            return problems;
+        }
+
+        /// <summary>Forgets presets from packages and keeps only the built-in ones.</summary>
+        public static void ResetToBuiltIn()
+        {
+            s_Registered.Clear();
+            s_Order.Clear();
+            foreach (CrossSection section in BuiltIn())
+            {
+                Register(section);
+            }
+        }
+
+        static LaneSpec L(LaneType type, LaneDirection direction, float width, Surface? surface = null) =>
+            new LaneSpec(type, direction, width, surface);
+
+        const LaneDirection F = LaneDirection.Forward;
+        const LaneDirection B = LaneDirection.Backward;
+        const LaneDirection Both = LaneDirection.Both;
+
+        /// <summary>The built-in presets, right-hand traffic, left to right looking forward.</summary>
+        public static IEnumerable<CrossSection> BuiltIn()
+        {
+            // 12 m: the dimensions of the original single road type (RoadSpec).
+            yield return new CrossSection(LocalStreet, "Local street", RoadClass.Local, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 2.5f), L(LaneType.Driving, B, 3.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Sidewalk, Both, 2.5f),
+            });
+
+            yield return new CrossSection(LocalStreetParking, "Local street with parking", RoadClass.Local, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 2.5f), L(LaneType.Parking, B, 2.2f), L(LaneType.Driving, B, 3.25f),
+                L(LaneType.Driving, F, 3.25f), L(LaneType.Parking, F, 2.2f), L(LaneType.Sidewalk, Both, 2.5f),
+            });
+
+            yield return new CrossSection(OneWayStreet, "One-way street", RoadClass.Local, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 2.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Parking, F, 2.2f), L(LaneType.Sidewalk, Both, 2.5f),
+            });
+
+            yield return new CrossSection(Collector, "Collector road", RoadClass.Collector, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 3f), L(LaneType.Biking, B, 1.6f), L(LaneType.Driving, B, 3.5f),
+                L(LaneType.SharedLeftTurn, Both, 3f),
+                L(LaneType.Driving, F, 3.5f), L(LaneType.Biking, F, 1.6f), L(LaneType.Sidewalk, Both, 3f),
+            });
+
+            yield return new CrossSection(Avenue, "Avenue", RoadClass.Arterial, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 4f, Surface.Calcada), L(LaneType.Planting, Both, 1.5f), L(LaneType.Biking, B, 1.8f),
+                L(LaneType.Buffer, Both, 0.6f), L(LaneType.Driving, B, 3.25f), L(LaneType.Driving, B, 3.25f),
+                L(LaneType.Median, Both, 3f),
+                L(LaneType.Driving, F, 3.25f), L(LaneType.Driving, F, 3.25f), L(LaneType.Buffer, Both, 0.6f),
+                L(LaneType.Biking, F, 1.8f), L(LaneType.Planting, Both, 1.5f), L(LaneType.Sidewalk, Both, 4f, Surface.Calcada),
+            });
+
+            yield return new CrossSection(RuralRoad, "Rural road", RoadClass.Rural, 90f * Kmh, new[]
+            {
+                L(LaneType.Shoulder, Both, 1f), L(LaneType.Driving, B, 3.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Shoulder, Both, 1f),
+            });
+
+            yield return new CrossSection(CountryLane, "Country lane", RoadClass.Rural, 50f * Kmh, new[]
+            {
+                L(LaneType.Driving, B, 2.75f, Surface.Gravel), L(LaneType.Driving, F, 2.75f, Surface.Gravel),
+            });
+
+            yield return new CrossSection(Motorway, "Motorway", RoadClass.Motorway, 120f * Kmh, new[]
+            {
+                L(LaneType.Shoulder, Both, 3f), L(LaneType.Driving, B, 3.75f), L(LaneType.Driving, B, 3.75f), L(LaneType.Shoulder, Both, 1f),
+                L(LaneType.Median, Both, 3f, Surface.Concrete),
+                L(LaneType.Shoulder, Both, 1f), L(LaneType.Driving, F, 3.75f), L(LaneType.Driving, F, 3.75f), L(LaneType.Shoulder, Both, 3f),
+            });
+
+            yield return new CrossSection(PedestrianStreet, "Pedestrian street", RoadClass.Footway, 10f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 3f, Surface.Calcada), L(LaneType.Sidewalk, Both, 3f, Surface.Calcada),
+            });
+        }
+    }
+}

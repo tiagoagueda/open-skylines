@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
 using Unity.Collections;
@@ -121,7 +122,7 @@ namespace OpenSkylines.Presentation.Roads
                 RoadSegment s = segments[i];
                 m_Builder.Clear();
                 float trimmedLength = math.max(0.01f, s.Length - s.StartTrim - s.EndTrim);
-                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength);
+                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, SegmentCrossSection.Read(em, entities[i]));
                 m_Builder.ToMesh(view.Mesh);
                 view.Revision = math.max(1u, s.Revision);
             }
@@ -154,10 +155,21 @@ namespace OpenSkylines.Presentation.Roads
                 {
                     RoadSegment s = em.GetComponentData<RoadSegment>(buffer[k].Segment);
                     bool atStart = s.Start == entities[i];
+                    CrossSection section = SegmentCrossSection.Read(em, buffer[k].Segment);
+                    float2 carriageway = section.CarriagewayEdges();
+                    float half = section.HalfWidth;
+                    if (math.all(carriageway == float2.zero))
+                    {
+                        carriageway = new float2(-0.01f, 0.01f); // A footway: all pavement.
+                    }
+
                     m_Arms.Add(new RoadMeshBuilder.JunctionArm
                     {
                         End = s.Curve.Position(atStart ? s.StartT : s.EndT),
                         Direction = RoadGeometry.ArmDirection(s.Curve, atStart),
+                        // Looking away from the junction, a segment's right side is its left at its End.
+                        Carriageway = atStart ? carriageway : -carriageway.yx,
+                        Outer = new float2(-half, half),
                     });
                 }
 

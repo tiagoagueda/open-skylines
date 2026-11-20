@@ -1,5 +1,6 @@
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Roads;
@@ -32,6 +33,22 @@ namespace OpenSkylines.Presentation.Tools
         }
 
         const float PreviewY = 0.8f;
+
+        static CrossSection s_Section;
+
+        /// <summary>
+        /// The cross-section new roads are built with: a preset, maybe changed with
+        /// <see cref="CrossSectionEdits"/>. Defaults to the default preset for the
+        /// game's traffic side. Set by the road panel and the <c>road</c> console command.
+        /// </summary>
+        public static CrossSection Section
+        {
+            get => s_Section ??= RoadNetworkEditor.DefaultCrossSection();
+            set => s_Section = value?.Clone();
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => s_Section = null;
 
         Mode m_Mode = Mode.None;
 
@@ -219,7 +236,7 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve));
+                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section));
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -246,12 +263,12 @@ namespace OpenSkylines.Presentation.Tools
                 }
 
                 RoadSegment s = world.EntityManager.GetComponentData<RoadSegment>(m_HoverSegment);
-                m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, RoadSpec.HalfWidth);
+                m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, SegmentCrossSection.HalfWidth(world.EntityManager, m_HoverSegment));
                 material = m_BulldozeMaterial;
             }
             else if (m_HasPreviewCurve)
             {
-                m_Builder.AddFlatStrip(m_PreviewCurve, m_PreviewCurve.Length(), PreviewY, RoadSpec.HalfWidth);
+                m_Builder.AddFlatStrip(m_PreviewCurve, m_PreviewCurve.Length(), PreviewY, Section.HalfWidth);
                 material = m_PreviewValid ? m_ValidMaterial : m_InvalidMaterial;
             }
             else

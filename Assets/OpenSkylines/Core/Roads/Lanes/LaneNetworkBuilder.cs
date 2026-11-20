@@ -1,0 +1,1109 @@
+// Turn generation is ported from A/B Street (https://github.com/a-b-street/abstreet):
+// map_model/src/make/turns.rs (vehicle turns, curvey_turn, remove_merging_turns,
+// verify_vehicle_connectivity), make/walking_turns.rs (crosswalks and sidewalk
+// corners), objects/turn.rs (conflicts_with), map.rs (turn_type_from_angles) and
+// make/traffic_signals/mod.rs (greedy_assignment, expand_all_stages). Copyright
+// the A/B Street contributors, licensed under the Apache License, Version 2.0
+// (see Assets/ThirdParty/ABStreet/LICENSE.txt). Changed: translated from Rust to
+// C#; lanes are matched by their geometric side rather than OSM tags, so the
+// same code serves both traffic sides; turns carry vehicle masks instead of
+// path constraints; bends (two roads) get no crossings; junction control is
+// chosen from road classes; stage timings are integer milliseconds.
+
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core.Setup;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Roads.Lanes
+{
+    /// <summary>Builds a <see cref="LaneNetwork"/> from a <see cref="NetworkInput"/>. Pure and deterministic.</summary>
+    public static class LaneNetworkBuilder
+    {
+        /// <summary>Turn angle below which a movement counts as straight on, in degrees (A/B Street: 30).</summary>
+        public const float StraightDegrees = 30f;
+
+        /// <summary>Walking speed used to give crossings enough green, in m/s.</summary>
+        public const float CrossingWalkSpeed = 1.2f;
+
+        public const int DefaultGreenMs = 25_000;
+        public const int AmberMs = 3_000;
+        public const int AllRedMs = 2_000;
+
+        const int TurnSamples = 8;
+
+        /// <summary>Per junction, while building.</summary>
+        sealed class ArmInfo
+        {
+            public int Segment;
+            public bool AtStart;
+            public float2 Direction;
+            public float3 Centre;
+            public float Angle;
+            public CrossSection Section;
+            public float LeftHalf, RightHalf;
+
+            /// <summary>Lanes of the segment in left-to-right order looking away from the junction.</summary>
+            public readonly List<int> LanesAway = new List<int>();
+        }
+
+        public static LaneNetwork Build(NetworkInput input)
+        {
+            var lanes = new List<NetLane>();
+            var segmentStart = new int[input.Segments.Count + 1];
+
+            // ---------------------------------------------------------------- lanes
+            for (int s = 0; s < input.Segments.Count; s++)
+            {
+                segmentStart[s] = lanes.Count;
+                NetworkInput.Segment seg = input.Segments[s];
+                float length = seg.Curve.Length();
+                float t0 = length > 0f ? math.saturate(seg.StartTrim / length) : 0f;
+                float t1 = length > 0f ? math.saturate(1f - seg.EndTrim / length) : 1f;
+                Bezier3 centre = seg.Curve.Sub(t0, math.max(t0, t1));
+
+                for (int i = 0; i < seg.Section.Lanes.Count; i++)
+                {
+                    LaneSpec spec = seg.Section.Lanes[i];
+                    float offset = seg.Section.LaneOffset(i);
+                    bool backward = spec.Direction == LaneDirection.Backward;
+                    Bezier3 curve = backward ? centre.Reversed().Offset(-offset) : centre.Offset(offset);
+                    lanes.Add(new NetLane
+                    {
+                        Segment = s,
+                        Index = i,
+                        Key = LaneKey(seg.Key, i),
+                        Type = spec.Type,
+                        Direction = spec.Direction,
+                        Surface = spec.Surface,
+                        Allowed = spec.Type.Allowed(),
+                        Turns = spec.Turns,
+                        Curve = curve,
+                        Length = math.max(0.1f, curve.Length()),
+                        Width = spec.Width,
+                        SpeedLimit = seg.Section.SpeedLimit,
+                        FromJunction = backward ? seg.End : seg.Start,
+                        ToJunction = backward ? seg.Start : seg.End,
+                    });
+                }
+            }
+
+            segmentStart[input.Segments.Count] = lanes.Count;
+
+            // ---------------------------------------------------------------- arms per node
+            var nodeArms = new List<ArmInfo>[input.Nodes.Count];
+            for (int n = 0; n < nodeArms.Length; n++)
+            {
+                nodeArms[n] = new List<ArmInfo>();
+            }
+
+            for (int s = 0; s < input.Segments.Count; s++)
+            {
+                NetworkInput.Segment seg = input.Segments[s];
+                AddArm(nodeArms[seg.Start], s, seg, true, segmentStart, lanes);
+                if (seg.End != seg.Start)
+                {
+                    AddArm(nodeArms[seg.End], s, seg, false, segmentStart, lanes);
+                }
+            }
+
+            var turns = new List<NetTurn>();
+            var turnLines = new List<float2[]>();
+            var movements = new List<NetMovement>();
+            var arms = new List<NetArm>();
+            var junctions = new List<NetJunction>();
+            var outlines = new List<float2>();
+            var stages = new List<SignalStage>();
+            var conflictLists = new List<List<int>>();
+
+            for (int n = 0; n < input.Nodes.Count; n++)
+            {
+                List<ArmInfo> armList = nodeArms[n];
+                armList.Sort((a, b) =>
+                {
+                    int byAngle = a.Angle.CompareTo(b.Angle);
+                    return byAngle != 0 ? byAngle : a.Segment.CompareTo(b.Segment);
+                });
+
+                var junction = new NetJunction
+                {
+                    Node = n,
+                    Position = input.Nodes[n].Position,
+                    ArmStart = arms.Count,
+                    ArmCount = armList.Count,
+                    TurnStart = turns.Count,
+                    MovementStart = movements.Count,
+                    OutlineStart = outlines.Count,
+                    StageStart = stages.Count,
+                };
+
+                List<float2> outline = input.Nodes[n].Outline ?? ComputeOutline(input, armList);
+                outlines.AddRange(outline);
+                junction.OutlineCount = outline.Count;
+
+                foreach (ArmInfo a in armList)
+                {
+                    arms.Add(new NetArm
+                    {
+                        Segment = a.Segment,
+                        AtStart = a.AtStart,
+                        Direction = a.Direction,
+                        Class = a.Section.Class,
+                    });
+                }
+
+                int firstTurn = turns.Count;
+                MakeVehicleTurns(n, armList, lanes, outline, turns);
+                MakeWalkingTurns(n, armList, lanes, turns);
+                junction.TurnCount = turns.Count - firstTurn;
+
+                for (int t = firstTurn; t < turns.Count; t++)
+                {
+                    turnLines.Add(SampleXZ(turns[t].Curve));
+                }
+
+                // Conflicts between turns of this junction.
+                for (int t = firstTurn; t < turns.Count; t++)
+                {
+                    conflictLists.Add(new List<int>());
+                }
+
+                for (int a = firstTurn; a < turns.Count; a++)
+                {
+                    for (int b = a + 1; b < turns.Count; b++)
+                    {
+                        if (ConflictsWith(turns[a], turns[b], turnLines[a], turnLines[b]))
+                        {
+                            conflictLists[a].Add(b);
+                            conflictLists[b].Add(a);
+                        }
+                    }
+                }
+
+                MakeMovements(n, armList, turns, firstTurn, conflictLists, movements);
+                junction.MovementCount = movements.Count - junction.MovementStart;
+
+                ChooseControl(ref junction, armList, arms, movements);
+                if (junction.Control == IntersectionControl.Signal)
+                {
+                    MakeSignalStages(junction, turns, movements, stages);
+                    junction.StageCount = stages.Count - junction.StageStart;
+                    junction.SignalOffsetMs = (int)(math.hash(new int2(n, 0x5161)) % 30_000u);
+                }
+
+                junctions.Add(junction);
+            }
+
+            // ---------------------------------------------------------------- flatten
+            var laneTurnLists = new List<int>[lanes.Count];
+            for (int t = 0; t < turns.Count; t++)
+            {
+                (laneTurnLists[turns[t].From] ??= new List<int>()).Add(t);
+                if (turns[t].Bidirectional)
+                {
+                    (laneTurnLists[turns[t].To] ??= new List<int>()).Add(t);
+                }
+            }
+
+            var laneTurns = new List<int>();
+            NetLane[] laneArray = lanes.ToArray();
+            for (int l = 0; l < laneArray.Length; l++)
+            {
+                laneArray[l].TurnStart = laneTurns.Count;
+                if (laneTurnLists[l] != null)
+                {
+                    laneTurns.AddRange(laneTurnLists[l]);
+                }
+
+                laneArray[l].TurnCount = laneTurns.Count - laneArray[l].TurnStart;
+            }
+
+            var conflicts = new List<int>();
+            NetTurn[] turnArray = turns.ToArray();
+            for (int t = 0; t < turnArray.Length; t++)
+            {
+                turnArray[t].ConflictStart = conflicts.Count;
+                conflictLists[t].Sort();
+                conflicts.AddRange(conflictLists[t]);
+                turnArray[t].ConflictCount = conflictLists[t].Count;
+            }
+
+            return new LaneNetwork
+            {
+                RoadVersion = input.RoadVersion,
+                Side = input.Side,
+                Lanes = laneArray,
+                Turns = turnArray,
+                LaneTurns = laneTurns.ToArray(),
+                Conflicts = conflicts.ToArray(),
+                Movements = movements.ToArray(),
+                Arms = arms.ToArray(),
+                Junctions = junctions.ToArray(),
+                Outlines = outlines.ToArray(),
+                Stages = stages.ToArray(),
+                SegmentLaneStart = segmentStart,
+            };
+        }
+
+        static void AddArm(List<ArmInfo> list, int s, NetworkInput.Segment seg, bool atStart, int[] segmentStart, List<NetLane> lanes)
+        {
+            float length = seg.Curve.Length();
+            float trim = atStart ? seg.StartTrim : seg.EndTrim;
+            float t = length > 0f ? math.saturate(atStart ? trim / length : 1f - trim / length) : (atStart ? 0f : 1f);
+            float3 direction = RoadGeometry.ArmDirection(seg.Curve, atStart);
+            var arm = new ArmInfo
+            {
+                Segment = s,
+                AtStart = atStart,
+                Direction = math.normalizesafe(direction.xz, new float2(1f, 0f)),
+                Centre = seg.Curve.Position(t),
+                Section = atStart ? seg.Section : seg.Section.Reversed(),
+                LeftHalf = seg.Section.HalfWidth,
+                RightHalf = seg.Section.HalfWidth,
+            };
+            arm.Angle = math.atan2(arm.Direction.y, arm.Direction.x);
+            int count = seg.Section.Lanes.Count;
+            for (int k = 0; k < count; k++)
+            {
+                arm.LanesAway.Add(segmentStart[s] + (atStart ? k : count - 1 - k));
+            }
+
+            list.Add(arm);
+        }
+
+        static List<float2> ComputeOutline(NetworkInput input, List<ArmInfo> armList)
+        {
+            var geometryArms = new List<IntersectionGeometry.Arm>();
+            foreach (ArmInfo a in armList)
+            {
+                NetworkInput.Segment seg = input.Segments[a.Segment];
+                geometryArms.Add(new IntersectionGeometry.Arm
+                {
+                    Centre = IntersectionGeometry.Sample(seg.Curve, !a.AtStart),
+                    LeftHalfWidth = a.LeftHalf,
+                    RightHalfWidth = a.RightHalf,
+                });
+            }
+
+            return IntersectionGeometry.Compute(geometryArms).Polygon;
+        }
+
+        // ---------------------------------------------------------------- vehicle turns
+
+        static bool IsIncoming(in NetLane lane, int node) => lane.ToJunction == node && lane.Direction != LaneDirection.Both;
+
+        static bool IsOutgoing(in NetLane lane, int node) => lane.FromJunction == node && lane.Direction != LaneDirection.Both;
+
+        static void MakeVehicleTurns(int node, List<ArmInfo> armList, List<NetLane> lanes, List<float2> outline, List<NetTurn> output)
+        {
+            int drivingArms = 0;
+            foreach (ArmInfo a in armList)
+            {
+                foreach (int l in a.LanesAway)
+                {
+                    if (lanes[l].Type == LaneType.Driving)
+                    {
+                        drivingArms++;
+                        break;
+                    }
+                }
+            }
+
+            bool deadEnd = drivingArms <= 1;
+            var all = new List<(NetTurn turn, int srcArm, int dstArm)>();
+
+            for (int sa = 0; sa < armList.Count; sa++)
+            {
+                foreach (int src in armList[sa].LanesAway)
+                {
+                    NetLane from = lanes[src];
+                    if (!from.Type.IsForMovingVehicles() || !IsIncoming(from, node))
+                    {
+                        continue;
+                    }
+
+                    for (int da = 0; da < armList.Count; da++)
+                    {
+                        if (sa == da && !deadEnd)
+                        {
+                            continue; // U-turns only at dead ends.
+                        }
+
+                        foreach (int dst in armList[da].LanesAway)
+                        {
+                            NetLane to = lanes[dst];
+                            if (!to.Type.IsForMovingVehicles() || !IsOutgoing(to, node))
+                            {
+                                continue;
+                            }
+
+                            if ((from.Type == LaneType.LightRail) != (to.Type == LaneType.LightRail))
+                            {
+                                continue;
+                            }
+
+                            VehicleMask allowed = from.Allowed & to.Allowed;
+                            if (allowed == VehicleMask.None)
+                            {
+                                continue;
+                            }
+
+                            if (math.distancesq(from.Curve.D.xz, to.Curve.A.xz) < 1e-6f)
+                            {
+                                continue;
+                            }
+
+                            TurnType type = sa == da ? TurnType.UTurn : TurnTypeBetween(armList, sa, da);
+                            Bezier3 curve = CurveyTurn(from.Curve, to.Curve, outline);
+                            all.Add((new NetTurn
+                            {
+                                Junction = node,
+                                From = src,
+                                To = dst,
+                                Type = type,
+                                Allowed = allowed,
+                                Curve = curve,
+                                Length = math.max(0.1f, curve.Length()),
+                                Key = TurnKey(from.Key, to.Key),
+                            }, sa, da));
+                        }
+                    }
+                }
+            }
+
+            // Lane markings first, then no merging left and right turns; keep the result only if it orphans no lane.
+            var filtered = all.FindAll(t => PermittedByLane(lanes[t.turn.From], t.turn.Type));
+            filtered = RemoveMergingTurns(filtered, lanes, armList, TurnType.Right);
+            filtered = RemoveMergingTurns(filtered, lanes, armList, TurnType.Left);
+            var chosen = VerifyConnectivity(filtered, node, armList, lanes) ? filtered : all;
+            foreach (var t in chosen)
+            {
+                output.Add(t.turn);
+            }
+        }
+
+        static bool PermittedByLane(in NetLane lane, TurnType type) =>
+            lane.Turns == TurnMask.None || (lane.Turns & type.AsMask()) != 0;
+
+        /// <summary>
+        /// Straight, left, right or U-turn from the angle between arriving and leaving
+        /// (A/B Street's turn_type_from_angles), corrected by order at four-way junctions.
+        /// </summary>
+        static TurnType TurnTypeBetween(List<ArmInfo> armList, int sa, int da)
+        {
+            float2 arriving = -armList[sa].Direction;
+            float2 leaving = armList[da].Direction;
+            float diff = math.degrees(math.atan2(arriving.x * leaving.y - arriving.y * leaving.x, math.dot(arriving, leaving)));
+            TurnType type;
+            if (math.abs(diff) < StraightDegrees)
+            {
+                type = TurnType.Straight;
+            }
+            else
+            {
+                // Counter-clockwise on XZ (seen from above) is a left turn. Between two
+                // different roads even a very sharp turn (over 135 degrees) is a left or
+                // a right, never a U-turn, as in A/B Street when road names differ.
+                type = diff < 0f ? TurnType.Right : TurnType.Left;
+            }
+
+            if (armList.Count == 4)
+            {
+                // Arms are counter-clockwise: the next one is to the right, then straight on, then left.
+                int offset = (da - sa + 4) % 4;
+                type = offset switch
+                {
+                    1 => TurnType.Right,
+                    2 => TurnType.Straight,
+                    3 => TurnType.Left,
+                    _ => type,
+                };
+            }
+
+            return type;
+        }
+
+        /// <summary>
+        /// A/B Street's curvey_turn: a quadratic curve through the point where the lane
+        /// lines meet when that is inside the junction, otherwise a cubic with tangents
+        /// half the gap long.
+        /// </summary>
+        static Bezier3 CurveyTurn(in Bezier3 from, in Bezier3 to, List<float2> outline)
+        {
+            float3 p0 = from.D;
+            float3 p3 = to.A;
+            float3 d0 = from.Direction(1f);
+            float3 d3 = to.Direction(0f);
+            float gap = math.distance(p0.xz, p3.xz);
+
+            bool parallel = math.abs(d0.x * d3.z - d0.z * d3.x) < math.sin(math.radians(5f));
+            if (!parallel && LineIntersection(p0.xz, d0.xz, p3.xz, d3.xz, out float2 meet))
+            {
+                bool nearEnds = math.distancesq(meet, p0.xz) < 1e-4f || math.distancesq(meet, p3.xz) < 1e-4f;
+                bool inside = outline.Count < 3 || IntersectionGeometry.Contains(outline, meet);
+                bool ahead = math.dot(meet - p0.xz, d0.xz) > 0f && math.dot(p3.xz - meet, d3.xz) > 0f;
+                if (!nearEnds && inside && ahead)
+                {
+                    float3 control = new float3(meet.x, (p0.y + p3.y) * 0.5f, meet.y);
+                    return Bezier3.FromQuadratic(p0, control, p3);
+                }
+            }
+
+            float tangent = math.max(gap * 0.5f, 1f);
+            return new Bezier3(p0, p0 + d0 * tangent, p3 - d3 * tangent, p3);
+        }
+
+        static bool LineIntersection(float2 p, float2 r, float2 q, float2 s, out float2 hit)
+        {
+            float denominator = r.x * s.y - r.y * s.x;
+            hit = default;
+            if (math.abs(denominator) < 1e-9f)
+            {
+                return false;
+            }
+
+            float2 qp = q - p;
+            float u = (qp.x * s.y - qp.y * s.x) / denominator;
+            hit = p + r * u;
+            return true;
+        }
+
+        /// <summary>
+        /// Position of a lane across its road, left to right in its own travel direction,
+        /// at the junction. Used to match lanes in order.
+        /// </summary>
+        static float Lateral(in NetLane lane, ArmInfo arm, bool incoming)
+        {
+            float2 travel = incoming ? -arm.Direction : arm.Direction;
+            float2 right = new float2(travel.y, -travel.x);
+            float2 p = incoming ? lane.Curve.D.xz : lane.Curve.A.xz;
+            return math.dot(p - arm.Centre.xz, right);
+        }
+
+        /// <summary>A/B Street's remove_merging_turns, for driving lanes.</summary>
+        static List<(NetTurn turn, int srcArm, int dstArm)> RemoveMergingTurns(
+            List<(NetTurn turn, int srcArm, int dstArm)> input, List<NetLane> lanes, List<ArmInfo> armList, TurnType type)
+        {
+            var result = new List<(NetTurn, int, int)>();
+            var groups = new SortedDictionary<long, List<(NetTurn turn, int srcArm, int dstArm)>>();
+            foreach (var t in input)
+            {
+                bool driving = lanes[t.turn.From].Type == LaneType.Driving && lanes[t.turn.To].Type == LaneType.Driving;
+                if (!driving || t.turn.Type != type)
+                {
+                    result.Add(t);
+                    continue;
+                }
+
+                long key = ((long)t.srcArm << 32) | (uint)t.dstArm;
+                if (!groups.TryGetValue(key, out var group))
+                {
+                    groups[key] = group = new List<(NetTurn, int, int)>();
+                }
+
+                group.Add(t);
+            }
+
+            foreach (var group in groups.Values)
+            {
+                var srcLanes = new List<int>();
+                var dstLanes = new List<int>();
+                foreach (var t in group)
+                {
+                    if (!srcLanes.Contains(t.turn.From)) srcLanes.Add(t.turn.From);
+                    if (!dstLanes.Contains(t.turn.To)) dstLanes.Add(t.turn.To);
+                }
+
+                if (group.Count == 1 || srcLanes.Count == 1 || srcLanes.Count < dstLanes.Count)
+                {
+                    result.AddRange(group);
+                    continue;
+                }
+
+                ArmInfo srcArm = armList[group[0].srcArm];
+                ArmInfo dstArm = armList[group[0].dstArm];
+                srcLanes.Sort((a, b) => Lateral(lanes[a], srcArm, true).CompareTo(Lateral(lanes[b], srcArm, true)));
+                dstLanes.Sort((a, b) => Lateral(lanes[a], dstArm, false).CompareTo(Lateral(lanes[b], dstArm, false)));
+
+                if (srcLanes.Count == dstLanes.Count)
+                {
+                    // Match in order, without crossing: leftmost to leftmost.
+                    foreach (var t in group)
+                    {
+                        if (srcLanes.IndexOf(t.turn.From) == dstLanes.IndexOf(t.turn.To))
+                        {
+                            result.Add(t);
+                        }
+                    }
+
+                    continue;
+                }
+
+                // More source lanes than destination lanes: only the outermost source lane turns.
+                int keep = type == TurnType.Right ? srcLanes[srcLanes.Count - 1] : srcLanes[0];
+                foreach (var t in group)
+                {
+                    if (t.turn.From == keep)
+                    {
+                        result.Add(t);
+                    }
+                }
+            }
+
+            // Keep the original order so the output does not depend on grouping.
+            result.Sort((a, b) => input.IndexOf(a).CompareTo(input.IndexOf(b)));
+            return result;
+        }
+
+        /// <summary>A/B Street's verify_vehicle_connectivity: every vehicle lane in and out still has a turn.</summary>
+        static bool VerifyConnectivity(List<(NetTurn turn, int srcArm, int dstArm)> turns, int node, List<ArmInfo> armList, List<NetLane> lanes)
+        {
+            var incomingMissing = new HashSet<int>();
+            var outgoingMissing = new HashSet<int>();
+            foreach (ArmInfo a in armList)
+            {
+                foreach (int l in a.LanesAway)
+                {
+                    if (!lanes[l].Type.IsForMovingVehicles())
+                    {
+                        continue;
+                    }
+
+                    if (IsIncoming(lanes[l], node)) incomingMissing.Add(l);
+                    if (IsOutgoing(lanes[l], node)) outgoingMissing.Add(l);
+                }
+            }
+
+            // A lane with nowhere to go at all (a lone tram track) cannot be orphaned by filtering.
+            foreach (var t in turns)
+            {
+                LaneType src = lanes[t.turn.From].Type;
+                LaneType dst = lanes[t.turn.To].Type;
+                if (src == dst)
+                {
+                    incomingMissing.Remove(t.turn.From);
+                    outgoingMissing.Remove(t.turn.To);
+                }
+
+                if (src == LaneType.Biking || src == LaneType.Bus) incomingMissing.Remove(t.turn.From);
+                if (dst == LaneType.Biking || dst == LaneType.Bus) outgoingMissing.Remove(t.turn.To);
+            }
+
+            return incomingMissing.Count == 0 && outgoingMissing.Count == 0;
+        }
+
+        // ---------------------------------------------------------------- walking turns
+
+        /// <summary>
+        /// A/B Street's make_walking_turns: going counter-clockwise round the junction,
+        /// sidewalks next to each other are joined round the corner, and a sidewalk is
+        /// joined across a road to the next one along with a crossing.
+        /// </summary>
+        static void MakeWalkingTurns(int node, List<ArmInfo> armList, List<NetLane> lanes, List<NetTurn> output)
+        {
+            // For each arm counter-clockwise: its right-hand sidewalk (met first), then its left-hand one.
+            var sidewalks = new List<(int lane, int arm)>();
+            for (int a = 0; a < armList.Count; a++)
+            {
+                int right = -1, left = -1;
+                List<int> away = armList[a].LanesAway;
+                for (int k = away.Count - 1; k >= 0; k--)
+                {
+                    if (lanes[away[k]].Type.IsWalkable())
+                    {
+                        right = away[k];
+                        break;
+                    }
+                }
+
+                for (int k = 0; k < away.Count; k++)
+                {
+                    if (lanes[away[k]].Type.IsWalkable())
+                    {
+                        left = away[k];
+                        break;
+                    }
+                }
+
+                if (left == right && left >= 0)
+                {
+                    // One walkable strip (a footway): it is both sides.
+                    sidewalks.Add((left, a));
+                    continue;
+                }
+
+                sidewalks.Add((right, a));
+                sidewalks.Add((left, a));
+            }
+
+            int present = 0;
+            foreach (var s in sidewalks)
+            {
+                if (s.lane >= 0) present++;
+            }
+
+            if (present <= 1)
+            {
+                return;
+            }
+
+            int first = output.Count;
+            if (armList.Count == 1)
+            {
+                // A dead end: round the end of the road from one side to the other.
+                int r = sidewalks[0].lane, l = sidewalks[1].lane;
+                output.Add(WalkingTurn(node, r, l, TurnType.SidewalkCorner, lanes, armList[0], armList[0]));
+                return;
+            }
+
+            // Start on a sidewalk.
+            int start = 0;
+            while (sidewalks[start].lane < 0)
+            {
+                start++;
+            }
+
+            int count = sidewalks.Count;
+            (int lane, int arm) from = sidewalks[start];
+            bool adjacent = true;
+            for (int step = 1; step <= count; step++)
+            {
+                var next = sidewalks[(start + step) % count];
+                if (next.lane < 0)
+                {
+                    adjacent = false;
+                    continue;
+                }
+
+                if (adjacent && next.arm != from.arm)
+                {
+                    output.Add(WalkingTurn(node, from.lane, next.lane, TurnType.SidewalkCorner, lanes, armList[from.arm], armList[next.arm]));
+                }
+                else if (next.lane != from.lane)
+                {
+                    output.Add(WalkingTurn(node, from.lane, next.lane, TurnType.Crosswalk, lanes, armList[from.arm], armList[next.arm]));
+                }
+
+                from = next;
+                adjacent = true;
+            }
+
+            // A bend between two roads needs no crossing: the corners join the sidewalks.
+            if (armList.Count == 2)
+            {
+                for (int t = output.Count - 1; t >= first; t--)
+                {
+                    if (output[t].Type.IsCrossing())
+                    {
+                        output.RemoveAt(t);
+                    }
+                }
+            }
+        }
+
+        static NetTurn WalkingTurn(int node, int from, int to, TurnType type, List<NetLane> lanes, ArmInfo fromArm, ArmInfo toArm)
+        {
+            float3 p0 = SidewalkEnd(lanes[from], node);
+            float3 p3 = SidewalkEnd(lanes[to], node);
+            Bezier3 curve;
+            if (type.IsCrossing())
+            {
+                // Jut a little into the junction, cross, and come back (A/B Street's make_crosswalk).
+                float3 inward0 = new float3(-fromArm.Direction.x, 0f, -fromArm.Direction.y) * (lanes[from].Width * 0.5f);
+                float3 inward3 = new float3(-toArm.Direction.x, 0f, -toArm.Direction.y) * (lanes[to].Width * 0.5f);
+                curve = new Bezier3(p0, p0 + inward0, p3 + inward3, p3);
+            }
+            else if (fromArm == toArm)
+            {
+                float3 back = new float3(-fromArm.Direction.x, 0f, -fromArm.Direction.y) * math.max(1f, math.distance(p0, p3) * 0.5f);
+                curve = new Bezier3(p0, p0 + back, p3 + back, p3);
+            }
+            else
+            {
+                // Round the corner, bending through the point where the sidewalk lines meet.
+                float2 d0 = -fromArm.Direction;
+                float2 d3 = toArm.Direction;
+                if (LineIntersection(p0.xz, d0, p3.xz, d3, out float2 meet) &&
+                    math.dot(meet - p0.xz, d0) > 0f && math.dot(p3.xz - meet, d3) > 0f)
+                {
+                    curve = Bezier3.FromQuadratic(p0, new float3(meet.x, (p0.y + p3.y) * 0.5f, meet.y), p3);
+                }
+                else
+                {
+                    curve = Bezier3.Line(p0, p3);
+                }
+            }
+
+            return new NetTurn
+            {
+                Junction = node,
+                From = from,
+                To = to,
+                Type = type,
+                Allowed = VehicleMask.Pedestrian,
+                Bidirectional = true,
+                Curve = curve,
+                Length = math.max(0.1f, curve.Length()),
+                Key = TurnKey(lanes[from].Key, lanes[to].Key) ^ (ulong)node,
+            };
+        }
+
+        /// <summary>The end of a sidewalk at the junction (sidewalks run Start to End).</summary>
+        static float3 SidewalkEnd(in NetLane lane, int node) => lane.ToJunction == node ? lane.Curve.D : lane.Curve.A;
+
+        // ---------------------------------------------------------------- conflicts and movements
+
+        static float2[] SampleXZ(in Bezier3 curve)
+        {
+            var points = new float2[TurnSamples + 1];
+            for (int i = 0; i <= TurnSamples; i++)
+            {
+                points[i] = curve.Position(i / (float)TurnSamples).xz;
+            }
+
+            return points;
+        }
+
+        /// <summary>A/B Street's Turn::conflicts_with.</summary>
+        static bool ConflictsWith(in NetTurn a, in NetTurn b, float2[] lineA, float2[] lineB)
+        {
+            if (a.Type == TurnType.SidewalkCorner || b.Type == TurnType.SidewalkCorner)
+            {
+                return false;
+            }
+
+            if (a.Type.IsPedestrian() && b.Type.IsPedestrian())
+            {
+                return false;
+            }
+
+            if (math.distancesq(lineA[0], lineB[0]) < 1e-4f)
+            {
+                return false; // Same start: one waits behind the other, they do not cross.
+            }
+
+            if (math.distancesq(lineA[lineA.Length - 1], lineB[lineB.Length - 1]) < 1e-4f)
+            {
+                return true; // They merge into the same lane.
+            }
+
+            return PolylinesCross(lineA, lineB);
+        }
+
+        static bool PolylinesCross(float2[] a, float2[] b)
+        {
+            for (int i = 1; i < a.Length; i++)
+            {
+                for (int j = 1; j < b.Length; j++)
+                {
+                    if (RoadGeometry.SegmentsIntersect(a[i - 1], a[i], b[j - 1], b[j], out _, out _))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        static void MakeMovements(int node, List<ArmInfo> armList, List<NetTurn> turns, int firstTurn,
+            List<List<int>> conflictLists, List<NetMovement> movements)
+        {
+            int start = movements.Count;
+            var index = new Dictionary<(int, int, TurnType, bool), int>();
+            for (int t = firstTurn; t < turns.Count; t++)
+            {
+                NetTurn turn = turns[t];
+                if (turn.Type == TurnType.SidewalkCorner)
+                {
+                    turn.Movement = -1;
+                    turns[t] = turn;
+                    continue;
+                }
+
+                int fromArm = ArmOfLane(armList, turn.From);
+                int toArm = ArmOfLane(armList, turn.To);
+                bool crossing = turn.Type.IsCrossing();
+                var key = crossing ? (fromArm, fromArm, turn.Type, true) : (fromArm, toArm, turn.Type, false);
+                if (!index.TryGetValue(key, out int m))
+                {
+                    m = movements.Count;
+                    index[key] = m;
+                    movements.Add(new NetMovement { Junction = node, FromArm = key.Item1, ToArm = key.Item2, Type = turn.Type });
+                }
+
+                turn.Movement = m;
+                turns[t] = turn;
+            }
+
+            for (int t = firstTurn; t < turns.Count; t++)
+            {
+                int m = turns[t].Movement;
+                if (m < 0)
+                {
+                    continue;
+                }
+
+                foreach (int other in conflictLists[t])
+                {
+                    int om = turns[other].Movement;
+                    if (om < 0 || om == m)
+                    {
+                        continue;
+                    }
+
+                    NetMovement movement = movements[m];
+                    int bit = om - start;
+                    movement.ConflictMask |= bit < 64 ? 1ul << bit : ulong.MaxValue;
+                    movements[m] = movement;
+                }
+            }
+        }
+
+        static int ArmOfLane(List<ArmInfo> armList, int lane)
+        {
+            for (int a = 0; a < armList.Count; a++)
+            {
+                if (armList[a].LanesAway.Contains(lane))
+                {
+                    return a;
+                }
+            }
+
+            return -1;
+        }
+
+        // ---------------------------------------------------------------- control
+
+        static int Rank(RoadClass c) => c switch
+        {
+            RoadClass.Motorway => 5,
+            RoadClass.Arterial => 4,
+            RoadClass.Rural => 3,
+            RoadClass.Collector => 2,
+            RoadClass.Local => 1,
+            _ => 0,
+        };
+
+        /// <summary>
+        /// Default control from the classes of the roads that meet: signals where two
+        /// main roads cross, priority to the bigger road where a smaller one joins it,
+        /// and the ruleset's rule (priority to the right by default) between equals.
+        /// </summary>
+        static void ChooseControl(ref NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, List<NetMovement> movements)
+        {
+            int vehicleArms = 0;
+            foreach (ArmInfo a in armList)
+            {
+                if (HasVehicleLanes(a.Section))
+                {
+                    vehicleArms++;
+                }
+            }
+
+            if (vehicleArms <= 2)
+            {
+                junction.Control = junction.MovementCount > 0 && HasCrossing(movements, junction) && vehicleArms == 2 && armList.Count > 2
+                    ? IntersectionControl.Uncontrolled
+                    : IntersectionControl.None;
+                for (int a = 0; a < armList.Count; a++)
+                {
+                    SetRule(arms, junction.ArmStart + a, ApproachRule.Major);
+                }
+
+                return;
+            }
+
+            // Signals where three or more arms are main roads (two avenues crossing).
+            int top = 0, topCount = 0, mainRoads = 0;
+            foreach (ArmInfo a in armList)
+            {
+                int r = Rank(a.Section.Class);
+                if (r > top)
+                {
+                    top = r;
+                    topCount = 1;
+                }
+                else if (r == top)
+                {
+                    topCount++;
+                }
+
+                if (r >= Rank(RoadClass.Arterial))
+                {
+                    mainRoads++;
+                }
+            }
+
+            if (mainRoads >= 3)
+            {
+                junction.Control = IntersectionControl.Signal;
+                for (int a = 0; a < armList.Count; a++)
+                {
+                    SetRule(arms, junction.ArmStart + a, ApproachRule.Major);
+                }
+
+                return;
+            }
+
+            if (topCount < armList.Count)
+            {
+                junction.Control = IntersectionControl.Priority;
+                for (int a = 0; a < armList.Count; a++)
+                {
+                    bool major = Rank(armList[a].Section.Class) == top;
+                    // A minor road joining a fast road stops rather than yields.
+                    bool fast = false;
+                    foreach (ArmInfo other in armList)
+                    {
+                        if (Rank(other.Section.Class) == top && other.Section.SpeedLimit >= 70f / 3.6f - 0.01f)
+                        {
+                            fast = true;
+                        }
+                    }
+
+                    SetRule(arms, junction.ArmStart + a, major ? ApproachRule.Major : fast ? ApproachRule.Stop : ApproachRule.Yield);
+                }
+
+                return;
+            }
+
+            junction.Control = IntersectionControl.Uncontrolled;
+            for (int a = 0; a < armList.Count; a++)
+            {
+                SetRule(arms, junction.ArmStart + a, ApproachRule.Yield);
+            }
+        }
+
+        static bool HasCrossing(List<NetMovement> movements, NetJunction junction)
+        {
+            for (int m = junction.MovementStart; m < junction.MovementStart + junction.MovementCount; m++)
+            {
+                if (movements[m].Type.IsCrossing())
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool HasVehicleLanes(CrossSection section)
+        {
+            foreach (LaneSpec lane in section.Lanes)
+            {
+                if (lane.Type == LaneType.Driving || lane.Type == LaneType.Bus)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static void SetRule(List<NetArm> arms, int index, ApproachRule rule)
+        {
+            NetArm arm = arms[index];
+            arm.Rule = rule;
+            arms[index] = arm;
+        }
+
+        /// <summary>
+        /// A/B Street's greedy_assignment and expand_all_stages: fill a stage with
+        /// movements that do not conflict, start a new one when nothing more fits,
+        /// then add to every stage whatever else fits. Crossings get enough green to
+        /// walk across.
+        /// </summary>
+        static void MakeSignalStages(NetJunction junction, List<NetTurn> turns, List<NetMovement> movements, List<SignalStage> stages)
+        {
+            int count = math.min(junction.MovementCount, 64);
+            if (count == 0)
+            {
+                return;
+            }
+
+            var remaining = new List<int>();
+            for (int m = 0; m < count; m++)
+            {
+                remaining.Add(m);
+            }
+
+            var masks = new List<ulong>();
+            ulong current = 0;
+            while (true)
+            {
+                int add = remaining.FindIndex(m => CouldBeProtected(current, m, junction, movements));
+                if (add >= 0)
+                {
+                    current |= 1ul << remaining[add];
+                    remaining.RemoveAt(add);
+                    continue;
+                }
+
+                if (current == 0)
+                {
+                    break; // A movement conflicting with itself cannot happen; guard anyway.
+                }
+
+                masks.Add(current);
+                current = 0;
+                if (remaining.Count == 0)
+                {
+                    break;
+                }
+            }
+
+            for (int s = 0; s < masks.Count; s++)
+            {
+                ulong mask = masks[s];
+                for (int m = 0; m < count; m++)
+                {
+                    if ((mask & (1ul << m)) == 0 && CouldBeProtected(mask, m, junction, movements))
+                    {
+                        mask |= 1ul << m;
+                    }
+                }
+
+                int green = DefaultGreenMs;
+                for (int m = 0; m < count; m++)
+                {
+                    if ((mask & (1ul << m)) != 0 && movements[junction.MovementStart + m].Type.IsCrossing())
+                    {
+                        green = math.max(green, CrossingMs(junction, turns, junction.MovementStart + m));
+                    }
+                }
+
+                stages.Add(new SignalStage { ProtectedMask = mask, GreenMs = green, AmberMs = AmberMs, AllRedMs = AllRedMs });
+            }
+        }
+
+        static bool CouldBeProtected(ulong stage, int m, NetJunction junction, List<NetMovement> movements) =>
+            (movements[junction.MovementStart + m].ConflictMask & stage) == 0;
+
+        static int CrossingMs(NetJunction junction, List<NetTurn> turns, int movement)
+        {
+            float longest = 0f;
+            for (int t = junction.TurnStart; t < junction.TurnStart + junction.TurnCount; t++)
+            {
+                if (turns[t].Movement == movement)
+                {
+                    longest = math.max(longest, turns[t].Length);
+                }
+            }
+
+            return (int)math.ceil(longest / CrossingWalkSpeed * 1000f);
+        }
+
+        /// <summary>Lane identity: the segment's key and the lane's index in its cross-section.</summary>
+        public static ulong LaneKey(ulong segmentKey, int index) =>
+            ((ulong)math.hash(new uint4((uint)segmentKey, (uint)(segmentKey >> 32), (uint)index, 0x1A4Eu)) << 32) |
+            math.hash(new uint4((uint)index, (uint)segmentKey, (uint)(segmentKey >> 32), 0x7F4Au));
+
+        static ulong TurnKey(ulong from, ulong to)
+        {
+            uint high = math.hash(new uint4((uint)from, (uint)(from >> 32), (uint)to, (uint)(to >> 32)));
+            uint low = math.hash(new uint4((uint)to, (uint)(to >> 32), (uint)from, (uint)(from >> 32)) ^ 0x9E3779B9u);
+            return ((ulong)high << 32) | low;
+        }
+    }
+}

@@ -1,0 +1,155 @@
+# Roads and lanes
+
+How roads are built, what a road's cross-section is, and the lane network
+that traffic and pathfinding read. The design is in
+[design/NETWORKS.md](design/NETWORKS.md); this file says how the code does it.
+
+The lane, turn and junction-geometry model is ported from
+[A/B Street](https://github.com/a-b-street/abstreet) and
+[osm2streets](https://github.com/a-b-street/osm2streets) (Apache-2.0, see
+`Assets/ThirdParty/ABStreet/NOTICE.txt`). Each ported file says what it came
+from and what changed.
+
+## Layers
+
+```
+Road graph (ECS)      RoadNode, RoadSegment, NodeSegment          Core/Roads, Simulation/Roads/RoadNetworkEditor
+  + cross-section     RoadCrossSectionInfo, SegmentLane,          Core/Roads/SegmentCrossSection.cs
+                      SegmentUndergroundModule (utilities read it)
+  + junction shape    JunctionOutline, segment trims              Core/Roads/Lanes/IntersectionGeometry.cs
+        |
+        |  rebuilt whenever RoadNetwork.Version changes (LaneNetworkSystem, start of the tick)
+        v
+Lane network          LaneNetwork: lanes, turns, conflicts,       Core/Roads/Lanes/LaneNetwork*.cs
+                      movements, junction control, signal stages
+        |
+        v
+Traffic, pathfinding  read only; never change roads or lanes
+```
+
+The lane network is plain C#: `LaneNetworkBuilder.Build(NetworkInput)` takes
+lists of segments and nodes, so it is built and tested without ECS. The ECS
+side only reads the road entities into a `NetworkInput`
+(`LaneNetworkSystem.ReadInput`).
+
+## Cross-sections
+
+A road is a list of strips from its left edge to its right edge, looking from
+the segment's Start to its End, as in osm2streets: `LaneSpec` (type, direction,
+width in metres, surface, turn markings). The centre line is the middle of the
+total width. Utility lines (`UndergroundModule`, owned by the utilities code)
+sit on the same axis, positive to the right, with a depth.
+
+| Lane type | For |
+| --- | --- |
+| Driving | General traffic: cars, vans, lorries, buses, bikes |
+| Parking | Kerbside parking |
+| Sidewalk | People walking, both ways |
+| Shoulder | Paved edge; walkable |
+| Biking | Cycle lane |
+| Bus | Buses and taxis |
+| SharedLeftTurn | Middle turning lane |
+| Construction | Closed for works |
+| Buffer, Median, Planting | Kerbs, raised medians, tree verges |
+| LightRail | Tram track in the road |
+
+Surfaces: asphalt, concrete, setts, calçada, gravel, dirt, pavers, grass.
+`SurfaceInfo.Of` gives speed factor, dry and wet grip, noise, wear, build and
+upkeep cost per square metre.
+
+**Presets** (`RoadPresets`) are written for right-hand traffic and mirrored for
+left-hand traffic (`CrossSection.Mirrored`, strip order reversed). Built in:
+local street (12 m, the original road), local street with parking, one-way
+street, collector, avenue, rural road, country lane, motorway, pedestrian
+street. Packages will register more (`RoadPresets.Register`).
+
+**Composing** (`CrossSectionEdits`): every edit returns a new cross-section.
+Whole-road edits: `WithSidewalks`, `WithParking`, `WithBikeLanes`,
+`WithMedian`, `Narrow`, `SetSurface(type, surface)`, `WithSpeedLimit`,
+`WithModule(kind, on, rating)`. Single-lane edits, as A/B Street's lane
+editor: `AddLane`, `RemoveLane`, `SetLaneType`, `SetDirection`, `SetWidth`,
+`SetSurface(index, surface)`, `SetTurns`.
+
+**Commands**: `BuildRoadCommand(curve, section)` builds with a cross-section
+(null for the default preset); `SetCrossSectionCommand(point, section)` changes
+the road nearest a point in place. A wider road grades more ground through
+layer 1, at terraforming prices. Splits copy the cross-section, utility lines
+included, to both pieces; bulldozing removes them with the segment.
+
+## Junction shapes
+
+`IntersectionGeometry.Compute` follows osm2streets: each road is a centre line
+with a left and a right edge; where the left edge of one road meets the right
+edge of the next one counter-clockwise, both are trimmed back to that point
+(plus a 0.5 m margin). Junctions of three or more roads keep a box at least as
+deep as each road's half-width; no road loses more than 45 % of its length.
+The outline joins the trimmed ends and the kerb corners, counter-clockwise.
+The road editor stores the trims on `RoadSegment` and the outline in the node's
+`JunctionOutline` buffer.
+
+## The lane network
+
+`LaneNetwork` is flat arrays of plain structs, so it copies straight into
+NativeArrays or blobs for jobs.
+
+- **Lanes** (`NetLane`): one per strip, its curve in travel direction between
+  the junction trims, length, width, speed limit, surface, who may use it
+  (`VehicleMask`), the junction it leaves and the one it reaches, and the turns
+  leaving it (`TurnsFrom`). Sidewalks run Start to End and are walked both ways.
+  `Key` survives rebuilding while the segment and the lane index stay.
+- **Turns** (`NetTurn`): from the end of one lane to the start of another
+  through a junction: straight, left, right, U-turn, crosswalk, sidewalk
+  corner. Vehicle turns follow A/B Street: every compatible pair, U-turns only
+  at dead ends, lane markings honoured, merging left and right turns matched
+  lane to lane in order, and the filtering undone if it would strand a lane.
+  Turn curves are A/B Street's: a quadratic through the point where the lane
+  lines meet, or a cubic when that point is outside the junction. Pedestrian
+  turns (A/B Street's walking turns) join neighbouring sidewalks round the
+  corner and cross each road; bends between two roads get no crossing.
+- **Conflicts**: two turns conflict when their paths cross or they merge into
+  the same lane (not when they start from the same lane); sidewalk corners
+  never conflict. `ConflictsOf(turn)`.
+- **Movements** (`NetMovement`): turns grouped by the road they come from and
+  the road they go to (or one crossing), with a conflict bit mask per junction.
+- **Control** (`NetJunction.Control`, `NetArm.Rule`): none for bends and dead
+  ends; signals where three or more arms are arterials or motorways; priority
+  for the bigger road where smaller ones join it (minor roads yield, or stop
+  when the major road is 70 km/h or faster); uncontrolled between equals,
+  where the ruleset's rule applies (priority to the right in Portugal).
+- **Signal stages** (`SignalStage`): A/B Street's greedy assignment, then
+  every stage is filled with whatever else fits. Every movement gets green in
+  some stage and protected movements never conflict. Green 25 s (longer when a
+  crossing needs time to walk across at 1.2 m/s), amber 3 s, all-red 2 s, in
+  integer milliseconds of movement time; `StageAt(junction, ms)` gives the
+  current stage. Each junction has an offset so they do not switch together.
+
+Traffic side matters in two places only: presets are mirrored, and which turn
+is the easy, near-side one follows from the geometry. Lanes are matched by
+their position across the road, never by "left" or "right" words, so the same
+code serves both sides.
+
+## For traffic code
+
+Read the singleton, never cache it across ticks:
+
+```csharp
+LaneNetworkSingleton lanes = LaneNetworkSystem.Get(entityManager);
+LaneNetwork network = lanes.Network;              // replaced, never changed, after each road edit
+int lane = network.NearestLane(p, VehicleMask.Car, out float t);
+foreach (int turn in network.TurnsFrom(lane)) { /* network.Turns[turn].To ... */ }
+```
+
+`lanes.Segments[s]` and `lanes.Nodes[j]` map back to the road entities. When
+the road version changes, match vehicles to their lanes again by `NetLane.Key`.
+Movement code owns how vehicles move, queue, yield and follow signals; this
+code owns what the lanes, turns and rules are.
+
+## Not yet
+
+- A HUD panel to pick presets and compose the cross-section with pictograms
+  (the `road` console command does it for now).
+- Surfaces drawn in their own colours (the mesh has asphalt, pavement and
+  markings only).
+- Presets as data in a `core.roads` package.
+- Roundabouts, turn lanes before junctions, bridges and tunnels.
+- Player overrides of junction control and signal timings.

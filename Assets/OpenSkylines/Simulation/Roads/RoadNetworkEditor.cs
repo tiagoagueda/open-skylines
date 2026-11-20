@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using Unity.Collections;
 using Unity.Entities;
@@ -179,9 +181,28 @@ namespace OpenSkylines.Simulation.Roads
         /// Builds a road and, with a map open, grades the ground under each new
         /// segment through layer 1. The grading is priced in the given context.
         /// </summary>
-        public static int BuildRoad(EntityManager em, Bezier3 curve, TerraformContext context, out TerraformResult grading)
+        public static int BuildRoad(EntityManager em, Bezier3 curve, TerraformContext context, out TerraformResult grading) =>
+            BuildRoad(em, curve, null, context, out grading);
+
+        /// <summary>The cross-section new roads get when none is given: the default preset for the game's traffic side.</summary>
+        public static CrossSection DefaultCrossSection() =>
+            RoadPresets.Get(RoadPresets.Default, GameSetup.Current.TrafficSides.Road);
+
+        /// <summary>
+        /// Builds a road with the given cross-section (null for the default preset)
+        /// and grades the ground under each new segment through layer 1, priced in
+        /// the given context. Segments of existing roads split by the new one keep
+        /// their own cross-sections.
+        /// </summary>
+        public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, TerraformContext context, out TerraformResult grading)
         {
             grading = default;
+            section ??= DefaultCrossSection();
+            if (section.Validate().Count > 0)
+            {
+                return 0;
+            }
+
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
             if (!IsBuildable(curve))
             {
@@ -228,21 +249,8 @@ namespace OpenSkylines.Simulation.Roads
                     continue;
                 }
 
-                Entity segment = CreateSegment(em, n0, n1, piece);
-                if (MapSession.HasMap)
-                {
-                    TerraformResult result = RoadGrading.Grade(MapSession.Current, em.GetComponentData<RoadSegment>(segment),
-                        Position(em, n0).y, Position(em, n1).y, context, out float3[] profile);
-                    grading.Volume += result.Volume;
-                    grading.Cost += result.Cost;
-                    grading.Applied |= result.Applied;
-
-                    // Keep the curve's inner control points at the profile's heights.
-                    RoadSegment data = em.GetComponentData<RoadSegment>(segment);
-                    data.Curve.B.y = profile[profile.Length / 3].y;
-                    data.Curve.C.y = profile[profile.Length * 2 / 3].y;
-                    em.SetComponentData(segment, data);
-                }
+                Entity segment = CreateSegment(em, n0, n1, piece, section);
+                GradeSegment(em, segment, section.HalfWidth, context, ref grading);
 
                 touched.Add(n0);
                 touched.Add(n1);
@@ -251,6 +259,52 @@ namespace OpenSkylines.Simulation.Roads
 
             Commit(em, touched);
             return created;
+        }
+
+        /// <summary>
+        /// Changes a built road's cross-section in place (lane editing): lanes,
+        /// sidewalks, surfaces and utility lines, without demolishing it. A wider
+        /// road grades more ground, priced in the context. Returns false if the
+        /// cross-section is invalid or the segment does not exist.
+        /// </summary>
+        public static bool SetCrossSection(EntityManager em, Entity segment, CrossSection section, TerraformContext context, out TerraformResult grading)
+        {
+            grading = default;
+            if (!em.Exists(segment) || !em.HasComponent<RoadSegment>(segment) || section == null || section.Validate().Count > 0)
+            {
+                return false;
+            }
+
+            float oldHalfWidth = SegmentCrossSection.HalfWidth(em, segment);
+            SegmentCrossSection.Write(em, segment, section);
+            if (section.HalfWidth > oldHalfWidth + 0.01f)
+            {
+                GradeSegment(em, segment, section.HalfWidth, context, ref grading);
+            }
+
+            RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+            Commit(em, new HashSet<Entity> { data.Start, data.End });
+            return true;
+        }
+
+        static void GradeSegment(EntityManager em, Entity segment, float halfWidth, TerraformContext context, ref TerraformResult grading)
+        {
+            if (!MapSession.HasMap)
+            {
+                return;
+            }
+
+            RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+            TerraformResult result = RoadGrading.Grade(MapSession.Current, data, halfWidth,
+                Position(em, data.Start).y, Position(em, data.End).y, context, out float3[] profile);
+            grading.Volume += result.Volume;
+            grading.Cost += result.Cost;
+            grading.Applied |= result.Applied;
+
+            // Keep the curve's inner control points at the profile's heights.
+            data.Curve.B.y = profile[profile.Length / 3].y;
+            data.Curve.C.y = profile[profile.Length * 2 / 3].y;
+            em.SetComponentData(segment, data);
         }
 
         /// <summary>Removes the segment closest to p within radius. Nodes left with no road are removed too.</summary>
@@ -424,13 +478,13 @@ namespace OpenSkylines.Simulation.Roads
 
         static Entity CreateNode(EntityManager em, float3 position)
         {
-            Entity node = em.CreateEntity(typeof(RoadNode), typeof(NodeSegment), typeof(PersistentId));
+            Entity node = em.CreateEntity(typeof(RoadNode), typeof(NodeSegment), typeof(JunctionOutline), typeof(PersistentId));
             em.SetComponentData(node, new RoadNode { Position = position });
             em.SetComponentData(node, new PersistentId { Value = PersistentIds.Take(em) });
             return node;
         }
 
-        static Entity CreateSegment(EntityManager em, Entity start, Entity end, Bezier3 curve)
+        static Entity CreateSegment(EntityManager em, Entity start, Entity end, Bezier3 curve, CrossSection section)
         {
             Entity segment = em.CreateEntity(typeof(RoadSegment), typeof(PersistentId));
             em.SetComponentData(segment, new PersistentId { Value = PersistentIds.Take(em) });
@@ -441,6 +495,7 @@ namespace OpenSkylines.Simulation.Roads
                 Curve = curve,
                 Length = curve.Length(),
             });
+            SegmentCrossSection.Write(em, segment, section);
             em.GetBuffer<NodeSegment>(start).Add(new NodeSegment { Segment = segment });
             em.GetBuffer<NodeSegment>(end).Add(new NodeSegment { Segment = segment });
             return segment;
@@ -451,11 +506,13 @@ namespace OpenSkylines.Simulation.Roads
         {
             RoadSegment data = em.GetComponentData<RoadSegment>(segment);
             data.Curve.Split(t, out Bezier3 left, out Bezier3 right);
+            // Both pieces keep the road's lanes and utility lines; splits keep its direction.
+            CrossSection section = SegmentCrossSection.Read(em, segment);
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
-            CreateSegment(em, data.Start, node, left);
-            CreateSegment(em, node, data.End, right);
+            CreateSegment(em, data.Start, node, left, section);
+            CreateSegment(em, node, data.End, right, section);
             touched.Add(node);
             touched.Add(data.Start);
             touched.Add(data.End);
@@ -502,9 +559,8 @@ namespace OpenSkylines.Simulation.Roads
             em.SetComponentData(networkEntity, network);
             uint version = network.Version;
 
-            var arms = new List<RoadGeometry.NodeArm>();
+            var arms = new List<IntersectionGeometry.Arm>();
             var segments = new List<Entity>();
-            var trims = new float[8];
 
             // Sorted so the result never depends on HashSet ordering.
             var nodes = new List<Entity>(touched);
@@ -524,35 +580,41 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     Entity s = buffer[i].Segment;
                     RoadSegment data = em.GetComponentData<RoadSegment>(s);
+                    float half = SegmentCrossSection.HalfWidth(em, s);
                     segments.Add(s);
-                    arms.Add(new RoadGeometry.NodeArm
+                    arms.Add(new IntersectionGeometry.Arm
                     {
-                        Direction = RoadGeometry.ArmDirection(data.Curve, data.Start == node),
-                        SegmentLength = data.Length,
+                        Centre = IntersectionGeometry.Sample(data.Curve, fromEnd: data.Start != node),
+                        LeftHalfWidth = half,
+                        RightHalfWidth = half,
                     });
                 }
 
-                if (trims.Length < arms.Count)
-                {
-                    trims = new float[arms.Count];
-                }
-
-                RoadGeometry.ComputeTrims(arms, trims);
+                IntersectionGeometry.Result shape = IntersectionGeometry.Compute(arms);
 
                 for (int i = 0; i < segments.Count; i++)
                 {
                     RoadSegment data = em.GetComponentData<RoadSegment>(segments[i]);
                     if (data.Start == node)
                     {
-                        data.StartTrim = trims[i];
+                        data.StartTrim = shape.Trims[i];
                     }
                     else
                     {
-                        data.EndTrim = trims[i];
+                        data.EndTrim = shape.Trims[i];
                     }
 
                     data.Revision = version;
                     em.SetComponentData(segments[i], data);
+                }
+
+                DynamicBuffer<JunctionOutline> outline = em.HasBuffer<JunctionOutline>(node)
+                    ? em.GetBuffer<JunctionOutline>(node)
+                    : em.AddBuffer<JunctionOutline>(node);
+                outline.Clear();
+                foreach (float2 p in shape.Polygon)
+                {
+                    outline.Add(new JunctionOutline { Point = p });
                 }
 
                 RoadNode nodeData = em.GetComponentData<RoadNode>(node);

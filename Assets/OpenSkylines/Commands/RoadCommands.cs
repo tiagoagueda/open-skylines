@@ -1,5 +1,6 @@
 using OpenSkylines.Core;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Roads;
 using Unity.Entities;
@@ -17,6 +18,9 @@ namespace OpenSkylines.Commands
         public readonly Bezier3 Curve;
         public readonly TerraformContext Context;
 
+        /// <summary>The road's cross-section (a preset, maybe edited); null for the default preset.</summary>
+        public readonly CrossSection Section;
+
         /// <summary>Segments the road was split into when applied; 0 if it was rejected.</summary>
         public int SegmentsCreated { get; private set; }
 
@@ -27,10 +31,15 @@ namespace OpenSkylines.Commands
         {
         }
 
-        public BuildRoadCommand(Bezier3 curve, TerraformContext context)
+        public BuildRoadCommand(Bezier3 curve, TerraformContext context, CrossSection section = null)
         {
             Curve = curve;
             Context = context;
+            Section = section?.Clone();
+        }
+
+        public BuildRoadCommand(Bezier3 curve, CrossSection section) : this(curve, GameSession.TerraformContext, section)
+        {
         }
 
         public static BuildRoadCommand Straight(float3 from, float3 to) => new BuildRoadCommand(Bezier3.Line(from, to));
@@ -40,9 +49,52 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            SegmentsCreated = RoadNetworkEditor.BuildRoad(entityManager, Curve, Context, out TerraformResult grading);
+            SegmentsCreated = RoadNetworkEditor.BuildRoad(entityManager, Curve, Section, Context, out TerraformResult grading);
             Grading = grading;
             GameSession.TerraformSpent += grading.Cost;
+        }
+    }
+
+    /// <summary>
+    /// Changes the cross-section of the road segment nearest to a point, in place:
+    /// lanes, sidewalks, surfaces, speed limit and underground utility lines.
+    /// Addressed by position so replays do not depend on entity ids.
+    /// </summary>
+    public sealed class SetCrossSectionCommand : ISimCommand
+    {
+        public readonly float3 Point;
+        public readonly CrossSection Section;
+        public readonly TerraformContext Context;
+
+        public bool Applied { get; private set; }
+
+        /// <summary>Extra grading when the road got wider, and its price.</summary>
+        public TerraformResult Grading { get; private set; }
+
+        public SetCrossSectionCommand(float3 point, CrossSection section) : this(point, section, GameSession.TerraformContext)
+        {
+        }
+
+        public SetCrossSectionCommand(float3 point, CrossSection section, TerraformContext context)
+        {
+            Point = point;
+            Section = section?.Clone();
+            Context = context;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Entity segment = RoadNetworkEditor.FindSegment(entityManager, Point, RoadSpec.SnapRadius, out _);
+            Applied = segment != Entity.Null &&
+                RoadNetworkEditor.SetCrossSection(entityManager, segment, Section, Context, out TerraformResult grading) &&
+                Record(grading);
+        }
+
+        bool Record(TerraformResult grading)
+        {
+            Grading = grading;
+            GameSession.TerraformSpent += grading.Cost;
+            return true;
         }
     }
 

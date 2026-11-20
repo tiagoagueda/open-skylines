@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using Unity.Mathematics;
 
@@ -20,6 +19,9 @@ namespace OpenSkylines.Core.Roads
             /// <summary>Length of the segment; caps the trim so short segments keep some road.</summary>
             public float SegmentLength;
 
+            /// <summary>Half the road's width; 0 for the original 12 m road.</summary>
+            public float HalfWidth;
+
             public float Angle => math.atan2(Direction.z, Direction.x);
         }
 
@@ -32,61 +34,29 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>
         /// How far each arm must be cut back from the node so neighbouring roads do
-        /// not overlap. Arms are given in any order; trims come back in the same order.
+        /// not overlap, treating each arm as straight (see <see cref="Lanes.IntersectionGeometry"/>
+        /// for curved arms). Arms are given in any order; trims come back in the same order.
         /// </summary>
         public static void ComputeTrims(IReadOnlyList<NodeArm> arms, float[] trims)
         {
-            int count = arms.Count;
-            if (count <= 1)
+            var geometryArms = new List<Lanes.IntersectionGeometry.Arm>(arms.Count);
+            foreach (NodeArm arm in arms)
             {
-                if (count == 1)
+                float half = arm.HalfWidth > 0f ? arm.HalfWidth : RoadSpec.HalfWidth;
+                float2 d = math.normalizesafe(arm.Direction.xz, new float2(1f, 0f));
+                geometryArms.Add(new Lanes.IntersectionGeometry.Arm
                 {
-                    trims[0] = 0f;
-                }
-
-                return;
+                    Centre = new[] { float2.zero, d * math.max(arm.SegmentLength, 0.01f) },
+                    LeftHalfWidth = half,
+                    RightHalfWidth = half,
+                });
             }
 
-            // Sort arm indices counter-clockwise by angle.
-            var order = new int[count];
-            for (int i = 0; i < count; i++)
+            float[] result = Lanes.IntersectionGeometry.Compute(geometryArms).Trims;
+            for (int i = 0; i < result.Length; i++)
             {
-                order[i] = i;
+                trims[i] = result[i];
             }
-
-            Array.Sort(order, (x, y) => arms[x].Angle.CompareTo(arms[y].Angle));
-
-            // Junctions with three or more arms get at least a box the width of the road.
-            float minimum = count >= 3 ? RoadSpec.HalfWidth : 0f;
-
-            for (int k = 0; k < count; k++)
-            {
-                int i = order[k];
-                int next = order[(k + 1) % count];
-                int previous = order[(k + count - 1) % count];
-
-                float trim = math.max(
-                    TrimForGap(AngleBetweenCcw(arms[i].Direction, arms[next].Direction)),
-                    TrimForGap(AngleBetweenCcw(arms[previous].Direction, arms[i].Direction)));
-                trim = math.max(trim, minimum);
-                trims[i] = math.min(trim, arms[i].SegmentLength * 0.45f);
-            }
-        }
-
-        /// <summary>
-        /// Distance from the node at which two roads separated by gapRadians stop
-        /// overlapping. Gaps of 180 degrees or more never overlap on that side.
-        /// </summary>
-        static float TrimForGap(float gapRadians)
-        {
-            if (gapRadians >= math.PI - 0.01f)
-            {
-                return 0f;
-            }
-
-            float half = math.max(gapRadians * 0.5f, 0.05f);
-            // A small margin keeps kerbs from touching in sharp corners.
-            return RoadSpec.HalfWidth / math.tan(half) + 0.5f;
         }
 
         /// <summary>Counter-clockwise angle from a to b on XZ, in [0, 2pi).</summary>

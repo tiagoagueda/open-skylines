@@ -57,6 +57,8 @@ closes. Commands are not case sensitive.
 | `people household <id>` | One household and each of its people | Read only |
 | `people stub <homes> <jobs>` | Adds stand-in homes and jobs until zoning builds real ones (developer) | Simulation, through the command queue (`AddStubHomesAndJobsCommand`) |
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
+| `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h>]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; without arguments, shows it | This computer (the road tool); building goes through the command queue |
+| `lanes` | Counts lanes, turns, conflicts and junctions by control | Read only |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with

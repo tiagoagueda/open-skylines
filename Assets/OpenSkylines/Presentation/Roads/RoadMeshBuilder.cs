@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using Unity.Mathematics;
 using UnityEngine;
@@ -62,9 +63,26 @@ namespace OpenSkylines.Presentation.Roads
 
         // ------------------------------------------------------------------ segments
 
-        /// <summary>A road strip along a centre line, between its junction trims.</summary>
-        public void AddSegment(in Bezier3 centre, float length)
+        /// <summary>A road strip of the original 12 m road along a centre line, between its junction trims.</summary>
+        public void AddSegment(in Bezier3 centre, float length) =>
+            AddSegment(centre, length, RoadPresets.Get(RoadPresets.LocalStreet));
+
+        /// <summary>
+        /// A road along a centre line, between its junction trims, strip by strip
+        /// from its cross-section: carriageway strips at asphalt height, sidewalks,
+        /// verges and medians raised behind kerbs, dashed lines between traffic lanes.
+        /// </summary>
+        public void AddSegment(in Bezier3 centre, float length, CrossSection section)
         {
+            int lanes = section.Lanes.Count;
+            var edges = new float2[lanes];
+            var raised = new bool[lanes];
+            for (int k = 0; k < lanes; k++)
+            {
+                edges[k] = section.LaneEdges(k);
+                raised[k] = IsRaised(section.Lanes[k].Type);
+            }
+
             int steps = math.max(1, (int)math.ceil(length / 3f));
             float3 previousP = default, previousR = default;
             for (int i = 0; i <= steps; i++)
@@ -75,51 +93,81 @@ namespace OpenSkylines.Presentation.Roads
                 float3 r = centre.Right(t);
                 if (i > 0)
                 {
-                    AddStripSlice(previousP, previousR, p, r);
+                    for (int k = 0; k < lanes; k++)
+                    {
+                        AddLaneSlice(previousP, previousR, p, r, edges[k], raised[k],
+                            k > 0 && raised[k - 1], k < lanes - 1 && raised[k + 1], k == 0, k == lanes - 1);
+                    }
                 }
 
                 previousP = p;
                 previousR = r;
             }
 
-            // Dashed centre line, measured along the curve (t is close enough to
-            // arc length for road curves).
-            for (float s = DashGap * 0.5f; s + DashLength <= length; s += DashLength + DashGap)
+            // Dashed lines between neighbouring traffic lanes, measured along the curve
+            // (t is close enough to arc length for road curves).
+            for (int k = 1; k < lanes; k++)
             {
-                AddMarking(centre, s / length, (s + DashLength) / length);
+                if (!section.Lanes[k - 1].Type.IsForMovingVehicles() || !section.Lanes[k].Type.IsForMovingVehicles())
+                {
+                    continue;
+                }
+
+                float offset = edges[k].x;
+                for (float d = DashGap * 0.5f; d + DashLength <= length; d += DashLength + DashGap)
+                {
+                    AddMarking(centre, d / length, (d + DashLength) / length, offset);
+                }
             }
         }
 
-        /// <summary>One slice of asphalt, kerbs and pavements between two cross sections.</summary>
-        void AddStripSlice(float3 p0, float3 r0, float3 p1, float3 r1)
+        /// <summary>Strips that sit on a kerb above the carriageway.</summary>
+        static bool IsRaised(LaneType type) =>
+            type == LaneType.Sidewalk || type == LaneType.Planting || type == LaneType.Median || type == LaneType.Buffer;
+
+        /// <summary>One slice of one strip between two cross sections, with kerbs where it meets lower strips.</summary>
+        void AddLaneSlice(float3 p0, float3 r0, float3 p1, float3 r1, float2 edge, bool raised,
+            bool leftRaised, bool rightRaised, bool outerLeft, bool outerRight)
         {
-            float a = RoadSpec.AsphaltHalfWidth;
-            float w = RoadSpec.HalfWidth;
+            float y = raised ? PavementY : AsphaltY;
+            int subMesh = raised ? PavementSubMesh : AsphaltSubMesh;
+            AddQuadUp(subMesh,
+                p0 + r0 * edge.x + Up(y), p0 + r0 * edge.y + Up(y),
+                p1 + r1 * edge.y + Up(y), p1 + r1 * edge.x + Up(y));
 
-            // Asphalt.
-            AddQuadUp(AsphaltSubMesh,
-                p0 - r0 * a + Up(AsphaltY), p0 + r0 * a + Up(AsphaltY),
-                p1 + r1 * a + Up(AsphaltY), p1 - r1 * a + Up(AsphaltY));
+            float3 right = (r0 + r1) * 0.5f;
+            if (raised)
+            {
+                // Kerbs facing a lower strip beside it, and the outer edges down to the ground.
+                if (!leftRaised)
+                {
+                    AddWall(p0 + r0 * edge.x, p1 + r1 * edge.x, -right, outerLeft ? 0f : AsphaltY);
+                }
 
-            // Pavements, right and left.
-            AddQuadUp(PavementSubMesh,
-                p0 + r0 * a + Up(PavementY), p0 + r0 * w + Up(PavementY),
-                p1 + r1 * w + Up(PavementY), p1 + r1 * a + Up(PavementY));
-            AddQuadUp(PavementSubMesh,
-                p0 - r0 * w + Up(PavementY), p0 - r0 * a + Up(PavementY),
-                p1 - r1 * a + Up(PavementY), p1 - r1 * w + Up(PavementY));
+                if (!rightRaised)
+                {
+                    AddWall(p0 + r0 * edge.y, p1 + r1 * edge.y, right, outerRight ? 0f : AsphaltY);
+                }
+            }
+            else
+            {
+                // A road with no sidewalk: the edge of the asphalt down to the ground.
+                if (outerLeft)
+                {
+                    AddWall(p0 + r0 * edge.x, p1 + r1 * edge.x, -right, 0f, AsphaltY);
+                }
 
-            // Kerbs (the vertical faces facing the road) and outer edges.
-            AddWall(p0 + r0 * a, p1 + r1 * a, -(r0 + r1) * 0.5f);
-            AddWall(p0 - r0 * a, p1 - r1 * a, (r0 + r1) * 0.5f);
-            AddWall(p0 + r0 * w, p1 + r1 * w, (r0 + r1) * 0.5f, 0f);
-            AddWall(p0 - r0 * w, p1 - r1 * w, -(r0 + r1) * 0.5f, 0f);
+                if (outerRight)
+                {
+                    AddWall(p0 + r0 * edge.y, p1 + r1 * edge.y, right, 0f, AsphaltY);
+                }
+            }
         }
 
-        void AddMarking(in Bezier3 centre, float t0, float t1)
+        void AddMarking(in Bezier3 centre, float t0, float t1, float offset = 0f)
         {
-            float3 p0 = centre.Position(t0);
-            float3 p1 = centre.Position(t1);
+            float3 p0 = centre.Position(t0) + centre.Right(t0) * offset;
+            float3 p1 = centre.Position(t1) + centre.Right(t1) * offset;
             float3 r0 = centre.Right(t0) * MarkingHalfWidth;
             float3 r1 = centre.Right(t1) * MarkingHalfWidth;
             p0.y = p1.y = MarkingY;
@@ -136,6 +184,13 @@ namespace OpenSkylines.Presentation.Roads
 
             /// <summary>Unit direction from the junction out along the segment.</summary>
             public float3 Direction;
+
+            /// <summary>
+            /// Edges of the carriageway and of the whole road, as offsets to the right of
+            /// <see cref="Direction"/>; zero for the original 12 m road.
+            /// </summary>
+            public float2 Carriageway;
+            public float2 Outer;
         }
 
         /// <summary>
@@ -151,9 +206,17 @@ namespace OpenSkylines.Presentation.Roads
 
             arms.Sort((x, y) => math.atan2(x.Direction.z, x.Direction.x).CompareTo(math.atan2(y.Direction.z, y.Direction.x)));
 
-            float a = RoadSpec.AsphaltHalfWidth;
-            float w = RoadSpec.HalfWidth;
             centre.y = 0f;
+            for (int i = 0; i < arms.Count; i++)
+            {
+                JunctionArm arm = arms[i];
+                if (math.all(arm.Outer == float2.zero))
+                {
+                    arm.Carriageway = new float2(-RoadSpec.AsphaltHalfWidth, RoadSpec.AsphaltHalfWidth);
+                    arm.Outer = new float2(-RoadSpec.HalfWidth, RoadSpec.HalfWidth);
+                    arms[i] = arm;
+                }
+            }
 
             // Corners in counter-clockwise order: for an arm pointing away from the
             // junction, its right side comes first going counter-clockwise.
@@ -161,8 +224,8 @@ namespace OpenSkylines.Presentation.Roads
             foreach (JunctionArm arm in arms)
             {
                 float3 r = Bezier3.RightOf(arm.Direction);
-                ring.Add(Flat(arm.End) + r * a);
-                ring.Add(Flat(arm.End) - r * a);
+                ring.Add(Flat(arm.End) + r * arm.Carriageway.y);
+                ring.Add(Flat(arm.End) + r * arm.Carriageway.x);
             }
 
             for (int i = 0; i < ring.Count; i++)
@@ -179,10 +242,15 @@ namespace OpenSkylines.Presentation.Roads
                 float3 r = Bezier3.RightOf(arm.Direction);
                 float3 rn = Bezier3.RightOf(next.Direction);
 
-                float3 innerA = Flat(arm.End) - r * a;
-                float3 outerA = Flat(arm.End) - r * w;
-                float3 innerB = Flat(next.End) + rn * a;
-                float3 outerB = Flat(next.End) + rn * w;
+                float3 innerA = Flat(arm.End) + r * arm.Carriageway.x;
+                float3 outerA = Flat(arm.End) + r * arm.Outer.x;
+                float3 innerB = Flat(next.End) + rn * next.Carriageway.y;
+                float3 outerB = Flat(next.End) + rn * next.Outer.y;
+
+                if (math.distancesq(innerA, outerA) < 0.01f && math.distancesq(innerB, outerB) < 0.01f)
+                {
+                    continue; // No sidewalks on either side: the asphalt fills the corner.
+                }
 
                 if (math.distancesq(innerA, innerB) < 0.01f && math.distancesq(outerA, outerB) < 0.01f)
                 {
@@ -270,11 +338,11 @@ namespace OpenSkylines.Presentation.Roads
         /// A vertical face between two ground points, from asphalt (or ground)
         /// height up to pavement height, facing <paramref name="facing"/>.
         /// </summary>
-        void AddWall(float3 a, float3 b, float3 facing, float bottom = AsphaltY)
+        void AddWall(float3 a, float3 b, float3 facing, float bottom = AsphaltY, float top = PavementY)
         {
             float3 normal = math.normalizesafe(new float3(facing.x, 0f, facing.z));
-            float3 a0 = Flat(a) + Up(bottom), a1 = Flat(a) + Up(PavementY);
-            float3 b0 = Flat(b) + Up(bottom), b1 = Flat(b) + Up(PavementY);
+            float3 a0 = Flat(a) + Up(bottom), a1 = Flat(a) + Up(top);
+            float3 b0 = Flat(b) + Up(bottom), b1 = Flat(b) + Up(top);
 
             // Unity's front faces wind clockwise, which makes cross(p1-p0, p2-p0) the outward normal.
             if (math.dot(math.cross(b0 - a0, a1 - a0), normal) < 0f)

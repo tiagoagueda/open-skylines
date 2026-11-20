@@ -77,13 +77,21 @@ namespace OpenSkylines.Simulation.Roads
             return points;
         }
 
-        /// <summary>Grades the ground for one segment. Returns what it moved and cost.</summary>
+        /// <summary>Grades the ground for one segment of the original 12 m road. Returns what it moved and cost.</summary>
         public static TerraformResult Grade(TerrainMap map, in RoadSegment segment, float startHeight, float endHeight,
+            TerraformContext context, out float3[] profile) =>
+            Grade(map, segment, RoadSpec.HalfWidth, startHeight, endHeight, context, out profile);
+
+        /// <summary>
+        /// Grades the ground for one segment as wide as its cross-section
+        /// (<paramref name="halfWidth"/> each side of the centre line). Returns what it moved and cost.
+        /// </summary>
+        public static TerraformResult Grade(TerrainMap map, in RoadSegment segment, float halfWidth, float startHeight, float endHeight,
             TerraformContext context, out float3[] profile)
         {
             profile = Profile(map, segment.Curve, startHeight, endHeight);
             // Flat a little beyond the kerbs, so the ground between grid samples never rises over the pavement.
-            float flat = RoadSpec.HalfWidth + map.Definition.CellSize * 0.5f;
+            float flat = halfWidth + map.Definition.CellSize * 0.5f;
             return Terraformer.GradeCorridor(map, profile, flat, context);
         }
     }

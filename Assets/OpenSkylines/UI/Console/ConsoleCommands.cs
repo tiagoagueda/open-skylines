@@ -90,6 +90,8 @@ namespace OpenSkylines.UI
 
         static void RegisterBuiltIns()
         {
+            RoadConsoleCommands.Register();
+
             Register(new ConsoleCommand
             {
                 Name = "help", Usage = "[command]", Help = "Lists the commands, or explains one.",
