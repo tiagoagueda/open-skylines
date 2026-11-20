@@ -42,7 +42,7 @@ namespace OpenSkylines.UI
                         JunctionPriority.FirstToArrive => PriorityRule.FirstCome,
                         _ => PriorityRule.YieldToRight,
                     };
-                    CommandQueue.Enqueue(new StartTrafficDemoCommand(ViewCentre(), size, trips, priority, rules?.PedestriansFirstAtCrossings ?? true));
+                    CommandQueue.Enqueue(new StartTrafficDemoCommand(ViewCentre(), size, trips, priority, rules?.PedestrianPriorityAtCrossings ?? true));
                     return Translations.T("Building a {0} by {0} street grid with {1} trips where the camera looks.", size, trips);
                 }
 
