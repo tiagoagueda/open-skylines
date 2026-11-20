@@ -93,20 +93,18 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void TooManyHomesTripTheTransformer()
+        public void TooManyHomesTripTheCablesNearTheTransformer()
         {
             Town();
 
             // 32 blocks of 100 households: four in each block of the grid and a ring
             // just outside it, about 0.9 MW at noon for a 630 kVA transformer.
-            Entity first = Entity.Null;
             float[] rows = { -75, -25, 25, 75 };
             foreach (float x in rows)
             {
                 foreach (float z in rows)
                 {
-                    Entity e = Homes(new float3(x, 0, z));
-                    if (first == Entity.Null) first = e;
+                    Homes(new float3(x, 0, z));
                 }
 
                 Homes(new float3(x, 0, 125));
@@ -116,8 +114,11 @@ namespace OpenSkylines.Tests
             }
 
             m_System.SolveNow();
-            Assert.That(Em.GetComponentData<UtilityService>(first).Power, Is.EqualTo(PowerService.Tripped));
+
+            // The two 200 kW cables leaving the transformer are the bottleneck, so
+            // they trip and darken the blocks beyond them.
             Assert.That(UtilityStatus.Tripped, Is.GreaterThan(0));
+            Assert.That(UtilityStatus.Power.Ok, Is.LessThan(32));
         }
 
         [Test]

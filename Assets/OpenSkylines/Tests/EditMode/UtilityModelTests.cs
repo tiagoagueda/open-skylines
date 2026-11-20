@@ -379,7 +379,7 @@ namespace OpenSkylines.Tests
             }
 
             long mean = sum / samples;
-            Assert.That(mean, Is.InRange(5_100_000 * 98 / 100, 5_200_000 * 102 / 100));
+            Assert.That(mean, Is.InRange(5_200 * 98 / 100, 5_200 * 102 / 100), "1000 households use about 5.2 L/s");
         }
 
         [Test]

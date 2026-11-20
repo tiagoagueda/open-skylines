@@ -28,8 +28,11 @@ namespace OpenSkylines.Core.Utilities
     {
         sealed class Profile
         {
-            /// <summary>Average per unit: watts, or millilitres per second.</summary>
+            /// <summary>Average per unit: watts for power, microlitres per second for water.</summary>
             public long Mean;
+
+            /// <summary>What <see cref="Mean"/> is divided by to give the result's unit (1 for watts, 1000 from µL/s to mL/s).</summary>
+            public long Scale;
             /// <summary>Thousandths of the mean at each hour, normalised to average 1000.</summary>
             public int[] Weekday;
             public int[] Weekend;
@@ -103,6 +106,7 @@ namespace OpenSkylines.Core.Utilities
             s_Profiles[(int)category * 2 + (power ? 0 : 1)] = new Profile
             {
                 Mean = mean,
+                Scale = power ? 1 : 1000,
                 Weekday = weekday.Select(h => (int)(h * 7 * 24_000L / week)).ToArray(),
                 Weekend = weekend.Select(h => (int)(h * 7 * 24_000L / week)).ToArray(),
                 HeatingPerDegree = heating,
@@ -151,11 +155,11 @@ namespace OpenSkylines.Core.Utilities
                 factor += (t - CoolingAboveDeci) * p.CoolingPerDegree / 10;
             }
 
-            return p.Mean * units * factor / 1000;
+            return p.Mean * units * factor / 1000 / p.Scale;
         }
 
         /// <summary>The yearly average per unit, ignoring time and weather: watts or millilitres per second.</summary>
         public static long MeanPerUnit(UtilityKind kind, ConsumerCategory category) =>
-            kind == UtilityKind.Power || kind == UtilityKind.Water ? s_Profiles[(int)category * 2 + (kind == UtilityKind.Power ? 0 : 1)].Mean : 0;
+            kind == UtilityKind.Power || kind == UtilityKind.Water ? s_Profiles[(int)category * 2 + (kind == UtilityKind.Power ? 0 : 1)].Mean / s_Profiles[(int)category * 2 + (kind == UtilityKind.Power ? 0 : 1)].Scale : 0;
     }
 }
