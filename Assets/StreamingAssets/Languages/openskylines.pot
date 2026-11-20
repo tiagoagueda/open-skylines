@@ -530,6 +530,18 @@ msgctxt "unit"
 msgid "{0} °C"
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
+msgid "Demo car"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
+msgid "Demo resident"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
+msgid "Tower block"
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Click where the road starts."
 msgstr ""
@@ -548,6 +560,266 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Pick a tool. F3 debug overlay."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Follow a vehicle, a person or a building"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Click a vehicle, a person or a building to follow it. Right click or Esc cancels."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "V changes the view, the wheel zooms, moving the camera or Esc stops following."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Citizen cam: through a resident's eyes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "No residents to ride along with yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Right-drag looks around. C: another resident. Wheel out: step back."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Photo mode"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Change the view: around, behind, through the eyes (V)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Through the eyes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Stop following (Esc)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "{0} is gone."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "Screenshot saved: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "View {0} saved. Alt+{0} comes back to it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Follows something of that kind near the view, or stops following. Without an argument, says what the camera follows."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "How the camera follows: around the target, behind it, or through its eyes."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "The camera follows nothing."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Usage: view orbit|chase|eyes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "View: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Looks through the eyes of a resident near the view; again for another one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "Riding along with {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Opens or closes photo mode."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Photo mode works in a city."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Photo mode on. F11 or Esc leaves it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Photo mode off."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Takes a screenshot, at 1, 2 or 4 times the screen size; with ui, the interface stays in the picture."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Lists the saved views, or saves, goes to or clears one. Ctrl+1..9 saves and Alt+1..9 goes back too."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Shows where the camera looks; goto moves it (map metres); demo adds cars, people and a tower to follow."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "The camera works in a city."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "Following {0} ({1})."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Stopped following."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Usage: follow vehicle|citizen|building|stop"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Nothing of that kind to follow yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "Following {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Usage: screenshot [1|2|4] [ui]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "Screenshot going to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "A screenshot is already being taken."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "No saved views. Ctrl+1..9 saves one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Usage: bookmark save|go|clear <1-9> [name]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "View {0} saved."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "View {0} is empty."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "Going to view {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+#, csharp-format
+msgid "View {0} cleared."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Demo cars, residents and a tower are by the start point. F follows what is under the cursor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Usage: camera goto <x> <z> [yaw] [distance]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "On the way."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/CameraHud.cs
+msgid "Usage: camera [goto <x> <z> [yaw] [distance]|demo]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Take the picture (F12)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Hide this panel (H)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Leave photo mode (F11 or Esc)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Field of view"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Depth of field"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Aperture: wide open blurs more"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Focus on what the camera looks at (on) or by hand (off)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Focus distance"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Exposure"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Time of day (turns the sun; the full sky arrives with the weather system)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Weather arrives with the sky and weather system."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "Picture size, in multiples of the screen"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "×1"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "×2"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "×4"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
+msgid "H shows the panel again."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
@@ -926,6 +1198,49 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "off"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "Traffic: a demo street grid with trips, where traffic moves every tick, statistics."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+#, csharp-format
+msgid "Building a {0} by {0} street grid with {1} trips where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "Traffic moves every tick everywhere."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "Traffic moves by events everywhere."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+#, csharp-format
+msgid "Traffic moves every tick within {0} m of where the camera looks, by events elsewhere."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "Use: traffic detail all, traffic detail none or traffic detail view."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "Traffic cleared."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "No traffic. Try: traffic demo"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+#, csharp-format
+msgid "{0} moving ({1} every tick, {2} by events), {3} waiting to leave · {4} arrived, mean trip {5:0} s · {6} without a route · gridlocks {7}: {8} rerouted, {9} removed · {10} removed when stuck"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "Use: traffic demo, traffic detail view, traffic stats or traffic clear."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs

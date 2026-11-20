@@ -90,6 +90,19 @@ namespace OpenSkylines.UI
         Seat,
         Previous,
         Next,
+        Camera,
+        Follow,
+        Eye,
+        EyeOff,
+        SwitchView,
+        Screenshot,
+        Aperture,
+        Focus,
+        FieldOfView,
+        Exposure,
+        Clock,
+        Weather,
+        Bookmark,
     }
 
     /// <summary>
@@ -182,6 +195,19 @@ namespace OpenSkylines.UI
             [IconKind.Seat] = "circle-dot",
             [IconKind.Previous] = "skip-back",
             [IconKind.Next] = "skip-forward",
+            [IconKind.Camera] = "camera",
+            [IconKind.Follow] = "crosshair",
+            [IconKind.Eye] = "eye",
+            [IconKind.EyeOff] = "eye-off",
+            [IconKind.SwitchView] = "switch-camera",
+            [IconKind.Screenshot] = "image-down",
+            [IconKind.Aperture] = "aperture",
+            [IconKind.Focus] = "focus",
+            [IconKind.FieldOfView] = "zoom-in",
+            [IconKind.Exposure] = "sun-medium",
+            [IconKind.Clock] = "clock",
+            [IconKind.Weather] = "cloud-sun",
+            [IconKind.Bookmark] = "bookmark",
         };
 
         IconKind m_Kind;

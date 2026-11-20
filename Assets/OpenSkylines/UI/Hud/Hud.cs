@@ -105,6 +105,9 @@ namespace OpenSkylines.UI
             ToolCoordinator.PointerOverUi = screen => Ui.IsPointerOver(m_Root, screen);
             HudRegistry.Changed += MarkToolbarDirty;
             Translations.Changed += Rebuild;
+
+            // Follow, citizen cam, photo mode, screenshots and the camera's console commands.
+            gameObject.AddComponent<CameraHud>();
         }
 
         void OnDestroy()

@@ -26,6 +26,8 @@ ICONS = sorted(set("""
     vote megaphone gavel handshake thumbs-up thumbs-down scroll-text pen-line flag
     crown shield-check briefcase check circle-dot
     skip-back skip-forward
+    camera crosshair eye eye-off switch-camera image-down aperture focus zoom-in
+    sun-medium clock cloud-sun bookmark
 """.split()))
 
 

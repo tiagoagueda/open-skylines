@@ -37,6 +37,13 @@ closes. Commands are not case sensitive.
 | `traffic detail all\|none\|view` | Where traffic moves every tick: everywhere, nowhere (events only), or within 400 m of where the camera looks | Simulation, through the command queue (`SetTrafficDetailCommand`) |
 | `traffic stats` | Agents moving (every tick or by events), arrivals, mean trip time, gridlocks and removals | Read only |
 | `traffic clear` | Removes the traffic and its lane network | Simulation, through the command queue (`ClearTrafficCommand`) |
+| `follow [vehicle\|citizen\|building\|stop]` | Follows something of that kind near the view, or stops; without an argument, says what the camera follows | This computer (camera) |
+| `view orbit\|chase\|eyes` | How the camera follows: around the target, behind it, or through its eyes | This computer (camera) |
+| `citizencam` | Looks through the eyes of a resident near the view; again for another one | This computer (camera) |
+| `photo` | Opens or closes photo mode | This computer (camera) |
+| `screenshot [1\|2\|4] [ui]` | Takes a screenshot at 1, 2 or 4 times the screen size; `ui` keeps the interface in it. Files go to `<persistent data>/Screenshots` | This computer |
+| `bookmark [save\|go\|clear <1-9> [name]]` | Lists the saved camera views, or saves, goes to or clears one (per map, in `<persistent data>/Bookmarks`) | This computer (camera) |
+| `camera [goto <x> <z> [yaw] [distance]\|demo]` | Shows where the camera looks; `goto` flies there (map metres); `demo` adds cars, residents and a tower to follow until traffic and people arrive | This computer (camera) |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with
@@ -56,12 +63,25 @@ games stay deterministic and replay the same. Systems add commands with
 | Keys | Action |
 | --- | --- |
 | W A S D, arrow keys | Move the camera |
-| Mouse at the screen edge | Move the camera |
-| Middle button drag | Move the camera |
+| Mouse at the screen edge | Move the camera (not in photo mode) |
+| Middle button drag | Grab the ground and drag it |
 | Q, E | Turn the camera |
-| Right button drag | Turn the camera |
-| Mouse wheel, - and = (also on the keypad) | Zoom |
+| Right button drag | Turn (sideways) and tilt (up and down) the camera; when following, look around |
+| Page Up, Page Down | Tilt the camera |
+| Home | Back to the normal tilt for this distance |
+| Mouse wheel | Zoom towards the cursor, from street level to the whole map |
+| - and = (also on the keypad) | Zoom on the middle of the screen |
 | Shift (held) | Move the camera faster |
+| F | Follow the vehicle, person or building under the cursor; over nothing, click something to follow (again: stop) |
+| V | While following: change the view (around, behind, through the eyes) |
+| C | Citizen cam: through the eyes of a resident; again for another one |
+| Mouse wheel in, all the way, while following a person or vehicle | Through their eyes; wheel out steps back behind them |
+| Esc | Stop following (before the pause menu) |
+| Ctrl+1 to Ctrl+9 | Save the camera view in that bookmark |
+| Alt+1 to Alt+9 | Fly back to that bookmark |
+| F11 | Photo mode on or off |
+| F12 | Screenshot without the interface (`<persistent data>/Screenshots`) |
+| Shift+F12 | Screenshot with the interface |
 | Space | Pause or resume |
 | , and . | Slower or faster game speed (1×, 2×, 4×) |
 | F6 | Change the calendar pace (1 day, 1 week or 1 month per hour) |
@@ -79,6 +99,19 @@ games stay deterministic and replay the same. Systems add commands with
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
+
+### Photo mode
+
+| Keys | Action |
+| --- | --- |
+| F11, Esc | Leave photo mode |
+| H | Hide or show the photo mode panel |
+| F12 | Take the picture (at the size chosen in the panel: 1, 2 or 4 times the screen) |
+| Mouse and camera keys | As in a city; the camera may also tilt up to the sky |
+
+The panel sets the field of view, depth of field (aperture, and focus on what
+the camera looks at or by hand), exposure, time of day and weather. The game
+stays paused while it is open.
 
 While the console or any text field has the focus, these keys are ignored.
 
@@ -112,6 +145,8 @@ Given to the game's executable, for scripted checks.
 | `-osdate yyyy-mm-dd` | Move the calendar forward to that date once the city runs |
 | `-ostime hh:mm` | Move the calendar forward to that time of day (with `-osdate`, on that date) |
 | `-osweather kind` | Force the weather for a day (the kinds of the `weather` command) |
+| `-oscamerademo` | Cars, residents and a tower to follow, until traffic and people arrive |
+| `-osfollow kind[,view]` | Follow a `vehicle`, `citizen` or `building` near the view; view `orbit`, `chase` or `eyes` |
 | `-osuipage new\|load\|mods\|settings` | Open a menu page |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |

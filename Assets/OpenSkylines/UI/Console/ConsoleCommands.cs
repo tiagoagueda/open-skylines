@@ -262,6 +262,8 @@ namespace OpenSkylines.UI
             SkyConsoleCommands.Register();
             AudioConsole.Register();
             TrafficConsoleCommands.Register();
+            // follow, view, citizencam, photo, screenshot, bookmark, camera.
+            CameraCommands.Register();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

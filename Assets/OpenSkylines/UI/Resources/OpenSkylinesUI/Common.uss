@@ -516,3 +516,20 @@
 
 /* A tool a scenario keeps locked: shown, greyed, does nothing. */
 .os-root .unity-button.os-locked { opacity: 0.3; }
+/* Camera: follow chip, short messages, photo mode */
+.os-follow {
+    position: absolute;
+    left: 10px;
+    top: 74px;
+    flex-direction: row;
+    align-items: center;
+    padding: 2px 4px 2px 10px;
+}
+.os-follow-name { -unity-font-style: bold; margin-right: 6px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.os-toast-layer { position: absolute; left: 0; right: 0; top: 120px; align-items: center; }
+.os-toast { margin-bottom: 0; }
+.os-photo { position: absolute; left: 10px; bottom: 10px; width: 340px; padding: 8px 10px; }
+.os-photo-header { flex-direction: row; align-items: center; margin-bottom: 4px; }
+.os-photo-row { flex-direction: row; align-items: center; min-height: 36px; }
+.os-photo-row > .unity-slider { flex-grow: 1; margin: 0 6px; }
+.os-photo-value { width: 66px; -unity-text-align: middle-right; font-size: 12px; color: var(--os-dim); }
