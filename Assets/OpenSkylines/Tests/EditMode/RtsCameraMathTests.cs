@@ -66,6 +66,67 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void AutoPitchGoesFromStreetLevelToStraightDown()
+        {
+            Assert.That(RtsCameraMath.AutoPitch(1f), Is.EqualTo(6f).Within(Eps));
+            Assert.That(RtsCameraMath.AutoPitch(4f), Is.EqualTo(6f).Within(Eps));
+            Assert.That(RtsCameraMath.AutoPitch(1500f), Is.EqualTo(55f).Within(Eps));
+            Assert.That(RtsCameraMath.AutoPitch(1e7f), Is.EqualTo(85f).Within(Eps));
+            float previous = 0f;
+            for (float d = 4f; d < 300_000f; d *= 1.1f)
+            {
+                float p = RtsCameraMath.AutoPitch(d);
+                Assert.That(p, Is.GreaterThanOrEqualTo(previous - Eps), $"pitch drops at {d} m");
+                previous = p;
+            }
+        }
+
+        [Test]
+        public void ZoomTowardsKeepsTheAnchorUnderTheSamePixel()
+        {
+            // Same angle, half the distance: the anchor's offset from the focus halves too,
+            // so the anchor keeps its place on screen.
+            float3 focus = new float3(0f, 0f, 0f);
+            float3 anchor = new float3(100f, 0f, 40f);
+            float3 next = RtsCameraMath.ZoomFocusTowards(focus, anchor, 200f, 100f);
+            AssertClose(new float3(50f, 0f, 20f), next);
+
+            float3 before = RtsCameraMath.CameraPosition(focus, 30f, 40f, 200f);
+            float3 after = RtsCameraMath.CameraPosition(next, 30f, 40f, 100f);
+            AssertClose(math.normalize(anchor - before), math.normalize(anchor - after));
+        }
+
+        [Test]
+        public void RayMeetsPlane()
+        {
+            Assert.That(RtsCameraMath.RayPlane(new float3(0f, 10f, 0f), math.normalize(new float3(1f, -1f, 0f)), 0f, out float3 hit), Is.True);
+            AssertClose(new float3(10f, 0f, 0f), hit);
+            Assert.That(RtsCameraMath.RayPlane(new float3(0f, 10f, 0f), new float3(0f, 1f, 0f), 0f, out _), Is.False);
+            Assert.That(RtsCameraMath.RayPlane(new float3(0f, 10f, 0f), new float3(1f, 0f, 0f), 0f, out _), Is.False);
+        }
+
+        [Test]
+        public void HeadingsAndAngleDifferences()
+        {
+            Assert.That(RtsCameraMath.Heading(new float3(0f, 0f, 1f), 7f), Is.EqualTo(0f).Within(Eps));
+            Assert.That(RtsCameraMath.Heading(new float3(1f, 0f, 0f), 7f), Is.EqualTo(90f).Within(Eps));
+            Assert.That(RtsCameraMath.Heading(float3.zero, 7f), Is.EqualTo(7f));
+            Assert.That(RtsCameraMath.DeltaAngle(350f, 10f), Is.EqualTo(20f).Within(Eps));
+            Assert.That(RtsCameraMath.DeltaAngle(10f, 350f), Is.EqualTo(-20f).Within(Eps));
+            Assert.That(RtsCameraMath.DeltaAngle(0f, 180f), Is.EqualTo(180f).Within(Eps));
+        }
+
+        [Test]
+        public void DampIsFramerateIndependent()
+        {
+            // Two half frames move as far as one whole frame.
+            float one = RtsCameraMath.Damp(10f, 0.1f);
+            float half = RtsCameraMath.Damp(10f, 0.05f);
+            Assert.That(1f - (1f - half) * (1f - half), Is.EqualTo(one).Within(1e-5f));
+            Assert.That(RtsCameraMath.Damp(0f, 0.1f), Is.EqualTo(1f));
+        }
+
+        [Test]
         public void EdgeScrollOnlyNearEdges()
         {
             float2 screen = new float2(1000f, 500f);

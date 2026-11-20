@@ -302,11 +302,9 @@ MonoBehaviour:
   m_EdgeScrollInEditor: 0
   m_RotateKeySpeed: 90
   m_RotateDragSpeed: 0.25
-  m_MinDistance: 25
+  m_MinDistance: 4
   m_MaxDistance: 4000
   m_ZoomStep: 1.15
-  m_MinPitch: 25
-  m_MaxPitch: 70
   m_Sharpness: 12
 --- !u!81 &1473547923
 AudioListener:

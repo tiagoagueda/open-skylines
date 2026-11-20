@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace OpenSkylines.Presentation.Tools
 {
@@ -29,6 +30,13 @@ namespace OpenSkylines.Presentation.Tools
         /// box): keyboard shortcuts and camera keys are ignored meanwhile.
         /// </summary>
         public static bool TextInputActive;
+
+        /// <summary>
+        /// True when no Ctrl or Alt is held, so a plain shortcut (a digit for a tool) may act;
+        /// Ctrl and Alt with a digit save and recall camera bookmarks.
+        /// </summary>
+        public static bool PlainKeys(Keyboard keyboard) =>
+            keyboard != null && !keyboard.ctrlKey.isPressed && !keyboard.altKey.isPressed;
 
         static readonly Dictionary<object, Rect> s_Panels = new Dictionary<object, Rect>();
 

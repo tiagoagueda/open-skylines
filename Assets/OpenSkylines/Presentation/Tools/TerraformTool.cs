@@ -103,11 +103,12 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
-            if (keyboard.digit4Key.wasPressedThisFrame) Select(TerraformOperation.Raise);
-            if (keyboard.digit5Key.wasPressedThisFrame) Select(TerraformOperation.Lower);
-            if (keyboard.digit6Key.wasPressedThisFrame) Select(TerraformOperation.Flatten);
-            if (keyboard.digit7Key.wasPressedThisFrame) Select(TerraformOperation.Smooth);
-            if (keyboard.digit8Key.wasPressedThisFrame) Select(TerraformOperation.Restore);
+            bool plain = ToolCoordinator.PlainKeys(keyboard);
+            if (plain && keyboard.digit4Key.wasPressedThisFrame) Select(TerraformOperation.Raise);
+            if (plain && keyboard.digit5Key.wasPressedThisFrame) Select(TerraformOperation.Lower);
+            if (plain && keyboard.digit6Key.wasPressedThisFrame) Select(TerraformOperation.Flatten);
+            if (plain && keyboard.digit7Key.wasPressedThisFrame) Select(TerraformOperation.Smooth);
+            if (plain && keyboard.digit8Key.wasPressedThisFrame) Select(TerraformOperation.Restore);
             if (keyboard.f9Key.wasPressedThisFrame) GameSession.IsScenarioEditor = !GameSession.IsScenarioEditor;
             if (keyboard.escapeKey.wasPressedThisFrame) m_Active = false;
 

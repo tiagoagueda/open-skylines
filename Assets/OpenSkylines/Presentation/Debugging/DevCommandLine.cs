@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Globalization;
 using OpenSkylines.Commands;
+using OpenSkylines.Core.Cameras;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Presentation.Cameras;
 using Unity.Mathematics;
@@ -21,6 +22,8 @@ namespace OpenSkylines.Presentation.Debugging
     ///   -oseditor                    scenario editor pricing (terraforming is free)
     ///   -oslanduse                   start with the land-use plan overlay shown
     ///   -osterraformdemo             raise a mound and dig a terrace by the start point
+    ///   -oscamerademo                cars, people and a tower to follow, until traffic and people arrive
+    ///   -osfollow kind[,view]        follow a vehicle, citizen or building (view: orbit, chase or eyes)
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
     /// </summary>
@@ -35,7 +38,7 @@ namespace OpenSkylines.Presentation.Debugging
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
 
-        public static bool AnyActive => Has("-osdemo") || Has("-osscreenshot") || Has("-oscamera");
+        public static bool AnyActive => Has("-osdemo") || Has("-osscreenshot") || Has("-oscamera") || Has("-osfollow");
 
         IEnumerator Start()
         {
@@ -63,6 +66,11 @@ namespace OpenSkylines.Presentation.Debugging
                 }
             }
 
+            if (Has("-oscamerademo"))
+            {
+                CameraDemoTargets.Spawn(Terrain.MapBootstrap.StartPoint);
+            }
+
             string camera = Value("-oscamera");
             if (camera != null)
             {
@@ -77,6 +85,14 @@ namespace OpenSkylines.Presentation.Debugging
             {
                 float[] v = Array.ConvertAll(at.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
                 FindAnyObjectByType<RtsCameraController>()?.SetView(new float3(v[0], 0f, v[1]), v[2], v[3]);
+            }
+
+            string follow = Value("-osfollow");
+            if (follow != null)
+            {
+                // A frame later, so demo targets and the camera exist.
+                yield return null;
+                FollowFromCommandLine(follow);
             }
 
             string screenshot = Value("-osscreenshot");
@@ -96,6 +112,27 @@ namespace OpenSkylines.Presentation.Debugging
             Debug.Log($"OpenSkylines: screenshot saved to {screenshot}");
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit();
+        }
+
+        static void FollowFromCommandLine(string value)
+        {
+            string[] parts = value.Split(',');
+            if (!Enum.TryParse(parts[0], true, out CameraTargetKind kind))
+            {
+                Debug.LogWarning($"OpenSkylines: -osfollow: unknown kind '{parts[0]}'");
+                return;
+            }
+
+            var camera = FindAnyObjectByType<RtsCameraController>();
+            ICameraTarget target = camera == null ? null : CameraTargets.Any(kind, camera.Focus, 1);
+            if (target == null)
+            {
+                Debug.LogWarning($"OpenSkylines: -osfollow: nothing of kind {kind} to follow");
+                return;
+            }
+
+            FollowView? view = parts.Length > 1 && Enum.TryParse(parts[1], true, out FollowView v) ? v : (FollowView?)null;
+            camera.Follow(target, view);
         }
 
         /// <summary>A few blocks, a curve through them and a diagonal: every kind of junction the tool makes.</summary>

@@ -107,9 +107,10 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
-            if (keyboard.digit1Key.wasPressedThisFrame) SetMode(Mode.StraightRoad);
-            if (keyboard.digit2Key.wasPressedThisFrame) SetMode(Mode.CurvedRoad);
-            if (keyboard.digit3Key.wasPressedThisFrame) SetMode(Mode.Bulldoze);
+            bool plain = ToolCoordinator.PlainKeys(keyboard);
+            if (plain && keyboard.digit1Key.wasPressedThisFrame) SetMode(Mode.StraightRoad);
+            if (plain && keyboard.digit2Key.wasPressedThisFrame) SetMode(Mode.CurvedRoad);
+            if (plain && keyboard.digit3Key.wasPressedThisFrame) SetMode(Mode.Bulldoze);
 
             // Right click cancels only when it was a click, not a camera-rotate drag.
             if (mouse.rightButton.wasPressedThisFrame)
