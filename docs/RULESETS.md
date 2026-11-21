@@ -271,6 +271,51 @@ keeps the game's defaults, which are the ones above. A car parked in a
 municipal car park, or on a kerb where `street_parking_fee_per_hour` is set,
 pays the charge for its stay into the municipal budget (`fee:parking`).
 
+### Public transport
+
+```lua
+transit = {
+  fares = {
+    kind = "flat",              -- flat, distance or free
+    single = 1.80,              -- a single ticket (the base of a distance fare)
+    per_km = 0,                 -- distance fares: per kilometre ridden
+    max_single = 0,             -- cap on a single (0: none)
+    integrated = true,          -- one ticket covers changes within transfer_minutes
+    transfer_minutes = 60,
+    monthly_pass = 40.00,       -- 0: no pass
+    child_max_age = 12, senior_min_age = 65,
+    child_discount = 1.0, student_discount = 0.25, senior_discount = 0.5,
+  },
+  mode_choice = {
+    value_of_time = 10.00,      -- euros an hour
+    car_cost_per_km = 0.12,
+    car_park_minutes = 5,
+    walk_bias = 0, bike_bias = -15, car_bias = 0, transit_bias = -5,   -- minutes
+  },
+  operators = {
+    municipal = { name = "Municipal transport company", kind = "municipal" },
+    concession = { name = "Concessionaire", kind = "concession", contract = "gross_cost", price_per_km = 3.20 },
+  },
+  default_operator = { bus = "municipal" },
+  max_wait_minutes = 30,
+},
+```
+
+Fares are the same for every mode; a commuter pays a 44th of the monthly
+pass a trip when that is cheaper than singles. Discounts are fractions off
+the price (1.0 is free). `mode_choice` sets how people choose between walking,
+cycling, driving and public transport: the biases are minutes a person would
+travel longer to use the mode (a cycling country might set `bike_bias = 5`).
+Operators are `municipal` (the municipality keeps the fares and pays every
+cost), `concession` (a private company paid `price_per_km` a bus-km: on a
+`gross_cost` contract the municipality keeps the fares, on `net_cost` the
+operator does) or `authority` (a regional or state operator: the municipality
+neither pays nor earns). `default_operator` names the operator new lines of a
+mode get (`bus`, `trolleybus`, `coach`, `tram`, `light_rail`, `metro`,
+`commuter_rail`, `heavy_rail`, `high_speed_rail`, `ferry`, `cable_car`).
+People give up waiting after `max_wait_minutes`. Every entry is optional; what
+is left out keeps the defaults above. See [TRANSIT.md](TRANSIT.md).
+
 ### Railways
 
 ```lua

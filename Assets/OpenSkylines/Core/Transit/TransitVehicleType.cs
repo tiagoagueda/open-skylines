@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Transit
@@ -52,13 +53,13 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Price new, euro cents.</summary>
         public long PurchaseCents;
 
-        /// <summary>Running cost per kilometre in service (energy, tyres, maintenance), cents.</summary>
+        /// <summary>Running cost per kilometre in service (energy and maintenance), cents.</summary>
         public long CostPerKmCents;
 
         /// <summary>Running cost per hour in service (crew with their overheads), cents.</summary>
         public long CostPerHourCents;
 
-        /// <summary>Fixed cost per vehicle a year whether it runs or not: the price spread over its working life (12 years for a bus, 25 for a tram), insurance and inspection. Cents.</summary>
+        /// <summary>Fixed cost per vehicle a year whether it runs or not: the price spread over its working life, yearly maintenance, insurance and inspection. Cents.</summary>
         public long CostPerYearCents;
 
         /// <summary>Channels people get on through: all of them with all-door boarding, else the front door's.</summary>
@@ -66,55 +67,92 @@ namespace OpenSkylines.Core.Transit
     }
 
     /// <summary>
+    /// What energy costs an operator, cents per unit (litre, kWh or kg), from
+    /// the ruleset in time; European fleet prices of 2024 without VAT.
+    /// </summary>
+    public static class EnergyPrices
+    {
+        public static long CentsPerUnit(EnergySource source) => source switch
+        {
+            EnergySource.Diesel => 150,
+            EnergySource.Petrol => 170,
+            EnergySource.Lpg => 90,
+            EnergySource.Cng => 120,
+            EnergySource.Lng => 110,
+            EnergySource.Hydrogen => 1_000,
+            EnergySource.Battery or EnergySource.OverheadWire or EnergySource.ThirdRail => 15,
+            EnergySource.Kerosene => 80,
+            EnergySource.FuelOil => 70,
+            _ => 0,
+        };
+    }
+
+    /// <summary>
     /// The base game's transit vehicles, one for each model in
-    /// core.europe-vehicles that carries passengers on a line (a test keeps
-    /// the capacities in step with the pack). Boarding times follow the
-    /// Transit Capacity and Quality of Service Manual (TCRP Report 165):
-    /// 2.5 s a person through the front door with a smartcard, 1.5 s to get
-    /// off, about 1 s a person a door on low-floor trams. Prices are typical
-    /// of European tenders in 2024.
+    /// core.europe-vehicles that carries passengers on a line. Every number
+    /// comes from the model's vehicle spec (see docs/ASSETS.md, "Vehicles")
+    /// through <see cref="FromSpec"/>, the same way a modded vehicle's does; a
+    /// test keeps this table equal to the pack. On top of the spec: double
+    /// doors are two channels (a single door one), people get off in 60 % of
+    /// the time they take to get on (TCRP Report 165), comfort is every seat
+    /// and two thirds of the standing room, a driver costs €28 an hour with
+    /// overheads, and insurance and inspection €3 000 a year.
     /// </summary>
     public static class TransitVehicleCatalog
     {
         public const string VehiclesPack = "core.europe-vehicles";
 
+        public const long CrewCentsPerHour = 2_800;
+        public const long InsuranceCentsPerYear = 300_000;
+
         public static readonly IReadOnlyList<TransitVehicleType> Types = new List<TransitVehicleType>
         {
-            new TransitVehicleType
-            {
-                Id = "bus.city", Name = Translations.Mark("City bus, 12 m"), Mode = TransitMode.Bus, AssetId = VehiclesPack + "/city-bus",
-                Seats = 30, Capacity = 90, ComfortCapacity = 70, DoorChannels = 6, AllDoorBoarding = false,
-                PurchaseCents = 30_000_000, CostPerKmCents = 80, CostPerHourCents = 2_800, CostPerYearCents = 3_700_000,
-            },
-            new TransitVehicleType
-            {
-                Id = "bus.articulated", Name = Translations.Mark("Articulated bus, 18 m"), Mode = TransitMode.Bus, AssetId = VehiclesPack + "/articulated-bus",
-                Seats = 45, Capacity = 140, ComfortCapacity = 110, DoorChannels = 8, AllDoorBoarding = true, BoardSeconds = 2f,
-                PurchaseCents = 45_000_000, CostPerKmCents = 110, CostPerHourCents = 2_800, CostPerYearCents = 5_300_000,
-            },
-            new TransitVehicleType
-            {
-                Id = "trolleybus.standard", Name = Translations.Mark("Trolleybus, 12 m"), Mode = TransitMode.Trolleybus, AssetId = VehiclesPack + "/trolleybus",
-                Seats = 30, Capacity = 90, ComfortCapacity = 70, DoorChannels = 6,
-                PurchaseCents = 80_000_000, CostPerKmCents = 60, CostPerHourCents = 2_800, CostPerYearCents = 8_000_000,
-            },
-            new TransitVehicleType
-            {
-                Id = "coach.standard", Name = Translations.Mark("Coach, 13 m"), Mode = TransitMode.Coach, AssetId = VehiclesPack + "/coach",
-                Seats = 53, Capacity = 53, ComfortCapacity = 53, DoorChannels = 1, BoardSeconds = 4.5f, AlightSeconds = 3f, DoorSeconds = 10f,
-                PurchaseCents = 35_000_000, CostPerKmCents = 90, CostPerHourCents = 3_000, CostPerYearCents = 4_500_000,
-            },
-            new TransitVehicleType
-            {
-                Id = "tram.lowfloor", Name = Translations.Mark("Low-floor tram, 30 m"), Mode = TransitMode.Tram, AssetId = VehiclesPack + "/tram",
-                Seats = 60, Capacity = 200, ComfortCapacity = 160, DoorChannels = 10, AllDoorBoarding = true, BoardSeconds = 1.2f, AlightSeconds = 1f, DoorSeconds = 8f,
-                PurchaseCents = 300_000_000, CostPerKmCents = 250, CostPerHourCents = 3_200, CostPerYearCents = 14_000_000,
-            },
+            FromSpec("bus.city", Translations.Mark("City bus, 12 m"), TransitMode.Bus, "city-bus", Spec(30, 60, 3, 2.0, 280_000, 15, 0.35, 3_000, EnergySource.Diesel, 0.42)),
+            FromSpec("bus.articulated", Translations.Mark("Articulated bus, 18 m"), TransitMode.Bus, "articulated-bus", Spec(45, 95, 4, 2.0, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48)),
+            FromSpec("trolleybus.standard", Translations.Mark("Trolleybus, 12 m"), TransitMode.Trolleybus, "trolleybus", Spec(30, 60, 3, 2.0, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8)),
+            FromSpec("coach.standard", Translations.Mark("Coach, 13 m"), TransitMode.Coach, "coach", Spec(53, 0, 1, 4.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3)),
+            FromSpec("tram.lowfloor", Translations.Mark("Low-floor tram, 30 m"), TransitMode.Tram, "tram", Spec(60, 140, 5, 1.5, 3_200_000, 30, 1.2, 25_000, EnergySource.OverheadWire, 3.5)),
         };
 
         public static TransitVehicleType Type(string id) => Types.FirstOrDefault(t => t.Id == id);
 
         /// <summary>The first vehicle type of a mode, the one a new line gets.</summary>
         public static TransitVehicleType DefaultFor(TransitMode mode) => Types.FirstOrDefault(t => t.Mode == mode);
+
+        static VehicleSpec Spec(int seats, int standing, int doors, double boarding, double price, double lifeYears, double maintKm, double maintYear, EnergySource energy, double perKm) =>
+            new VehicleSpec
+            {
+                Seats = seats, Standing = standing, Doors = doors, BoardingSeconds = boarding, Crew = 1,
+                PriceEuros = price, LifeYears = lifeYears, MaintenanceEurosPerKm = maintKm, MaintenanceEurosPerYear = maintYear,
+                Primary = energy, PrimaryPerKm = perKm,
+            };
+
+        /// <summary>A transit vehicle type from a vehicle's spec (the base game's, or a mod's).</summary>
+        public static TransitVehicleType FromSpec(string id, string name, TransitMode mode, string assetId, VehicleSpec spec)
+        {
+            int doors = Math.Max(1, spec.Doors);
+            long energyPerKm = (long)Math.Round(spec.PrimaryPerKm * EnergyPrices.CentsPerUnit(spec.Primary));
+            long depreciation = spec.LifeYears > 0 ? (long)Math.Round(spec.PriceCents / spec.LifeYears) : 0;
+            bool rail = TransitModes.GuidewayOf(mode) == Guideway.Rail;
+            return new TransitVehicleType
+            {
+                Id = id,
+                Name = name,
+                Mode = mode,
+                AssetId = assetId.Contains("/") ? assetId : VehiclesPack + "/" + assetId,
+                Seats = spec.Seats,
+                Capacity = spec.Passengers,
+                ComfortCapacity = spec.Seats + spec.Standing * 2 / 3,
+                DoorChannels = doors == 1 ? 1 : doors * 2,
+                AllDoorBoarding = rail || doors >= 4,
+                BoardSeconds = (float)spec.BoardingSeconds,
+                AlightSeconds = (float)(spec.BoardingSeconds * 0.6),
+                DoorSeconds = doors == 1 ? 10f : rail ? 8f : 6f,
+                PurchaseCents = spec.PriceCents,
+                CostPerKmCents = spec.MaintenanceCentsPerKm + energyPerKm,
+                CostPerHourCents = CrewCentsPerHour * Math.Max(1, spec.Crew),
+                CostPerYearCents = depreciation + spec.MaintenanceCentsPerYear + InsuranceCentsPerYear,
+            };
+        }
     }
 }

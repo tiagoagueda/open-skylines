@@ -47,6 +47,12 @@ namespace OpenSkylines.Tests
             {
                 Assert.That(assets.ContainsKey(t.AssetId), Is.True, $"{t.Id}: no model {t.AssetId}");
                 Assert.That(t.Capacity, Is.EqualTo(assets[t.AssetId].Passengers), $"{t.Id} capacity");
+                TransitVehicleType fromPack = TransitVehicleCatalog.FromSpec(t.Id, t.Name, t.Mode, t.AssetId, assets[t.AssetId].Spec);
+                foreach (System.Reflection.FieldInfo field in typeof(TransitVehicleType).GetFields())
+                {
+                    Assert.That(field.GetValue(t), Is.EqualTo(field.GetValue(fromPack)), $"{t.Id}.{field.Name} as in the pack");
+                }
+
                 Assert.That(t.Seats, Is.LessThanOrEqualTo(t.ComfortCapacity));
                 Assert.That(t.ComfortCapacity, Is.LessThanOrEqualTo(t.Capacity));
             }
@@ -149,10 +155,10 @@ namespace OpenSkylines.Tests
             Assert.That(q.Queue(1, 3)[0].Denied, Is.EqualTo(1));
             Assert.That(load.Riders.Count(r => r.Leg.AlightAt == 5), Is.EqualTo(90), "70 stayed on, 20 got on, all for two stops on");
 
-            // Front-door boarding: 20 people through 2 channels at 2.5 s, half as long again when crowded (80 > 70 on board).
-            Assert.That(call.DwellSeconds, Is.EqualTo(6f + 20 * 2.5f / 2 * 1.5f).Within(1e-3));
+            // Front-door boarding: 20 people through 2 channels at 2 s, half as long again when crowded (80 > 70 on board).
+            Assert.That(call.DwellSeconds, Is.EqualTo(6f + 20 * 2f / 2 * 1.5f).Within(1e-3));
             Assert.That(DwellModel.Seconds(bus, 0, 0, 0), Is.EqualTo(bus.DoorSeconds));
-            Assert.That(DwellModel.Seconds(TransitVehicleCatalog.Type("tram.lowfloor"), 0, 20, 0), Is.EqualTo(8f + 20 * 1.2f / 10).Within(1e-3), "trams board at every door");
+            Assert.That(DwellModel.Seconds(TransitVehicleCatalog.Type("tram.lowfloor"), 0, 20, 0), Is.EqualTo(8f + 20 * 1.5f / 10).Within(1e-3), "trams board at every door");
         }
 
         [Test]
@@ -277,7 +283,7 @@ namespace OpenSkylines.Tests
             TransitRules rules = TransitRules.Default();
             TransitVehicleType bus = TransitVehicleCatalog.Type("bus.city");
             var month = new LineMonth { VehicleKm = 10_000, VehicleHours = 700, Fleet = 6, FaresCents = 2_000_000 };
-            long cost = 80L * 10_000 + 2_800L * 700 + bus.CostPerYearCents * 6 / 12;
+            long cost = bus.CostPerKmCents * 10_000 + 2_800L * 700 + bus.CostPerYearCents * 6 / 12;
             Assert.That(TransitAccounting.OperatorCost(bus, month), Is.EqualTo(cost));
 
             LineAccounts own = TransitAccounting.Settle(rules.Operator(TransitOperator.MunicipalId), bus, month);
