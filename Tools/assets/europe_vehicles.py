@@ -23,7 +23,7 @@ from lowpoly import Mesh, write_glb  # noqa: E402
 from europe_starter import REPO, num, quote, write_metas  # noqa: E402
 
 PACKAGE_ID = "core.europe-vehicles"
-PACKAGE_VERSION = "1.1.0"
+PACKAGE_VERSION = "1.2.0"
 DEFAULT_OUT = os.path.join(REPO, "Assets", "StreamingAssets", "Packages", PACKAGE_ID)
 
 VEHICLES = []
@@ -202,6 +202,31 @@ def articulated_bus(m):
     wheels(m, 2.55, (hl - 2.7, hl - 8.6, -hl + 2.2), 0.5, 0.3)
 
 
+@vehicle("electric-midibus", "Electric midibus", "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets.", "road", 70, passengers=55)
+def electric_midibus(m):
+    hl = 4.25
+    bus_body(m, -hl, hl, "paint_white", width=2.35, height=3.0)
+    for sx in (-1, 1):
+        m.box("paint_teal", sx * 1.175 - 0.03, sx * 1.175 + 0.03, 0.45, 1.05, -hl + 0.1, hl - 0.1)
+    m.box("paint_grey", -0.9, 0.9, 3.0, 3.25, -2.6, 1.0)  # roof battery pack
+    wheels(m, 2.35, (-hl + 2.2, hl - 1.9), 0.45, 0.28)
+
+
+@vehicle("electric-minibus", "Electric minibus", "A 7 m battery-electric minibus with a ramp, for low-demand lines to outlying neighbourhoods.", "road", 90, passengers=22)
+def electric_minibus(m):
+    L, W, H = 7.0, 2.05, 2.8
+    hl = L / 2
+    m.taper("paint_teal", W, W - 0.08, 0.32, H, -hl, hl - 0.9, -hl + 0.02, hl - 1.3)
+    m.taper("paint_teal", W, W - 0.1, 0.32, 1.05, hl - 0.9, hl, hl - 0.9, hl - 0.15)
+    m.taper("glass", W - 0.1, W - 0.2, 1.05, H - 0.2, hl - 0.9, hl - 0.4, hl - 1.3, hl - 1.25)
+    for sx in (-1, 1):
+        x = sx * (W / 2 - 0.02)
+        m.box("glass", x - 0.03, x + 0.03, 1.2, 2.3, -hl + 0.4, hl - 1.5)
+    m.box("paint_black", -0.7, 0.7, H - 0.25, H - 0.08, hl - 1.32, hl - 1.24)  # destination display
+    m.box("glass", -W / 2 + 0.25, W / 2 - 0.25, 1.3, H - 0.35, -hl - 0.02, -hl + 0.03)
+    wheels(m, W, (-hl + 1.5, hl - 0.8), 0.36, 0.22)
+
+
 @vehicle("trolleybus", "Trolleybus", "A 12 m electric bus fed by two poles from overhead wires.", "road", 70, passengers=90)
 def trolleybus(m):
     hl = 6.0
@@ -309,6 +334,65 @@ def tram(m):
     m.taper("glass", W - 0.3, W - 0.6, 0.9, 3.1, 14.85, 15.0, 14.6, 14.75)
     m.taper("glass", W - 0.3, W - 0.6, 0.9, 3.1, -15.0, -14.85, -14.75, -14.6)
     pantograph(m, 0.0, 3.9, H)
+
+
+def heritage_tram(m, L, W, gauge_mm, lower, upper, bogies=False, roof_h=3.25):
+    """A single-car, double-ended heritage-style tram with a trolley pole: a
+    painted dash below a band of windows, a raised roof, a headlamp and
+    windscreen at each end. Two axles on one truck, or two bogies."""
+    hl = L / 2
+    track = gauge_mm / 1000.0
+    m.box("paint_black", -W / 2 + 0.15, W / 2 - 0.15, 0.45, 0.78, -hl + 0.4, hl - 0.4)  # underframe
+    # Dash and window band, the ends rounded off a little.
+    m.taper(lower, W, W, 0.78, 1.75, -hl + 0.15, hl - 0.15, -hl, hl)
+    m.taper(upper, W - 0.05, W - 0.12, 1.75, 2.85, -hl, hl, -hl + 0.1, hl - 0.1)
+    for sx in (-1, 1):
+        x = sx * (W / 2 - 0.05)
+        m.box("glass", x - 0.04, x + 0.04, 1.85, 2.7, -hl + 1.6, hl - 1.6)
+        n = max(2, int((L - 3.2) / 1.0))
+        for i in range(n + 1):  # window pillars
+            z = -hl + 1.6 + i * (L - 3.2) / n
+            m.box(upper, x - 0.06, x + 0.06, 1.8, 2.8, z - 0.05, z + 0.05)
+        m.box("trim_white", x - 0.05, x + 0.05, 1.68, 1.75, -hl + 0.2, hl - 0.2)  # waist rail
+    for sz in (-1, 1):
+        z = sz * hl
+        m.box("glass", -W / 2 + 0.3, W / 2 - 0.3, 1.85, 2.7, z - 0.06 if sz > 0 else z, z if sz > 0 else z + 0.06)
+        m.box("trim_white", -0.14, 0.14, 1.2, 1.42, z - 0.02 if sz > 0 else z - 0.04, z + 0.04 if sz > 0 else z + 0.02)  # headlamp
+        m.box("paint_black", -W / 2 + 0.2, W / 2 - 0.2, 0.5, 0.62, z - 0.05 if sz > 0 else z - 0.15, z + 0.15 if sz > 0 else z + 0.05)  # fender
+        for sx in (-1, 1):  # boarding step at the right-hand front of each end
+            m.box("paint_black", sx * W / 2 - 0.15, sx * W / 2 + 0.05, 0.38, 0.45, z - sz * 1.45 - 0.45, z - sz * 1.45 + 0.45)
+    # Roof: letterboard, a cambered roof and a raised clerestory along the middle.
+    m.box(upper, -W / 2 + 0.06, W / 2 - 0.06, 2.85, 3.0, -hl + 0.1, hl - 0.1)
+    m.taper("paint_grey", W - 0.1, W - 0.6, 3.0, roof_h - 0.12, -hl + 0.1, hl - 0.1, -hl + 0.3, hl - 0.3)
+    m.box("paint_grey", -W / 4, W / 4, roof_h - 0.12, roof_h, -hl + 1.2, hl - 1.2)
+    # Trolley pole, trailing towards the back and up to the wire.
+    m.box("paint_black", -0.35, 0.35, roof_h, roof_h + 0.18, 0.6, 1.4)
+    m.beam("paint_black", (0, roof_h + 0.18, 1.0), (0, 5.0, -hl + 0.6), 0.06)
+    m.box("steel", -0.06, 0.06, 4.95, 5.05, -hl + 0.45, -hl + 0.75)
+    r = 0.34
+    if bogies:
+        for z in (-hl + 3.0, hl - 3.0):
+            bogie(m, z, track, r, 1.8)
+    else:
+        m.box("paint_black", -W / 2 + 0.3, W / 2 - 0.3, 0.3, 0.55, -2.0, 2.0)  # truck frame
+        for z in (-1.5, 1.5):
+            for sx in (-1, 1):
+                m.wheel("steel", sx * track / 2, r, z, r, 0.12)
+
+
+@vehicle("heritage-tram", "Heritage tram", "A 9 m single-car, two-axle tram with a trolley pole and open-feel wooden interior, on standard-gauge street track.", "rail", 40, passengers=50)
+def heritage_tram_std(m):
+    heritage_tram(m, 9.0, 2.35, 1435, "red_paint", "paint_white")
+
+
+@vehicle("hill-tram", "Hill tram", "A compact 8.4 m two-axle tram for steep, narrow old-town streets and tight curves, on metre-gauge track.", "rail", 35, passengers=58)
+def hill_tram(m):
+    heritage_tram(m, 8.4, 2.2, 1000, "yellow_paint", "paint_white")
+
+
+@vehicle("heritage-streetcar", "Heritage streetcar", "A 14 m single-car, double-ended streetcar on two bogies, the long avenue type, on standard-gauge track.", "rail", 50, passengers=92)
+def heritage_streetcar(m):
+    heritage_tram(m, 14.2, 2.6, 1435, "green_paint", "green_paint", bogies=True, roof_h=3.55)
 
 
 @vehicle("metro-car", "Metro car", "One 18 m car of an underground metro train.", "rail", 90, passengers=150)
@@ -583,6 +667,8 @@ CAPACITY = {
     "articulated-lorry":    (1, 0, 0, 1, 90.0, "general", 1, 5, False, 45, 1),
     "city-bus":             (30, 60, 1, 1, 0, "", 3, 2.0, True, 0, 1),
     "articulated-bus":      (45, 95, 2, 1, 0, "", 4, 2.0, True, 0, 1),
+    "electric-midibus":     (20, 35, 1, 1, 0, "", 2, 2.5, True, 0, 1),
+    "electric-minibus":     (14, 8, 1, 1, 0, "", 1, 4.0, True, 0, 1),
     "trolleybus":           (30, 60, 1, 1, 0, "", 3, 2.0, True, 0, 1),
     "coach":                (53, 0, 1, 1, 0, "", 1, 4.0, False, 0, 1),
     "fire-engine":          (5, 0, 0, 1, 2.0, "water", 2, 3, False, 10, 1),
@@ -590,6 +676,9 @@ CAPACITY = {
     "refuse-truck":         (3, 0, 0, 1, 21.0, "refuse", 1, 4, False, 30, 1),
     "bicycle":              (0, 0, 0, 1, 0, "", 1, 3, True, 0, 1),
     "motorcycle":           (1, 0, 0, 1, 0, "", 1, 5, False, 0, 1),
+    "heritage-tram":        (22, 28, 0, 1, 0, "", 2, 3.5, False, 0, 1),
+    "hill-tram":            (20, 38, 0, 1, 0, "", 2, 3.5, False, 0, 1),
+    "heritage-streetcar":   (52, 40, 0, 1, 0, "", 2, 3.0, False, 0, 2),
     "tram":                 (60, 140, 2, 1, 0, "", 5, 1.5, True, 0, 2),
     "metro-car":            (40, 110, 2, 0, 0, "", 3, 1.0, True, 0, 8),
     "commuter-train-car":   (80, 100, 2, 1, 0, "", 2, 1.5, False, 0, 12),
@@ -621,6 +710,8 @@ PERFORMANCE = {
     "articulated-lorry":    (0.8, 1.8, 6.0, 330, 15.0, 40.0, 6, 12.5, 15),
     "city-bus":             (1.3, 1.3, 5.0, 220, 11.5, 19.0, 2, 11.0, 15),
     "articulated-bus":      (1.2, 1.3, 5.0, 250, 17.0, 29.0, 3, 11.8, 14),
+    "electric-midibus":     (1.3, 1.3, 5.0, 160, 8.5, 13.0, 2, 8.0, 16),
+    "electric-minibus":     (1.5, 2.0, 6.5, 100, 3.6, 5.0, 2, 7.0, 18),
     "trolleybus":           (1.5, 1.3, 5.0, 250, 13.0, 20.0, 2, 11.0, 16),
     "coach":                (1.0, 2.0, 6.0, 330, 14.5, 24.0, 3, 11.5, 18),
     "fire-engine":          (1.5, 2.5, 6.5, 240, 11.0, 16.0, 2, 9.0, 20),
@@ -628,6 +719,9 @@ PERFORMANCE = {
     "refuse-truck":         (1.0, 2.0, 6.0, 250, 13.0, 26.0, 3, 9.5, 15),
     "bicycle":              (1.0, 1.5, 4.0, 0.15, 0.018, 0.13, 2, 2.0, 12),
     "motorcycle":           (4.0, 3.0, 8.5, 50, 0.2, 0.4, 2, 3.0, 30),
+    "heritage-tram":        (1.0, 1.1, 2.5, 100, 12.0, 16.0, 2, 15.0, 9),
+    "hill-tram":            (1.0, 1.1, 3.0, 100, 11.0, 15.5, 2, 11.0, 13.5),
+    "heritage-streetcar":   (1.0, 1.1, 2.5, 160, 19.0, 26.0, 4, 15.0, 7),
     "tram":                 (1.3, 1.2, 2.8, 600, 40.0, 55.0, 6, 18.0, 8),
     "metro-car":            (1.2, 1.1, 1.4, 500, 32.0, 45.0, 4, 100.0, 4),
     "commuter-train-car":   (1.0, 0.9, 1.2, 1000, 45.0, 60.0, 4, 150.0, 3.5),
@@ -661,6 +755,8 @@ ENERGY = {
     "articulated-lorry":    ("diesel", 0.32, 3000, None, 0, 0, "single", 845, 0.5, 15, 80),
     "city-bus":             ("diesel", 0.42, 500, None, 0, 0, "single", 1110, 0.6, 15, 77),
     "articulated-bus":      ("diesel", 0.48, 550, "battery", 0, 1, "parallel", 1270, 0.5, 12, 75),
+    "electric-midibus":     ("battery", 0.9, 250, None, 0, 0, "single", 0, 0, 0, 66),
+    "electric-minibus":     ("battery", 0.35, 200, None, 0, 0, "single", 0, 0, 0, 64),
     "trolleybus":           ("overhead_wire", 1.8, 0, "battery", 2.0, 20, "dual_mode", 0, 0, 0, 70),
     "coach":                ("diesel", 0.30, 1500, None, 0, 0, "single", 790, 0.4, 10, 78),
     "fire-engine":          ("diesel", 0.40, 500, None, 0, 0, "single", 1060, 0.6, 15, 80),
@@ -668,6 +764,9 @@ ENERGY = {
     "refuse-truck":         ("cng", 0.75, 300, None, 0, 0, "single", 2060, 0.3, 5, 77),
     "bicycle":              ("muscle", 0, 0, None, 0, 0, "single", 0, 0, 0, 0),
     "motorcycle":           ("petrol", 0.045, 350, None, 0, 0, "single", 104, 0.06, 1, 77),
+    "heritage-tram":        ("overhead_wire", 1.5, 0, None, 0, 0, "single", 0, 0, 0, 78),
+    "hill-tram":            ("overhead_wire", 1.6, 0, None, 0, 0, "single", 0, 0, 0, 78),
+    "heritage-streetcar":   ("overhead_wire", 2.2, 0, None, 0, 0, "single", 0, 0, 0, 79),
     "tram":                 ("overhead_wire", 3.5, 0, None, 0, 0, "single", 0, 0, 0, 74),
     "metro-car":            ("third_rail", 2.8, 0, None, 0, 0, "single", 0, 0, 0, 80),
     "commuter-train-car":   ("overhead_wire", 4.5, 0, None, 0, 0, "single", 0, 0, 0, 82),
@@ -701,6 +800,8 @@ COSTS = {
     "articulated-lorry":    (160_000, 10, 1_200_000, 15, 8, 0.11, 3500, 5, 100_000, 0.3),
     "city-bus":             (280_000, 15, 900_000, "straight_line", 3, 0.35, 3000, 4, 15_000, 0.4),
     "articulated-bus":      (480_000, 15, 900_000, "straight_line", 3, 0.45, 4000, 4, 14_000, 0.4),
+    "electric-midibus":     (380_000, 12, 700_000, "straight_line", 3, 0.18, 2500, 4, 20_000, 0.4),
+    "electric-minibus":     (150_000, 8, 400_000, "straight_line", 5, 0.10, 1500, 5, 30_000, 0.4),
     "trolleybus":           (750_000, 20, 1_200_000, "straight_line", 3, 0.30, 3000, 3, 20_000, 0.4),
     "coach":                (350_000, 15, 1_500_000, 12, 5, 0.20, 4000, 5, 40_000, 0.4),
     "fire-engine":          (400_000, 20, 150_000, "straight_line", 5, 1.00, 8000, 4, 15_000, 0.7),
@@ -708,6 +809,9 @@ COSTS = {
     "refuse-truck":         (300_000, 10, 250_000, "straight_line", 5, 1.20, 6000, 6, 8_000, 0.4),
     "bicycle":              (700, 10, 30_000, 20, 5, 0.02, 60, 5, 4_000, 0.5),
     "motorcycle":           (9_000, 12, 100_000, 15, 5, 0.06, 300, 6, 30_000, 0.5),
+    "heritage-tram":        (900_000, 60, 2_500_000, "straight_line", 10, 2.00, 30_000, 2, 8_000, 0.6),
+    "hill-tram":            (950_000, 60, 2_500_000, "straight_line", 10, 2.20, 32_000, 2, 7_000, 0.6),
+    "heritage-streetcar":   (1_500_000, 60, 3_000_000, "straight_line", 10, 2.50, 40_000, 2, 9_000, 0.6),
     "tram":                 (3_200_000, 30, 2_500_000, "straight_line", 2, 1.20, 25_000, 3, 25_000, 0.5),
     "metro-car":            (2_000_000, 35, 4_000_000, "straight_line", 2, 0.60, 20_000, 2, 50_000, 0.5),
     "commuter-train-car":   (2_500_000, 35, 6_000_000, "straight_line", 2, 0.80, 25_000, 2, 60_000, 0.5),
@@ -724,6 +828,12 @@ COSTS = {
     "regional-turboprop":   (25_000_000, 25, 25_000_000, "straight_line", 10, 2.0, 250_000, 3, 80_000, 0.4),
     "helicopter":           (7_000_000, 25, 3_000_000, "straight_line", 15, 8.0, 150_000, 4, 20_000, 0.4),
     "hot-air-balloon":      (50_000, 10, 5_000, "straight_line", 5, 2.0, 3000, 5, 1_000, 0.5),
+}
+
+
+# Track gauge of each rail vehicle, mm; any rail vehicle not listed runs on standard gauge.
+GAUGE = {
+    "hill-tram": 1000,
 }
 
 
@@ -758,6 +868,7 @@ def spec_toml(v):
         f"step_free = {'true' if step_free else 'false'}",
         f"loading_min = {fnum(loading)}",
         f"max_units = {units}",
+    ] + ([f"gauge_mm = {GAUGE.get(vid, 1435)}"] if v["mode"] == "rail" else []) + [
         "",
         "[vehicle_performance]",
         f"acceleration_ms2 = {fnum(acc)}",
@@ -819,9 +930,9 @@ def spec_toml(v):
 ROLES = {
     "hatchback": "car", "saloon": "car", "estate": "car", "taxi": "taxi", "police-car": "police",
     "panel-van": "van", "rigid-lorry": "lorry", "articulated-lorry": "lorry", "city-bus": "bus",
-    "articulated-bus": "bus", "trolleybus": "trolleybus", "coach": "coach", "fire-engine": "fire",
+    "articulated-bus": "bus", "electric-midibus": "bus", "electric-minibus": "bus", "trolleybus": "trolleybus", "coach": "coach", "fire-engine": "fire",
     "ambulance": "ambulance", "refuse-truck": "refuse", "bicycle": "bicycle", "motorcycle": "motorcycle",
-    "tram": "tram", "metro-car": "metro", "commuter-train-car": "train", "high-speed-power-car": "train",
+    "tram": "tram", "heritage-tram": "tram", "hill-tram": "tram", "heritage-streetcar": "tram", "metro-car": "metro", "commuter-train-car": "train", "high-speed-power-car": "train",
     "high-speed-coach": "train", "electric-locomotive": "locomotive", "container-wagon": "wagon",
     "tank-wagon": "wagon", "hopper-wagon": "wagon", "ro-pax-ferry": "ship", "container-feeder": "ship",
     "fishing-trawler": "ship", "narrow-body-airliner": "aircraft", "regional-turboprop": "aircraft",

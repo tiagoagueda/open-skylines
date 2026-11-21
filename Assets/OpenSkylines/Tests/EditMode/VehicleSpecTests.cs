@@ -87,6 +87,22 @@ namespace OpenSkylines.Tests
             Assert.That(Codes("[vehicle_costs]\nresidual_pct = 120\n"), Has.Member("Error vehicle-costs"));
             Assert.That(Codes("[vehicle_costs]\nprice_eur = -5\n"), Has.Member("Error vehicle"));
             Assert.That(Codes("[vehicle_performance]\nempty_mass_t = 2.1\ngross_mass_t = 3.5\naxles = 2\n"), Is.Empty);
+            Assert.That(AssetChecks.Run(AssetDefinition.Parse(Minimal.Replace("role = \"van\"", "role = \"van\"\ngauge_mm = 1000")), null)
+                .Any(c => c.Severity == CheckSeverity.Warning), Is.True, "only rail vehicles have a gauge");
+        }
+
+        [Test]
+        public void RailVehiclesRunOnAGauge()
+        {
+            const string Tram = "id = \"t\"\ntype = \"vehicle\"\nmodel = \"m.glb\"\nwidth_m = 2.2\ndepth_m = 8.4\nheight_m = 3.3\n[vehicle]\nmode = \"rail\"\nmax_speed_kmh = 35\npassengers = 50\nrole = \"tram\"\n";
+            AssetDefinition standard = AssetDefinition.Parse(Tram);
+            Assert.That(standard.Spec.GaugeMm, Is.EqualTo(VehicleSpec.StandardGaugeMm), "standard gauge unless the file says otherwise");
+            AssetDefinition metre = AssetDefinition.Parse(Tram.Replace("role = \"tram\"", "role = \"tram\"\ngauge_mm = 1000"));
+            Assert.That(metre.Spec.GaugeMm, Is.EqualTo(1000));
+            Assert.That(AssetDefinition.Parse(metre.ToToml()).Spec.GaugeMm, Is.EqualTo(1000), "round trip");
+            Assert.That(AssetDefinition.Parse(Minimal).Spec.GaugeMm, Is.Zero, "road vehicles have none");
+            AssetDefinition odd = AssetDefinition.Parse(Tram.Replace("role = \"tram\"", "role = \"tram\"\ngauge_mm = 3000"));
+            Assert.That(AssetChecks.Run(odd, null).Any(c => c.Severity == CheckSeverity.Warning && c.Code == "vehicle-performance"), Is.True);
         }
 
         [Test]

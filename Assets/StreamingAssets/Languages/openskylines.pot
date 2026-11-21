@@ -646,6 +646,15 @@ msgid "A vehicle needs an empty and a gross mass, the gross mass at least the em
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "A rail vehicle needs a track gauge between {0} and {1} mm, such as 1435 (standard) or 1000 (metre gauge)."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Only rail vehicles have a track gauge."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "A road or rail vehicle needs its number of axles."
 msgstr ""
 
@@ -6702,6 +6711,26 @@ msgstr ""
 msgid "A four-axle mainline electric locomotive for passenger or freight trains."
 msgstr ""
 
+#. name of the asset core.europe-vehicles/electric-midibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus/asset.toml
+msgid "Electric midibus"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/electric-midibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus/asset.toml
+msgid "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/electric-minibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
+msgid "Electric minibus"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/electric-minibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
+msgid "A 7 m battery-electric minibus with a ramp, for low-demand lines to outlying neighbourhoods."
+msgstr ""
+
 #. name of the asset core.europe-vehicles/estate.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/estate/asset.toml
 msgid "Estate car"
@@ -6752,6 +6781,26 @@ msgstr ""
 msgid "A light twin-engine helicopter for air ambulance or police work."
 msgstr ""
 
+#. name of the asset core.europe-vehicles/heritage-streetcar.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-streetcar/asset.toml
+msgid "Heritage streetcar"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/heritage-streetcar.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-streetcar/asset.toml
+msgid "A 14 m single-car, double-ended streetcar on two bogies, the long avenue type, on standard-gauge track."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/heritage-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-tram/asset.toml
+msgid "Heritage tram"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/heritage-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-tram/asset.toml
+msgid "A 9 m single-car, two-axle tram with a trolley pole and open-feel wooden interior, on standard-gauge street track."
+msgstr ""
+
 #. name of the asset core.europe-vehicles/high-speed-coach.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-coach/asset.toml
 msgid "High-speed coach"
@@ -6770,6 +6819,16 @@ msgstr ""
 #. description of the asset core.europe-vehicles/high-speed-power-car.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-power-car/asset.toml
 msgid "The streamlined leading car of a high-speed trainset, 320 km/h."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/hill-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hill-tram/asset.toml
+msgid "Hill tram"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/hill-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hill-tram/asset.toml
+msgid "A compact 8.4 m two-axle tram for steep, narrow old-town streets and tight curves, on metre-gauge track."
 msgstr ""
 
 #. name of the asset core.europe-vehicles/hopper-wagon.

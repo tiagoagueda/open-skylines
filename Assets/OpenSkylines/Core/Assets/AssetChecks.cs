@@ -317,13 +317,15 @@ namespace OpenSkylines.Core.Assets
         /// <summary>Heaviest axle on European main lines (line class E), tonnes.</summary>
         public const double MaxRailAxleTonnes = 25;
         public const double MaxAccelerationMs2 = 15;
+        /// <summary>Narrowest and widest track gauges a rail vehicle may run on, mm (the rail presets' range).</summary>
+        public const int MinGaugeMm = 600, MaxGaugeMm = 1700;
         public const double MaxBrakingMs2 = 12;
 
         static void CheckVehicleSpec(AssetDefinition asset, VehicleSpec s, Action<CheckSeverity, string, string> add)
         {
             double[] amounts =
             {
-                s.Seats, s.Standing, s.WheelchairSpaces, s.Crew, s.CargoCubicMetres, s.Doors, s.BoardingSeconds, s.LoadingMinutes, s.MaxUnits,
+                s.Seats, s.Standing, s.WheelchairSpaces, s.Crew, s.CargoCubicMetres, s.Doors, s.BoardingSeconds, s.LoadingMinutes, s.MaxUnits, s.GaugeMm,
                 s.AccelerationMs2, s.BrakingMs2, s.EmergencyBrakingMs2, s.PowerKw, s.EmptyMassTonnes, s.GrossMassTonnes, s.Axles, s.TurningRadiusMetres, s.MaxGradientPercent,
                 s.PrimaryPerKm, s.PrimaryRangeKm, s.SecondaryPerKm, s.SecondaryRangeKm, s.Co2GramsPerKm, s.NoxGramsPerKm, s.ParticulatesMgPerKm, s.NoiseDb,
                 s.PriceEuros, s.LifeYears, s.LifeKm, s.DepreciationPercentPerYear, s.ResidualPercent, s.MaintenanceEurosPerKm, s.MaintenanceEurosPerYear,
@@ -370,6 +372,15 @@ namespace OpenSkylines.Core.Assets
             if (s.GrossMassTonnes <= 0 || s.GrossMassTonnes < s.EmptyMassTonnes)
             {
                 add(CheckSeverity.Warning, "vehicle-performance", T("A vehicle needs an empty and a gross mass, the gross mass at least the empty one."));
+            }
+
+            if (asset.Mode == VehicleMode.Rail && (s.GaugeMm < MinGaugeMm || s.GaugeMm > MaxGaugeMm))
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("A rail vehicle needs a track gauge between {0} and {1} mm, such as 1435 (standard) or 1000 (metre gauge).", MinGaugeMm, MaxGaugeMm));
+            }
+            else if (asset.Mode != VehicleMode.Rail && s.GaugeMm != 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("Only rail vehicles have a track gauge."));
             }
 
             bool onGround = asset.Mode == VehicleMode.Road || asset.Mode == VehicleMode.Rail;

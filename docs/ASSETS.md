@@ -151,6 +151,7 @@ boarding_s = 2.0       # seconds per passenger per door, boarding or alighting
 step_free = true       # low floor or level boarding
 loading_min = 0.0      # minutes to load or unload a full cargo
 max_units = 1          # rail: most cars of this kind in one train
+gauge_mm = 1435        # rail only: track gauge it runs on (1435 standard, 1000 metre); default 1435
 
 [vehicle_performance]
 acceleration_ms2 = 1.3       # from standstill at full load; 0 when hauled
@@ -215,7 +216,9 @@ The same keys serve every mode:
   train (a locomotive with its train, a power car with its trainset); hauled
   coaches and wagons have `power_kw = 0`, no acceleration and
   `primary = "none"`, but brakes of their own. `turning_radius_m` is the
-  tightest curve it can take; `max_units` how many run coupled.
+  tightest curve it can take; `max_units` how many run coupled;
+  `gauge_mm` the track gauge (a metre-gauge tram only runs on metre-gauge
+  track, see the rail presets).
 - **Water.** Acceleration and braking are tiny (a ferry's crash stop is
   about 0.1 m/s²); `turning_radius_m` is the turning circle; no axles.
 - **Air.** Acceleration is on the take-off run and braking on the landing
@@ -415,10 +418,14 @@ template, so they are translated like the rest of the game.
 
 ## The base game's vehicles
 
-`core.europe-vehicles` holds 33 generic European vehicles, none copying a
+`core.europe-vehicles` holds 38 generic European vehicles, none copying a
 real make: hatchback, saloon, estate, taxi, police car, panel van, rigid and
-articulated lorries, city, articulated and trolley buses, coach, fire engine,
-ambulance, refuse lorry, bicycle and motorcycle; tram, metro car, commuter
+articulated lorries, city, articulated and trolley buses, a battery-electric
+midibus (8.5 m) and minibus (7 m) for low-demand lines and outlying
+neighbourhoods, coach, fire engine, ambulance, refuse lorry, bicycle and
+motorcycle; the long modern tram and three single-car heritage-style trams
+(a two-axle heritage tram, a compact metre-gauge hill tram for steep, tight
+old-town streets, and a 14 m double-ended streetcar on two bogies), metro car, commuter
 train car, high-speed power car and coach, electric locomotive, container,
 tank and hopper wagons; ro-pax ferry, container feeder ship and fishing
 trawler; narrow-body airliner, regional turboprop, helicopter and hot-air
