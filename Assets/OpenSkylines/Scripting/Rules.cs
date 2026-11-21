@@ -74,6 +74,7 @@ namespace OpenSkylines.Scripting
             Current = ruleset;
             ImposedByScenario = imposedByScenario;
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
+            Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
         }
 
         /// <summary>The utility ownership a ruleset's <c>networks</c> table gives.</summary>
@@ -93,6 +94,7 @@ namespace OpenSkylines.Scripting
             ImposedByScenario = false;
             GodMode = false;
             Core.Utilities.UtilityRules.Current = null;
+            Core.Zoning.ZoneCatalog.Clear();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

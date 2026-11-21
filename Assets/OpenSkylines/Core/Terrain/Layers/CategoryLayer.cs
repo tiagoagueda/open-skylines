@@ -157,7 +157,14 @@ namespace OpenSkylines.Core.Terrain.Layers
         /// scenario editor, or a political decision in a game) is decided by the caller.
         /// Returns the number of cells changed.
         /// </summary>
-        public int Paint(float2 centre, float radius, byte value)
+        public int Paint(float2 centre, float radius, byte value) => Paint(centre, radius, value, null);
+
+        /// <summary>
+        /// Changes the cells within a radius of a point for which allowed(cell
+        /// centre) is true (every cell when allowed is null). Returns the number
+        /// of cells changed.
+        /// </summary>
+        public int Paint(float2 centre, float radius, byte value, Func<float2, bool> allowed)
         {
             int2 lo = math.max((int2)math.floor((centre - radius - Map.Min) / CellSize), 0);
             int2 hi = math.min((int2)math.ceil((centre + radius - Map.Min) / CellSize), new int2(CellsX(0) - 1, CellsZ(0) - 1));
@@ -166,7 +173,8 @@ namespace OpenSkylines.Core.Terrain.Layers
             {
                 for (int i = lo.x; i <= hi.x; i++)
                 {
-                    if (math.distance(CellPosition(0, i, j), centre) > radius || Get(0, i, j) == value)
+                    float2 position = CellPosition(0, i, j);
+                    if (math.distance(position, centre) > radius || Get(0, i, j) == value || (allowed != null && !allowed(position)))
                     {
                         continue;
                     }
@@ -174,6 +182,33 @@ namespace OpenSkylines.Core.Terrain.Layers
                     SetOverride(i, j, value == Original(0, i, j) ? NotOverridden : value);
                     changed++;
                 }
+            }
+
+            if (changed > 0)
+            {
+                Revision++;
+                Changed?.Invoke(new float4(Map.Min + (float2)lo * CellSize, Map.Min + (float2)hi * CellSize));
+            }
+
+            return changed;
+        }
+
+        /// <summary>Sets a list of level-0 cells to one value. Returns the number changed.</summary>
+        public int SetCells(IReadOnlyList<int2> cells, byte value)
+        {
+            int changed = 0;
+            int2 lo = new int2(int.MaxValue), hi = new int2(int.MinValue);
+            foreach (int2 c in cells)
+            {
+                if (c.x < 0 || c.y < 0 || c.x >= CellsX(0) || c.y >= CellsZ(0) || Get(0, c.x, c.y) == value)
+                {
+                    continue;
+                }
+
+                SetOverride(c.x, c.y, value == Original(0, c.x, c.y) ? NotOverridden : value);
+                lo = math.min(lo, c);
+                hi = math.max(hi, c);
+                changed++;
             }
 
             if (changed > 0)

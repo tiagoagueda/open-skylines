@@ -54,6 +54,9 @@ namespace OpenSkylines.Scripting
         public long FrontSetbackCm { get; internal set; }
         /// <summary>Parking spaces required per 100 m² of floor area, in thousandths.</summary>
         public long ParkingPer100M2Milli { get; internal set; }
+
+        /// <summary>The full planning rules (setbacks, coverage, plot sizes, uses, parking) the zoning and building code use.</summary>
+        public Core.Zoning.ZoneRules Rules { get; internal set; }
     }
 
     /// <summary>One tax, who sets it and how much of it the municipality keeps.</summary>

@@ -41,6 +41,12 @@ namespace OpenSkylines.Scripting
         public int ElectionTermYears => Elections.TermYears;
         public IReadOnlyList<TaxRule> Taxes { get; private set; }
         public IReadOnlyList<LandUseClass> LandUseClasses { get; private set; }
+
+        /// <summary>The planning rules of every land-use class, in the same order (the zoning layer stores index + 1).</summary>
+        public IReadOnlyList<Core.Zoning.ZoneRules> Zones { get; private set; }
+
+        /// <summary>How long construction takes.</summary>
+        public Core.Zoning.ConstructionRules Construction { get; private set; }
         public IReadOnlyList<ServiceRule> Services { get; private set; }
         public TrafficRules Traffic { get; private set; }
         public DebtRules Debt { get; private set; }
@@ -156,6 +162,8 @@ namespace OpenSkylines.Scripting
                 r.Elections = ReadElections(reader);
                 r.Taxes = ReadTaxes(reader);
                 r.LandUseClasses = ReadLandUse(reader);
+                r.Zones = r.LandUseClasses.Select(c => c.Rules).ToList();
+                r.Construction = ZoneRulesReader.ReadConstruction(reader);
                 r.ReadApprovals(reader);
                 r.Services = ReadServices(reader);
                 r.ReadNetworks(reader);
@@ -342,6 +350,7 @@ namespace OpenSkylines.Scripting
                     ParkingPer100M2Milli = c.Fixed("parking_per_100m2", 1000, 0, 0, 100_000),
                 };
                 luc.Name = c.String("name", luc.Id);
+                luc.Rules = ZoneRulesReader.Read(c, luc, classes.Count);
                 classes.Add(luc);
             }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using OpenSkylines.Core.Terrain.Layers;
 using Unity.Mathematics;
 using PlanInfo = OpenSkylines.Core.Terrain.Layers.LandUsePlan;
+using ZoningInfo = OpenSkylines.Core.Zoning.ZoningMap;
 
 namespace OpenSkylines.Core.Terrain
 {
@@ -65,9 +66,10 @@ namespace OpenSkylines.Core.Terrain
         /// </summary>
         public CategoryLayer Layer(string name)
         {
-            if (!m_Layers.TryGetValue(name, out CategoryLayer layer) && name == PlanInfo.LayerName)
+            if (!m_Layers.TryGetValue(name, out CategoryLayer layer) && (name == PlanInfo.LayerName || name == ZoningInfo.LayerName))
             {
-                layer = new CategoryLayer(name, Definition, PlanInfo.CellFactor, new UniformCategorySource());
+                int factor = name == PlanInfo.LayerName ? PlanInfo.CellFactor : ZoningInfo.CellFactor;
+                layer = new CategoryLayer(name, Definition, factor, new UniformCategorySource());
                 m_Layers[name] = layer;
             }
 
@@ -75,6 +77,9 @@ namespace OpenSkylines.Core.Terrain
         }
 
         public CategoryLayer LandUsePlan => Layer(PlanInfo.LayerName);
+
+        /// <summary>The player's zoning (see <see cref="ZoningInfo"/>). Every map has one; it starts empty.</summary>
+        public CategoryLayer Zoning => Layer(ZoningInfo.LayerName);
 
         public IEnumerable<CategoryLayer> AllLayers => m_Layers.Values;
 

@@ -74,22 +74,104 @@ return {
   -- Debt may reach twice the average yearly revenue of the last three years.
   debt = { revenue_multiple = 2.0, years = 3 },
 
-  -- Land-use plan zones ----------------------------------------------------
-  -- Groups: residential, commercial, industrial, mixed, agricultural,
-  -- natural, protected. other_use_share is the floor area a zone may give
-  -- to other uses (zones are not exclusive).
+  -- Zone types of the land-use plan. Groups: residential, commercial,
+  -- industrial, mixed, agricultural, natural, protected.
+  --
+  -- Each zone carries real planning rules (in the spirit of a French PLU):
+  --   plan               land-use plan classes it may be painted on (default: its group's)
+  --   max_height_m       ground to the top of the roof
+  --   max_floor_area_ratio  floor area above ground per plot area
+  --   max_site_coverage  share of the plot the building may cover
+  --   setbacks_m         gaps to the street (front), the neighbours (side) and the back
+  --   plot_m             sizes of generated plots along the street
+  --   uses               shares of floor area per use: housing, shops, offices,
+  --                      industry, farming. A number is a maximum; { min, max } both.
+  --                      Zones are not exclusive: homes may have shops below.
+  --   main_use           the use the zone is for (default: the one with the largest maximum)
+  --   icon, colour       Lucide pictogram name and map colour for the zoning tool
+  --   parking            spaces required per home and per 100 m2 of each use
+  -- Short forms other rulesets use: front_setback_m, other_use_share (share
+  -- the other uses may take) and parking_per_100m2 (spaces per 100 m2 of any use).
   land_use_classes = {
-    { id = "residential_low",    name = "Houses",                 group = "residential", max_height_m = 10, max_floor_area_ratio = 0.6, other_use_share = 0.05, front_setback_m = 5, parking_per_100m2 = 1 },
-    { id = "residential_medium", name = "Terraces and low flats", group = "residential", max_height_m = 20, max_floor_area_ratio = 1.5, other_use_share = 0.1,  front_setback_m = 3, parking_per_100m2 = 0.8 },
-    { id = "residential_high",   name = "Apartment blocks",       group = "residential", max_height_m = 60, max_floor_area_ratio = 3.0, other_use_share = 0.15, front_setback_m = 3, parking_per_100m2 = 0.8 },
-    { id = "mixed_centre",       name = "Town centre",            group = "mixed",       max_height_m = 35, max_floor_area_ratio = 3.0, other_use_share = 0.5,  parking_per_100m2 = 0.3 },
-    { id = "commercial",         name = "Shops and offices",      group = "commercial",  max_height_m = 25, max_floor_area_ratio = 2.0, other_use_share = 0.2,  front_setback_m = 3, parking_per_100m2 = 2 },
-    { id = "industrial_light",   name = "Light industry",         group = "industrial",  max_height_m = 20, max_floor_area_ratio = 1.0, max_pollution_class = 1, other_use_share = 0.1, front_setback_m = 10, parking_per_100m2 = 1 },
-    { id = "industrial_heavy",   name = "Heavy industry",         group = "industrial",  max_height_m = 45, max_floor_area_ratio = 0.8, max_pollution_class = 3, front_setback_m = 15, parking_per_100m2 = 0.5 },
-    { id = "agricultural",       name = "Farmland",               group = "agricultural", max_height_m = 10, max_floor_area_ratio = 0.05 },
-    { id = "natural",            name = "Natural area",           group = "natural" },
-    { id = "protected",          name = "Nature reserve",         group = "protected" },
+    { id = "residential_low", name = "Houses", group = "residential", icon = "house", colour = "#9be07a",
+      other_use_share = 0.05, front_setback_m = 5, parking_per_100m2 = 1,  -- short summary for systems that read only these
+      max_height_m = 10, max_floor_area_ratio = 0.6, max_site_coverage = 0.4,
+      setbacks_m = { front = 5, side = 3, rear = 6 },
+      plot_m = { min_frontage = 12, max_frontage = 20, min_depth = 25, max_depth = 40 },
+      main_use = "housing",
+      uses = { housing = { min = 0.85, max = 1 }, shops = 0.15, offices = 0.1 },
+      parking = { per_home = 1.5, per_100m2_shops = 2, per_100m2_offices = 1.5 } },
+
+    { id = "residential_medium", name = "Terraces and low flats", group = "residential", icon = "building", colour = "#5cbf4a",
+      other_use_share = 0.1, front_setback_m = 3, parking_per_100m2 = 0.8,  -- short summary for systems that read only these
+      max_height_m = 20, max_floor_area_ratio = 1.5, max_site_coverage = 0.6,
+      setbacks_m = { front = 3, side = 0, rear = 5 },
+      plot_m = { min_frontage = 8, max_frontage = 16, min_depth = 20, max_depth = 35 },
+      main_use = "housing",
+      uses = { housing = { min = 0.7, max = 1 }, shops = 0.3, offices = 0.15 },
+      parking = { per_home = 1, per_100m2_shops = 2, per_100m2_offices = 1.5 } },
+
+    { id = "residential_high", name = "Apartment blocks", group = "residential", icon = "building-2", colour = "#2f8f2a",
+      other_use_share = 0.15, front_setback_m = 3, parking_per_100m2 = 0.8,  -- short summary for systems that read only these
+      max_height_m = 60, max_floor_area_ratio = 3.0, max_site_coverage = 0.5,
+      setbacks_m = { front = 3, side = 5, rear = 8 },
+      plot_m = { min_frontage = 25, max_frontage = 50, min_depth = 30, max_depth = 50 },
+      main_use = "housing",
+      uses = { housing = { min = 0.7, max = 1 }, shops = 0.3, offices = 0.2 },
+      parking = { per_home = 1.2, per_100m2_shops = 2, per_100m2_offices = 1.5 } },
+
+    { id = "mixed_centre", name = "Town centre", group = "mixed", icon = "blocks", colour = "#c878d2", plan = { "residential", "commercial" },
+      other_use_share = 0.5, parking_per_100m2 = 0.3,  -- short summary for systems that read only these
+      max_height_m = 35, max_floor_area_ratio = 3.0, max_site_coverage = 0.8,
+      setbacks_m = { front = 0, side = 0, rear = 4 },
+      plot_m = { min_frontage = 8, max_frontage = 20, min_depth = 15, max_depth = 35 },
+      main_use = "housing",
+      uses = { housing = 0.9, shops = 0.6, offices = 0.6 },
+      parking = { per_home = 0.5, per_100m2_shops = 1, per_100m2_offices = 1 } },
+
+    { id = "commercial", name = "Shops and offices", group = "commercial", icon = "store", colour = "#5082e6",
+      other_use_share = 0.2, front_setback_m = 3, parking_per_100m2 = 2,  -- short summary for systems that read only these
+      max_height_m = 25, max_floor_area_ratio = 2.0, max_site_coverage = 0.7,
+      setbacks_m = { front = 3, side = 0, rear = 3 },
+      plot_m = { min_frontage = 15, max_frontage = 40, min_depth = 25, max_depth = 50 },
+      main_use = "shops",
+      uses = { shops = 1, offices = 1, housing = 0.2 },
+      parking = { per_home = 1, per_100m2_shops = 3, per_100m2_offices = 2 } },
+
+    { id = "industrial_light", name = "Light industry", group = "industrial", icon = "warehouse", colour = "#e6c83c",
+      other_use_share = 0.1, front_setback_m = 10, parking_per_100m2 = 1,  -- short summary for systems that read only these
+      max_height_m = 20, max_floor_area_ratio = 1.0, max_site_coverage = 0.6, max_pollution_class = 1,
+      setbacks_m = { front = 10, side = 5, rear = 5 },
+      plot_m = { min_frontage = 30, max_frontage = 60, min_depth = 40, max_depth = 80 },
+      main_use = "industry",
+      uses = { industry = { min = 0.6, max = 1 }, offices = 0.3, shops = 0.1 },
+      parking = { per_100m2_industry = 0.5, per_100m2_offices = 1.5, per_100m2_shops = 2 } },
+
+    { id = "industrial_heavy", name = "Heavy industry", group = "industrial", icon = "factory", colour = "#c8742a",
+      front_setback_m = 15, parking_per_100m2 = 0.5,  -- short summary for systems that read only these
+      max_height_m = 45, max_floor_area_ratio = 0.8, max_site_coverage = 0.6, max_pollution_class = 3,
+      setbacks_m = { front = 15, side = 10, rear = 10 },
+      plot_m = { min_frontage = 50, max_frontage = 120, min_depth = 60, max_depth = 150 },
+      main_use = "industry",
+      uses = { industry = { min = 0.9, max = 1 }, offices = 0.1 },
+      parking = { per_100m2_industry = 0.3, per_100m2_offices = 1.5 } },
+
+    { id = "agricultural", name = "Farmland", group = "agricultural", icon = "tractor", colour = "#cdbe78",
+      max_height_m = 10, max_floor_area_ratio = 0.05, max_site_coverage = 0.05,
+      setbacks_m = { front = 10, side = 10, rear = 10 },
+      plot_m = { min_frontage = 40, max_frontage = 100, min_depth = 80, max_depth = 200 },
+      main_use = "farming",
+      uses = { farming = { min = 0.6, max = 1 }, housing = 0.4 },
+      parking = { per_home = 2 } },
+
+    { id = "natural",   name = "Natural area",   group = "natural",   icon = "trees" },
+    { id = "protected", name = "Nature reserve", group = "protected", icon = "leaf" },
   },
+
+  -- How long building takes: site and foundations, then each basement level,
+  -- each floor, and the fit-out per 100 m2. A house takes about 7 months, a
+  -- six-storey block a little over a year, a tower two to three years.
+  construction = { base_days = 120, days_per_basement_level = 25, days_per_floor = 30, days_per_100m2 = 1 },
 
   -- Who runs what ------------------------------------------------------------
   -- Every city service is the municipality's. Courts and prisons stay with

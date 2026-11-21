@@ -188,6 +188,33 @@ Groups: `residential`, `commercial`, `industrial`, `mixed`,
 `other_use_share` is the floor area that may go to other uses (shops under
 flats). `max_pollution_class` runs from 0 (none) to 3 (heavy industry).
 
+That short form is enough; zoning and the building generator also read a
+full form (any key may be left out, and wins over the short one):
+
+```lua
+{ id = "residential_low", name = "Houses", group = "residential",
+  icon = "house", colour = "#9be07a",                  -- toolbar pictogram (Lucide name), map colour
+  plan = { "residential" },                            -- land-use plan classes it may be painted on
+  max_height_m = 10, max_floor_area_ratio = 0.6,
+  max_site_coverage = 0.4,                             -- share of the plot the building covers
+  setbacks_m = { front = 5, side = 3, rear = 6 },
+  plot_m = { min_frontage = 12, max_frontage = 20, min_depth = 25, max_depth = 40 },
+  main_use = "housing",
+  uses = { housing = { min = 0.85, max = 1 }, shops = 0.15, offices = 0.1 },  -- a number is a maximum
+  parking = { per_home = 1.5, per_100m2_shops = 2, per_100m2_offices = 1.5 } },
+```
+
+Plan classes: `residential`, `commercial`, `industrial_light`,
+`industrial_heavy`, `agricultural`, `natural`, `protected`, `park`,
+`transport`; without `plan` a zone sits on its group's classes. Uses:
+`housing`, `shops`, `offices`, `industry`, `farming`; the minimums must fit
+in 100 % and the maximums must reach it. Parking keys: `per_home`,
+`per_100m2_housing`, `per_100m2_shops`, `per_100m2_offices`,
+`per_100m2_industry`. How long building takes is ruleset-wide:
+`construction = { base_days = 120, days_per_basement_level = 25,
+days_per_floor = 30, days_per_100m2 = 1 }`. See
+[design/LAND.md](design/LAND.md) for how the game uses them.
+
 ### Services and networks
 
 ```lua
