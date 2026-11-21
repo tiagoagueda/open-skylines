@@ -1,0 +1,14 @@
+# The game's goods and industries, shipped as a package like any mod.
+# Mods add goods and production chains with their own "economy" files.
+id = "core.economy"
+name = "Goods and industries"
+description = "Twenty-eight basic goods from farm and quarry to shop, and the industries that make and sell them."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+api = "1"
+kind = ["lua"]
+economy = ["economy/goods.lua"]
+# Money matters the ruleset leaves to the economy: fees, transfers, grants,
+# bank terms, minimum wage and starting money, per ruleset.
+fiscal = ["economy/fiscal.lua"]

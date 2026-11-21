@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Simulation;
 using UnityEngine;
@@ -64,6 +65,15 @@ namespace OpenSkylines.Scripting
             Rules.Activate(chosen, imposed);
             Loaded = resolution;
             PackageLanguages.Use(resolution.LoadOrder);
+
+            // Goods and industries from every package, and the economy's rules from the ruleset.
+            int before = errors.Count;
+            GoodsCatalog catalog = EconomyContent.LoadCatalog(resolution.LoadOrder, clock, errors);
+            List<FiscalProfile> profiles = EconomyContent.LoadFiscalProfiles(resolution.LoadOrder, clock, errors);
+            EconomySession.Reset();
+            EconomySession.Prepare(errors.Count == before ? catalog : null,
+                new RulesetFiscalRules(chosen, FiscalProfile.For(profiles, chosen.FullId), clock));
+            EconomyContent.RegisterStats();
             return true;
         }
 
