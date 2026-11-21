@@ -200,13 +200,14 @@ namespace OpenSkylines.Presentation.Buildings
             float yaw = AssetModels.YawOf(f.Forward);
             float2 rel = f.Centre - plot.Centre;
             float2 local = new float2(math.dot(rel, plot.Right), math.dot(rel, plot.Forward));
+            float ground = b.GroundLevel; // local functions cannot capture the in parameter
             // Room between the footprint and the plot edge on each side: front, back, right, left.
             float front = plot.HalfSize.y - (local.y + f.HalfSize.y), back = plot.HalfSize.y + (local.y - f.HalfSize.y);
             float right = plot.HalfSize.x - (local.x + f.HalfSize.x), left = plot.HalfSize.x + (local.x - f.HalfSize.x);
 
             void Put(string id, float2 p, float turn)
             {
-                m_Kit.Add(($"{SiteStages.KitPackage}/{id}", new Vector3(p.x, Height(map, p, b.GroundLevel), p.y), yaw + turn));
+                m_Kit.Add(($"{SiteStages.KitPackage}/{id}", new Vector3(p.x, Height(map, p, ground), p.y), yaw + turn));
             }
 
             // Cabins stand along the front if there is room, else the back, else just outside the footprint's side.
