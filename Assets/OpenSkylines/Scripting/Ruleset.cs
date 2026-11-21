@@ -57,6 +57,9 @@ namespace OpenSkylines.Scripting
         /// <summary>Railway engineering per kind (gauge, speed, spacing, limits, power, costs) from the <c>rail</c> table; owners and running sides are added by Rules.RailRulesOf.</summary>
         public Core.Rail.RailRules Rail { get; private set; }
 
+        /// <summary>Tunnel limits, safety equipment spacing, fit-out prices and speed limits from the <c>tunnels</c> table (docs/TUNNELS.md).</summary>
+        public Core.Underground.TunnelRules Tunnels { get; private set; }
+
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
         readonly LuaSandbox m_Sandbox;
@@ -177,6 +180,7 @@ namespace OpenSkylines.Scripting
                 r.Debt = ReadDebt(reader);
                 r.TransportFacilities = ReadTransportFacilities(reader);
                 r.Rail = ReadRail(reader);
+                r.Tunnels = ReadTunnels(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -633,6 +637,82 @@ namespace OpenSkylines.Scripting
         /// and <c>third_rail_max_speed</c>. Kinds
         /// and fields left out keep the game's defaults (docs/RULESETS.md).
         /// </summary>
+        /// <summary>
+        /// The <c>tunnels</c> table: lengths in metres, grades as fractions,
+        /// money in euros, power in kW, speeds in km/h. Anything left out keeps
+        /// the game's default (docs/TUNNELS.md).
+        /// </summary>
+        static Core.Underground.TunnelRules ReadTunnels(LuaTableReader root)
+        {
+            var rules = new Core.Underground.TunnelRules();
+            LuaTableReader t = root.Table("tunnels");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            float Metres(string key, float fallback, float max) => t.Fixed(key, 1000, (long)Math.Round(fallback * 1000.0), 0, (long)(max * 1000)) / 1000f;
+            float Grade(string key, float fallback) => t.Fixed(key, 10_000, (long)Math.Round(fallback * 10_000.0), 0, 3_000) / 10_000f;
+            long Cents(string key, long fallback) => t.Fixed(key, 100, fallback, 0, 100_000_000_000);
+            float Kw(string key, float fallback) => t.Fixed(key, 1000, (long)Math.Round(fallback * 1000.0), 0, 100_000_000) / 1000f;
+            int Kmh(string key, int fallback) => (int)t.Integer(key, fallback, 10, 400);
+
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            string K(string key)
+            {
+                known.Add(key);
+                return key;
+            }
+
+            rules.RoadMaxGrade = Grade(K("road_max_grade"), rules.RoadMaxGrade);
+            rules.RoadMaxLength = Metres(K("road_max_length"), rules.RoadMaxLength, 200_000f);
+            rules.SingleBoreTwoWayMaxLength = Metres(K("single_bore_two_way_max_length"), rules.SingleBoreTwoWayMaxLength, 200_000f);
+            rules.SingleBoreMaxLanesEachWay = (int)t.Integer(K("single_bore_max_lanes_each_way"), rules.SingleBoreMaxLanesEachWay, 1, 6);
+            rules.RailTwinBoreFrom = Metres(K("rail_twin_bore_from"), rules.RailTwinBoreFrom, 200_000f);
+            rules.LightingFrom = Metres(K("lighting_from"), rules.LightingFrom, 10_000f);
+            rules.MechanicalVentilationFrom = Metres(K("mechanical_ventilation_from"), rules.MechanicalVentilationFrom, 50_000f);
+            rules.JetFanSpacing = Math.Max(10f, Metres(K("jet_fan_spacing"), rules.JetFanSpacing, 2_000f));
+            rules.VentilationShaftFrom = Metres(K("ventilation_shaft_from"), rules.VentilationShaftFrom, 200_000f);
+            rules.VentilationShaftSpacing = Math.Max(100f, Metres(K("ventilation_shaft_spacing"), rules.VentilationShaftSpacing, 50_000f));
+            rules.EmergencyExitsFrom = Metres(K("emergency_exits_from"), rules.EmergencyExitsFrom, 50_000f);
+            rules.EmergencyExitSpacing = Math.Max(50f, Metres(K("emergency_exit_spacing"), rules.EmergencyExitSpacing, 10_000f));
+            rules.EmergencyStationSpacing = Math.Max(10f, Metres(K("emergency_station_spacing"), rules.EmergencyStationSpacing, 5_000f));
+            rules.LayByFrom = Metres(K("lay_by_from"), rules.LayByFrom, 200_000f);
+            rules.LayBySpacing = Math.Max(100f, Metres(K("lay_by_spacing"), rules.LayBySpacing, 20_000f));
+            rules.ImmersedTubeCover = Metres(K("immersed_tube_cover"), rules.ImmersedTubeCover, 20f);
+            rules.SubseaRockCover = Metres(K("subsea_rock_cover"), rules.SubseaRockCover, 200f);
+            rules.ExitShaftMaxDepth = Metres(K("exit_shaft_max_depth"), rules.ExitShaftMaxDepth, 500f);
+            rules.FitOutPerMetreCents = Cents(K("fit_out_per_metre"), rules.FitOutPerMetreCents);
+            rules.JetFanPairCents = Cents(K("jet_fan_pair"), rules.JetFanPairCents);
+            rules.ShaftHeadCents = Cents(K("shaft_head"), rules.ShaftHeadCents);
+            rules.ShaftPerMetreDeepCents = Cents(K("shaft_per_metre_deep"), rules.ShaftPerMetreDeepCents);
+            rules.CrossPassagePerMetreCents = Cents(K("cross_passage_per_metre"), rules.CrossPassagePerMetreCents);
+            rules.ExitShaftCents = Cents(K("exit_shaft"), rules.ExitShaftCents);
+            rules.ExitShaftPerMetreDeepCents = Cents(K("exit_shaft_per_metre_deep"), rules.ExitShaftPerMetreDeepCents);
+            rules.EscapeGalleryPerMetreCents = Cents(K("escape_gallery_per_metre"), rules.EscapeGalleryPerMetreCents);
+            rules.LayByCents = Cents(K("lay_by"), rules.LayByCents);
+            rules.PortalCents = Cents(K("portal"), rules.PortalCents);
+            rules.UpkeepPerMetreYearCents = Cents(K("upkeep_per_metre"), rules.UpkeepPerMetreYearCents);
+            rules.LightingKwPerMetre = Kw(K("lighting_kw_per_metre"), rules.LightingKwPerMetre);
+            rules.ThresholdZoneKw = Kw(K("threshold_zone_kw"), rules.ThresholdZoneKw);
+            rules.JetFanPairKw = Kw(K("jet_fan_pair_kw"), rules.JetFanPairKw);
+            rules.ShaftFansKw = Kw(K("shaft_fans_kw"), rules.ShaftFansKw);
+            rules.VentilationDutyBp = (int)t.Fixed(K("ventilation_duty"), 10_000, rules.VentilationDutyBp, 0, 10_000);
+            rules.OneWaySpeedLimitKmh = Kmh(K("one_way_speed_limit"), rules.OneWaySpeedLimitKmh);
+            rules.TwoWaySpeedLimitKmh = Kmh(K("two_way_speed_limit"), rules.TwoWaySpeedLimitKmh);
+            rules.NoLaneChanges = t.Bool(K("no_lane_changes"), rules.NoLaneChanges);
+
+            foreach ((string key, LuaValue _) in t.Entries())
+            {
+                if (!known.Contains(key))
+                {
+                    throw t.Error($"unknown entry '{key}' (expected {string.Join(", ", known)})");
+                }
+            }
+
+            return rules;
+        }
+
         static Core.Rail.RailRules ReadRail(LuaTableReader root)
         {
             Core.Rail.RailRules rules = Core.Rail.RailRules.Default();

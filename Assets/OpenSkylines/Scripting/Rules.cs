@@ -76,6 +76,7 @@ namespace OpenSkylines.Scripting
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
             Core.Rail.RailRules.Current = ruleset == null ? null : RailRulesOf(ruleset);
+            Core.Underground.TunnelRules.Current = ruleset?.Tunnels?.Clone();
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
         }
@@ -160,6 +161,7 @@ namespace OpenSkylines.Scripting
             Core.Utilities.UtilityRules.Current = null;
             Core.Transport.TransportRules.Current = null;
             Core.Rail.RailRules.Current = null;
+            Core.Underground.TunnelRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
         }

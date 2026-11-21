@@ -66,6 +66,9 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>The dig method asked for, or null for the recommended one.</summary>
         public DigMethod? Dig;
 
+        /// <summary>The bore layout asked for.</summary>
+        public TunnelLayout Layout;
+
         /// <summary>Existing roads it would join at a new junction, and pass over or under.</summary>
         public int Junctions;
         public int GradeSeparations;

@@ -51,6 +51,25 @@ namespace OpenSkylines.Simulation.Underground
             /// <summary>Metres deeper that would clear what blocks it (NaN when none).</summary>
             public float Deeper;
 
+            /// <summary>Metres of tunnel under open water (river, lake, sea).</summary>
+            public double UnderWater;
+
+            /// <summary>The bores of the longest tunnel.</summary>
+            public TunnelSection Section;
+
+            /// <summary>Equipment of all the road's tunnels, summed.</summary>
+            public int JetFanPairs, VentilationShafts, CrossPassages, ExitShafts, LayBys, Portals;
+            public double EscapeGallery;
+
+            /// <summary>Of <see cref="Cost"/>, the fit-out and safety works.</summary>
+            public double EquipmentCost;
+
+            /// <summary>Electric load while open (kW) and upkeep a year (euros) of all the road's tunnels.</summary>
+            public double LoadKw, UpkeepPerYear;
+
+            /// <summary>Lowest speed limit inside, km/h (0 when no tunnel).</summary>
+            public int SpeedLimitKmh;
+
             public static Result operator +(Result a, Result b)
             {
                 bool bLonger = b.Length > a.Length;
@@ -66,6 +85,19 @@ namespace OpenSkylines.Simulation.Underground
                     Problem = a.Problem ?? b.Problem,
                     BlockedBy = a.Problem != null ? a.BlockedBy : b.BlockedBy,
                     Deeper = a.Problem != null ? a.Deeper : b.Deeper,
+                    UnderWater = a.UnderWater + b.UnderWater,
+                    Section = bLonger ? b.Section : a.Section,
+                    JetFanPairs = a.JetFanPairs + b.JetFanPairs,
+                    VentilationShafts = a.VentilationShafts + b.VentilationShafts,
+                    CrossPassages = a.CrossPassages + b.CrossPassages,
+                    ExitShafts = a.ExitShafts + b.ExitShafts,
+                    LayBys = a.LayBys + b.LayBys,
+                    Portals = a.Portals + b.Portals,
+                    EscapeGallery = a.EscapeGallery + b.EscapeGallery,
+                    EquipmentCost = a.EquipmentCost + b.EquipmentCost,
+                    LoadKw = a.LoadKw + b.LoadKw,
+                    UpkeepPerYear = a.UpkeepPerYear + b.UpkeepPerYear,
+                    SpeedLimitKmh = a.SpeedLimitKmh == 0 ? b.SpeedLimitKmh : b.SpeedLimitKmh == 0 ? a.SpeedLimitKmh : math.min(a.SpeedLimitKmh, b.SpeedLimitKmh),
                 };
             }
         }
@@ -124,6 +156,78 @@ namespace OpenSkylines.Simulation.Underground
                 Width(halfWidth) * 0.5f, Height(roadClass) * 0.5f);
         }
 
+        /// <summary>
+        /// The envelopes of one straight piece of a tunnel with these bores, the
+        /// road surface at a and b: one per bore (owner detail = bore number), a
+        /// box with a cell per direction counted as one.
+        /// </summary>
+        public static void Volumes(UndergroundOwner owner, float3 a, float3 b, in TunnelSection section, List<UndergroundVolume> into)
+        {
+            float2 along = b.xz - a.xz;
+            float2 side = math.lengthsq(along) > 1e-6f ? math.normalize(new float2(along.y, -along.x)) : new float2(1f, 0f);
+            if (section.Shape == TunnelShape.Box || section.Bores <= 1)
+            {
+                float w = section.Shape == TunnelShape.Box ? section.TotalWidth : section.OuterWidth;
+                into.Add(new UndergroundVolume(owner, new Vector3(a.x, a.y + section.CentreAbove, a.z), new Vector3(b.x, b.y + section.CentreAbove, b.z),
+                    w * 0.5f, section.OuterHeight * 0.5f));
+                return;
+            }
+
+            for (int bore = 0; bore < section.Bores; bore++)
+            {
+                float2 o = side * section.BoreOffset(bore);
+                into.Add(new UndergroundVolume(new UndergroundOwner(owner.Kind, owner.Index, bore + 1),
+                    new Vector3(a.x + o.x, a.y + section.CentreAbove, a.z + o.y), new Vector3(b.x + o.x, b.y + section.CentreAbove, b.z + o.y),
+                    section.OuterWidth * 0.5f, section.OuterHeight * 0.5f));
+            }
+        }
+
+        /// <summary>What runs in a road's tunnel: its traffic lanes, which way, and the clearance of its class.</summary>
+        public static RoadTunnelNeeds NeedsOf(CrossSection section)
+        {
+            int lanes = 0;
+            float width = 0f;
+            foreach (LaneSpec lane in section.Lanes)
+            {
+                if (lane.Type == LaneType.Driving || lane.Type == LaneType.Bus || lane.Type == LaneType.LightRail)
+                {
+                    lanes++;
+                    width += lane.Width;
+                }
+            }
+
+            return new RoadTunnelNeeds
+            {
+                Lanes = math.max(1, lanes),
+                OneWay = section.IsOneWay,
+                LaneWidth = lanes > 0 ? width / lanes : 3.5f,
+                Clearance = RoadEngineering.MinClearance(section.Class),
+            };
+        }
+
+        /// <summary>Whether the road has a hard shoulder (then a tunnel needs no lay-bys).</summary>
+        static bool HasShoulder(CrossSection section) => section.Has(LaneType.Shoulder);
+
+        /// <summary>The bores of a road's tunnel dug with a method, laid out as asked, for its length and ground.</summary>
+        public static TunnelSection SectionOf(CrossSection section, DigMethod method, TunnelLayout layout, float length, DigClass ground)
+        {
+            RoadTunnelNeeds needs = NeedsOf(section);
+            needs.JetFans = length >= TunnelRules.Current.MechanicalVentilationFrom;
+            return TunnelProfiles.Road(needs, TunnelProfiles.ShapeOf(method), layout, length, ground);
+        }
+
+        /// <summary>Open water's surface at a map point, NaN where dry.</summary>
+        public static float WaterAt(float x, float z)
+        {
+            if (!MapSession.HasMap)
+            {
+                return float.NaN;
+            }
+
+            var xz = new float2(x, z);
+            return MapSession.Current.IsWater(xz) ? MapSession.Current.WaterSurfaceAt(xz) : float.NaN;
+        }
+
         public static bool IsTunnel(EntityManager em, Entity segment) =>
             em.HasComponent<RoadSegment>(segment) && em.GetComponentData<RoadSegment>(segment).Vertical.Tunnels();
 
@@ -149,8 +253,23 @@ namespace OpenSkylines.Simulation.Underground
                 }
 
                 RoadClass roadClass = ClassOf(em, e);
-                float halfWidth = SegmentCrossSection.HalfWidth(em, e);
-                AddVolumes(new UndergroundOwner(UndergroundKind.Tunnel, e.Index), RoadGrading.CurveProfile(s.Curve), halfWidth, roadClass, into);
+                CrossSection cross = SegmentCrossSection.Read(em, e);
+                RoadTunnel how = em.HasComponent<RoadTunnel>(e)
+                    ? em.GetComponentData<RoadTunnel>(e)
+                    : new RoadTunnel { Method = DigMethod.TunnelBoring, Layout = TunnelLayout.Auto };
+                float3[] profile = RoadGrading.CurveProfile(s.Curve);
+                bool[] tunnel = InTunnel(MapSession.Current, profile, roadClass);
+                foreach ((int first, int last) in Runs(tunnel))
+                {
+                    float length = 0f;
+                    for (int k = first + 1; k <= last; k++) length += math.distance(profile[k - 1].xz, profile[k].xz);
+                    TunnelSection bores = SectionOf(cross, how.Method, how.Layout, length, DigClass.Soil);
+                    var owner = new UndergroundOwner(UndergroundKind.Tunnel, e.Index);
+                    for (int k = first + 1; k <= last; k++)
+                    {
+                        Volumes(owner, profile[k - 1], profile[k], bores, into);
+                    }
+                }
             }
         }
 
@@ -173,13 +292,16 @@ namespace OpenSkylines.Simulation.Underground
         static float Surface(float x, float z) => MapSession.GroundHeight(x, z);
 
         /// <summary>
-        /// Prices the tunnels of a planned road's profile: each run dug with
-        /// <paramref name="method"/> (null: the recommended one for that run),
-        /// checked against <paramref name="existing"/> (the city's underground,
-        /// leaving out the roads in <paramref name="exempt"/>, which it joins).
-        /// Utility lines in the way are moved at a price; anything else stops it.
+        /// Designs and prices the tunnels of a planned road's profile: each run
+        /// sized for the road's lanes (<see cref="TunnelProfiles"/>), dug with
+        /// <paramref name="method"/> (null: the recommended one for that run) in
+        /// the bore <paramref name="layout"/>, under land or water, equipped
+        /// by the tunnel rules, and checked against <paramref name="existing"/>
+        /// (the city's underground, leaving out the roads in
+        /// <paramref name="exempt"/>, which it joins). Utility lines in the way
+        /// are moved at a price; anything else stops it.
         /// </summary>
-        public static Result Assess(float3[] profile, bool[] inTunnel, float halfWidth, RoadClass roadClass, DigMethod? method,
+        public static Result Assess(float3[] profile, bool[] inTunnel, CrossSection section, DigMethod? method, TunnelLayout layout,
             IReadOnlyList<UndergroundVolume> existing, HashSet<int> exempt, bool priced)
         {
             var total = new Result { Deeper = float.NaN };
@@ -204,41 +326,58 @@ namespace OpenSkylines.Simulation.Underground
                 }
             }
 
+            RoadTunnelNeeds needs = NeedsOf(section);
+            bool hardShoulder = HasShoulder(section);
             var owner = new UndergroundOwner(UndergroundKind.Tunnel, -1);
-            float width = Width(halfWidth), height = Height(roadClass), up = CentreAbove(roadClass);
             foreach ((int first, int last) in runs)
             {
                 var route = new List<Vector3>();
-                var volumes = new List<UndergroundVolume>();
+                float length = 0f;
                 for (int k = first; k <= last; k++)
                 {
-                    route.Add(new Vector3(profile[k].x, profile[k].y + up, profile[k].z));
-                    if (k > first) volumes.Add(Volume(owner, profile[k - 1], profile[k], halfWidth, roadClass));
+                    route.Add(new Vector3(profile[k].x, profile[k].y, profile[k].z));
+                    if (k > first) length += math.distance(profile[k - 1].xz, profile[k].xz);
                 }
 
-                var run = new Result { Deeper = float.NaN };
-                DigPlan plan = DigPlanner.Plan(route, width, height, GroundModel.Current, Surface);
-                run.Length = plan.Length;
-                run.Ground = plan.MainGround;
-                run.Wet = plan.LengthBelowWaterTable;
-                DigMethod? use = method ?? plan.Recommended;
-                if (use == null)
+                RoadTunnelNeeds runNeeds = needs;
+                runNeeds.JetFans = length >= TunnelRules.Current.MechanicalVentilationFrom;
+                TunnelDesign design = TunnelDesigner.Design(route,
+                    (shape, ground) => TunnelProfiles.Road(runNeeds, shape, layout, length, ground),
+                    method, rail: false, twoWayBore: !needs.OneWay, hardShoulder, GroundModel.Current, Surface, WaterAt);
+
+                var run = new Result
                 {
-                    run.Problem = Core.Localization.Translations.Mark("No dig method can build this tunnel here.");
+                    Deeper = float.NaN,
+                    Length = design.Dig.Length,
+                    Ground = design.Dig.MainGround,
+                    Wet = design.Dig.LengthBelowWaterTable,
+                    UnderWater = design.Dig.LengthUnderWater,
+                    Method = design.Method,
+                    Days = design.Days,
+                    Section = design.Section,
+                    Problem = design.Problem,
+                    JetFanPairs = design.Equipment.JetFanPairs,
+                    VentilationShafts = design.Equipment.VentilationShafts,
+                    CrossPassages = design.Equipment.CrossPassages,
+                    ExitShafts = design.Equipment.ExitShafts,
+                    LayBys = design.Equipment.LayBys,
+                    Portals = design.Equipment.Portals,
+                    EscapeGallery = design.Equipment.EscapeGallery,
+                    LoadKw = design.Equipment.LoadKw,
+                    UpkeepPerYear = design.Equipment.UpkeepPerYearCents / 100.0,
+                    SpeedLimitKmh = design.Equipment.SpeedLimitKmh,
+                };
+
+                if (priced && design.Problem == null)
+                {
+                    run.Cost = design.CostCents / 100.0;
+                    run.EquipmentCost = design.Equipment.CostCents / 100.0;
                 }
-                else
+
+                var volumes = new List<UndergroundVolume>();
+                for (int k = first + 1; k <= last; k++)
                 {
-                    DigEstimate e = plan.Estimate(use.Value);
-                    run.Method = use;
-                    run.Days = e.Days;
-                    if (!e.Feasible)
-                    {
-                        run.Problem = e.Reason;
-                    }
-                    else if (priced)
-                    {
-                        run.Cost = e.CostCents / 100.0;
-                    }
+                    Volumes(owner, profile[k - 1], profile[k], design.Section, volumes);
                 }
 
                 ClashResolution clash = ClashCheck.Resolve(volumes, others, Surface, RoadEngineering.TunnelMinCover);

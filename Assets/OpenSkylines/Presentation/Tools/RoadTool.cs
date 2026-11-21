@@ -82,13 +82,36 @@ namespace OpenSkylines.Presentation.Tools
         /// </summary>
         public static DigMethod? Dig { get; set; }
 
-        /// <summary>The next dig choice: suggested, cut and cover, boring machine, drill and blast.</summary>
+        /// <summary>The next dig choice: suggested, cut and cover, boring machine, drill and blast, immersed tube.</summary>
         public static DigMethod? NextDig(DigMethod? dig) => dig switch
         {
             null => DigMethod.CutAndCover,
             DigMethod.CutAndCover => DigMethod.TunnelBoring,
             DigMethod.TunnelBoring => DigMethod.DrillAndBlast,
+            DigMethod.DrillAndBlast => DigMethod.ImmersedTube,
             _ => null,
+        };
+
+        /// <summary>
+        /// How the bores of new roads' tunnels are laid out. Set by Shift+M while
+        /// drawing a tunnelled road and the <c>road bores</c> console command.
+        /// </summary>
+        public static TunnelLayout Layout { get; set; }
+
+        /// <summary>The next bore layout: as the rules suggest, one bore, twin bores.</summary>
+        public static TunnelLayout NextLayout(TunnelLayout layout) => layout switch
+        {
+            TunnelLayout.Auto => TunnelLayout.SingleBore,
+            TunnelLayout.SingleBore => TunnelLayout.TwinBore,
+            _ => TunnelLayout.Auto,
+        };
+
+        /// <summary>The layout's name, translated.</summary>
+        public static string LayoutName(TunnelLayout layout) => layout switch
+        {
+            TunnelLayout.SingleBore => Translations.T("One bore"),
+            TunnelLayout.TwinBore => Translations.T("Twin bores"),
+            _ => Translations.T("Bores as the rules suggest"),
         };
 
         /// <summary>The dig choice's name, translated.</summary>
@@ -195,9 +218,16 @@ namespace OpenSkylines.Presentation.Tools
                 SetVertical(NextVertical(Vertical));
             }
 
-            if (plain && keyboard.mKey.wasPressedThisFrame && Vertical.Tunnels() && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
+            if (keyboard.mKey.wasPressedThisFrame && Vertical.Tunnels() && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
             {
-                Dig = NextDig(Dig);
+                if (plain)
+                {
+                    Dig = NextDig(Dig);
+                }
+                else if (keyboard.shiftKey.isPressed && !keyboard.ctrlKey.isPressed && !keyboard.altKey.isPressed)
+                {
+                    Layout = NextLayout(Layout);
+                }
             }
 
             // Right click cancels only when it was a click, not a camera-rotate drag.
@@ -291,7 +321,7 @@ namespace OpenSkylines.Presentation.Tools
                         math.distancesq(m_PlannedCurve.C, m_PreviewCurve.C) < 0.25f && math.distancesq(m_PlannedCurve.D, m_PreviewCurve.D) < 0.25f;
             if (!same)
             {
-                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, Dig);
+                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, Dig, Layout);
                 m_PlannedDig = Dig;
                 m_PlannedCurve = m_PreviewCurve;
                 m_PlannedMode = Vertical;
@@ -326,7 +356,7 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Dig));
+                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Dig, Layout));
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -530,6 +560,26 @@ namespace OpenSkylines.Presentation.Tools
                     line += " " + Translations.T("{0} below the water table.", DisplayUnits.Length((float)plan.Tunnel.Wet));
                 }
 
+                if (plan.Tunnel.UnderWater > 1.0)
+                {
+                    line += " " + Translations.T("{0} under water.", DisplayUnits.Length((float)plan.Tunnel.UnderWater));
+                }
+
+                TunnelSection bores = plan.Tunnel.Section;
+                line += " " + (bores.Bores >= 2
+                    ? Translations.T("Twin bores {0} across (Shift+M to change).", DisplayUnits.Length(bores.OuterWidth))
+                    : Translations.T("One bore {0} across (Shift+M to change).", DisplayUnits.Length(bores.OuterWidth)));
+                string safety = SafetyLine(plan.Tunnel);
+                if (safety.Length > 0)
+                {
+                    line += " " + safety;
+                }
+
+                if (plan.Tunnel.SpeedLimitKmh > 0)
+                {
+                    line += " " + Translations.T("Speed limit inside {0}.", DisplayUnits.Speed(plan.Tunnel.SpeedLimitKmh));
+                }
+
                 if (plan.Tunnel.RelocateCost > 0.0)
                 {
                     line += " " + Translations.T("Moves utility lines in the way for {0}.", DisplayUnits.Money(plan.Tunnel.RelocateCost));
@@ -547,6 +597,19 @@ namespace OpenSkylines.Presentation.Tools
             }
 
             return line;
+        }
+
+        /// <summary>The safety works a planned tunnel gets, in a few words.</summary>
+        static string SafetyLine(in Simulation.Underground.UndergroundTunnels.Result t)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (t.JetFanPairs > 0) parts.Add(Translations.T("{0} jet fan pairs", t.JetFanPairs));
+            if (t.VentilationShafts > 0) parts.Add(Translations.T("{0} ventilation shafts", t.VentilationShafts));
+            if (t.CrossPassages > 0) parts.Add(Translations.T("{0} cross-passages", t.CrossPassages));
+            if (t.ExitShafts > 0) parts.Add(Translations.T("{0} emergency exits", t.ExitShafts));
+            if (t.EscapeGallery > 1.0) parts.Add(Translations.T("an escape gallery"));
+            if (t.LayBys > 0) parts.Add(Translations.T("{0} lay-bys", t.LayBys));
+            return parts.Count == 0 ? "" : Translations.T("Safety: {0}.", string.Join(", ", parts));
         }
 
         static string Problem(RoadPlan plan) => plan.Issue switch

@@ -50,6 +50,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<LandUseTool>(city);
             AddIfMissing<UtilityView>(city);
             AddIfMissing<Underground.UndergroundView>(city);
+            AddIfMissing<Underground.TunnelPresenter>(city);
             AddIfMissing<UtilityTool>(city);
             AddIfMissing<TransportView>(city);
             AddIfMissing<TransportTool>(city);

@@ -29,6 +29,9 @@ namespace OpenSkylines.Commands
         /// <summary>How its tunnels are dug, or null for the method the ground suggests.</summary>
         public readonly DigMethod? Dig;
 
+        /// <summary>How its tunnels' bores are laid out: as the rules suggest, one bore, or one per direction.</summary>
+        public readonly TunnelLayout Layout;
+
         /// <summary>Segments the road was split into when applied; 0 if it was rejected.</summary>
         public int SegmentsCreated { get; private set; }
 
@@ -43,17 +46,19 @@ namespace OpenSkylines.Commands
         }
 
         public BuildRoadCommand(Bezier3 curve, TerraformContext context, CrossSection section = null,
-            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, DigMethod? dig = null)
+            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto)
         {
             Curve = curve;
             Context = context;
             Section = section?.Clone();
             Vertical = vertical;
             Dig = dig;
+            Layout = layout;
         }
 
-        public BuildRoadCommand(Bezier3 curve, CrossSection section, RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, DigMethod? dig = null)
-            : this(curve, GameSession.TerraformContext, section, vertical, dig)
+        public BuildRoadCommand(Bezier3 curve, CrossSection section, RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, DigMethod? dig = null,
+            TunnelLayout layout = TunnelLayout.Auto)
+            : this(curve, GameSession.TerraformContext, section, vertical, dig, layout)
         {
         }
 
@@ -65,7 +70,7 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             SegmentsCreated = RoadNetworkEditor.BuildRoad(entityManager, Curve, Section, Vertical, Context,
-                out TerraformResult grading, out RoadGrading.StructureResult structures, Dig);
+                out TerraformResult grading, out RoadGrading.StructureResult structures, Dig, Layout);
             Grading = grading;
             Structures = structures;
             GameSession.TerraformSpent += grading.Cost;

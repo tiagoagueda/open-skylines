@@ -206,13 +206,13 @@ namespace OpenSkylines.Simulation.Roads
         /// both use it, so the preview never promises what the build refuses.
         /// </summary>
         public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
-            DigMethod? dig = null) =>
-            Plan(em, curve, section, mode, context, estimate: true, dig);
+            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto) =>
+            Plan(em, curve, section, mode, context, estimate: true, dig, layout);
 
         static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context, bool estimate,
-            DigMethod? dig = null)
+            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto)
         {
-            var plan = new RoadPlan { Mode = mode, Dig = dig };
+            var plan = new RoadPlan { Mode = mode, Dig = dig, Layout = layout };
             section ??= DefaultCrossSection();
             plan.MaxGrade = RoadEngineering.MaxGrade(section.Class);
             if (section.Validate().Count > 0)
@@ -299,7 +299,7 @@ namespace OpenSkylines.Simulation.Roads
                 bool[] tunnel = tunnels ? UndergroundTunnels.InTunnel(map, profile, section.Class) : new bool[profile.Length];
                 if (tunnels)
                 {
-                    plan.Tunnel += UndergroundTunnels.Assess(profile, tunnel, section.HalfWidth, section.Class, dig, underground, exempt,
+                    plan.Tunnel += UndergroundTunnels.Assess(profile, tunnel, section, dig, layout, underground, exempt,
                         context == TerraformContext.Game);
                 }
 
@@ -496,16 +496,24 @@ namespace OpenSkylines.Simulation.Roads
         /// A road whose <see cref="Plan"/> is not valid is not built (returns 0).
         /// </summary>
         public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
-            out TerraformResult grading, out RoadGrading.StructureResult structures, DigMethod? dig = null)
+            out TerraformResult grading, out RoadGrading.StructureResult structures, DigMethod? dig = null,
+            TunnelLayout layout = TunnelLayout.Auto)
         {
             grading = default;
             structures = default;
             section ??= DefaultCrossSection();
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
-            RoadPlan checkedPlan = Plan(em, curve, section, mode, context, estimate: false, dig);
+            RoadPlan checkedPlan = Plan(em, curve, section, mode, context, estimate: false, dig, layout);
             if (!checkedPlan.Valid)
             {
                 return 0;
+            }
+
+            // Signs at the portals: a tunnel's speed limit holds on the whole road.
+            int tunnelLimit = checkedPlan.Tunnel.Length > 0.0 ? checkedPlan.Tunnel.SpeedLimitKmh : 0;
+            if (tunnelLimit > 0 && section.SpeedLimit > tunnelLimit / 3.6f + 0.01f)
+            {
+                section = section.WithSpeedLimit(tunnelLimit / 3.6f);
             }
 
             // Tunnels are priced as road structures, like viaducts.
@@ -569,6 +577,10 @@ namespace OpenSkylines.Simulation.Roads
                 }
 
                 Entity segment = CreateSegment(em, n0, n1, piece, section, mode);
+                if (mode.Tunnels() && checkedPlan.Tunnel.Length > 0.0)
+                {
+                    em.AddComponentData(segment, new RoadTunnel { Method = checkedPlan.Tunnel.Method ?? DigMethod.TunnelBoring, Layout = layout });
+                }
                 GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures);
 
                 touched.Add(n0);

@@ -269,6 +269,7 @@ namespace OpenSkylines.UI
             TrafficConsoleCommands.Register();
             TransportConsoleCommands.Register();
             UndergroundConsoleCommands.Register();
+            TunnelConsoleCommands.Register();
             // follow, view, citizencam, photo, screenshot, bookmark, camera.
             CameraCommands.Register();
             UtilityConsole.Register();

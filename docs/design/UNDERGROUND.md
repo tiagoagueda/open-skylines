@@ -71,6 +71,10 @@ model, the numbers and how other systems read it are in
   with the method chosen (M in the road tool) or suggested, booked as road
   construction like viaducts. Roads cross over tunnels and tunnels under
   roads without a junction.
+- **Tunnels under land and water (21 November 2026).** Bores sized from the
+  lanes or tracks inside (one bore or twin bores with cross-passages),
+  immersed tubes and boring under rivers and the sea, safety equipment and
+  limits by ruleset, portals and lights drawn: see [../TUNNELS.md](../TUNNELS.md).
 - **View.** U: see through the ground (everything below ground drawn in
   colour, fainter where something is in front), then cut the ground away to
   a depth (I and K, 0 to 100 m), drawn as the ground moved down, coloured by

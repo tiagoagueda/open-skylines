@@ -25,7 +25,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | dig [auto|cut|tbm|blast]]",
+                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin]]",
                 Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it.",
                 Run = Road,
             });
@@ -62,6 +62,11 @@ namespace OpenSkylines.UI
             if (word == "slope")
             {
                 return Slope(args.Length > 1 ? args[1].ToLowerInvariant() : null);
+            }
+
+            if (word == "bores")
+            {
+                return Bores(args.Length > 1 ? args[1].ToLowerInvariant() : null);
             }
 
             if (word == "dig")
@@ -177,11 +182,37 @@ namespace OpenSkylines.UI
                 case "blast":
                     RoadTool.Dig = Core.Underground.DigMethod.DrillAndBlast;
                     break;
+                case "immersed" or "tube":
+                    RoadTool.Dig = Core.Underground.DigMethod.ImmersedTube;
+                    break;
                 default:
-                    return Translations.T("Dig methods: auto, cut, tbm, blast.");
+                    return Translations.T("Dig methods: auto, cut, tbm, blast, immersed.");
             }
 
             return RoadTool.DigName(RoadTool.Dig);
+        }
+
+        /// <summary>Shows or sets how the bores of the road tool's tunnels are laid out.</summary>
+        static string Bores(string word)
+        {
+            switch (word)
+            {
+                case null:
+                    break;
+                case "auto":
+                    RoadTool.Layout = Core.Underground.TunnelLayout.Auto;
+                    break;
+                case "one" or "single":
+                    RoadTool.Layout = Core.Underground.TunnelLayout.SingleBore;
+                    break;
+                case "twin" or "two":
+                    RoadTool.Layout = Core.Underground.TunnelLayout.TwinBore;
+                    break;
+                default:
+                    return Translations.T("Bore layouts: auto, one, twin.");
+            }
+
+            return RoadTool.LayoutName(RoadTool.Layout);
         }
 
         static ushort DefaultRating(UtilityKind kind) => kind switch

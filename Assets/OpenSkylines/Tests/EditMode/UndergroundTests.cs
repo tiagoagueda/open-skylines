@@ -100,6 +100,50 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ATunnelRemembersHowItWasBuiltAndSlowsTraffic()
+        {
+            OpenHill();
+            CrossSection fast = RoadPresets.Get(RoadPresets.Default).WithSpeedLimit(120f / 3.6f);
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, ThroughTheHill, fast, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game,
+                null, TunnelLayout.SingleBore);
+            Assert.That(plan.Valid, Is.True, plan.Issue + " " + plan.Tunnel.Problem);
+            Assert.That(plan.Tunnel.Section.Bores, Is.EqualTo(1));
+            Assert.That(plan.Tunnel.Portals, Is.EqualTo(2));
+            Assert.That(plan.Tunnel.SpeedLimitKmh, Is.EqualTo(TunnelRules.Current.TwoWaySpeedLimitKmh), "one bore, both ways");
+
+            RoadNetworkEditor.BuildRoad(Em, ThroughTheHill, fast, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game,
+                out _, out _, null, TunnelLayout.SingleBore);
+            using EntityQuery q = Em.CreateEntityQuery(typeof(RoadSegment), typeof(RoadTunnel));
+            using NativeArray<Entity> tunnels = q.ToEntityArray(Allocator.Temp);
+            Assert.That(tunnels.Length, Is.EqualTo(1));
+            RoadTunnel how = Em.GetComponentData<RoadTunnel>(tunnels[0]);
+            Assert.That(how.Method, Is.EqualTo(plan.Tunnel.Method.Value));
+            Assert.That(how.Layout, Is.EqualTo(TunnelLayout.SingleBore));
+            Assert.That(SegmentCrossSection.Read(Em, tunnels[0]).SpeedLimit, Is.EqualTo(TunnelRules.Current.TwoWaySpeedLimitKmh / 3.6f).Within(0.01f));
+
+            // Saved and loaded with the roads.
+            var sections = new Core.Saving.SaveSection[] { new RoadSaveSection(), new TunnelSaveSection() };
+            List<Core.Saving.SaveChunk> chunks = Core.Saving.WorldSaver.Capture(Em, sections, new List<string>());
+            using var other = new World("Tunnel Load World");
+            Core.Saving.WorldSaver.Restore(other.EntityManager, chunks, sections, new List<string>());
+            using EntityQuery loaded = other.EntityManager.CreateEntityQuery(typeof(RoadTunnel));
+            using NativeArray<RoadTunnel> after = loaded.ToComponentDataArray<RoadTunnel>(Allocator.Temp);
+            Assert.That(after.Length, Is.EqualTo(1));
+            Assert.That(after[0].Layout, Is.EqualTo(TunnelLayout.SingleBore));
+        }
+
+        [Test]
+        public void TwinBoresAreTwoEnvelopesSideBySide()
+        {
+            OpenHill();
+            RoadNetworkEditor.BuildRoad(Em, ThroughTheHill, null, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game,
+                out _, out _, DigMethod.TunnelBoring, TunnelLayout.TwinBore);
+            List<UndergroundVolume> volumes = UndergroundIndex.Collect(Em);
+            Assert.That(volumes.Exists(v => v.Kind == UndergroundKind.Tunnel && v.Owner.Detail == 1), Is.True);
+            Assert.That(volumes.Exists(v => v.Kind == UndergroundKind.Tunnel && v.Owner.Detail == 2), Is.True);
+        }
+
+        [Test]
         public void TheSameRoadGradedCutsTheHillDown()
         {
             OpenHill();
