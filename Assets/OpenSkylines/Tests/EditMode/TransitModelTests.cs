@@ -43,11 +43,11 @@ namespace OpenSkylines.Tests
             var errors = new List<string>();
             Dictionary<string, AssetDefinition> assets = AssetDefinition.ReadAll(package, errors).ToDictionary(a => AssetDefinition.FullId(package.Id, a.Id));
             Assert.That(errors, Is.Empty);
-            foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
+            foreach (TransitVehicleType t in TransitVehicleCatalog.BaseTypes)
             {
                 Assert.That(assets.ContainsKey(t.AssetId), Is.True, $"{t.Id}: no model {t.AssetId}");
                 Assert.That(t.Capacity, Is.EqualTo(assets[t.AssetId].Passengers), $"{t.Id} capacity");
-                TransitVehicleType fromPack = TransitVehicleCatalog.FromSpec(t.Id, t.Name, t.Mode, t.AssetId, assets[t.AssetId].Spec);
+                TransitVehicleType fromPack = TransitVehicleCatalog.FromAsset(t.Id, t.Name, t.Mode, t.AssetId, assets[t.AssetId]);
                 foreach (System.Reflection.FieldInfo field in typeof(TransitVehicleType).GetFields())
                 {
                     Assert.That(field.GetValue(t), Is.EqualTo(field.GetValue(fromPack)), $"{t.Id}.{field.Name} as in the pack");
