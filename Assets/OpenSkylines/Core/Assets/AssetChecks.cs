@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
 
 namespace OpenSkylines.Core.Assets
 {
@@ -66,32 +68,32 @@ namespace OpenSkylines.Core.Assets
             // Identity and metadata.
             if (!AssetDefinition.IsValidId(asset.Id))
             {
-                Add(CheckSeverity.Error, "id", "The asset id must be lower-case letters, digits, '-' or '_', such as \"corner-house\".");
+                Add(CheckSeverity.Error, "id", T("The asset id must be lower-case letters, digits, '-' or '_', such as \"corner-house\"."));
             }
 
             if (string.IsNullOrWhiteSpace(asset.Name))
             {
-                Add(CheckSeverity.Warning, "name", "The asset has no name; players will see its id.");
+                Add(CheckSeverity.Warning, "name", T("The asset has no name; players will see its id."));
             }
 
             foreach (string z in asset.Zones.Where(z => !AssetDefinition.ZoneGroups.Contains(z)))
             {
-                Add(CheckSeverity.Error, "zones", $"'{z}' is not a zone the game knows.");
+                Add(CheckSeverity.Error, "zones", T("'{0}' is not a zone the game knows.", z));
             }
 
             if (AssetDefinition.IsGrowable(asset.Type) && asset.Zones.Count == 0)
             {
-                Add(CheckSeverity.Error, "zones", $"A {AssetDefinition.TypeName(asset.Type)} building grows on zoned land: pick at least one zone it fits.");
+                Add(CheckSeverity.Error, "zones", T("This type of building grows on zoned land: pick at least one zone it fits."));
             }
 
             if (asset.Storeys < 1)
             {
-                Add(CheckSeverity.Error, "storeys", "A building has at least one storey.");
+                Add(CheckSeverity.Error, "storeys", T("A building has at least one storey."));
             }
 
             if (asset.Households < 0 || asset.Jobs < 0 || asset.Visitors < 0)
             {
-                Add(CheckSeverity.Error, "capacity", "Capacity cannot be negative.");
+                Add(CheckSeverity.Error, "capacity", T("Capacity cannot be negative."));
             }
 
             CheckCapacity(asset, Add);
@@ -99,29 +101,34 @@ namespace OpenSkylines.Core.Assets
             // The model itself.
             if (model == null)
             {
-                Add(CheckSeverity.Error, "model", "The model could not be read.");
+                Add(CheckSeverity.Error, "model", T("The model could not be read."));
                 CheckUnderground(asset, Bounds3.Empty, Add);
                 return r;
             }
 
             foreach (string problem in model.Problems)
             {
-                Add(problem.StartsWith("the model has no meshes", StringComparison.Ordinal) ? CheckSeverity.Error : CheckSeverity.Warning, "model", Capital(problem) + ".");
+                Add(CheckSeverity.Warning, "model", problem);
+            }
+
+            if (model.MeshCount == 0)
+            {
+                Add(CheckSeverity.Error, "model", T("The model has no meshes in its scene."));
             }
 
             foreach (string ext in model.RequiredExtensions.Where(e => !GltfInfo.SupportedExtensions.Contains(e)))
             {
-                Add(CheckSeverity.Error, "extension", $"The model needs the glTF extension {ext}, which the game cannot load. Export it without compression.");
+                Add(CheckSeverity.Error, "extension", T("The model needs the glTF extension {0}, which the game cannot load. Export it without compression.", ext));
             }
 
             foreach (string file in missingFiles ?? Enumerable.Empty<string>())
             {
-                Add(CheckSeverity.Error, "files", $"The model needs '{file}', which is not next to it. Export as .glb to keep everything in one file.");
+                Add(CheckSeverity.Error, "files", T("The model needs '{0}', which is not next to it. Export as .glb to keep everything in one file.", file));
             }
 
             if (model.Triangles > ManyTriangles)
             {
-                Add(CheckSeverity.Warning, "triangles", $"{model.Triangles:N0} triangles is a lot for one building; cities hold thousands of them.");
+                Add(CheckSeverity.Warning, "triangles", T("{0} triangles is a lot for one building; cities hold thousands of them.", DisplayUnits.Number(model.Triangles)));
             }
 
             Bounds3 measured = model.Bounds.Scaled(AssetDefinition.UnitsToMetres(asset.Units));
@@ -145,15 +152,16 @@ namespace OpenSkylines.Core.Assets
             if (tallest > MaxPlausibleMetres || tallest < 2.0)
             {
                 ModelUnits? better = SuggestUnits(asset, m);
+                string size = T("At {0} by {1} and {2} tall, this is not a real building size.", Metres(m.Width), Metres(m.Depth), Metres(m.Height));
                 string hint = better.HasValue
-                    ? $" If it was made in {Long(better.Value)}, set the model units to {AssetDefinition.UnitsName(better.Value)}: the size will be converted, not scaled."
-                    : " Check the units it was exported in.";
-                add(CheckSeverity.Error, "units",
-                    $"At {Metres(m.Width)} by {Metres(m.Depth)} and {Metres(m.Height)} tall, this is not a real building size." + hint);
+                    ? T("If it was made in {0}, set the model units to {1}: the size will be converted, not scaled.", Long(better.Value), AssetDefinition.UnitsName(better.Value))
+                    : T("Check the units it was exported in.");
+                // TRANSLATORS: two sentences of a check result, joined.
+                add(CheckSeverity.Error, "units", T("{0} {1}", size, hint));
             }
         }
 
-        /// <summary>The units that would bring a wrongly scaled model to a believable building size, if one does.</summary>
+        /// <summary>The units that would bring a wrongly scaled model to a believable building size, if one does. With storeys below 1 (unknown), only the overall size is judged.</summary>
         public static ModelUnits? SuggestUnits(AssetDefinition asset, Bounds3 metres)
         {
             double current = AssetDefinition.UnitsToMetres(asset.Units);
@@ -163,7 +171,8 @@ namespace OpenSkylines.Core.Assets
                 Bounds3 b = raw.Scaled(AssetDefinition.UnitsToMetres(u));
                 double largest = b.Largest;
                 double perStorey = b.Height / Math.Max(1, asset.Storeys);
-                if (largest >= 2.0 && largest <= MaxPlausibleMetres && perStorey >= MinStoreyMetres * 0.75 && perStorey <= MaxStoreyMetres * 3)
+                bool storeysFit = asset.Storeys < 1 || (perStorey >= MinStoreyMetres * 0.75 && perStorey <= MaxStoreyMetres * 3);
+                if (largest >= 2.0 && largest <= MaxPlausibleMetres && storeysFit)
                 {
                     return u == asset.Units ? (ModelUnits?)null : u;
                 }
@@ -174,38 +183,38 @@ namespace OpenSkylines.Core.Assets
 
         static void CheckSize(AssetDefinition asset, Bounds3 m, Action<CheckSeverity, string, string> add)
         {
-            void Compare(string what, double declared, double actual)
+            void Compare([Localised] string what, double declared, double actual)
             {
                 if (Math.Abs(declared - actual) > Math.Max(SizeTolerance, actual * 0.01))
                 {
-                    add(CheckSeverity.Error, "size", $"The {what} is set to {Metres(declared)} but the model measures {Metres(actual)}. Measure again to take the model's size.");
+                    add(CheckSeverity.Error, "size", T(what, Metres(declared), Metres(actual)));
                 }
             }
 
-            Compare("width", asset.WidthMetres, m.Width);
-            Compare("depth", asset.DepthMetres, m.Depth);
-            Compare("height", asset.HeightMetres, AssetDefinition.HeightAboveGround(m));
+            Compare("The width is set to {0} but the model measures {1}. Measure again to take the model's size.", asset.WidthMetres, m.Width);
+            Compare("The depth is set to {0} but the model measures {1}. Measure again to take the model's size.", asset.DepthMetres, m.Depth);
+            Compare("The height is set to {0} but the model measures {1}. Measure again to take the model's size.", asset.HeightMetres, AssetDefinition.HeightAboveGround(m));
         }
 
         static void CheckPlacement(Bounds3 m, Action<CheckSeverity, string, string> add)
         {
             if (m.MinY > 0.25)
             {
-                add(CheckSeverity.Warning, "ground", $"The model floats {Metres(m.MinY)} above the ground. Its origin should be at ground level.");
+                add(CheckSeverity.Warning, "ground", T("The model floats {0} above the ground. Its origin should be at ground level.", Metres(m.MinY)));
             }
             else if (m.MinY < -0.5 && m.MaxY <= 0)
             {
-                add(CheckSeverity.Error, "ground", "The whole model is below the ground. Its origin should be at ground level.");
+                add(CheckSeverity.Error, "ground", T("The whole model is below the ground. Its origin should be at ground level."));
             }
             else if (m.MinY < -0.5)
             {
-                add(CheckSeverity.Info, "ground", $"The model reaches {Metres(-m.MinY)} below the ground; that part is hidden like a basement.");
+                add(CheckSeverity.Info, "ground", T("The model reaches {0} below the ground; that part is hidden like a basement.", Metres(-m.MinY)));
             }
 
             double offX = Math.Abs(m.CentreX), offZ = Math.Abs(m.CentreZ);
             if ((offX > 1 && offX > m.Width * 0.1) || (offZ > 1 && offZ > m.Depth * 0.1))
             {
-                add(CheckSeverity.Warning, "origin", $"The model is {Metres(Math.Sqrt(offX * offX + offZ * offZ))} off its origin. Put the origin in the middle of the footprint so it sits on its plot.");
+                add(CheckSeverity.Warning, "origin", T("The model is {0} off its origin. Put the origin in the middle of the footprint so it sits on its plot.", Metres(Math.Sqrt(offX * offX + offZ * offZ))));
             }
         }
 
@@ -220,11 +229,11 @@ namespace OpenSkylines.Core.Assets
             bool tallSpaces = asset.Type == BuildingType.Landmark || asset.Type == BuildingType.Transport || asset.Type == BuildingType.Utility || asset.Type == BuildingType.Industrial || asset.Type == BuildingType.Agricultural;
             if (perStorey < MinStoreyMetres)
             {
-                add(CheckSeverity.Warning, "storeys", $"{asset.Storeys} storeys in {Metres(asset.HeightMetres)} is {Metres(perStorey)} a storey, lower than people can stand in.");
+                add(CheckSeverity.Warning, "storeys", Translations.N(asset.Storeys, "{0} storey in {1} is lower than people can stand in.", "{0} storeys in {1} is {2} a storey, lower than people can stand in.", asset.Storeys, Metres(asset.HeightMetres), Metres(perStorey)));
             }
             else if (perStorey > MaxStoreyMetres * 1.5 && !tallSpaces)
             {
-                add(CheckSeverity.Warning, "storeys", $"{asset.Storeys} storeys in {Metres(asset.HeightMetres)} is {Metres(perStorey)} a storey. Is the storey count right?");
+                add(CheckSeverity.Warning, "storeys", Translations.N(asset.Storeys, "{0} storey of {1} is very tall. Is the storey count right?", "{0} storeys in {1} is {2} a storey. Is the storey count right?", asset.Storeys, Metres(asset.HeightMetres), Metres(perStorey)));
             }
         }
 
@@ -233,12 +242,12 @@ namespace OpenSkylines.Core.Assets
             double area = asset.FloorArea;
             if (asset.Type == BuildingType.Residential && asset.Households == 0)
             {
-                add(CheckSeverity.Warning, "capacity", "A residential building with no households will stay empty.");
+                add(CheckSeverity.Warning, "capacity", T("A residential building with no households will stay empty."));
             }
 
             if ((asset.Type == BuildingType.Commercial || asset.Type == BuildingType.Office || asset.Type == BuildingType.Industrial || asset.Type == BuildingType.Agricultural) && asset.Jobs == 0)
             {
-                add(CheckSeverity.Warning, "capacity", $"A {AssetDefinition.TypeName(asset.Type)} building with no jobs has no one working in it.");
+                add(CheckSeverity.Warning, "capacity", T("A building of this type with no jobs has no one working in it."));
             }
 
             if (area <= 0)
@@ -248,12 +257,12 @@ namespace OpenSkylines.Core.Assets
 
             if (asset.Households > 0 && area / asset.Households < MinResidentialAreaPerHousehold)
             {
-                add(CheckSeverity.Warning, "capacity", $"{asset.Households} households in {Area(area)} of floor is {Area(area / asset.Households)} each; homes are rarely under {MinResidentialAreaPerHousehold} m².");
+                add(CheckSeverity.Warning, "capacity", Translations.N(asset.Households, "{0} household in {1} of floor is too little room for a home.", "{0} households in {1} of floor is {2} each; homes are rarely under {3}.", asset.Households, Area(area), Area(area / asset.Households), Area(MinResidentialAreaPerHousehold)));
             }
 
             if (asset.Jobs > 0 && area / asset.Jobs < MinAreaPerJob)
             {
-                add(CheckSeverity.Warning, "capacity", $"{asset.Jobs} jobs in {Area(area)} of floor is {Area(area / asset.Jobs)} each, too little room to work.");
+                add(CheckSeverity.Warning, "capacity", Translations.N(asset.Jobs, "{0} job in {1} of floor is too little room to work.", "{0} jobs in {1} of floor is {2} each, too little room to work.", asset.Jobs, Area(area), Area(area / asset.Jobs)));
             }
         }
 
@@ -261,33 +270,33 @@ namespace OpenSkylines.Core.Assets
         {
             if (asset.BasementLevels < 0)
             {
-                add(CheckSeverity.Error, "basement", "Basement levels cannot be negative.");
+                add(CheckSeverity.Error, "basement", T("Basement levels cannot be negative."));
             }
 
             if (asset.UndergroundDepthMetres < 1.0)
             {
-                add(CheckSeverity.Error, "underground", "Every building takes at least 1 m below ground for its foundations.");
+                add(CheckSeverity.Error, "underground", T("Every building takes at least 1 m below ground for its foundations."));
             }
             else if (asset.BasementLevels > 0 && asset.UndergroundDepthMetres < asset.BasementLevels * MinStoreyMetres)
             {
-                add(CheckSeverity.Error, "underground", $"{asset.BasementLevels} basement levels need at least {Metres(asset.BasementLevels * MinStoreyMetres)} below ground, not {Metres(asset.UndergroundDepthMetres)}.");
+                add(CheckSeverity.Error, "underground", Translations.N(asset.BasementLevels, "{0} basement level needs at least {1} below ground, not {2}.", "{0} basement levels need at least {1} below ground, not {2}.", asset.BasementLevels, Metres(asset.BasementLevels * MinStoreyMetres), Metres(asset.UndergroundDepthMetres)));
             }
 
             if (!m.IsEmpty && m.MinY < -0.5 && -m.MinY > asset.UndergroundDepthMetres + SizeTolerance)
             {
-                add(CheckSeverity.Error, "underground", $"The model goes {Metres(-m.MinY)} below ground but the underground depth is {Metres(asset.UndergroundDepthMetres)}; tunnels would cut through it.");
+                add(CheckSeverity.Error, "underground", T("The model goes {0} below ground but the underground depth is {1}; tunnels would cut through it.", Metres(-m.MinY), Metres(asset.UndergroundDepthMetres)));
             }
 
             if (asset.UndergroundFootprint.Count < 3)
             {
-                add(CheckSeverity.Error, "footprint", "The underground footprint needs at least three corners.");
+                add(CheckSeverity.Error, "footprint", T("The underground footprint needs at least three corners."));
                 return;
             }
 
             double area = asset.FootprintArea();
             if (area < 1)
             {
-                add(CheckSeverity.Error, "footprint", "The underground footprint has no area.");
+                add(CheckSeverity.Error, "footprint", T("The underground footprint has no area."));
                 return;
             }
 
@@ -299,28 +308,33 @@ namespace OpenSkylines.Core.Assets
             double ground = m.Width * m.Depth;
             if (ground > 0 && area < ground * 0.5)
             {
-                add(CheckSeverity.Warning, "footprint", $"The underground footprint ({Area(area)}) covers less than half of the building ({Area(ground)}); foundations usually reach the whole of it.");
+                add(CheckSeverity.Warning, "footprint", T("The underground footprint ({0}) covers less than half of the building ({1}); foundations usually reach the whole of it.", Area(area), Area(ground)));
             }
 
             double reach = asset.UndergroundFootprint.Max(p => Math.Max(Math.Max(m.MinX - p.X, p.X - m.MaxX), Math.Max(m.MinZ - p.Z, p.Z - m.MaxZ)));
             if (reach > 20)
             {
-                add(CheckSeverity.Warning, "footprint", $"The underground footprint reaches {Metres(reach)} beyond the building. That is fine for a car park, but check it.");
+                add(CheckSeverity.Warning, "footprint", T("The underground footprint reaches {0} beyond the building. That is fine for a car park, but check it.", Metres(reach)));
             }
         }
 
-        static string Capital(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
-
         static string Long(ModelUnits u) => u switch
         {
-            ModelUnits.Centimetres => "centimetres",
-            ModelUnits.Millimetres => "millimetres",
-            ModelUnits.Inches => "inches",
-            ModelUnits.Feet => "feet",
-            _ => "metres",
+            ModelUnits.Centimetres => T("centimetres"),
+            ModelUnits.Millimetres => T("millimetres"),
+            ModelUnits.Inches => T("inches"),
+            ModelUnits.Feet => T("feet"),
+            _ => T("metres"),
         };
 
-        static string Metres(double m) => m.ToString(Math.Abs(m) >= 100 ? "0" : "0.##", CultureInfo.InvariantCulture) + " m";
-        static string Area(double m2) => m2.ToString(m2 >= 100 ? "N0" : "0.#", CultureInfo.InvariantCulture) + " m²";
+        static string T([Localised] string english) => Translations.T(english);
+        static string T([Localised] string englishFormat, params object[] args) => Translations.T(englishFormat, args);
+
+        /// <summary>A length in metres to the centimetre: the asset editor always works in true metres.</summary>
+        public static string Metres(double m) =>
+            Translations.TC(DisplayUnits.UnitContext, "{0} m", m.ToString(Math.Abs(m) >= 100 ? "#,0" : "#,0.##", Translations.Culture));
+
+        public static string Area(double m2) =>
+            Translations.TC(DisplayUnits.UnitContext, "{0} m²", m2.ToString(m2 >= 100 ? "#,0" : "#,0.#", Translations.Culture));
     }
 }

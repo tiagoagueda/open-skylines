@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Assets
 {
@@ -207,22 +208,18 @@ namespace OpenSkylines.Core.Assets
 
             Bounds = bounds;
             MeshCount = usedMeshes.Count;
-            if (MeshCount == 0)
-            {
-                m_Problems.Add("the model has no meshes in its scene");
-            }
 
             void Walk(int index, double[] parent)
             {
                 if (index < 0 || index >= nodes.Count)
                 {
-                    m_Problems.Add($"node {index} does not exist");
+                    m_Problems.Add(Translations.T("Node {0} does not exist.", index));
                     return;
                 }
 
                 if (!visiting.Add(index))
                 {
-                    m_Problems.Add($"node {index} is its own ancestor");
+                    m_Problems.Add(Translations.T("Node {0} is its own ancestor.", index));
                     return;
                 }
 
@@ -259,13 +256,13 @@ namespace OpenSkylines.Core.Assets
                 double[] max = JsonLite.Numbers(accessor, "max");
                 if (min == null || max == null || min.Length < 3 || max.Length < 3)
                 {
-                    m_Problems.Add("a mesh has no position bounds (min and max); export it again");
+                    m_Problems.Add(Translations.T("A mesh has no position bounds (min and max); export it again."));
                     return;
                 }
 
                 if (JsonLite.Obj(accessor, "sparse") != null)
                 {
-                    m_Problems.Add("a mesh uses sparse positions; its size may be measured wrong");
+                    m_Problems.Add(Translations.T("A mesh uses sparse positions; its size may be measured wrong."));
                 }
 
                 double scale = 1;
@@ -310,7 +307,7 @@ namespace OpenSkylines.Core.Assets
             string path = Uri.UnescapeDataString(uri).Replace('\\', '/');
             if (path.Contains(":") || path.StartsWith("/", StringComparison.Ordinal) || path.Split('/').Any(s => s == ".."))
             {
-                m_Problems.Add($"'{uri}' points outside the model's folder; export as .glb or keep its files next to it");
+                m_Problems.Add(Translations.T("'{0}' points outside the model's folder; export as .glb or keep its files next to it.", uri));
                 return;
             }
 

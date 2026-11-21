@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Modding;
 
 namespace OpenSkylines.Core.Assets
@@ -152,7 +153,7 @@ namespace OpenSkylines.Core.Assets
             results[string.Empty] = manifestProblems;
             if (!IsPackageFolder(folder))
             {
-                manifestProblems.Add(new CheckResult(CheckSeverity.Error, "manifest", "The package has no manifest."));
+                manifestProblems.Add(new CheckResult(CheckSeverity.Error, "manifest", Translations.T("The package has no manifest.")));
                 return results;
             }
 
@@ -162,7 +163,7 @@ namespace OpenSkylines.Core.Assets
                 manifestProblems.AddRange(manifest.Validate().Select(p => new CheckResult(CheckSeverity.Error, "manifest", p)));
                 if ((manifest.Kind & ModKind.Assets) == 0)
                 {
-                    manifestProblems.Add(new CheckResult(CheckSeverity.Error, "manifest", "An asset package must have the kind \"assets\"."));
+                    manifestProblems.Add(new CheckResult(CheckSeverity.Error, "manifest", Translations.T("An asset package must have the kind \"assets\".")));
                 }
             }
             catch (ModException e)
@@ -175,7 +176,7 @@ namespace OpenSkylines.Core.Assets
             manifestProblems.AddRange(errors.Select(e => new CheckResult(CheckSeverity.Error, "asset", e)));
             if (assets.Count == 0 && errors.Count == 0)
             {
-                manifestProblems.Add(new CheckResult(CheckSeverity.Error, "assets", "The package has no assets yet."));
+                manifestProblems.Add(new CheckResult(CheckSeverity.Error, "assets", Translations.T("The package has no assets yet.")));
             }
 
             foreach (AssetDefinition asset in assets)

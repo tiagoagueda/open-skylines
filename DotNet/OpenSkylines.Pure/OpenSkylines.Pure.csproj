@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <Compile Include="$(OsDir)Core\SimConstants.cs" />
+    <Compile Include="$(OsDir)Core\Assets\**\*.cs" />
     <Compile Include="$(OsDir)Core\Calendar\**\*.cs" />
     <Compile Include="$(OsDir)Core\Economy\**\*.cs" />
     <Compile Include="$(OsDir)Core\Localization\**\*.cs" />

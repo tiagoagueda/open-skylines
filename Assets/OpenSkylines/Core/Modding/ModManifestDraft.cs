@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Modding
 {
@@ -105,22 +106,22 @@ namespace OpenSkylines.Core.Modding
             var problems = new List<string>();
             if (Kind == ModKind.None)
             {
-                problems.Add("the package must contain something: assets, lua or csharp");
+                problems.Add(Translations.T("The package must contain something: assets, Lua or C#."));
             }
 
             foreach (string dup in Dependencies.Concat(Conflicts).GroupBy(e => e.Key.Trim()).Where(g => g.Count() > 1).Select(g => g.Key))
             {
-                problems.Add($"'{dup}' is listed twice in dependencies or conflicts");
+                problems.Add(Translations.T("'{0}' is listed twice in dependencies or conflicts.", dup));
             }
 
             if (Conflicts.Any(c => c.Key.Trim() == Id.Trim()))
             {
-                problems.Add("a package cannot conflict with itself");
+                problems.Add(Translations.T("A package cannot conflict with itself."));
             }
 
             if (Id.Trim().StartsWith(ModManifest.CorePrefix, StringComparison.Ordinal))
             {
-                problems.Add("ids starting with \"core.\" belong to the game's own packages; use your own name, such as \"yourname.my-buildings\"");
+                problems.Add(Translations.T("Ids starting with \"core.\" belong to the game's own packages; use your own name, such as \"yourname.my-buildings\"."));
             }
 
             try

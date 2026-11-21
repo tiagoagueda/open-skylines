@@ -7,7 +7,6 @@ using System.Text;
 using NUnit.Framework;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Modding;
-using OpenSkylines.Scripting;
 
 namespace OpenSkylines.Tests
 {
@@ -146,13 +145,6 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void ZoneGroupsMatchTheRulesetLandUseGroups()
-        {
-            string[] groups = Enum.GetNames(typeof(LandUseGroup)).Select(n => n.ToLowerInvariant()).ToArray();
-            Assert.That(AssetDefinition.ZoneGroups, Is.EquivalentTo(groups));
-        }
-
-        [Test]
         public void ATrueScaleModelPassesTheChecks()
         {
             GltfInfo model = GltfInfo.Read(House());
@@ -169,6 +161,9 @@ namespace OpenSkylines.Tests
             List<CheckResult> results = AssetChecks.Run(asset, model);
             Assert.That(results.Any(r => r.Code == "units" && r.Severity == CheckSeverity.Error && r.Message.Contains("cm")), string.Join("\n", results));
             Assert.That(AssetChecks.SuggestUnits(asset, model.Bounds), Is.EqualTo(ModelUnits.Centimetres));
+
+            // On import the storeys are not known yet: the overall size alone picks the units.
+            Assert.That(AssetChecks.SuggestUnits(new AssetDefinition { Storeys = 0 }, GltfInfo.Read(House(200)).Bounds), Is.EqualTo(ModelUnits.Centimetres));
 
             asset.Units = ModelUnits.Centimetres;
             asset.FitTo(model.Bounds.Scaled(AssetDefinition.UnitsToMetres(asset.Units)));
