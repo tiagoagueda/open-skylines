@@ -207,6 +207,11 @@ namespace OpenSkylines.Presentation.Audio
 
         void Update()
         {
+            if (m_Source == null)
+            {
+                return; // being torn down (quitting)
+            }
+
             float dt = Time.unscaledDeltaTime;
             bool wanted = Enabled && !Paused && m_Tracks.Count > 0 && !AudioListener.pause;
             if (!Enabled && m_Source.isPlaying)
@@ -242,8 +247,17 @@ namespace OpenSkylines.Presentation.Audio
 
             if (m_Source.isPlaying)
             {
-                float remaining = m_Source.clip.length - m_Source.time;
-                m_Fade = remaining < FadeOut ? Mathf.Min(m_Fade, remaining / FadeOut) : Mathf.MoveTowards(m_Fade, 1f, dt / FadeIn);
+                AudioClip clip = m_Source.clip;
+                if (clip == null)
+                {
+                    // The clip went away under the source (unloaded while quitting or changing scene).
+                    m_Source.Stop();
+                    return;
+                }
+
+                // A streamed clip may not know its length yet (0): then just fade in.
+                float remaining = clip.length > 0f ? clip.length - m_Source.time : float.MaxValue;
+                m_Fade = remaining < FadeOut ? Mathf.Clamp01(Mathf.Min(m_Fade, remaining / FadeOut)) : Mathf.MoveTowards(m_Fade, 1f, dt / FadeIn);
                 ApplyVolume();
                 return;
             }
