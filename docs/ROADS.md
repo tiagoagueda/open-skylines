@@ -80,7 +80,7 @@ included, to both pieces; bulldozing removes them with the segment.
 
 Every road keeps a vertical mode (`RoadSegment.Vertical`, saved since
 `core.roads` version 3), picked in the road tool with the three pictograms in
-the roads group or the G key, or with `road slope`:
+the roads menu on the toolbar (its third row) or the G key, or with `road slope`:
 
 | Mode | Profile | Ground |
 | --- | --- | --- |
@@ -194,8 +194,9 @@ code owns what the lanes, turns and rules are.
 
 ## Not yet
 
-- A HUD panel to pick presets and compose the cross-section with pictograms
-  (the `road` console command does it for now).
+- Composing the cross-section with pictograms in the HUD. The roads menu on
+  the toolbar picks the preset; lanes, parking, bikes and surfaces are still
+  changed with the `road` console command.
 - Surfaces drawn in their own colours (the mesh has asphalt, pavement and
   markings only).
 - Presets as data in a `core.roads` package.

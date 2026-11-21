@@ -111,17 +111,18 @@ games stay deterministic and replay the same. Systems add commands with
 | Space | Pause or resume |
 | , and . | Slower or faster game speed (1×, 2×, 4×) |
 | F6 | Change the calendar pace (1 day, 1 week or 1 month per hour) |
-| Esc | Cancel the current road or tool; with no tool on, open the pause menu |
+| Esc | Cancel the current road or tool; with no tool on, close the open toolbar menu, or else open the pause menu |
 | F10 | Open or close the pause menu (its Quit buttons ask to save first if the city has changed) |
 | F5 | Quicksave (to the save called Quicksave) |
 | F8 | Open the quicksave (asks to save the running city first if it has changed) |
-| 1 | Road tool (straight) |
+| 1 | Road tool (straight); opens the roads menu on the toolbar |
 | 2 | Road tool (curved) |
 | 3 | Bulldoze |
-| G (road tool) | Change how the road meets the ground: follow the terrain, constant slope adapting the terrain, constant slope elevated where high (also on the toolbar) |
+| G (road tool) | Change how the road meets the ground: follow the terrain, constant slope adapting the terrain, constant slope elevated where high (also the third row of the roads menu) |
+| Click a road pictogram (roads menu) | Build that road preset next, as `road <preset>` |
 | Right click | Cancel the road being drawn; again, leave the tool |
-| 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground |
-| [ and ] | Smaller or bigger brush (terrain, land-use plan, zoning) |
+| 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground; opens the terraforming menu on the toolbar |
+| [ and ] | Smaller or bigger brush (terrain, land-use plan, zoning); for terrain also the minus and plus of the terraforming menu |
 | L | Show or hide the land-use plan |
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
 | 9 | Overhead power line tool (400 V, 15 kV or 60 kV with [ and ]) |
@@ -189,6 +190,7 @@ Given to the game's executable, for scripted checks.
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuistart` | Press Start on the new-game page |
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
+| `-osuitool road.straight` | Turn a toolbar tool on in the city, by its `HudTool.Id` (opens its submenu) |
 
 ## Asset editor
 

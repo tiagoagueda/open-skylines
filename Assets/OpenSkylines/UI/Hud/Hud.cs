@@ -7,6 +7,7 @@ using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
@@ -51,6 +52,11 @@ namespace OpenSkylines.UI
         Label m_Hint;
         VisualElement m_Toolbar;
         readonly List<(HudTool tool, Button button)> m_ToolButtons = new List<(HudTool, Button)>();
+        readonly List<(HudMenu menu, Button button, Icon icon)> m_MenuButtons = new List<(HudMenu, Button, Icon)>();
+        readonly List<(HudMenuOption option, VisualElement element, Label value)> m_OptionElements = new List<(HudMenuOption, VisualElement, Label)>();
+        readonly HashSet<string> m_ActiveGroups = new HashSet<string>();
+        VisualElement m_Submenu;
+        string m_OpenMenu;
         Button m_OverlayButton;
         VisualElement m_OverlayPopup;
         Timeline m_Timeline;
@@ -112,6 +118,13 @@ namespace OpenSkylines.UI
 
             // Follow, citizen cam, photo mode, screenshots and the camera's console commands.
             gameObject.AddComponent<CameraHud>();
+
+            // Developer switch: -osuitool road.straight turns that toolbar tool on (to see its submenu in a screenshot).
+            string startTool = Presentation.Debugging.DevCommandLine.Value("-osuitool");
+            if (startTool != null)
+            {
+                m_Root.schedule.Execute(() => HudRegistry.Tools.FirstOrDefault(t => t.Id == startTool)?.Toggle()).ExecuteLater(500);
+            }
         }
 
         void OnDestroy()
@@ -161,13 +174,34 @@ namespace OpenSkylines.UI
                 Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
                 Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
                 Road("road.bulldoze", "Bulldoze", IconKind.Bulldoze, "3", RoadTool.Mode.Bulldoze);
+                HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
 
-                // How new roads meet the ground; G cycles them while drawing.
-                void Slope(string id, [Localised] string name, IconKind icon, RoadVerticalMode vertical) => HudRegistry.Register(new HudTool
+                // The road the tool builds: a pictogram per preset, the name in the tooltip.
+                for (int i = 0; i < RoadPresets.Ids.Count; i++)
                 {
-                    Id = id, Group = "Roads", Order = 0, Name = name, Icon = icon, Key = "G",
-                    IsActive = () => RoadTool.Vertical == vertical,
-                    Toggle = () =>
+                    string presetId = RoadPresets.Ids[i];
+                    CrossSection preset = RoadPresets.Get(presetId);
+                    HudRegistry.Register(new HudMenuOption
+                    {
+                        Id = "road.preset." + presetId, Group = "Roads", Row = "presets", Order = 100 + i,
+                        Name = preset.Name ?? presetId, LucideIcon = RoadPresetIcon(preset),
+                        IsSelected = () => RoadTool.Section.Id == presetId,
+                        Select = () =>
+                        {
+                            CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
+                            if (chosen == null) return;
+                            RoadTool.Section = chosen;
+                            if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze) road.SetMode(RoadTool.Mode.StraightRoad);
+                        },
+                    });
+                }
+
+                // How new roads meet the ground: a choice, not a tool, so it is a submenu row. G cycles it while drawing.
+                void Slope(string id, [Localised] string name, IconKind icon, RoadVerticalMode vertical, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "vertical", Order = order, Name = name, Icon = icon,
+                    IsSelected = () => RoadTool.Vertical == vertical,
+                    Select = () =>
                     {
                         RoadTool.SetVertical(vertical);
                         if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
@@ -175,11 +209,10 @@ namespace OpenSkylines.UI
                             road.SetMode(RoadTool.Mode.StraightRoad);
                         }
                     },
-                    Hint = () => road.Hint(),
                 });
-                Slope("road.slope.terrain", "Follow the terrain", IconKind.RoadFollowTerrain, RoadVerticalMode.FollowTerrain);
-                Slope("road.slope.adapt", "Constant slope, adapt the terrain", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded);
-                Slope("road.slope.elevated", "Constant slope, elevated where high", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated);
+                Slope("road.slope.terrain", "Follow the terrain (G)", IconKind.RoadFollowTerrain, RoadVerticalMode.FollowTerrain, 200);
+                Slope("road.slope.adapt", "Constant slope, adapt the terrain (G)", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded, 201);
+                Slope("road.slope.elevated", "Constant slope, elevated where high (G)", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated, 202);
             }
 
             if (m_TerraformTool != null)
@@ -213,6 +246,22 @@ namespace OpenSkylines.UI
                 Ground("terrain.flatten", "Flatten to where the stroke starts", IconKind.Flatten, "6", TerraformOperation.Flatten);
                 Ground("terrain.smooth", "Smooth", IconKind.Smooth, "7", TerraformOperation.Smooth);
                 Ground("terrain.restore", "Restore the original ground", IconKind.Restore, "8", TerraformOperation.Restore);
+                HudRegistry.Register(new HudMenu { Group = "Terrain", Name = "Terraforming", Icon = IconKind.Mountain });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "terrain.brush.smaller", Group = "Terrain", Row = "brush", Order = 100, Feature = Features.Terraform,
+                    Name = "Smaller brush ([)", Icon = IconKind.Minus, Select = () => terraform.ResizeBrush(false),
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "terrain.brush.size", Group = "Terrain", Row = "brush", Order = 101, Feature = Features.Terraform,
+                    Name = "Brush size", LucideIcon = "circle-dot", Value = () => DisplayUnits.Length(terraform.Radius),
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "terrain.brush.larger", Group = "Terrain", Row = "brush", Order = 102, Feature = Features.Terraform,
+                    Name = "Larger brush (])", Icon = IconKind.Plus, Select = () => terraform.ResizeBrush(true),
+                });
             }
 
             if (m_LandUseTool != null)
@@ -250,6 +299,34 @@ namespace OpenSkylines.UI
             Coming("opinion", "Opinion", IconKind.Opinion, "Arrives with politics (M7).");
         }
 
+        /// <summary>Pictogram of a road preset: by its id for the built-in ones, by its class for the rest.</summary>
+        public static string RoadPresetIcon(CrossSection preset)
+        {
+            switch (preset.Id)
+            {
+                case RoadPresets.LocalStreet: return "house";
+                case RoadPresets.LocalStreetParking: return "square-parking";
+                case RoadPresets.OneWayStreet: return "move-right";
+                case RoadPresets.Collector: return "merge";
+                case RoadPresets.Avenue: return "trees";
+                case RoadPresets.RuralRoad: return "wheat";
+                case RoadPresets.CountryLane: return "fence";
+                case RoadPresets.Motorway: return "car";
+                case RoadPresets.PedestrianStreet: return "footprints";
+            }
+
+            return preset.Class switch
+            {
+                RoadClass.Local => "house",
+                RoadClass.Collector => "merge",
+                RoadClass.Arterial => "trees",
+                RoadClass.Rural => "wheat",
+                RoadClass.Motorway => "car",
+                RoadClass.Footway => "footprints",
+                _ => "route",
+            };
+        }
+
         // ---------- Layout ----------
 
         void Build()
@@ -274,6 +351,8 @@ namespace OpenSkylines.UI
             hud.Add(m_People.Root);
             m_People.SetOpen(peopleOpen);
 
+            m_OpenMenu = null;
+            m_ActiveGroups.Clear();
             m_OverlayPopup = Ui.Box("os-panel", "os-popup", "os-hidden");
             hud.Add(m_OverlayPopup);
             // Follow the button when the screen is resized or the toolbar wraps differently.
@@ -386,7 +465,12 @@ namespace OpenSkylines.UI
             m_Hint = Ui.Raw(string.Empty, "os-hint");
             m_Hint.pickingMode = PickingMode.Ignore;
             bottom.Add(m_Hint);
+            // A group's submenu sits in the column above the toolbar, so it never leaves the screen.
+            m_Submenu = Ui.Box("os-panel", "os-submenu", "os-hidden");
+            m_Submenu.RegisterCallback<GeometryChangedEvent>(_ => PlaceSubmenu());
+            bottom.Add(m_Submenu);
             m_Toolbar = Ui.Box("os-panel", "os-toolbar");
+            m_Toolbar.RegisterCallback<GeometryChangedEvent>(_ => PlaceSubmenu());
             bottom.Add(m_Toolbar);
             return bottom;
         }
@@ -414,36 +498,42 @@ namespace OpenSkylines.UI
             AttachPanels();
             m_Toolbar.Clear();
             m_ToolButtons.Clear();
-            VisualElement lastGroup = null;
+            m_MenuButtons.Clear();
             foreach (IGrouping<string, HudTool> group in HudRegistry.Tools.GroupBy(t => t.Group).OrderBy(g => g.Min(t => t.Order)))
             {
                 var box = Ui.Box("os-tool-group");
                 var buttons = Ui.Box("os-tool-group-buttons");
-                foreach (HudTool tool in group)
+                HudMenu menu = HudRegistry.MenuOf(group.Key);
+                if (menu != null)
                 {
-                    HudTool t = tool;
+                    // One button for the whole group; its tools and options are in the submenu.
+                    HudMenu m = menu;
                     Button b = null;
                     b = new Button(() =>
                     {
-                        if (!b.ClassListContains("os-locked")) t.Toggle();
+                        if (!b.ClassListContains("os-locked")) SetOpenMenu(m_OpenMenu == m.Group ? null : m.Group);
                     });
                     b.AddToClassList("os-tool");
-                    b.Add(new Icon(t.Icon));
-                    if (!string.IsNullOrEmpty(t.Key))
-                    {
-                        var key = Ui.Raw(t.Key, "os-tool-key");
-                        key.pickingMode = PickingMode.Ignore;
-                        b.Add(key);
-                    }
-
-                    Ui.LocaliseTooltip(b, t.Name);
+                    b.AddToClassList("os-menu-button");
+                    var icon = new Icon(m.Icon);
+                    b.Add(icon);
+                    var caret = Ui.Box("os-menu-caret");
+                    caret.pickingMode = PickingMode.Ignore;
+                    b.Add(caret);
+                    Ui.LocaliseTooltip(b, m.Name);
                     buttons.Add(b);
-                    m_ToolButtons.Add((t, b));
+                    m_MenuButtons.Add((m, b, icon));
+                }
+                else
+                {
+                    foreach (HudTool tool in group)
+                    {
+                        buttons.Add(ToolButton(tool));
+                    }
                 }
 
                 box.Add(buttons);
                 m_Toolbar.Add(box);
-                lastGroup = box;
             }
 
             // Overlays (map modes).
@@ -455,6 +545,136 @@ namespace OpenSkylines.UI
             overlays.Add(Ui.Box("os-tool-group-buttons").With(m_OverlayButton));
             overlays.AddToClassList("os-last");
             m_Toolbar.Add(overlays);
+
+            if (m_OpenMenu != null && HudRegistry.MenuOf(m_OpenMenu) == null) m_OpenMenu = null;
+            BuildSubmenu();
+        }
+
+        Button ToolButton(HudTool tool)
+        {
+            HudTool t = tool;
+            Button b = null;
+            b = new Button(() =>
+            {
+                if (!b.ClassListContains("os-locked")) t.Toggle();
+            });
+            b.AddToClassList("os-tool");
+            b.Add(new Icon(t.Icon));
+            if (!string.IsNullOrEmpty(t.Key))
+            {
+                var key = Ui.Raw(t.Key, "os-tool-key");
+                key.pickingMode = PickingMode.Ignore;
+                b.Add(key);
+            }
+
+            Ui.LocaliseTooltip(b, t.Name);
+            m_ToolButtons.Add((t, b));
+            return b;
+        }
+
+        // ---------- Group submenus ----------
+
+        /// <summary>Opens a group's submenu (null closes it). Only one is open at a time, and never with the overlay list.</summary>
+        void SetOpenMenu(string group)
+        {
+            m_OpenMenu = group;
+            if (group != null && m_OverlayPopup != null) m_OverlayPopup.SetShown(false);
+            BuildSubmenu();
+        }
+
+        void BuildSubmenu()
+        {
+            if (m_Submenu == null)
+            {
+                return;
+            }
+
+            m_ToolButtons.RemoveAll(x => x.button.parent != null && x.button.parent.parent == m_Submenu);
+            m_OptionElements.Clear();
+            m_Submenu.Clear();
+            m_Submenu.SetShown(m_OpenMenu != null);
+            if (m_OpenMenu == null)
+            {
+                return;
+            }
+
+            var tools = Ui.Box("os-submenu-row");
+            foreach (HudTool tool in HudRegistry.Tools.Where(t => t.Group == m_OpenMenu))
+            {
+                tools.Add(ToolButton(tool));
+            }
+
+            if (tools.childCount > 0) m_Submenu.Add(tools);
+
+            foreach (IGrouping<string, HudMenuOption> row in HudRegistry.Options.Where(o => o.Group == m_OpenMenu)
+                         .GroupBy(o => o.Row ?? string.Empty).OrderBy(g => g.Min(o => o.Order)))
+            {
+                var box = Ui.Box("os-submenu-row");
+                if (m_Submenu.childCount > 0) box.AddToClassList("os-submenu-more");
+                foreach (HudMenuOption option in row.OrderBy(o => o.Order))
+                {
+                    HudMenuOption o = option;
+                    VisualElement element;
+                    if (o.Select != null)
+                    {
+                        Button b = null;
+                        b = new Button(() =>
+                        {
+                            if (!b.ClassListContains("os-locked")) o.Select();
+                        });
+                        b.AddToClassList("os-tool");
+                        b.AddToClassList("os-option");
+                        element = b;
+                    }
+                    else
+                    {
+                        element = Ui.Box("os-option", "os-option-readout");
+                    }
+
+                    element.Add(string.IsNullOrEmpty(o.LucideIcon) ? new Icon(o.Icon) : new Icon(o.LucideIcon));
+                    Label value = null;
+                    if (o.Value != null)
+                    {
+                        value = Ui.Raw(o.Value() ?? string.Empty, "os-option-value");
+                        value.pickingMode = PickingMode.Ignore;
+                        element.Add(value);
+                    }
+
+                    Ui.LocaliseTooltip(element, o.Name);
+                    box.Add(element);
+                    m_OptionElements.Add((o, element, value));
+                }
+
+                m_Submenu.Add(box);
+            }
+
+            PlaceSubmenu();
+        }
+
+        /// <summary>Lines the submenu up with its group's button, kept inside the screen.</summary>
+        void PlaceSubmenu()
+        {
+            if (m_Submenu == null || m_OpenMenu == null || m_Submenu.parent == null)
+            {
+                return;
+            }
+
+            Button button = m_MenuButtons.FirstOrDefault(x => x.menu.Group == m_OpenMenu).button;
+            float width = m_Submenu.layout.width;
+            float room = m_Submenu.parent.layout.width;
+            if (button == null || float.IsNaN(width) || width <= 0f || float.IsNaN(room) || room <= 0f)
+            {
+                return;
+            }
+
+            Rect bounds = button.worldBound;
+            float centre = m_Submenu.parent.WorldToLocal(bounds.center).x;
+            float left = Mathf.Clamp(centre - width * 0.5f, 8f, Mathf.Max(8f, room - width - 8f));
+            if (Mathf.Abs(m_Submenu.resolvedStyle.marginLeft - left) > 0.5f)
+            {
+                m_Submenu.style.alignSelf = Align.FlexStart;
+                m_Submenu.style.marginLeft = left;
+            }
         }
 
         void ToggleOverlayPopup()
@@ -465,6 +685,8 @@ namespace OpenSkylines.UI
             {
                 return;
             }
+
+            if (m_OpenMenu != null) SetOpenMenu(null);
 
             m_OverlayPopup.Clear();
             foreach (HudOverlay overlay in HudRegistry.Overlays)
@@ -753,6 +975,7 @@ namespace OpenSkylines.UI
                 if (keyboard.escapeKey.wasPressedThisFrame && (m_PauseMenu != null || !m_AnyToolWasActive))
                 {
                     if (!m_OverlayPopup.ClassListContains("os-hidden")) m_OverlayPopup.SetShown(false);
+                    else if (m_OpenMenu != null && m_PauseMenu == null) SetOpenMenu(null);
                     else SetPauseMenu(m_PauseMenu == null);
                 }
 
@@ -782,10 +1005,45 @@ namespace OpenSkylines.UI
 
             string hint = null;
             World world = World.DefaultGameObjectInjectionWorld;
+            bool Unlocked(string feature) => string.IsNullOrEmpty(feature) || world == null || !world.IsCreated ||
+                                             RulesStateAccess.IsUnlocked(world.EntityManager, feature);
+
+            // Every registered tool, whether its button is on the toolbar, in a closed submenu or nowhere.
+            string newlyActiveGroup = null;
+            var activeGroups = new HashSet<string>();
+            HudTool firstActive = null;
+            foreach (HudTool tool in HudRegistry.Tools.ToList())
+            {
+                if (!Unlocked(tool.Feature) && tool.IsActive())
+                {
+                    tool.Toggle();
+                }
+
+                if (!tool.IsActive())
+                {
+                    continue;
+                }
+
+                firstActive ??= tool;
+                if (activeGroups.Add(tool.Group) && !m_ActiveGroups.Contains(tool.Group) && HudRegistry.MenuOf(tool.Group) != null)
+                {
+                    newlyActiveGroup = tool.Group;
+                }
+            }
+
+            m_ActiveGroups.Clear();
+            m_ActiveGroups.UnionWith(activeGroups);
+            hint = firstActive?.Hint();
+
+            // A tool turned on by its key opens its group's submenu, so its options are at hand.
+            if (newlyActiveGroup != null && newlyActiveGroup != m_OpenMenu)
+            {
+                SetOpenMenu(newlyActiveGroup);
+            }
+
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
-                bool unlocked = string.IsNullOrEmpty(tool.Feature) || world == null || !world.IsCreated ||
-                                RulesStateAccess.IsUnlocked(world.EntityManager, tool.Feature);
+                bool unlocked = Unlocked(tool.Feature);
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
                     button.EnableInClassList("os-locked", !unlocked);
@@ -794,17 +1052,39 @@ namespace OpenSkylines.UI
                         : Translations.T("{0} (locked by the scenario)", Translations.T(tool.Name));
                 }
 
-                if (!unlocked && tool.IsActive())
+                button.EnableInClassList("os-on", tool.IsActive());
+            }
+
+            foreach ((HudMenu menu, Button button, Icon icon) in m_MenuButtons)
+            {
+                HudTool active = HudRegistry.Tools.FirstOrDefault(t => t.Group == menu.Group && t.IsActive());
+                icon.Kind = active?.Icon ?? menu.Icon;
+                button.EnableInClassList("os-on", active != null);
+                button.EnableInClassList("os-open", m_OpenMenu == menu.Group);
+                bool unlocked = HudRegistry.Tools.Any(t => t.Group == menu.Group && Unlocked(t.Feature));
+                if (button.ClassListContains("os-locked") == unlocked)
                 {
-                    tool.Toggle();
+                    button.EnableInClassList("os-locked", !unlocked);
+                    button.tooltip = unlocked
+                        ? Translations.T(menu.Name)
+                        : Translations.T("{0} (locked by the scenario)", Translations.T(menu.Name));
+                    if (!unlocked && m_OpenMenu == menu.Group) SetOpenMenu(null);
+                }
+            }
+
+            foreach ((HudMenuOption option, VisualElement element, Label value) in m_OptionElements)
+            {
+                bool unlocked = Unlocked(option.Feature);
+                if (element.ClassListContains("os-locked") == unlocked)
+                {
+                    element.EnableInClassList("os-locked", !unlocked);
+                    element.tooltip = unlocked
+                        ? Translations.T(option.Name)
+                        : Translations.T("{0} (locked by the scenario)", Translations.T(option.Name));
                 }
 
-                bool active = tool.IsActive();
-                button.EnableInClassList("os-on", active);
-                if (active && hint == null)
-                {
-                    hint = tool.Hint();
-                }
+                element.EnableInClassList("os-on", option.IsSelected != null && option.IsSelected());
+                if (value != null) value.text = option.Value() ?? string.Empty;
             }
 
             m_Hint.text = hint ?? string.Empty;
@@ -847,7 +1127,7 @@ namespace OpenSkylines.UI
 
         void LateUpdate()
         {
-            m_AnyToolWasActive = m_ToolButtons.Any(t => t.tool.Group != "Planning" && t.tool.IsActive());
+            m_AnyToolWasActive = HudRegistry.Tools.Any(t => t.Group != "Planning" && t.IsActive());
         }
 
         void UpdateClock()

@@ -39,6 +39,7 @@ ICONS = sorted(set("""
     folder-open package package-plus file-up ruler save circle-check store briefcase
     ticket tractor hospital train-front user rotate-ccw grid-3x3 scan link ban tag
     gamepad-2 trophy box
+    square-parking move-right merge fence footprints
 """.split()))
 
 

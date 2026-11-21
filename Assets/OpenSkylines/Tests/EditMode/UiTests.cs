@@ -491,6 +491,46 @@ namespace OpenSkylines.Tests
             Assert.That(Core.Rules.Features.Terraform, Is.EqualTo("tool.terraform"));
             Assert.That(new HudTool().Feature, Is.Empty, "tools are open unless they name a feature");
         }
+
+        [Test]
+        public void AGroupWithAMenuFoldsIntoOneButtonWithOptions()
+        {
+            HudRegistry.Clear();
+            try
+            {
+                HudRegistry.Register(new HudTool { Id = "t.a", Group = "Roads" });
+                HudRegistry.Register(new HudTool { Id = "t.b", Group = "Roads" });
+                Assert.That(HudRegistry.MenuOf("Roads"), Is.Null, "groups sit on the toolbar unless folded");
+
+                HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
+                HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.CurvedRoad });
+                Assert.That(HudRegistry.Menus.Count, Is.EqualTo(1), "a second menu for a group replaces the first");
+                Assert.That(HudRegistry.MenuOf("Roads").Icon, Is.EqualTo(IconKind.CurvedRoad));
+
+                HudRegistry.Register(new HudMenuOption { Id = "o.1", Group = "Roads", Row = "presets", Name = "One" });
+                HudRegistry.Register(new HudMenuOption { Id = "o.1", Group = "Roads", Row = "presets", Name = "Uno" });
+                HudRegistry.Register(new HudMenuOption { Id = "o.2", Group = "Roads", Row = "vertical", Name = "Two" });
+                Assert.That(HudRegistry.Options.Select(o => o.Name), Is.EqualTo(new[] { "Uno", "Two" }), "same id replaces, in place");
+
+                HudRegistry.UnregisterOption("o.2");
+                Assert.That(HudRegistry.Options.Count, Is.EqualTo(1));
+            }
+            finally
+            {
+                HudRegistry.Clear();
+            }
+        }
+
+        [Test]
+        public void EveryRoadPresetHasAPictogramOfItsOwn()
+        {
+            var icons = Core.Roads.Lanes.RoadPresets.BuiltIn().Select(Hud.RoadPresetIcon).ToList();
+            Assert.That(icons, Is.Unique, "presets are told apart by their pictograms");
+            foreach (string icon in icons)
+            {
+                Assert.That(LucideIcons.Shapes.ContainsKey(icon), Is.True, $"{icon} is in the Lucide set");
+            }
+        }
     }
 }
 

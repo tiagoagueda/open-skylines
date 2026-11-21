@@ -74,6 +74,10 @@ namespace OpenSkylines.Presentation.Tools
 
         public void Deactivate() => m_Active = false;
 
+        /// <summary>One step bigger or smaller brush, as the ] and [ keys (the toolbar's terraforming menu uses it too).</summary>
+        public void ResizeBrush(bool larger) =>
+            m_Radius = larger ? math.min(MaxRadius, m_Radius * 1.25f) : math.max(MinRadius, m_Radius / 1.25f);
+
         /// <summary>False when a scenario keeps terraforming locked (see Core.Rules.Features.Terraform).</summary>
         public static bool IsUnlocked()
         {
@@ -118,8 +122,8 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
-            if (keyboard.leftBracketKey.wasPressedThisFrame) m_Radius = math.max(MinRadius, m_Radius / 1.25f);
-            if (keyboard.rightBracketKey.wasPressedThisFrame) m_Radius = math.min(MaxRadius, m_Radius * 1.25f);
+            if (keyboard.leftBracketKey.wasPressedThisFrame) ResizeBrush(false);
+            if (keyboard.rightBracketKey.wasPressedThisFrame) ResizeBrush(true);
 
             Vector2 pointer = mouse.position.ReadValue();
             Camera camera = Camera.main;

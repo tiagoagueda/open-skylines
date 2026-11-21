@@ -45,6 +45,63 @@ namespace OpenSkylines.UI
     }
 
     /// <summary>
+    /// Folds a toolbar group into one button that opens a submenu above the
+    /// toolbar: the group's tools in the first row, then the rows of
+    /// <see cref="HudMenuOption"/>s registered for it (road presets, brush
+    /// size...). The button shows the pictogram of the group's tool that is
+    /// on, or <see cref="Icon"/> when none is.
+    /// </summary>
+    public sealed class HudMenu
+    {
+        /// <summary>The <see cref="HudTool.Group"/> this button stands for.</summary>
+        public string Group;
+
+        /// <summary>Tooltip, in English; the HUD translates it.</summary>
+        [Localised] public string Name;
+
+        public IconKind Icon;
+    }
+
+    /// <summary>
+    /// A choice in a group's submenu that is not a tool of its own: a road
+    /// preset, a road's vertical mode, the brush size. Options with the same
+    /// <see cref="Row"/> share a row, rows ordered by their lowest
+    /// <see cref="Order"/>.
+    /// </summary>
+    public sealed class HudMenuOption
+    {
+        public string Id;
+
+        /// <summary>The <see cref="HudMenu.Group"/> whose submenu shows it.</summary>
+        public string Group;
+
+        /// <summary>Row id inside the submenu ("presets", "brush"...). Not shown.</summary>
+        public string Row;
+
+        public int Order;
+
+        /// <summary>Tooltip, in English; the HUD translates it.</summary>
+        [Localised] public string Name;
+
+        public IconKind Icon;
+
+        /// <summary>A Lucide icon by name, used instead of <see cref="Icon"/> when set (content such as presets names its own).</summary>
+        public string LucideIcon;
+
+        /// <summary>Feature id a scenario can lock, as on <see cref="HudTool.Feature"/>.</summary>
+        public string Feature = string.Empty;
+
+        /// <summary>Lit when it returns true (the preset in use). Null for a plain button.</summary>
+        public Func<bool> IsSelected;
+
+        /// <summary>Called when clicked. Null makes it a read-out, not a button.</summary>
+        public Action Select;
+
+        /// <summary>A number or short value shown beside the pictogram (the brush size), already formatted.</summary>
+        public Func<string> Value;
+    }
+
+    /// <summary>
     /// A map mode the overlay menu offers. Overlays whose system does not
     /// exist yet are listed as coming, so the player sees what is planned.
     /// </summary>
@@ -83,12 +140,42 @@ namespace OpenSkylines.UI
         static readonly List<HudTool> s_Tools = new List<HudTool>();
         static readonly List<HudOverlay> s_Overlays = new List<HudOverlay>();
         static readonly List<HudPanel> s_Panels = new List<HudPanel>();
+        static readonly List<HudMenu> s_Menus = new List<HudMenu>();
+        static readonly List<HudMenuOption> s_Options = new List<HudMenuOption>();
 
         public static event Action Changed;
 
         public static IReadOnlyList<HudTool> Tools => s_Tools;
         public static IReadOnlyList<HudOverlay> Overlays => s_Overlays;
         public static IReadOnlyList<HudPanel> Panels => s_Panels;
+        public static IReadOnlyList<HudMenu> Menus => s_Menus;
+        public static IReadOnlyList<HudMenuOption> Options => s_Options;
+
+        /// <summary>The submenu a group is folded into, or null when its tools sit on the toolbar.</summary>
+        public static HudMenu MenuOf(string group) => s_Menus.Find(m => m.Group == group);
+
+        /// <summary>Folds a group into one button with a submenu (replaces the group's earlier menu).</summary>
+        public static void Register(HudMenu menu)
+        {
+            s_Menus.RemoveAll(m => m.Group == menu.Group);
+            s_Menus.Add(menu);
+            Changed?.Invoke();
+        }
+
+        /// <summary>Adds or replaces (same id) a submenu option.</summary>
+        public static void Register(HudMenuOption option)
+        {
+            int i = s_Options.FindIndex(o => o.Id == option.Id);
+            if (i >= 0) s_Options[i] = option;
+            else s_Options.Add(option);
+            Changed?.Invoke();
+        }
+
+        /// <summary>Removes a submenu option.</summary>
+        public static void UnregisterOption(string optionId)
+        {
+            if (s_Options.RemoveAll(o => o.Id == optionId) > 0) Changed?.Invoke();
+        }
 
         /// <summary>Adds or replaces (same id) a toolbar button.</summary>
         public static void Register(HudTool tool)
@@ -126,6 +213,8 @@ namespace OpenSkylines.UI
             s_Tools.Clear();
             s_Overlays.Clear();
             s_Panels.Clear();
+            s_Menus.Clear();
+            s_Options.Clear();
             Changed?.Invoke();
         }
 
@@ -135,6 +224,8 @@ namespace OpenSkylines.UI
             s_Tools.Clear();
             s_Overlays.Clear();
             s_Panels.Clear();
+            s_Menus.Clear();
+            s_Options.Clear();
             Changed = null;
         }
     }

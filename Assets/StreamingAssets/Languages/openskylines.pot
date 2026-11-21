@@ -1246,6 +1246,42 @@ msgstr ""
 msgid "Freeze {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Local street"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Local street with parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "One-way street"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Collector road"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Avenue"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Rural road"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Country lane"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Motorway"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Pedestrian street"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -1459,15 +1495,15 @@ msgstr ""
 msgid "Pick a tool. F3 debug overlay."
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Constant slope, adapt the terrain"
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Constant slope, elevated where high"
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Follow the terrain"
 msgstr ""
 
@@ -3079,6 +3115,22 @@ msgstr ""
 msgid "Bulldoze"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Follow the terrain (G)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Constant slope, adapt the terrain (G)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Constant slope, elevated where high (G)"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Hold the left button on the ground. [ and ] change the brush. Free in the scenario editor."
 msgstr ""
@@ -3110,6 +3162,22 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Restore the original ground"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Terraforming"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Smaller brush ([)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Brush size"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Larger brush (])"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -3876,10 +3944,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "TRAFFIC SIDE"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Roads"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs

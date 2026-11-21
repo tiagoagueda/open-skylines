@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Setup;
 
 namespace OpenSkylines.Core.Roads.Lanes
@@ -89,30 +90,30 @@ namespace OpenSkylines.Core.Roads.Lanes
         public static IEnumerable<CrossSection> BuiltIn()
         {
             // 12 m: the dimensions of the original single road type (RoadSpec).
-            yield return new CrossSection(LocalStreet, "Local street", RoadClass.Local, 50f * Kmh, new[]
+            yield return new CrossSection(LocalStreet, Translations.Mark("Local street"), RoadClass.Local, 50f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 2.5f), L(LaneType.Driving, B, 3.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Sidewalk, Both, 2.5f),
             });
 
-            yield return new CrossSection(LocalStreetParking, "Local street with parking", RoadClass.Local, 50f * Kmh, new[]
+            yield return new CrossSection(LocalStreetParking, Translations.Mark("Local street with parking"), RoadClass.Local, 50f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 2.5f), L(LaneType.Parking, B, 2.2f), L(LaneType.Driving, B, 3.25f),
                 L(LaneType.Driving, F, 3.25f), L(LaneType.Parking, F, 2.2f), L(LaneType.Sidewalk, Both, 2.5f),
             });
 
-            yield return new CrossSection(OneWayStreet, "One-way street", RoadClass.Local, 50f * Kmh, new[]
+            yield return new CrossSection(OneWayStreet, Translations.Mark("One-way street"), RoadClass.Local, 50f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 2.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Parking, F, 2.2f), L(LaneType.Sidewalk, Both, 2.5f),
             });
 
-            yield return new CrossSection(Collector, "Collector road", RoadClass.Collector, 50f * Kmh, new[]
+            yield return new CrossSection(Collector, Translations.Mark("Collector road"), RoadClass.Collector, 50f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 3f), L(LaneType.Biking, B, 1.6f), L(LaneType.Driving, B, 3.5f),
                 L(LaneType.SharedLeftTurn, Both, 3f),
                 L(LaneType.Driving, F, 3.5f), L(LaneType.Biking, F, 1.6f), L(LaneType.Sidewalk, Both, 3f),
             });
 
-            yield return new CrossSection(Avenue, "Avenue", RoadClass.Arterial, 50f * Kmh, new[]
+            yield return new CrossSection(Avenue, Translations.Mark("Avenue"), RoadClass.Arterial, 50f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 4f, Surface.Calcada), L(LaneType.Planting, Both, 1.5f), L(LaneType.Biking, B, 1.8f),
                 L(LaneType.Buffer, Both, 0.6f), L(LaneType.Driving, B, 3.25f), L(LaneType.Driving, B, 3.25f),
@@ -121,24 +122,24 @@ namespace OpenSkylines.Core.Roads.Lanes
                 L(LaneType.Biking, F, 1.8f), L(LaneType.Planting, Both, 1.5f), L(LaneType.Sidewalk, Both, 4f, Surface.Calcada),
             });
 
-            yield return new CrossSection(RuralRoad, "Rural road", RoadClass.Rural, 90f * Kmh, new[]
+            yield return new CrossSection(RuralRoad, Translations.Mark("Rural road"), RoadClass.Rural, 90f * Kmh, new[]
             {
                 L(LaneType.Shoulder, Both, 1f), L(LaneType.Driving, B, 3.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Shoulder, Both, 1f),
             });
 
-            yield return new CrossSection(CountryLane, "Country lane", RoadClass.Rural, 50f * Kmh, new[]
+            yield return new CrossSection(CountryLane, Translations.Mark("Country lane"), RoadClass.Rural, 50f * Kmh, new[]
             {
                 L(LaneType.Driving, B, 2.75f, Surface.Gravel), L(LaneType.Driving, F, 2.75f, Surface.Gravel),
             });
 
-            yield return new CrossSection(Motorway, "Motorway", RoadClass.Motorway, 120f * Kmh, new[]
+            yield return new CrossSection(Motorway, Translations.Mark("Motorway"), RoadClass.Motorway, 120f * Kmh, new[]
             {
                 L(LaneType.Shoulder, Both, 3f), L(LaneType.Driving, B, 3.75f), L(LaneType.Driving, B, 3.75f), L(LaneType.Shoulder, Both, 1f),
                 L(LaneType.Median, Both, 3f, Surface.Concrete),
                 L(LaneType.Shoulder, Both, 1f), L(LaneType.Driving, F, 3.75f), L(LaneType.Driving, F, 3.75f), L(LaneType.Shoulder, Both, 3f),
             });
 
-            yield return new CrossSection(PedestrianStreet, "Pedestrian street", RoadClass.Footway, 10f * Kmh, new[]
+            yield return new CrossSection(PedestrianStreet, Translations.Mark("Pedestrian street"), RoadClass.Footway, 10f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 3f, Surface.Calcada), L(LaneType.Sidewalk, Both, 3f, Surface.Calcada),
             });

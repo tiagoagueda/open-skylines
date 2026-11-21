@@ -98,6 +98,33 @@ HudRegistry.Register(new HudOverlay
 });
 ```
 
+A family of tools can fold into **one toolbar button with a submenu**, so
+the toolbar stays on one row: register a `HudMenu` for the group, and the
+group's tools move into a submenu that opens above the toolbar, lined up with
+the button and kept on screen. The button shows the pictogram of the group's
+tool that is on (lit), or the menu's own pictogram. Turning a tool on by its
+key opens its submenu; clicking the button again or Esc (with no tool on)
+closes it. Further rows hold `HudMenuOption`s, choices that are not tools
+(a road preset, a road's vertical mode, the brush size), grouped by `Row`:
+
+```csharp
+HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
+HudRegistry.Register(new HudMenuOption
+{
+    Id = "road.slope.terrain", Group = "Roads", Row = "vertical", Order = 200,
+    Name = "Follow the terrain (G)", Icon = IconKind.RoadFollowTerrain,
+    IsSelected = () => RoadTool.Vertical == RoadVerticalMode.FollowTerrain,
+    Select = () => RoadTool.SetVertical(RoadVerticalMode.FollowTerrain),
+});
+```
+
+An option with no `Select` is a read-out (the brush size); `Value` adds a
+short text beside its pictogram. Roads and terraforming are folded this way:
+roads offer straight, curved and bulldoze, then a pictogram per road preset
+(`Hud.RoadPresetIcon`, by preset id or road class), then the three vertical
+modes; terraforming offers its
+five tools, then smaller brush, brush size and larger brush.
+
 A system with a panel of its own (politics, budgets, advisors) registers it
 with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:
 the HUD hosts it in its layer, so it blocks the tools under it, and the
@@ -209,6 +236,7 @@ closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuistart` | Press Start on the new-game page |
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
+| `-osuitool road.straight` | Turn a toolbar tool on in the city, by its `HudTool.Id` (opens its submenu) |
 | `-osmap`, `-osnewmap`, `-osrealmap`, `-osdemo` | Skip the menu (see `MapBootstrap`, `DevCommandLine`) |
 
 For example, the whole path from menu to city:
