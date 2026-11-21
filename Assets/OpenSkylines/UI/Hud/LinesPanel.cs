@@ -1,0 +1,765 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenSkylines.Commands;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Transit;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Presentation.Cameras;
+using OpenSkylines.Presentation.Tools;
+using OpenSkylines.Presentation.Transport;
+using OpenSkylines.Simulation.Transport;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// The lines and timetables panel (B, or the Buses menu): every public
+    /// transport line with how full it runs and how much of its cost the fares
+    /// cover; and for the line picked, its vehicle (with what each would need
+    /// and cost on this line), buses, shape, operator, timetable period by
+    /// period for weekdays, Saturdays and Sundays, its stops, and yesterday's
+    /// riders, load, waits and money. Pictograms with numbers; names and
+    /// explanations are tooltips. Mode-generic: a line's mode comes from its
+    /// vehicle, and the vehicles offered are those of that mode. It reads the
+    /// lines and the running service and acts only through commands.
+    /// </summary>
+    public sealed class LinesPanel : MonoBehaviour
+    {
+        /// <summary>Line colours by number, as on a network map.</summary>
+        static readonly Color[] LineColours =
+        {
+            new Color(0.90f, 0.30f, 0.25f), new Color(0.25f, 0.55f, 0.90f), new Color(0.30f, 0.72f, 0.45f), new Color(0.95f, 0.70f, 0.20f),
+            new Color(0.60f, 0.40f, 0.80f), new Color(0.15f, 0.70f, 0.75f), new Color(0.90f, 0.50f, 0.70f), new Color(0.55f, 0.45f, 0.35f),
+        };
+
+        VisualElement m_Root;
+        VisualElement m_List;
+        ScrollView m_Body;
+        VisualElement m_Detail;
+        VisualElement m_Stats;
+        bool m_Open;
+        int m_Selected;
+        ServiceDay m_Day = ServiceDay.Weekday;
+        uint m_ShownVersion = uint.MaxValue;
+        int m_ShownSelected = -1;
+        ServiceDay m_ShownDay;
+        int m_ShownServiceLines = -1;
+        float m_StatsAt;
+
+        /// <summary>Edits waiting for the command to apply (so a second click builds on the first).</summary>
+        Timetable m_Pending;
+        int m_PendingLine;
+
+        public static Color ColourOf(int number) => LineColours[((number - 1) % LineColours.Length + LineColours.Length) % LineColours.Length];
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Install()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            InstallInActiveScene();
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => InstallInActiveScene();
+
+        static void InstallInActiveScene()
+        {
+            if (FindAnyObjectByType<RtsCameraController>() == null || FindAnyObjectByType<LinesPanel>() != null)
+            {
+                return;
+            }
+
+            new GameObject("Lines UI").AddComponent<LinesPanel>();
+        }
+
+        void Start()
+        {
+            m_Root = Ui.Box("os-panel", "os-lines", "os-col", "os-hidden");
+            var header = Ui.Box("os-row", "os-lines-header");
+            header.Add(new Icon(IconKind.BusLine) { style = { marginRight = 8 } });
+            m_List = Ui.Box("os-row", "os-lines-list", "os-grow");
+            header.Add(m_List);
+            header.Add(Ui.IconButton(IconKind.Plus, "New line: click a depot, then the stops in order, then Enter", NewLine));
+            header.Add(Ui.IconButton(IconKind.Close, "Close (B)", () => SetOpen(false)));
+            m_Root.Add(header);
+            m_Body = new ScrollView(ScrollViewMode.Vertical);
+            m_Body.AddToClassList("os-grow");
+            m_Root.Add(m_Body);
+            m_Detail = Ui.Box("os-col");
+            m_Body.Add(m_Detail);
+            Register();
+        }
+
+        void Register()
+        {
+            HudRegistry.Register(new HudPanel { Id = "transit.lines", Root = m_Root });
+            HudRegistry.Register(new HudTool
+            {
+                Id = "transport.lines.panel", Group = "Buses", Order = 41, Name = Translations.Mark("Lines and timetables"), Icon = IconKind.Calendar, Key = "B",
+                Feature = Core.Rules.Features.Bus,
+                IsActive = () => m_Open,
+                Toggle = () => SetOpen(!m_Open),
+                Hint = () => null,
+            });
+        }
+
+        void SetOpen(bool open)
+        {
+            m_Open = open;
+            m_Root.SetShown(open);
+            m_ShownVersion = uint.MaxValue;
+        }
+
+        void NewLine()
+        {
+            TransportTool tool = FindAnyObjectByType<TransportTool>();
+            if (tool != null && !tool.Is(TransportTool.Mode.Line))
+            {
+                tool.SelectLine();
+            }
+        }
+
+        void Update()
+        {
+            if (m_Root == null)
+            {
+                return;
+            }
+
+            if (!HudRegistry.Panels.Any(p => p.Id == "transit.lines"))
+            {
+                Register();
+            }
+
+            Keyboard k = Keyboard.current;
+            if (k != null && !ToolCoordinator.TextInputActive && !GameConsole.OwnsKeyboard && k.bKey.wasPressedThisFrame)
+            {
+                SetOpen(!m_Open);
+            }
+
+            if (!m_Open || !TryWorld(out EntityManager em, out BusService service))
+            {
+                return;
+            }
+
+            uint version = TransportEditor.Version(em);
+            int serviceLines = service?.Lines.Count ?? 0;
+            if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines)
+            {
+                if (version != m_ShownVersion)
+                {
+                    m_Pending = null;
+                }
+
+                m_ShownVersion = version;
+                m_ShownSelected = m_Selected;
+                m_ShownDay = m_Day;
+                m_ShownServiceLines = serviceLines;
+                Build(em, service);
+                m_StatsAt = 0f;
+            }
+
+            if (Time.unscaledTime >= m_StatsAt)
+            {
+                m_StatsAt = Time.unscaledTime + 1f;
+                RefreshStats(em, service);
+            }
+        }
+
+        static bool TryWorld(out EntityManager em, out BusService service)
+        {
+            em = default;
+            service = null;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return false;
+            }
+
+            em = world.EntityManager;
+            service = TransportSystem.Of(world)?.Buses;
+            return true;
+        }
+
+        /// <summary>A line as the panel needs it.</summary>
+        sealed class LineInfo
+        {
+            public Entity Entity;
+            public BusLine Line;
+            public TransitVehicleType Type;
+            public TransitMode Mode;
+            public Timetable Timetable;
+            public BusService.Line Running;
+            public LineGeometry Geometry;
+            public List<float3> Stops = new List<float3>();
+        }
+
+        static LineInfo Read(EntityManager em, BusService service, Entity e, BusLine line)
+        {
+            TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
+            var info = new LineInfo
+            {
+                Entity = e,
+                Line = line,
+                Type = TransitVehicleCatalog.Type(line.VehicleTypeId) ?? TransitVehicleCatalog.DefaultFor(TransitMode.Bus),
+                Timetable = TransportEditor.TimetableOf(em, e, line),
+                Running = service?.LineByNumber(line.Number),
+            };
+            info.Mode = info.Type.Mode;
+            foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true))
+            {
+                if (em.Exists(s.Stop) && em.HasComponent<TransportFacility>(s.Stop))
+                {
+                    info.Stops.Add(em.GetComponentData<TransportFacility>(s.Stop).Position);
+                }
+            }
+
+            if (info.Running != null && info.Running.LegMetres.Count > 0)
+            {
+                info.Geometry = LineGeometry.FromLegs(info.Mode, info.Running.LegMetres, info.Running.LegSeconds, DwellModel.PlannedSeconds(info.Running.Type), info.Running.Termini.Count);
+            }
+            else
+            {
+                // Not running yet: from the stops, as the service would plan it.
+                double metres = 0;
+                int n = info.Stops.Count;
+                bool loop = line.Shape == (byte)LineShape.Loop;
+                for (int i = 0; i + 1 < n; i++) metres += math.distance(info.Stops[i].xz, info.Stops[i + 1].xz);
+                metres = loop && n > 1 ? metres + math.distance(info.Stops[n - 1].xz, info.Stops[0].xz) : metres * 2;
+                int calls = loop ? n : Math.Max(1, 2 * n - 2);
+                info.Geometry = LineGeometry.FromStraightLine(info.Mode, metres, calls, loop ? 1 : 2, BusService.RunningSpeed, BusService.StreetDetour);
+            }
+
+            return info;
+        }
+
+        // ---------- Building ----------
+
+        void Build(EntityManager em, BusService service)
+        {
+            m_List.Clear();
+            m_Detail.Clear();
+            m_Stats = null;
+            List<(Entity e, BusLine line)> lines = TransportEditor.Lines(em);
+            lines.Sort((a, b) => a.line.Number.CompareTo(b.line.Number));
+            if (lines.Count == 0)
+            {
+                m_Detail.Add(Ui.Text("No lines yet. Build a depot and stops, then draw a line with the plus button.", "os-note"));
+                return;
+            }
+
+            if (!lines.Exists(l => l.line.Number == m_Selected))
+            {
+                m_Selected = lines[0].line.Number;
+                m_ShownSelected = m_Selected;
+            }
+
+            LineInfo selected = null;
+            foreach ((Entity e, BusLine line) in lines)
+            {
+                LineInfo info = Read(em, service, e, line);
+                m_List.Add(LineChip(info));
+                if (line.Number == m_Selected)
+                {
+                    selected = info;
+                }
+            }
+
+            if (selected != null)
+            {
+                BuildDetail(selected, service);
+            }
+        }
+
+        VisualElement LineChip(LineInfo info)
+        {
+            int number = info.Line.Number;
+            var chip = new Button(() => m_Selected = number);
+            chip.AddToClassList("os-line-chip");
+            chip.SetSelected(number == m_Selected);
+            chip.style.backgroundColor = ColourOf(number);
+            chip.Add(new Icon(ModeIcon(info.Type)) { style = { width = 14, height = 14, marginRight = 3 } });
+            chip.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-chip-number"));
+            chip.tooltip = Translations.T("Line {0}: {1}", number, Translations.T(info.Type.Name));
+            return chip;
+        }
+
+        static IconKind ModeIcon(TransitVehicleType type) => type.Mode switch
+        {
+            TransitMode.Tram or TransitMode.LightRail => IconKind.Tram,
+            TransitMode.Metro or TransitMode.CommuterRail or TransitMode.HeavyRail or TransitMode.HighSpeedRail => IconKind.Train,
+            TransitMode.Coach => IconKind.Coach,
+            _ => type.Mode == TransitMode.Trolleybus || type.IsElectric ? IconKind.BusShelter : IconKind.Transport,
+        };
+
+        void BuildDetail(LineInfo info, BusService service)
+        {
+            int number = info.Line.Number;
+
+            // Identity, shape, operator, close.
+            var head = Ui.Box("os-row", "os-lines-section");
+            var badge = Ui.Box("os-row", "os-line-badge");
+            badge.style.backgroundColor = ColourOf(number);
+            badge.Add(new Icon(ModeIcon(info.Type)) { style = { marginRight = 4 } });
+            badge.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-badge-number"));
+            badge.tooltip = Translations.T("Line {0}", number);
+            head.Add(badge);
+            head.Add(Toggle(IconKind.LineLoop, "Loop: round and round its stops", info.Line.Shape == (byte)LineShape.Loop,
+                () => CommandQueue.Enqueue(new SetBusLineServiceCommand(number, shape: LineShape.Loop))));
+            head.Add(Toggle(IconKind.LineTwoWay, "There and back: out through the stops, back the same way", info.Line.Shape == (byte)LineShape.TwoWay,
+                () => CommandQueue.Enqueue(new SetBusLineServiceCommand(number, shape: LineShape.TwoWay))));
+            head.Add(Ui.Box("os-lines-gap"));
+            foreach (TransitOperator op in TransitRules.Current.Operators)
+            {
+                if (op.Kind == OperatorKind.Authority)
+                {
+                    continue;
+                }
+
+                IconKind icon = op.Kind == OperatorKind.Municipal ? IconKind.Politics : op.Contract == ConcessionContract.GrossCost ? IconKind.Handshake : IconKind.Loan;
+                string id = op.Id;
+                Button b = Toggle(icon, null, info.Line.OperatorId == id, () => CommandQueue.Enqueue(new SetBusLineServiceCommand(number, operatorId: id)));
+                b.tooltip = Translations.T("Run by: {0}", Translations.T(op.Name));
+                head.Add(b);
+            }
+
+            head.Add(Ui.Box("os-grow"));
+            head.Add(Ui.IconButton(IconKind.Remove, "Close this line", () => CommandQueue.Enqueue(new RemoveBusLineCommand(number))));
+            m_Detail.Add(head);
+
+            // Vehicles: what each would need and cost on this line.
+            m_Detail.Add(SectionTitle(IconKind.Transport, "Vehicle: what each needs and costs a year on this line's timetable"));
+            var cards = Ui.Box("os-row", "os-lines-cards");
+            FleetEstimate current = null;
+            foreach (FleetEstimate e in FleetEstimate.Compare(info.Geometry, info.Timetable))
+            {
+                if (e.Type.Id == info.Type.Id)
+                {
+                    current = e;
+                }
+
+                cards.Add(VehicleCard(number, e, e.Type.Id == info.Type.Id));
+            }
+
+            m_Detail.Add(cards);
+
+            // Buses running, against what the timetable needs.
+            var fleet = Ui.Box("os-row", "os-lines-section");
+            fleet.Add(Ui.IconButton(IconKind.Minus, "One vehicle fewer", () => CommandQueue.Enqueue(new SetBusLineBusesCommand(number, Math.Max(1, info.Line.Buses - 1)))));
+            var count = Ui.Box("os-row", "os-lines-stat");
+            count.Add(new Icon(ModeIcon(info.Type)) { style = { marginRight = 4 } });
+            count.Add(Ui.Raw(info.Line.Buses.ToString(Translations.Culture), "os-stat-value"));
+            count.tooltip = Translations.T("Vehicles on the line: {0}", info.Line.Buses);
+            fleet.Add(count);
+            fleet.Add(Ui.IconButton(IconKind.Plus, "One vehicle more (from the depot's free bays)", () => CommandQueue.Enqueue(new SetBusLineBusesCommand(number, info.Line.Buses + 1))));
+            if (current != null)
+            {
+                var need = Ui.Box("os-row", "os-lines-stat");
+                bool short_ = info.Line.Buses < current.Vehicles;
+                need.Add(new Icon(short_ ? IconKind.Warning : IconKind.Check) { style = { marginRight = 4 } });
+                need.Add(Ui.Raw(current.Vehicles.ToString(Translations.Culture), "os-stat-value"));
+                need.EnableInClassList("os-lines-warn", short_);
+                need.tooltip = current.RangeVehicles > current.PeakVehicles
+                    ? Translations.T("The timetable needs {0} in service at peak, and {1} so none runs out of charge in a day", current.PeakVehicles, current.RangeVehicles)
+                    : Translations.T("The timetable needs {0} in service at peak; with fewer, vehicles come less often", current.PeakVehicles);
+                fleet.Add(need);
+                var round = Ui.Box("os-row", "os-lines-stat");
+                round.Add(new Icon(IconKind.Clock) { style = { marginRight = 4 } });
+                round.Add(Ui.Raw(Translations.T("{0} min", DisplayUnits.Number(current.CycleSeconds / 60.0, "0")), "os-stat-value"));
+                round.tooltip = Translations.T("One round with stops and rests: {0} km", DisplayUnits.Number(info.Geometry.RoundKm, "0.0"));
+                fleet.Add(round);
+            }
+
+            m_Detail.Add(fleet);
+
+            // Timetable.
+            m_Detail.Add(SectionTitle(IconKind.Calendar, "Timetable: how often vehicles leave, by time of day"));
+            BuildTimetable(number, m_Pending != null && m_PendingLine == number ? m_Pending : info.Timetable);
+
+            // Stops.
+            m_Detail.Add(SectionTitle(IconKind.BusStop, "Stops, in order"));
+            BuildStops(number, info.Stops);
+
+            // Yesterday (or today so far).
+            m_Stats = Ui.Box("os-col");
+            m_Detail.Add(m_Stats);
+        }
+
+        static VisualElement SectionTitle(IconKind icon, [Localised] string tooltip)
+        {
+            var row = Ui.Box("os-row", "os-lines-title");
+            row.Add(new Icon(icon) { style = { width = 16, height = 16 } });
+            row.Add(Ui.Box("os-lines-rule", "os-grow"));
+            Ui.LocaliseTooltip(row, tooltip);
+            return row;
+        }
+
+        static Button Toggle(IconKind icon, [Localised] string tooltip, bool on, Action clicked)
+        {
+            Button b = Ui.IconButton(icon, tooltip, clicked);
+            b.EnableInClassList("os-on", on);
+            return b;
+        }
+
+        VisualElement VehicleCard(int number, FleetEstimate e, bool chosen)
+        {
+            TransitVehicleType t = e.Type;
+            string id = t.Id;
+            var card = new Button(() => CommandQueue.Enqueue(new SetBusLineServiceCommand(number, vehicleType: id)));
+            card.AddToClassList("os-vehicle-card");
+            card.SetSelected(chosen);
+            var top = Ui.Box("os-row");
+            top.Add(new Icon(ModeIcon(t)));
+            if (t.IsElectric) top.Add(new Icon(IconKind.Electric) { style = { width = 14, height = 14 } });
+            top.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+            card.Add(top);
+            card.Add(Figure(IconKind.Residents, DisplayUnits.Count(t.Capacity)));
+            card.Add(Figure(ModeIcon(t), DisplayUnits.Count(e.Fleet)));
+            card.Add(Figure(IconKind.Money, Short(e.YearlyCents)));
+            card.Add(Figure(IconKind.Environment, DisplayUnits.Number(e.YearlyCo2Tonnes, "0")));
+            card.tooltip = Translations.T(
+                "{0}\n{1} seats, {2} places in all ({3} in comfort)\nFleet {4} ({5} in service and spares) · {6} places an hour at peak\nA year: {7} ({8} running, {9} fleet costs) · {10} t CO₂\nBuying the fleet: {11} · {12} cents a place-km",
+                Translations.T(t.Name), t.Seats, t.Capacity, t.ComfortCapacity, e.Fleet, e.Vehicles, DisplayUnits.Count(e.PeakPlacesPerHour),
+                MunicipalBudget.Money(e.YearlyCents), MunicipalBudget.Money(e.YearlyRunningCents), MunicipalBudget.Money(e.YearlyFixedCents),
+                DisplayUnits.Number(e.YearlyCo2Tonnes, "0.0"), MunicipalBudget.Money(e.FleetPurchaseCents), DisplayUnits.Number(e.CentsPerPlaceKm, "0.0"));
+            if (e.RangeVehicles > e.PeakVehicles)
+            {
+                card.tooltip += "\n" + Translations.T("A charge lasts {0} km: the line needs {1} vehicles so each charges overnight", DisplayUnits.Number(t.RangeKm, "0"), e.RangeVehicles);
+                card.Add(Figure(IconKind.Battery, DisplayUnits.Count(e.RangeVehicles)));
+            }
+
+            return card;
+        }
+
+        static VisualElement Figure(IconKind icon, string value)
+        {
+            var row = Ui.Box("os-row", "os-vehicle-card-figure");
+            row.Add(new Icon(icon) { style = { width = 14, height = 14, marginRight = 4 } });
+            row.Add(Ui.Raw(value));
+            return row;
+        }
+
+        /// <summary>Money in thousands or millions, for small cards: 840k, 1.2M.</summary>
+        static string Short(long cents)
+        {
+            double euros = cents / 100.0;
+            return euros >= 1_000_000 ? Translations.T("{0}M", DisplayUnits.Number(euros / 1_000_000, "0.0"))
+                : euros >= 1_000 ? Translations.T("{0}k", DisplayUnits.Number(euros / 1_000, "0"))
+                : DisplayUnits.Number(euros, "0");
+        }
+
+        // ---------- Timetable ----------
+
+        static string Clock(int minutes) => $"{minutes / 60:00}:{minutes % 60:00}";
+
+        void BuildTimetable(int number, Timetable shown)
+        {
+            var presets = Ui.Box("os-row", "os-lines-section");
+            presets.Add(PresetButton(number, TimetablePreset.Frequent, IconKind.TimetableFrequent, "Frequent: every 5 minutes at peak, 8 between, 15 in the evening"));
+            presets.Add(PresetButton(number, TimetablePreset.Urban, IconKind.TimetableUrban, "Urban (standard): every 8 minutes at peak, 12 between, 20 in the evening"));
+            presets.Add(PresetButton(number, TimetablePreset.Suburban, IconKind.TimetableSuburban, "Suburban: every 15 minutes at peak, 30 otherwise, hourly on Sundays"));
+            presets.Add(PresetButton(number, TimetablePreset.Rural, IconKind.TimetableRural, "Rural: hourly on weekdays, every two hours on Saturdays, none on Sundays"));
+            presets.Add(Ui.Box("os-grow"));
+            presets.Add(DayTab(ServiceDay.Weekday, IconKind.Weekday, "Monday to Friday"));
+            presets.Add(DayTab(ServiceDay.Saturday, IconKind.Saturday, "Saturdays"));
+            presets.Add(DayTab(ServiceDay.Sunday, IconKind.Sunday, "Sundays and public holidays"));
+            m_Detail.Add(presets);
+
+            // The day at a glance: 24 hours, darker where vehicles come more often.
+            var bar = Ui.Box("os-row", "os-timetable-day");
+            for (int h = 0; h < 24; h++)
+            {
+                int headway = shown.HeadwayAt(m_Day, h * 60 + 30);
+                var cell = Ui.Box("os-timetable-hour");
+                cell.style.backgroundColor = headway <= 0 ? new Color(0.14f, 0.21f, 0.27f) : Color.Lerp(new Color(0.18f, 0.45f, 0.38f), new Color(0.31f, 0.86f, 0.66f), Mathf.Clamp01(1f - (headway - 120f) / 1680f));
+                cell.tooltip = headway <= 0 ? Translations.T("{0}: no service", Clock(h * 60)) : Translations.T("{0}: every {1} min", Clock(h * 60), DisplayUnits.Number(headway / 60.0, "0.#"));
+                bar.Add(cell);
+            }
+
+            m_Detail.Add(bar);
+
+            IReadOnlyList<ServicePeriod> periods = shown.Periods(m_Day);
+            if (periods.Count == 0)
+            {
+                var none = Ui.Box("os-row", "os-lines-section");
+                none.Add(new Icon(IconKind.Ban) { style = { marginRight = 6 } });
+                none.Add(Ui.IconButton(IconKind.Plus, "Run from 7 to 20, hourly", () => Edit(number, shown, t => t.SetPeriods(m_Day, new[] { new ServicePeriod(7 * 60, 20 * 60, 60 * 60) }))));
+                Ui.LocaliseTooltip(none, "No service on this day");
+                m_Detail.Add(none);
+            }
+
+            for (int i = 0; i < periods.Count; i++)
+            {
+                int index = i;
+                ServicePeriod p = periods[i];
+                var row = Ui.Box("os-row", "os-timetable-row");
+                row.Add(Small(IconKind.Earlier, i == 0 ? "Start earlier" : "Move this change earlier", () => Edit(number, shown, t =>
+                {
+                    if (index == 0) t.MoveBoundary(m_Day, index, -30, TimetableEdge.Before);
+                    else t.MoveBoundary(m_Day, index - 1, -30);
+                })));
+                row.Add(Ui.Raw(Clock(p.StartMinute) + "–" + Clock(p.EndMinute), "os-timetable-range"));
+                row.Add(Small(IconKind.Later, "Run this period later (the next starts later)", () => Edit(number, shown, t => t.MoveBoundary(m_Day, index, 30))));
+                row.Add(Ui.Box("os-lines-gap"));
+                row.Add(Small(IconKind.Plus, "More often", () => Edit(number, shown, t => t.SetHeadway(m_Day, index, Timetable.StepHeadway(p.HeadwaySeconds, true)))));
+                var every = Ui.Box("os-row", "os-timetable-every");
+                every.Add(new Icon(IconKind.Wait) { style = { width = 14, height = 14, marginRight = 3 } });
+                every.Add(Ui.Raw(p.HeadwaySeconds > 0 ? Translations.T("{0} min", DisplayUnits.Number(p.HeadwaySeconds / 60.0, "0.#")) : "–", "os-stat-value"));
+                every.tooltip = p.HeadwaySeconds > 0 ? Translations.T("A vehicle every {0} minutes", DisplayUnits.Number(p.HeadwaySeconds / 60.0, "0.#")) : Translations.T("No service in this period");
+                row.Add(every);
+                row.Add(Small(IconKind.Minus, "Less often (past two hours: none)", () => Edit(number, shown, t => t.SetHeadway(m_Day, index, Timetable.StepHeadway(p.HeadwaySeconds, false)))));
+                row.Add(Ui.Box("os-grow"));
+                row.Add(Small(IconKind.Split, "Split in two", () => Edit(number, shown, t => t.Split(m_Day, index))));
+                if (i + 1 < periods.Count)
+                {
+                    row.Add(Small(IconKind.Join, "Join with the next period", () => Edit(number, shown, t => t.MergeWithNext(m_Day, index))));
+                }
+
+                m_Detail.Add(row);
+            }
+
+            var copy = Ui.Box("os-row", "os-lines-section");
+            if (m_Day != ServiceDay.Weekday)
+            {
+                copy.Add(Ui.IconButton(IconKind.CopyDay, "Same as Monday to Friday", () => Edit(number, shown, t => t.CopyDay(ServiceDay.Weekday, m_Day))));
+            }
+            else
+            {
+                copy.Add(Ui.IconButton(IconKind.CopyDay, "Run the weekday timetable at weekends too", () => Edit(number, shown, t =>
+                {
+                    t.CopyDay(ServiceDay.Weekday, ServiceDay.Saturday);
+                    t.CopyDay(ServiceDay.Weekday, ServiceDay.Sunday);
+                })));
+            }
+
+            if (periods.Count > 0)
+            {
+                copy.Add(Ui.IconButton(IconKind.Ban, "No service on this day", () => Edit(number, shown, t => t.SetPeriods(m_Day, Array.Empty<ServicePeriod>()))));
+            }
+
+            m_Detail.Add(copy);
+        }
+
+        Button PresetButton(int number, TimetablePreset preset, IconKind icon, [Localised] string tooltip) =>
+            Ui.IconButton(icon, tooltip, () =>
+            {
+                m_Pending = Timetable.Preset(preset);
+                m_PendingLine = number;
+                CommandQueue.Enqueue(new SetBusLineTimetableCommand(number, m_Pending));
+                m_ShownVersion = uint.MaxValue;
+            });
+
+        Button DayTab(ServiceDay day, IconKind icon, [Localised] string tooltip)
+        {
+            Button b = Ui.IconButton(icon, tooltip, () => m_Day = day);
+            b.EnableInClassList("os-on", m_Day == day);
+            return b;
+        }
+
+        static Button Small(IconKind icon, [Localised] string tooltip, Action clicked) => Ui.IconButton(icon, tooltip, clicked, "os-lines-small");
+
+        /// <summary>Changes a copy of the timetable shown and sends it as a command; refused edits (too short a period) do nothing.</summary>
+        void Edit(int number, Timetable shown, Action<Timetable> change)
+        {
+            Timetable t = shown.Clone();
+            try
+            {
+                change(t);
+            }
+            catch (ArgumentException)
+            {
+                return;
+            }
+
+            if (t.SameAs(shown))
+            {
+                return;
+            }
+
+            m_Pending = t;
+            m_PendingLine = number;
+            CommandQueue.Enqueue(new SetBusLineTimetableCommand(number, t));
+            m_ShownVersion = uint.MaxValue;
+        }
+
+        // ---------- Stops ----------
+
+        void BuildStops(int number, List<float3> stops)
+        {
+            for (int i = 0; i < stops.Count; i++)
+            {
+                int index = i;
+                var row = Ui.Box("os-row", "os-stop-row");
+                var dot = Ui.Box("os-stop-dot");
+                dot.style.borderTopColor = dot.style.borderBottomColor = dot.style.borderLeftColor = dot.style.borderRightColor = ColourOf(number);
+                row.Add(dot);
+                row.Add(Ui.Raw((i + 1).ToString(Translations.Culture), "os-stop-number"));
+                if (i + 1 < stops.Count)
+                {
+                    float metres = math.distance(stops[i].xz, stops[i + 1].xz);
+                    row.Add(Ui.Raw(DisplayUnits.Length(metres), "os-note"));
+                }
+
+                row.Add(Ui.Box("os-grow"));
+                row.Add(Small(IconKind.Follow, "Show this stop", () => FlyTo(stops[index])));
+                row.Add(Small(IconKind.MoveUp, "Call here earlier", () => SetStops(number, Moved(stops, index, -1))));
+                row.Add(Small(IconKind.MoveDown, "Call here later", () => SetStops(number, Moved(stops, index, 1))));
+                row.Add(Small(IconKind.Plus, "Call next at the bus stop nearest the middle of the screen", () => InsertNearestAfter(number, stops, index)));
+                if (stops.Count > 2)
+                {
+                    row.Add(Small(IconKind.Remove, "Stop calling here", () =>
+                    {
+                        var list = new List<float3>(stops);
+                        list.RemoveAt(index);
+                        SetStops(number, list);
+                    }));
+                }
+
+                m_Detail.Add(row);
+            }
+        }
+
+        static List<float3> Moved(List<float3> stops, int index, int by)
+        {
+            var list = new List<float3>(stops);
+            int to = index + by;
+            if (to < 0 || to >= list.Count)
+            {
+                return list;
+            }
+
+            (list[index], list[to]) = (list[to], list[index]);
+            return list;
+        }
+
+        static void SetStops(int number, List<float3> stops) => CommandQueue.Enqueue(new SetBusLineStopsCommand(number, stops, 1f));
+
+        static void InsertNearestAfter(int number, List<float3> stops, int index)
+        {
+            if (!TryWorld(out EntityManager em, out _))
+            {
+                return;
+            }
+
+            float3 centre = ViewCentre();
+            float best = 300f;
+            float3? found = null;
+            foreach ((Entity _, TransportFacility f) in TransportEditor.Facilities(em))
+            {
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                float d = math.distance(f.Position.xz, centre.xz);
+                if (type != null && type.Kind == TransportFacilityKind.BusStop && d < best)
+                {
+                    best = d;
+                    found = f.Position;
+                }
+            }
+
+            if (found == null)
+            {
+                return;
+            }
+
+            var list = new List<float3>(stops);
+            list.Insert(index + 1, found.Value);
+            SetStops(number, list);
+        }
+
+        static void FlyTo(float3 position)
+        {
+            RtsCameraController camera = FindAnyObjectByType<RtsCameraController>();
+            if (camera != null) camera.JumpTo(position);
+        }
+
+        static float3 ViewCentre()
+        {
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return float3.zero;
+            }
+
+            var ray = new Ray(camera.transform.position, camera.transform.forward);
+            if (Core.Terrain.MapSession.HasMap && Core.Terrain.MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+            {
+                return hit;
+            }
+
+            var ground = new Plane(Vector3.up, Vector3.zero);
+            return ground.Raycast(ray, out float distance) ? (float3)ray.GetPoint(distance) : (float3)camera.transform.position;
+        }
+
+        // ---------- Statistics ----------
+
+        void RefreshStats(EntityManager em, BusService service)
+        {
+            if (m_Stats == null)
+            {
+                return;
+            }
+
+            m_Stats.Clear();
+            Entity e = TransportEditor.FindLine(em, m_Selected);
+            if (e == Entity.Null)
+            {
+                return;
+            }
+
+            BusLine line = em.GetComponentData<BusLine>(e);
+            TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleTypeId);
+            bool yesterday = service != null && service.Book.Yesterday.ContainsKey(m_Selected);
+            LineDayStats day = service == null ? null
+                : yesterday ? service.Book.Yesterday[m_Selected]
+                : service.Book.Today.TryGetValue(m_Selected, out LineDayStats today) ? today : null;
+            LineDayReport r = LineDayReport.Of(day, type, line.Buses + ServicePlan.Spares(line.Buses));
+            int scale = service?.Book.TripsPerRider ?? 1;
+
+            m_Stats.Add(SectionTitle(IconKind.Statistics, yesterday ? "Yesterday" : "Today so far"));
+            var tiles = Ui.Box("os-lines-tiles");
+            Tile(tiles, IconKind.Residents, DisplayUnits.Count((long)r.Boardings * scale), "Riders");
+            Tile(tiles, IconKind.Pace, DisplayUnits.Permille(r.LoadFactorBp / 10), "Load: passenger-km over place-km");
+            Tile(tiles, IconKind.Wait, Translations.T("{0} min", DisplayUnits.Number(r.AverageWaitSeconds / 60.0, "0.#")), "Average wait at the stop");
+            Tile(tiles, IconKind.Ban, DisplayUnits.Count((long)r.LeftBehind * scale), "Left behind by a full vehicle");
+            Tile(tiles, IconKind.Ticket, MunicipalBudget.Money(r.FaresCents), "Fares");
+            Tile(tiles, IconKind.Expense, MunicipalBudget.Money(r.CostCents), "Costs: running, and a day's share of the fleet");
+            VisualElement recovery = Tile(tiles, IconKind.Tax, DisplayUnits.Permille(r.CostRecoveryBp / 10), "Fares cover this share of the costs");
+            recovery.EnableInClassList("os-lines-warn", r.CostCents > 0 && r.CostRecoveryBp < 2_500);
+            Tile(tiles, IconKind.Clock, r.PeakHour < 0 ? "–" : Clock(r.PeakHour * 60), "Busiest hour");
+            m_Stats.Add(tiles);
+
+            // Load through the day.
+            var spark = Ui.Box("os-spark");
+            for (int h = 0; h < LineDayStats.Hours; h++)
+            {
+                int bp = day?.LoadFactorBpAt(h) ?? 0;
+                var bar = Ui.Box("os-spark-bar");
+                bar.style.height = Length.Percent(Math.Max(2f, Math.Min(100f, bp / 100f)));
+                bar.EnableInClassList("os-lines-crowded", day != null && day.CrowdedCalls[h] > 0);
+                bar.tooltip = Translations.T("{0}: load {1}, {2} riders, highest load {3}", Clock(h * 60), DisplayUnits.Permille(bp / 10),
+                    DisplayUnits.Count((long)(day?.Boardings[h] ?? 0) * scale), day?.MaxLoad[h] ?? 0);
+                spark.Add(bar);
+            }
+
+            Ui.LocaliseTooltip(spark, "Load hour by hour");
+            m_Stats.Add(spark);
+        }
+
+        static VisualElement Tile(VisualElement parent, IconKind icon, string text, [Localised] string tooltip)
+        {
+            var tile = Ui.Box("os-row", "os-people-tile");
+            tile.Add(new Icon(icon) { style = { marginRight = 5 } });
+            tile.Add(Ui.Raw(text, "os-stat-value"));
+            tile.tooltip = Translations.T(tooltip);
+            parent.Add(tile);
+            return tile;
+        }
+    }
+}

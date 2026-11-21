@@ -50,7 +50,11 @@ closes. Commands are not case sensitive.
 | `bus buses <line> <n>` | Sets how many buses a line runs, up to the free bays of its depot | Simulation, through the command queue (`SetBusLineBusesCommand`) |
 | `bus shape <line> loop\|twoway` | Runs a line round its stops (`loop`) or out through them to the far terminus and back through them in reverse (`twoway`); buses rest at each terminus | Simulation, through the command queue (`SetBusLineServiceCommand`) |
 | `bus timetable <line> standard\|every <min>\|peak <min> offpeak <min>` | Sets how often a line runs: the standard urban timetable (every 8 minutes in the weekday peaks, 12 between, 20 in the evening, less at weekends, 6 to midnight), every N minutes all day, or N minutes in the weekday peaks (7-10, 16-20) and M otherwise. Fewer buses than the headway needs run as evenly as they can | Simulation, through the command queue (`SetBusLineServiceCommand`) |
-| `bus vehicle <line> <type>` | Changes a line's buses: `bus.city` (90 places), `bus.articulated` (140, boarding at every door) or `coach.standard` (53 seats, one door) | Simulation, through the command queue (`SetBusLineServiceCommand`) |
+| `bus timetable <line> preset urban\|frequent\|suburban\|rural` | Gives a line a ready-made timetable: frequent (every 5 minutes at peak, 8 between, 15 in the evening), urban (the standard one), suburban (15 at peak, 30 otherwise, hourly on Sundays) or rural (hourly on weekdays 7 to 20, two-hourly on Saturdays, none on Sundays) | Simulation, through the command queue (`SetBusLineTimetableCommand`) |
+| `bus timetable <line> weekday\|saturday\|sunday <hh:mm-hh:mm/min>...` | Sets one kind of day's service periods, each from, to and minutes between departures (0: none), e.g. `bus timetable 1 weekday 6-7/15 7-10/6 10-16/10 16-20/6 20-24/20`; nothing after the day: no service that day. Periods must not overlap and end by midnight | Simulation, through the command queue (`SetBusLineTimetableCommand`) |
+| `bus vehicle <line> <type>` | Changes a line's vehicle: `bus.city` (90 places), `bus.articulated` (140, boarding at every door), `bus.midi-electric` (8.5 m battery midibus, 55 places), `bus.mini-electric` (7 m battery minibus, 22 places, one door), `coach.standard` (53 seats, one door), or a package's bus by its asset id. Buses already out finish their leg as the old model | Simulation, through the command queue (`SetBusLineServiceCommand`) |
+| `bus vehicles <line>` | Compares every vehicle the line could run on its timetable: vehicles in service and fleet with spares, comfortable places an hour at peak, yearly cost (running and fleet), CO₂, and for battery buses how many the range needs | Read only |
+| `bus stops <line> <stop #> <stop #>...` | Gives a line a new list of stops, in order, with numbers from `bus list`: to add, drop or reorder stops | Simulation, through the command queue (`SetBusLineStopsCommand`) |
 | `bus operator <line> <operator>` | Hands a line to an operator of the rules: `municipal` (the municipality's company: it keeps the fares and pays every cost) or `concession` (a private operator under a gross-cost contract, paid per bus-km) | Simulation, through the command queue (`SetBusLineServiceCommand`) |
 | `bus close <line>` | Closes a line; its buses finish the leg they are on | Simulation, through the command queue (`RemoveBusLineCommand`) |
 | `bus remove` | Removes the depot or stop where the camera looks (lines that lose their depot, or all but one stop, close) | Simulation, through the command queue (`RemoveTransportFacilityCommand`) |
@@ -175,6 +179,7 @@ games stay deterministic and replay the same. Systems add commands with
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
 | H | Show or hide the population panel (also a click on the residents count) |
+| B | Show or hide the lines and timetables panel (also in the buses menu): pick a line by its coloured number; its vehicle, buses, shape, operator, timetable, stops and yesterday's figures |
 
 ### Photo mode
 
