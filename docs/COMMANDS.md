@@ -76,6 +76,9 @@ closes. Commands are not case sensitive.
 | `utility operator` | Lists each utility layer (power generation to water distribution) with its owner and, for municipal layers, who runs it | Read only |
 | `utility operator <layer> direct\|concession` | Runs a municipal layer directly or hands it to a concessionaire, as the ruleset allows (layers as `utility operator` lists them, such as `power_low_voltage`) | Simulation, through the command queue (`SetUtilityOperatorCommand`) |
 | `utility demo` | Builds a small town at the map centre with cables and mains under its roads, a 15 kV feeder, a transformer, a bulk water connection, and blocks of homes and shops | Simulation, through the command queue |
+| `geology [<x> <z>]` | What lies under where the camera looks (or a map point): the geology unit, each layer with its depth and hardness, the water table depth, how much rain recharges it, what a 50 m well yields, what digging the top 10 m costs, the foundations a 30 m building needs, and any deposits | Read only |
+| `geology units` | Lists the geology units with their layers, and the ids `geology paint` takes | Read only |
+| `geology paint <unit> <x> <z> [radius]` | Repaints the geology unit within a radius (200 m by default) of a map point; scenario editor only | Simulation, through the command queue (`PaintGeologyCommand`) |
 | `zones` | Lists the zone types of the ruleset in force with their height, floor area ratio, coverage and uses | Read only |
 | `zone <zone\|none> <x> <z> [radius]` | Paints a zone (or removes zoning) around a map point, where the land-use plan allows | Simulation, through the command queue (`PaintZoneCommand`) |
 | `build <x> <z>` | Starts a building on the free plot at a map point | Simulation, through the command queue (`PlaceBuildingCommand`) |

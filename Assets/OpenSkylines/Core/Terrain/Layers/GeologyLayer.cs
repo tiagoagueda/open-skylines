@@ -1,0 +1,93 @@
+using OpenSkylines.Core.Geology;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.Core.Terrain.Layers
+{
+    /// <summary>
+    /// The map's geology layer: one <see cref="GeologyUnit"/> per 64 m cell
+    /// (on the default 8 m grid). Real maps carry it as tiles from the import;
+    /// other maps generate it from their seed and terrain. The scenario editor
+    /// repaints it like the land-use plan, and the changes save the same way.
+    /// </summary>
+    public static class GeologyLayer
+    {
+        public const string LayerName = "geology";
+
+        /// <summary>Geology cells are this many terrain cells wide (64 m on the default 8 m grid).</summary>
+        public const int CellFactor = 8;
+
+        public static Color32 Colour(GeologyUnit unit)
+        {
+            int rgb = GeologyUnits.Get(unit).Rgb;
+            return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+        }
+
+        public static Color32 Colour(GroundMaterial material)
+        {
+            int rgb = GroundMaterials.Props(material).Rgb;
+            return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+        }
+
+        /// <summary>
+        /// The seed geology is generated from: the terrain seed on invented
+        /// maps, otherwise one derived from the map's place and size, so the
+        /// same real map always gets the same invented details.
+        /// </summary>
+        public static uint SeedFor(TerrainMap map)
+        {
+            if (map.Source is ProceduralHeightSource procedural)
+            {
+                return procedural.Settings.Seed ^ 0x6E01061Fu;
+            }
+
+            MapDefinition d = map.Definition;
+            if (d.IsGeographic)
+            {
+                return GeoNoise.Hash((uint)math.round(d.CentreLatitude * 1e5), (int)math.round(d.CentreLongitude * 1e5), (int)d.Width);
+            }
+
+            return GeoNoise.Hash((uint)d.Width, (int)d.Length, 0x6E0);
+        }
+
+        /// <summary>The geology of a map, read from its layers and terrain.</summary>
+        public static GeologyModel ModelFor(TerrainMap map)
+        {
+            CategoryLayer layer = map.Geology;
+            GeologyGenerator generator = map.GeologyGenerator;
+            return new GeologyModel(SeedFor(map), map.Definition.SeaLevel,
+                (x, z) =>
+                {
+                    // Cells with no data (an import that missed them) fall back to invented geology.
+                    byte v = layer.At(new float2(x, z));
+                    return GeologyUnits.IsKnown(v) ? (GeologyUnit)v : generator.UnitAt(x, z);
+                },
+                (x, z) => map.BaseHeightAt(new float2(x, z)),
+                (x, z) => map.HeightAt(new float2(x, z)));
+        }
+    }
+
+    /// <summary>Generates a map's geology layer from its seed and layer 0 (see <see cref="GeologyGenerator"/>).</summary>
+    public sealed class GeneratedGeologySource : ICategorySource
+    {
+        readonly GeologyGenerator m_Generator;
+
+        public GeneratedGeologySource(GeologyGenerator generator) => m_Generator = generator;
+
+        public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
+        {
+            int size = CategoryLayer.Size;
+            int i0 = key.X * size, j0 = key.Z * size;
+            for (int j = 0; j < size; j++)
+            {
+                for (int i = 0; i < size; i++)
+                {
+                    float2 p = layer.CellPosition(key.Level, math.min(i0 + i, layer.CellsX(key.Level) - 1), math.min(j0 + j, layer.CellsZ(key.Level) - 1));
+                    cells[j * size + i] = (byte)m_Generator.UnitAt(p.x, p.y);
+                }
+            }
+        }
+
+        public void Dispose() { }
+    }
+}

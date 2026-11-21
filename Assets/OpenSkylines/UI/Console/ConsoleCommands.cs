@@ -270,6 +270,7 @@ namespace OpenSkylines.UI
             // follow, view, citizencam, photo, screenshot, bookmark, camera.
             CameraCommands.Register();
             UtilityConsole.Register();
+            GeologyConsole.Register();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

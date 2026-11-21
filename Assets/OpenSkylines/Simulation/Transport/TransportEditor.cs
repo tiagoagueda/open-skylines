@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Geology;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Rules;
@@ -31,13 +32,6 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>Car parks and depots must have their entrance this close to a road, metres.</summary>
         public const float EntranceReach = 40f;
-
-        /// <summary>
-        /// Stand-in for the geology until maps have subsurface layers: digging
-        /// below mean sea level means working below the water table
-        /// (dewatering, sealing the walls), 30 % dearer.
-        /// </summary>
-        public const int BelowWaterTablePremiumBp = 3_000;
 
         public static Entity GetOrCreateNetworks(EntityManager em)
         {
@@ -248,16 +242,22 @@ namespace OpenSkylines.Simulation.Transport
             _ => Translations.Mark("Private operators build and run this, not the municipality."),
         };
 
-        /// <summary>The cost of the ground under an underground car park, in basis points of the ordinary price (see <see cref="BelowWaterTablePremiumBp"/>).</summary>
+        /// <summary>
+        /// The cost of the ground under an underground car park, in basis points
+        /// of the ordinary price: what the soil and rock down to its raft cost to
+        /// dig, and sealing and pumping where it goes below the water table (see
+        /// <see cref="Excavation.GroundFactorBp"/>). About 30 % more in wet sand,
+        /// more than twice the price in granite.
+        /// </summary>
         public static int GroundFactorBp(TransportFacilityType type, float3 position, int levels)
         {
-            if (!type.IsUnderground || !MapSession.HasMap)
+            if (!type.IsUnderground || MapGeology.Current == null)
             {
                 return 10_000;
             }
 
-            float floor = GroundAt(position) - type.DepthBelowGround(levels);
-            return floor < 0f ? 10_000 + BelowWaterTablePremiumBp : 10_000;
+            GroundColumn column = MapGeology.Current.ColumnAt(position.x, position.z);
+            return Excavation.GroundFactorBp(column, 0f, type.DepthBelowGround(levels));
         }
 
         /// <summary>What it costs to build here, cents.</summary>
