@@ -24,6 +24,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\PoliticsModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RailPresetTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransportModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TransitModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UtilityModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UndergroundModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GeologyModelTests.cs" />
