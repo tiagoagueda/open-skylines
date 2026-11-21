@@ -451,9 +451,8 @@
 .os-root .unity-button.os-importance-critical.os-on { background-color: var(--os-panel-3); border-color: #46637A; }
 .os-root .unity-button.os-pace { flex-direction: row; align-items: center; }
 
-/* Politics panel */
-.os-politics {
-/* Budget and economy panels (UI/Economy). */
+/* Politics panel, and the budget and economy panels (UI/Economy): the same box. */
+.os-politics,
 .os-econ-panel {
     position: absolute;
     left: 10px;
@@ -535,6 +534,8 @@
 .os-photo-row { flex-direction: row; align-items: center; min-height: 36px; }
 .os-photo-row > .unity-slider { flex-grow: 1; margin: 0 6px; }
 .os-photo-value { width: 66px; -unity-text-align: middle-right; font-size: 12px; color: var(--os-dim); }
+/* The economy panel is the politics box, a little wider. */
+.os-econ-panel {
     width: 470px;
     padding: 10px;
 }
