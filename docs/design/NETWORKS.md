@@ -329,6 +329,6 @@ menus and console share the electricity and water code.
 Simplifications to revisit: each pipe's depth is judged on its own, so a
 long chain of level pipes never gets deeper; rising mains are lift
 stations straight to their outlet; basins empty at a fixed rate to
-nowhere in particular; pollution into rivers and the sea is only counted;
-repainting the geology in the scenario editor needs
-`GroundwaterSession.GeologyChanged()` to re-read the natural table.
+nowhere in particular; pollution into rivers and the sea is only counted.
+Repainting the geology in the scenario editor (`PaintGeologyCommand`)
+calls `GroundwaterSession.GeologyChanged()` to re-read the natural table.
