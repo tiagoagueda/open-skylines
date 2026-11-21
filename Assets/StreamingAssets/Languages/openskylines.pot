@@ -3791,6 +3791,10 @@ msgid "What may be built where. In a game the plan changes only through politics
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Geology"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Traffic"
 msgstr ""
 
@@ -3804,14 +3808,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Arrives with zoning and buildings (M2)."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Geology"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Arrives with the subsurface layers (M3)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
