@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Economy
 {
@@ -82,7 +83,7 @@ namespace OpenSkylines.Core.Economy
     /// commands. Each hour a 1/24 slice of firms and households acts, so
     /// trips and shipments spread over the day.</para>
     /// </summary>
-    public sealed class EconomyWorld
+    public sealed partial class EconomyWorld
     {
         public const int Slices = 24;
         const uint StreamFounding = 0xEC0F0001u;
@@ -199,10 +200,15 @@ namespace OpenSkylines.Core.Economy
             m_ConnectionsVersion = c.Version;
             m_LinkViews.Clear();
             c.GetLinks(m_LinkViews);
+            // Keep what links that stay carried today.
+            var usedToday = new Dictionary<int, long>();
+            foreach (ExternalLink l in m_Links) usedToday[l.Id] = l.UsedKgToday;
             m_Links.Clear();
             foreach (ExternalLinkView v in m_LinkViews.OrderBy(v => v.Id))
             {
-                if (v.RegionId >= 0 && v.RegionId < m_Regions.Count) m_Links.Add(new ExternalLink { View = v });
+                if (v.RegionId < 0 || v.RegionId >= m_Regions.Count) continue;
+                usedToday.TryGetValue(v.Id, out long used);
+                m_Links.Add(new ExternalLink { View = v, UsedKgToday = used });
             }
         }
 
@@ -1116,7 +1122,7 @@ namespace OpenSkylines.Core.Economy
             long monthlyWages = Math.Max(1, a.Wages);
             if (f.IdleMonths >= 4 || f.LossMonths >= 3 && f.Cash < 0 || f.Cash < -3 * monthlyWages)
             {
-                CloseFirm(f, f.Cash < 0 ? "{0} went bankrupt" : "{0} closed for lack of business");
+                CloseFirm(f, f.Cash < 0 ? Translations.Mark("{0} went bankrupt") : Translations.Mark("{0} closed for lack of business"));
                 return;
             }
 
@@ -1201,7 +1207,7 @@ namespace OpenSkylines.Core.Economy
                 if (e.HouseholdId >= 0) Services.Households.SetEmployment(e.PersonId, f.Id, f.Position, e.MonthlyWageCents);
             }
 
-            m_Events.Add(new EconomyEvent(0, "{0} moves to bigger premises", null, f.Position, f.Industry.Name));
+            m_Events.Add(new EconomyEvent(0, Translations.Mark("{0} moves to bigger premises"), null, f.Position, f.Industry.Name));
             return true;
         }
 
@@ -1318,7 +1324,7 @@ namespace OpenSkylines.Core.Economy
                 if (!Services.Sites.TryFindSite(i.LandUse, i.PollutionClass, area, i.Resource, near, out FirmSite site)) continue;
                 Firm f = Found(i, site, incentive);
                 budget--;
-                m_Events.Add(new EconomyEvent(0, "New firm: {0}", null, f.Position, i.Name));
+                m_Events.Add(new EconomyEvent(0, Translations.Mark("New firm: {0}"), null, f.Position, i.Name));
             }
         }
 

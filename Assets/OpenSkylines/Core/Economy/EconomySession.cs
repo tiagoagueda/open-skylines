@@ -47,6 +47,21 @@ namespace OpenSkylines.Core.Economy
             return Current;
         }
 
+        /// <summary>Rebuilds the economy of a saved game (the save section calls it after the packages and ruleset loaded).</summary>
+        public static EconomyWorld Load(uint seed, System.IO.BinaryReader reader)
+        {
+            if (!CanStart)
+            {
+                throw new InvalidOperationException("the economy needs a goods catalogue and fiscal rules before a save can load");
+            }
+
+            var world = new EconomyWorld(Catalog, Rules, Services, seed, 0);
+            world.Read(reader);
+            Current = world;
+            Started?.Invoke(world);
+            return world;
+        }
+
         /// <summary>Forgets the running economy and the plugged-in services (back to the menu, or a new game).</summary>
         public static void Reset()
         {

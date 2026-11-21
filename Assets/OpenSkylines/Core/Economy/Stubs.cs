@@ -24,7 +24,7 @@ namespace OpenSkylines.Core.Economy
     /// tests and benchmarks until the people model exists. Each person of
     /// working age has a skill; the rest get a pension or benefit each month.
     /// </summary>
-    public sealed class SyntheticHouseholds : IHouseholdDirectory, IEconomyMonthListener
+    public sealed partial class SyntheticHouseholds : IHouseholdDirectory, IEconomyMonthListener
     {
         sealed class Person
         {
@@ -52,6 +52,11 @@ namespace OpenSkylines.Core.Economy
 
         /// <summary>Monthly pension or benefit of a person not of working age, in cents.</summary>
         public long BenefitCents = 450_00;
+
+        /// <summary>Empty, to read a saved one into.</summary>
+        internal SyntheticHouseholds()
+        {
+        }
 
         public SyntheticHouseholds(int households, MapPoint centre, int radiusM, uint seed)
         {
@@ -160,7 +165,7 @@ namespace OpenSkylines.Core.Economy
     /// zoning and buildings. Rents and values are typical European figures per
     /// square metre.
     /// </summary>
-    public sealed class VirtualSites : IFirmSites
+    public sealed partial class VirtualSites : IFirmSites
     {
         readonly List<FirmSite> m_Sites = new List<FirmSite>();
         readonly List<int> m_Occupant = new List<int>();
@@ -264,7 +269,7 @@ namespace OpenSkylines.Core.Economy
     /// (or train, ship, plane) would take at typical speeds, plus loading.
     /// Stands in for traffic, which will drive the shipments on the network.
     /// </summary>
-    public sealed class DirectFreight : IFreightCarrier
+    public sealed partial class DirectFreight : IFreightCarrier
     {
         readonly SortedDictionary<(long arrive, long id), Shipment> m_OnTheWay = new SortedDictionary<(long, long), Shipment>();
 
@@ -301,7 +306,7 @@ namespace OpenSkylines.Core.Economy
     }
 
     /// <summary>A fixed list of external links, for the demo and tests (and until the networks report theirs).</summary>
-    public sealed class FixedConnections : IExternalConnections
+    public sealed partial class FixedConnections : IExternalConnections
     {
         readonly List<ExternalLinkView> m_Links = new List<ExternalLinkView>();
 

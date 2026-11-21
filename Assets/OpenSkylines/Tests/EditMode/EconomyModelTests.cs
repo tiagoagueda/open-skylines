@@ -284,6 +284,33 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ASavedEconomyPlaysOnTheSame()
+        {
+            static byte[] Save(EconomyWorld world)
+            {
+                using var stream = new System.IO.MemoryStream();
+                using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, true)) world.Write(w);
+                return stream.ToArray();
+            }
+
+            GoodsCatalog catalog = SmallCatalog();
+            EconomyWorld original = World(catalog, households: 300);
+            RunHours(original, 24 * 45 + 7);
+            byte[] saved = Save(original);
+
+            // Load into a fresh economy whose services are the defaults: the stand-ins come back from the save.
+            var loaded = new EconomyWorld(catalog, new FixedFiscalRules(), new EconomyServices(), original.Seed, 0);
+            using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(saved))) loaded.Read(r);
+            Assert.That(Save(loaded), Is.EqualTo(saved), "reading and writing again gives the same bytes");
+            Assert.That(loaded.Services.Households, Is.TypeOf<SyntheticHouseholds>());
+
+            RunHours(original, 24 * 70);
+            RunHours(loaded, 24 * 70);
+            Assert.That(Save(loaded), Is.EqualTo(Save(original)), "the loaded game goes on exactly like the original");
+            Assert.That(original.ActiveFirms.Count(), Is.GreaterThan(0));
+        }
+
+        [Test]
         public void UnlimitedMoneyNeverRunsOut()
         {
             var b = new MunicipalBudget(new FixedFiscalRules { StartingCashCents = 0 }, Start) { UnlimitedMoney = true };

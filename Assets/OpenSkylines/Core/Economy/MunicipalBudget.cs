@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
 
 namespace OpenSkylines.Core.Economy
 {
@@ -92,7 +94,7 @@ namespace OpenSkylines.Core.Economy
     /// charge. Ledger lines are named "kind:id" ("tax:income",
     /// "upkeep:water", "loan:3") so the panels can group them.
     /// </summary>
-    public sealed class MunicipalBudget
+    public sealed partial class MunicipalBudget
     {
         public const int HistoryMonths = 36;
 
@@ -185,14 +187,14 @@ namespace OpenSkylines.Core.Economy
             foreach (TaxRate t in Rules.Taxes)
             {
                 if (t.Id != taxId) continue;
-                if (t.SetByState) return $"{t.Name}: the state sets this rate";
+                if (t.SetByState) return Translations.T("{0}: the state sets this rate.", Translations.T(t.Name));
                 if (rateBp < t.MinRateBp || rateBp > t.MaxRateBp)
-                    return $"{t.Name}: the rules allow {t.MinRateBp / 100.0:0.##} % to {t.MaxRateBp / 100.0:0.##} %";
+                    return Translations.T("{0}: the rules allow {1} to {2}.", Translations.T(t.Name), Percent(t.MinRateBp), Percent(t.MaxRateBp));
                 m_TaxRates[taxId] = rateBp;
                 return null;
             }
 
-            return $"there is no tax '{taxId}' in these rules";
+            return Translations.T("There is no tax '{0}' in these rules.", taxId);
         }
 
         public string SetFee(string feeId, long cents)
@@ -201,12 +203,12 @@ namespace OpenSkylines.Core.Economy
             {
                 if (f.Id != feeId) continue;
                 if (cents < f.MinCents || cents > f.MaxCents)
-                    return $"{f.Name}: the rules allow {f.MinCents / 100.0:0.##} to {f.MaxCents / 100.0:0.##} a month";
+                    return Translations.T("{0}: the rules allow {1} to {2} a month.", Translations.T(f.Name), Money(f.MinCents), Money(f.MaxCents));
                 m_Fees[feeId] = cents;
                 return null;
             }
 
-            return $"there is no fee '{feeId}' in these rules";
+            return Translations.T("There is no fee '{0}' in these rules.", feeId);
         }
 
         // ---------- Money in and out ----------
@@ -252,8 +254,16 @@ namespace OpenSkylines.Core.Economy
         public Incentive IncentiveFor(string industryId) =>
             m_Incentives.FirstOrDefault(i => i.IndustryId == industryId) ?? m_Incentives.FirstOrDefault(i => i.IndustryId == "*");
 
-        /// <summary>Whole currency units with thousands separators, for messages.</summary>
-        public static string Money(long cents) => (cents / 100).ToString("#,0", System.Globalization.CultureInfo.InvariantCulture);
+        /// <summary>Whole currency units, in the language's number style, for messages.</summary>
+        public static string Money(long cents) => DisplayUnits.Money(cents / 100.0);
+
+        static string DeadlineText(long calendarMs)
+        {
+            Calendar.CalendarDate d = Calendar.GameCalendar.ToDate(calendarMs);
+            return d.Year.ToString("0000", System.Globalization.CultureInfo.InvariantCulture) + "-" + d.Month.ToString("00", System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        static string Percent(int bp) => DisplayUnits.Number(bp / 100.0, "0.##") + " %";
 
         // ---------- Loans ----------
 
@@ -285,11 +295,11 @@ namespace OpenSkylines.Core.Economy
         public string TakeLoan(long amountCents, int years, long calendarMs)
         {
             DebtRule rule = Rules.Debt;
-            if (amountCents <= 0) return "the amount must be above zero";
-            if (years < 1 || years > rule.MaxYears) return $"loans run from 1 to {rule.MaxYears} years";
+            if (amountCents <= 0) return Translations.T("The amount must be above zero.");
+            if (years < 1 || years > rule.MaxYears) return Translations.N(rule.MaxYears, "Loans run for 1 to {0} year.", "Loans run for 1 to {0} years.");
             long after = DebtCents + amountCents;
             if (after > DebtLimitCents)
-                return $"the legal debt limit is {DebtLimitCents / 100:N0}; debt would reach {after / 100:N0}";
+                return Translations.T("The legal debt limit is {0}; debt would reach {1}.", Money(DebtLimitCents), Money(after));
 
             int rate = OfferedRateBp(after);
             var loan = new Loan
@@ -311,9 +321,9 @@ namespace OpenSkylines.Core.Economy
         public string RepayLoan(int loanId, long amountCents)
         {
             Loan loan = m_Loans.FirstOrDefault(l => l.Id == loanId);
-            if (loan == null) return $"there is no loan {loanId}";
+            if (loan == null) return Translations.T("There is no loan {0}.", loanId);
             amountCents = Math.Min(amountCents <= 0 ? loan.OutstandingCents : amountCents, loan.OutstandingCents);
-            if (!CanAfford(amountCents)) return "there is not enough money";
+            if (!CanAfford(amountCents)) return Translations.T("There is not enough money.");
             Pay("principal:" + loan.Id, amountCents);
             loan.OutstandingCents -= amountCents;
             if (loan.OutstandingCents <= 0) m_Loans.Remove(loan);
@@ -359,14 +369,14 @@ namespace OpenSkylines.Core.Economy
             {
                 if (g.Id != grantId) continue;
                 if (m_Grants.Any(x => x.Rule.Id == grantId && (x.Status == GrantStatus.Applied || x.Status == GrantStatus.Approved)))
-                    return $"{g.Name}: an application is already open";
+                    return Translations.T("{0}: an application is already open.", Translations.T(g.Name));
                 if (population < g.MinPopulation)
-                    return $"{g.Name}: needs at least {g.MinPopulation:N0} residents";
+                    return Translations.N(g.MinPopulation, "{1}: needs at least {0} resident.", "{1}: needs at least {0} residents.", Translations.T(g.Name));
                 m_Grants.Add(new Grant { Id = m_NextGrantId++, Rule = g, Status = GrantStatus.Applied, AppliedMs = calendarMs });
                 return null;
             }
 
-            return $"there is no grant '{grantId}' in these rules";
+            return Translations.T("There is no grant '{0}' in these rules.", grantId);
         }
 
         /// <summary>
@@ -382,7 +392,7 @@ namespace OpenSkylines.Core.Economy
                 if (g.SpentCents >= g.RequiredSpendCents)
                 {
                     g.Status = GrantStatus.Completed;
-                    Notify(1, "{0}: conditions met", "The grant is now ours to keep.", new object[] { g.Rule.Name });
+                    Notify(1, Translations.Mark("{0}: conditions met"), Translations.Mark("The grant is now ours to keep."), new object[] { g.Rule.Name });
                 }
 
                 return;
@@ -440,20 +450,20 @@ namespace OpenSkylines.Core.Economy
                         g.Status = GrantStatus.Approved;
                         g.DeadlineMs = calendarMs + g.Rule.DeadlineMonths * 30L * EconomyMath.MsPerDay;
                         Receive("grant:" + g.Rule.Id, g.Rule.AmountCents);
-                        Notify(1, "{0} approved", "{1} received. Spend {2} on {3} within {4} months, or it is clawed back.",
-                            new object[] { g.Rule.Name, Money(g.Rule.AmountCents), Money(g.RequiredSpendCents), g.Rule.Requires, g.Rule.DeadlineMonths });
+                        Notify(1, Translations.Mark("{0} approved"), Translations.Mark("{1} received. Spend {2} on {3} by {4}, or it is paid back."),
+                            new object[] { g.Rule.Name, Money(g.Rule.AmountCents), Money(g.RequiredSpendCents), g.Rule.Requires, DeadlineText(g.DeadlineMs) });
                     }
                     else
                     {
                         g.Status = GrantStatus.Rejected;
-                        Notify(2, "{0} refused", "The application was not successful this time.", new object[] { g.Rule.Name });
+                        Notify(2, Translations.Mark("{0} refused"), Translations.Mark("The application was not successful this time."), new object[] { g.Rule.Name });
                     }
                 }
                 else if (g.Status == GrantStatus.Approved && calendarMs >= g.DeadlineMs)
                 {
                     g.Status = GrantStatus.ClawedBack;
                     Pay("clawback:" + g.Rule.Id, g.Rule.AmountCents);
-                    Notify(3, "{0} clawed back", "The conditions were not met by the deadline; the grant has been paid back.", new object[] { g.Rule.Name });
+                    Notify(3, Translations.Mark("{0} clawed back"), Translations.Mark("The conditions were not met by the deadline; the grant has been paid back."), new object[] { g.Rule.Name });
                 }
             }
 
@@ -465,13 +475,13 @@ namespace OpenSkylines.Core.Economy
             DebtLimitCents = ComputeDebtLimit();
             if (OverDebtLimit && !wasOver)
             {
-                Notify(3, "Over the legal debt limit", "Debt of {0} is above the limit of {1}. No new loans until it is back under; bankruptcy can follow.",
+                Notify(3, Translations.Mark("Over the legal debt limit"), Translations.Mark("Debt of {0} is above the limit of {1}. No new loans until it is back under; bankruptcy can follow."),
                     new object[] { Money(DebtCents), Money(DebtLimitCents) });
             }
 
             if (Overdrawn)
             {
-                Notify(2, "The municipality is overdrawn", "The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan.", Array.Empty<object>());
+                Notify(2, Translations.Mark("The municipality is overdrawn"), Translations.Mark("The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."), Array.Empty<object>());
             }
 
             StartMonth(calendarMs);
