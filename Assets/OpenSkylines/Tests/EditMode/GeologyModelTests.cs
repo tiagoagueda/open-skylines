@@ -289,7 +289,7 @@ namespace OpenSkylines.Tests
 
             var gen = new GeologyGenerator(3u, 0f, Valley);
             Assert.That(gen.UnitAt(0f, 0f), Is.EqualTo(GeologyUnit.Alluvium), "valley floor");
-            Assert.That(gen.UnitAt(0f, -19_500f), Is.AnyOf(GeologyUnit.CoastalMarsh, GeologyUnit.DuneSand), "low coast");
+            Assert.That(new[] { GeologyUnit.CoastalMarsh, GeologyUnit.DuneSand }, Does.Contain(gen.UnitAt(0f, -19_500f)), "low coast");
             Assert.That(gen.UnitAt(0f, -20_500f), Is.EqualTo(GeologyUnit.CoastalMarsh), "shallow sea floor");
             Assert.That(gen.UnitAt(0f, 5_000f), Is.EqualTo(gen.ProvinceAt(0.0, 5_000.0)), "hillside shows the bedrock province");
         }
