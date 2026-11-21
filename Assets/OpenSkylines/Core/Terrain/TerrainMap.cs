@@ -102,6 +102,34 @@ namespace OpenSkylines.Core.Terrain
         public GeologyGen GeologyGenerator =>
             m_GeologyGenerator ??= new GeologyGen(GeologyLayer.SeedFor(this), Definition.SeaLevel, (x, z) => BaseHeightAt(new float2(x, z)));
 
+        CategoryLayer m_Resources;
+
+        /// <summary>
+        /// The most valuable deposit under each geology cell, for the resources
+        /// map mode. Derived from the geology, never saved; rebuilt when the geology is repainted.
+        /// </summary>
+        public CategoryLayer Resources
+        {
+            get
+            {
+                if (m_Resources == null)
+                {
+                    m_Resources = GeologyLayer.ResourcesFor(this);
+                    Geology.Changed += _ => m_ResourcesStale = true;
+                }
+                else if (m_ResourcesStale)
+                {
+                    m_ResourcesStale = false;
+                    m_Resources.Dispose();
+                    m_Resources = GeologyLayer.ResourcesFor(this);
+                }
+
+                return m_Resources;
+            }
+        }
+
+        bool m_ResourcesStale;
+
         public IEnumerable<CategoryLayer> AllLayers => m_Layers.Values;
 
         internal void AddLayer(CategoryLayer layer) => m_Layers[layer.Name] = layer;
@@ -375,6 +403,8 @@ namespace OpenSkylines.Core.Terrain
             m_Source.Dispose();
             m_Water.Dispose();
             foreach (CategoryLayer layer in m_Layers.Values) layer.Dispose();
+            m_Resources?.Dispose();
+            m_Resources = null;
             m_Layers.Clear();
             m_Cache.Clear();
             m_WaterCache.Clear();

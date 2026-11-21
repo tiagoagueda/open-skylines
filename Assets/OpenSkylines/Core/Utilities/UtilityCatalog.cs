@@ -27,6 +27,12 @@ namespace OpenSkylines.Core.Utilities
         WaterBulk,
         /// <summary>Street mains to buildings, with their service reservoirs, towers and booster pumps ("baixa" in Portugal).</summary>
         WaterDistribution,
+        /// <summary>Sewers from buildings to the treatment works, with their lift stations ("saneamento em baixa").</summary>
+        SewageCollection,
+        /// <summary>Interceptors and wastewater treatment works ("saneamento em alta" in Portugal).</summary>
+        SewageTreatment,
+        /// <summary>Storm drains, gullies, outfalls and retention basins ("águas pluviais").</summary>
+        StormDrainage,
     }
 
     /// <summary>What a placed utility facility does in the network.</summary>
@@ -44,6 +50,12 @@ namespace OpenSkylines.Core.Utilities
         Pump,
         /// <summary>A stand-in for buildings until zoning arrives: a block of homes or jobs.</summary>
         Consumer,
+        /// <summary>Wastewater treatment works: treats what reaches it up to its capacity and spills the rest untreated.</summary>
+        Treatment,
+        /// <summary>Where a drain empties into a river, lake or the sea.</summary>
+        Outfall,
+        /// <summary>A stormwater retention basin: holds what the drains cannot carry away and lets it out slowly.</summary>
+        Basin,
     }
 
     /// <summary>How a producer's output varies.</summary>
@@ -64,6 +76,8 @@ namespace OpenSkylines.Core.Utilities
         FreshWater,
         /// <summary>Within reach of the sea.</summary>
         Sea,
+        /// <summary>Within reach of a river, lake or the sea (treated effluent and outfalls).</summary>
+        AnyWater,
     }
 
     /// <summary>A kind of power line, cable or water pipe the player can lay.</summary>
@@ -79,10 +93,10 @@ namespace OpenSkylines.Core.Utilities
         public UtilityKind Kind;
         public UtilityLayer Layer;
 
-        /// <summary>Power: voltage in units of 100 V. Water: inner diameter in millimetres. Same meaning as <see cref="UndergroundModule.Rating"/>.</summary>
+        /// <summary>Power: voltage in units of 100 V. Pipes and drains: inner diameter in millimetres. Same meaning as <see cref="UndergroundModule.Rating"/>.</summary>
         public ushort Rating;
 
-        /// <summary>Watts, or millilitres per second.</summary>
+        /// <summary>Watts, or millilitres per second. Sewers and storm drains: flowing full on a 1 % fall (see <see cref="UtilityCatalog.GravityCapacityMlPerS"/>).</summary>
         public long Capacity;
 
         /// <summary>Water: head lost per km at full capacity, in millimetres.</summary>
@@ -93,7 +107,7 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Building cost per kilometre, in euro cents.</summary>
         public long CostCentsPerKm;
 
-        /// <summary>Water: whether buildings may connect straight to it (not to trunk mains).</summary>
+        /// <summary>Whether buildings may connect straight to it (not to trunk mains, interceptors or culverts).</summary>
         public bool ServiceConnections = true;
     }
 
@@ -128,6 +142,15 @@ namespace OpenSkylines.Core.Utilities
 
         public SiteRequirement Site;
 
+        /// <summary>Wells: depth of the borehole, metres. Their output follows the groundwater (see <see cref="GroundwaterField"/>).</summary>
+        public int WellDepthM;
+
+        /// <summary>Wells: boreholes in the field; the geology's yield is per borehole.</summary>
+        public int Boreholes = 1;
+
+        /// <summary>Basins: how fast the basin empties while it holds water, millilitres per second.</summary>
+        public long DrainMlPerS;
+
         /// <summary>Side of the square footprint, metres.</summary>
         public float Size;
 
@@ -153,6 +176,16 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Hazen-Williams roughness coefficient for ductile iron or PE pipe.</summary>
         public const double HazenWilliamsC = 130;
 
+        /// <summary>Manning roughness of concrete or PVC sewers.</summary>
+        public const double ManningN = 0.013;
+
+        /// <summary>Fall at which a gravity line's <see cref="LineType.Capacity"/> is given, parts per million (1 %).</summary>
+        public const long ReferenceSlopePpm = 10_000;
+
+        /// <summary>Usual sizes of sewers and storm drains under roads, millimetres.</summary>
+        public static readonly ushort[] SewerSizes = { 200, 300, 400, 600, 800, 1000 };
+        public static readonly ushort[] StormSizes = { 300, 400, 600, 800, 1000, 1500 };
+
         public static readonly IReadOnlyList<LineType> Lines;
         public static readonly IReadOnlyList<FacilityType> Facilities;
 
@@ -176,6 +209,16 @@ namespace OpenSkylines.Core.Utilities
             foreach (int mm in new[] { 400, 600, 800 })
             {
                 lines.Add(Pipe(mm, UtilityLayer.WaterBulk, false));
+            }
+
+            foreach (ushort mm in SewerSizes)
+            {
+                lines.Add(Gravity(UtilityKind.Sewage, mm, mm <= 600 ? UtilityLayer.SewageCollection : UtilityLayer.SewageTreatment, mm <= 300));
+            }
+
+            foreach (ushort mm in StormSizes)
+            {
+                lines.Add(Gravity(UtilityKind.Storm, mm, UtilityLayer.StormDrainage, mm <= 600));
             }
 
             Lines = lines;
@@ -203,7 +246,9 @@ namespace OpenSkylines.Core.Utilities
                     Role = FacilityRole.Producer, Capacity = 200_000, Output = OutputProfile.RiverFlow, HeadAboveGroundMm = 60_000, WhPerM3 = 500,
                     Site = SiteRequirement.FreshWater, Size = 120, CostCents = 2_500_000_000 },
                 new FacilityType { Id = "water.well", Name = Translations.Mark("Borehole well, 15 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
-                    Role = FacilityRole.Producer, Capacity = 15_000, HeadAboveGroundMm = 50_000, WhPerM3 = 600, Size = 10, CostCents = 30_000_000 },
+                    Role = FacilityRole.Producer, Capacity = 15_000, HeadAboveGroundMm = 50_000, WhPerM3 = 600, WellDepthM = 80, Size = 10, CostCents = 30_000_000 },
+                new FacilityType { Id = "water.wellfield", Name = Translations.Mark("Well field, 4 boreholes, 60 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                    Role = FacilityRole.Producer, Capacity = 60_000, HeadAboveGroundMm = 50_000, WhPerM3 = 650, WellDepthM = 120, Boreholes = 4, Size = 90, CostCents = 160_000_000 },
                 new FacilityType { Id = "water.desalination", Name = Translations.Mark("Desalination plant, 100 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 100_000, HeadAboveGroundMm = 60_000, WhPerM3 = 3_500,
                     Site = SiteRequirement.Sea, Size = 100, CostCents = 4_000_000_000 },
@@ -213,6 +258,21 @@ namespace OpenSkylines.Core.Utilities
                     Role = FacilityRole.Reservoir, Capacity = 100_000, HeadAboveGroundMm = 30_000, StorageLitres = 1_000_000, Size = 16, CostCents = 150_000_000 },
                 new FacilityType { Id = "water.pump", Name = Translations.Mark("Pumping station, 150 L/s, 60 m"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Pump, Capacity = 150_000, HeadAboveGroundMm = 60_000, WhPerM3 = 235, Size = 12, CostCents = 80_000_000 },
+
+                new FacilityType { Id = "sewage.connection", Name = Translations.Mark("Connection to the regional interceptor, 300 L/s"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
+                    Role = FacilityRole.OutsideConnection, Capacity = 300_000, Size = 10 },
+                new FacilityType { Id = "sewage.treatment_small", Name = Translations.Mark("Wastewater treatment works, 50 L/s"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
+                    Role = FacilityRole.Treatment, Capacity = 50_000, WhPerM3 = 450, Site = SiteRequirement.AnyWater, Size = 110, CostCents = 1_500_000_000 },
+                new FacilityType { Id = "sewage.treatment_large", Name = Translations.Mark("Wastewater treatment works, 400 L/s"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
+                    Role = FacilityRole.Treatment, Capacity = 400_000, WhPerM3 = 350, Site = SiteRequirement.AnyWater, Size = 280, CostCents = 9_000_000_000 },
+                new FacilityType { Id = "sewage.lift", Name = Translations.Mark("Sewage lift station, 100 L/s, 15 m"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageCollection,
+                    Role = FacilityRole.Pump, Capacity = 100_000, HeadAboveGroundMm = 15_000, WhPerM3 = 80, Size = 8, CostCents = 60_000_000 },
+                new FacilityType { Id = "storm.outfall", Name = Translations.Mark("Storm outfall"), Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
+                    Role = FacilityRole.Outfall, Capacity = 0, Site = SiteRequirement.AnyWater, Size = 6, CostCents = 15_000_000 },
+                new FacilityType { Id = "storm.basin", Name = Translations.Mark("Stormwater retention basin, 20 000 m³"), Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
+                    Role = FacilityRole.Basin, Capacity = 2_000_000, StorageLitres = 20_000_000, DrainMlPerS = 150_000, Size = 90, CostCents = 400_000_000 },
+                new FacilityType { Id = "storm.pump", Name = Translations.Mark("Stormwater pumping station, 500 L/s, 8 m"), Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
+                    Role = FacilityRole.Pump, Capacity = 500_000, HeadAboveGroundMm = 8_000, WhPerM3 = 40, Size = 14, CostCents = 150_000_000 },
 
                 new FacilityType { Id = "demand.homes", Name = Translations.Mark("Homes (100 households, stand-in)"), Kind = UtilityKind.None, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Consumer, Category = ConsumerCategory.Residential, Units = 100, Floors = 4, Size = 40 },
@@ -240,6 +300,38 @@ namespace OpenSkylines.Core.Utilities
             ServiceConnections = service,
         };
 
+        static LineType Gravity(UtilityKind kind, ushort mm, UtilityLayer layer, bool service) => new LineType
+        {
+            Id = kind == UtilityKind.Sewage ? $"sewage.pipe_{mm}" : $"storm.pipe_{mm}",
+            Name = kind == UtilityKind.Sewage ? Translations.Mark("Sewer, {0} mm") : Translations.Mark("Storm drain, {0} mm"),
+            NameArgument = mm,
+            Kind = kind,
+            Layer = layer,
+            Rating = mm,
+            Capacity = GravityCapacityMlPerS(mm),
+            // Deeper than water mains, with manholes every 50 m or so: about €480k/km at 200 mm, €1.2M/km at 1 m.
+            CostCentsPerKm = (kind == UtilityKind.Sewage ? 34_000_000 : 28_000_000) + mm * 85_000L,
+            ServiceConnections = service,
+        };
+
+        /// <summary>
+        /// What a round gravity pipe carries flowing full on a 1 % fall, millilitres
+        /// per second (Manning: Q = A R^⅔ √S / n, R = D/4). Computed once, then integer.
+        /// </summary>
+        public static long GravityCapacityMlPerS(int diameterMm)
+        {
+            double d = diameterMm / 1000.0;
+            double area = Math.PI * d * d / 4;
+            double q = area * Math.Pow(d / 4, 2.0 / 3.0) * Math.Sqrt(ReferenceSlopePpm / 1_000_000.0) / ManningN;
+            return (long)Math.Round(q * 1_000_000);
+        }
+
+        /// <summary>
+        /// Least fall a gravity pipe is laid at so it scours itself clean, parts
+        /// per million: the old "1 in D" rule (D in millimetres), at least 1 in 1000.
+        /// </summary>
+        public static long MinSlopePpm(int diameterMm) => Math.Max(1_000, 1_000_000L / Math.Max(1, diameterMm));
+
         /// <summary>Capacity of a pipe at the design velocity, millilitres per second.</summary>
         public static long PipeCapacityMlPerS(int diameterMm)
         {
@@ -255,6 +347,9 @@ namespace OpenSkylines.Core.Utilities
             double perMetre = 10.67 * Math.Pow(q, 1.852) / (Math.Pow(HazenWilliamsC, 1.852) * Math.Pow(d, 4.87));
             return (long)Math.Round(perMetre * 1000 * 1000);
         }
+
+        /// <summary>Whether a kind flows by gravity (sewers and storm drains) rather than under pressure.</summary>
+        public static bool IsGravity(UtilityKind kind) => kind == UtilityKind.Sewage || kind == UtilityKind.Storm;
 
         public static LineType Line(string id) => Lines.FirstOrDefault(l => l.Id == id);
         public static FacilityType Facility(string id) => Facilities.FirstOrDefault(f => f.Id == id);

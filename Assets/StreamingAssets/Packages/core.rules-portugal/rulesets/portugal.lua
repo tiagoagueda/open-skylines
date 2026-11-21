@@ -193,7 +193,7 @@ return {
     sewage = { treatment = "state", collection = "municipality" },
     waste = { treatment = "intermunicipal", collection = "municipality" },
     -- IP and CP for heavy rail; the Lisbon and Porto metros are state companies.
-    rail = { heavy = "state", metro = "state", light_rail = "state", tram = "municipality" },
+    rail = { heavy = "state", commuter = "state", high_speed = "state", metro = "state", light_rail = "state", tram = "municipality" },
     -- Municipal lines are the municipality's; integrated passes and fare
     -- zones belong to the metropolitan authority (Lei 52/2015). Municipal
     -- bus services, their depots and stops are the municipality's to run.
@@ -201,6 +201,26 @@ return {
     -- Public car parks and kerbside parking are municipal, often run by a
     -- municipal company (EMEL in Lisbon).
     parking = { off_street = "municipality", street = "municipality" },
+  },
+
+  -- Railways (IP's network). Main and suburban lines are Iberian gauge
+  -- (1 668 mm) at 25 kV 50 Hz, except the Cascais line at 1.5 kV DC; new
+  -- high-speed lines are standard gauge (1 435 mm), as in Spain. Metros and
+  -- light rail are standard gauge: Lisbon's metro at 750 V DC third rail,
+  -- Porto's and the Metro Sul do Tejo at 750 V DC overhead. Dual gauge
+  -- (Iberian and standard on one track, a third rail) can be built where
+  -- needed, at a heavy premium. Other presets stay available.
+  rail = {
+    -- Metre gauge survives on the Linha do Vouga (Espinho - Oliveira de
+    -- Azeméis, Aveiro - Sernada do Vouga), unelectrified.
+    gauges = { metre = 1000, standard = 1435, iberian = 1668 },
+    dual_gauge = { "iberian+standard" },
+    dual_gauge_premium = 1.5,
+    commuter = { gauge = "iberian", overhead = { "25kV 50Hz", "1.5kV DC", "3kV DC", "15kV 16.7Hz" } },
+    heavy = { gauge = "iberian", overhead = { "25kV 50Hz", "3kV DC", "1.5kV DC", "15kV 16.7Hz" } },
+    high_speed = { gauge = "standard", other_gauges = { "iberian" }, overhead = { "25kV 50Hz" } },
+    metro = { gauge = "standard", other_gauges = { "iberian" }, third_rail = { "750V DC" }, overhead = { "1.5kV DC", "750V DC" } },
+    light_rail = { gauge = "standard", overhead = { "750V DC", "1.5kV DC" } },
   },
 
   -- Car parks, bus depots and stops, at Portuguese prices (euros; running

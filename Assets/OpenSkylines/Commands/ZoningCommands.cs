@@ -134,7 +134,7 @@ namespace OpenSkylines.Commands
         }
     }
 
-    /// <summary>Demolishes the building or building site under a point.</summary>
+    /// <summary>Starts demolishing the building or building site under a point (it comes down over real time; see BuildingPlacement.Demolish).</summary>
     public sealed class DemolishBuildingCommand : ISimCommand
     {
         public readonly float2 Point;
@@ -154,7 +154,8 @@ namespace OpenSkylines.Commands
     /// Cheat and developer demo: moves every building site back in time by a
     /// random number of days up to a maximum (one seeded stream), so some
     /// finish at once and the rest are part-built. Construction otherwise
-    /// always takes its real time.
+    /// always takes its real time. Demolition sites move too, after the
+    /// building sites, so a demo shows every stage of both.
     /// </summary>
     public sealed class AdvanceConstructionCommand : ISimCommand
     {
@@ -185,6 +186,22 @@ namespace OpenSkylines.Commands
                 site.StartMs -= shift;
                 site.EndMs -= shift;
                 entityManager.SetComponentData(e, site);
+                SitesMoved++;
+            }
+
+            using EntityQuery demolitions = entityManager.CreateEntityQuery(typeof(Building), typeof(UnderDemolition));
+            using var doomed = demolitions.ToEntityArray(Unity.Collections.Allocator.Temp);
+            order.Clear();
+            foreach (Entity e in doomed) order.Add((entityManager.GetComponentData<Building>(e).PlotKey, e));
+            order.Sort((a, b) => a.key.CompareTo(b.key));
+            foreach (var (_, e) in order)
+            {
+                UnderDemolition work = entityManager.GetComponentData<UnderDemolition>(e);
+                long days = (work.EndMs - work.StartMs) / Core.Calendar.GameCalendar.MsPerDay;
+                long shift = random.NextInt(0, (int)math.min(MaxDays, days) + 1) * Core.Calendar.GameCalendar.MsPerDay;
+                work.StartMs -= shift;
+                work.EndMs -= shift;
+                entityManager.SetComponentData(e, work);
                 SitesMoved++;
             }
         }

@@ -66,7 +66,15 @@ namespace OpenSkylines.Core.Terrain
                 string json = Path.Combine(dir, "layer.json");
                 if (!File.Exists(json)) continue;
                 LayerFile file = JsonUtility.FromJson<LayerFile>(File.ReadAllText(json));
-                map.AddLayer(new CategoryLayer(Path.GetFileName(dir), map.Definition, file.CellFactor, new TileFileCategorySource(dir)));
+                string name = Path.GetFileName(dir);
+                ICategorySource source = new TileFileCategorySource(dir);
+                if (name == GeologyLayer.LayerName)
+                {
+                    // Imported geology is only hints; the generator fills the rest.
+                    source = new FallbackCategorySource(source, new GeneratedGeologySource(map.GeologyGenerator));
+                }
+
+                map.AddLayer(new CategoryLayer(name, map.Definition, file.CellFactor, source));
             }
         }
 

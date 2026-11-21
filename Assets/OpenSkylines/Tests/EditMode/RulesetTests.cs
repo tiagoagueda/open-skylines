@@ -101,6 +101,32 @@ namespace OpenSkylines.Tests
         // ---- the Portugal ruleset ---------------------------------------------
 
         [Test]
+        public void PortugalBuildsMainLinesIberianAndHighSpeedStandard()
+        {
+            using Ruleset pt = LoadShipped("core.rules-portugal");
+            Core.Rail.RailRules rail = Rules.RailRulesOf(pt);
+            Assert.That(rail.Kind(Core.Rail.RailKind.Heavy).GaugeMm, Is.EqualTo(1668));
+            Assert.That(rail.Kind(Core.Rail.RailKind.Commuter).GaugeMm, Is.EqualTo(1668));
+            Assert.That(rail.Kind(Core.Rail.RailKind.HighSpeed).GaugeMm, Is.EqualTo(1435));
+            Assert.That(rail.Kind(Core.Rail.RailKind.Commuter).OverheadSystems, Does.Contain(Core.Rail.PowerSystem.Dc1500V), "the Cascais line");
+            Assert.That(rail.Kind(Core.Rail.RailKind.Metro).ThirdRailSystem, Is.EqualTo(Core.Rail.PowerSystem.Dc750V));
+            Assert.That(rail.DualGauges, Is.EqualTo(new[] { (1668, 1435) }));
+            Assert.That(rail.GaugesOf(Core.Rail.RailKind.Heavy), Does.Contain(1000), "the Linha do Vouga");
+            Assert.That(rail.GaugesOf(Core.Rail.RailKind.HighSpeed), Does.Not.Contain(1000));
+            Assert.That(rail.OwnerOf(Core.Rail.RailKind.HighSpeed), Is.EqualTo(Core.Transport.TransportOwner.State));
+            Assert.That(rail.OwnerOf(Core.Rail.RailKind.Metro), Is.EqualTo(Core.Transport.TransportOwner.State));
+            Assert.That(Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Heavy, 2, Core.Rail.Electrification.Overhead, rail),
+                Is.EqualTo("core.rail.heavy-double-overhead-25kv-50hz-iberian"));
+
+            using Ruleset def = LoadShipped("core.rules");
+            Core.Rail.RailRules europe = Rules.RailRulesOf(def);
+            Assert.That(europe.Kind(Core.Rail.RailKind.Heavy).GaugeMm, Is.EqualTo(1435));
+            Assert.That(europe.Kind(Core.Rail.RailKind.Heavy).OverheadSystems.Length, Is.EqualTo(4));
+            Assert.That(europe.OwnerOf(Core.Rail.RailKind.Commuter), Is.EqualTo(Core.Transport.TransportOwner.State));
+            Assert.That(europe.OwnerOf(Core.Rail.RailKind.LightRail), Is.EqualTo(Core.Transport.TransportOwner.Municipal));
+        }
+
+        [Test]
         public void PortugalElectsACamaraAndAnAssembleiaByDHondt()
         {
             using Ruleset pt = LoadShipped("core.rules-portugal");
@@ -507,6 +533,11 @@ namespace OpenSkylines.Tests
         [TestCase("return { id = 'x', services = { police = 'aliens' } }", "municipality, intermunicipal, state")]
         [TestCase("return { id = 'x', traffic = { road_classes = { { id = 'r', max_grade = 0.9 } } } }", "max_grade")]
         [TestCase("return { id = 'x', taxes = { { id = 't', min_rate = 0.2, max_rate = 0.1 } } }", "min_rate")]
+        [TestCase("return { id = 'x', rail = { monorail = { } } }", "unknown entry 'monorail'")]
+        [TestCase("return { id = 'x', rail = { heavy = { overhead = { '25 bananas' } } } }", "power systems")]
+        [TestCase("return { id = 'x', rail = { heavy = { gauge = 'russian' } } }", "gauge name")]
+        [TestCase("return { id = 'x', rail = { metro = { other_gauges = { 'cape' } } } }", "other_gauges")]
+        [TestCase("return { id = 'x', rail = { dual_gauge = { 'standard' } } }", "dual_gauge")]
         public void BadRulesetsExplainWhatIsWrong(string source, string expected)
         {
             var e = Assert.Throws<ScriptException>(() => Ruleset.FromSource("a.mod", source, "r.lua", Clock()));

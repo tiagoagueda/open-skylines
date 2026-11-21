@@ -108,6 +108,18 @@ namespace OpenSkylines.Core.Zoning
             }
         }
 
+        /// <summary>The sizes its building or demolition site depends on (<see cref="SiteStages"/>).</summary>
+        public readonly SiteShape SiteShape => new SiteShape
+        {
+            Width = Footprint.HalfSize.x * 2f,
+            Depth = Footprint.HalfSize.y * 2f,
+            WallHeight = WallHeight,
+            Height = Height,
+            Floors = Floors,
+            BasementLevels = BasementLevels,
+            BasementDepth = BasementDepth,
+        };
+
         /// <summary>The use of the ground floor: shops or offices on the street when the building has them, otherwise its main use.</summary>
         public readonly BuildingUse GroundFloorUse => ShopsArea > 0f ? BuildingUse.Shops : OfficesArea > 0f && MainUse == BuildingUse.Housing ? BuildingUse.Offices : MainUse;
     }
@@ -120,6 +132,24 @@ namespace OpenSkylines.Core.Zoning
     {
         public long StartMs;
         public long EndMs;
+
+        /// <summary>How far along the work is, 0 to 1.</summary>
+        public readonly float Progress(long calendarMs) =>
+            EndMs <= StartMs ? 1f : math.saturate((float)((calendarMs - StartMs) / (double)(EndMs - StartMs)));
+    }
+
+    /// <summary>
+    /// A building being taken down: started when the player demolished it,
+    /// the entity (and its plot) goes when the calendar reaches
+    /// <see cref="EndMs"/>. Nobody lives or works in it meanwhile.
+    /// </summary>
+    public struct UnderDemolition : IComponentData
+    {
+        public long StartMs;
+        public long EndMs;
+
+        /// <summary>Height standing when demolition started: the whole building, or the frame of a part-built site.</summary>
+        public float StandingHeight;
 
         /// <summary>How far along the work is, 0 to 1.</summary>
         public readonly float Progress(long calendarMs) =>

@@ -88,7 +88,8 @@ namespace OpenSkylines.UI
             Mode("props.remove", "Remove props and trees", IconKind.Bulldoze, PropTool.Mode.Remove);
 
             int order = 0;
-            foreach (CatalogAsset asset in AssetCatalog.Current.Props)
+            // Landmarks come after the street furniture; a unique one is refused once it stands on the map.
+            foreach (CatalogAsset asset in AssetCatalog.Current.Props.Concat(AssetCatalog.Current.Landmarks))
             {
                 string fullId = asset.FullId;
                 HudRegistry.Register(new HudMenuOption

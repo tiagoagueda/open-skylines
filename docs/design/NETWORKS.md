@@ -90,6 +90,43 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
 - Traffic side: heavy rail runs on the left track by default; light rail,
   trams and metro on the right.
 
+### Track presets (21 November 2026)
+
+- Railways are laid from presets, like roads: every kind (light rail,
+  metro, commuter, main line, high speed) with single, double, triple or
+  quadruple track, unelectrified, with overhead wire or with third rail,
+  in each power system and each gauge. Code: `Core/Rail` (`RailPresets`,
+  `RailCrossSection`, `RailRules`, `RailPresetChoice`); ids such as
+  `core.rail.heavy-double-overhead-25kv-50hz-iberian`.
+- Layout: two tracks run one each way; three put a reversible track in the
+  middle; four are paired by direction, slow tracks outside and fast inside,
+  with an interspace for masts between the pairs when wired. Overhead wire
+  widens the cess for masts and raises the clearance bridges must leave.
+  Third rail fences the line, forbids level crossings and caps speed at
+  160 km/h (no third-rail high speed).
+- Gauge is a preset choice. Standard gauge (1 435 mm) for most of Europe;
+  the Portugal ruleset builds main and suburban lines to Iberian gauge
+  (1 668 mm) and high speed to standard, as Spain does. Dual gauge (a
+  third running rail) is offered for the pairs a ruleset allows, at 150 %
+  more track cost and at most 160 km/h.
+- Metre gauge (1 000 mm) is a preset too, for light rail, commuter and
+  main lines (not metro or high speed): narrow lines, usually not
+  electrified, such as Portugal's only one, the Linha do Vouga. Narrow
+  gauge runs at 100 km/h at most and may curve down to 60 m.
+- The power system is a preset choice too, because every network differs:
+  25 kV 50 Hz, 15 kV 16.7 Hz, 3 kV DC, 1.5 kV DC, 750 V DC. The ruleset
+  lists the systems offered per kind, its country's first.
+- Curves follow speed: R = 11.8 V² / (cant + cant deficiency), never below
+  the kind's absolute minimum. Grades are per kind (1.25 % for mixed-traffic
+  main lines, 3.5 % for high speed, 6 % for light rail).
+- Real maps: `OsmRail.Section` turns an OpenStreetMap railway way's tags
+  (`railway`, `usage`, `highspeed`, `railway:traffic_mode`, `tracks`,
+  `electrified`, `voltage`, `frequency`, `gauge`, `maxspeed`) into a
+  section, so imported lines keep their real gauge and power.
+- Still to come: the rail network itself (segments, junctions, switches,
+  stations, signals), the rail tool with a pictogram picker for these
+  axes, and trains running on it.
+
 ## Public transport
 
 ### Operators (decided 19 November 2026)
@@ -122,6 +159,15 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
   hydrogen, overhead wire).
 - Vehicles age, need maintenance at depots, and break down more when
   neglected. Old vehicles can be sold or scrapped.
+- Every vehicle asset carries these figures (docs/ASSETS.md "Vehicles",
+  built 21 November 2026): seats and standing places, doors and boarding
+  time, acceleration and service/emergency braking, mass and axles, primary
+  and secondary energy source with how they combine (single, series,
+  parallel, dual-mode) and consumption and range on each, tailpipe
+  emissions and noise, price, depreciation curve and residual value,
+  maintenance per km and per year growing with age, mean distance between
+  failures, wear with age and distance, and service life in years or km.
+  The same fields serve rail, water and air vehicles.
 - Depots are real buildings sized to the fleet they hold; lines need a
   depot within reach.
 
@@ -223,3 +269,66 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
 Simplifications to revisit: treatment is part of each source; pressure uses
 the highest head that reaches a node rather than a solved network; a
 building joins the nearer end of the line it connects to.
+
+### Phase 2 as built (sewage, storm drains, groundwater, 21 November 2026)
+
+Code: `Core/Utilities/DrainageSolver.cs` and `Groundwater.cs` (pure C#,
+tested in `DrainageModelTests`), `Simulation/Utilities/UtilitySystem.Drainage.cs`,
+`GroundwaterSession.cs` and `GroundwaterSaveSection.cs`; the tool, map modes,
+menus and console share the electricity and water code.
+
+- **Ownership.** Three more layers, from the ruleset's `sewage` network:
+  `collection` (street sewers and lift stations), `treatment` (works and
+  interceptors of 800 mm and up, "saneamento em alta") and `storm` (storm
+  drains, outfalls, basins). Where the state or a regional company owns
+  treatment, the player asks for a connection to its interceptor
+  (`sewage.connection`, 300 L/s), as with bulk water. A scenario locks all
+  three with `utility.sewage`. `sewage_collected` and `sewage_treated` are
+  statistics rulesets can read.
+- **Sewers by gravity.** Sewers (200 to 1000 mm) and storm drains (300 to
+  1500 mm) are drawn like mains or laid under roads as modules (sewer under
+  the carriageway's centre 2.5 m down, storm drain beside it 1.6 m down).
+  Each runs full at its Manning capacity (n = 0.013): the 1 % figure in the
+  catalogue times the square root of its real fall, up to four times. A
+  pipe on level or slightly rising ground is laid at its least fall (1 in D)
+  and goes deeper towards its lower end, at most 3 m more than usual;
+  beyond that the sewage cannot get there without a lift station (100 L/s
+  over 15 m, needs power). Buildings connect to the nearest sewer within
+  80 m; their house drains always fall into it.
+- **Wastewater** is 80 % of the water each building got. It is routed as a
+  maximum flow to treatment works (50 or 400 L/s, by a river, lake or the
+  sea, need power) and interceptor connections. Works that are full or
+  without power spill the rest untreated (a storm overflow, counted for the
+  environment). What cannot get away backs up: the building's sewage
+  service is `BackedUp`, or `NoOutlet` when its sewers lead nowhere
+  downhill, and the time it began is kept for happiness later.
+- **Rain.** Runoff (from the sky's weather: rain and melt on wet ground)
+  falls on every road (its length times its width) and every roof (floor
+  area over floors). It goes into the storm drain under the road or within
+  reach of the building; where there is none, into the sewer (a combined
+  system, which then fills the works and overflows in heavy rain); where
+  there is neither, a street floods above 5 mm/h and a building above
+  15 mm/h. Storm drains end at outfalls (by water, no limit but the pipe)
+  and retention basins (20 000 m³, take up to 2 m³/s, empty at 150 L/s);
+  storm pumps lift where the ground rises. Flooded streets and buildings
+  show in the storm drain map mode, for traffic and damage later.
+- **Groundwater.** A 500 m grid over the map keeps the water table and its
+  pollution. The natural table, recharge and well yields come from the
+  geology (docs/GEOLOGY.md; a stand-in without it). Rain on unsealed
+  ground recharges (specific yield 15 %); wells and well fields
+  (`water.wellfield`, 4 boreholes, 60 L/s) lower the table in their cell,
+  and the drawdown spreads to neighbours over weeks and recovers over
+  months. A well gives its rating, or the geology's yield if less, less as
+  the table falls towards its pump, nothing below it. Sewage soaks in from
+  buildings with no sewer (a cesspit, all of it) or backing up (half);
+  pollution is the share of wastewater in the cell's water (1.25 million
+  m³), spreads slowly and halves every two years. Wells give less above
+  0.2 % and close at 1 %. Saved with the game; the natural table is read
+  from the geology again on load.
+
+Simplifications to revisit: each pipe's depth is judged on its own, so a
+long chain of level pipes never gets deeper; rising mains are lift
+stations straight to their outlet; basins empty at a fixed rate to
+nowhere in particular; pollution into rivers and the sea is only counted.
+Repainting the geology in the scenario editor (`PaintGeologyCommand`)
+calls `GroundwaterSession.GeologyChanged()` to re-read the natural table.

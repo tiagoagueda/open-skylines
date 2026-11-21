@@ -233,6 +233,40 @@ namespace OpenSkylines.Core.Geology
 
         public static bool IsKnown(byte value) => value > 0 && value < s_Units.Length;
 
+        /// <summary>Deposit kinds from most to least valuable: the resources map shows the first one present.</summary>
+        public static readonly ResourceKind[] ByValue =
+        {
+            ResourceKind.Oil, ResourceKind.NaturalGas, ResourceKind.MetalOre, ResourceKind.Coal, ResourceKind.Salt,
+            ResourceKind.Geothermal, ResourceKind.BuildingStone, ResourceKind.Limestone, ResourceKind.SandGravel, ResourceKind.BrickClay,
+        };
+
+        /// <summary>The most valuable kind in a mask of 1 &lt;&lt; (int)kind bits, or None.</summary>
+        public static ResourceKind Primary(uint mask)
+        {
+            foreach (ResourceKind kind in ByValue)
+            {
+                if ((mask & (1u << (int)kind)) != 0) return kind;
+            }
+
+            return ResourceKind.None;
+        }
+
+        /// <summary>Resources map colour, 0xRRGGBB.</summary>
+        public static int Rgb(ResourceKind kind) => kind switch
+        {
+            ResourceKind.Oil => 0x1A1A1A,
+            ResourceKind.NaturalGas => 0x4FA3E0,
+            ResourceKind.MetalOre => 0xC0582B,
+            ResourceKind.Coal => 0x5A4A42,
+            ResourceKind.Salt => 0xF2EEF7,
+            ResourceKind.Geothermal => 0xE04F6A,
+            ResourceKind.BuildingStone => 0x9C8FB0,
+            ResourceKind.Limestone => 0xE3DDB8,
+            ResourceKind.SandGravel => 0xE8C35A,
+            ResourceKind.BrickClay => 0xB5653A,
+            _ => 0x000000,
+        };
+
         /// <summary>English name, marked for translation by callers that show it.</summary>
         public static string Label(GeologyUnit unit) => unit switch
         {

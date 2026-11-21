@@ -316,6 +316,12 @@ namespace OpenSkylines.Core.Terrain.Import
                 UnityEngine.Debug.Log($"OpenSkylines: {landUse.AreaCount} land-use areas");
                 using var plan = new Layers.CategoryLayer(Layers.LandUsePlan.LayerName, definition, Layers.LandUsePlan.CellFactor, landUse);
                 MapStorage.WriteCategoryLayer(outputFolder, plan, LandUseFeatures.Attribution);
+
+                // Geology hints from the same file: wetlands, dunes, quarries. The rest is invented in the game.
+                var hints = LandUseFeatures.LoadGeologyHints(osmLandUseFile, definition);
+                UnityEngine.Debug.Log($"OpenSkylines: {hints.AreaCount} geology hints");
+                using var geology = new Layers.CategoryLayer(Layers.GeologyLayer.LayerName, definition, Layers.GeologyLayer.CellFactor, hints);
+                MapStorage.WriteCategoryLayer(outputFolder, geology, LandUseFeatures.GeologyAttribution);
             }
             return outputFolder;
         }

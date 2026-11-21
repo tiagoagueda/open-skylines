@@ -103,6 +103,26 @@ namespace OpenSkylines.Presentation.Debugging
                 yield return ZoningDemo(Terrain.MapBootstrap.StartPoint);
             }
 
+            if (Has("-ossitedemo"))
+            {
+                // On top of the zoning demo: demolish every third building and move the demolitions on, so every stage of both kinds of site shows.
+                if (!Has("-oszoningdemo")) yield return ZoningDemo(Terrain.MapBootstrap.StartPoint);
+                yield return null;
+                World sites = World.DefaultGameObjectInjectionWorld;
+                var plots = OpenSkylines.Simulation.Zoning.PlotService.Get(sites.EntityManager, OpenSkylines.Core.Terrain.MapSession.Current);
+                if (plots != null)
+                {
+                    for (int i = 0; i < plots.Plots.Count; i += 3)
+                    {
+                        CommandQueue.Enqueue(new DemolishBuildingCommand(plots.Plots[i].Area.Centre));
+                    }
+                }
+
+                yield return null;
+                CommandQueue.Enqueue(new AdvanceConstructionCommand(90));
+                yield return null;
+            }
+
             if (Has("-ospropdemo"))
             {
                 PropDemo(Terrain.MapBootstrap.StartPoint);

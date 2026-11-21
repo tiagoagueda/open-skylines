@@ -10,6 +10,7 @@ using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Scripting;
 using OpenSkylines.Simulation;
@@ -422,10 +423,88 @@ namespace OpenSkylines.Tests
             Assert.That(em.HasComponent<UnderConstruction>(place.Placed), Is.False, "finished");
             clockSystem.Update(world.Unmanaged);
 
+            // Demolition is ordered at once and takes real time too; the plot stays taken until the site is clear.
             var demolish = new DemolishBuildingCommand(target.Area.Centre);
             CommandQueue.Enqueue(demolish);
             apply.Update();
             Assert.That(demolish.Removed, Is.True);
+            Assert.That(em.Exists(place.Placed), Is.True);
+            Assert.That(em.HasComponent<UnderDemolition>(place.Placed), Is.True);
+            UnderDemolition work = em.GetComponentData<UnderDemolition>(place.Placed);
+            long days = (work.EndMs - work.StartMs) / GameCalendar.MsPerDay;
+            Assert.That(days, Is.EqualTo(ZoneCatalog.Construction.DemolitionDays(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea)));
+            Assert.That(days, Is.InRange(7, 60), "a house comes down in weeks, not at once");
+            Assert.That(work.StandingHeight, Is.EqualTo(b.WallHeight).Within(0.01f));
+
+            var twice = new DemolishBuildingCommand(target.Area.Centre);
+            CommandQueue.Enqueue(twice);
+            apply.Update();
+            Assert.That(twice.Removed, Is.False, "already coming down");
+
+            SetCalendar(clockQuery, em, work.EndMs - GameCalendar.MsPerDay);
+            construction.Update();
+            Assert.That(em.Exists(place.Placed), Is.True);
+            SetCalendar(clockQuery, em, work.EndMs);
+            construction.Update();
+            Assert.That(em.Exists(place.Placed), Is.False, "site cleared, plot free");
+        }
+
+        [Test]
+        public void APartBuiltSiteIsClearedQuickerThanAFinishedBuildingComesDown()
+        {
+            GameSetup.Current = new GameSetup();
+            using var world = new World("Zoning test");
+            EntityManager em = world.EntityManager;
+            ZoneCatalog.Set(new[] { Houses(0) }, new ConstructionRules());
+            MapSession.Open(ZonedMap(ZoneCatalog.Zones[0]), "test");
+            var roads = new RoadEdgeList();
+            roads.AddStraight(new float3(-200f, 10f, 0f), new float3(200f, 10f, 0f));
+            PlotService.RoadsOverride = roads;
+            world.CreateSystem<SimClockSystem>();
+            using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
+            SimClock clock = clockQuery.GetSingleton<SimClock>();
+
+            PlotLayout layout = PlotService.Get(em, MapSession.Current);
+            Entity site = BuildingPlacement.Place(em, layout.Plots[0], clock, MapSession.Current);
+            Assert.That(site, Is.Not.EqualTo(Entity.Null));
+            Building b = em.GetComponentData<Building>(site);
+            Assert.That(BuildingPlacement.Demolish(em, b.Plot.Centre), Is.True);
+            Assert.That(em.HasComponent<UnderConstruction>(site), Is.False);
+            UnderDemolition work = em.GetComponentData<UnderDemolition>(site);
+            Assert.That(work.StandingHeight, Is.EqualTo(0f), "nothing stood yet");
+            long days = (work.EndMs - work.StartMs) / GameCalendar.MsPerDay;
+            Assert.That(days, Is.LessThan(ZoneCatalog.Construction.DemolitionDays(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea)));
+            Assert.That(days, Is.GreaterThanOrEqualTo(1));
+        }
+
+        [Test]
+        public void TheInstantConstructionCheatBuildsAndDemolishesAtOnce()
+        {
+            using var world = new World("Zoning test");
+            EntityManager em = world.EntityManager;
+            ZoneCatalog.Set(new[] { Houses(0) }, new ConstructionRules());
+            MapSession.Open(ZonedMap(ZoneCatalog.Zones[0]), "test");
+            var roads = new RoadEdgeList();
+            roads.AddStraight(new float3(-200f, 10f, 0f), new float3(200f, 10f, 0f));
+            PlotService.RoadsOverride = roads;
+            world.CreateSystem<SimClockSystem>();
+            using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
+            SimClock clock = clockQuery.GetSingleton<SimClock>();
+            GameSetup saved = GameSetup.Current;
+            try
+            {
+                GameSetup.Current = new GameSetup { Cheats = Cheats.InstantConstruction };
+                PlotLayout layout = PlotService.Get(em, MapSession.Current);
+                Entity e = BuildingPlacement.Place(em, layout.Plots[0], clock, MapSession.Current);
+                UnderConstruction site = em.GetComponentData<UnderConstruction>(e);
+                Assert.That(site.EndMs, Is.EqualTo(site.StartMs), "finishes on the next check");
+                Assert.That(BuildingPlacement.Demolish(em, em.GetComponentData<Building>(e).Plot.Centre), Is.True);
+                Assert.That(em.Exists(e), Is.False, "gone at once");
+            }
+            finally
+            {
+                GameSetup.Current = saved;
+            }
         }
 
         [Test]
