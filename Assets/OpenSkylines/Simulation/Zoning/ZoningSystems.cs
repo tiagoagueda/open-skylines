@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Simulation.Roads;
@@ -164,10 +165,12 @@ namespace OpenSkylines.Simulation.Zoning
             building.GroundLevel = GroundLevel(map, building.Footprint);
             Entity e = em.CreateEntity(typeof(Building), typeof(UnderConstruction));
             em.SetComponentData(e, building);
+            // The instant-construction cheat: the site finishes on the next check.
+            long days = GameSetup.Current.Has(Cheats.InstantConstruction) ? 0 : building.BuildDays;
             em.SetComponentData(e, new UnderConstruction
             {
                 StartMs = clock.CalendarMs,
-                EndMs = clock.CalendarMs + building.BuildDays * Core.Calendar.GameCalendar.MsPerDay,
+                EndMs = clock.CalendarMs + days * Core.Calendar.GameCalendar.MsPerDay,
             });
             int siteId = Bump(em, building.FloorArea - building.HousingArea >= MinFirmFloorArea);
             if (siteId > 0)
@@ -178,7 +181,17 @@ namespace OpenSkylines.Simulation.Zoning
             return e;
         }
 
-        /// <summary>Removes the building or building site covering a point. Returns whether one was removed.</summary>
+        /// <summary>
+        /// Starts demolishing the building or building site covering a point.
+        /// Like building, it is ordered at once and takes real time: the
+        /// building is emptied now (it loses its firm premises), comes down
+        /// over the ruleset's demolition days, and frees its plot when the
+        /// site is clear (<see cref="ConstructionSystem"/>). A site abandoned
+        /// part-built takes the share of that time its progress calls for. With
+        /// the instant-construction cheat, or no clock, it goes at once.
+        /// Returns whether a demolition started (false when there is nothing
+        /// there, or it is already coming down).
+        /// </summary>
         public static bool Demolish(EntityManager em, float2 point)
         {
             using EntityQuery query = em.CreateEntityQuery(typeof(Building));
@@ -186,12 +199,39 @@ namespace OpenSkylines.Simulation.Zoning
             using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
             for (int i = 0; i < buildings.Length; i++)
             {
-                if (buildings[i].Plot.Contains(point))
+                if (!buildings[i].Plot.Contains(point)) continue;
+                Entity e = entities[i];
+                if (em.HasComponent<UnderDemolition>(e)) return false;
+
+                using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
+                if (GameSetup.Current.Has(Cheats.InstantConstruction) || !clockQuery.TryGetSingleton(out SimClock clock))
                 {
-                    em.DestroyEntity(entities[i]);
+                    em.DestroyEntity(e);
                     Bump(em);
                     return true;
                 }
+
+                Building b = buildings[i];
+                SiteShape shape = b.SiteShape;
+                float standing = b.WallHeight, share = 1f;
+                if (em.HasComponent<UnderConstruction>(e))
+                {
+                    SiteLook look = SiteStages.Construction(shape, em.GetComponentData<UnderConstruction>(e).Progress(clock.CalendarMs));
+                    standing = look.FrameHeight;
+                    share = math.max(0.1f, (look.FrameHeight / math.max(1f, b.WallHeight)) * 0.8f + (look.Phase >= SitePhase.Foundations ? 0.2f : 0.05f));
+                    em.RemoveComponent<UnderConstruction>(e);
+                }
+
+                int days = math.max(1, (int)math.round(ZoneCatalog.Construction.DemolitionDays(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea) * share));
+                em.AddComponentData(e, new UnderDemolition
+                {
+                    StartMs = clock.CalendarMs,
+                    EndMs = clock.CalendarMs + days * Core.Calendar.GameCalendar.MsPerDay,
+                    StandingHeight = standing,
+                });
+                if (em.HasComponent<FirmSiteSlot>(e)) em.RemoveComponent<FirmSiteSlot>(e);
+                Bump(em);
+                return true;
             }
 
             return false;
@@ -212,6 +252,13 @@ namespace OpenSkylines.Simulation.Zoning
             return level;
         }
 
+        /// <summary>Removes a building whose demolition is done, freeing its plot.</summary>
+        internal static void Cleared(EntityManager em, Entity e)
+        {
+            em.DestroyEntity(e);
+            Bump(em);
+        }
+
         /// <summary>Marks a building site finished.</summary>
         internal static void Finish(EntityManager em, Entity e)
         {
@@ -220,7 +267,11 @@ namespace OpenSkylines.Simulation.Zoning
         }
     }
 
-    /// <summary>Finishes building sites when their build time has passed on the calendar.</summary>
+    /// <summary>
+    /// Finishes building sites when their build time has passed on the
+    /// calendar, and clears demolition sites (removing the building and
+    /// freeing its plot) when theirs has.
+    /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
     [UpdateAfter(typeof(SimTickBeginGroup))]
     public partial class ConstructionSystem : SystemBase
@@ -228,7 +279,8 @@ namespace OpenSkylines.Simulation.Zoning
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
-            RequireForUpdate<UnderConstruction>();
+            RequireAnyForUpdate(GetEntityQuery(ComponentType.ReadOnly<UnderConstruction>()),
+                GetEntityQuery(ComponentType.ReadOnly<UnderDemolition>()));
         }
 
         protected override void OnUpdate()
@@ -248,6 +300,17 @@ namespace OpenSkylines.Simulation.Zoning
                 if (clock.CalendarMs >= sites[i].EndMs)
                 {
                     BuildingPlacement.Finish(EntityManager, entities[i]);
+                }
+            }
+
+            using EntityQuery cleared = EntityManager.CreateEntityQuery(typeof(UnderDemolition));
+            using NativeArray<Entity> doomed = cleared.ToEntityArray(Allocator.Temp);
+            using NativeArray<UnderDemolition> works = cleared.ToComponentDataArray<UnderDemolition>(Allocator.Temp);
+            for (int i = 0; i < works.Length; i++)
+            {
+                if (clock.CalendarMs >= works[i].EndMs)
+                {
+                    BuildingPlacement.Cleared(EntityManager, doomed[i]);
                 }
             }
         }

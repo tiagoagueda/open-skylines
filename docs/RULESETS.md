@@ -212,7 +212,11 @@ in 100 % and the maximums must reach it. Parking keys: `per_home`,
 `per_100m2_housing`, `per_100m2_shops`, `per_100m2_offices`,
 `per_100m2_industry`. How long building takes is ruleset-wide:
 `construction = { base_days = 120, days_per_basement_level = 25,
-days_per_floor = 30, days_per_100m2 = 1 }`. See
+days_per_floor = 30, days_per_100m2 = 1 }`. Demolition has its own rates in
+the same table: `demolition_base_days = 7, demolition_days_per_floor = 4,
+demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3`
+(a house two to three weeks, a six-storey block about two months, a tower
+half a year). See
 [design/LAND.md](design/LAND.md) for how the game uses them.
 
 ### Services and networks
