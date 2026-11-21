@@ -20,6 +20,12 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Time headway kept while moving, in seconds.</summary>
         public float Headway;
 
+        /// <summary>The vehicle asset to draw (&lt;package&gt;/&lt;asset&gt;), when the agent is one particular model (a line's bus); null: any of <see cref="Role"/>.</summary>
+        public string Model;
+
+        /// <summary>The vehicle role it is drawn as when <see cref="Model"/> is missing; null: from the shared profiles.</summary>
+        public string Role;
+
         public static readonly AgentProfile Car = new() { Length = 4.5f, MaxSpeed = 16.7f, Accel = 1.5f, Decel = 2.5f, MinGap = 2f, Headway = 1.2f };
         public static readonly AgentProfile Truck = new() { Length = 10f, MaxSpeed = 22.2f, Accel = 0.8f, Decel = 2f, MinGap = 2.5f, Headway = 1.6f };
         public static readonly AgentProfile Bus = new() { Length = 12f, MaxSpeed = 13.9f, Accel = 1f, Decel = 2f, MinGap = 2.5f, Headway = 1.5f };

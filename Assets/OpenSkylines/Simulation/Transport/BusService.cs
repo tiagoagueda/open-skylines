@@ -128,6 +128,9 @@ namespace OpenSkylines.Simulation.Transport
             public int Number;
             public TransitLine Def;
             public TransitVehicleType Type;
+
+            /// <summary>How its buses drive and look in traffic: the vehicle type's length, acceleration and model.</summary>
+            public AgentProfile Profile = AgentProfile.Bus;
             public TransitOperator Operator;
             public Point Depot;
 
@@ -424,6 +427,7 @@ namespace OpenSkylines.Simulation.Transport
                 Number = input.Number,
                 Def = def,
                 Type = type,
+                Profile = ProfileOf(type),
                 Operator = TransitRules.Current.Operator(input.Operator) ?? TransitRules.Current.DefaultOperatorFor(TransitMode.Bus),
                 Depot = Locate(locator, input.Depot.key, input.Depot.gate, DepotReach),
                 Termini = def.TerminusIndices(),
@@ -444,6 +448,40 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             return line;
+        }
+
+        static readonly Dictionary<TransitVehicleType, AgentProfile> s_Profiles = new Dictionary<TransitVehicleType, AgentProfile>();
+
+        /// <summary>
+        /// The traffic profile of a vehicle type: the shared bus profile with
+        /// the type's length, acceleration and model (one object per type, so
+        /// presentation can group them). Top speed stays the town bus speed.
+        /// </summary>
+        public static AgentProfile ProfileOf(TransitVehicleType type)
+        {
+            if (type == null)
+            {
+                return AgentProfile.Bus;
+            }
+
+            if (!s_Profiles.TryGetValue(type, out AgentProfile p))
+            {
+                AgentProfile bus = AgentProfile.Bus;
+                p = new AgentProfile
+                {
+                    Length = type.LengthMetres > 0 ? type.LengthMetres : bus.Length,
+                    MaxSpeed = math.min(bus.MaxSpeed, type.MaxSpeedKmh > 0 ? type.MaxSpeedKmh / 3.6f : bus.MaxSpeed),
+                    Accel = type.AccelerationMs2 > 0 ? math.min(type.AccelerationMs2, 1.5f) : bus.Accel,
+                    Decel = bus.Decel,
+                    MinGap = bus.MinGap,
+                    Headway = bus.Headway,
+                    Model = type.AssetId,
+                    Role = type.Mode == TransitMode.Trolleybus ? "trolleybus" : type.Mode == TransitMode.Coach ? "coach" : "bus",
+                };
+                s_Profiles[type] = p;
+            }
+
+            return p;
         }
 
         void BuildGraph()
@@ -482,14 +520,14 @@ namespace OpenSkylines.Simulation.Transport
         }
 
         /// <summary>Adds the bus trip to whichever lane at the next stop it reaches soonest (the near side of the street, usually). -1 when none.</summary>
-        int AddLeg(int fromLane, float fromDistance, Point to, ulong tick, out int endLane, out float endDistance)
+        int AddLeg(AgentProfile profile, int fromLane, float fromDistance, Point to, ulong tick, out int endLane, out float endDistance)
         {
             endLane = -1;
             endDistance = 0f;
             float best = float.PositiveInfinity;
             foreach ((int lane, float along) in to.Candidates)
             {
-                Route route = m_Sim.Pathfinder.Find(TravelMode.Bus, AgentProfile.Bus.MaxSpeed, fromLane, fromDistance, lane, along);
+                Route route = m_Sim.Pathfinder.Find(TravelMode.Bus, profile.MaxSpeed, fromLane, fromDistance, lane, along);
                 if (route != null && route.Seconds < best)
                 {
                     best = route.Seconds;
@@ -498,7 +536,7 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            return endLane < 0 ? -1 : m_Sim.AddTrip(TravelMode.Bus, fromLane, fromDistance, endLane, endDistance, tick, AgentProfile.Bus);
+            return endLane < 0 ? -1 : m_Sim.AddTrip(TravelMode.Bus, fromLane, fromDistance, endLane, endDistance, tick, profile);
         }
 
         void OnTripEnded(TrafficAgent agent)
@@ -659,7 +697,7 @@ namespace OpenSkylines.Simulation.Transport
                 run.FromDepot = false;
             }
 
-            int agent = fromLane >= 0 && to.Reachable ? AddLeg(fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance) : -1;
+            int agent = fromLane >= 0 && to.Reachable ? AddLeg(line.Profile, fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance) : -1;
             if (agent < 0)
             {
                 // Skip the stop it cannot reach, so one bad stop does not stop the line; its riders are set down here.

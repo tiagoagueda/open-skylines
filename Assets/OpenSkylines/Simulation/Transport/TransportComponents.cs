@@ -112,6 +112,85 @@ namespace OpenSkylines.Simulation.Transport
         }
     }
 
+    /// <summary>
+    /// A line's own timetable, one element per service period (see
+    /// <see cref="ServicePeriod"/>), set in the lines panel. A line with none
+    /// uses <see cref="BusLine.PeakMinutes"/> and <see cref="BusLine.OffPeakMinutes"/>
+    /// (or the standard timetable); with any, days without periods have no service.
+    /// </summary>
+    [InternalBufferCapacity(0)]
+    public struct BusLinePeriod : IBufferElementData
+    {
+        /// <summary>A <see cref="ServiceDay"/>.</summary>
+        public byte Day;
+
+        /// <summary>Clock-face departures (<see cref="TimetableKind.ClockFace"/>) rather than a headway; the same on every element.</summary>
+        public bool ClockFace;
+
+        public ushort StartMinute;
+        public ushort EndMinute;
+        public int HeadwaySeconds;
+
+        /// <summary>A line's timetable from its periods, or null when it has none.</summary>
+        public static Timetable ToTimetable(DynamicBuffer<BusLinePeriod> periods)
+        {
+            if (periods.Length == 0)
+            {
+                return null;
+            }
+
+            var byDay = new[] { new System.Collections.Generic.List<ServicePeriod>(), new System.Collections.Generic.List<ServicePeriod>(), new System.Collections.Generic.List<ServicePeriod>() };
+            var t = new Timetable();
+            foreach (BusLinePeriod p in periods)
+            {
+                if (p.Day < 3)
+                {
+                    byDay[p.Day].Add(new ServicePeriod(p.StartMinute, p.EndMinute, p.HeadwaySeconds));
+                }
+
+                if (p.ClockFace)
+                {
+                    t.Kind = TimetableKind.ClockFace;
+                }
+            }
+
+            for (int d = 0; d < 3; d++)
+            {
+                t.SetPeriods((ServiceDay)d, byDay[d]);
+            }
+
+            return t;
+        }
+
+        /// <summary>Writes a timetable into a line's periods (empty for null).</summary>
+        public static void Write(DynamicBuffer<BusLinePeriod> periods, Timetable t)
+        {
+            periods.Clear();
+            if (t == null)
+            {
+                return;
+            }
+
+            for (int d = 0; d < 3; d++)
+            {
+                foreach (ServicePeriod p in t.Periods((ServiceDay)d))
+                {
+                    periods.Add(new BusLinePeriod
+                    {
+                        Day = (byte)d, ClockFace = t.Kind == TimetableKind.ClockFace,
+                        StartMinute = (ushort)p.StartMinute, EndMinute = (ushort)p.EndMinute, HeadwaySeconds = p.HeadwaySeconds,
+                    });
+                }
+            }
+
+            // A timetable with no service at all still needs one element to say so.
+            if (periods.Length == 0)
+            {
+                periods.Add(new BusLinePeriod { Day = 255 });
+            }
+        }
+    }
+
     /// <summary>The stops of a <see cref="BusLine"/>, in order.</summary>
     [InternalBufferCapacity(8)]
     public struct BusLineStop : IBufferElementData

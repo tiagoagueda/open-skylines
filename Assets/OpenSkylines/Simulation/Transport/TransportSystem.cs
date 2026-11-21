@@ -29,6 +29,7 @@ namespace OpenSkylines.Simulation.Transport
         TransportRules m_Rules;
         MunicipalBudget m_Budget;
         long m_Upkeep = -1;
+        IReadOnlyList<TransitVehicleType> m_Types;
 
         public ParkingTraffic Parking { get; } = new ParkingTraffic();
         public BusService Buses { get; } = new BusService();
@@ -44,11 +45,13 @@ namespace OpenSkylines.Simulation.Transport
         protected override void OnUpdate()
         {
             ulong tick = SystemAPI.GetSingleton<SimClock>().Tick;
+            TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
             TrafficSim sim = TrafficSystem.Of(World);
             uint version = TransportEditor.Version(EntityManager);
             TransportRules rules = TransportRules.Current;
-            if (sim != m_Sim || version != m_Version || rules != m_Rules)
+            if (sim != m_Sim || version != m_Version || rules != m_Rules || TransitVehicleCatalog.Types != m_Types)
             {
+                m_Types = TransitVehicleCatalog.Types;
                 Rebuild(sim, tick, rules);
                 m_Sim = sim;
                 m_Version = version;
@@ -110,7 +113,7 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     Number = line.Number,
                     Shape = (LineShape)line.Shape,
-                    Timetable = line.MakeTimetable(),
+                    Timetable = TransportEditor.TimetableOf(em, e, line),
                     VehicleType = line.VehicleTypeId,
                     Operator = line.OperatorId,
                     Depot = (keys.TryGetValue(line.Depot, out long dk) ? dk : 0, depot.Entrance(depotType)),

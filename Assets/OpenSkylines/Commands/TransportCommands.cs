@@ -171,6 +171,47 @@ namespace OpenSkylines.Commands
             Reason = TransportEditor.SetLineService(entityManager, Number, Shape, VehicleType, Operator, PeakMinutes, OffPeakMinutes);
     }
 
+    /// <summary>
+    /// Gives a line its own timetable, period by period for weekdays,
+    /// Saturdays and Sundays (null: back to the standard one). The command
+    /// keeps its own copy, so later edits to the caller's timetable do not
+    /// change what it does.
+    /// </summary>
+    public sealed class SetBusLineTimetableCommand : ISimCommand
+    {
+        public readonly int Number;
+        public readonly Timetable Timetable;
+
+        public string Reason { get; private set; }
+
+        public SetBusLineTimetableCommand(int number, Timetable timetable)
+        {
+            Number = number;
+            Timetable = timetable?.Clone();
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineTimetable(entityManager, Number, Timetable);
+    }
+
+    /// <summary>Gives a line a new list of stops, in order, by position: to add, drop or reorder stops.</summary>
+    public sealed class SetBusLineStopsCommand : ISimCommand
+    {
+        public readonly int Number;
+        public readonly float3[] Stops;
+        public readonly float Radius;
+
+        public string Reason { get; private set; }
+
+        public SetBusLineStopsCommand(int number, IEnumerable<float3> stops, float radius = 4f)
+        {
+            Number = number;
+            Stops = new List<float3>(stops).ToArray();
+            Radius = radius;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineStops(entityManager, Number, Stops, Radius);
+    }
+
     /// <summary>Closes a bus line; its buses finish the leg they are on and go no further.</summary>
     public sealed class RemoveBusLineCommand : ISimCommand
     {
