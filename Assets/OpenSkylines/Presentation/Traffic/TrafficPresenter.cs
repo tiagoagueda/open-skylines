@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Presentation.Rendering;
@@ -76,7 +77,9 @@ namespace OpenSkylines.Presentation.Traffic
                 }
 
                 sim.GetPose(agent, out float3 position, out float3 direction);
-                position.y = MapSession.GroundHeight(position.x, position.z);
+                // On the ground, follow it; up on a viaduct, the lane's own height.
+                float ground = MapSession.GroundHeight(position.x, position.z);
+                position.y = position.y - ground > RoadEngineering.ViaductFrom * 0.5f ? position.y : ground;
                 var heading = Quaternion.LookRotation(new Vector3(direction.x, 0f, direction.z).normalized + new Vector3(0f, 0f, 1e-4f));
                 if (agent.IsVehicle)
                 {
