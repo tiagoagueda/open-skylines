@@ -1,3 +1,4 @@
+using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Zoning;
 using Unity.Collections;
@@ -48,10 +49,12 @@ namespace OpenSkylines.Simulation.Transport
     }
 
     /// <summary>
-    /// A bus line: buses leave a depot and run round its stops in order, from
-    /// the last stop back to the first, as a loop (list the stops on both
-    /// sides of the street for a line that runs there and back). The player
-    /// sets how many buses run; timetables, fares and passengers come later.
+    /// A bus line: buses leave a depot and run through its stops in order,
+    /// either round and round (<see cref="LineShape.Loop"/>, the default:
+    /// from the last stop back to the first) or out and back
+    /// (<see cref="LineShape.TwoWay"/>: through the stops, then back through
+    /// them in reverse). The player sets how many buses run, the timetable,
+    /// the bus type and who operates it; see docs/TRANSIT.md.
     /// </summary>
     public struct BusLine : IComponentData
     {
@@ -62,6 +65,51 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>Buses the line runs, at most what its depot has free.</summary>
         public int Buses;
+
+        /// <summary>A <see cref="LineShape"/>.</summary>
+        public byte Shape;
+
+        /// <summary><see cref="TransitVehicleType.Id"/>; empty means the city bus.</summary>
+        public FixedString32Bytes VehicleType;
+
+        /// <summary><see cref="TransitOperator.Id"/>; empty means the rules' default for buses.</summary>
+        public FixedString32Bytes Operator;
+
+        /// <summary>
+        /// The timetable: minutes between buses in the weekday peaks (7-10,
+        /// 16-20) and at other times (6 to midnight, and all weekend). Both 0:
+        /// the standard urban timetable (<see cref="Timetable.UrbanDefault"/>).
+        /// </summary>
+        public ushort PeakMinutes;
+        public ushort OffPeakMinutes;
+
+        public readonly string VehicleTypeId => VehicleType.IsEmpty ? "bus.city" : VehicleType.ToString();
+
+        public readonly string OperatorId => Operator.IsEmpty ? TransitRules.Current.DefaultOperatorFor(TransitMode.Bus).Id : Operator.ToString();
+
+        /// <summary>The line's timetable.</summary>
+        public readonly Timetable MakeTimetable()
+        {
+            if (PeakMinutes == 0 && OffPeakMinutes == 0)
+            {
+                return Timetable.UrbanDefault();
+            }
+
+            int peak = (PeakMinutes > 0 ? PeakMinutes : OffPeakMinutes) * 60;
+            int off = (OffPeakMinutes > 0 ? OffPeakMinutes : PeakMinutes) * 60;
+            var t = new Timetable();
+            t.SetPeriods(ServiceDay.Weekday, new[]
+            {
+                new ServicePeriod(6 * 60, 7 * 60, off),
+                new ServicePeriod(7 * 60, 10 * 60, peak),
+                new ServicePeriod(10 * 60, 16 * 60, off),
+                new ServicePeriod(16 * 60, 20 * 60, peak),
+                new ServicePeriod(20 * 60, 24 * 60, off),
+            });
+            t.SetPeriods(ServiceDay.Saturday, new[] { new ServicePeriod(6 * 60, 24 * 60, off) });
+            t.SetPeriods(ServiceDay.Sunday, new[] { new ServicePeriod(6 * 60, 24 * 60, off) });
+            return t;
+        }
     }
 
     /// <summary>The stops of a <see cref="BusLine"/>, in order.</summary>

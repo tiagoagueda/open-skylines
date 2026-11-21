@@ -1,0 +1,390 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using OpenSkylines.Core.Assets;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Transit;
+using OpenSkylines.Core.Transport;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>
+    /// The Unity-free transit model shared by every mode: vehicles against
+    /// their models, timetables and fleet sizing, boarding and dwell, journey
+    /// planning, mode choice, fares and operators, statistics, and freight
+    /// loading at bays.
+    /// </summary>
+    public class TransitModelTests
+    {
+        static string PackageFolder(string id)
+        {
+            foreach (string start in new[] { TestContext.CurrentContext.TestDirectory, Directory.GetCurrentDirectory() })
+            {
+                for (string d = Path.GetFullPath(start); d != null; d = Path.GetDirectoryName(d))
+                {
+                    string candidate = Path.Combine(d, "Assets", "StreamingAssets", "Packages", id);
+                    if (Directory.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+            }
+
+            Assert.Fail($"{id} not found");
+            return null;
+        }
+
+        [Test]
+        public void VehicleCapacitiesMatchTheirModels()
+        {
+            using ModPackage package = ModPackage.Open(PackageFolder(TransitVehicleCatalog.VehiclesPack));
+            var errors = new List<string>();
+            Dictionary<string, AssetDefinition> assets = AssetDefinition.ReadAll(package, errors).ToDictionary(a => AssetDefinition.FullId(package.Id, a.Id));
+            Assert.That(errors, Is.Empty);
+            foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
+            {
+                Assert.That(assets.ContainsKey(t.AssetId), Is.True, $"{t.Id}: no model {t.AssetId}");
+                Assert.That(t.Capacity, Is.EqualTo(assets[t.AssetId].Passengers), $"{t.Id} capacity");
+                TransitVehicleType fromPack = TransitVehicleCatalog.FromSpec(t.Id, t.Name, t.Mode, t.AssetId, assets[t.AssetId].Spec);
+                foreach (System.Reflection.FieldInfo field in typeof(TransitVehicleType).GetFields())
+                {
+                    Assert.That(field.GetValue(t), Is.EqualTo(field.GetValue(fromPack)), $"{t.Id}.{field.Name} as in the pack");
+                }
+
+                Assert.That(t.Seats, Is.LessThanOrEqualTo(t.ComfortCapacity));
+                Assert.That(t.ComfortCapacity, Is.LessThanOrEqualTo(t.Capacity));
+            }
+
+            foreach (DeliveryVehicle v in new[] { DeliveryVehicle.Van, DeliveryVehicle.RigidLorry, DeliveryVehicle.ArticulatedLorry })
+            {
+                AssetDefinition a = assets[Deliveries.AssetId(v)];
+                Assert.That(Deliveries.PayloadKg(v), Is.EqualTo((long)System.Math.Round(a.CargoTonnes * 1000)), $"{v} payload");
+            }
+        }
+
+        [Test]
+        public void TimetablesGiveHeadwaysByDayAndHour()
+        {
+            Timetable t = Timetable.UrbanDefault();
+            Assert.That(t.HeadwayAt(ServiceDay.Weekday, 8 * 60), Is.EqualTo(480), "morning peak every 8 minutes");
+            Assert.That(t.HeadwayAt(ServiceDay.Weekday, 12 * 60), Is.EqualTo(720));
+            Assert.That(t.HeadwayAt(ServiceDay.Weekday, 3 * 60), Is.EqualTo(0), "no night service");
+            Assert.That(t.HeadwayAt(ServiceDay.Sunday, 12 * 60), Is.EqualTo(1200));
+            Assert.That(t.PeakHeadwaySeconds, Is.EqualTo(480));
+            Assert.That(t.DepartureMinutes(ServiceDay.Weekday).Take(5), Is.EqualTo(new[] { 360, 375, 390, 405, 420 }));
+            Assert.Throws<System.ArgumentException>(() => t.SetPeriods(ServiceDay.Weekday, new[] { new ServicePeriod(60, 120, 60), new ServicePeriod(100, 200, 60) }));
+
+            Assert.That(Timetable.DayOf(0), Is.EqualTo(ServiceDay.Weekday), "1 January 1970 was a Thursday");
+            Assert.That(Timetable.DayOf(2), Is.EqualTo(ServiceDay.Saturday));
+            Assert.That(Timetable.DayOf(3), Is.EqualTo(ServiceDay.Sunday));
+            Assert.That(Timetable.DayOf(4), Is.EqualTo(ServiceDay.Weekday));
+            Assert.That(Timetable.DayOf(4, publicHoliday: true), Is.EqualTo(ServiceDay.Sunday));
+        }
+
+        [Test]
+        public void FleetsAreSizedFromTheCycleAndHeadway()
+        {
+            var line = new TransitLine { Mode = TransitMode.Bus, Shape = LineShape.TwoWay };
+            line.Outbound.AddRange(new long[] { 1, 2, 3, 4 });
+            Assert.That(line.RoundStops(), Is.EqualTo(new long[] { 1, 2, 3, 4, 3, 2 }), "each terminus called at once");
+            Assert.That(line.TerminusIndices(), Is.EqualTo(new[] { 0, 3 }));
+            Assert.That(line.SegmentEnds(), Is.EqualTo(new[] { 3, 3, 3, 6, 6, 6 }), "out to the far terminus, back to the first (6 is 0 again)");
+
+            // A return on the other side of the street: the far terminus is where the return starts.
+            var other = new TransitLine { Mode = TransitMode.Bus, Shape = LineShape.TwoWay };
+            other.Outbound.AddRange(new long[] { 1, 2, 3 });
+            other.Return.AddRange(new long[] { 13, 12, 11 });
+            Assert.That(other.RoundStops(), Is.EqualTo(new long[] { 1, 2, 3, 13, 12, 11 }));
+            Assert.That(other.TerminusIndices(), Is.EqualTo(new[] { 0, 3 }));
+            Assert.That(other.SegmentEnds(), Is.EqualTo(new[] { 2, 2, 2, 5, 5, 5 }), "riders get off at 3 and at 11");
+
+            // 40 minutes of running there and back: 12 % recovery shared by two termini, at least 3 minutes each.
+            var plan = new ServicePlan(TransitMode.Bus, 2400f, 2);
+            Assert.That(plan.LayoverSeconds, Is.EqualTo(180), "max(3 min, 12 % of 40 min / 2 = 144 s)");
+            Assert.That(plan.CycleSeconds, Is.EqualTo(2760f));
+            Assert.That(plan.VehiclesFor(480), Is.EqualTo(6), "46 minutes every 8 minutes");
+            Assert.That(plan.VehiclesFor(1200), Is.EqualTo(3));
+            Assert.That(plan.HeadwayWith(3, 480), Is.EqualTo(920), "three buses can only come every 15 1/3 minutes");
+            Assert.That(plan.HeadwayWith(10, 480), Is.EqualTo(480));
+            Assert.That(ServicePlan.Spares(6), Is.EqualTo(1));
+            Assert.That(ServicePlan.Spares(25), Is.EqualTo(3));
+
+            var loop = new TransitLine { Mode = TransitMode.Bus, Shape = LineShape.Loop };
+            loop.Outbound.AddRange(new long[] { 1, 2, 3 });
+            Assert.That(loop.RoundStops(), Is.EqualTo(new long[] { 1, 2, 3 }));
+            Assert.That(loop.TerminusIndices(), Is.EqualTo(new[] { 0 }));
+            Assert.That(loop.SegmentEnds(), Is.EqualTo(new[] { 2, 3, 4 }), "round the loop but one stop");
+        }
+
+        static StopQueues QueueAt(int line, int index, int people, ulong tick = 0)
+        {
+            var q = new StopQueues();
+            for (int i = 0; i < people; i++)
+            {
+                var r = new Rider { TripId = (ulong)i };
+                r.Legs.Add(new TransitLeg(line, index, index + 2));
+                q.Enqueue(r, tick);
+            }
+
+            return q;
+        }
+
+        [Test]
+        public void VehiclesLetPeopleOffThenBoardUpToCapacity()
+        {
+            TransitVehicleType bus = TransitVehicleCatalog.Type("bus.city");
+            var load = new VehicleLoad();
+            for (int i = 0; i < 80; i++)
+            {
+                var r = new Rider();
+                r.Legs.Add(new TransitLeg(1, 0, i < 10 ? 3 : 5));
+                load.Riders.Add(r);
+            }
+
+            StopQueues q = QueueAt(1, 3, 25);
+            var off = new List<Rider>();
+            StopCall call = Boarding.Serve(bus, load, q, 1, 3, 600, off);
+            Assert.That(call.Alighted, Is.EqualTo(10));
+            Assert.That(off.Count, Is.EqualTo(10));
+            Assert.That(call.Boarded, Is.EqualTo(20), "90 places, 70 still on board");
+            Assert.That(call.Denied, Is.EqualTo(5));
+            Assert.That(call.Load, Is.EqualTo(90));
+            Assert.That(q.Waiting(1, 3), Is.EqualTo(5), "the rest wait for the next bus");
+            Assert.That(q.Queue(1, 3)[0].Denied, Is.EqualTo(1));
+            Assert.That(load.Riders.Count(r => r.Leg.AlightAt == 5), Is.EqualTo(90), "70 stayed on, 20 got on, all for two stops on");
+
+            // Front-door boarding: 20 people through 2 channels at 2 s, half as long again when crowded (80 > 70 on board).
+            Assert.That(call.DwellSeconds, Is.EqualTo(6f + 20 * 2f / 2 * 1.5f).Within(1e-3));
+            Assert.That(DwellModel.Seconds(bus, 0, 0, 0), Is.EqualTo(bus.DoorSeconds));
+            Assert.That(DwellModel.Seconds(TransitVehicleCatalog.Type("tram.lowfloor"), 0, 20, 0), Is.EqualTo(8f + 20 * 1.5f / 10).Within(1e-3), "trams board at every door");
+        }
+
+        [Test]
+        public void RidersGiveUpAfterTheLongestWait()
+        {
+            StopQueues q = QueueAt(1, 0, 3, tick: 100);
+            Assert.That(q.GiveUp(150, 60), Is.Empty);
+            Assert.That(q.GiveUp(200, 60).Count, Is.EqualTo(3));
+            Assert.That(q.WaitingFor(1), Is.EqualTo(0));
+        }
+
+        // Two lines crossing at stop 3: line 1 runs west to east along z = 0, line 2 south to north along x = 1000.
+        static TransitGraph CrossGraph(int headway1 = 600, int headway2 = 600)
+        {
+            var g = new TransitGraph();
+            g.AddStop(1, 0, 0);
+            g.AddStop(2, 500, 0);
+            g.AddStop(3, 1000, 0);
+            g.AddStop(4, 1000, 500);
+            g.AddStop(5, 1000, 1000);
+            g.AddStop(6, 1500, 0);
+            g.AddLine(TwoWay(1, headway1, 1, 2, 3, 6));
+            g.AddLine(TwoWay(2, headway2, 3, 4, 5));
+            return g;
+        }
+
+        static TransitGraph.Line TwoWay(int id, int headway, params long[] stops)
+        {
+            var def = new TransitLine { Id = id, Mode = TransitMode.Bus, Shape = LineShape.TwoWay };
+            def.Outbound.AddRange(stops);
+            int n = def.RoundStops().Count;
+            return TransitGraph.Line.Of(def, Enumerable.Repeat(90f, n).ToList(), Enumerable.Repeat(500f, n).ToList(), headway);
+        }
+
+        [Test]
+        public void JourneysRideChangeAndWalk()
+        {
+            var planner = new JourneyPlanner(CrossGraph());
+            Journey direct = planner.Plan(0, 0, 1500, 0);
+            Assert.That(direct, Is.Not.Null);
+            Assert.That(direct.Legs.Count, Is.EqualTo(1));
+            Assert.That(direct.Legs[0].Line, Is.EqualTo(1));
+            Assert.That(direct.Legs[0].BoardAt, Is.EqualTo(0));
+            Assert.That(direct.Legs[0].AlightAt, Is.EqualTo(3));
+            Assert.That(direct.InVehicleSeconds, Is.EqualTo(270f));
+            Assert.That(direct.WaitSeconds, Is.EqualTo(300f), "half the headway");
+            Assert.That(direct.InVehicleMetres, Is.EqualTo(1500f));
+
+            Journey back = planner.Plan(1500, 0, 0, 0);
+            Assert.That(back.Legs[0].BoardAt, Is.EqualTo(3), "the return direction, from the far terminus");
+            Assert.That(back.Legs[0].AlightAt, Is.EqualTo(0), "back at the first stop");
+            Assert.That(back.InVehicleSeconds, Is.EqualTo(270f));
+
+            // Origin far from stop 1's reach on line 2's side: change at stop 3.
+            Journey change = planner.Plan(0, 0, 1000, 1000);
+            Assert.That(change.Legs.Select(l => l.Line), Is.EqualTo(new[] { 1, 2 }));
+            Assert.That(change.Transfers, Is.EqualTo(1));
+            Assert.That(change.BoardStops, Is.EqualTo(new long[] { 1, 3 }));
+            Assert.That(change.AlightStops, Is.EqualTo(new long[] { 3, 5 }));
+            Assert.That(change.GeneralisedSeconds, Is.GreaterThan(change.TotalSeconds), "waits and changes weigh more");
+
+            Assert.That(planner.Plan(0, 0, 9000, 9000), Is.Null, "no stop near the destination");
+            Assert.That(new JourneyPlanner(CrossGraph(headway2: 0)).Plan(0, 0, 1000, 1000)?.Legs.Count ?? 0, Is.LessThan(2), "line 2 is not running");
+        }
+
+        [Test]
+        public void ModeChoiceFollowsTimeAndMoney()
+        {
+            var p = new ModeChoiceParams();
+            var planner = new JourneyPlanner(CrossGraph(headway1: 300));
+            Journey j = planner.Plan(0, 0, 1500, 0);
+
+            ModeChoiceResult shortWalk = ModeChoice.Choose(new TripOptions { Metres = 300, CarAvailable = true, Transit = j }, p, 0.5);
+            Assert.That(shortWalk.Mode, Is.EqualTo(TripMode.Walk), "300 m: people walk");
+            Assert.That(shortWalk.PWalk, Is.GreaterThan(0.5f));
+
+            var noCar = new TripOptions { Metres = 1500, CarAvailable = false, Transit = j, FareCents = 180 };
+            ModeChoiceResult r = ModeChoice.Choose(noCar, p, 0.5);
+            Assert.That(r.PCar, Is.EqualTo(0f));
+            Assert.That(r.PWalk + r.PBike + r.PTransit, Is.EqualTo(1f).Within(1e-4));
+
+            var dearFare = noCar;
+            dearFare.FareCents = 2_000;
+            Assert.That(ModeChoice.Choose(dearFare, p, 0.5).PTransit, Is.LessThan(r.PTransit), "dearer fares, fewer riders");
+
+            var longTrip = new TripOptions { Metres = 8000, CarAvailable = false };
+            ModeChoiceResult far = ModeChoice.Choose(longTrip, p, 0.99);
+            Assert.That(far.PWalk, Is.EqualTo(0f), "nobody walks 8 km by choice");
+            Assert.That(far.Mode, Is.EqualTo(TripMode.Bike));
+
+            Assert.That(ModeChoice.Choose(noCar, p, 0.123).Mode, Is.EqualTo(ModeChoice.Choose(noCar, p, 0.123).Mode), "the same draw, the same choice");
+            Assert.That(ModeChoice.Choose(noCar, ModeChoiceParams.CyclingCountry(), 0.5).PBike, Is.GreaterThan(r.PBike));
+        }
+
+        [Test]
+        public void FaresHonourIntegrationPassesAndConcessions()
+        {
+            var f = new FareRules();
+            var j = new Journey { InVehicleSeconds = 1200, InVehicleMetres = 6000 };
+            j.Legs.Add(new TransitLeg(1, 0, 3));
+            j.Legs.Add(new TransitLeg(2, 0, 2));
+            Assert.That(f.FareFor(j, FareGroup.Adult, commute: false), Is.EqualTo(180), "one integrated ticket");
+            Assert.That(f.FareFor(j, FareGroup.Adult, commute: true), Is.EqualTo(4_000 / 44), "a pass spread over a month of commutes");
+            Assert.That(f.FareFor(j, FareGroup.Senior, commute: false), Is.EqualTo(90));
+            Assert.That(f.FareFor(j, FareGroup.Child, commute: false), Is.EqualTo(0));
+            Assert.That(f.GroupOf(8, false), Is.EqualTo(FareGroup.Child));
+            Assert.That(f.GroupOf(19, true), Is.EqualTo(FareGroup.Student));
+            Assert.That(f.GroupOf(70, false), Is.EqualTo(FareGroup.Senior));
+
+            f.Integrated = false;
+            Assert.That(f.FareFor(j, FareGroup.Adult, false), Is.EqualTo(360), "a ticket per line");
+
+            var coach = new FareRules { Kind = FareKind.Distance, SingleCents = 150, PerKmCents = 10, MaxSingleCents = 500, MonthlyPassCents = 0 };
+            Assert.That(coach.SingleFor(10_000), Is.EqualTo(250));
+            Assert.That(coach.SingleFor(100_000), Is.EqualTo(500), "capped");
+            Assert.That(new FareRules { Kind = FareKind.Free }.FareFor(j, FareGroup.Adult, false), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void OperatorsSplitCostsAndFaresByTheirTerms()
+        {
+            TransitRules rules = TransitRules.Default();
+            TransitVehicleType bus = TransitVehicleCatalog.Type("bus.city");
+            var month = new LineMonth { VehicleKm = 10_000, VehicleHours = 700, Fleet = 6, FaresCents = 2_000_000 };
+            long cost = bus.CostPerKmCents * 10_000 + 2_800L * 700 + bus.CostPerYearCents * 6 / 12;
+            Assert.That(TransitAccounting.OperatorCost(bus, month), Is.EqualTo(cost));
+
+            LineAccounts own = TransitAccounting.Settle(rules.Operator(TransitOperator.MunicipalId), bus, month);
+            Assert.That(own.FareIncomeCents, Is.EqualTo(2_000_000));
+            Assert.That(own.OperatingCostCents, Is.EqualTo(cost));
+            Assert.That(own.ConcessionPaymentCents, Is.EqualTo(0));
+            Assert.That(own.FareboxRatioBp(month.FaresCents), Is.EqualTo((int)(2_000_000L * 10_000 / cost)));
+
+            LineAccounts gross = TransitAccounting.Settle(rules.Operator("concession"), bus, month);
+            Assert.That(gross.FareIncomeCents, Is.EqualTo(2_000_000), "gross cost: the municipality keeps the fares");
+            Assert.That(gross.ConcessionPaymentCents, Is.EqualTo(320L * 10_000));
+            Assert.That(gross.OperatingCostCents, Is.EqualTo(0));
+
+            var net = new TransitOperator { Id = "net", Kind = OperatorKind.Concession, Contract = ConcessionContract.NetCost, PricePerKmCents = 100 };
+            LineAccounts n = TransitAccounting.Settle(net, bus, month);
+            Assert.That(n.FareIncomeCents, Is.EqualTo(0), "net cost: the operator keeps the fares");
+            Assert.That(n.NetCents, Is.EqualTo(-1_000_000));
+
+            Assert.That(TransitAccounting.Settle(new TransitOperator { Kind = OperatorKind.Authority }, bus, month).NetCents, Is.EqualTo(0));
+            Assert.That(rules.DefaultOperatorFor(TransitMode.Bus).Id, Is.EqualTo(TransitOperator.MunicipalId));
+            rules.SetDefaultOperator(TransitMode.Bus, "concession");
+            Assert.That(rules.DefaultOperatorFor(TransitMode.Bus).Id, Is.EqualTo("concession"));
+        }
+
+        [Test]
+        public void StatisticsShowLoadsPeaksAndModeShares()
+        {
+            var book = new TransitStatsBook();
+            book.Roll(100);
+            book.RecordCall(1, 8, new StopCall { Boarded = 30, Load = 80 }, 30 * 240f, 70, 90, 1000f);
+            book.RecordCall(1, 8, new StopCall { Alighted = 40, Load = 40, Denied = 5 }, 0f, 70, 90, 1000f);
+            book.RecordCall(1, 13, new StopCall { Boarded = 5, Load = 10 }, 5 * 360f, 70, 90, 500f);
+            LineDayStats s = book.Line(1);
+            Assert.That(s.TotalBoardings, Is.EqualTo(35));
+            Assert.That(s.TotalDenied, Is.EqualTo(5));
+            Assert.That(s.PeakHour, Is.EqualTo(8));
+            Assert.That(s.MaxLoad[8], Is.EqualTo(80));
+            Assert.That(s.CrowdedCalls[8], Is.EqualTo(1));
+            Assert.That(s.LoadFactorBpAt(8), Is.EqualTo(6667), "120 passenger-km of 180 place-km");
+            Assert.That(s.AverageWaitSeconds, Is.EqualTo((30 * 240.0 + 5 * 360.0) / 35).Within(1e-6));
+
+            book.Modes.Add(TripMode.Car, 6);
+            book.Modes.Add(TripMode.PublicTransport, 3);
+            book.Modes.Add(TripMode.Walk, 1);
+            Assert.That(book.Modes.ShareBp(TripMode.PublicTransport), Is.EqualTo(3_000));
+
+            book.Roll(101);
+            Assert.That(book.Yesterday[1].TotalBoardings, Is.EqualTo(35));
+            Assert.That(book.Today.Count, Is.EqualTo(0));
+            Assert.That(book.ModesYesterday.Total, Is.EqualTo(10));
+        }
+
+        [Test]
+        public void SamplingKeepsPerVehicleLoadsRealistic()
+        {
+            Assert.That(TransitSampling.Factor(800, 1), Is.EqualTo(24), "a day an hour");
+            Assert.That(TransitSampling.Factor(5_600, 7), Is.EqualTo(24), "a week an hour, one trip in seven planned");
+            Assert.That(TransitSampling.Factor(24_000, 30), Is.EqualTo(24));
+            Assert.That(TransitSampling.Factor(10, 1), Is.EqualTo(1));
+
+            int rides = 0;
+            for (ulong t = 0; t < 24_000; t++)
+            {
+                if (TransitSampling.Rides(t, t * 7 + 3, 24)) rides++;
+            }
+
+            Assert.That(rides, Is.InRange(850, 1150), "about one in 24");
+            Assert.That(TransitSampling.Rides(5, 9, 24), Is.EqualTo(TransitSampling.Rides(5, 9, 24)));
+        }
+
+        [Test]
+        public void ShipmentsSplitIntoVehiclesAndQueueAtBays()
+        {
+            Assert.That(Deliveries.Split(800).Select(l => l.Vehicle), Is.EqualTo(new[] { DeliveryVehicle.Van }));
+            Assert.That(Deliveries.Split(5_000).Select(l => l.Vehicle), Is.EqualTo(new[] { DeliveryVehicle.RigidLorry }));
+            List<DeliveryLoad> big = Deliveries.Split(55_000);
+            Assert.That(big.Select(l => l.Vehicle), Is.EqualTo(new[] { DeliveryVehicle.ArticulatedLorry, DeliveryVehicle.ArticulatedLorry, DeliveryVehicle.RigidLorry }));
+            Assert.That(big.Sum(l => l.MassKg), Is.EqualTo(55_000));
+            Assert.That(Deliveries.Split(60_000).Last().Vehicle, Is.EqualTo(DeliveryVehicle.ArticulatedLorry), "10 t left is too much for a rigid lorry");
+
+            // 9 t of pallets: 6 minutes plus 9 000 / 1 500 at a dock, 9 000 / 100 by hand at the kerb.
+            var rigid = new DeliveryLoad { Vehicle = DeliveryVehicle.RigidLorry, MassKg = 9_000 };
+            Assert.That(Deliveries.HandlingSeconds(rigid, CargoClass.General, BayKind.Dock), Is.EqualTo(12 * 60f).Within(1e-3));
+            Assert.That(Deliveries.HandlingSeconds(rigid, CargoClass.General, BayKind.Kerbside), Is.EqualTo(96 * 60f).Within(1e-3));
+            Assert.That(Deliveries.HandlingSeconds(rigid, CargoClass.Bulk, BayKind.Dock), Is.LessThan(Deliveries.HandlingSeconds(rigid, CargoClass.General, BayKind.Dock)));
+
+            Assert.That(Deliveries.BaysFor(IndustryKind.Producer, 5_000), Is.EqualTo((BayKind.Dock, 2)));
+            Assert.That(Deliveries.BaysFor(IndustryKind.Retail, 600), Is.EqualTo((BayKind.Kerbside, 1)), "a small shop unloads at the kerb");
+            Assert.That(Deliveries.BaysFor(IndustryKind.Retail, 6_000), Is.EqualTo((BayKind.Yard, 2)));
+
+            var dock = new BaySchedule(BayKind.Dock, 1);
+            Assert.That(dock.Book(100, 50, out ulong w1, out bool d1), Is.EqualTo(150));
+            Assert.That(dock.Book(120, 50, out ulong w2, out bool d2), Is.EqualTo(200), "the second lorry queues");
+            Assert.That(w2, Is.EqualTo(30));
+            Assert.That(d1 || d2, Is.False);
+
+            var kerb = new BaySchedule(BayKind.Kerbside, 1);
+            kerb.Book(100, 50, out _, out _);
+            Assert.That(kerb.Book(110, 50, out ulong w3, out bool dp), Is.EqualTo(160));
+            Assert.That(dp, Is.True, "the loading zone is taken: it double-parks");
+            Assert.That(w3, Is.EqualTo(0));
+        }
+    }
+}
