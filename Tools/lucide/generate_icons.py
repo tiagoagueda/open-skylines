@@ -28,6 +28,10 @@ ICONS = sorted(set("""
     skip-back skip-forward
     camera crosshair eye eye-off switch-camera image-down aperture focus zoom-in
     sun-medium clock cloud-sun bookmark
+    wheat beef apple milk fish tree-pine shovel pickaxe droplet flame utensils cup-soda
+    axe scroll-text brick-wall anvil fuel flask-conical shirt cog cpu sofa shopping-bag
+    pill briefcase scissors package hand-coins percent trending-up trending-down truck
+    award chart-column store banknote piggy-bank arrow-down-left arrow-up-right
 """.split()))
 
 

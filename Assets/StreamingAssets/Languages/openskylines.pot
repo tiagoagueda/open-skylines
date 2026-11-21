@@ -11,6 +11,31 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "The economy has not started yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "Not done"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+#, csharp-format
+msgid "There is no industry '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "Relief and subsidy run from 0 to 100 %."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "Incentives last up to 20 years."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "Use 1 to 200,000 households."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/PoliticsCommands.cs
 #, csharp-format
 msgid "Raise {0} to {1} %"
@@ -62,6 +87,147 @@ msgstr ""
 msgid "Unlocked: {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
+#, csharp-format
+msgid "{0} went bankrupt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
+#, csharp-format
+msgid "{0} closed for lack of business"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
+#, csharp-format
+msgid "{0} moves to bigger premises"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
+#, csharp-format
+msgid "New firm: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0}: the state sets this rate."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0}: the rules allow {1} to {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "There is no tax '{0}' in these rules."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0}: the rules allow {1} to {2} a month."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "There is no fee '{0}' in these rules."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "The amount must be above zero."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "Loans run for 1 to {0} year."
+msgid_plural "Loans run for 1 to {0} years."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "The legal debt limit is {0}; debt would reach {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "There is no loan {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "There is not enough money."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0}: an application is already open."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{1}: needs at least {0} resident."
+msgid_plural "{1}: needs at least {0} residents."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "There is no grant '{0}' in these rules."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0}: conditions met"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "The grant is now ours to keep."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0} approved"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{1} received. Spend {2} on {3} by {4}, or it is paid back."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0} refused"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "The application was not successful this time."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0} clawed back"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "The conditions were not met by the deadline; the grant has been paid back."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "Over the legal debt limit"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "Debt of {0} is above the limit of {1}. No new loans until it is back under; bankruptcy can follow."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "The municipality is overdrawn"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
 msgid "Commute"
 msgstr ""
@@ -90,7 +256,7 @@ msgstr ""
 msgid "Jobs"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Taxes"
 msgstr ""
 
@@ -1243,6 +1409,407 @@ msgstr ""
 msgid "Use: traffic demo, traffic detail view, traffic stats or traffic clear."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Shows the municipal balance, last month's income and spending, and debt."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Lists the taxes, or sets one, for example: tax income 2.5"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Lists the fees per household and month, or sets one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Lists loans, borrows from a bank, or repays."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Lists the grants the rules offer, or applies for one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Offers new firms a business tax break and part of their rent."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Summarises the economy; 'economy demo' adds made-up households and links to watch it run."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Lists every good: local price, made, used, imported and exported last month."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Counts firms and workers per industry, or lists one industry's firms."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "The economy starts with the first tick of a game."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Balance {0}{1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "overdrawn"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "{0}: income {1}, spending {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Last month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "This month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Debt {0} of a legal limit of {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: tax income 2.5"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "There is no tax '{0}'. Type tax for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "The state sets {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "{0} may be {1} to {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Asked to set {0} to {1}; the assembly may have to vote on it first."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "(state; {0} to the municipality)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: fee waste 10"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Fee {0} will be {1} from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Asking the bank for {1} over {0} year, at about {2} a year."
+msgid_plural "Asking the bank for {1} over {0} years, at about {2} a year."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Repaying loan {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: loan take 1000000 20, or loan repay 1"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "No loans. A new one now would cost about {0} a year."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Loan {0}: {1} left at {2}, {3} a month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "{0} month to go"
+msgid_plural "{0} months to go"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Applying for {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: incentive office 50 5 25 (half the business taxes for 5 years, a quarter of the rent)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "The rent share must be a number."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Incentive for {0} from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Adding {0} made-up household, links at the map edges and a neighbouring town."
+msgid_plural "Adding {0} made-up households, links at the map edges and a neighbouring town."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid ""
+"Firms: {0} (founded {1}, closed {2})\n"
+"Jobs filled: {3}\n"
+"Looking for work: {4}\n"
+"Commuting in: {5}\n"
+"Shipments on the way: {6}\n"
+"Links out: {7}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Wage at skill level {0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "cash {0}, profit {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Budget"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Economy"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/Timeline.cs
+msgid "Close"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Grant clawed back: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Loan {0} received"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Interest on loan {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Repayment of loan {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Construction and terraforming"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Rent paid for new firms (incentive)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Overdraft interest"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Balance"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Income this month so far"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Income last month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Spending this month so far"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Spending last month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Debt and the legal limit"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0}: set by the state; {1} of it reaches the municipality"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0}: {1} to {2} allowed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Lower"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Raise"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0}, per household a month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Taxes and fees households could not pay"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Loans"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Loan {0}: {1} a month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0} month left"
+msgid_plural "{0} months left"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Repay in full"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Borrow {0} over 20 years at {1} a year"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Grants"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Applied, waiting for a decision"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Approved: {0} of {1} spent"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Refused"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Conditions met"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Clawed back"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0}: {1}, the municipality pays {2} of the project, spent on {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Apply"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Firms"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Jobs filled"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "People looking for work"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Workers commuting in from outside"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Shipments on the way"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Wages and jobs by skill level"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "No qualification"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Vocational"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Degree"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Expert"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid ""
+"{0}\n"
+"Working: {1}\n"
+"Commuting in: {2}\n"
+"Jobs open: {3}\n"
+"Looking for work: {4}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Goods last month: price, made, used, imported, exported"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0} ({1})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Industries: firms, workers, profit last month"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/GameFlow.cs
 #, csharp-format
 msgid "Welcome to {0}"
@@ -1629,7 +2196,11 @@ msgid "Unlimited money (cheat)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Money spent this game. The city budget, with taxes and upkeep, arrives in M2."
+msgid "Municipal balance. The budget panel shows taxes, spending and loans."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Money spent this game."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -1677,10 +2248,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Music"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Timeline.cs
-msgid "Close"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs

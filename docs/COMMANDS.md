@@ -44,6 +44,15 @@ closes. Commands are not case sensitive.
 | `screenshot [1\|2\|4] [ui]` | Takes a screenshot at 1, 2 or 4 times the screen size; `ui` keeps the interface in it. Files go to `<persistent data>/Screenshots` | This computer |
 | `bookmark [save\|go\|clear <1-9> [name]]` | Lists the saved camera views, or saves, goes to or clears one (per map, in `<persistent data>/Bookmarks`) | This computer (camera) |
 | `camera [goto <x> <z> [yaw] [distance]\|demo]` | Shows where the camera looks; `goto` flies there (map metres); `demo` adds cars, residents and a tower to follow until traffic and people arrive | This computer (camera) |
+| `budget` | Shows the municipal balance, last month's income and spending line by line, and debt against the legal limit | Read only |
+| `tax [id percent]` | Lists the taxes with their rates and allowed ranges, or sets one (`tax income 2.5`) | Simulation, through the command queue (`SetTaxRateCommand`) |
+| `fee [id amount]` | Lists the fees per household and month, or sets one (`fee waste 10`) | Simulation (`SetFeeCommand`) |
+| `loan [take amount [years] \| repay id [amount]]` | Lists loans; borrows from a bank (default 20 years) within the legal debt limit; repays part or all of a loan | Simulation (`TakeLoanCommand`, `RepayLoanCommand`) |
+| `grant [id]` | Lists the grants the ruleset offers and how each application stands, or applies for one | Simulation (`ApplyForGrantCommand`) |
+| `incentive industry\|* relief% years [rent%]` | Offers firms founded from now a business tax break for some years and pays part of their rent (`incentive office 50 5 25`); zeros withdraw it | Simulation (`SetIncentiveCommand`) |
+| `economy [demo [households]]` | Summarises firms, jobs, wages and freight; `economy demo 3000` adds made-up households, premises, road links at the map edges and a neighbouring town, to watch the economy before people, zoning and traffic exist | Read only; `demo` through the command queue (`StartEconomyDemoCommand`) |
+| `goods` | Lists every good: average local price, and how much was made, used, imported and exported last month | Read only |
+| `firms [industry]` | Counts firms and workers per industry, or lists one industry's firms | Read only |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with

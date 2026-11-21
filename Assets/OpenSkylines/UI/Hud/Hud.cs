@@ -693,10 +693,17 @@ namespace OpenSkylines.UI
                 m_Money.text = "∞";
                 m_MoneyTooltip.tooltip = Translations.T("Unlimited money (cheat)");
             }
+            else if (Core.Economy.EconomySession.Current is Core.Economy.EconomyWorld economy)
+            {
+                long cents = economy.Budget.BalanceCents;
+                m_Money.text = DisplayUnits.Money(cents / 100.0);
+                m_Money.EnableInClassList("os-econ-bad", cents < 0);
+                m_MoneyTooltip.tooltip = Translations.T("Municipal balance. The budget panel shows taxes, spending and loans.");
+            }
             else
             {
                 m_Money.text = DisplayUnits.Money(GameSession.TerraformSpent);
-                m_MoneyTooltip.tooltip = Translations.T("Money spent this game. The city budget, with taxes and upkeep, arrives in M2.");
+                m_MoneyTooltip.tooltip = Translations.T("Money spent this game.");
             }
         }
 

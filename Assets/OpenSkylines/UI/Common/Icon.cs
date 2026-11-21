@@ -103,6 +103,17 @@ namespace OpenSkylines.UI
         Clock,
         Weather,
         Bookmark,
+        Economy,
+        Tax,
+        Loan,
+        Grant,
+        Income,
+        Expense,
+        Import,
+        Export,
+        Shop,
+        Freight,
+        Savings,
     }
 
     /// <summary>
@@ -208,7 +219,26 @@ namespace OpenSkylines.UI
             [IconKind.Clock] = "clock",
             [IconKind.Weather] = "cloud-sun",
             [IconKind.Bookmark] = "bookmark",
+            [IconKind.Economy] = "chart-column",
+            [IconKind.Tax] = "percent",
+            [IconKind.Loan] = "hand-coins",
+            [IconKind.Grant] = "award",
+            [IconKind.Income] = "trending-up",
+            [IconKind.Expense] = "trending-down",
+            [IconKind.Import] = "arrow-down-left",
+            [IconKind.Export] = "arrow-up-right",
+            [IconKind.Shop] = "store",
+            [IconKind.Freight] = "truck",
+            [IconKind.Savings] = "piggy-bank",
         };
+
+        /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>
+        string m_LucideName;
+
+        public Icon(string lucideName) : this(IconKind.None)
+        {
+            m_LucideName = lucideName;
+        }
 
         IconKind m_Kind;
 
@@ -242,12 +272,20 @@ namespace OpenSkylines.UI
         void Draw(MeshGenerationContext context)
         {
             Rect r = contentRect;
-            if (r.width <= 0f || r.height <= 0f || m_Kind == IconKind.None)
+            if (r.width <= 0f || r.height <= 0f || m_Kind == IconKind.None && m_LucideName == null)
             {
                 return;
             }
 
             Color colour = resolvedStyle.color;
+            if (m_LucideName != null)
+            {
+                // Unknown names (a mod's icon this build lacks) fall back to a package.
+                if (!LucideIcons.Shapes.TryGetValue(m_LucideName, out string own)) LucideIcons.Shapes.TryGetValue("package", out own);
+                if (own != null) SvgShapes.Draw(context.painter2D, SvgShapes.Parse(own), r, colour);
+                return;
+            }
+
             if (Lucide.TryGetValue(m_Kind, out string name) && LucideIcons.Shapes.TryGetValue(name, out string markup))
             {
                 SvgShapes.Draw(context.painter2D, SvgShapes.Parse(markup), r, colour);

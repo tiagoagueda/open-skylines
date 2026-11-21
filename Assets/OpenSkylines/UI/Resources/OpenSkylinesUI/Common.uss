@@ -453,6 +453,8 @@
 
 /* Politics panel */
 .os-politics {
+/* Budget and economy panels (UI/Economy). */
+.os-econ-panel {
     position: absolute;
     left: 10px;
     top: 74px;
@@ -533,3 +535,37 @@
 .os-photo-row { flex-direction: row; align-items: center; min-height: 36px; }
 .os-photo-row > .unity-slider { flex-grow: 1; margin: 0 6px; }
 .os-photo-value { width: 66px; -unity-text-align: middle-right; font-size: 12px; color: var(--os-dim); }
+    width: 470px;
+    padding: 10px;
+}
+.os-econ-header { align-items: center; margin-bottom: 6px; }
+.os-econ-stat { margin: 3px 12px 3px 0; }
+.os-econ-section {
+    align-items: center;
+    margin-top: 12px;
+    margin-bottom: 4px;
+    padding-bottom: 3px;
+    border-bottom-width: 1px;
+    border-color: var(--os-line);
+    color: var(--os-accent);
+}
+.os-econ-line {
+    align-items: center;
+    min-height: 26px;
+    padding: 1px 4px;
+    border-radius: 5px;
+}
+.os-econ-line:hover { background-color: var(--os-panel-2); }
+.os-econ-line > .os-icon { width: 18px; height: 18px; margin-right: 8px; color: var(--os-dim); }
+.os-econ-cell { min-width: 64px; margin-right: 6px; -unity-text-align: middle-right; font-size: 13px; }
+.os-econ-right { flex-grow: 1; }
+.os-econ-strong { -unity-font-style: bold; }
+.os-econ-good { color: var(--os-on); }
+.os-econ-bad { color: var(--os-danger); }
+.os-root .unity-button.os-econ-small { width: 26px; height: 24px; margin: 0 2px; }
+.os-root .unity-button.os-econ-small > .os-icon { width: 14px; height: 14px; }
+.os-root .unity-button.os-econ-offer { flex-direction: row; align-items: center; margin: 2px 6px 2px 0; padding: 3px 9px; }
+.os-root .unity-button.os-econ-offer > .os-icon { width: 14px; height: 14px; margin-right: 4px; }
+.os-econ-level { width: 26px; margin-right: 8px; align-items: center; }
+.os-econ-pip { width: 4px; height: 12px; margin-right: 2px; border-radius: 1px; background-color: var(--os-dim); }
+.os-econ-small-space { width: 30px; }
