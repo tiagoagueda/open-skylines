@@ -295,6 +295,74 @@ floor (a 2.5 x 5 m bay and its share of the aisle) or a depot gives a bus less
 than 45 m². What the game does with them is in
 [design/TRAFFIC.md](design/TRAFFIC.md) ("Parking" and "Buses").
 
+### Landmarks, real-world location and broadcasting
+
+Three optional tables, for any asset placed by hand (not vehicles, not
+buildings that grow on zoned land):
+
+```toml
+[landmark]
+unique = true            # at most one on a map
+real_name = "Torre de Telecomunicações de Monsanto"   # its own name, untranslated
+
+[location]
+latitude = 38.7272065    # WGS 84 degrees, north positive
+longitude = -9.1890835   # WGS 84 degrees, east positive
+heading_deg = 0.0        # optional: where the model's front (+Z) faces, clockwise from north (default north)
+elevation_m = 187.0      # optional: ground above sea level there, for reference only
+osm = "node/1165292664"  # optional: the OpenStreetMap object it stands for
+
+[broadcast]
+antenna_height_m = 116.0 # highest transmitting antenna above the ground (default: the model's height)
+tv_range_km = 60.0       # each service: a range, and optionally its power and how much it carries
+tv_erp_kw = 0.0          # effective radiated power per channel, kW (0: not given)
+tv_channels = 1          # TV multiplexes
+radio_range_km = 70.0
+radio_erp_kw = 0.0
+radio_stations = 10      # FM and DAB stations
+mobile_range_km = 6.0
+mobile_erp_kw = 0.0
+mobile_operators = 3     # operators sharing the site
+```
+
+**Unique.** A real building exists once. `PlaceAssetsCommand` refuses a
+unique asset that already stands on the map (`Placed = -3`) and places only
+the first copy of a row. Removing it with the props tool frees it to be
+placed again, anywhere. The props menu lists landmarks after the street
+furniture.
+
+**Real-world location.** When a new game starts on a map made from a real
+place (`MapDefinition.IsGeographic`), every asset whose location lies on the
+map, at least 50 m from its edge, is placed there by itself, turned to its
+heading (`GameFlow.PlaceRealWorldAssets`, `AssetCatalog.LocatedOn`). The
+position uses the map importer's own projection (local equirectangular:
+north from latitude at 111 320 m a degree, east from longitude scaled by
+the cosine of the point's latitude, `AssetLocation.ToMap`), so a landmark
+lands among the terrain, water and land use that surround it in reality; a
+test keeps the two in step. It stands on the map's terrain, not on
+`elevation_m`. Generated maps and loaded saves place nothing: a save keeps
+what the player left standing. Any community asset can carry a location (a
+real bridge, a real church); one with a location should be unique (the
+`location` check warns otherwise).
+
+**Broadcasting.** Transmitters (TV and radio towers, mobile masts) describe
+the services they give. The simulation does not draw coverage yet (mobile
+coverage is on the adopted genre list, see [ROADMAP.md](ROADMAP.md)); the
+figures are there for when it does. `BroadcastSpec.EffectiveRangeKm` is the
+designed range cut to the radio horizon, 4.12 (√h1 + √h2) km with the
+antenna height plus how far the site stands above the land around it as h1
+and the receiver as h2 (a 10 m rooftop aerial for TV and radio, a 1.5 m
+handset for mobile); `Covers(kind, distance)` answers for one point. Ranges
+are design values for open ground: terrain shadows, buildings and power
+come later.
+
+The `landmark`, `location` and `broadcast` checks: a growable building or
+vehicle cannot be unique; latitude and longitude must be on Earth and the
+heading from 0 to 360; vehicles have no location; a transmitter needs an
+antenna height and at least one service with a range, none negative; a
+warning when the antennas sit above the top of the model or a range is
+beyond the radio horizon even from a 500 m hill.
+
 ## In the game
 
 Every game loads the assets of its packages, the base game's and the mods
@@ -374,6 +442,9 @@ to pack with errors, and the game can run it when loading packages.
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
 | `transport` | Negative spaces, levels or bays, or parking spaces on no level | Under 20 m² of floor a parking space, or under 45 m² a bus bay |
+| `landmark` | A unique growable building or vehicle | |
+| `location` | Latitude or longitude off the Earth, a heading outside 0 to 360, or a vehicle with a location | A location on an asset that is not unique |
+| `broadcast` | Negative figures, no antenna height, no service, or a service with no range | Antennas above the model's top, or a range beyond the radio horizon from a 500 m hill |
 | `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers, cargo or other figures | |
 | `vehicle-capacity`, `vehicle-performance`, `vehicle-energy`, `vehicle-costs` | Implausible or inconsistent vehicle figures (see "Vehicles" above); a source the mode cannot use or a hybrid without a second source is an error | |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
@@ -492,6 +563,41 @@ python3 Tools/assets/europe_city.py [--list]
 `EuropeCityPackTests` checks them like the starter assets: every asset
 passes every check with no warning, buildings from 20 m² have a basement,
 real sizes are spot-checked, and each package packs and reads back.
+
+## The base game's landmarks
+
+`core.landmarks-portugal` holds the first unique landmarks, each at its
+real place. They are drawn by a script like the other base-game assets,
+stylised and true to scale, from published measurements; what the sources
+do not give (shaft diameters, the shape of the equipment head) is drawn in
+the same style. Their description in the script lists the sources.
+
+| Asset | Real structure | Height | Where |
+| --- | --- | --- | --- |
+| `monsanto-telecom-tower` | Torre de Telecomunicações de Monsanto, Lisbon (Altice) | 120 m: a 62 m concrete shaft and equipment head, a 14 m FM section added later, a 20 m triangular VHF tower, and a mast with the 1.65 m UHF sleeve. Designed in 1993 at 106 m | 38.7272065, −9.1890835; ground about 187 m above sea level |
+| `monte-da-virgem-telecom-tower` | Torre de Telecomunicações do Monte da Virgem, Vila Nova de Gaia (Altice), the tallest structure in Portugal | 177 m: a 126 m concrete shaft with a viewing room 104 m up, and a 51 m steel mast. Built 1993 to 1995 | 41.11326, −8.59838; ground about 208 m |
+
+The two look alike apart from their height, so one generator
+(`transmitter_tower`) draws both from each tower's measurements: the
+transmitter hall at the foot, the tapering concrete shaft, the equipment
+head with its platforms and microwave link dishes, the steel lattice
+sections with their FM and VHF panels, and the UHF sleeve in aviation red
+and white with its light and lightning rod. The 177 m often quoted for
+Monsanto is Monte da Virgem's height.
+
+Both broadcast digital TV (one national multiplex), FM radio and mobile;
+the ranges (Monsanto 60 km TV, 70 km radio; Monte da Virgem 80 km and
+90 km; 6 km mobile) are game-design values for open ground, cut to the
+radio horizon by the game. Transmitter powers are left out until a
+reliable public source gives them.
+
+```
+python3 Tools/assets/landmarks_portugal.py [--list]
+```
+
+`LandmarksPackTests` checks the pack (every check without a warning, the
+heights, the positions, a real map of Lisbon placing Monsanto but not Gaia's
+tower, packing) and the landmark, location and broadcast tables themselves.
 
 ## Building and demolition sites
 
@@ -643,7 +749,10 @@ achievement that allows asset mods.
 | `Tests/EditMode/EuropeCityPackTests.cs` | The city assets and the site kit pass every check |
 | `Core/Zoning/SiteStages.cs` | The stages of building and demolition sites |
 | `Tests/EditMode/SiteStagesTests.cs` | Site stages and demolition days (plain .NET) |
-| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city` and `core.europe-construction` |
+| `Core/Assets/AssetLandmark.cs` | `AssetLocation` (real-world position, projection onto a map) and `BroadcastSpec` (TV, radio and mobile services, radio horizon) |
+| `UI/GameFlow.cs` | `PlaceRealWorldAssets`: a new game on a real map places the landmarks that stand on it |
+| `Tests/EditMode/LandmarksPackTests.cs` | The Portuguese landmarks, unique placement data, locations, coverage and their checks |
+| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city`, `core.europe-construction` and `core.landmarks-portugal` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
 shader graphs are added to the always-included shaders for the asset

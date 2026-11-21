@@ -734,6 +734,52 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Only an asset placed by hand can be unique; buildings that grow on zoned land and vehicles cannot."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The latitude must be between -90 and 90 and the longitude between -180 and 180 degrees."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The heading is in degrees clockwise from north, from 0 up to 360."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Vehicles move: they have no place in the real world to stand on."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "An asset with a real-world location stands for one real thing; make it unique so it is not placed twice."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Antenna height, ranges, powers and channel counts cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A transmitter gives at least one service: TV, radio or mobile, with its range."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Every service needs a range in kilometres."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A transmitter needs the height of its antennas above the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The antennas are set at {0}, above the top of the model ({1})."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "A range of {0} km is beyond the radio horizon ({1} km), even from a hilltop."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Basement levels cannot be negative."
 msgstr ""
 
@@ -6984,4 +7030,24 @@ msgstr ""
 #. description of the asset core.europe-vehicles/trolleybus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/trolleybus/asset.toml
 msgid "A 12 m electric bus fed by two poles from overhead wires."
+msgstr ""
+
+#. name of the asset core.landmarks-portugal/monsanto-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monsanto-telecom-tower/asset.toml
+msgid "Monsanto telecommunications tower"
+msgstr ""
+
+#. description of the asset core.landmarks-portugal/monsanto-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monsanto-telecom-tower/asset.toml
+msgid "The transmitter tower in Lisbon's Monsanto forest park: a concrete shaft with its equipment head, then steel sections for the FM and VHF antennas and the UHF sleeve on top. It broadcasts digital TV and radio to Greater Lisbon and carries mobile and microwave links."
+msgstr ""
+
+#. name of the asset core.landmarks-portugal/monte-da-virgem-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monte-da-virgem-telecom-tower/asset.toml
+msgid "Monte da Virgem telecommunications tower"
+msgstr ""
+
+#. description of the asset core.landmarks-portugal/monte-da-virgem-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monte-da-virgem-telecom-tower/asset.toml
+msgid "The tallest structure in Portugal, on the Monte da Virgem hill in Gaia, across the Douro from Porto: a 126 m concrete shaft with a viewing room 104 m up, and a 51 m steel mast. It broadcasts digital TV and radio to the north of Portugal and carries mobile and microwave links."
 msgstr ""
