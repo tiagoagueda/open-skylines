@@ -18,3 +18,50 @@ max_speed_kmh = 180.0
 passengers = 4
 cargo_t = 0.0
 role = "car"
+seats = 4
+standing = 0
+wheelchair_spaces = 0
+crew = 1
+cargo_m3 = 0.3
+doors = 2
+boarding_s = 5.0
+step_free = false
+loading_min = 0.0
+max_units = 1
+
+[vehicle_performance]
+acceleration_ms2 = 2.8
+braking_ms2 = 3.0
+emergency_braking_ms2 = 9.0
+power_kw = 75.0
+empty_mass_t = 1.15
+gross_mass_t = 1.6
+axles = 2
+turning_radius_m = 5.3
+max_gradient_pct = 30.0
+
+[vehicle_energy]
+primary = "petrol"
+primary_per_km = 0.06
+primary_range_km = 750.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 139.0
+nox_g_per_km = 0.03
+pm_mg_per_km = 1.0
+noise_db = 70.0
+
+[vehicle_costs]
+price_eur = 22000.0
+life_years = 15.0
+life_km = 200000.0
+depreciation = "declining_balance"
+depreciation_pct_per_year = 15.0
+residual_pct = 5.0
+maintenance_eur_per_km = 0.05
+maintenance_eur_per_year = 450.0
+maintenance_growth_pct_per_year = 6.0
+mdbf_km = 60000.0
+wear_pct_per_year = 3.0
+wear_pct_per_100k_km = 22.5

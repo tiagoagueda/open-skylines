@@ -107,13 +107,52 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void PerformanceEnergyAndCostsAreFilledAndPlausible()
+        {
+            using ModPackage package = ModPackage.Open(PackageFolder());
+            Dictionary<string, AssetDefinition> v = ReadAssets(package).ToDictionary(a => a.Id);
+            foreach (AssetDefinition a in v.Values)
+            {
+                VehicleSpec s = a.Spec;
+                Assert.That(s.PriceEuros, Is.GreaterThan(0), a.Id);
+                Assert.That(s.LifeYears, Is.GreaterThan(0), a.Id);
+                Assert.That(s.LifeKm, Is.GreaterThan(0), a.Id);
+                Assert.That(s.MdbfKm, Is.GreaterThan(0), a.Id);
+                Assert.That(s.GrossMassTonnes, Is.GreaterThanOrEqualTo(s.EmptyMassTonnes).And.GreaterThan(0), a.Id);
+                Assert.That(s.Seats + s.Standing, Is.EqualTo(a.Passengers), a.Id);
+                Assert.That(s.IsPowered == (s.Primary != EnergySource.None) || a.Id == "hot-air-balloon", Is.True, $"{a.Id}: powered vehicles have a source, hauled ones none");
+                // About 90 % worn by the end of its life at its usual yearly distance.
+                double worn = s.WearPercentPerYear * s.LifeYears + s.WearPercentPer100kKm * s.LifeKm / 100_000;
+                Assert.That(worn, Is.InRange(85, 95), a.Id);
+            }
+
+            // Hybrids and dual-mode vehicles show how sources combine.
+            Assert.That(v["taxi"].Spec.Powertrain, Is.EqualTo(PowertrainKind.Parallel));
+            Assert.That(v["trolleybus"].Spec.Powertrain, Is.EqualTo(PowertrainKind.DualMode));
+            Assert.That(v["trolleybus"].Spec.Secondary, Is.EqualTo(EnergySource.Battery));
+            Assert.That(v["tram"].Spec.Primary, Is.EqualTo(EnergySource.OverheadWire));
+            Assert.That(v["metro-car"].Spec.Primary, Is.EqualTo(EnergySource.ThirdRail));
+            Assert.That(v["container-wagon"].Spec.Primary, Is.EqualTo(EnergySource.None));
+
+            // Real-world ranges.
+            Assert.That(v["city-bus"].Spec.AccelerationMs2, Is.InRange(1.0, 1.6), "buses start gently for standing passengers");
+            Assert.That(v["hatchback"].Spec.EmergencyBrakingMs2, Is.InRange(8, 10));
+            Assert.That(v["high-speed-power-car"].Spec.BrakingMs2, Is.LessThan(1.0));
+            Assert.That(v["articulated-lorry"].Spec.GrossMassTonnes, Is.LessThanOrEqualTo(44));
+            Assert.That(v["city-bus"].Spec.PriceEuros, Is.InRange(200_000, 450_000));
+            Assert.That(v["tram"].Spec.LifeYears, Is.GreaterThan(v["city-bus"].Spec.LifeYears), "trams outlive buses");
+            Assert.That(v["city-bus"].Spec.Doors, Is.GreaterThanOrEqualTo(2));
+            Assert.That(v["city-bus"].Spec.StepFree, Is.True);
+        }
+
+        [Test]
         public void ThePackageGoesIntoAnOsmodThatReadsBack()
         {
             string temp = Path.Combine(Path.GetTempPath(), "osmod-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(temp);
             try
             {
-                string output = Path.Combine(temp, $"{PackageId}-1.0.0.osmod");
+                string output = Path.Combine(temp, $"{PackageId}-1.1.0.osmod");
                 ModPackage.Pack(PackageFolder(), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(PackageId));

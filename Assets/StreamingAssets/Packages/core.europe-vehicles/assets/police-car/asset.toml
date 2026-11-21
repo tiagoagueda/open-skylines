@@ -18,3 +18,50 @@ max_speed_kmh = 210.0
 passengers = 3
 cargo_t = 0.0
 role = "police"
+seats = 3
+standing = 0
+wheelchair_spaces = 0
+crew = 2
+cargo_m3 = 0.5
+doors = 2
+boarding_s = 5.0
+step_free = false
+loading_min = 0.0
+max_units = 1
+
+[vehicle_performance]
+acceleration_ms2 = 3.5
+braking_ms2 = 3.5
+emergency_braking_ms2 = 9.5
+power_kw = 140.0
+empty_mass_t = 1.7
+gross_mass_t = 2.3
+axles = 2
+turning_radius_m = 5.6
+max_gradient_pct = 30.0
+
+[vehicle_energy]
+primary = "diesel"
+primary_per_km = 0.07
+primary_range_km = 900.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 185.0
+nox_g_per_km = 0.08
+pm_mg_per_km = 2.0
+noise_db = 71.0
+
+[vehicle_costs]
+price_eur = 42000.0
+life_years = 6.0
+life_km = 250000.0
+depreciation = "declining_balance"
+depreciation_pct_per_year = 25.0
+residual_pct = 5.0
+maintenance_eur_per_km = 0.08
+maintenance_eur_per_year = 900.0
+maintenance_growth_pct_per_year = 8.0
+mdbf_km = 50000.0
+wear_pct_per_year = 4.5
+wear_pct_per_100k_km = 25.2

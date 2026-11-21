@@ -18,3 +18,49 @@ max_speed_kmh = 90.0
 passengers = 150
 cargo_t = 0.0
 role = "metro"
+seats = 40
+standing = 110
+wheelchair_spaces = 2
+crew = 0
+cargo_m3 = 0.0
+doors = 3
+boarding_s = 1.0
+step_free = true
+loading_min = 0.0
+max_units = 8
+
+[vehicle_performance]
+acceleration_ms2 = 1.2
+braking_ms2 = 1.1
+emergency_braking_ms2 = 1.4
+power_kw = 500.0
+empty_mass_t = 32.0
+gross_mass_t = 45.0
+axles = 4
+turning_radius_m = 100.0
+max_gradient_pct = 4.0
+
+[vehicle_energy]
+primary = "third_rail"
+primary_per_km = 2.8
+primary_range_km = 0.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 0.0
+nox_g_per_km = 0.0
+pm_mg_per_km = 0.0
+noise_db = 80.0
+
+[vehicle_costs]
+price_eur = 2000000.0
+life_years = 35.0
+life_km = 4000000.0
+depreciation = "straight_line"
+residual_pct = 2.0
+maintenance_eur_per_km = 0.6
+maintenance_eur_per_year = 20000.0
+maintenance_growth_pct_per_year = 2.0
+mdbf_km = 50000.0
+wear_pct_per_year = 1.286
+wear_pct_per_100k_km = 1.125

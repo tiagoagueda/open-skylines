@@ -147,6 +147,13 @@ namespace OpenSkylines.Core.Assets
         public string Role = string.Empty;
 
         /// <summary>
+        /// Vehicles only: performance, capacity detail, energy, emissions and
+        /// costs (the rest of [vehicle] and the [vehicle_*] tables). Keys a file
+        /// leaves out take the defaults for its role.
+        /// </summary>
+        public VehicleSpec Spec = new VehicleSpec();
+
+        /// <summary>
         /// Optional pictogram for the game's menus: a Lucide icon name ("trees", "sofa").
         /// Empty: the game picks one from the type.
         /// </summary>
@@ -288,6 +295,7 @@ namespace OpenSkylines.Core.Assets
                 w.Set("passengers", Passengers);
                 w.Set("cargo_t", Round(CargoTonnes));
                 if (!string.IsNullOrEmpty(Role)) w.Set("role", Role);
+                Spec.Write(w);
                 return w.ToString();
             }
 
@@ -387,6 +395,14 @@ namespace OpenSkylines.Core.Assets
                 if (a.Role.Length > 0 && !VehicleRoles.Contains(a.Role))
                 {
                     throw new ModException($"{a.Id}: unknown vehicle role '{a.Role}' (expected {string.Join(", ", VehicleRoles)})");
+                }
+
+                VehicleSpec defaults = VehicleSpec.Defaults(a.Role.Length > 0 ? a.Role : GuessRole(a), a.Mode, a.Passengers, a.CargoTonnes, a.DepthMetres);
+                a.Spec = VehicleSpec.Read(a.Id, defaults, v, Table(a.Id, t, "vehicle_performance"), Table(a.Id, t, "vehicle_energy"),
+                    Table(a.Id, t, "vehicle_emissions"), Table(a.Id, t, "vehicle_costs"), Num, Str);
+                if (!v.ContainsKey("passengers"))
+                {
+                    a.Passengers = a.Spec.Passengers;
                 }
             }
 

@@ -18,3 +18,50 @@ max_speed_kmh = 100.0
 passengers = 0
 cargo_t = 65.0
 role = "wagon"
+seats = 0
+standing = 0
+wheelchair_spaces = 0
+crew = 0
+cargo_m3 = 75.0
+cargo_kind = "bulk"
+doors = 0
+boarding_s = 0.0
+step_free = false
+loading_min = 30.0
+max_units = 45
+
+[vehicle_performance]
+acceleration_ms2 = 0.0
+braking_ms2 = 0.4
+emergency_braking_ms2 = 0.6
+power_kw = 0.0
+empty_mass_t = 23.0
+gross_mass_t = 88.0
+axles = 4
+turning_radius_m = 75.0
+max_gradient_pct = 0.0
+
+[vehicle_energy]
+primary = "none"
+primary_per_km = 0.0
+primary_range_km = 0.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 0.0
+nox_g_per_km = 0.0
+pm_mg_per_km = 0.0
+noise_db = 0.0
+
+[vehicle_costs]
+price_eur = 120000.0
+life_years = 40.0
+life_km = 4000000.0
+depreciation = "straight_line"
+residual_pct = 3.0
+maintenance_eur_per_km = 0.06
+maintenance_eur_per_year = 3000.0
+maintenance_growth_pct_per_year = 2.0
+mdbf_km = 300000.0
+wear_pct_per_year = 1.125
+wear_pct_per_100k_km = 1.125

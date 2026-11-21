@@ -18,3 +18,49 @@ max_speed_kmh = 130.0
 passengers = 2
 cargo_t = 0.0
 role = "ambulance"
+seats = 2
+standing = 0
+wheelchair_spaces = 1
+crew = 2
+cargo_m3 = 0.0
+doors = 1
+boarding_s = 30.0
+step_free = false
+loading_min = 0.0
+max_units = 1
+
+[vehicle_performance]
+acceleration_ms2 = 2.2
+braking_ms2 = 2.5
+emergency_braking_ms2 = 7.5
+power_kw = 120.0
+empty_mass_t = 4.0
+gross_mass_t = 5.0
+axles = 2
+turning_radius_m = 7.0
+max_gradient_pct = 25.0
+
+[vehicle_energy]
+primary = "diesel"
+primary_per_km = 0.14
+primary_range_km = 700.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 370.0
+nox_g_per_km = 0.2
+pm_mg_per_km = 4.0
+noise_db = 73.0
+
+[vehicle_costs]
+price_eur = 140000.0
+life_years = 7.0
+life_km = 300000.0
+depreciation = "straight_line"
+residual_pct = 5.0
+maintenance_eur_per_km = 0.15
+maintenance_eur_per_year = 3000.0
+maintenance_growth_pct_per_year = 6.0
+mdbf_km = 30000.0
+wear_pct_per_year = 5.143
+wear_pct_per_100k_km = 18.0

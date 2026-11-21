@@ -18,3 +18,49 @@ max_speed_kmh = 280.0
 passengers = 6
 cargo_t = 0.0
 role = "aircraft"
+seats = 6
+standing = 0
+wheelchair_spaces = 0
+crew = 1
+cargo_m3 = 0.0
+doors = 2
+boarding_s = 8.0
+step_free = false
+loading_min = 0.0
+max_units = 1
+
+[vehicle_performance]
+acceleration_ms2 = 2.0
+braking_ms2 = 2.0
+emergency_braking_ms2 = 3.0
+power_kw = 940.0
+empty_mass_t = 1.9
+gross_mass_t = 3.0
+axles = 0
+turning_radius_m = 0.0
+max_gradient_pct = 0.0
+
+[vehicle_energy]
+primary = "kerosene"
+primary_per_km = 1.1
+primary_range_km = 650.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 2800.0
+nox_g_per_km = 8.0
+pm_mg_per_km = 40.0
+noise_db = 105.0
+
+[vehicle_costs]
+price_eur = 7000000.0
+life_years = 25.0
+life_km = 3000000.0
+depreciation = "straight_line"
+residual_pct = 15.0
+maintenance_eur_per_km = 8.0
+maintenance_eur_per_year = 150000.0
+maintenance_growth_pct_per_year = 4.0
+mdbf_km = 20000.0
+wear_pct_per_year = 1.44
+wear_pct_per_100k_km = 1.8

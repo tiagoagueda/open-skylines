@@ -612,6 +612,97 @@ msgid "Passengers and cargo cannot be negative."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Vehicle figures (capacity, performance, energy, emissions, costs) cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Seats ({0}) and standing places ({1}) should add up to the passengers ({2})."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle with passengers needs doors and a boarding time per passenger."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle with cargo needs a cargo kind, such as \"general\" or \"container\"."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Acceleration over {0} m/s² or braking over {1} m/s² is beyond any real vehicle."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A powered vehicle needs an acceleration."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs service braking, and emergency braking at least as strong."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs an empty and a gross mass, the gross mass at least the empty one."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A road or rail vehicle needs its number of axles."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} t on each axle is over the {1} t European limit."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Road vehicles in Europe weigh at most {0} t."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A powered vehicle needs a primary energy source."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "A {0} vehicle cannot run on {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A single powertrain has no secondary source; a hybrid or dual-mode one needs a different secondary source."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs a price, a service life in years and km, and a mean distance between failures."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Residual value and yearly depreciation are percentages from 0 to 100."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Declining-balance depreciation needs a yearly percentage."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs to wear with age or distance."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Give how much {0} it uses per km."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Give its range on {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Energy from wires or a conductor rail has no range: leave it at 0."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Parking spaces, levels, bus bays and stop bays cannot be negative."
 msgstr ""
 
