@@ -6,6 +6,7 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
@@ -539,7 +540,12 @@ namespace OpenSkylines.Simulation.Transport
             TransportNetworks n = em.GetComponentData<TransportNetworks>(networks);
             Entity line = em.CreateEntity(typeof(BusLine));
             PersistentIds.Assign(em, line);
-            em.SetComponentData(line, new BusLine { Number = n.NextLineNumber, Depot = depot, Buses = buses });
+            em.SetComponentData(line, new BusLine
+            {
+                Number = n.NextLineNumber, Depot = depot, Buses = buses, Shape = (byte)LineShape.Loop,
+                VehicleType = new FixedString32Bytes("bus.city"),
+                Operator = new FixedString32Bytes(TransitRules.Current.DefaultOperatorFor(TransitMode.Bus).Id),
+            });
             DynamicBuffer<BusLineStop> buffer = em.AddBuffer<BusLineStop>(line);
             foreach (Entity stop in stops)
             {
@@ -582,6 +588,70 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             line.Buses = buses;
+            em.SetComponentData(e, line);
+            Bump(em);
+            return null;
+        }
+
+        /// <summary>
+        /// Changes how a line runs; null leaves a setting as it is. Returns
+        /// null, or why not. <paramref name="peakMinutes"/> and
+        /// <paramref name="offPeakMinutes"/> both 0 restore the standard timetable.
+        /// </summary>
+        public static string SetLineService(EntityManager em, int number, LineShape? shape, string vehicleType, string operatorId, int? peakMinutes, int? offPeakMinutes)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return Translations.Mark("There is no such line.");
+            }
+
+            BusLine line = em.GetComponentData<BusLine>(e);
+            if (shape.HasValue)
+            {
+                line.Shape = (byte)shape.Value;
+            }
+
+            if (vehicleType != null)
+            {
+                TransitVehicleType type = TransitVehicleCatalog.Type(vehicleType);
+                if (type == null || TransitModes.GuidewayOf(type.Mode) != Guideway.Road)
+                {
+                    return Translations.Mark("Buses only: that vehicle cannot run on a bus line.");
+                }
+
+                if (type.Mode == TransitMode.Trolleybus)
+                {
+                    return Translations.Mark("Trolleybuses need overhead wires, which come later.");
+                }
+
+                line.VehicleType = new FixedString32Bytes(vehicleType);
+            }
+
+            if (operatorId != null)
+            {
+                TransitOperator op = TransitRules.Current.Operator(operatorId);
+                if (op == null || op.Kind == OperatorKind.Authority)
+                {
+                    return Translations.Mark("There is no such operator for municipal lines.");
+                }
+
+                line.Operator = new FixedString32Bytes(operatorId);
+            }
+
+            if (peakMinutes.HasValue || offPeakMinutes.HasValue)
+            {
+                int peak = peakMinutes ?? line.PeakMinutes;
+                int off = offPeakMinutes ?? line.OffPeakMinutes;
+                if (peak < 0 || off < 0 || peak > 240 || off > 240)
+                {
+                    return Translations.Mark("Headways run from 1 to 240 minutes.");
+                }
+
+                line.PeakMinutes = (ushort)peak;
+                line.OffPeakMinutes = (ushort)off;
+            }
+
             em.SetComponentData(e, line);
             Bump(em);
             return null;

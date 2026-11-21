@@ -57,38 +57,110 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Most vehicles the player lets it run; 0 lets the plan decide.</summary>
         public int MaxVehicles;
 
-        /// <summary>The stops in the order a vehicle calls at them over a whole round (a loop's are its stops once; a two-way line's the outbound then the return).</summary>
+        /// <summary>
+        /// The stops in the order a vehicle calls at them over a whole round.
+        /// A loop's are its stops once. A two-way line's are the outbound
+        /// stops then the return ones; where the return starts at the far
+        /// terminus's own stop (always, when the return is the outbound
+        /// reversed) that stop is called at once, and the same at the first
+        /// terminus: 1 2 3 4 3 2, then round again.
+        /// </summary>
         public List<long> RoundStops()
         {
             var list = new List<long>(Outbound);
-            if (Shape == LineShape.TwoWay)
+            if (Shape != LineShape.TwoWay || Outbound.Count == 0)
             {
-                if (Return.Count > 0)
+                return list;
+            }
+
+            foreach (long key in ReturnStops())
+            {
+                if (list[list.Count - 1] != key)
                 {
-                    list.AddRange(Return);
+                    list.Add(key);
                 }
-                else
-                {
-                    for (int i = Outbound.Count - 1; i >= 0; i--)
-                    {
-                        list.Add(Outbound[i]);
-                    }
-                }
+            }
+
+            if (list.Count > 1 && list[list.Count - 1] == list[0])
+            {
+                list.RemoveAt(list.Count - 1);
             }
 
             return list;
         }
 
-        /// <summary>Where in <see cref="RoundStops"/> vehicles rest: the first stop, and for two-way lines the first stop of the return too.</summary>
+        List<long> ReturnStops()
+        {
+            if (Return.Count > 0)
+            {
+                return Return;
+            }
+
+            var back = new List<long>(Outbound);
+            back.Reverse();
+            return back;
+        }
+
+        /// <summary>Where in <see cref="RoundStops"/> vehicles rest: the first stop, and for two-way lines where the return starts.</summary>
         public List<int> TerminusIndices()
         {
             var list = new List<int> { 0 };
             if (Shape == LineShape.TwoWay && Outbound.Count > 0)
             {
-                list.Add(Outbound.Count);
+                List<long> back = ReturnStops();
+                bool shared = back.Count > 0 && back[0] == Outbound[Outbound.Count - 1];
+                list.Add(shared ? Outbound.Count - 1 : Outbound.Count);
             }
 
             return list;
+        }
+
+        /// <summary>
+        /// For each place of the round, the furthest place a rider who boards
+        /// there may stay on to, counting on past the end of the round (so it
+        /// may be more than the round's length): on a loop, all the way round
+        /// but one stop; on a two-way line, to the end of the direction they
+        /// boarded (riders get off at the far terminus).
+        /// </summary>
+        public int[] SegmentEnds()
+        {
+            List<long> round = RoundStops();
+            int n = round.Count;
+            var ends = new int[n];
+            if (Shape == LineShape.Loop || n < 2)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    ends[i] = i + n - 1;
+                }
+
+                return ends;
+            }
+
+            List<int> termini = TerminusIndices();
+            int far = termini[1];
+            bool farShared = far == Outbound.Count - 1;
+            bool firstShared = RoundWrapsShared();
+            for (int i = 0; i < n; i++)
+            {
+                if (i < far)
+                {
+                    ends[i] = farShared ? far : far - 1;
+                }
+                else
+                {
+                    ends[i] = firstShared ? n : n - 1;
+                }
+            }
+
+            return ends;
+        }
+
+        // Whether the return ends at the first stop itself (it was dropped from the round's end as a repeat).
+        bool RoundWrapsShared()
+        {
+            List<long> back = ReturnStops();
+            return back.Count > 0 && back[back.Count - 1] == Outbound[0];
         }
 
         /// <summary>Whether the line is usable: at least two stops, and a two-way line's return as long as it needs.</summary>

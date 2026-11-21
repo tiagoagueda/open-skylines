@@ -31,21 +31,23 @@ namespace OpenSkylines.Core.Transit
             public readonly List<float> LegSeconds = new List<float>();
             public readonly List<float> LegMetres = new List<float>();
 
-            /// <summary>Where the outbound ends on a two-way line (the far terminus), or the round's length.</summary>
-            public int OutboundCount;
+            /// <summary>For each place of the round, the furthest place a rider boarding there may ride to (see <see cref="TransitLine.SegmentEnds"/>); empty: all the way round but one.</summary>
+            public readonly List<int> SegmentEnds = new List<int>();
 
             /// <summary>Current seconds between vehicles; 0 when it is not running now.</summary>
             public int HeadwaySeconds;
 
-            /// <summary>Last place of the round a rider boarding at <paramref name="board"/> can stay on to (vehicles rest at termini and riders get off).</summary>
-            public int SegmentEnd(int board)
-            {
-                if (Shape == LineShape.Loop)
-                {
-                    return board + Round.Count - 1;
-                }
+            public int SegmentEnd(int board) => board < SegmentEnds.Count ? SegmentEnds[board] : board + Round.Count - 1;
 
-                return board < OutboundCount ? OutboundCount - 1 : Round.Count - 1;
+            /// <summary>The graph's line for a line definition: its round, ends and legs.</summary>
+            public static Line Of(TransitLine def, IReadOnlyList<float> legSeconds, IReadOnlyList<float> legMetres, int headwaySeconds)
+            {
+                var line = new Line { Id = def.Id, Mode = def.Mode, Shape = def.Shape, HeadwaySeconds = headwaySeconds };
+                line.Round.AddRange(def.RoundStops());
+                line.SegmentEnds.AddRange(def.SegmentEnds());
+                line.LegSeconds.AddRange(legSeconds);
+                line.LegMetres.AddRange(legMetres);
+                return line;
             }
         }
 

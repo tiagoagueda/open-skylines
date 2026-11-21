@@ -364,6 +364,9 @@ namespace OpenSkylines.Simulation.People
                 TripRequest t = outbox[i];
                 float metres = Unity.Mathematics.math.distance(t.From.Position, t.To.Position);
                 bool car = t.CarAvailable != 0 && metres > 1500f;
+
+                // Mode choice (TransitDemandSystem) may have decided already; otherwise a rule of thumb.
+                TravelMode mode = t.Mode != TravelMode.None ? t.Mode : car ? TravelMode.Car : metres < 1500f ? TravelMode.Walk : TravelMode.PublicTransport;
                 inbox.Add(new TripOutcome
                 {
                     TripId = t.TripId,
@@ -371,8 +374,8 @@ namespace OpenSkylines.Simulation.People
                     HouseholdId = t.HouseholdId,
                     PersonId = t.PersonId,
                     Purpose = t.Purpose,
-                    Mode = car ? TravelMode.Car : metres < 1500f ? TravelMode.Walk : TravelMode.PublicTransport,
-                    TravelSeconds = DayPlanner.EstimateTravelSeconds(metres, car),
+                    Mode = mode,
+                    TravelSeconds = t.Mode != TravelMode.None ? DayPlanner.EstimateTravelSeconds(metres, mode) : DayPlanner.EstimateTravelSeconds(metres, car),
                     Arrived = 1,
                 });
             }

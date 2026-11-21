@@ -58,7 +58,7 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Running cost per hour in service (crew with their overheads), cents.</summary>
         public long CostPerHourCents;
 
-        /// <summary>Fixed cost per vehicle a year whether it runs or not (insurance, inspection, licences), cents.</summary>
+        /// <summary>Fixed cost per vehicle a year whether it runs or not: the price spread over its working life (12 years for a bus, 25 for a tram), insurance and inspection. Cents.</summary>
         public long CostPerYearCents;
 
         /// <summary>Channels people get on through: all of them with all-door boarding, else the front door's.</summary>
@@ -84,31 +84,31 @@ namespace OpenSkylines.Core.Transit
             {
                 Id = "bus.city", Name = Translations.Mark("City bus, 12 m"), Mode = TransitMode.Bus, AssetId = VehiclesPack + "/city-bus",
                 Seats = 30, Capacity = 90, ComfortCapacity = 70, DoorChannels = 6, AllDoorBoarding = false,
-                PurchaseCents = 30_000_000, CostPerKmCents = 80, CostPerHourCents = 2_800, CostPerYearCents = 1_200_000,
+                PurchaseCents = 30_000_000, CostPerKmCents = 80, CostPerHourCents = 2_800, CostPerYearCents = 3_700_000,
             },
             new TransitVehicleType
             {
                 Id = "bus.articulated", Name = Translations.Mark("Articulated bus, 18 m"), Mode = TransitMode.Bus, AssetId = VehiclesPack + "/articulated-bus",
                 Seats = 45, Capacity = 140, ComfortCapacity = 110, DoorChannels = 8, AllDoorBoarding = true, BoardSeconds = 2f,
-                PurchaseCents = 45_000_000, CostPerKmCents = 110, CostPerHourCents = 2_800, CostPerYearCents = 1_600_000,
+                PurchaseCents = 45_000_000, CostPerKmCents = 110, CostPerHourCents = 2_800, CostPerYearCents = 5_300_000,
             },
             new TransitVehicleType
             {
                 Id = "trolleybus.standard", Name = Translations.Mark("Trolleybus, 12 m"), Mode = TransitMode.Trolleybus, AssetId = VehiclesPack + "/trolleybus",
                 Seats = 30, Capacity = 90, ComfortCapacity = 70, DoorChannels = 6,
-                PurchaseCents = 80_000_000, CostPerKmCents = 60, CostPerHourCents = 2_800, CostPerYearCents = 1_400_000,
+                PurchaseCents = 80_000_000, CostPerKmCents = 60, CostPerHourCents = 2_800, CostPerYearCents = 8_000_000,
             },
             new TransitVehicleType
             {
                 Id = "coach.standard", Name = Translations.Mark("Coach, 13 m"), Mode = TransitMode.Coach, AssetId = VehiclesPack + "/coach",
                 Seats = 53, Capacity = 53, ComfortCapacity = 53, DoorChannels = 1, BoardSeconds = 4.5f, AlightSeconds = 3f, DoorSeconds = 10f,
-                PurchaseCents = 35_000_000, CostPerKmCents = 90, CostPerHourCents = 3_000, CostPerYearCents = 1_500_000,
+                PurchaseCents = 35_000_000, CostPerKmCents = 90, CostPerHourCents = 3_000, CostPerYearCents = 4_500_000,
             },
             new TransitVehicleType
             {
                 Id = "tram.lowfloor", Name = Translations.Mark("Low-floor tram, 30 m"), Mode = TransitMode.Tram, AssetId = VehiclesPack + "/tram",
                 Seats = 60, Capacity = 200, ComfortCapacity = 160, DoorChannels = 10, AllDoorBoarding = true, BoardSeconds = 1.2f, AlightSeconds = 1f, DoorSeconds = 8f,
-                PurchaseCents = 300_000_000, CostPerKmCents = 250, CostPerHourCents = 3_200, CostPerYearCents = 4_000_000,
+                PurchaseCents = 300_000_000, CostPerKmCents = 250, CostPerHourCents = 3_200, CostPerYearCents = 14_000_000,
             },
         };
 

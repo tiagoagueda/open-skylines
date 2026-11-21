@@ -82,8 +82,17 @@ namespace OpenSkylines.Tests
         {
             var line = new TransitLine { Mode = TransitMode.Bus, Shape = LineShape.TwoWay };
             line.Outbound.AddRange(new long[] { 1, 2, 3, 4 });
-            Assert.That(line.RoundStops(), Is.EqualTo(new long[] { 1, 2, 3, 4, 4, 3, 2, 1 }));
-            Assert.That(line.TerminusIndices(), Is.EqualTo(new[] { 0, 4 }));
+            Assert.That(line.RoundStops(), Is.EqualTo(new long[] { 1, 2, 3, 4, 3, 2 }), "each terminus called at once");
+            Assert.That(line.TerminusIndices(), Is.EqualTo(new[] { 0, 3 }));
+            Assert.That(line.SegmentEnds(), Is.EqualTo(new[] { 3, 3, 3, 6, 6, 6 }), "out to the far terminus, back to the first (6 is 0 again)");
+
+            // A return on the other side of the street: the far terminus is where the return starts.
+            var other = new TransitLine { Mode = TransitMode.Bus, Shape = LineShape.TwoWay };
+            other.Outbound.AddRange(new long[] { 1, 2, 3 });
+            other.Return.AddRange(new long[] { 13, 12, 11 });
+            Assert.That(other.RoundStops(), Is.EqualTo(new long[] { 1, 2, 3, 13, 12, 11 }));
+            Assert.That(other.TerminusIndices(), Is.EqualTo(new[] { 0, 3 }));
+            Assert.That(other.SegmentEnds(), Is.EqualTo(new[] { 2, 2, 2, 5, 5, 5 }), "riders get off at 3 and at 11");
 
             // 40 minutes of running there and back: 12 % recovery shared by two termini, at least 3 minutes each.
             var plan = new ServicePlan(TransitMode.Bus, 2400f, 2);
@@ -100,6 +109,7 @@ namespace OpenSkylines.Tests
             loop.Outbound.AddRange(new long[] { 1, 2, 3 });
             Assert.That(loop.RoundStops(), Is.EqualTo(new long[] { 1, 2, 3 }));
             Assert.That(loop.TerminusIndices(), Is.EqualTo(new[] { 0 }));
+            Assert.That(loop.SegmentEnds(), Is.EqualTo(new[] { 2, 3, 4 }), "round the loop but one stop");
         }
 
         static StopQueues QueueAt(int line, int index, int people, ulong tick = 0)
@@ -171,16 +181,10 @@ namespace OpenSkylines.Tests
 
         static TransitGraph.Line TwoWay(int id, int headway, params long[] stops)
         {
-            var line = new TransitGraph.Line { Id = id, Mode = TransitMode.Bus, Shape = LineShape.TwoWay, HeadwaySeconds = headway, OutboundCount = stops.Length };
-            line.Round.AddRange(stops);
-            line.Round.AddRange(stops.Reverse());
-            for (int i = 0; i < line.Round.Count; i++)
-            {
-                line.LegSeconds.Add(90f);
-                line.LegMetres.Add(500f);
-            }
-
-            return line;
+            var def = new TransitLine { Id = id, Mode = TransitMode.Bus, Shape = LineShape.TwoWay };
+            def.Outbound.AddRange(stops);
+            int n = def.RoundStops().Count;
+            return TransitGraph.Line.Of(def, Enumerable.Repeat(90f, n).ToList(), Enumerable.Repeat(500f, n).ToList(), headway);
         }
 
         [Test]
@@ -198,8 +202,9 @@ namespace OpenSkylines.Tests
             Assert.That(direct.InVehicleMetres, Is.EqualTo(1500f));
 
             Journey back = planner.Plan(1500, 0, 0, 0);
-            Assert.That(back.Legs[0].BoardAt, Is.EqualTo(4), "the return direction");
-            Assert.That(back.Legs[0].AlightAt, Is.EqualTo(7));
+            Assert.That(back.Legs[0].BoardAt, Is.EqualTo(3), "the return direction, from the far terminus");
+            Assert.That(back.Legs[0].AlightAt, Is.EqualTo(0), "back at the first stop");
+            Assert.That(back.InVehicleSeconds, Is.EqualTo(270f));
 
             // Origin far from stop 1's reach on line 2's side: change at stop 3.
             Journey change = planner.Plan(0, 0, 1000, 1000);
@@ -272,7 +277,7 @@ namespace OpenSkylines.Tests
             TransitRules rules = TransitRules.Default();
             TransitVehicleType bus = TransitVehicleCatalog.Type("bus.city");
             var month = new LineMonth { VehicleKm = 10_000, VehicleHours = 700, Fleet = 6, FaresCents = 2_000_000 };
-            long cost = 80L * 10_000 + 2_800L * 700 + 1_200_000L * 6 / 12;
+            long cost = 80L * 10_000 + 2_800L * 700 + bus.CostPerYearCents * 6 / 12;
             Assert.That(TransitAccounting.OperatorCost(bus, month), Is.EqualTo(cost));
 
             LineAccounts own = TransitAccounting.Settle(rules.Operator(TransitOperator.MunicipalId), bus, month);
