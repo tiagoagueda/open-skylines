@@ -359,6 +359,9 @@ editor tool (outside the game) for making and packaging assets.
 
 **M11. Multiplayer**
 Lockstep over the command stream, desync detection, join-in-progress.
+Two ways to play: each human or AI governs its own municipality, or
+co-op, where several humans share the government of one municipality in
+different roles (mayor, treasurer, transport manager, ...).
 
 ## Decisions
 
@@ -467,6 +470,13 @@ From Tiago, 19 November 2026.
 - **Neighbours compete and co-operate through the normal systems:**
   competing for firms and residents, agreeing shared services and
   projects, exactly as with AI neighbours. No special multiplayer rules.
+- **Co-op mode: shared government of one municipality** (Tiago, 21
+  November 2026). Besides each player governing their own municipality,
+  several humans can share one: for example player 1 is mayor, player 2
+  is treasurer, player 3 runs public transport. Each role has its own
+  powers; roles nobody takes are run by AI. Both modes can mix in one game
+  (a co-op municipality next to a rival human or an AI one). See
+  [politics](design/POLITICS.md).
 - **The project will be public,** with no fixed milestone gate for when.
   Contributions are very welcome: a contribution guide, a code of conduct,
   and the design files as the reference for decisions.

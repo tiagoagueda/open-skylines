@@ -39,6 +39,11 @@ from Tiago's answers. Decisions are dated; open points are marked **Open**.
 - Mouse-oriented gameplay first, with keyboard shortcuts.
 - Nothing in the design rules out gamepad support later.
 
+## Co-op (decided 21 November 2026)
+
+- In co-op, each player sees the tools, panels and advisors of their role;
+  other areas are read-only for them. See [politics](POLITICS.md).
+
 ## God mode (decided 19 November 2026)
 
 - God mode is a cheat chosen at the start. It can trigger any disaster by

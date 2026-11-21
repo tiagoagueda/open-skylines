@@ -91,6 +91,33 @@ In normal play the player stays local government only.
   for the next election.
 - An AI mayor governs according to their party's ideology and promises.
 
+## Co-op: shared government (decided 21 November 2026)
+
+A way to play alongside the usual setup where each human or AI governs
+its own municipality: several humans share the government of one
+municipality, each in a role.
+
+- **Roles** are offices of the municipality, for example mayor, treasurer
+  (budget, taxes, debt), public transport manager (lines, fares, fleet),
+  planning (zoning, land-use plan proposals), utilities, services. The
+  ruleset defines the roles and what each may do, so a country ruleset or a
+  mod can add or split roles.
+- **Powers follow the role.** A player can only act in their area; the
+  treasurer sets the money each department gets, and the others spend
+  within it. Decisions that need the assembly still go through it.
+- **The mayor leads.** The mayor appoints players to roles (and can
+  reshuffle), resolves conflicts between departments, and is the one
+  elected. Losing the election ends the whole team's term, as in real
+  life; the team carries on as the opposition.
+- **Empty roles are run by AI** following the mayor's party line, and a
+  player who drops out hands their role to the AI until they return.
+- **Mixed games.** Co-op municipalities and single-player municipalities
+  (human or AI) can be in the same game, so a team can face a rival human
+  mayor next door.
+
+**Open:** whether role players can disagree in public (and so affect
+opinion), and whether a team can split into rival parties.
+
 ## Built (19 November 2026)
 
 The first version of everything above except agreements with neighbouring
