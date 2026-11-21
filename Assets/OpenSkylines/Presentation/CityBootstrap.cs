@@ -56,6 +56,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<Buildings.BuildingPresenter>(city);
             AddIfMissing<Assets.PlacedAssetPresenter>(city);
             AddIfMissing<PropTool>(city);
+            AddIfMissing<ParallelTool>(city);
             AddIfMissing<DevCommandLine>(city);
             AddIfMissing<GameSpeedControls>(city);
             AddIfMissing<SkyPresenter>(city);

@@ -21,6 +21,8 @@ namespace OpenSkylines.Core.Roads.Lanes
         public const string CountryLane = "core.country-lane";
         public const string Motorway = "core.motorway";
         public const string PedestrianStreet = "core.pedestrian-street";
+        public const string CycleTrack = "core.cycle-track";
+        public const string Footpath = "core.footpath";
 
         /// <summary>The preset the road tool starts with.</summary>
         public const string Default = LocalStreet;
@@ -142,6 +144,18 @@ namespace OpenSkylines.Core.Roads.Lanes
             yield return new CrossSection(PedestrianStreet, Translations.Mark("Pedestrian street"), RoadClass.Footway, 10f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 3f, Surface.Calcada), L(LaneType.Sidewalk, Both, 3f, Surface.Calcada),
+            });
+
+            // A two-way cycle track on its own alignment, 3 m: the parallel tool lays it beside streets.
+            yield return new CrossSection(CycleTrack, Translations.Mark("Cycle track"), RoadClass.Footway, 30f * Kmh, new[]
+            {
+                L(LaneType.Biking, B, 1.5f), L(LaneType.Biking, F, 1.5f),
+            });
+
+            // A 2.4 m footpath, wide enough for two people to pass.
+            yield return new CrossSection(Footpath, Translations.Mark("Footpath"), RoadClass.Footway, 6f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 1.2f, Surface.Gravel), L(LaneType.Sidewalk, Both, 1.2f, Surface.Gravel),
             });
         }
     }

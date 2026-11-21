@@ -355,6 +355,8 @@ namespace OpenSkylines.UI
                 case RoadPresets.CountryLane: return "fence";
                 case RoadPresets.Motorway: return "car";
                 case RoadPresets.PedestrianStreet: return "footprints";
+                case RoadPresets.CycleTrack: return "bike";
+                case RoadPresets.Footpath: return "signpost";
             }
 
             return preset.Class switch

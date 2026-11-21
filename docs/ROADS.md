@@ -61,7 +61,10 @@ upkeep cost per square metre.
 left-hand traffic (`CrossSection.Mirrored`, strip order reversed). Built in:
 local street (12 m, the original road), local street with parking, one-way
 street, collector, avenue, rural road, country lane, motorway, pedestrian
-street. Packages will register more (`RoadPresets.Register`).
+street, cycle track (3 m, two ways) and footpath (2.4 m, gravel). Packages
+will register more (`RoadPresets.Register`). To lay several roads, tracks,
+lines and rows of trees side by side along one path, see the parallel tool
+in [PARALLEL.md](PARALLEL.md).
 
 **Composing** (`CrossSectionEdits`): every edit returns a new cross-section.
 Whole-road edits: `WithSidewalks`, `WithParking`, `WithBikeLanes`,

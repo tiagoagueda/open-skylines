@@ -42,6 +42,7 @@ ICONS = sorted(set("""
     square-parking move-right merge fence footprints
     lamp-floor lamp lightbulb bike mail recycle signpost cone
     circle-parking waypoints bus-front
+    flip-horizontal-2 arrow-left-right copy
 """.split()))
 
 

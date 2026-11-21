@@ -183,6 +183,7 @@ namespace OpenSkylines.UI
         BusStop,
         BusShelter,
         BusLine,
+        Parallel,
     }
 
     /// <summary>
@@ -368,6 +369,7 @@ namespace OpenSkylines.UI
             [IconKind.BusStop] = "signpost",
             [IconKind.BusShelter] = "bus-front",
             [IconKind.BusLine] = "waypoints",
+            [IconKind.Parallel] = "rows-3",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

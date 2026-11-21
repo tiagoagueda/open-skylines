@@ -70,6 +70,7 @@ closes. Commands are not case sensitive.
 | `people stub <homes> <jobs>` | Adds stand-in homes and jobs until zoning builds real ones (developer) | Simulation, through the command queue (`AddStubHomesAndJobsCommand`) |
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
 | `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h> \| slope [terrain\|adapt\|elevated]]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; `road slope` shows or sets how new roads meet the ground (follow the terrain, constant slope with the terrain adapted, constant slope elevated where high); without arguments, shows the cross-section | This computer (the road tool); building goes through the command queue |
+| `parallel [templates \| use <id> \| add <kind> <preset> <offset> [spacing] \| set <n> offset\|preset\|spacing\|phase\|turn\|reversed <value> \| remove <n> \| save [name] \| delete <id> \| reload \| build <x1> <z1> <x2> <z2> [<bend x> <bend z>]]` | Shows the template the parallel tool lays: each strand left to right with its preset, offset from the path, width and the clear gap to the next. Edits it to the centimetre (kinds `road`, `rail`, `utility`, `props`; offsets in metres right of the path, negative left; rail presets by id or words such as `heavy single none`), saves it as your own (`<persistent data>/ParallelTemplates`), deletes a saved one, reads the folder again, or lays it along a straight or bent path in map metres. See [PARALLEL.md](PARALLEL.md) | This computer (the parallel tool); `build` goes through the command queue (`BuildParallelCommand`) |
 | `lanes` | Counts lanes, turns, conflicts and junctions by control | Read only |
 | `rail [<kind> <tracks> <electrification> <system> <gauge> \| dual \| <preset>]` | Chooses the railway preset, one axis at a time and in any order: kind (`light`, `metro`, `commuter`, `heavy`, `hs`), tracks (`single`, `double`, `triple`, `quad`), electrification (`none`, `overhead`, `third`), power system (`25kV`, `15kV`, `3kV DC`, `1.5kV DC`, `750V DC`), gauge (`standard`, `iberian`, or millimetres) and `dual` for dual gauge (`single-gauge` to go back); or a preset id. Shows the preset: width, speed, clearance, tightest curve, steepest grade, cost a km and who builds it | This computer (the rail tool, when it comes) |
 | `rail list [words...]` | Lists the railway presets whose ids contain every word (`rail list heavy quad iberian`) | Read only |
@@ -158,6 +159,16 @@ games stay deterministic and replay the same. Systems add commands with
 | Click, then Enter (bus line tool) | Click the depot, then the stops in order; Enter opens the line. [ and ] set its buses; right click or Esc takes back the last stop |
 | Z | Zoning: paint the last zone type used (pick others on the toolbar) |
 | Left button (zoning) | Paint the zone, remove zoning, start a building on the plot, or demolish, depending on the tool |
+| B | Networks in parallel: lay the strands of a template (street, trees, cycle track, tracks, lines) side by side along one path, straight; opens the parallel menu on the toolbar, which also has curved and beside existing roads |
+| Left button (parallel) | Straight or curved: click the start (and the bend), then the end; the next stretch carries on from there. Beside roads: click a road, Shift+click the next one on, then click a chosen road again or press Enter to build |
+| Tab, Shift+Tab (parallel) | Pick the next or previous strand (also a click on its pictogram in the menu) |
+| [ and ] (parallel) | Move the picked strand 0.5 m left or right; with Shift, 0.1 m |
+| M, R, N, Shift+N (parallel) | Mirror the picked strand to the other side; build it the other way round; its next or previous preset |
+| Insert, Delete (parallel) | Copy the picked strand 4 m to its right; remove it |
+| X (parallel) | Turn the path round, so left and right swap |
+| G (parallel) | How roads in the template meet the ground, as with the road tool |
+| Ctrl+S (parallel) | Save the template as your own |
+| Right click, Esc (parallel) | Drop the path being drawn; again, leave the tool |
 | T | Props and trees: place one at a time (pick the prop in the props menu on the toolbar) |
 | Left button (props) | Place the prop; in a row, click the start, then the end (the next row carries on from there); remove takes the props within the reach |
 | R, Shift+R (props) | Turn the prop 15°, or 1°; in a row, turn every prop from the row's direction |
