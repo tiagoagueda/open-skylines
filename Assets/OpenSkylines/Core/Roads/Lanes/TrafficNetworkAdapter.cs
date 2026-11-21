@@ -57,6 +57,11 @@ namespace OpenSkylines.Core.Roads.Lanes
                 // Sidewalks run Start to End; vehicle lanes run in their travel direction. Both match From and To.
                 trafficLane[i] = builder.AddLane(kind, lane.FromJunction, lane.ToJunction, ToPolyline(lane.Curve, lane.Length),
                     lane.SpeedLimit * SurfaceInfo.Of(lane.Surface).SpeedFactor, (long)lane.Key);
+                if (kind == LaneKind.Parking)
+                {
+                    builder.SetKerbParking(trafficLane[i], lane.Kerb);
+                }
+
                 roadLane.Add(i);
             }
 

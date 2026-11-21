@@ -91,6 +91,24 @@ kerb parking, cycle lanes, bus lanes, wide (4.5 m) or narrow (1.5 m)
 pavements, trees, tram tracks and trolleybus wires. `RoadSupplements.Apply`,
 `Toggle`, `Has`, `Of(section)`.
 
+**Kerbside parking** (`CrossSection.Kerb`, `KerbParking` in Core/Transport)
+applies to every parking strip of a road: bays parallel (2.2 m strip, 5.5 m
+per car), angled at 45° (4.8 m strip, 3.5 m per car) or perpendicular (5 m
+strip, 2.5 m per car), and bays reserved per 100 m of kerb for disabled
+drivers (longer or wider bays), charging, loading (10 m parallel), taxis,
+police and ambulances. Reserved bays come first along each kerb (at least one
+when set; the least needed dropped first on a short kerb), general bays after;
+private cars only use general bays. `KerbParkingChoices` is the HUD and
+console's API.
+
+**Chargers** at charging bays (`ChargerKind`, `Chargers`): AC 7.4 kW (stays
+up to 12 h), AC 22 kW (4 h; cars draw 11 kW), DC 50 kW (1 h) and DC 150 kW
+(30 min), giving about 40, 60, 280 and 670 km of range an hour at 0.18 kWh/km.
+Each road's chargers are one power consumer on the road's own low-voltage
+cable (DC 150 kW needs medium voltage), drawing their average load, shed first;
+without the cable they have no power (`UtilityStatus.Chargers`,
+`ChargerPower`). Electric cars do not yet choose them or charge.
+
 **Overhead wires** (`CrossSection.Overhead`, flags): trolleybus wires over
 driving or bus lanes, tram catenary over tram track. They are saved with the
 road and survive mirroring and reversing. Trams and trolleybuses do not run yet.

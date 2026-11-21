@@ -1,5 +1,6 @@
 using System;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Transport;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Roads.Lanes
@@ -178,7 +179,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                 // Insert between the outer strips (sidewalk, planting, buffer, median edge) and the carriageway.
                 int at = OuterEdgeIndex(copy, right);
                 LaneDirection direction = NearestTravelDirection(copy, at, right);
-                copy.Lanes.Insert(at, new LaneSpec(type, direction));
+                float width = type == LaneType.Parking ? KerbParking.StripWidth(copy.Kerb.Layout) : 0f;
+                copy.Lanes.Insert(at, new LaneSpec(type, direction, width));
             }
 
             return copy;
@@ -474,6 +476,33 @@ namespace OpenSkylines.Core.Roads.Lanes
         {
             CrossSection copy = section.Clone();
             copy.Overhead = on ? copy.Overhead | wires : copy.Overhead & ~wires;
+            return copy;
+        }
+
+        /// <summary>Lays the bays of every parking strip out parallel, angled or perpendicular to the kerb; the strips widen or narrow to fit.</summary>
+        public static CrossSection WithParkingLayout(this CrossSection section, ParkingLayout layout)
+        {
+            CrossSection copy = section.Clone();
+            copy.Kerb.Layout = layout;
+            float width = KerbParking.StripWidth(layout);
+            for (int i = 0; i < copy.Lanes.Count; i++)
+            {
+                if (copy.Lanes[i].Type == LaneType.Parking)
+                {
+                    LaneSpec lane = copy.Lanes[i];
+                    lane.Width = width;
+                    copy.Lanes[i] = lane;
+                }
+            }
+
+            return copy;
+        }
+
+        /// <summary>Reserves <paramref name="perHundred"/> kerb bays per 100 m for a special use (disabled drivers, charging, loading, taxis, police, ambulances); 0 takes the reservation away.</summary>
+        public static CrossSection WithReservedBays(this CrossSection section, BayUse use, int perHundred)
+        {
+            CrossSection copy = section.Clone();
+            copy.Kerb = copy.Kerb.With(use, perHundred);
             return copy;
         }
 

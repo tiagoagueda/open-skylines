@@ -95,6 +95,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         public VehicleMask Allowed;
         public TurnMask Turns;
 
+        /// <summary>Parking lanes: the road's bay layout and reservations.</summary>
+        public OpenSkylines.Core.Transport.KerbParking Kerb;
+
         /// <summary>Centre of the lane in travel direction, between the junctions (trimmed).</summary>
         public Bezier3 Curve;
 

@@ -1625,6 +1625,62 @@ msgstr ""
 msgid "Trolleybus wires"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Angled parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Perpendicular parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Parallel parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Bays for disabled drivers"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Charging bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Loading bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Taxi rank"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Police bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Ambulance bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Parking bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "AC charger, 22 kW: a few hours"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "DC charger, 50 kW: under an hour"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "DC charger, 150 kW: a short stop, needs medium voltage"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "AC charger, 7.4 kW: long stays"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -3992,6 +4048,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Constant slope, elevated where high (G)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} per 100 m"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs

@@ -38,6 +38,7 @@ ICONS = sorted(set("""
     building blocks store warehouse tractor trees paintbrush construction trash-2
     folder-open package package-plus file-up ruler save circle-check store briefcase
     ticket tractor hospital train-front user rotate-ccw grid-3x3 scan link ban tag
+    battery-charging accessibility siren ambulance car-taxi-front rectangle-horizontal rectangle-vertical slash
     gamepad-2 trophy box
     square-parking move-right merge fence footprints
     lamp-floor lamp lightbulb bike mail recycle signpost cone

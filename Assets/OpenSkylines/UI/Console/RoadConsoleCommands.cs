@@ -7,6 +7,7 @@ using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation.Roads;
 using Unity.Entities;
@@ -28,7 +29,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
+                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
                 Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
             });
@@ -93,6 +94,15 @@ namespace OpenSkylines.UI
             {
                 case "parking" when on.HasValue:
                     next = current.WithParking(RoadSide.Both, on.Value);
+                    break;
+                case "parking" when args.Length > 1 && KerbParkingChoices.TryParseLayout(args[1], out ParkingLayout layout):
+                    next = KerbParkingChoices.SetLayout(current, layout);
+                    break;
+                case "bays" when args.Length > 2 && KerbParkingChoices.TryParseUse(args[1], out BayUse use) && int.TryParse(args[2], out int perHundred):
+                    next = KerbParkingChoices.SetReserved(current, use, perHundred);
+                    break;
+                case "charger" when args.Length > 1 && KerbParkingChoices.TryParseCharger(args[1], out ChargerKind charger):
+                    next = KerbParkingChoices.SetCharger(current, charger);
                     break;
                 case "bikes" when on.HasValue:
                     next = current.WithBikeLanes(RoadSide.Both, on.Value);

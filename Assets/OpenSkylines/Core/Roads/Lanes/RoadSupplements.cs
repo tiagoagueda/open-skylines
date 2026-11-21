@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Transport;
 
 namespace OpenSkylines.Core.Roads.Lanes
 {
@@ -330,6 +331,123 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
 
             return list;
+        }
+    }
+
+    /// <summary>
+    /// Kerbside parking choices for the HUD and console: bay layout, bays
+    /// reserved for special uses, and the charger at charging bays. Each
+    /// choice adds parking to a road that has none.
+    /// </summary>
+    public static class KerbParkingChoices
+    {
+        public static readonly ParkingLayout[] Layouts = { ParkingLayout.Parallel, ParkingLayout.Angled, ParkingLayout.Perpendicular };
+
+        public static readonly BayUse[] Uses =
+        {
+            BayUse.Disabled, BayUse.EvCharging, BayUse.Loading, BayUse.Taxi, BayUse.Police, BayUse.Ambulance,
+        };
+
+        static CrossSection WithParking(CrossSection section) =>
+            section.Has(LaneType.Parking) ? section : section.WithParking(RoadSide.Both, true);
+
+        public static CrossSection SetLayout(CrossSection section, ParkingLayout layout) => WithParking(section).WithParkingLayout(layout);
+
+        /// <summary>Reserves <paramref name="perHundred"/> bays per 100 m for a use; 0 takes them away (and keeps the parking).</summary>
+        public static CrossSection SetReserved(CrossSection section, BayUse use, int perHundred) =>
+            (perHundred > 0 ? WithParking(section) : section).WithReservedBays(use, perHundred);
+
+        /// <summary>Turns a use on (one bay per 100 m, two for charging) or off.</summary>
+        public static CrossSection ToggleReserved(CrossSection section, BayUse use) =>
+            SetReserved(section, use, section.Kerb.PerHundred(use) > 0 && section.Has(LaneType.Parking) ? 0 : use == BayUse.EvCharging ? 2 : 1);
+
+        /// <summary>Chooses the charger at charging bays, adding charging bays if there were none.</summary>
+        public static CrossSection SetCharger(CrossSection section, ChargerKind charger)
+        {
+            CrossSection next = section.Kerb.EvCharging > 0 && section.Has(LaneType.Parking) ? section.Clone() : SetReserved(section, BayUse.EvCharging, 2);
+            next.Kerb.Charger = charger;
+            return next;
+        }
+
+        public static string LayoutName(ParkingLayout layout) => layout switch
+        {
+            ParkingLayout.Angled => Translations.Mark("Angled parking"),
+            ParkingLayout.Perpendicular => Translations.Mark("Perpendicular parking"),
+            _ => Translations.Mark("Parallel parking"),
+        };
+
+        public static string LayoutIcon(ParkingLayout layout) => layout switch
+        {
+            ParkingLayout.Angled => "slash",
+            ParkingLayout.Perpendicular => "rectangle-vertical",
+            _ => "rectangle-horizontal",
+        };
+
+        public static string UseName(BayUse use) => use switch
+        {
+            BayUse.Disabled => Translations.Mark("Bays for disabled drivers"),
+            BayUse.EvCharging => Translations.Mark("Charging bays"),
+            BayUse.Loading => Translations.Mark("Loading bays"),
+            BayUse.Taxi => Translations.Mark("Taxi rank"),
+            BayUse.Police => Translations.Mark("Police bays"),
+            BayUse.Ambulance => Translations.Mark("Ambulance bays"),
+            _ => Translations.Mark("Parking bays"),
+        };
+
+        public static string UseIcon(BayUse use) => use switch
+        {
+            BayUse.Disabled => "accessibility",
+            BayUse.EvCharging => "battery-charging",
+            BayUse.Loading => "truck",
+            BayUse.Taxi => "car-taxi-front",
+            BayUse.Police => "siren",
+            BayUse.Ambulance => "ambulance",
+            _ => "square-parking",
+        };
+
+        public static string ChargerName(ChargerKind charger) => charger switch
+        {
+            ChargerKind.AcFast => Translations.Mark("AC charger, 22 kW: a few hours"),
+            ChargerKind.DcFast => Translations.Mark("DC charger, 50 kW: under an hour"),
+            ChargerKind.DcHigh => Translations.Mark("DC charger, 150 kW: a short stop, needs medium voltage"),
+            _ => Translations.Mark("AC charger, 7.4 kW: long stays"),
+        };
+
+        public static bool TryParseLayout(string text, out ParkingLayout layout)
+        {
+            switch ((text ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "parallel": layout = ParkingLayout.Parallel; return true;
+                case "angled": case "diagonal": layout = ParkingLayout.Angled; return true;
+                case "perpendicular": case "bay": layout = ParkingLayout.Perpendicular; return true;
+                default: layout = default; return false;
+            }
+        }
+
+        public static bool TryParseUse(string text, out BayUse use)
+        {
+            switch ((text ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "disabled": use = BayUse.Disabled; return true;
+                case "ev": case "charging": use = BayUse.EvCharging; return true;
+                case "loading": case "delivery": use = BayUse.Loading; return true;
+                case "taxi": use = BayUse.Taxi; return true;
+                case "police": use = BayUse.Police; return true;
+                case "ambulance": use = BayUse.Ambulance; return true;
+                default: use = default; return false;
+            }
+        }
+
+        public static bool TryParseCharger(string text, out ChargerKind charger)
+        {
+            switch ((text ?? string.Empty).Trim().ToLowerInvariant())
+            {
+                case "ac": case "ac7": case "slow": charger = ChargerKind.AcSlow; return true;
+                case "ac22": charger = ChargerKind.AcFast; return true;
+                case "dc": case "dc50": charger = ChargerKind.DcFast; return true;
+                case "dc150": case "hpc": charger = ChargerKind.DcHigh; return true;
+                default: charger = default; return false;
+            }
         }
     }
 }

@@ -85,6 +85,9 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Optional id of the road segment this lane belongs to, for the road code's own bookkeeping.</summary>
         public long RoadId { get; internal set; }
 
+        /// <summary>Parking lanes: how the bays are laid out and which are reserved.</summary>
+        public OpenSkylines.Core.Transport.KerbParking Kerb { get; internal set; }
+
         public float Length => Path.Length;
 
         /// <summary>Turns attached at this lane's start.</summary>
@@ -396,6 +399,9 @@ namespace OpenSkylines.Core.Traffic
             m_Network.LaneList.Add(lane);
             return lane.Id;
         }
+
+        /// <summary>Sets how a parking lane's bays are laid out and reserved.</summary>
+        public void SetKerbParking(int lane, OpenSkylines.Core.Transport.KerbParking kerb) => m_Network.LaneList[lane].Kerb = kerb;
 
         /// <summary>
         /// A vehicle turn from the end of <paramref name="fromLane"/> to the start of

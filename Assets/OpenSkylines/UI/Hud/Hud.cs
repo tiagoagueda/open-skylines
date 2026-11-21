@@ -8,6 +8,7 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
@@ -239,6 +240,42 @@ namespace OpenSkylines.UI
                 for (int i = 0; i < RoadSupplements.Street.Length; i++)
                 {
                     Supplement(RoadSupplements.Street[i], "street", 400 + i);
+                }
+
+                // Kerbside parking: layout of the bays, bays reserved for special uses, chargers.
+                void Parking(string id, string row, int order, string name, string icon, System.Func<bool> selected, System.Func<CrossSection, CrossSection> apply, System.Func<string> value = null) =>
+                    HudRegistry.Register(new HudMenuOption
+                    {
+                        Id = id, Group = "Roads", Row = row, Order = order, Name = name, LucideIcon = icon, IsSelected = selected, Value = value,
+                        Select = () =>
+                        {
+                            CrossSection next = apply(RoadTool.Section);
+                            if (next.Validate().Count == 0) RoadTool.Section = next;
+                            if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
+                        },
+                    });
+                bool HasParking() => RoadTool.Section.Has(LaneType.Parking);
+                for (int i = 0; i < KerbParkingChoices.Layouts.Length; i++)
+                {
+                    ParkingLayout layout = KerbParkingChoices.Layouts[i];
+                    Parking("road.parking." + layout, "parking", 500 + i, KerbParkingChoices.LayoutName(layout), KerbParkingChoices.LayoutIcon(layout),
+                        () => HasParking() && RoadTool.Section.Kerb.Layout == layout, s => KerbParkingChoices.SetLayout(s, layout));
+                }
+
+                for (int i = 0; i < KerbParkingChoices.Uses.Length; i++)
+                {
+                    BayUse use = KerbParkingChoices.Uses[i];
+                    Parking("road.bays." + use, "parking", 510 + i, KerbParkingChoices.UseName(use), KerbParkingChoices.UseIcon(use),
+                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0, s => KerbParkingChoices.ToggleReserved(s, use),
+                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0 ? Translations.T("{0} per 100 m", RoadTool.Section.Kerb.PerHundred(use)) : null);
+                }
+
+                for (int i = 0; i < Chargers.All.Length; i++)
+                {
+                    ChargerKind charger = Chargers.All[i];
+                    Parking("road.charger." + charger, "chargers", 530 + i, KerbParkingChoices.ChargerName(charger), Chargers.Icon(charger),
+                        () => HasParking() && RoadTool.Section.Kerb.EvCharging > 0 && RoadTool.Section.Kerb.Charger == charger,
+                        s => KerbParkingChoices.SetCharger(s, charger));
                 }
             }
 

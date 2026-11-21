@@ -26,6 +26,9 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Wires over the road for trolleybuses or trams (saved by the core.junctions section).</summary>
         public OverheadWires Overhead;
+
+        /// <summary>Layout and reserved bays of the parking strips (saved by the core.junctions section).</summary>
+        public OpenSkylines.Core.Transport.KerbParking Kerb;
     }
 
     /// <summary>One strip of a segment's cross-section, left to right looking from Start to End.</summary>
@@ -60,6 +63,7 @@ namespace OpenSkylines.Core.Roads
                 Class = info.Class,
                 SpeedLimit = info.SpeedLimit,
                 Overhead = info.Overhead,
+                Kerb = info.Kerb,
             };
 
             DynamicBuffer<SegmentLane> lanes = em.GetBuffer<SegmentLane>(segment, isReadOnly: true);
@@ -98,6 +102,7 @@ namespace OpenSkylines.Core.Roads
                 SpeedLimit = section.SpeedLimit,
                 HalfWidth = section.HalfWidth,
                 Overhead = section.Overhead,
+                Kerb = section.Kerb,
             };
 
             if (em.HasComponent<RoadCrossSectionInfo>(segment))

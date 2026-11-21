@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Transport;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Roads.Lanes
@@ -104,6 +105,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Wires over the road for trolleybuses or trams.</summary>
         public OverheadWires Overhead;
 
+        /// <summary>How the bays of every parking strip are laid out and reserved.</summary>
+        public KerbParking Kerb;
+
         public CrossSection()
         {
         }
@@ -119,7 +123,7 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public CrossSection Clone()
         {
-            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes) { Overhead = Overhead };
+            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes) { Overhead = Overhead, Kerb = Kerb };
             copy.Modules.AddRange(Modules);
             return copy;
         }
@@ -378,6 +382,11 @@ namespace OpenSkylines.Core.Roads.Lanes
             if (Overhead != OverheadWires.None)
             {
                 text.Append(" ^").Append(Overhead);
+            }
+
+            if (!Kerb.Equals(default(KerbParking)) && Has(LaneType.Parking))
+            {
+                text.Append(" P:").Append(Kerb);
             }
 
             return text.ToString();

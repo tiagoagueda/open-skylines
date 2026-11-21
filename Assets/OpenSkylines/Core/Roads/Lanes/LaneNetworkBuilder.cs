@@ -78,6 +78,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Surface = spec.Surface,
                         Allowed = spec.Type.Allowed(),
                         Turns = spec.Turns,
+                        Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
                         Curve = curve,
                         Length = math.max(0.1f, curve.Length()),
                         Width = spec.Width,

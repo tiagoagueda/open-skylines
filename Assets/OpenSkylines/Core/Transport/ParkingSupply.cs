@@ -58,6 +58,13 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Kerb stretches: the parking lane and where along it the stretch starts, metres, for drawing the cars.</summary>
         public int KerbLane { get; set; } = -1;
         public float KerbStart { get; set; }
+
+        /// <summary>Kerb length of one bay, metres, and the angle cars stand at to the kerb, degrees (0 parallel).</summary>
+        public float BayMetres { get; set; } = ParkingSupply.KerbBayMetres;
+        public float BayAngle { get; set; }
+
+        /// <summary>Who may park here; private cars only use <see cref="BayUse.General"/> bays.</summary>
+        public BayUse Use { get; set; }
     }
 
     /// <summary>
@@ -116,14 +123,18 @@ namespace OpenSkylines.Core.Transport
         public int Parked { get { int n = 0; foreach (ParkingPlace p in m_Places) n += p.Parked; return n; } }
         public int Reserved { get { int n = 0; foreach (ParkingPlace p in m_Places) n += p.Reserved; return n; } }
 
-        public int CapacityOf(ParkingPlaceKind kind) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Kind == kind) n += p.Capacity; return n; }
+        /// <summary>General bays of a kind of place (reserved bays are counted by <see cref="BaysFor"/>).</summary>
+        public int CapacityOf(ParkingPlaceKind kind) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Kind == kind && p.Use == BayUse.General) n += p.Capacity; return n; }
+
+        /// <summary>Bays reserved for (or open to) one use.</summary>
+        public int BaysFor(BayUse use) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Use == use) n += p.Capacity; return n; }
         public int ParkedIn(ParkingPlaceKind kind) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Kind == kind) n += p.Parked; return n; }
 
         /// <summary>The nearest reachable place with a free bay within <paramref name="maxMetres"/>, or null.</summary>
-        public ParkingPlace NearestFree(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Free > 0);
+        public ParkingPlace NearestFree(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General);
 
         /// <summary>The nearest reachable place with a parked car within <paramref name="maxMetres"/>, or null: where someone's car waits.</summary>
-        public ParkingPlace NearestParked(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Parked > 0);
+        public ParkingPlace NearestParked(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Parked > 0 && p.Use == BayUse.General);
 
         public ParkingPlace Nearest(double x, double z, double maxMetres, Func<ParkingPlace, bool> accept)
         {

@@ -5,6 +5,7 @@ using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Traffic;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Traffic;
 using Unity.Mathematics;
 using RoadControl = OpenSkylines.Core.Roads.Lanes.IntersectionControl;
@@ -269,6 +270,72 @@ namespace OpenSkylines.Tests
     /// <summary>Road supplements, the wider range of presets, tram track and trolleybus wires.</summary>
     public class RoadSupplementTests
     {
+        [Test]
+        public void ParkingLayoutsWidenTheStripAndKeepTheirSettings()
+        {
+            CrossSection street = RoadPresets.Get(RoadPresets.LocalStreet);
+            CrossSection angled = KerbParkingChoices.SetLayout(street, ParkingLayout.Angled);
+            Assert.That(angled.Validate(), Is.Empty);
+            Assert.That(angled.Lanes.Where(l => l.Type == LaneType.Parking).Select(l => l.Width), Is.All.EqualTo(4.8f).Within(1e-4f));
+            Assert.That(angled.Lanes.Count(l => l.Type == LaneType.Parking), Is.EqualTo(2), "parking added on both sides");
+
+            CrossSection perpendicular = angled.WithParkingLayout(ParkingLayout.Perpendicular);
+            Assert.That(perpendicular.TotalWidth, Is.EqualTo(angled.TotalWidth + 0.4f).Within(1e-3f));
+
+            CrossSection reserved = KerbParkingChoices.ToggleReserved(perpendicular, BayUse.Disabled);
+            reserved = KerbParkingChoices.SetCharger(reserved, ChargerKind.DcFast);
+            Assert.That(reserved.Kerb.Disabled, Is.EqualTo(1));
+            Assert.That(reserved.Kerb.EvCharging, Is.EqualTo(2), "choosing a charger adds charging bays");
+            Assert.That(reserved.Kerb.Charger, Is.EqualTo(ChargerKind.DcFast));
+            Assert.That(reserved.Mirrored().Kerb, Is.EqualTo(reserved.Kerb));
+            Assert.That(reserved.Clone().Kerb, Is.EqualTo(reserved.Kerb));
+            Assert.That(KerbParkingChoices.ToggleReserved(reserved, BayUse.Disabled).Kerb.Disabled, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TrafficParkingLanesCarryTheKerbLayout()
+        {
+            CrossSection section = KerbParkingChoices.SetReserved(
+                KerbParkingChoices.SetLayout(RoadPresets.Get(RoadPresets.LocalStreet), ParkingLayout.Perpendicular), BayUse.Taxi, 1);
+            var input = new NetworkInput();
+            input.Nodes.Add(new NetworkInput.Node { Position = float3.zero });
+            input.Nodes.Add(new NetworkInput.Node { Position = new float3(200, 0, 0) });
+            input.Segments.Add(new NetworkInput.Segment { Key = 1, Start = 0, End = 1, Curve = Bezier3.Line(float3.zero, new float3(200, 0, 0)), Section = section });
+            input.ShapeJunctions();
+            TrafficNetwork traffic = TrafficNetworkAdapter.Build(LaneNetworkBuilder.Build(input)).Network;
+            Lane[] parking = traffic.Lanes.Where(l => l.Kind == LaneKind.Parking).ToArray();
+            Assert.That(parking, Has.Length.EqualTo(2));
+            foreach (Lane lane in parking)
+            {
+                Assert.That(lane.Kerb.Layout, Is.EqualTo(ParkingLayout.Perpendicular));
+                Assert.That(lane.Kerb.Taxi, Is.EqualTo(1));
+            }
+
+            Assert.That(traffic.Lanes.Where(l => l.Kind == LaneKind.Driving).Select(l => l.Kerb), Is.All.EqualTo(default(KerbParking)));
+        }
+
+        [Test]
+        public void ParkingWordsParse()
+        {
+            Assert.That(KerbParkingChoices.TryParseLayout("angled", out ParkingLayout layout) && layout == ParkingLayout.Angled);
+            Assert.That(KerbParkingChoices.TryParseUse("ev", out BayUse use) && use == BayUse.EvCharging);
+            Assert.That(KerbParkingChoices.TryParseCharger("dc150", out ChargerKind charger) && charger == ChargerKind.DcHigh);
+            foreach (BayUse u in KerbParkingChoices.Uses)
+            {
+                Assert.That(OpenSkylines.UI.LucideIcons.Shapes.ContainsKey(KerbParkingChoices.UseIcon(u)), Is.True, u.ToString());
+            }
+
+            foreach (ChargerKind c in Chargers.All)
+            {
+                Assert.That(OpenSkylines.UI.LucideIcons.Shapes.ContainsKey(Chargers.Icon(c)), Is.True, c.ToString());
+            }
+
+            foreach (ParkingLayout l in KerbParkingChoices.Layouts)
+            {
+                Assert.That(OpenSkylines.UI.LucideIcons.Shapes.ContainsKey(KerbParkingChoices.LayoutIcon(l)), Is.True, l.ToString());
+            }
+        }
+
         [Test]
         public void EverySupplementSwitchesOnAndOffCleanly()
         {
