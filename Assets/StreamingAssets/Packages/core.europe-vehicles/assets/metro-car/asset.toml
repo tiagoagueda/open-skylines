@@ -28,6 +28,7 @@ boarding_s = 1.0
 step_free = true
 loading_min = 0.0
 max_units = 8
+gauge_mm = 1435
 
 [vehicle_performance]
 acceleration_ms2 = 1.2

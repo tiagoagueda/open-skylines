@@ -106,6 +106,11 @@ namespace OpenSkylines.Core.Assets
         public double LoadingMinutes;
         /// <summary>Most vehicles of this kind run together as one (rail cars in a train, 1 elsewhere).</summary>
         public int MaxUnits = 1;
+        /// <summary>Rail only: the track gauge it runs on, millimetres (1435 standard, 1668 Iberian, 1000 metre gauge). 0 for road, water and air.</summary>
+        public int GaugeMm;
+
+        /// <summary>The standard gauge, 1435 mm: what a rail vehicle runs on unless its file says otherwise.</summary>
+        public const int StandardGaugeMm = 1435;
 
         // ---- [vehicle_performance] ----
 
@@ -318,6 +323,7 @@ namespace OpenSkylines.Core.Assets
             s.Doors = passengers == 0 ? 0 : standees ? 3 : 1;
             s.BoardingSeconds = passengers == 0 ? 0 : standees ? 2.0 : 5.0;
             s.StepFree = standees;
+            s.GaugeMm = mode == VehicleMode.Rail ? StandardGaugeMm : 0;
             s.CargoKind = cargoTonnes > 0 ? "general" : string.Empty;
             s.LoadingMinutes = cargoTonnes > 0 ? 30 : 0;
             s.PowerKw = s.Primary == EnergySource.None ? 0 : 100;
@@ -375,6 +381,7 @@ namespace OpenSkylines.Core.Assets
 
             s.LoadingMinutes = num(id, vehicle, "loading_min", s.LoadingMinutes);
             s.MaxUnits = (int)num(id, vehicle, "max_units", s.MaxUnits);
+            s.GaugeMm = (int)num(id, vehicle, "gauge_mm", s.GaugeMm);
 
             s.AccelerationMs2 = num(id, performance, "acceleration_ms2", s.AccelerationMs2);
             s.BrakingMs2 = num(id, performance, "braking_ms2", s.BrakingMs2);
@@ -447,6 +454,7 @@ namespace OpenSkylines.Core.Assets
             w.Set("step_free", StepFree);
             w.Set("loading_min", LoadingMinutes);
             w.Set("max_units", MaxUnits);
+            if (GaugeMm > 0) w.Set("gauge_mm", GaugeMm);
 
             w.Table("vehicle_performance");
             w.Set("acceleration_ms2", AccelerationMs2);

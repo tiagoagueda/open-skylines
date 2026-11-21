@@ -171,7 +171,12 @@ return {
   -- How long building takes: site and foundations, then each basement level,
   -- each floor, and the fit-out per 100 m2. A house takes about 7 months, a
   -- six-storey block a little over a year, a tower two to three years.
-  construction = { base_days = 120, days_per_basement_level = 25, days_per_floor = 30, days_per_100m2 = 1 },
+  -- Demolition likewise: set-up and strip-out, each storey taken down, each
+  -- basement broken out, and carting away per 100 m2. A house takes two to
+  -- three weeks, a six-storey block about two months, a tower half a year.
+  construction = { base_days = 120, days_per_basement_level = 25, days_per_floor = 30, days_per_100m2 = 1,
+                   demolition_base_days = 7, demolition_days_per_floor = 4,
+                   demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3 },
 
   -- Who runs what ------------------------------------------------------------
   -- Every city service is the municipality's. Courts and prisons stay with

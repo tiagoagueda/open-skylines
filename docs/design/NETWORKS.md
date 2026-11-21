@@ -269,3 +269,66 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
 Simplifications to revisit: treatment is part of each source; pressure uses
 the highest head that reaches a node rather than a solved network; a
 building joins the nearer end of the line it connects to.
+
+### Phase 2 as built (sewage, storm drains, groundwater, 21 November 2026)
+
+Code: `Core/Utilities/DrainageSolver.cs` and `Groundwater.cs` (pure C#,
+tested in `DrainageModelTests`), `Simulation/Utilities/UtilitySystem.Drainage.cs`,
+`GroundwaterSession.cs` and `GroundwaterSaveSection.cs`; the tool, map modes,
+menus and console share the electricity and water code.
+
+- **Ownership.** Three more layers, from the ruleset's `sewage` network:
+  `collection` (street sewers and lift stations), `treatment` (works and
+  interceptors of 800 mm and up, "saneamento em alta") and `storm` (storm
+  drains, outfalls, basins). Where the state or a regional company owns
+  treatment, the player asks for a connection to its interceptor
+  (`sewage.connection`, 300 L/s), as with bulk water. A scenario locks all
+  three with `utility.sewage`. `sewage_collected` and `sewage_treated` are
+  statistics rulesets can read.
+- **Sewers by gravity.** Sewers (200 to 1000 mm) and storm drains (300 to
+  1500 mm) are drawn like mains or laid under roads as modules (sewer under
+  the carriageway's centre 2.5 m down, storm drain beside it 1.6 m down).
+  Each runs full at its Manning capacity (n = 0.013): the 1 % figure in the
+  catalogue times the square root of its real fall, up to four times. A
+  pipe on level or slightly rising ground is laid at its least fall (1 in D)
+  and goes deeper towards its lower end, at most 3 m more than usual;
+  beyond that the sewage cannot get there without a lift station (100 L/s
+  over 15 m, needs power). Buildings connect to the nearest sewer within
+  80 m; their house drains always fall into it.
+- **Wastewater** is 80 % of the water each building got. It is routed as a
+  maximum flow to treatment works (50 or 400 L/s, by a river, lake or the
+  sea, need power) and interceptor connections. Works that are full or
+  without power spill the rest untreated (a storm overflow, counted for the
+  environment). What cannot get away backs up: the building's sewage
+  service is `BackedUp`, or `NoOutlet` when its sewers lead nowhere
+  downhill, and the time it began is kept for happiness later.
+- **Rain.** Runoff (from the sky's weather: rain and melt on wet ground)
+  falls on every road (its length times its width) and every roof (floor
+  area over floors). It goes into the storm drain under the road or within
+  reach of the building; where there is none, into the sewer (a combined
+  system, which then fills the works and overflows in heavy rain); where
+  there is neither, a street floods above 5 mm/h and a building above
+  15 mm/h. Storm drains end at outfalls (by water, no limit but the pipe)
+  and retention basins (20 000 m³, take up to 2 m³/s, empty at 150 L/s);
+  storm pumps lift where the ground rises. Flooded streets and buildings
+  show in the storm drain map mode, for traffic and damage later.
+- **Groundwater.** A 500 m grid over the map keeps the water table and its
+  pollution. The natural table, recharge and well yields come from the
+  geology (docs/GEOLOGY.md; a stand-in without it). Rain on unsealed
+  ground recharges (specific yield 15 %); wells and well fields
+  (`water.wellfield`, 4 boreholes, 60 L/s) lower the table in their cell,
+  and the drawdown spreads to neighbours over weeks and recovers over
+  months. A well gives its rating, or the geology's yield if less, less as
+  the table falls towards its pump, nothing below it. Sewage soaks in from
+  buildings with no sewer (a cesspit, all of it) or backing up (half);
+  pollution is the share of wastewater in the cell's water (1.25 million
+  m³), spreads slowly and halves every two years. Wells give less above
+  0.2 % and close at 1 %. Saved with the game; the natural table is read
+  from the geology again on load.
+
+Simplifications to revisit: each pipe's depth is judged on its own, so a
+long chain of level pipes never gets deeper; rising mains are lift
+stations straight to their outlet; basins empty at a fixed rate to
+nowhere in particular; pollution into rivers and the sea is only counted.
+Repainting the geology in the scenario editor (`PaintGeologyCommand`)
+calls `GroundwaterSession.GeologyChanged()` to re-read the natural table.

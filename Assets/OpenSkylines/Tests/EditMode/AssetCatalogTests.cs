@@ -52,7 +52,7 @@ namespace OpenSkylines.Tests
                 Assert.That(errors, Is.Empty, string.Join("\n", errors));
                 Assert.That(c.Growables.Count, Is.GreaterThanOrEqualTo(12));
                 Assert.That(c.Props.Count, Is.GreaterThanOrEqualTo(15));
-                Assert.That(c.Vehicles.Count, Is.EqualTo(33));
+                Assert.That(c.Vehicles.Count, Is.EqualTo(38));
                 Assert.That(c.All.Select(a => a.Key).Distinct().Count(), Is.EqualTo(c.All.Count));
                 Assert.That(c.All.All(a => a.Key != 0));
                 CatalogAsset plane = c.Find("core.europe-starter/tree-plane");
