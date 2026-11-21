@@ -23,7 +23,7 @@ from lowpoly import Mesh, write_glb  # noqa: E402
 from europe_starter import REPO, num, quote, write_metas  # noqa: E402
 
 PACKAGE_ID = "core.europe-vehicles"
-PACKAGE_VERSION = "1.0.0"
+PACKAGE_VERSION = "1.1.0"
 DEFAULT_OUT = os.path.join(REPO, "Assets", "StreamingAssets", "Packages", PACKAGE_ID)
 
 VEHICLES = []
@@ -561,6 +561,257 @@ def hot_air_balloon(m):
 
 
 # =============================================================================
+# Performance, energy, emissions and costs
+# =============================================================================
+
+# Typical generic European figures at 2025 prices, per vehicle (docs/ASSETS.md
+# "Vehicles"). Rail figures for powered cars are with their usual train; hauled
+# cars and wagons have no energy source of their own. Wear is set so that a
+# vehicle is about 90 % worn at the end of its life, `age` of it from age and
+# the rest from distance.
+#
+# Columns: seats, standing, wheelchair, crew, cargo m3, cargo kind, doors,
+# boarding s, step-free, loading min, max units.
+CAPACITY = {
+    "hatchback":            (4, 0, 0, 1, 0.3, "", 2, 5, False, 0, 1),
+    "saloon":               (4, 0, 0, 1, 0.45, "", 2, 5, False, 0, 1),
+    "estate":               (4, 0, 0, 1, 0.6, "", 2, 5, False, 0, 1),
+    "taxi":                 (4, 0, 0, 1, 0.45, "", 2, 6, False, 0, 1),
+    "police-car":           (3, 0, 0, 2, 0.5, "", 2, 5, False, 0, 1),
+    "panel-van":            (2, 0, 0, 1, 11.0, "parcels", 1, 5, False, 15, 1),
+    "rigid-lorry":          (1, 0, 0, 1, 40.0, "general", 1, 5, False, 30, 1),
+    "articulated-lorry":    (1, 0, 0, 1, 90.0, "general", 1, 5, False, 45, 1),
+    "city-bus":             (30, 60, 1, 1, 0, "", 3, 2.0, True, 0, 1),
+    "articulated-bus":      (45, 95, 2, 1, 0, "", 4, 2.0, True, 0, 1),
+    "trolleybus":           (30, 60, 1, 1, 0, "", 3, 2.0, True, 0, 1),
+    "coach":                (53, 0, 1, 1, 0, "", 1, 4.0, False, 0, 1),
+    "fire-engine":          (5, 0, 0, 1, 2.0, "water", 2, 3, False, 10, 1),
+    "ambulance":            (2, 0, 1, 2, 0, "", 1, 30, False, 0, 1),
+    "refuse-truck":         (3, 0, 0, 1, 21.0, "refuse", 1, 4, False, 30, 1),
+    "bicycle":              (0, 0, 0, 1, 0, "", 1, 3, True, 0, 1),
+    "motorcycle":           (1, 0, 0, 1, 0, "", 1, 5, False, 0, 1),
+    "tram":                 (60, 140, 2, 1, 0, "", 5, 1.5, True, 0, 2),
+    "metro-car":            (40, 110, 2, 0, 0, "", 3, 1.0, True, 0, 8),
+    "commuter-train-car":   (80, 100, 2, 1, 0, "", 2, 1.5, False, 0, 12),
+    "high-speed-power-car": (0, 0, 0, 1, 0, "", 0, 0, False, 0, 2),
+    "high-speed-coach":     (60, 0, 1, 0, 0, "", 1, 3.0, False, 0, 16),
+    "electric-locomotive":  (0, 0, 0, 1, 0, "", 0, 0, False, 0, 2),
+    "container-wagon":      (0, 0, 0, 0, 101.0, "container", 0, 0, False, 20, 36),
+    "tank-wagon":           (0, 0, 0, 0, 75.0, "liquid", 0, 0, False, 60, 40),
+    "hopper-wagon":         (0, 0, 0, 0, 75.0, "bulk", 0, 0, False, 30, 45),
+    "ro-pax-ferry":         (800, 0, 4, 40, 0, "vehicles", 2, 1.0, True, 60, 1),
+    "container-feeder":     (0, 0, 0, 14, 33000.0, "container", 0, 0, False, 720, 1),
+    "fishing-trawler":      (0, 0, 0, 6, 50.0, "chilled", 0, 0, False, 120, 1),
+    "narrow-body-airliner": (180, 0, 0, 6, 37.0, "general", 1, 5, False, 30, 1),
+    "regional-turboprop":   (70, 0, 0, 4, 10.0, "general", 1, 5, False, 20, 1),
+    "helicopter":           (6, 0, 0, 1, 0, "", 2, 8, False, 0, 1),
+    "hot-air-balloon":      (4, 0, 0, 1, 0, "", 1, 20, False, 0, 1),
+}
+
+# Columns: acceleration m/s2, service braking, emergency braking, power kW,
+# empty t, gross t, axles, turning radius m, max gradient %.
+PERFORMANCE = {
+    "hatchback":            (2.8, 3.0, 9.0, 75, 1.15, 1.6, 2, 5.3, 30),
+    "saloon":               (3.0, 3.0, 9.5, 110, 1.5, 2.0, 2, 5.6, 30),
+    "estate":               (3.5, 3.0, 9.0, 150, 2.0, 2.5, 2, 5.6, 30),
+    "taxi":                 (2.8, 3.0, 9.0, 90, 1.45, 1.95, 2, 5.6, 30),
+    "police-car":           (3.5, 3.5, 9.5, 140, 1.7, 2.3, 2, 5.6, 30),
+    "panel-van":            (2.0, 2.5, 8.0, 120, 2.1, 3.5, 2, 6.5, 25),
+    "rigid-lorry":          (1.2, 2.0, 6.5, 210, 8.0, 18.0, 2, 9.0, 20),
+    "articulated-lorry":    (0.8, 1.8, 6.0, 330, 15.0, 40.0, 6, 12.5, 15),
+    "city-bus":             (1.3, 1.3, 5.0, 220, 11.5, 19.0, 2, 11.0, 15),
+    "articulated-bus":      (1.2, 1.3, 5.0, 250, 17.0, 29.0, 3, 11.8, 14),
+    "trolleybus":           (1.5, 1.3, 5.0, 250, 13.0, 20.0, 2, 11.0, 16),
+    "coach":                (1.0, 2.0, 6.0, 330, 14.5, 24.0, 3, 11.5, 18),
+    "fire-engine":          (1.5, 2.5, 6.5, 240, 11.0, 16.0, 2, 9.0, 20),
+    "ambulance":            (2.2, 2.5, 7.5, 120, 4.0, 5.0, 2, 7.0, 25),
+    "refuse-truck":         (1.0, 2.0, 6.0, 250, 13.0, 26.0, 3, 9.5, 15),
+    "bicycle":              (1.0, 1.5, 4.0, 0.15, 0.018, 0.13, 2, 2.0, 12),
+    "motorcycle":           (4.0, 3.0, 8.5, 50, 0.2, 0.4, 2, 3.0, 30),
+    "tram":                 (1.3, 1.2, 2.8, 600, 40.0, 55.0, 6, 18.0, 8),
+    "metro-car":            (1.2, 1.1, 1.4, 500, 32.0, 45.0, 4, 100.0, 4),
+    "commuter-train-car":   (1.0, 0.9, 1.2, 1000, 45.0, 60.0, 4, 150.0, 3.5),
+    "high-speed-power-car": (0.5, 0.6, 1.0, 4400, 68.0, 68.0, 4, 150.0, 3.5),
+    "high-speed-coach":     (0, 0.6, 1.0, 0, 40.0, 45.0, 4, 150.0, 0),
+    "electric-locomotive":  (0.3, 0.4, 0.6, 6400, 84.0, 84.0, 4, 80.0, 2.5),
+    "container-wagon":      (0, 0.4, 0.6, 0, 20.0, 80.0, 4, 75.0, 0),
+    "tank-wagon":           (0, 0.4, 0.6, 0, 24.0, 84.0, 4, 75.0, 0),
+    "hopper-wagon":         (0, 0.4, 0.6, 0, 23.0, 88.0, 4, 75.0, 0),
+    "ro-pax-ferry":         (0.05, 0.05, 0.1, 12000, 5500.0, 8000.0, 0, 300.0, 0),
+    "container-feeder":     (0.03, 0.03, 0.06, 9000, 4500.0, 18200.0, 0, 450.0, 0),
+    "fishing-trawler":      (0.1, 0.1, 0.2, 500, 150.0, 220.0, 0, 60.0, 0),
+    "narrow-body-airliner": (2.0, 2.0, 4.0, 20000, 42.0, 79.0, 0, 22.0, 0),
+    "regional-turboprop":   (2.2, 2.0, 3.5, 3700, 13.5, 23.0, 0, 18.0, 0),
+    "helicopter":           (2.0, 2.0, 3.0, 940, 1.9, 3.0, 0, 0, 0),
+    "hot-air-balloon":      (0.2, 0.2, 0.5, 0, 0.4, 0.85, 0, 0, 0),
+}
+
+# Columns: primary, per km, range km, secondary, per km, range km, powertrain;
+# then CO2 g/km, NOx g/km, particulates mg/km, noise dB(A) at 7.5 m.
+# Per km in the source's unit: litres (petrol, diesel, kerosene, fuel oil),
+# kilograms (LPG, CNG, LNG, hydrogen), kWh (battery, overhead wire, third rail).
+ENERGY = {
+    "hatchback":            ("petrol", 0.06, 750, None, 0, 0, "single", 139, 0.03, 1, 70),
+    "saloon":               ("diesel", 0.055, 1000, None, 0, 0, "single", 145, 0.08, 2, 70),
+    "estate":               ("battery", 0.18, 420, None, 0, 0, "single", 0, 0, 0, 66),
+    "taxi":                 ("petrol", 0.048, 900, "battery", 0, 2, "parallel", 111, 0.02, 1, 68),
+    "police-car":           ("diesel", 0.07, 900, None, 0, 0, "single", 185, 0.08, 2, 71),
+    "panel-van":            ("diesel", 0.09, 900, None, 0, 0, "single", 238, 0.125, 3, 72),
+    "rigid-lorry":          ("diesel", 0.25, 1200, None, 0, 0, "single", 660, 0.4, 10, 78),
+    "articulated-lorry":    ("diesel", 0.32, 3000, None, 0, 0, "single", 845, 0.5, 15, 80),
+    "city-bus":             ("diesel", 0.42, 500, None, 0, 0, "single", 1110, 0.6, 15, 77),
+    "articulated-bus":      ("diesel", 0.48, 550, "battery", 0, 1, "parallel", 1270, 0.5, 12, 75),
+    "trolleybus":           ("overhead_wire", 1.8, 0, "battery", 2.0, 20, "dual_mode", 0, 0, 0, 70),
+    "coach":                ("diesel", 0.30, 1500, None, 0, 0, "single", 790, 0.4, 10, 78),
+    "fire-engine":          ("diesel", 0.40, 500, None, 0, 0, "single", 1060, 0.6, 15, 80),
+    "ambulance":            ("diesel", 0.14, 700, None, 0, 0, "single", 370, 0.2, 4, 73),
+    "refuse-truck":         ("cng", 0.75, 300, None, 0, 0, "single", 2060, 0.3, 5, 77),
+    "bicycle":              ("muscle", 0, 0, None, 0, 0, "single", 0, 0, 0, 0),
+    "motorcycle":           ("petrol", 0.045, 350, None, 0, 0, "single", 104, 0.06, 1, 77),
+    "tram":                 ("overhead_wire", 3.5, 0, None, 0, 0, "single", 0, 0, 0, 74),
+    "metro-car":            ("third_rail", 2.8, 0, None, 0, 0, "single", 0, 0, 0, 80),
+    "commuter-train-car":   ("overhead_wire", 4.5, 0, None, 0, 0, "single", 0, 0, 0, 82),
+    "high-speed-power-car": ("overhead_wire", 10.0, 0, None, 0, 0, "single", 0, 0, 0, 100),
+    "high-speed-coach":     ("none", 0, 0, None, 0, 0, "single", 0, 0, 0, 0),
+    "electric-locomotive":  ("overhead_wire", 15.0, 0, None, 0, 0, "single", 0, 0, 0, 88),
+    "container-wagon":      ("none", 0, 0, None, 0, 0, "single", 0, 0, 0, 0),
+    "tank-wagon":           ("none", 0, 0, None, 0, 0, "single", 0, 0, 0, 0),
+    "hopper-wagon":         ("none", 0, 0, None, 0, 0, "single", 0, 0, 0, 0),
+    "ro-pax-ferry":         ("diesel", 80, 5000, None, 0, 0, "single", 211000, 3000, 92000, 85),
+    "container-feeder":     ("fuel_oil", 48, 15000, None, 0, 0, "single", 150000, 2450, 270000, 85),
+    "fishing-trawler":      ("diesel", 5, 6000, None, 0, 0, "single", 13200, 250, 15000, 82),
+    "narrow-body-airliner": ("kerosene", 3.8, 6000, None, 0, 0, "single", 9500, 36, 100, 125),
+    "regional-turboprop":   ("kerosene", 1.85, 1500, None, 0, 0, "single", 4700, 15, 60, 115),
+    "helicopter":           ("kerosene", 1.1, 650, None, 0, 0, "single", 2800, 8, 40, 105),
+    "hot-air-balloon":      ("lpg", 2.7, 30, None, 0, 0, "single", 8100, 5, 0, 85),
+}
+
+# Columns: price EUR, life years, life km, depreciation ("straight_line" or a
+# declining-balance percentage per year), residual %, maintenance EUR/km,
+# maintenance EUR/year, maintenance growth %/year, mean km between failures,
+# share of wear from age.
+COSTS = {
+    "hatchback":            (22_000, 15, 200_000, 15, 5, 0.05, 450, 6, 60_000, 0.5),
+    "saloon":               (38_000, 15, 250_000, 16, 5, 0.06, 500, 6, 60_000, 0.5),
+    "estate":               (45_000, 15, 250_000, 18, 5, 0.03, 350, 5, 80_000, 0.5),
+    "taxi":                 (34_000, 7, 500_000, 25, 5, 0.06, 600, 8, 70_000, 0.3),
+    "police-car":           (42_000, 6, 250_000, 25, 5, 0.08, 900, 8, 50_000, 0.3),
+    "panel-van":            (42_000, 10, 300_000, 18, 5, 0.08, 700, 6, 60_000, 0.4),
+    "rigid-lorry":          (110_000, 12, 800_000, 14, 5, 0.12, 2500, 5, 80_000, 0.4),
+    "articulated-lorry":    (160_000, 10, 1_200_000, 15, 8, 0.11, 3500, 5, 100_000, 0.3),
+    "city-bus":             (280_000, 15, 900_000, "straight_line", 3, 0.35, 3000, 4, 15_000, 0.4),
+    "articulated-bus":      (480_000, 15, 900_000, "straight_line", 3, 0.45, 4000, 4, 14_000, 0.4),
+    "trolleybus":           (750_000, 20, 1_200_000, "straight_line", 3, 0.30, 3000, 3, 20_000, 0.4),
+    "coach":                (350_000, 15, 1_500_000, 12, 5, 0.20, 4000, 5, 40_000, 0.4),
+    "fire-engine":          (400_000, 20, 150_000, "straight_line", 5, 1.00, 8000, 4, 15_000, 0.7),
+    "ambulance":            (140_000, 7, 300_000, "straight_line", 5, 0.15, 3000, 6, 30_000, 0.4),
+    "refuse-truck":         (300_000, 10, 250_000, "straight_line", 5, 1.20, 6000, 6, 8_000, 0.4),
+    "bicycle":              (700, 10, 30_000, 20, 5, 0.02, 60, 5, 4_000, 0.5),
+    "motorcycle":           (9_000, 12, 100_000, 15, 5, 0.06, 300, 6, 30_000, 0.5),
+    "tram":                 (3_200_000, 30, 2_500_000, "straight_line", 2, 1.20, 25_000, 3, 25_000, 0.5),
+    "metro-car":            (2_000_000, 35, 4_000_000, "straight_line", 2, 0.60, 20_000, 2, 50_000, 0.5),
+    "commuter-train-car":   (2_500_000, 35, 6_000_000, "straight_line", 2, 0.80, 25_000, 2, 60_000, 0.5),
+    "high-speed-power-car": (9_000_000, 30, 15_000_000, "straight_line", 2, 3.00, 80_000, 2, 100_000, 0.4),
+    "high-speed-coach":     (2_500_000, 30, 15_000_000, "straight_line", 2, 0.70, 20_000, 2, 300_000, 0.5),
+    "electric-locomotive":  (4_500_000, 35, 8_000_000, "straight_line", 3, 1.50, 60_000, 2, 100_000, 0.4),
+    "container-wagon":      (130_000, 40, 4_000_000, "straight_line", 3, 0.06, 3000, 2, 300_000, 0.5),
+    "tank-wagon":           (150_000, 40, 4_000_000, "straight_line", 3, 0.07, 4000, 2, 300_000, 0.5),
+    "hopper-wagon":         (120_000, 40, 4_000_000, "straight_line", 3, 0.06, 3000, 2, 300_000, 0.5),
+    "ro-pax-ferry":         (60_000_000, 30, 4_500_000, "straight_line", 8, 15.0, 1_500_000, 3, 50_000, 0.6),
+    "container-feeder":     (25_000_000, 25, 3_000_000, "straight_line", 10, 5.0, 1_000_000, 3, 60_000, 0.6),
+    "fishing-trawler":      (3_000_000, 30, 1_200_000, "straight_line", 5, 3.0, 120_000, 3, 20_000, 0.6),
+    "narrow-body-airliner": (50_000_000, 25, 50_000_000, "straight_line", 10, 3.0, 500_000, 3, 100_000, 0.4),
+    "regional-turboprop":   (25_000_000, 25, 25_000_000, "straight_line", 10, 2.0, 250_000, 3, 80_000, 0.4),
+    "helicopter":           (7_000_000, 25, 3_000_000, "straight_line", 15, 8.0, 150_000, 4, 20_000, 0.4),
+    "hot-air-balloon":      (50_000, 10, 5_000, "straight_line", 5, 2.0, 3000, 5, 1_000, 0.5),
+}
+
+
+def fnum(v):
+    """Like num, to four decimals: small rates and masses."""
+    return repr(float(round(v + 0.0, 4)))
+
+
+def spec_toml(v):
+    """The [vehicle] keys after role, and the [vehicle_*] tables."""
+    vid = v["id"]
+    (seats, standing, wheelchair, crew, cargo_m3, cargo_kind, doors, boarding, step_free, loading, units) = CAPACITY[vid]
+    if seats + standing != v["passengers"]:
+        sys.exit(f"{vid}: seats + standing must equal passengers")
+    (acc, brake, emergency, power, empty, gross, axles, turn, grade) = PERFORMANCE[vid]
+    (primary, p_km, p_range, secondary, s_km, s_range, powertrain, co2, nox, pm, noise) = ENERGY[vid]
+    (price, life_y, life_km, depreciation, residual, maint_km, maint_y, growth, mdbf, age_share) = COSTS[vid]
+    wear_year = round(90 * age_share / life_y, 3)
+    wear_100k = round(90 * (1 - age_share) / (life_km / 100_000), 4)
+    lines = [
+        f"seats = {seats}",
+        f"standing = {standing}",
+        f"wheelchair_spaces = {wheelchair}",
+        f"crew = {crew}",
+        f"cargo_m3 = {fnum(cargo_m3)}",
+    ]
+    if cargo_kind:
+        lines.append(f"cargo_kind = {quote(cargo_kind)}")
+    lines += [
+        f"doors = {doors}",
+        f"boarding_s = {fnum(boarding)}",
+        f"step_free = {'true' if step_free else 'false'}",
+        f"loading_min = {fnum(loading)}",
+        f"max_units = {units}",
+        "",
+        "[vehicle_performance]",
+        f"acceleration_ms2 = {fnum(acc)}",
+        f"braking_ms2 = {fnum(brake)}",
+        f"emergency_braking_ms2 = {fnum(emergency)}",
+        f"power_kw = {fnum(power)}",
+        f"empty_mass_t = {fnum(empty)}",
+        f"gross_mass_t = {fnum(gross)}",
+        f"axles = {axles}",
+        f"turning_radius_m = {fnum(turn)}",
+        f"max_gradient_pct = {fnum(grade)}",
+        "",
+        "[vehicle_energy]",
+        f"primary = {quote(primary)}",
+        f"primary_per_km = {fnum(p_km)}",
+        f"primary_range_km = {fnum(p_range)}",
+    ]
+    if secondary:
+        lines += [
+            f"secondary = {quote(secondary)}",
+            f"secondary_per_km = {fnum(s_km)}",
+            f"secondary_range_km = {fnum(s_range)}",
+        ]
+    lines += [
+        f"powertrain = {quote(powertrain)}",
+        "",
+        "[vehicle_emissions]",
+        f"co2_g_per_km = {fnum(co2)}",
+        f"nox_g_per_km = {fnum(nox)}",
+        f"pm_mg_per_km = {fnum(pm)}",
+        f"noise_db = {fnum(noise)}",
+        "",
+        "[vehicle_costs]",
+        f"price_eur = {fnum(price)}",
+        f"life_years = {fnum(life_y)}",
+        f"life_km = {fnum(life_km)}",
+    ]
+    if depreciation == "straight_line":
+        lines.append('depreciation = "straight_line"')
+    else:
+        lines += ['depreciation = "declining_balance"', f"depreciation_pct_per_year = {fnum(depreciation)}"]
+    lines += [
+        f"residual_pct = {fnum(residual)}",
+        f"maintenance_eur_per_km = {fnum(maint_km)}",
+        f"maintenance_eur_per_year = {fnum(maint_y)}",
+        f"maintenance_growth_pct_per_year = {fnum(growth)}",
+        f"mdbf_km = {fnum(mdbf)}",
+        f"wear_pct_per_year = {fnum(wear_year)}",
+        f"wear_pct_per_100k_km = {fnum(wear_100k)}",
+    ]
+    return lines
+
+
+# =============================================================================
 # Writing
 # =============================================================================
 
@@ -600,8 +851,7 @@ def vehicle_toml(v, lo, hi):
         f"passengers = {v['passengers']}",
         f"cargo_t = {num(v['cargo'])}",
         f"role = {quote(ROLES[v['id']])}",
-        "",
-    ]
+    ] + spec_toml(v) + [""]
     return "\n".join(lines)
 
 

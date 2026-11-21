@@ -159,6 +159,15 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
   hydrogen, overhead wire).
 - Vehicles age, need maintenance at depots, and break down more when
   neglected. Old vehicles can be sold or scrapped.
+- Every vehicle asset carries these figures (docs/ASSETS.md "Vehicles",
+  built 21 November 2026): seats and standing places, doors and boarding
+  time, acceleration and service/emergency braking, mass and axles, primary
+  and secondary energy source with how they combine (single, series,
+  parallel, dual-mode) and consumption and range on each, tailpipe
+  emissions and noise, price, depreciation curve and residual value,
+  maintenance per km and per year growing with age, mean distance between
+  failures, wear with age and distance, and service life in years or km.
+  The same fields serve rail, water and air vehicles.
 - Depots are real buildings sized to the fleet they hold; lines need a
   depot within reach.
 

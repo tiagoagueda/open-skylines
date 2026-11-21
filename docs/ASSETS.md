@@ -140,6 +140,56 @@ max_speed_kmh = 80.0   # top speed in service
 passengers = 90        # seated and standing, not counting the driver or crew
 cargo_t = 0.0          # payload in tonnes
 role = "bus"           # what it is for (optional, guessed when left out)
+seats = 30             # passengers = seats + standing; give either, the other is the rest
+standing = 60          # at about 4 people per m²
+wheelchair_spaces = 1
+crew = 1               # driver and staff on board: jobs for the operator
+cargo_m3 = 0.0         # cargo volume
+cargo_kind = "general" # only with cargo, see below
+doors = 3              # doors on the kerb or platform side, one boarding stream each
+boarding_s = 2.0       # seconds per passenger per door, boarding or alighting
+step_free = true       # low floor or level boarding
+loading_min = 0.0      # minutes to load or unload a full cargo
+max_units = 1          # rail: most cars of this kind in one train
+
+[vehicle_performance]
+acceleration_ms2 = 1.3       # from standstill at full load; 0 when hauled
+braking_ms2 = 1.3            # normal service braking, comfortable for passengers
+emergency_braking_ms2 = 5.0  # at least the service braking
+power_kw = 220.0             # 0 when hauled
+empty_mass_t = 11.5
+gross_mass_t = 19.0
+axles = 2                    # on the ground; 0 for ships and aircraft
+turning_radius_m = 11.0      # see below
+max_gradient_pct = 15.0      # steepest start at full load; 0 if not applicable
+
+[vehicle_energy]
+primary = "diesel"           # see the sources below
+primary_per_km = 0.42        # in the source's unit
+primary_range_km = 500.0     # on a full tank or battery; 0 when not stored
+# secondary = "battery"      # hybrids and dual-mode vehicles only
+# secondary_per_km = 0.0
+# secondary_range_km = 0.0
+powertrain = "single"        # single, series, parallel or dual_mode
+
+[vehicle_emissions]          # tailpipe; power stations count their own
+co2_g_per_km = 1110.0
+nox_g_per_km = 0.6
+pm_mg_per_km = 15.0
+noise_db = 77.0              # dB(A) at 7.5 m in normal running
+
+[vehicle_costs]              # euros at 2025 prices
+price_eur = 280000.0
+life_years = 15.0            # service life: years or km, whichever comes first
+life_km = 900000.0
+depreciation = "straight_line"   # or "declining_balance" with depreciation_pct_per_year
+residual_pct = 3.0           # resale or scrap value at the end of its life
+maintenance_eur_per_km = 0.35
+maintenance_eur_per_year = 3000.0
+maintenance_growth_pct_per_year = 4.0  # of the new cost, for each year of age
+mdbf_km = 15000.0            # reliability: mean km between failures when new
+wear_pct_per_year = 2.4      # condition lost with age...
+wear_pct_per_100k_km = 6.0   # ...and with distance, when maintained
 ```
 
 `role` is one of `car`, `taxi`, `police`, `van`, `lorry`, `bus`,
@@ -153,9 +203,75 @@ and load (`AssetDefinition.GuessRole`): rail is `train` or `wagon`, water
 `motorcycle` above 45 km/h), over 20 passengers a `bus` (`coach` when long and
 fast), 3 t of cargo a `lorry`, some cargo a `van`, else up to 5.5 m a `car`.
 
-Vehicles skip the storey and underground checks; the `vehicle` check needs a
-top speed between 1 and 1 200 km/h and no negative passengers or cargo. The
-asset editor does not edit these fields yet: write them in `asset.toml`.
+**Every key after `role` is optional.** One left out takes the default for
+the vehicle's role (`VehicleSpec.Defaults`: rough European typicals, mass
+from length), so a community vehicle with only mode, speed and capacity
+still runs, costs money and wears out. The game reads them into
+`AssetDefinition.Spec` (`Core/Assets/VehicleSpec.cs`).
+
+The same keys serve every mode:
+
+- **Rail.** A powered car's acceleration, power and energy are for its usual
+  train (a locomotive with its train, a power car with its trainset); hauled
+  coaches and wagons have `power_kw = 0`, no acceleration and
+  `primary = "none"`, but brakes of their own. `turning_radius_m` is the
+  tightest curve it can take; `max_units` how many run coupled.
+- **Water.** Acceleration and braking are tiny (a ferry's crash stop is
+  about 0.1 m/s²); `turning_radius_m` is the turning circle; no axles.
+- **Air.** Acceleration is on the take-off run and braking on the landing
+  roll (emergency: a rejected take-off); a jet's `power_kw` is its take-off
+  thrust times speed. Noise is at take-off power.
+
+**Energy sources** and their units per km: `petrol`, `diesel`, `kerosene`
+(jet fuel), `avgas` and `fuel_oil` (marine) in litres; `lpg`, `cng`, `lng`
+and `hydrogen` in kilograms; `battery`, `overhead_wire` and `third_rail` in
+kWh; `muscle`, `wind` and `none` use nothing. Wires and conductor rails are
+drawn only where the network has them and have no range. Road vehicles
+cannot use conductor rails, ships and aircraft no wires, only aircraft
+kerosene or avgas, only ships fuel oil.
+
+**Powertrains** say how a secondary source works with the primary:
+
+| `powertrain` | Meaning | Energy drawn |
+|---|---|---|
+| `single` | One source, no secondary | primary per km |
+| `parallel` | Both drive the wheels together (a hybrid car or bus) | both per km, all the way |
+| `series` | The secondary only makes electricity for the primary's electric drive (a range extender, a fuel cell); it can run on the primary alone for its range | both per km, all the way |
+| `dual_mode` | One or the other: a trolleybus on its wires or its battery, a bi-mode train on wires or diesel | each per km only while in use |
+
+A self-charging hybrid's battery (secondary `battery`, series or parallel)
+may draw 0 per km: the engine charges it, and its range is how far it can go
+on electricity alone.
+
+**Cargo kinds** decide where a vehicle can load: `general`, `parcels`,
+`container`, `liquid`, `gas`, `bulk`, `chilled`, `livestock`, `vehicles`
+(ro-ro), `refuse`, `water` or `mail`.
+
+**Turning radius**: road kerb-to-kerb turning radius, rail minimum curve
+radius, a ship's turning circle radius, an aircraft's ground turn; 0 if not
+applicable.
+
+**Ageing.** The simulation keeps money, distance and condition as integers
+(`VehicleEconomics`, deterministic on every machine): value follows the
+depreciation curve and never drops below the residual; maintenance is the
+yearly plus per-km cost, growing with age; condition starts at 100 % and
+loses the wear rates (three times as fast when maintenance is not paid);
+failures come every `mdbf_km` when new and four times as often when worn
+out, as odds the simulation rolls with its seeded RNG; a stop's dwell is
+the boarding time of the busiest door. A vehicle reaches the end of its
+service life at `life_years` or `life_km`, whichever comes first.
+
+Vehicles skip the storey and underground checks. The `vehicle` check needs a
+top speed between 1 and 1 200 km/h and no negative figures; the
+`vehicle-capacity`, `vehicle-performance`, `vehicle-energy` and
+`vehicle-costs` checks flag seats and standing that do not add up to the
+passengers, missing doors or cargo kind, impossible acceleration or braking
+(over 15 and 12 m/s²), emergency braking weaker than service braking, gross
+mass under empty mass, more than 11.5 t on a road axle, 25 t on a rail axle or
+44 t on the road, a source the mode cannot use, a hybrid without a second
+source, missing consumption or range, and a missing price, life or
+reliability. The asset editor shows these checks but does not edit the
+fields yet: write them in `asset.toml`.
 
 ### Car parks, depots and stops
 
@@ -255,7 +371,8 @@ to pack with errors, and the game can run it when loading packages.
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
 | `transport` | Negative spaces, levels or bays, or parking spaces on no level | Under 20 m² of floor a parking space, or under 45 m² a bus bay |
-| `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers or cargo | |
+| `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers, cargo or other figures | |
+| `vehicle-capacity`, `vehicle-performance`, `vehicle-energy`, `vehicle-costs` | Implausible or inconsistent vehicle figures (see "Vehicles" above); a source the mode cannot use or a hybrid without a second source is an error | |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
 
 ## The base game's starter assets
@@ -308,6 +425,15 @@ trawler; narrow-body airliner, regional turboprop, helicopter and hot-air
 balloon. Sizes follow typical European dimensions and EU road limits (2.55 m
 wide, 4 m high, 16.5 m articulated lorry, 18.75 m bus).
 
+Each also has generic European performance, energy, emissions and costs at
+2025 prices (the `CAPACITY`, `PERFORMANCE`, `ENERGY` and `COSTS` tables of
+the script): most road vehicles run on diesel or petrol, the estate car on a
+battery, the refuse lorry on CNG, the taxi and articulated bus are parallel
+hybrids with a self-charging battery, the trolleybus is dual-mode (wires,
+or 20 km on its battery), trams and trains draw from overhead wires, the
+metro from a third rail, wagons and high-speed coaches are hauled. Wear is
+set so that each is about 90 % worn at the end of its service life.
+
 ```
 python3 Tools/assets/europe_vehicles.py [--list]
 ```
@@ -342,6 +468,8 @@ achievement that allows asset mods.
 | `Core/Assets/GltfInfo.cs` | Size, triangles, files and extensions of a `.glb`/`.gltf` without loading it |
 | `Core/Assets/JsonLite.cs` | The JSON reader `GltfInfo` uses |
 | `Core/Assets/AssetChecks.cs` | The checks above |
+| `Core/Assets/VehicleSpec.cs` | Vehicle performance, capacity detail, energy, emissions and costs; defaults by role |
+| `Core/Assets/VehicleEconomics.cs` | Integer value, maintenance, wear, failure odds, energy and dwell of a vehicle |
 | `Core/Assets/AssetPackageFolder.cs` | Import a model, read and write a package folder, check, pack |
 | `Core/Modding/ModManifestDraft.cs`, `TomlWriter.cs` | Writing manifests and TOML the game reads |
 | `AssetEditor/AssetEditorApp.cs` | The editor's screens |
@@ -350,7 +478,8 @@ achievement that allows asset mods.
 | `Editor/AssetEditorBuild.cs` | Scene and player build |
 | `Tests/EditMode/AssetEditorTests.cs` | Schema, measuring, checks and packing |
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
-| `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check |
+| `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check and have plausible figures |
+| `Tests/EditMode/VehicleSpecTests.cs` | Vehicle tables, defaults, checks and the ageing arithmetic |
 | `Tools/assets/` | The generators of `core.europe-starter` and `core.europe-vehicles` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
