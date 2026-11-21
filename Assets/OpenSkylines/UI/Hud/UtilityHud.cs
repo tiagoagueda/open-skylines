@@ -162,11 +162,15 @@ namespace OpenSkylines.UI
         public static string StormSummary()
         {
             UtilityTotals s = UtilityStatus.Storm;
-            return Translations.T("Storm drains: rain {0}; {1} running off, {2} not drained; {3} streets and {4} buildings flooded; {5} buildings drained, {6} not connected.",
+            return Translations.T("Storm drains: rain {0}; {1} running off, {2} not drained; {3} streets with water on them ({4} closed to cars) and {5} buildings flooded; {6} buildings drained, {7} not connected.",
                 UtilityStatus.Weather.RainDeciMmPerHour > 0 ? $"{UtilityStatus.Weather.RainMmPerHour:0.0} mm/h" : "0",
                 LitresPerSecond(UtilityStatus.StormRunoff), LitresPerSecond(UtilityStatus.StormBackedUp),
-                UtilityStatus.FloodedSegments.Count, UtilityStatus.FloodedBuildings, s.Ok, s.NotConnected);
+                UtilityStatus.FloodedSegments.Count, UtilityStatus.ClosedSegments, UtilityStatus.FloodedBuildings, s.Ok, s.NotConnected);
         }
+
+        /// <summary>Water standing on a street: "12 cm" or "4.7 in".</summary>
+        public static string WaterDepth(int mm) =>
+            DisplayUnits.System == UnitSystem.Imperial ? $"{mm / 25.4:0.#} in" : $"{mm / 10.0:0.#} cm";
 
         public static string Watts(long w) =>
             w >= 1_000_000 ? $"{w / 1_000_000.0:0.0} MW" : w >= 1000 ? $"{w / 1000.0:0} kW" : $"{w} W";

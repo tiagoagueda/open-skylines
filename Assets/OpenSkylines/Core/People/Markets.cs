@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Utilities;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Core.People
@@ -118,6 +119,22 @@ namespace OpenSkylines.Core.People
     }
 
     /// <summary>
+    /// What a place does to the people living there beyond what
+    /// <see cref="ICityLife"/> says: sewage backing up, cesspits, spills and
+    /// floods (see <see cref="SanitationField"/>). Read only, once a month.
+    /// </summary>
+    public interface IHomeHazards
+    {
+        HomeHazards At(float3 home);
+    }
+
+    /// <summary>A clean, dry town: no hazards anywhere.</summary>
+    public sealed class NoHomeHazards : IHomeHazards
+    {
+        public HomeHazards At(float3 home) => HomeHazards.None;
+    }
+
+    /// <summary>
     /// Where the people simulation finds homes, jobs and services. Zoning and
     /// services set these when a city starts; until they exist the stubs are
     /// used, which have no homes and no jobs until a developer adds some with
@@ -129,12 +146,16 @@ namespace OpenSkylines.Core.People
         public static IJobMarket Jobs = new StubJobMarket();
         public static ICityLife Life = new StubCityLife();
 
+        /// <summary>Set by the utilities while they run; nothing until then.</summary>
+        public static IHomeHazards Hazards = new NoHomeHazards();
+
         /// <summary>Back to fresh stubs, when a game starts or ends.</summary>
         public static void Reset()
         {
             Housing = new StubHousingMarket();
             Jobs = new StubJobMarket();
             Life = new StubCityLife();
+            Hazards = new NoHomeHazards();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

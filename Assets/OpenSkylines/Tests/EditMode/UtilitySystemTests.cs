@@ -31,7 +31,11 @@ namespace OpenSkylines.Tests
         }
 
         [TearDown]
-        public void TearDown() => m_World.Dispose();
+        public void TearDown()
+        {
+            m_World.Dispose();
+            SanitationSession.Reset();   // street water is keyed by entity: leave none for the next test's world
+        }
 
         void Apply(ISimCommand command) => command.Apply(Em, 0);
 

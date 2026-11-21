@@ -3,6 +3,7 @@ using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Utilities;
 using Unity.Entities;
 
 namespace OpenSkylines.Simulation.Traffic
@@ -22,6 +23,12 @@ namespace OpenSkylines.Simulation.Traffic
     public sealed partial class TrafficSystem : SystemBase
     {
         LaneNetwork m_Lanes;
+
+        /// <summary>Road segment of each traffic lane of the running network (Entity.Null for none).</summary>
+        Entity[] m_LaneSegment;
+
+        TrafficSim m_WateredSim;
+        uint m_WaterRevision;
 
         /// <summary>The running traffic, or null before any lane network exists.</summary>
         public TrafficSim Sim { get; private set; }
@@ -78,8 +85,34 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 FollowRoads();
             }
+            else
+            {
+                m_LaneSegment = null;
+            }
 
+            ApplyStreetWater();
             Sim?.Step(Tick);
+        }
+
+        /// <summary>
+        /// Puts the water the storm drains left on each street (<see cref="StreetWater"/>)
+        /// on its lanes, whenever it changed or the network was rebuilt. Lanes
+        /// slow down or close; agents find out at the next junction.
+        /// </summary>
+        void ApplyStreetWater()
+        {
+            if (Sim == null || m_LaneSegment == null || (Sim == m_WateredSim && StreetWater.Revision == m_WaterRevision))
+            {
+                return;
+            }
+
+            m_WateredSim = Sim;
+            m_WaterRevision = StreetWater.Revision;
+            TrafficNetwork network = Sim.Network;
+            for (int lane = 0; lane < m_LaneSegment.Length && lane < network.Lanes.Count; lane++)
+            {
+                network.SetWater(lane, StreetWater.DepthMmOf(m_LaneSegment[lane]));
+            }
         }
 
         // The lane network is replaced (never edited) after each road change, so a new reference means new roads.
@@ -98,8 +131,34 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            TrafficNetwork network = TrafficNetworkAdapter.Build(lanes, Priority, PedestriansFirstAtCrossings).Network;
+            TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(lanes, Priority, PedestriansFirstAtCrossings);
+            TrafficNetwork network = built.Network;
+            m_LaneSegment = LaneSegments(LaneNetworkSystem.Get(EntityManager), built);
             Sim = Sim == null ? new TrafficSim(network) : TrafficSim.Rebuild(Sim, network);
+        }
+
+        static Entity[] LaneSegments(LaneNetworkSingleton singleton, TrafficNetworkAdapter.Result built)
+        {
+            var result = new Entity[built.Network.Lanes.Count];
+            int[] starts = singleton?.Network?.SegmentLaneStart;
+            if (starts == null || singleton.Segments == null)
+            {
+                return result;
+            }
+
+            for (int s = 0; s < singleton.Segments.Length && s + 1 < starts.Length; s++)
+            {
+                for (int roadLane = starts[s]; roadLane < starts[s + 1]; roadLane++)
+                {
+                    int lane = built.TrafficLane[roadLane];
+                    if (lane >= 0)
+                    {
+                        result[lane] = singleton.Segments[s];
+                    }
+                }
+            }
+
+            return result;
         }
 
         // The economy forgets its services on every new game, so check each tick (three reference compares).

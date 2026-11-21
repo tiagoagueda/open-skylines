@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Utilities;
 using Unity.Mathematics;
 
 // Lane model, turn movements and intersection control follow the mechanics of
@@ -193,6 +194,73 @@ namespace OpenSkylines.Core.Traffic
 
         public float SpeedLimitOf(int traversable) =>
             traversable < LaneList.Count ? LaneList[traversable].SpeedLimit : TurnList[traversable - LaneList.Count].SpeedLimit;
+
+        // ------------------------------------------------------------ water on the streets
+
+        int[] m_WaterMm;
+
+        /// <summary>Lanes with water on them now.</summary>
+        public int WetLanes { get; private set; }
+
+        /// <summary>Changes whenever the water on any lane changes, so traffic knows to look again.</summary>
+        public uint WaterRevision { get; private set; }
+
+        /// <summary>Millimetres of water standing on a lane (0 when dry).</summary>
+        public int WaterOn(int lane) => m_WaterMm == null ? 0 : m_WaterMm[lane];
+
+        /// <summary>
+        /// Sets the water standing on a lane (from the storm drains, see
+        /// <see cref="StreetFlooding"/>). Unlike the lanes themselves this
+        /// changes on a built network, with the weather; turns stay dry.
+        /// </summary>
+        public void SetWater(int lane, int depthMm)
+        {
+            depthMm = Math.Max(0, depthMm);
+            if (m_WaterMm == null)
+            {
+                if (depthMm == 0)
+                {
+                    return;
+                }
+
+                m_WaterMm = new int[LaneList.Count];
+            }
+
+            int before = m_WaterMm[lane];
+            if (before == depthMm)
+            {
+                return;
+            }
+
+            WetLanes += (depthMm > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
+            m_WaterMm[lane] = depthMm;
+            WaterRevision++;
+        }
+
+        /// <summary>Who wades, for a travel mode (lorries count as cars for now).</summary>
+        public static Wader WaderOf(TravelMode mode) => mode switch
+        {
+            TravelMode.Walk => Wader.Walk,
+            TravelMode.Bike => Wader.Bike,
+            TravelMode.Bus => Wader.Bus,
+            _ => Wader.Car,
+        };
+
+        /// <summary>Whether water closes a lane to <paramref name="mode"/>.</summary>
+        public bool IsFloodedFor(int lane, TravelMode mode) =>
+            m_WaterMm != null && m_WaterMm[lane] > 0 && !StreetFlooding.Passable(WaderOf(mode), m_WaterMm[lane]);
+
+        /// <summary>The speed limit of a lane or turn for <paramref name="mode"/>, lowered by any water on it.</summary>
+        public float SpeedLimitOf(int traversable, TravelMode mode)
+        {
+            float limit = SpeedLimitOf(traversable);
+            if (m_WaterMm == null || traversable >= LaneList.Count || m_WaterMm[traversable] == 0)
+            {
+                return limit;
+            }
+
+            return Math.Min(limit, StreetFlooding.SpeedCap(WaderOf(mode), m_WaterMm[traversable]));
+        }
 
         /// <summary>
         /// Puts signals at an intersection. Intersection control is a setting the

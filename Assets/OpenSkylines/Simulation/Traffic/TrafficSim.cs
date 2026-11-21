@@ -30,6 +30,12 @@ namespace OpenSkylines.Simulation.Traffic
         public int GridlockRemovals;
         public int StuckRemovals;
 
+        /// <summary>Agents that found a flooded street ahead and took another way.</summary>
+        public int FloodReroutes;
+
+        /// <summary>Trips given up because flooded streets left no way through.</summary>
+        public int FloodRemovals;
+
         /// <summary>Trips dropped because a road edit removed their lane or their only way.</summary>
         public int EditRemovals;
         public int GridlocksFound;
@@ -734,7 +740,7 @@ namespace OpenSkylines.Simulation.Traffic
         float Target(TrafficAgent agent) =>
             agent.OnLastStep ? agent.Route.EndOffset : m_Network.LengthOf(agent.CurrentStep.Traversable);
 
-        float FreeSpeed(TrafficAgent agent, int trav) => math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav)));
+        float FreeSpeed(TrafficAgent agent, int trav) => math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode)));
 
         void SwitchMode(TrafficAgent agent, float distance)
         {
@@ -999,6 +1005,11 @@ namespace OpenSkylines.Simulation.Traffic
 
         void Request(TrafficAgent agent)
         {
+            if (m_Network.WetLanes > 0 && !AvoidWater(agent))
+            {
+                return;
+            }
+
             RouteStep next = agent.Route.Steps[agent.Step + 1];
             int turn = m_Network.TurnOf(next.Traversable);
             agent.RequestedTurn = turn;
@@ -1007,6 +1018,55 @@ namespace OpenSkylines.Simulation.Traffic
             int junction = m_Network.Turns[turn].Intersection;
             m_Waiting[junction].Add(agent.Id);
             m_BusyJunctions.Add(junction);
+        }
+
+        /// <summary>
+        /// At the end of a lane, before asking for the next turn: if a street
+        /// still ahead on the route is now under too much water for the agent,
+        /// it looks for another way from here. With none, the trip is given up
+        /// (<see cref="TrafficStats.FloodRemovals"/>). Returns whether the agent
+        /// should go on to ask for its (possibly new) next turn.
+        /// </summary>
+        bool AvoidWater(TrafficAgent agent)
+        {
+            List<RouteStep> steps = agent.Route.Steps;
+            bool blocked = false;
+            for (int i = agent.Step + 1; i < steps.Count && !blocked; i++)
+            {
+                int trav = steps[i].Traversable;
+                blocked = !m_Network.IsTurnTraversable(trav) && m_Network.IsFloodedFor(trav, agent.Mode);
+            }
+
+            if (!blocked)
+            {
+                return true;
+            }
+
+            int lane = agent.CurrentStep.Traversable;
+            float distance = CurrentDistance(agent);
+            float along = agent.CurrentStep.Forward ? distance : m_Network.LengthOf(lane) - distance;
+            Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance);
+            if (route == null || route.Steps[0].Traversable != lane || route.Steps[0].Forward != agent.CurrentStep.Forward)
+            {
+                Remove(agent);
+                Stats.FloodRemovals++;
+                return false;
+            }
+
+            agent.Route = route;
+            agent.Step = 0;
+            agent.Distance = distance;
+            agent.LastProgressTick = Tick;
+            Stats.FloodReroutes++;
+            if (agent.OnLastStep)
+            {
+                // The destination is just ahead on this lane after all.
+                agent.Distance = math.max(distance, Target(agent));
+                Arrive(agent);
+                return false;
+            }
+
+            return true;
         }
 
         void AdmitAll()

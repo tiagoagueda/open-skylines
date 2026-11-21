@@ -2380,6 +2380,19 @@ msgid "The drains cannot take the rain: {0} streets and {1} buildings flooded."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Streets closed by floods"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+#, csharp-format
+msgid "{0} streets are too deep in water for cars; traffic goes round them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Flooded streets open again"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
 msgid "Untreated sewage released"
 msgstr ""
 
@@ -3458,11 +3471,98 @@ msgid "Shows the rain now, what runs off into the drains, and flooded streets an
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Lists the streets with water standing on them, deepest first, and who can still use each; and how many trips went round flooded streets or gave up."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows how sewage backing up, cesspits, untreated spills, floods and dirty wells have been treating the town lately, and what that costs homes in happiness, health and land value; with a point, the levels there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
 msgid "Shows the wells and how far pumping has lowered and sewage has polluted the groundwater; with a point, the water table and pollution there."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
 msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power, water, sewers and storm drains."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "No streets under water."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "{0} streets under water, {1} closed to cars:"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "closed to everyone"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "buses only"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "buses and cars, slowly"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "no bicycles, everyone else slowly"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "everyone, slowly"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "  road {0}: {1}, {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "  and {0} more"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "Traffic: {0} trips went round flooded streets, {1} gave up."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "sewage backing up"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "cesspits"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "untreated spills"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "floods"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "dirty wells"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "Here: {0}. Homes lose {1} points of quality of life and {2} of health; land is worth {3}% of a clean, dry place."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "Areas of {0} m hit lately:"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "Lowest land value {0}% of clean and dry."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
@@ -4775,7 +4875,7 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
-msgid "Storm drains: rain {0}; {1} running off, {2} not drained; {3} streets and {4} buildings flooded; {5} buildings drained, {6} not connected."
+msgid "Storm drains: rain {0}; {1} running off, {2} not drained; {3} streets with water on them ({4} closed to cars) and {5} buildings flooded; {6} buildings drained, {7} not connected."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs

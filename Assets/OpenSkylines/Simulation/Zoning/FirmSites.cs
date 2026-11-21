@@ -11,7 +11,8 @@ namespace OpenSkylines.Simulation.Zoning
     /// The economy's view of business premises (<see cref="IFirmSites"/>):
     /// every finished building with shops, offices, industry or farm floor
     /// area is one site a firm can occupy. Rents and assessed values are flat
-    /// rates per square metre by use until land value exists (M4).
+    /// rates per square metre by use until land value exists (M4), lowered
+    /// where sewage problems or floods hit (<see cref="Utilities.SanitationSession.LandValuePermille"/>).
     /// </summary>
     public sealed class FirmSites : IFirmSites
     {
@@ -120,6 +121,11 @@ namespace OpenSkylines.Simulation.Zoning
                 rent += area * RentPerM2Cents[u];
                 value += area * ValuePerM2Cents[u];
             }
+
+            // Sewage backing up, spills and floods nearby bring rents and values down.
+            int worth = Utilities.SanitationSession.LandValuePermille(new float3(b.Footprint.Centre.x, 0f, b.Footprint.Centre.y));
+            rent = rent * worth / 1000;
+            value = value * worth / 1000;
 
             return new FirmSite
             {

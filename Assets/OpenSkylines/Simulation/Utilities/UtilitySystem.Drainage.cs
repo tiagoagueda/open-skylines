@@ -45,7 +45,7 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>A building's yard and paths seal this much more ground than its roof, thousandths.</summary>
         const int SealedPerRoofPermille = 1500;
 
-        bool m_SewageAlarm, m_FloodAlarm, m_OverflowAlarm, m_WellAlarm;
+        bool m_SewageAlarm, m_FloodAlarm, m_OverflowAlarm, m_WellAlarm, m_ClosedAlarm;
 
         struct DrainEdge
         {
@@ -127,6 +127,19 @@ namespace OpenSkylines.Simulation.Utilities
             public int Lower(int a, int b) => Graph.Nodes[b].GroundMm < Graph.Nodes[a].GroundMm ? b : a;
         }
 
+        struct StreetRain
+        {
+            public Entity Segment;
+            public int ExcessDeciMmPerHour;
+            public bool Drained;
+            public int GradePermille;
+            public float3 Middle;
+
+            /// <summary>Index into the drain graph's inflows, or -1 for a street with no drain.</summary>
+            public int Inflow;
+            public UtilityKind Kind;
+        }
+
         /// <summary>What the drainage solve found, written back with the rest.</summary>
         sealed class DrainageOutcome
         {
@@ -138,6 +151,14 @@ namespace OpenSkylines.Simulation.Utilities
             public readonly Dictionary<Entity, LineStatus> Lines = new Dictionary<Entity, LineStatus>();
             public readonly Dictionary<(Entity, UtilityKind, ushort), LineStatus> Modules = new Dictionary<(Entity, UtilityKind, ushort), LineStatus>();
             public readonly HashSet<Entity> FloodedSegments = new HashSet<Entity>();
+
+            /// <summary>Every street: the rain its drains could not take, whether it has drains, its grade, its middle.</summary>
+            public readonly List<StreetRain> Streets = new List<StreetRain>();
+
+            /// <summary>Per building: wastewater it leaks into the ground (ml/s), and whether rain gets in.</summary>
+            public long[] Leak;
+            public bool[] BuildingFlooded;
+            public int ClosedSegments;
             public readonly List<GroundwaterFlux> Leaks = new List<GroundwaterFlux>();
             public readonly List<GroundwaterFlux> Sealed = new List<GroundwaterFlux>();
             public UtilityTotals SewageTotals, StormTotals;
@@ -162,6 +183,8 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 Sewage = new DrainService[consumers.Length],
                 Storm = new DrainService[consumers.Length],
+                Leak = new long[consumers.Length],
+                BuildingFlooded = new bool[consumers.Length],
             };
 
             var linePipe = new List<(Entity line, UtilityKind kind, int pipe)>();
@@ -187,7 +210,6 @@ namespace OpenSkylines.Simulation.Utilities
 
             // Sewers and drains under roads; and where the rain on each road goes.
             int runoff = weather.RunoffDeciMmPerHour;
-            var segmentRain = new List<(Entity segment, UtilityKind kind, int inflow)>();
             for (int i = 0; i < segmentEntities.Length; i++)
             {
                 RoadSegment seg = segments[i];
@@ -235,25 +257,33 @@ namespace OpenSkylines.Simulation.Utilities
                 outcome.Sealed.Add(new GroundwaterFlux(middle.x, middle.z, area));
                 long rain = DrainageSolver.Runoff(runoff, area);
                 outcome.Runoff += rain;
-                if (rain <= 0)
+                var street = new StreetRain
                 {
-                    continue;
+                    Segment = segmentEntities[i],
+                    Drained = hasStorm || hasSewer,
+                    GradePermille = GradePermille(em, seg),
+                    Middle = middle,
+                    Inflow = -1,
+                };
+
+                if (rain > 0 && hasStorm)
+                {
+                    street.Kind = UtilityKind.Storm;
+                    street.Inflow = storm.Graph.AddInflow(storm.Lower(stormA, stormB), rain, segmentEntities[i].Index);
+                }
+                else if (rain > 0 && hasSewer)
+                {
+                    street.Kind = UtilityKind.Sewage;
+                    street.Inflow = sewer.Graph.AddInflow(sewer.Lower(sewerA, sewerB), rain, segmentEntities[i].Index);
+                }
+                else if (rain > 0 && runoff > StreetRunoffCapacityDeci)
+                {
+                    // No drain: the gutters take a little, the rest stands on the street.
+                    street.ExcessDeciMmPerHour = runoff - StreetRunoffCapacityDeci;
+                    outcome.StormBackedUp += rain;
                 }
 
-                if (hasStorm)
-                {
-                    segmentRain.Add((segmentEntities[i], UtilityKind.Storm, storm.Graph.AddInflow(storm.Lower(stormA, stormB), rain, segmentEntities[i].Index)));
-                }
-                else if (hasSewer)
-                {
-                    segmentRain.Add((segmentEntities[i], UtilityKind.Sewage, sewer.Graph.AddInflow(sewer.Lower(sewerA, sewerB), rain, segmentEntities[i].Index)));
-                }
-                else if (runoff > StreetRunoffCapacityDeci)
-                {
-                    outcome.FloodedSegments.Add(segmentEntities[i]);
-                    outcome.StormBackedUp += rain;
-                    outcome.FirstFlooded ??= middle;
-                }
+                outcome.Streets.Add(street);
             }
 
             // Facilities: works, connections, outfalls, basins, lift stations.
@@ -339,6 +369,7 @@ namespace OpenSkylines.Simulation.Utilities
                     if (outcome.Sewage[i] == DrainService.NoOutlet) { outcome.NoOutlet++; outcome.FirstBackedUp ??= c.Position; }
                 }
 
+                outcome.Leak[i] = leak;
                 if (leak > 0)
                 {
                     outcome.Leaks.Add(new GroundwaterFlux(c.Position.x, c.Position.z, leak));
@@ -358,22 +389,30 @@ namespace OpenSkylines.Simulation.Utilities
 
                 if (outcome.Storm[i] == DrainService.BackedUp && runoff > 0)
                 {
+                    outcome.BuildingFlooded[i] = true;
                     outcome.FloodedBuildings++;
                     outcome.FirstFlooded ??= c.Position;
                 }
             }
 
-            // ---- streets whose drains or combined sewers cannot take the rain
-            foreach ((Entity segment, UtilityKind kind, int inflow) in segmentRain)
+            // ---- streets whose drains or combined sewers cannot take the rain: what they leave stands on the street
+            for (int i = 0; i < outcome.Streets.Count; i++)
             {
-                DrainageResult r = Result(kind);
-                if (r.Inflow[inflow] != DrainService.Ok && runoff > StreetRunoffCapacityDeci)
+                StreetRain street = outcome.Streets[i];
+                if (street.Inflow < 0)
                 {
-                    outcome.FloodedSegments.Add(segment);
-                    outcome.FirstFlooded ??= em.GetComponentData<RoadSegment>(segment).Curve.Position(0.5f);
+                    continue;
                 }
 
-                outcome.StormBackedUp += (kind == UtilityKind.Sewage ? sewer : storm).Graph.Inflows[inflow].Flow - r.InflowServed[inflow];
+                DrainageResult r = Result(street.Kind);
+                long flow = (street.Kind == UtilityKind.Sewage ? sewer : storm).Graph.Inflows[street.Inflow].Flow;
+                long left = flow - r.InflowServed[street.Inflow];
+                outcome.StormBackedUp += left;
+                if (left > 0 && flow > 0)
+                {
+                    street.ExcessDeciMmPerHour = (int)(runoff * left / flow);
+                    outcome.Streets[i] = street;
+                }
             }
 
             for (int i = 0; i < consumers.Length; i++)
@@ -467,6 +506,103 @@ namespace OpenSkylines.Simulation.Utilities
             return outcome;
         }
 
+        /// <summary>A road's grade, thousandths (rise over length, either way).</summary>
+        static int GradePermille(EntityManager em, in RoadSegment seg)
+        {
+            if (seg.Length <= 0f)
+            {
+                return 0;
+            }
+
+            float rise = math.abs(em.GetComponentData<RoadNode>(seg.End).Position.y - em.GetComponentData<RoadNode>(seg.Start).Position.y);
+            return (int)math.round(rise * 1000f / seg.Length);
+        }
+
+        /// <summary>
+        /// Raises or lowers the water on every street by what the drains could
+        /// not take since the last solve, and lists the streets now wet enough
+        /// to count as flooded (<see cref="StreetFlooding.DampMm"/>) or closed
+        /// to cars.
+        /// </summary>
+        static Dictionary<Entity, long> StepStreetWater(DrainageOutcome d, long elapsedMs)
+        {
+            var depths = new Dictionary<Entity, long>();
+            long seconds = elapsedMs / 1000;
+            foreach (StreetRain street in d.Streets)
+            {
+                long depth = StreetFlooding.Step(StreetWater.DepthUmOf(street.Segment), street.ExcessDeciMmPerHour, street.Drained, street.GradePermille, seconds);
+                if (depth <= 0)
+                {
+                    continue;
+                }
+
+                depths[street.Segment] = depth;
+                int mm = (int)(depth / 1000);
+                if (mm >= StreetFlooding.DampMm)
+                {
+                    d.FloodedSegments.Add(street.Segment);
+                    d.FirstFlooded ??= street.Middle;
+                }
+
+                if (!StreetFlooding.Passable(Wader.Car, mm))
+                {
+                    d.ClosedSegments++;
+                }
+            }
+
+            return depths;
+        }
+
+        /// <summary>
+        /// What sewage and floods are doing around each building, street and
+        /// works now, for the <see cref="SanitationField"/>.
+        /// </summary>
+        static SanitationSources SanitationNow(DrainageOutcome d, NativeArray<UtilityConsumer> consumers, bool[] onMains,
+            Dictionary<Entity, long> streetDepths, List<FacilityRef> facilities, GroundwaterField groundwater)
+        {
+            var sources = new SanitationSources();
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                UtilityConsumer c = consumers[i];
+                bool backedUp = d.Sewage[i] == DrainService.BackedUp || d.Sewage[i] == DrainService.NoOutlet;
+
+                // Homes off the mains drink from their own wells: the groundwater under them against the drinking limit.
+                int well = 0;
+                if (!onMains[i])
+                {
+                    int cell = groundwater.CellOf(c.Position.x, c.Position.z);
+                    if (cell >= 0)
+                    {
+                        well = (int)math.min(10_000, groundwater.PollutionPpb(cell) * 1000 / GroundwaterField.PollutionLimitPpb);
+                    }
+                }
+
+                sources.AddBuilding(c.Position.x, c.Position.z, c.Units, backedUp, d.Leak[i], d.BuildingFlooded[i], well);
+            }
+
+            foreach (StreetRain street in d.Streets)
+            {
+                if (streetDepths.TryGetValue(street.Segment, out long um) && um >= StreetFlooding.DampMm * 1000L)
+                {
+                    sources.AddStreet(street.Middle.x, street.Middle.z, (int)(um / 1000));
+                }
+            }
+
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.Kind == UtilityKind.Sewage && d.Facilities.TryGetValue(f.Entity, out FacilityStatus st) && st.Overflow > 0)
+                {
+                    long all = math.max(1, st.Output + st.Overflow);
+                    sources.AddOverflow(f.Data.Position.x, f.Data.Position.z, (int)(st.Overflow * 1000 / all), OverflowReachM);
+                }
+            }
+
+            return sources;
+        }
+
+        /// <summary>How far the smell and the dirty water of a works spilling untreated sewage reach, metres.</summary>
+        const float OverflowReachM = 400f;
+
         static void Count(ref UtilityTotals totals, DrainService s)
         {
             switch (s)
@@ -530,6 +666,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.FloodedBuildings = d.FloodedBuildings;
             UtilityStatus.FloodedSegments.Clear();
             UtilityStatus.FloodedSegments.UnionWith(d.FloodedSegments);
+            UtilityStatus.ClosedSegments = d.ClosedSegments;
         }
 
         void NotifyDrainage(long now, DrainageOutcome d, int wellsClosed, int wellsDry, float3? wellAt)
@@ -551,6 +688,19 @@ namespace OpenSkylines.Simulation.Utilities
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Streets flooding"),
                     Translations.T("The drains cannot take the rain: {0} streets and {1} buildings flooded.", d.FloodedSegments.Count, d.FloodedBuildings), d.FirstFlooded);
             }
+
+            bool closed = d.ClosedSegments > 0;
+            if (closed && !m_ClosedAlarm)
+            {
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Streets closed by floods"),
+                    Translations.T("{0} streets are too deep in water for cars; traffic goes round them.", d.ClosedSegments), d.FirstFlooded);
+            }
+            else if (!closed && m_ClosedAlarm)
+            {
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Info, Translations.T("Flooded streets open again"));
+            }
+
+            m_ClosedAlarm = closed;
 
             bool overflow = d.Overflow > 0;
             if (overflow && !m_OverflowAlarm)
