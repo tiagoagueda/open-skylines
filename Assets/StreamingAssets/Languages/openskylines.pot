@@ -712,7 +712,7 @@ msgid "Energy from wires or a conductor rail has no range: leave it at 0."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
-msgid "Parking spaces, levels, bus bays and stop bays cannot be negative."
+msgid "Parking spaces, levels, bus bays, tram bays and stop bays cannot be negative."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
@@ -730,6 +730,13 @@ msgstr[1] ""
 #, csharp-format
 msgid "{0} bus bay on {1} is too little room for a bus."
 msgid_plural "{0} bus bays on {1} is {2} each; a bus needs at least {3}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} tram bay on {1} is too little room for a tram."
+msgid_plural "{0} tram bays on {1} is {2} each; a 30 m tram needs at least {3}."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1727,11 +1734,11 @@ msgstr ""
 msgid "Medium-voltage cable"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Sewer"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Storm drain"
 msgstr ""
 
@@ -1883,6 +1890,18 @@ msgstr ""
 msgid "Low-floor tram, 30 m"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Heritage tram, 9 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Hill tram, metre gauge, 9 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Heritage streetcar, 14 m"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
 msgid "Surface car park, 24 spaces"
 msgstr ""
@@ -1906,6 +1925,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Bus stop with a shelter"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Tram depot, 12 trams"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
@@ -2430,11 +2453,19 @@ msgid "The entrance must face a road."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
-msgid "A line starts from a bus depot."
+msgid "A tram depot's gate must face a street with tram track."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A line starts from a bus or tram depot."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "Every point of a line must be a bus stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A tram stops only beside tram track."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -2450,11 +2481,15 @@ msgid "There is no such line."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
-msgid "Buses only: that vehicle cannot run on a bus line."
+msgid "There is no such vehicle."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
-msgid "Trolleybuses need overhead wires, which come later."
+msgid "A tram depot's lines run trams."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Buses only: that vehicle cannot run on a bus line."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -3589,7 +3624,7 @@ msgid "Line {0} will be run by {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove."
+msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -3750,6 +3785,11 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "{0} lines, {1} buses on the road with {2} riders · {3} stop calls · {4} riders arrived, {5} gave up or stranded · {6} legs without a route · {7} buses lost on the way"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} tram and trolleybus lines, {1} without power on the wires · {2} departures held for want of power or battery · {3} trolleybus legs on the battery"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -5037,6 +5077,11 @@ msgstr ""
 msgid "Bus depot"
 msgstr ""
 
+#. name of the asset core.europe-starter/tram-depot.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/tram-depot/asset.toml
+msgid "Tram depot"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Bus line"
 msgstr ""
@@ -5102,10 +5147,6 @@ msgid "Storm drains"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
-msgid "Sewer"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Sewer under roads"
 msgstr ""
 
@@ -5115,10 +5156,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Sewage lift station"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
-msgid "Storm drain"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -7122,6 +7159,11 @@ msgstr ""
 #. description of the asset core.europe-starter/terraced-houses.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/terraced-houses/asset.toml
 msgid "A row of four brick terraced houses with bay windows and chimneys, as across Britain and Ireland."
+msgstr ""
+
+#. description of the asset core.europe-starter/tram-depot.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tram-depot/asset.toml
+msgid "A depot for twelve trams: a six-road shed two trams deep, a workshop road with a pit and a lifting bay, the traction substation that feeds the lines' wires, and the crew building, with the track fan and its wires at the gate."
 msgstr ""
 
 #. name of the asset core.europe-starter/tree-birch.

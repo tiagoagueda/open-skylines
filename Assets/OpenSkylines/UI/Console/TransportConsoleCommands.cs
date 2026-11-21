@@ -31,7 +31,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "bus",
-                Usage = "[stats] | list | lines | place depot|stop|shelter | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min> | vehicle <line> <type> | operator <line> <operator> | close <line> | remove",
+                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min> | vehicle <line> <type> | operator <line> <operator> | close <line> | remove",
                 Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable, bus type or operator, or close it; bus lines shows supply and demand per line.",
                 Run = Bus,
             });
@@ -81,7 +81,10 @@ namespace OpenSkylines.UI
                 case "list":
                     return List(t => !t.IsParking) + "\n" + Lines();
                 case "place":
-                    return Place("bus." + (args.Length > 1 ? args[1].ToLowerInvariant() : "stop"), 0);
+                {
+                    string what = args.Length > 1 ? args[1].ToLowerInvariant() : "stop";
+                    return Place(what == "tram" || what == "tram-depot" ? "tram.depot" : "bus." + what, 0);
+                }
                 case "line":
                     return NewLine(args);
                 case "buses":
@@ -149,7 +152,7 @@ namespace OpenSkylines.UI
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove.");
+                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove.");
             }
         }
 
@@ -188,7 +191,7 @@ namespace OpenSkylines.UI
             var ids = new List<string>();
             foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
             {
-                if (t.Mode == TransitMode.Bus || t.Mode == TransitMode.Coach)
+                if (TransitModes.GuidewayOf(t.Mode) == Guideway.Road || t.Mode == TransitMode.Tram)
                 {
                     ids.Add(t.Id);
                 }
@@ -442,8 +445,25 @@ namespace OpenSkylines.UI
                 riding += line.OnBoard;
             }
 
-            return Translations.T("{0} lines, {1} buses on the road with {2} riders · {3} stop calls · {4} riders arrived, {5} gave up or stranded · {6} legs without a route · {7} buses lost on the way",
+            string text = Translations.T("{0} lines, {1} buses on the road with {2} riders · {3} stop calls · {4} riders arrived, {5} gave up or stranded · {6} legs without a route · {7} buses lost on the way",
                 buses.Lines.Count, buses.Running, riding, st.StopCalls, st.RidersArrived, st.RidersStranded, st.NoRoute, st.Lost);
+            int electric = 0, unpowered = 0;
+            foreach (BusService.Line line in buses.Lines)
+            {
+                if (line.Type.UsesWire)
+                {
+                    electric++;
+                    if (!line.Powered) unpowered++;
+                }
+            }
+
+            if (electric > 0)
+            {
+                text += "\n" + Translations.T("{0} tram and trolleybus lines, {1} without power on the wires · {2} departures held for want of power or battery · {3} trolleybus legs on the battery",
+                    electric, unpowered, st.NoPower, st.BatteryLegs);
+            }
+
+            return text;
         }
 
         /// <summary>Where the camera looks, on the terrain (on sea level without a map).</summary>

@@ -278,7 +278,7 @@ fields yet: write them in `asset.toml`.
 
 ### Car parks, depots and stops
 
-Car parks, bus depots and bus stops add a `[transport]` table with what they
+Car parks, bus and tram depots and stops add a `[transport]` table with what they
 hold; any type may carry it (a stop is usually a `prop`, a car park or depot a
 `transport` building). Keys left out are 0.
 
@@ -287,12 +287,13 @@ hold; any type may carry it (a stop is usually a `prop`, a car park or depot a
 parking_spaces = 152   # bays for cars, all levels together
 parking_levels = 2     # levels the bays are on: decks above ground and basements (default 1 with spaces)
 bus_bays = 0           # buses a depot holds overnight
+tram_bays = 0          # trams a tram depot holds overnight
 stop_bays = 0          # buses that can stop at a stop at once
 ```
 
 The `transport` check warns when a car park gives a car less than 20 m² of
 floor (a 2.5 x 5 m bay and its share of the aisle) or a depot gives a bus less
-than 45 m². What the game does with them is in
+than 45 m² (a tram less than 135 m²). What the game does with them is in
 [design/TRAFFIC.md](design/TRAFFIC.md) ("Parking" and "Buses").
 
 ### Landmarks, real-world location and broadcasting
@@ -441,7 +442,7 @@ to pack with errors, and the game can run it when loading packages.
 | `extension` | The model needs a glTF extension the game cannot load (Draco, Basis, meshopt compression) | |
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
-| `transport` | Negative spaces, levels or bays, or parking spaces on no level | Under 20 m² of floor a parking space, or under 45 m² a bus bay |
+| `transport` | Negative spaces, levels or bays, or parking spaces on no level | Under 20 m² of floor a parking space, under 45 m² a bus bay, or under 135 m² a tram bay |
 | `landmark` | A unique growable building or vehicle | |
 | `location` | Latitude or longitude off the Earth, a heading outside 0 to 360, or a vehicle with a location | A location on an asset that is not unique |
 | `broadcast` | Negative figures, no antenna height, no service, or a service with no range | Antennas above the model's top, or a range beyond the radio horizon from a 500 m hill |

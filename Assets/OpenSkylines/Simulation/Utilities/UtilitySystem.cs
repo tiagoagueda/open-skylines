@@ -53,6 +53,7 @@ namespace OpenSkylines.Simulation.Utilities
         uint m_Version = uint.MaxValue;
         uint m_RoadVersion = uint.MaxValue;
         int m_ConsumerOrder = -1;
+        uint m_TractionVersion = uint.MaxValue;
         long m_NextSolveMs = long.MinValue;
         long m_LastSolveMs = long.MinValue;
         bool m_PowerOutage;
@@ -83,7 +84,7 @@ namespace OpenSkylines.Simulation.Utilities
             uint roadVersion = RoadNetworkEditor.GetVersion(EntityManager);
             int consumerOrder = m_Consumers.GetCombinedComponentOrderVersion(false);
 
-            bool changed = version != m_Version || roadVersion != m_RoadVersion || consumerOrder != m_ConsumerOrder;
+            bool changed = version != m_Version || roadVersion != m_RoadVersion || consumerOrder != m_ConsumerOrder || TractionPower.Version != m_TractionVersion;
             if (!changed && clock.CalendarMs < m_NextSolveMs)
             {
                 return;
@@ -93,6 +94,7 @@ namespace OpenSkylines.Simulation.Utilities
             m_Version = version;
             m_RoadVersion = roadVersion;
             m_ConsumerOrder = consumerOrder;
+            m_TractionVersion = TractionPower.Version;
             Solve(clock, networks);
             m_NextSolveMs = (GameCalendar.FloorDiv(clock.CalendarMs, SolveIntervalMs) + 1) * SolveIntervalMs;
         }
@@ -368,7 +370,21 @@ namespace OpenSkylines.Simulation.Utilities
                 plantConsumer[f.Entity] = node < 0 ? -1 : power.Graph.AddConsumer(node, math.max(1, watts), priority: 5, tag: f.Entity.Index);
             }
 
+            // Traction substations of tram and trolleybus depots, on medium or low voltage.
+            List<(Entity depot, float3 at, long watts)> traction = TractionPower.Loads();
+            var tractionConsumer = new int[traction.Count];
+            for (int i = 0; i < traction.Count; i++)
+            {
+                int node = power.Attach(traction[i].at, TractionPower.Reach, e => e.Rating <= PlantMaxRating);
+                tractionConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node, traction[i].watts, TractionPower.Priority, tag: traction[i].depot.Index);
+            }
+
             PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
+            TractionPower.ClearPowered();
+            for (int i = 0; i < traction.Count; i++)
+            {
+                TractionPower.SetPowered(traction[i].depot, tractionConsumer[i] >= 0 && pr.Consumer[tractionConsumer[i]] == PowerService.On);
+            }
 
             bool Powered(Entity facility) => plantConsumer.TryGetValue(facility, out int ci) && ci >= 0 && pr.Consumer[ci] == PowerService.On;
 

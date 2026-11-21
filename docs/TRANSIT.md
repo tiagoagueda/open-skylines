@@ -51,6 +51,70 @@ Each bus leaves its depot for the first terminus and serves the round:
    a stop beside a two-way street serves both directions). Leg times are
    learnt from the buses and feed the plan and the journey planner.
 
+## Trams and trolleybuses
+
+Tram and trolleybus lines are bus lines whose vehicle runs on electricity
+from overhead wire: the same rounds, timetables, riders, fares and
+operators, run by the same service (`BusService`). The line's vehicle decides
+its mode (`bus vehicle <line> <type>`); a line from a tram depot runs trams,
+a line from a bus depot buses or trolleybuses.
+
+| Vehicle | Type id | Gauge | Steepest | Wire | Battery |
+| --- | --- | --- | --- | --- | --- |
+| Low-floor tram, 30 m | `tram.lowfloor` | 1435 mm | 8 % | needs it | none |
+| Heritage tram, 9 m | `tram.heritage` | 1435 mm | 9 % | needs it | none |
+| Hill tram, 9 m | `tram.hill` | 1000 mm | 13.5 % | needs it | none |
+| Heritage streetcar, 14 m | `tram.streetcar` | 1435 mm | 7 % | needs it | none |
+| Trolleybus, 12 m | `trolleybus.standard` | | 16 % | uses it | 20 km (dual-mode) |
+
+Every number comes from the vehicle's asset (docs/ASSETS.md, "Vehicles"):
+`gauge_mm`, `max_gradient_pct`, the `overhead_wire` energy source and, for a
+dual-mode trolleybus, the battery's `secondary_range_km`.
+
+**Track and wires.** Road supplements lay them (`road tram on`, `road
+trolleybus on`, or the *Street with tram* and *Avenue with trolleybus*
+presets). Tram track becomes lanes only trams use (`LaneKind.Tram`, travel
+mode `Tram`) that join only other track at junctions, so trams queue,
+signal and give way with the rest of the traffic but never leave the rails.
+Tram track carries its contact wire; trolleybus wires cover every vehicle
+lane of their road (the poles reach across the carriageway).
+
+**Gauge.** A road's track is standard gauge (1435 mm) unless the road says
+otherwise (`road gauge metre` or `road gauge <mm>` before building or
+upgrading it; saved with the road). A tram only uses track of its own
+gauge: the metre-gauge hill tram cannot run on standard track, nor a
+standard tram on metre track. A line whose stops have no track of the
+right gauge beside them does not run.
+
+**Slopes.** Each lane knows its steepest slope over 20 m; a tram only uses
+track it can climb (or brake down). The hill tram is the one for old-town
+streets steeper than 8 %.
+
+**Trams and their side.** Trams keep to the tram side of the game's
+traffic sides (right by default). Where it differs from the road side, each
+track of a street carries the other direction.
+
+**Trolleybuses off the wire.** A trolleybus keeps to wired lanes. Where its
+stop or the way to it has no wire (or the wires are dead), a dual-mode
+trolleybus goes on its battery as long as the charge lasts the leg: it
+spends a metre of range per metre off the wire and gets back half a metre
+per metre under it (in-motion charging); it is full again at the depot. A
+leg the battery cannot cover waits and tries again (`bus` counts these).
+
+**Power.** Each tram or trolleybus depot is a traction substation: it feeds
+its lines' wires from the medium- or low-voltage network within 150 m of
+the depot (`TractionPower`). It draws at least 20 kW, plus each vehicle out
+at its wire energy per km times 18 km/h (63 kW a low-floor tram, 32 kW a
+trolleybus), and in a shortage it is shed after homes and shops. While a
+depot has no power its trams stand where they are and its trolleybuses run
+on their batteries.
+
+**Depots.** A tram depot (`tram.depot`, 12 trams) must have its gate on a
+street with tram track; tram stops are the ordinary kerbside stops, beside
+tram track. Trolleybuses use bus depots and stops. Who builds tram depots is
+the ruleset's `rail.tram` network owner; their cost is
+`transport_facilities.tram_depot` (docs/RULESETS.md).
+
 ## Demand: where riders come from
 
 Every trip the people model hands out (commutes, school, shopping, leisure
@@ -144,7 +208,9 @@ Road shipments of the economy become vehicles (`Deliveries`,
 - The bus line tool: shape, timetable, vehicle and operator in the panel;
   line colours and stop pictograms on the map; a line info panel with the
   hourly charts.
-- Trolleybuses once overhead wires exist on roads; trams on tram tracks.
+- Wires drawn over the roads and a switch for the trolleybus poles at the
+  end of the wires; tram stops on islands in the middle of the road; tram
+  loops and crossovers at termini (today a tram turns like a bus).
 - Riders and passengers saved with traffic (today a load starts with empty
   buses); car trips through traffic instead of the stand-in.
 - Kerbside loading blocking a lane in traffic; delivery time windows.

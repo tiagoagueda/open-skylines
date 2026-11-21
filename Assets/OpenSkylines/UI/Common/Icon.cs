@@ -185,6 +185,7 @@ namespace OpenSkylines.UI
         BusLine,
         RoadUpgrade,
         Junction,
+        TramDepot,
     }
 
     /// <summary>
@@ -372,6 +373,7 @@ namespace OpenSkylines.UI
             [IconKind.BusLine] = "waypoints",
             [IconKind.RoadUpgrade] = "arrow-big-up",
             [IconKind.Junction] = "signpost",
+            [IconKind.TramDepot] = "tram-front",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

@@ -386,5 +386,59 @@ namespace OpenSkylines.Tests
             Assert.That(dp, Is.True, "the loading zone is taken: it double-parks");
             Assert.That(w3, Is.EqualTo(0));
         }
+
+        [Test]
+        public void TramsKeepToTheirGaugeAndSlopes()
+        {
+            TransitVehicleType modern = TransitVehicleCatalog.Type("tram.lowfloor");
+            TransitVehicleType hill = TransitVehicleCatalog.Type("tram.hill");
+            Assert.That(modern.GaugeMm, Is.EqualTo(1435));
+            Assert.That(hill.GaugeMm, Is.EqualTo(1000), "the hill tram is metre gauge");
+            Assert.That(Traction.GaugeFits(modern.GaugeMm, 0), Is.True, "a road with no gauge set has standard gauge");
+            Assert.That(Traction.GaugeFits(hill.GaugeMm, 0), Is.False);
+            Assert.That(Traction.GaugeFits(hill.GaugeMm, 1000), Is.True);
+            Assert.That(Traction.GaugeFits(modern.GaugeMm, 1000), Is.False);
+
+            // A 10 % street: the hill tram climbs it (13.5 %), the low-floor tram (8 %) does not.
+            Assert.That(Traction.Climbs(hill, 100), Is.True);
+            Assert.That(Traction.Climbs(modern, 100), Is.False);
+            Assert.That(Traction.Climbs(modern, -80), Is.True, "8 % down is 8 %");
+            Assert.That(TransitVehicleCatalog.Types.Where(t => t.Mode == TransitMode.Tram).All(t => t.UsesWire && t.NeedsWire), Is.True);
+            Assert.That(TransitVehicleCatalog.Type("bus.city").GaugeMm, Is.EqualTo(0), "road vehicles have no gauge");
+        }
+
+        [Test]
+        public void TrolleybusesBridgeGapsInTheWiresOnTheirBattery()
+        {
+            TransitVehicleType t = TransitVehicleCatalog.Type("trolleybus.standard");
+            Assert.That(t.UsesWire, Is.True);
+            Assert.That(t.NeedsWire, Is.False, "the base trolleybus is dual-mode");
+            Assert.That(t.BatteryRangeMetres, Is.EqualTo(20_000));
+
+            TrolleyBattery b = TrolleyBattery.Full(t);
+            Assert.That(b.Run(15_000, wired: false), Is.True);
+            Assert.That(b.ChargeMetres, Is.EqualTo(5_000));
+            Assert.That(b.CanRun(new[] { (6_000, false) }), Is.False, "6 km off the wire is too far now");
+            Assert.That(b.CanRun(new[] { (4_000, true), (6_000, false) }), Is.True, "4 km under the wire puts back 2 km");
+            Assert.That(b.ChargeMetres, Is.EqualTo(5_000), "CanRun does not spend the charge");
+            Assert.That(b.Run(100_000, wired: true), Is.True);
+            Assert.That(b.ChargeMetres, Is.EqualTo(20_000), "never more than full");
+            Assert.That(b.Run(25_000, wired: false), Is.False);
+            Assert.That(b.ChargeMetres, Is.EqualTo(0));
+            b.Recharge();
+            Assert.That(b.ChargeMetres, Is.EqualTo(20_000));
+
+            Assert.That(TrolleyBattery.Full(TransitVehicleCatalog.Type("tram.lowfloor")).HasBattery, Is.False);
+        }
+
+        [Test]
+        public void ElectricLinesDrawPowerWhileTheyRun()
+        {
+            // 3.5 kWh/km at 18 km/h is 63 kW a tram; four out, 252 kW.
+            Assert.That(Traction.LineWatts(TransitVehicleCatalog.Type("tram.lowfloor"), 4), Is.EqualTo(252_000));
+            Assert.That(Traction.LineWatts(TransitVehicleCatalog.Type("trolleybus.standard"), 1), Is.EqualTo(32_400));
+            Assert.That(Traction.LineWatts(TransitVehicleCatalog.Type("bus.city"), 10), Is.EqualTo(0), "diesel buses draw nothing");
+            Assert.That(Traction.LineWatts(TransitVehicleCatalog.Type("tram.lowfloor"), 0), Is.EqualTo(0));
+        }
     }
 }

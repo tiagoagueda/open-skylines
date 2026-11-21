@@ -105,7 +105,7 @@ namespace OpenSkylines.Scripting
         /// <summary>
         /// Costs from the ruleset's <c>transport_facilities</c> table, owners
         /// from its <c>networks</c> table: <c>parking.off_street</c> for car
-        /// parks, <c>transit.bus</c> for depots and stops.
+        /// parks, <c>transit.bus</c> for bus depots and stops, <c>rail.tram</c> for tram depots.
         /// </summary>
         public static Core.Transport.TransportRules TransportRulesOf(Ruleset ruleset)
         {
@@ -125,6 +125,7 @@ namespace OpenSkylines.Scripting
 
             rules.ParkingOwner = Owner(Core.Transport.TransportFacilityKind.SurfaceParking);
             rules.BusOwner = Owner(Core.Transport.TransportFacilityKind.BusDepot);
+            rules.TramOwner = Owner(Core.Transport.TransportFacilityKind.TramDepot);
             return rules;
         }
 

@@ -119,6 +119,13 @@ namespace OpenSkylines.Presentation.Traffic
                 m_ModelsFor = AssetCatalog.Generation;
             }
 
+            if (agent.Profile.AssetKey != null && AssetCatalog.Current.Find(agent.Profile.AssetKey) is CatalogAsset exact)
+            {
+                float3 f = math.normalizesafe(new float3(direction.x, 0f, direction.z), new float3(0f, 0f, 1f));
+                float3 c = front - f * (float)(exact.Definition.DepthMetres * 0.5);
+                return AssetModels.Draw(exact.Key, new Vector3(c.x, front.y, c.z), AssetModels.YawOf(f.xz));
+            }
+
             if (!m_Models.TryGetValue(agent.Profile, out CatalogAsset[] models))
             {
                 m_Models[agent.Profile] = models = ModelsFor(agent.Profile);
@@ -134,10 +141,11 @@ namespace OpenSkylines.Presentation.Traffic
 
         /// <summary>
         /// What a traffic agent is, as vehicle roles: buses, lorries and vans for freight,
-        /// bicycles, private cars. Taxis and trolleybuses wait for their own services.
+        /// bicycles, private cars. Trams and trolleybuses carry their role (or their exact model) in the profile their line gives them.
         /// </summary>
         public static string[] RoleFor(AgentProfile profile) =>
-            profile == AgentProfile.Bus ? new[] { "bus" }
+            profile.Role != null ? new[] { profile.Role }
+            : profile == AgentProfile.Bus ? new[] { "bus" }
             : profile == AgentProfile.Truck ? new[] { "lorry", "van" }
             : profile == AgentProfile.Bike ? new[] { "bicycle" }
             : new[] { "car" };

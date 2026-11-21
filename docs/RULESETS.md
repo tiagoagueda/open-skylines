@@ -249,9 +249,10 @@ outfalls and retention basins), `waste`, `rail` (`heavy`, `commuter`, `high_spee
 `transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
 stops), `parking` (`off_street`: public car parks; `street`: kerbside
 parking). The player builds car parks when `parking.off_street` is the
-municipality's, and depots and stops when `transit.bus` is.
+municipality's, bus depots and stops when `transit.bus` is, and tram depots
+when `rail.tram` is.
 
-### Car parks, bus depots and stops
+### Car parks, depots and stops
 
 ```lua
 transport_facilities = {
@@ -259,6 +260,7 @@ transport_facilities = {
   parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
   underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
   bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+  tram_depot = { cost_per_bay = 1500000, upkeep_per_bay = 25000 },
   bus_stop = { cost = 2000, upkeep = 150 },
   bus_shelter = { cost = 12000, upkeep = 600 },
   parking_fee_per_hour = 1.00,          -- municipal car parks
@@ -267,7 +269,7 @@ transport_facilities = {
 ```
 
 Building costs are in euros (`cost_per_space` for each bay on a level,
-`cost_per_bay` for each bus a depot holds, `cost` for the whole thing);
+`cost_per_bay` for each bus or tram a depot holds, `cost` for the whole thing);
 `upkeep*` are euros a year, paid monthly. An underground car park pays
 `cost_per_space` for every bay of every level, each level below the first
 `deeper_level_premium` dearer than the one above (0.15: the second level costs

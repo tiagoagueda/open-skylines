@@ -9,14 +9,14 @@ namespace OpenSkylines.Simulation.Roads
     /// <summary>
     /// What the player set on roads beyond their shape and lanes: junction control,
     /// right of way, crossings, signal timings and tolls per node, and the wires
-    /// over each segment. Kept apart from core.roads so each can change on its own;
+    /// over each segment and the gauge of its tram track (version 2). Kept apart from core.roads so each can change on its own;
     /// read after it, since it refers to its nodes and segments.
     /// </summary>
     [SaveSection]
     public sealed class JunctionSaveSection : SaveSection
     {
         public override string Id => "core.junctions";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 101;
 
         public override void Write(SaveWriter w)
@@ -68,9 +68,13 @@ namespace OpenSkylines.Simulation.Roads
             var wired = new List<Entity>();
             foreach (Entity segment in w.Owned(ComponentType.ReadOnly<RoadSegment>()))
             {
-                if (em.HasComponent<RoadCrossSectionInfo>(segment) && em.GetComponentData<RoadCrossSectionInfo>(segment).Overhead != OverheadWires.None)
+                if (em.HasComponent<RoadCrossSectionInfo>(segment))
                 {
-                    wired.Add(segment);
+                    RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
+                    if (info.Overhead != OverheadWires.None || info.TrackGaugeMm != 0)
+                    {
+                        wired.Add(segment);
+                    }
                 }
             }
 
@@ -78,7 +82,9 @@ namespace OpenSkylines.Simulation.Roads
             foreach (Entity segment in wired)
             {
                 w.WriteEntity(segment);
-                w.Out.Write((byte)em.GetComponentData<RoadCrossSectionInfo>(segment).Overhead);
+                RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
+                w.Out.Write((byte)info.Overhead);
+                w.Out.Write(info.TrackGaugeMm);
             }
         }
 
@@ -127,10 +133,12 @@ namespace OpenSkylines.Simulation.Roads
             {
                 Entity segment = r.ReadEntity();
                 var wires = (OverheadWires)r.In.ReadByte();
+                ushort gauge = r.Version >= 2 ? r.In.ReadUInt16() : (ushort)0;
                 if (em.HasComponent<RoadCrossSectionInfo>(segment))
                 {
                     RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
                     info.Overhead = wires;
+                    info.TrackGaugeMm = gauge;
                     em.SetComponentData(segment, info);
                 }
             }
