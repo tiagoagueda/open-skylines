@@ -113,7 +113,7 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 
 | Key | Meaning |
 | --- | --- |
-| `type` | `residential`, `commercial`, `office`, `industrial`, `agricultural`, `service`, `transport`, `utility` or `landmark`. The first five grow on zoned land and need `zones` |
+| `type` | `residential`, `commercial`, `office`, `industrial`, `agricultural`, `service`, `transport`, `utility`, `landmark` or `prop` (street furniture and trees). The first five grow on zoned land and need `zones` |
 | `zones` | Land-use groups it fits: `residential`, `commercial`, `industrial`, `mixed`, `agricultural`, `natural`, `protected` (the ruleset groups; a test keeps them in step) |
 | `model_units` | `m`, `cm`, `mm`, `in` or `ft`: what the file was made in. Converted to metres once, at load |
 | `width_m`, `depth_m`, `height_m` | Measured from the model; height is above ground |
@@ -129,19 +129,54 @@ to pack with errors, and the game can run it when loading packages.
 
 | Code | Error when | Warning when |
 | --- | --- | --- |
-| `units` | The model is over 1 200 m or under 2 m: the editor names the units that would make it real | |
+| `units` | The model is over 1 200 m or under 2 m (0.3 m for a prop): the editor names the units that would make it real | |
 | `size` | The declared size differs from the measured one by more than 5 cm (or 1 %) | |
 | `ground` | The whole model is below ground | It floats more than 25 cm above ground (a note when it reaches below ground, like a modelled basement) |
 | `origin` | | The origin is not in the middle of the footprint |
-| `storeys` | Fewer than 1 | Under 2.4 m a storey, or over 9 m for ordinary buildings |
+| `storeys` | Fewer than 1 | Under 2.4 m a storey, or over 9 m for ordinary buildings (props are not judged) |
 | `capacity` | Negative | Homes under 20 m², jobs under 5 m², or a growable building with nobody in it |
 | `zones` | A growable type with no zone, or an unknown zone | |
-| `underground` | Under 1 m deep, too shallow for its basement levels, or shallower than the model reaches below ground | |
-| `footprint` | Fewer than 3 corners, or no area | Covers under half the building, or reaches over 20 m beyond it |
+| `underground` | Under 1 m deep (0.3 m for a prop's footing or roots), too shallow for its basement levels, or shallower than the model reaches below ground | |
+| `footprint` | Fewer than 3 corners, or no area (under 1 m², or 0.05 m² for props and utilities such as poles) | Covers under half the building (not judged for props and utilities, which spread wider than their footing), or reaches over 20 m beyond it |
 | `extension` | The model needs a glTF extension the game cannot load (Draco, Basis, meshopt compression) | |
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
+
+## The base game's starter assets
+
+`core.europe-starter` (in `Assets/StreamingAssets/Packages`) is the base
+game's first set of models: 35 assets in styles from across Europe, not one
+city. Homes (Mediterranean townhouse and apartment block, Central European
+detached house and perimeter block, Nordic wooden house and apartments,
+British terraced houses, Dutch canal house, post-war slab block), shops and
+work (high-street shops, supermarket, office block, light industrial unit),
+street furniture (heritage and modern street lights, bench, litter bin,
+bollard, bus shelter, advertising column, pillar post box, cycle stands,
+recycling bins), trees (plane, Italian cypress, stone pine, silver birch,
+Norway spruce) and utilities (400 kV and 132 kV pylons, distribution pole,
+compact and fenced substations, water tower, pumping station).
+
+They are made by a script, not by hand, so anyone can change and re-run it:
+
+```
+python3 Tools/assets/europe_starter.py          # writes the package folder, .meta files included
+python3 Tools/assets/europe_starter.py --list   # also prints each size and triangle count
+```
+
+`Tools/assets/lowpoly.py` holds the building blocks (boxes, roofs, cylinders,
+beams, rows of windows) and a dependency-free `.glb` writer; Python 3.8 or
+later is all it needs. Sizes in each `asset.toml` are measured from the
+generated model, and the output is the same byte for byte on every run.
+`EuropeStarterPackTests` (plain .NET and Unity) reads the package with
+`AssetDefinition.ReadAll`, runs `AssetChecks` on every asset and fails on any
+error or warning, checks sizes against real ones, and packs it into an
+`.osmod` that must read back. Every building has at least one basement level;
+street furniture and trees declare a footing.
+
+Asset names and descriptions are en-GB. `osi18n extract` adds the name and
+description of every asset in the game's own packages to the translation
+template, so they are translated like the rest of the game.
 
 ## The manifest and achievements
 
@@ -169,6 +204,8 @@ achievement that allows asset mods.
 | `AssetEditor/FileBrowser.cs` | File and folder picker |
 | `Editor/AssetEditorBuild.cs` | Scene and player build |
 | `Tests/EditMode/AssetEditorTests.cs` | Schema, measuring, checks and packing |
+| `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
+| `Tools/assets/` | The generator of `core.europe-starter` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
 shader graphs are added to the always-included shaders for the asset

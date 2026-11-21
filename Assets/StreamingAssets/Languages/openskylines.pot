@@ -48,6 +48,10 @@ msgid "Landmark"
 msgstr ""
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Street furniture and trees"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "Residential zone"
 msgstr ""
 
@@ -596,6 +600,11 @@ msgstr[1] ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Basement levels cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Street furniture and trees take at least {0} below ground for a footing or roots."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
@@ -4666,4 +4675,354 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Saves/SaveGames.cs
 msgid "needs a newer version of the game"
+msgstr ""
+
+#. name of the asset core.europe-starter/advertising-column.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/advertising-column/asset.toml
+msgid "Advertising column"
+msgstr ""
+
+#. description of the asset core.europe-starter/advertising-column.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/advertising-column/asset.toml
+msgid "A round poster column, a fixture of Central European street corners."
+msgstr ""
+
+#. name of the asset core.europe-starter/bollard.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bollard/asset.toml
+msgid "Bollard"
+msgstr ""
+
+#. description of the asset core.europe-starter/bollard.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bollard/asset.toml
+msgid "A cast-iron bollard that keeps cars off the pavement."
+msgstr ""
+
+#. name of the asset core.europe-starter/bus-shelter.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-shelter/asset.toml
+msgid "Bus shelter"
+msgstr ""
+
+#. description of the asset core.europe-starter/bus-shelter.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-shelter/asset.toml
+msgid "A glass shelter with a bench and a timetable panel."
+msgstr ""
+
+#. name of the asset core.europe-starter/canal-house.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/canal-house/asset.toml
+msgid "Canal house"
+msgstr ""
+
+#. description of the asset core.europe-starter/canal-house.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/canal-house/asset.toml
+msgid "A narrow, tall Dutch brick house with a stepped gable and big windows."
+msgstr ""
+
+#. name of the asset core.europe-starter/compact-substation.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/compact-substation/asset.toml
+msgid "Compact substation"
+msgstr ""
+
+#. description of the asset core.europe-starter/compact-substation.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/compact-substation/asset.toml
+msgid "A kiosk substation that steps medium voltage down to the street's low voltage."
+msgstr ""
+
+#. name of the asset core.europe-starter/cycle-stands.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/cycle-stands/asset.toml
+msgid "Cycle stands"
+msgstr ""
+
+#. description of the asset core.europe-starter/cycle-stands.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/cycle-stands/asset.toml
+msgid "Five steel hoops for locking bicycles, ten bikes in all."
+msgstr ""
+
+#. name of the asset core.europe-starter/distribution-pole.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/distribution-pole/asset.toml
+msgid "Distribution pole"
+msgstr ""
+
+#. description of the asset core.europe-starter/distribution-pole.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/distribution-pole/asset.toml
+msgid "A 10 m timber pole carrying medium- or low-voltage wires along a street."
+msgstr ""
+
+#. name of the asset core.europe-starter/high-street-shops.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/high-street-shops/asset.toml
+msgid "High-street shops"
+msgstr ""
+
+#. description of the asset core.europe-starter/high-street-shops.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/high-street-shops/asset.toml
+msgid "Three shops with awnings and two floors of flats above, a typical European high street."
+msgstr ""
+
+#. name of the asset core.europe-starter/light-industrial-unit.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/light-industrial-unit/asset.toml
+msgid "Light industrial unit"
+msgstr ""
+
+#. description of the asset core.europe-starter/light-industrial-unit.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/light-industrial-unit/asset.toml
+msgid "A steel-clad workshop with roller doors, for small manufacturing and trades."
+msgstr ""
+
+#. name of the asset core.europe-starter/litter-bin.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/litter-bin/asset.toml
+msgid "Litter bin"
+msgstr ""
+
+#. description of the asset core.europe-starter/litter-bin.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/litter-bin/asset.toml
+msgid "A 90-litre litter bin with a rain hood."
+msgstr ""
+
+#. name of the asset core.europe-starter/mediterranean-apartments.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/mediterranean-apartments/asset.toml
+msgid "Mediterranean apartment block"
+msgstr ""
+
+#. description of the asset core.europe-starter/mediterranean-apartments.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/mediterranean-apartments/asset.toml
+msgid "Five storeys in warm render under a terracotta hip roof, with balconies to the street."
+msgstr ""
+
+#. name of the asset core.europe-starter/neighbourhood-supermarket.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/neighbourhood-supermarket/asset.toml
+msgid "Neighbourhood supermarket"
+msgstr ""
+
+#. description of the asset core.europe-starter/neighbourhood-supermarket.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/neighbourhood-supermarket/asset.toml
+msgid "A single-storey supermarket with a glazed front and a canopy over the entrance."
+msgstr ""
+
+#. name of the asset core.europe-starter/nordic-apartments.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/nordic-apartments/asset.toml
+msgid "Nordic apartment block"
+msgstr ""
+
+#. description of the asset core.europe-starter/nordic-apartments.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/nordic-apartments/asset.toml
+msgid "A modern four-storey block with timber cladding and glazed balconies."
+msgstr ""
+
+#. name of the asset core.europe-starter/nordic-wooden-house.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/nordic-wooden-house/asset.toml
+msgid "Nordic wooden house"
+msgstr ""
+
+#. description of the asset core.europe-starter/nordic-wooden-house.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/nordic-wooden-house/asset.toml
+msgid "A Falu-red timber house with white trim, seen across Sweden and Norway."
+msgstr ""
+
+#. name of the asset core.europe-starter/office-block.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/office-block/asset.toml
+msgid "Small office block"
+msgstr ""
+
+#. description of the asset core.europe-starter/office-block.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/office-block/asset.toml
+msgid "Six storeys of offices with ribbon windows and a two-level underground car park."
+msgstr ""
+
+#. name of the asset core.europe-starter/park-bench.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/park-bench/asset.toml
+msgid "Park bench"
+msgstr ""
+
+#. description of the asset core.europe-starter/park-bench.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/park-bench/asset.toml
+msgid "A timber bench on cast-iron legs, seats three."
+msgstr ""
+
+#. name of the asset core.europe-starter/perimeter-block.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/perimeter-block/asset.toml
+msgid "Perimeter block apartments"
+msgstr ""
+
+#. description of the asset core.europe-starter/perimeter-block.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/perimeter-block/asset.toml
+msgid "A 19th-century city block corner: shops on the ground floor, four storeys of flats and a mansard roof, from Vienna to Budapest."
+msgstr ""
+
+#. name of the asset core.europe-starter/pillar-box.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pillar-box/asset.toml
+msgid "Pillar post box"
+msgstr ""
+
+#. description of the asset core.europe-starter/pillar-box.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pillar-box/asset.toml
+msgid "A round red post box, as on British and Irish streets."
+msgstr ""
+
+#. name of the asset core.europe-starter/pumping-station.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pumping-station/asset.toml
+msgid "Water pumping station"
+msgstr ""
+
+#. description of the asset core.europe-starter/pumping-station.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pumping-station/asset.toml
+msgid "A small brick pumping station over a deep pump well, feeding the drinking water network."
+msgstr ""
+
+#. name of the asset core.europe-starter/pylon-132kv.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pylon-132kv/asset.toml
+msgid "Transmission pylon (132 kV)"
+msgstr ""
+
+#. description of the asset core.europe-starter/pylon-132kv.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pylon-132kv/asset.toml
+msgid "A 28 m lattice pylon for high-voltage lines between towns."
+msgstr ""
+
+#. name of the asset core.europe-starter/pylon-400kv.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pylon-400kv/asset.toml
+msgid "Transmission pylon (400 kV)"
+msgstr ""
+
+#. description of the asset core.europe-starter/pylon-400kv.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/pylon-400kv/asset.toml
+msgid "A 48 m lattice pylon for the national very-high-voltage grid, three circuits a side."
+msgstr ""
+
+#. name of the asset core.europe-starter/recycling-bins.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/recycling-bins/asset.toml
+msgid "Recycling bins"
+msgstr ""
+
+#. description of the asset core.europe-starter/recycling-bins.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/recycling-bins/asset.toml
+msgid "Three bell-shaped bins for glass, paper and plastic."
+msgstr ""
+
+#. name of the asset core.europe-starter/slab-block.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/slab-block/asset.toml
+msgid "Post-war slab block"
+msgstr ""
+
+#. description of the asset core.europe-starter/slab-block.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/slab-block/asset.toml
+msgid "A nine-storey prefabricated slab of the kind built across Europe from the 1950s to the 1980s."
+msgstr ""
+
+#. name of the asset core.europe-starter/steep-roof-house.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/steep-roof-house/asset.toml
+msgid "Detached house with steep roof"
+msgstr ""
+
+#. description of the asset core.europe-starter/steep-roof-house.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/steep-roof-house/asset.toml
+msgid "A Central European family house: two storeys, a cellar and a steep tiled roof."
+msgstr ""
+
+#. name of the asset core.europe-starter/street-lamp-column.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/street-lamp-column/asset.toml
+msgid "Street light column"
+msgstr ""
+
+#. description of the asset core.europe-starter/street-lamp-column.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/street-lamp-column/asset.toml
+msgid "An 8 m steel column with an LED head reaching over the carriageway."
+msgstr ""
+
+#. name of the asset core.europe-starter/street-lamp-heritage.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/street-lamp-heritage/asset.toml
+msgid "Heritage street lamp"
+msgstr ""
+
+#. description of the asset core.europe-starter/street-lamp-heritage.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/street-lamp-heritage/asset.toml
+msgid "A cast-iron lantern on a fluted post, as in old town centres from Prague to Porto."
+msgstr ""
+
+#. name of the asset core.europe-starter/substation.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/substation/asset.toml
+msgid "Substation"
+msgstr ""
+
+#. description of the asset core.europe-starter/substation.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/substation/asset.toml
+msgid "A fenced high-to-medium-voltage substation: two transformers, a steel gantry and a control building."
+msgstr ""
+
+#. name of the asset core.europe-starter/terraced-houses.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/terraced-houses/asset.toml
+msgid "Terraced houses"
+msgstr ""
+
+#. description of the asset core.europe-starter/terraced-houses.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/terraced-houses/asset.toml
+msgid "A row of four brick terraced houses with bay windows and chimneys, as across Britain and Ireland."
+msgstr ""
+
+#. name of the asset core.europe-starter/tree-birch.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-birch/asset.toml
+msgid "Silver birch"
+msgstr ""
+
+#. description of the asset core.europe-starter/tree-birch.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-birch/asset.toml
+msgid "A white-barked birch, at home from Scotland to Finland. About 14 m."
+msgstr ""
+
+#. name of the asset core.europe-starter/tree-cypress.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-cypress/asset.toml
+msgid "Italian cypress"
+msgstr ""
+
+#. description of the asset core.europe-starter/tree-cypress.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-cypress/asset.toml
+msgid "A slender Mediterranean cypress, about 12 m."
+msgstr ""
+
+#. name of the asset core.europe-starter/tree-plane.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-plane/asset.toml
+msgid "Plane tree"
+msgstr ""
+
+#. description of the asset core.europe-starter/tree-plane.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-plane/asset.toml
+msgid "A broad plane tree, the avenue tree of Paris, London and Madrid. About 16 m."
+msgstr ""
+
+#. name of the asset core.europe-starter/tree-spruce.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-spruce/asset.toml
+msgid "Norway spruce"
+msgstr ""
+
+#. description of the asset core.europe-starter/tree-spruce.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-spruce/asset.toml
+msgid "A tall conical spruce of Nordic and Alpine forests. About 20 m."
+msgstr ""
+
+#. name of the asset core.europe-starter/tree-stone-pine.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-stone-pine/asset.toml
+msgid "Stone pine"
+msgstr ""
+
+#. description of the asset core.europe-starter/tree-stone-pine.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-stone-pine/asset.toml
+msgid "An umbrella pine with a flat crown, common along Mediterranean coasts. About 13 m."
+msgstr ""
+
+#. name of the asset core.europe-starter/water-tower.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/water-tower/asset.toml
+msgid "Water tower"
+msgstr ""
+
+#. description of the asset core.europe-starter/water-tower.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/water-tower/asset.toml
+msgid "A 42 m concrete water tower that keeps the mains under pressure."
+msgstr ""
+
+#. name of the asset core.europe-starter/whitewashed-townhouse.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/whitewashed-townhouse/asset.toml
+msgid "Whitewashed townhouse"
+msgstr ""
+
+#. description of the asset core.europe-starter/whitewashed-townhouse.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/whitewashed-townhouse/asset.toml
+msgid "A two-storey Mediterranean house with a flat roof terrace and blue shutters."
 msgstr ""

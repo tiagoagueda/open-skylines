@@ -23,6 +23,8 @@ namespace OpenSkylines.Core.Assets
         Utility,
         /// <summary>Unique buildings placed by hand.</summary>
         Landmark,
+        /// <summary>Street furniture and trees: lamps, benches, bins, bus shelters. Smaller than a building, with no storeys or capacity.</summary>
+        Prop,
     }
 
     /// <summary>Units a model file was made in. glTF says metres; some exporters forget.</summary>

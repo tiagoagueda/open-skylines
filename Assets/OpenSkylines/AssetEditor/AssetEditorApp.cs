@@ -43,6 +43,7 @@ namespace OpenSkylines.AssetEditor
             (BuildingType.Transport, IconKind.Train, Translations.Mark("Transport")),
             (BuildingType.Utility, IconKind.Utilities, Translations.Mark("Utility")),
             (BuildingType.Landmark, IconKind.Politics, Translations.Mark("Landmark")),
+            (BuildingType.Prop, IconKind.Trees, Translations.Mark("Street furniture and trees")),
         };
 
         static readonly (string zone, IconKind icon, string name)[] Zones =

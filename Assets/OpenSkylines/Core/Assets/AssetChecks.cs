@@ -49,6 +49,12 @@ namespace OpenSkylines.Core.Assets
         public const double MaxStoreyMetres = 6.0;
         /// <summary>Taller than any real building today, with room to spare.</summary>
         public const double MaxPlausibleMetres = 1200;
+        /// <summary>The smallest believable building, in its largest dimension.</summary>
+        public const double MinBuildingMetres = 2.0;
+        /// <summary>The smallest believable prop (a bollard, a bin), in its largest dimension.</summary>
+        public const double MinPropMetres = 0.3;
+        /// <summary>Props sit on a footing or a root ball rather than foundations.</summary>
+        public const double MinPropFootingMetres = 0.3;
         public const double MinResidentialAreaPerHousehold = 20;
         public const double MinAreaPerJob = 5;
         public const long ManyTriangles = 500_000;
@@ -149,7 +155,7 @@ namespace OpenSkylines.Core.Assets
         static void CheckUnits(AssetDefinition asset, Bounds3 m, Action<CheckSeverity, string, string> add)
         {
             double tallest = Math.Max(m.Height, Math.Max(m.Width, m.Depth));
-            if (tallest > MaxPlausibleMetres || tallest < 2.0)
+            if (tallest > MaxPlausibleMetres || tallest < MinSize(asset.Type))
             {
                 ModelUnits? better = SuggestUnits(asset, m);
                 string size = T("At {0} by {1} and {2} tall, this is not a real building size.", Metres(m.Width), Metres(m.Depth), Metres(m.Height));
@@ -160,6 +166,9 @@ namespace OpenSkylines.Core.Assets
                 add(CheckSeverity.Error, "units", T("{0} {1}", size, hint));
             }
         }
+
+        /// <summary>The smallest believable size of an asset of this type, in its largest dimension.</summary>
+        public static double MinSize(BuildingType type) => type == BuildingType.Prop ? MinPropMetres : MinBuildingMetres;
 
         /// <summary>The units that would bring a wrongly scaled model to a believable building size, if one does. With storeys below 1 (unknown), only the overall size is judged.</summary>
         public static ModelUnits? SuggestUnits(AssetDefinition asset, Bounds3 metres)
@@ -172,7 +181,7 @@ namespace OpenSkylines.Core.Assets
                 double largest = b.Largest;
                 double perStorey = b.Height / Math.Max(1, asset.Storeys);
                 bool storeysFit = asset.Storeys < 1 || (perStorey >= MinStoreyMetres * 0.75 && perStorey <= MaxStoreyMetres * 3);
-                if (largest >= 2.0 && largest <= MaxPlausibleMetres && storeysFit)
+                if (largest >= MinSize(asset.Type) && largest <= MaxPlausibleMetres && storeysFit)
                 {
                     return u == asset.Units ? (ModelUnits?)null : u;
                 }
@@ -220,7 +229,7 @@ namespace OpenSkylines.Core.Assets
 
         static void CheckStoreys(AssetDefinition asset, Action<CheckSeverity, string, string> add)
         {
-            if (asset.Storeys < 1 || asset.HeightMetres <= 0)
+            if (asset.Storeys < 1 || asset.HeightMetres <= 0 || asset.Type == BuildingType.Prop)
             {
                 return;
             }
@@ -273,7 +282,12 @@ namespace OpenSkylines.Core.Assets
                 add(CheckSeverity.Error, "basement", T("Basement levels cannot be negative."));
             }
 
-            if (asset.UndergroundDepthMetres < 1.0)
+            bool prop = asset.Type == BuildingType.Prop;
+            if (prop && asset.UndergroundDepthMetres < MinPropFootingMetres)
+            {
+                add(CheckSeverity.Error, "underground", T("Street furniture and trees take at least {0} below ground for a footing or roots.", Metres(MinPropFootingMetres)));
+            }
+            else if (!prop && asset.UndergroundDepthMetres < 1.0)
             {
                 add(CheckSeverity.Error, "underground", T("Every building takes at least 1 m below ground for its foundations."));
             }
@@ -294,7 +308,7 @@ namespace OpenSkylines.Core.Assets
             }
 
             double area = asset.FootprintArea();
-            if (area < 1)
+            if (area < (prop || asset.Type == BuildingType.Utility ? 0.05 : 1))
             {
                 add(CheckSeverity.Error, "footprint", T("The underground footprint has no area."));
                 return;
@@ -305,8 +319,10 @@ namespace OpenSkylines.Core.Assets
                 return;
             }
 
+            // Trees, lamps, pylons and water towers spread far wider above ground than their footing.
+            bool spreads = prop || asset.Type == BuildingType.Utility;
             double ground = m.Width * m.Depth;
-            if (ground > 0 && area < ground * 0.5)
+            if (ground > 0 && area < ground * 0.5 && !spreads)
             {
                 add(CheckSeverity.Warning, "footprint", T("The underground footprint ({0}) covers less than half of the building ({1}); foundations usually reach the whole of it.", Area(area), Area(ground)));
             }

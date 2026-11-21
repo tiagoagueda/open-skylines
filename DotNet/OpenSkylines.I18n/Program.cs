@@ -91,6 +91,7 @@ namespace OpenSkylines.I18n
             }
 
             scanner.Scan();
+            scanner.Texts.AddRange(PackageTexts.Find(root));
             return scanner;
         }
 

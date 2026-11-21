@@ -21,6 +21,8 @@ Portuguese (pt-PT), French (fr-FR) and others are welcome as contributions.
   no file of its own; a regional file only needs the texts that differ.
 - `Assets/StreamingAssets/Languages/openskylines.pot` is the **template**:
   every text of the game, generated from the code. Start a translation from it.
+  It also holds the names and descriptions of the game's own assets (from
+  every `assets/*/asset.toml` in `Assets/StreamingAssets/Packages`).
 
 The game reads a language from these places, later ones winning text by text:
 
