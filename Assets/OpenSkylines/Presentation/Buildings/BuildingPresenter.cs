@@ -231,9 +231,10 @@ namespace OpenSkylines.Presentation.Buildings
                 Put(SiteStages.Rebar, f.Point(new float2(-sx, f.HalfSize.y * 0.4f)), 0f);
             }
 
-            float2 street = f.Point(new float2(f.HalfSize.x * 0.4f, f.HalfSize.y + math.max(3f, front * 0.5f)));
+            // Along the street, the lorry (9 m long) and the mobile crane (15 m) stay apart even on a narrow plot.
+            float2 street = f.Point(new float2(math.max(f.HalfSize.x * 0.4f, 5.5f), f.HalfSize.y + math.max(3f, front * 0.5f)));
             if (look.MixerLorry) Put(SiteStages.MixerAsset, street, 90f);
-            if (look.MobileCrane) Put(SiteStages.MobileCraneAsset, f.Point(new float2(-f.HalfSize.x * 0.5f, f.HalfSize.y + math.max(3.5f, front * 0.5f))), 90f);
+            if (look.MobileCrane) Put(SiteStages.MobileCraneAsset, f.Point(new float2(-math.max(f.HalfSize.x * 0.5f, 8.5f), f.HalfSize.y + math.max(3.5f, front * 0.5f))), 90f);
             if (look.Excavator) Put(SiteStages.ExcavatorAsset, f.Point(new float2(-f.HalfSize.x * 0.3f, f.HalfSize.y * 0.2f)), 180f + (look.PhaseProgress * 120f % 90f));
             if (look.DemolitionExcavator) Put(SiteStages.DemolitionExcavatorAsset, f.Point(new float2(0f, f.HalfSize.y + 7f)), 180f);
         }
