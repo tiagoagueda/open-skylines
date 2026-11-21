@@ -177,6 +177,8 @@ namespace OpenSkylines.UI
         BusStop,
         BusShelter,
         BusLine,
+        Underground,
+        RoadTunnel,
     }
 
     /// <summary>
@@ -352,6 +354,8 @@ namespace OpenSkylines.UI
             [IconKind.SurfaceParking] = "square-parking",
             [IconKind.ParkingGarage] = "car",
             [IconKind.UndergroundParking] = "circle-parking",
+            [IconKind.Underground] = "scan",
+            [IconKind.RoadTunnel] = "pickaxe",
             [IconKind.BusDepot] = "warehouse",
             [IconKind.BusStop] = "signpost",
             [IconKind.BusShelter] = "bus-front",

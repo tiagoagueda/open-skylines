@@ -25,7 +25,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
+                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | dig [auto|cut|tbm|blast]]",
                 Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it.",
                 Run = Road,
             });
@@ -62,6 +62,11 @@ namespace OpenSkylines.UI
             if (word == "slope")
             {
                 return Slope(args.Length > 1 ? args[1].ToLowerInvariant() : null);
+            }
+
+            if (word == "dig")
+            {
+                return Dig(args.Length > 1 ? args[1].ToLowerInvariant() : null);
             }
 
             if (word == "list")
@@ -140,16 +145,43 @@ namespace OpenSkylines.UI
                 "terrain" or "follow" => RoadVerticalMode.FollowTerrain,
                 "adapt" or "cut" or "fill" or "graded" => RoadVerticalMode.ConstantSlopeGraded,
                 "elevated" or "viaduct" or "bridge" => RoadVerticalMode.ConstantSlopeElevated,
+                "tunnel" => RoadVerticalMode.ConstantSlopeTunnel,
                 _ => null,
             };
 
             if (mode == null)
             {
-                return Translations.T("Slopes: terrain, adapt, elevated.");
+                return Translations.T("Slopes: terrain, adapt, elevated, tunnel.");
             }
 
             RoadTool.SetVertical(mode.Value);
             return RoadTool.VerticalName(mode.Value);
+        }
+
+        /// <summary>Shows or sets how the road tool's tunnels are dug.</summary>
+        static string Dig(string word)
+        {
+            switch (word)
+            {
+                case null:
+                    return RoadTool.DigName(RoadTool.Dig);
+                case "auto":
+                    RoadTool.Dig = null;
+                    break;
+                case "cut":
+                    RoadTool.Dig = Core.Underground.DigMethod.CutAndCover;
+                    break;
+                case "tbm" or "bore":
+                    RoadTool.Dig = Core.Underground.DigMethod.TunnelBoring;
+                    break;
+                case "blast":
+                    RoadTool.Dig = Core.Underground.DigMethod.DrillAndBlast;
+                    break;
+                default:
+                    return Translations.T("Dig methods: auto, cut, tbm, blast.");
+            }
+
+            return RoadTool.DigName(RoadTool.Dig);
         }
 
         static ushort DefaultRating(UtilityKind kind) => kind switch

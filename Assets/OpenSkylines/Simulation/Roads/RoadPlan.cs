@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
+using OpenSkylines.Simulation.Underground;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Simulation.Roads
@@ -35,6 +37,9 @@ namespace OpenSkylines.Simulation.Roads
 
             /// <summary>Crosses a road too close above or below it to pass, and not level enough to join it.</summary>
             CrossingHeight,
+
+            /// <summary>A tunnel part cannot be dug (see <see cref="Tunnel"/>'s problem).</summary>
+            Tunnel,
         }
 
         public RoadVerticalMode Mode;
@@ -55,6 +60,12 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>Length and price of viaduct.</summary>
         public RoadGrading.StructureResult Structures;
 
+        /// <summary>Tunnels: length, method, price, and what stops them if anything.</summary>
+        public UndergroundTunnels.Result Tunnel;
+
+        /// <summary>The dig method asked for, or null for the recommended one.</summary>
+        public DigMethod? Dig;
+
         /// <summary>Existing roads it would join at a new junction, and pass over or under.</summary>
         public int Junctions;
         public int GradeSeparations;
@@ -65,10 +76,13 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>For each <see cref="Profile"/> point: carried on a viaduct.</summary>
         public readonly List<bool> OnStructure = new List<bool>();
 
+        /// <summary>For each <see cref="Profile"/> point: in a tunnel.</summary>
+        public readonly List<bool> InTunnel = new List<bool>();
+
         /// <summary>Where each piece of <see cref="Profile"/> begins (pieces are not joined to each other).</summary>
         public readonly List<int> PieceStarts = new List<int>();
 
         /// <summary>Everything it costs in the context it was planned in.</summary>
-        public double TotalCost => Earthworks.Cost + Structures.Cost;
+        public double TotalCost => Earthworks.Cost + Structures.Cost + Tunnel.Cost;
     }
 }

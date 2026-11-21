@@ -69,7 +69,9 @@ closes. Commands are not case sensitive.
 | `people household <id>` | One household and each of its people | Read only |
 | `people stub <homes> <jobs>` | Adds stand-in homes and jobs until zoning builds real ones (developer) | Simulation, through the command queue (`AddStubHomesAndJobsCommand`) |
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
-| `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h> \| slope [terrain\|adapt\|elevated]]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; `road slope` shows or sets how new roads meet the ground (follow the terrain, constant slope with the terrain adapted, constant slope elevated where high); without arguments, shows the cross-section | This computer (the road tool); building goes through the command queue |
+| `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h> \| slope [terrain\|adapt\|elevated\|tunnel] \| dig [auto\|cut\|tbm\|blast]]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; `road slope` shows or sets how new roads meet the ground (follow the terrain, constant slope with the terrain adapted, constant slope elevated where high, or elevated where high and in a tunnel where deep); `road dig` shows or sets how tunnels are dug (the method the ground suggests, cut and cover, tunnel boring machine, drill and blast); without arguments, shows the cross-section | This computer (the road tool); building goes through the command queue |
+| `underground [xray \| slice [depth] \| off]` | Without an argument, counts what lies below ground (utility lines, basements, underground car parks, tunnels) and says where the ground model comes from; otherwise switches the underground view: see through the ground, cut it away to a depth in metres, or back to normal | This computer (the view); the count is read only |
+| `underground dig <x1> <z1> <x2> <z2> <depth> [width] [height]` | Prices a trial dig between two map points, its floor `depth` metres below the surface (default 10 m wide, 7 m high), with each method (cut and cover, tunnel boring machine, drill and blast; ★ marks the one the ground suggests), and checks it against what is already below ground: what it runs into and what clears it (deeper, shallower, moving the lines in the way) | Read only |
 | `lanes` | Counts lanes, turns, conflicts and junctions by control | Read only |
 | `power` | Electricity used and available, and how many buildings are powered, tripped, shed or not connected, from the last check of the network | Read only |
 | `water` | Water delivered and asked for, and how many buildings are fine, dry, short, at low or high pressure, or not connected | Read only |
@@ -132,7 +134,8 @@ games stay deterministic and replay the same. Systems add commands with
 | 1 | Road tool (straight); opens the roads menu on the toolbar |
 | 2 | Road tool (curved) |
 | 3 | Bulldoze |
-| G (road tool) | Change how the road meets the ground: follow the terrain, constant slope adapting the terrain, constant slope elevated where high (also the third row of the roads menu) |
+| G (road tool) | Change how the road meets the ground: follow the terrain, constant slope adapting the terrain, constant slope elevated where high, constant slope elevated where high and in a tunnel where deep (also the third row of the roads menu) |
+| M (road tool, tunnel slope) | Change how its tunnels are dug: the method the ground suggests, cut and cover, tunnel boring machine, drill and blast (also the fourth row of the roads menu). The hint shows the tunnel's length, ground, method, days, water and price |
 | Click a road pictogram (roads menu) | Build that road preset next, as `road <preset>` |
 | Right click | Cancel the road being drawn; again, leave the tool |
 | 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground; opens the terraforming menu on the toolbar |
@@ -158,6 +161,8 @@ games stay deterministic and replay the same. Systems add commands with
 | Right click, Esc (props) | Drop the row being drawn; again, leave the tool |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
+| U | Underground view: see through the ground, then cut it away to a depth, then back to normal (also the underground menu on the toolbar, and the overlays) |
+| I, K (underground view) | Cut the ground away less deep or deeper (0 to 100 m below the surface, in steps); hover anything below ground to see what it is, how deep and in what ground |
 | H | Show or hide the population panel (also a click on the residents count) |
 
 ### Photo mode

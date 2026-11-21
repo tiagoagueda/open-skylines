@@ -5,6 +5,8 @@ using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
+using OpenSkylines.Simulation.Underground;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -203,12 +205,14 @@ namespace OpenSkylines.Simulation.Roads
         /// preview and <see cref="BuildRoad(EntityManager, Bezier3, CrossSection, RoadVerticalMode, TerraformContext, out TerraformResult, out RoadGrading.StructureResult)"/>
         /// both use it, so the preview never promises what the build refuses.
         /// </summary>
-        public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context) =>
-            Plan(em, curve, section, mode, context, estimate: true);
+        public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
+            DigMethod? dig = null) =>
+            Plan(em, curve, section, mode, context, estimate: true, dig);
 
-        static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context, bool estimate)
+        static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context, bool estimate,
+            DigMethod? dig = null)
         {
-            var plan = new RoadPlan { Mode = mode };
+            var plan = new RoadPlan { Mode = mode, Dig = dig };
             section ??= DefaultCrossSection();
             plan.MaxGrade = RoadEngineering.MaxGrade(section.Class);
             if (section.Validate().Count > 0)
@@ -231,7 +235,7 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             // Bridges come with viaducts; other roads stay out of the water.
-            if (mode != RoadVerticalMode.ConstantSlopeElevated && !IsBuildable(curve))
+            if (!mode.Elevates() && !IsBuildable(curve))
             {
                 plan.Issue = RoadPlan.Problem.Water;
                 return plan;
@@ -239,6 +243,12 @@ namespace OpenSkylines.Simulation.Roads
 
             Entity startNode = PeekEndpoint(em, curve.A, out float3 start);
             Entity endNode = PeekEndpoint(em, curve.D, out float3 end);
+            var exempt = new HashSet<int>();
+            if (mode.Tunnels())
+            {
+                AddSegmentsAt(em, startNode, exempt);
+                AddSegmentsAt(em, endNode, exempt);
+            }
             if (startNode != Entity.Null && startNode == endNode)
             {
                 plan.Issue = RoadPlan.Problem.TooShort;
@@ -259,6 +269,7 @@ namespace OpenSkylines.Simulation.Roads
                     case CrossingKind.Junction:
                         plan.Junctions++;
                         stops.Add((crossing.tOnRoad, height));
+                        exempt.Add(crossing.segment.Index);
                         break;
                     case CrossingKind.Separate:
                         plan.GradeSeparations++;
@@ -271,6 +282,8 @@ namespace OpenSkylines.Simulation.Roads
 
             stops.Sort((x, y) => x.t.CompareTo(y.t));
             TerrainMap map = MapSession.HasMap ? MapSession.Current : null;
+            bool tunnels = map != null && mode.Tunnels();
+            List<UndergroundVolume> underground = tunnels ? UndergroundIndex.Collect(em) : null;
             for (int i = 1; i < stops.Count; i++)
             {
                 if (stops[i].t - stops[i - 1].t < 1e-4f)
@@ -280,9 +293,15 @@ namespace OpenSkylines.Simulation.Roads
 
                 Bezier3 piece = curve.Sub(stops[i - 1].t, stops[i].t);
                 float3[] profile = PieceProfile(map, piece, stops[i - 1].height, stops[i].height, mode, plan.MaxGrade);
-                bool[] structure = map != null && mode == RoadVerticalMode.ConstantSlopeElevated
+                bool[] structure = map != null && mode.Elevates()
                     ? RoadGrading.OnStructure(map, profile)
                     : new bool[profile.Length];
+                bool[] tunnel = tunnels ? UndergroundTunnels.InTunnel(map, profile, section.Class) : new bool[profile.Length];
+                if (tunnels)
+                {
+                    plan.Tunnel += UndergroundTunnels.Assess(profile, tunnel, section.HalfWidth, section.Class, dig, underground, exempt,
+                        context == TerraformContext.Game);
+                }
 
                 if (mode != RoadVerticalMode.FollowTerrain)
                 {
@@ -292,6 +311,7 @@ namespace OpenSkylines.Simulation.Roads
                 plan.PieceStarts.Add(plan.Profile.Count);
                 plan.Profile.AddRange(profile);
                 plan.OnStructure.AddRange(structure);
+                plan.InTunnel.AddRange(tunnel);
                 if (map == null)
                 {
                     continue;
@@ -299,7 +319,7 @@ namespace OpenSkylines.Simulation.Roads
 
                 for (int k = 0; k < profile.Length; k++)
                 {
-                    if (!structure[k] && map.IsWater(profile[k].xz))
+                    if (!structure[k] && !tunnel[k] && map.IsWater(profile[k].xz))
                     {
                         plan.Issue = plan.Valid ? RoadPlan.Problem.Water : plan.Issue;
                     }
@@ -310,8 +330,8 @@ namespace OpenSkylines.Simulation.Roads
                     continue;
                 }
 
-                TerraformResult earth = RoadGrading.GradeProfile(map, profile,
-                    mode == RoadVerticalMode.FollowTerrain ? null : structure, section.HalfWidth, context, apply: false);
+                TerraformResult earth = RoadGrading.GradeOutsideTunnels(map, profile,
+                    mode == RoadVerticalMode.FollowTerrain ? null : structure, tunnel, section.HalfWidth, context, apply: false);
                 plan.Earthworks.Volume += earth.Volume;
                 plan.Earthworks.Cost += earth.Cost;
                 plan.Structures += RoadGrading.Structures(map, profile, structure, section.HalfWidth * 2f, context);
@@ -320,6 +340,11 @@ namespace OpenSkylines.Simulation.Roads
             if (mode == RoadVerticalMode.FollowTerrain && plan.Profile.Count > 1)
             {
                 plan.Grade = RoadGrading.SteepestGrade(plan.Profile.ToArray());
+            }
+
+            if (plan.Valid && plan.Tunnel.Problem != null)
+            {
+                plan.Issue = RoadPlan.Problem.Tunnel;
             }
 
             // Constant slopes keep to the class's limit (a little slack for rounding).
@@ -374,7 +399,20 @@ namespace OpenSkylines.Simulation.Roads
             RoadClass below = em.HasComponent<RoadCrossSectionInfo>(segment)
                 ? em.GetComponentData<RoadCrossSectionInfo>(segment).Class
                 : RoadClass.Local;
-            if (mode == RoadVerticalMode.ConstantSlopeElevated && over >= RoadEngineering.MinClearance(below) + RoadEngineering.DeckDepth)
+            if (mode.Elevates() && over >= RoadEngineering.MinClearance(below) + RoadEngineering.DeckDepth)
+            {
+                return CrossingKind.Separate;
+            }
+
+            // Tunnels pass under what is above them, and roads pass over tunnels, with the tunnel's roof between.
+            if (mode.Tunnels() && ground - mine >= RoadEngineering.TunnelFrom(section.Class)
+                && -over >= RoadEngineering.MinClearance(section.Class) + RoadEngineering.TunnelRoof + RoadEngineering.TunnelFloor)
+            {
+                return CrossingKind.Separate;
+            }
+
+            if (existing.InTunnelAt(tOnSegment, ground, below)
+                && over >= RoadEngineering.MinClearance(below) + RoadEngineering.TunnelRoof + RoadEngineering.TunnelFloor)
             {
                 return CrossingKind.Separate;
             }
@@ -458,16 +496,21 @@ namespace OpenSkylines.Simulation.Roads
         /// A road whose <see cref="Plan"/> is not valid is not built (returns 0).
         /// </summary>
         public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
-            out TerraformResult grading, out RoadGrading.StructureResult structures)
+            out TerraformResult grading, out RoadGrading.StructureResult structures, DigMethod? dig = null)
         {
             grading = default;
             structures = default;
             section ??= DefaultCrossSection();
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
-            if (!Plan(em, curve, section, mode, context, estimate: false).Valid)
+            RoadPlan checkedPlan = Plan(em, curve, section, mode, context, estimate: false, dig);
+            if (!checkedPlan.Valid)
             {
                 return 0;
             }
+
+            // Tunnels are priced as road structures, like viaducts.
+            structures.Length += checkedPlan.Tunnel.Length;
+            structures.Cost += checkedPlan.Tunnel.Cost;
 
             GetOrCreateNetwork(em);
             var touched = new HashSet<Entity>();
@@ -608,18 +651,41 @@ namespace OpenSkylines.Simulation.Roads
             else
             {
                 float3[] profile = RoadGrading.CurveProfile(data.Curve);
-                bool[] structure = data.Vertical == RoadVerticalMode.ConstantSlopeElevated ? RoadGrading.OnStructure(map, profile) : null;
+                bool[] structure = data.Vertical.Elevates() ? RoadGrading.OnStructure(map, profile) : null;
                 if (structure != null)
                 {
                     structures += RoadGrading.Structures(map, profile, structure, structureWidth, context);
                 }
 
-                result = RoadGrading.GradeProfile(map, profile, structure, halfWidth, context, apply: true);
+                bool[] tunnel = data.Vertical.Tunnels()
+                    ? UndergroundTunnels.InTunnel(map, profile, UndergroundTunnels.ClassOf(em, segment))
+                    : null;
+                result = RoadGrading.GradeOutsideTunnels(map, profile, structure, tunnel, halfWidth, context, apply: true);
             }
 
             grading.Volume += result.Volume;
             grading.Cost += result.Cost;
             grading.Applied |= result.Applied;
+        }
+
+        /// <summary>Adds the entity index of every segment that ends at a node.</summary>
+        static void AddSegmentsAt(EntityManager em, Entity node, HashSet<int> into)
+        {
+            if (node == Entity.Null)
+            {
+                return;
+            }
+
+            using var query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (segments[i].Start == node || segments[i].End == node)
+                {
+                    into.Add(entities[i].Index);
+                }
+            }
         }
 
         /// <summary>Removes the segment closest to p within radius. Nodes left with no road are removed too.</summary>

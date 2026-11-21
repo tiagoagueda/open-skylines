@@ -18,5 +18,23 @@ namespace OpenSkylines.Core.Roads
         /// it goes through a cutting.
         /// </summary>
         ConstantSlopeElevated,
+
+        /// <summary>
+        /// One even grade from end to end, carried on a viaduct where it runs high
+        /// (as <see cref="ConstantSlopeElevated"/>) and in a tunnel where it runs
+        /// deep: at least <see cref="RoadEngineering.TunnelFrom"/> below the
+        /// ground the ground above is left alone and the road is dug through it.
+        /// </summary>
+        ConstantSlopeTunnel,
+    }
+
+    public static class RoadVerticalModes
+    {
+        /// <summary>True when high parts of the road go on a viaduct.</summary>
+        public static bool Elevates(this RoadVerticalMode mode) =>
+            mode == RoadVerticalMode.ConstantSlopeElevated || mode == RoadVerticalMode.ConstantSlopeTunnel;
+
+        /// <summary>True when deep parts of the road go in a tunnel.</summary>
+        public static bool Tunnels(this RoadVerticalMode mode) => mode == RoadVerticalMode.ConstantSlopeTunnel;
     }
 }

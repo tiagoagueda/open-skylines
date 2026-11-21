@@ -4,6 +4,7 @@ using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Roads;
 using OpenSkylines.Simulation.Roads;
@@ -70,8 +71,29 @@ namespace OpenSkylines.Presentation.Tools
         {
             RoadVerticalMode.FollowTerrain => RoadVerticalMode.ConstantSlopeGraded,
             RoadVerticalMode.ConstantSlopeGraded => RoadVerticalMode.ConstantSlopeElevated,
+            RoadVerticalMode.ConstantSlopeElevated => RoadVerticalMode.ConstantSlopeTunnel,
             _ => RoadVerticalMode.FollowTerrain,
         };
+
+        /// <summary>
+        /// How tunnels of new roads are dug, or null for the method the ground
+        /// suggests. Set by the roads menu, the M key while drawing a tunnelled
+        /// road and the <c>road dig</c> console command.
+        /// </summary>
+        public static DigMethod? Dig { get; set; }
+
+        /// <summary>The next dig choice: suggested, cut and cover, boring machine, drill and blast.</summary>
+        public static DigMethod? NextDig(DigMethod? dig) => dig switch
+        {
+            null => DigMethod.CutAndCover,
+            DigMethod.CutAndCover => DigMethod.TunnelBoring,
+            DigMethod.TunnelBoring => DigMethod.DrillAndBlast,
+            _ => null,
+        };
+
+        /// <summary>The dig choice's name, translated.</summary>
+        public static string DigName(DigMethod? dig) =>
+            dig == null ? Translations.T("Dig method suggested by the ground") : Translations.T(DigPlanner.Name(dig.Value));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -79,6 +101,7 @@ namespace OpenSkylines.Presentation.Tools
             s_Section = null;
             Vertical = RoadVerticalMode.FollowTerrain;
             VerticalChanged = null;
+            Dig = null;
         }
 
         Mode m_Mode = Mode.None;
@@ -99,6 +122,7 @@ namespace OpenSkylines.Presentation.Tools
         RoadVerticalMode m_PlannedMode;
         uint m_PlannedVersion;
         float m_PlannedHalfWidth;
+        DigMethod? m_PlannedDig;
         bool m_HasPreviewCurve;
         Entity m_HoverSegment;
         Entity m_LastBulldozed;
@@ -169,6 +193,11 @@ namespace OpenSkylines.Presentation.Tools
             if (plain && keyboard.gKey.wasPressedThisFrame && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
             {
                 SetVertical(NextVertical(Vertical));
+            }
+
+            if (plain && keyboard.mKey.wasPressedThisFrame && Vertical.Tunnels() && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
+            {
+                Dig = NextDig(Dig);
             }
 
             // Right click cancels only when it was a click, not a camera-rotate drag.
@@ -256,13 +285,14 @@ namespace OpenSkylines.Presentation.Tools
 
             // Planning grades a corridor, so only plan again when something changed.
             uint version = RoadNetworkEditor.GetVersion(em);
-            bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version &&
+            bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version && m_PlannedDig == Dig &&
                         math.abs(m_PlannedHalfWidth - Section.HalfWidth) < 0.01f &&
                         math.distancesq(m_PlannedCurve.A, m_PreviewCurve.A) < 0.01f && math.distancesq(m_PlannedCurve.B, m_PreviewCurve.B) < 0.25f &&
                         math.distancesq(m_PlannedCurve.C, m_PreviewCurve.C) < 0.25f && math.distancesq(m_PlannedCurve.D, m_PreviewCurve.D) < 0.25f;
             if (!same)
             {
-                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext);
+                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, Dig);
+                m_PlannedDig = Dig;
                 m_PlannedCurve = m_PreviewCurve;
                 m_PlannedMode = Vertical;
                 m_PlannedVersion = version;
@@ -296,7 +326,7 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical));
+                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Dig));
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -455,6 +485,7 @@ namespace OpenSkylines.Presentation.Tools
         {
             RoadVerticalMode.ConstantSlopeGraded => Translations.T("Constant slope, adapt the terrain"),
             RoadVerticalMode.ConstantSlopeElevated => Translations.T("Constant slope, elevated where high"),
+            RoadVerticalMode.ConstantSlopeTunnel => Translations.T("Constant slope, elevated where high, tunnel where deep"),
             _ => Translations.T("Follow the terrain"),
         };
 
@@ -488,6 +519,23 @@ namespace OpenSkylines.Presentation.Tools
                 line += " " + Translations.T("Viaduct {0}.", DisplayUnits.Length(plan.Structures.Length));
             }
 
+            if (plan.Tunnel.Length > 0.0)
+            {
+                line += " " + Translations.T("Tunnel {0} through {1}, {2}, {3} days (M to change).",
+                    DisplayUnits.Length((float)plan.Tunnel.Length), Translations.T(GroundModel.Name(plan.Tunnel.Ground)).ToLowerInvariant(),
+                    plan.Tunnel.Method.HasValue ? Translations.T(DigPlanner.Name(plan.Tunnel.Method.Value)).ToLowerInvariant() : "?",
+                    plan.Tunnel.Days);
+                if (plan.Tunnel.Wet > 1.0)
+                {
+                    line += " " + Translations.T("{0} below the water table.", DisplayUnits.Length((float)plan.Tunnel.Wet));
+                }
+
+                if (plan.Tunnel.RelocateCost > 0.0)
+                {
+                    line += " " + Translations.T("Moves utility lines in the way for {0}.", DisplayUnits.Money(plan.Tunnel.RelocateCost));
+                }
+            }
+
             if (plan.GradeSeparations > 0)
             {
                 line += " " + Translations.T("Passes over or under {0} roads.", plan.GradeSeparations);
@@ -509,6 +557,8 @@ namespace OpenSkylines.Presentation.Tools
             RoadPlan.Problem.CrossingHeight => Translations.T("Crosses a road at a height where it can neither join nor clear it."),
             RoadPlan.Problem.OutsideMap => Translations.T("Leaves the map."),
             RoadPlan.Problem.BadCrossSection => Translations.T("The road's cross-section is not valid."),
+            RoadPlan.Problem.Tunnel => Translations.T(plan.Tunnel.Problem)
+                + (float.IsNaN(plan.Tunnel.Deeper) || plan.Tunnel.Deeper <= 0f ? "" : " " + Translations.T("It would clear it {0} deeper.", DisplayUnits.Length(plan.Tunnel.Deeper))),
             _ => Translations.T("Too short."),
         };
     }

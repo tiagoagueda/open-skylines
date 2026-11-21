@@ -260,7 +260,7 @@ msgstr ""
 msgid "Visitors or places (shoppers, pupils, beds) at once"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
 msgid "Underground"
 msgstr ""
 
@@ -1638,6 +1638,10 @@ msgid "Click to remove the props and trees within {0}. [ and ] change the reach.
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Dig method suggested by the ground"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Click where the road starts."
 msgstr ""
 
@@ -1666,6 +1670,10 @@ msgid "Constant slope, elevated where high"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Constant slope, elevated where high, tunnel where deep"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Follow the terrain"
 msgstr ""
 
@@ -1687,6 +1695,21 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
 msgid "Viaduct {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Tunnel {0} through {1}, {2}, {3} days (M to change)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "{0} below the water table."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Moves utility lines in the way for {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -1718,6 +1741,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "The road's cross-section is not valid."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "It would clear it {0} deeper."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -1803,6 +1831,65 @@ msgstr[1] ""
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
 msgid "Click a car park, depot or stop to remove it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Water main"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Power cable"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Sewer"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "District heating pipe"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Fibre duct"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Gas main"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Utility line"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Basement and foundations"
+msgstr ""
+
+#. name of the asset core.europe-starter/underground-car-park.
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/underground-car-park/asset.toml
+msgid "Underground car park"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Road tunnel"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Station"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+#, csharp-format
+msgid "{0}, {1} to {2} below ground, in {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+#, csharp-format
+msgid "Ground cut away to {0} below the surface. I and K move the cut, U changes the view."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Seeing through the ground. K cuts it away, U changes the view."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
@@ -1907,6 +1994,30 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "Car parks, bus depots and stops"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+msgid "No dig method can build this tunnel here."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+msgid "Runs into the basement of a building."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+msgid "Runs into an underground car park."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+msgid "Runs into another tunnel."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+msgid "Runs into a station."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+msgid "Runs into something below ground."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -2562,7 +2673,11 @@ msgid "No such preset or change. Try: road list"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Slopes: terrain, adapt, elevated."
+msgid "Slopes: terrain, adapt, elevated, tunnel."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Dig methods: auto, cut, tbm, blast."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -2888,6 +3003,84 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "{0} lines, {1} buses on the road · {2} stop calls · {3} legs without a route · {4} buses lost on the way"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+msgid "Shows what lies below ground, switches the underground view (see-through, or cut away to a depth), or prices a trial dig with each method and checks it against what is there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "Ground cut away to {0} below the surface."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+msgid "Use: underground, underground xray, underground slice [depth], underground off or underground dig x1 z1 x2 z2 depth [width] [height]."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No city is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "Below ground: {0} pieces of utility line, {1} basements, {2} underground car parks, {3} pieces of tunnel. Deepest {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+msgid "Ground from the map's geology."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+msgid "No geology yet: soil to 8 m, soft rock to 25 m, hard rock below, water table at sea level."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "Not a number: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+msgid "Use: underground dig x1 z1 x2 z2 depth [width] [height] (map metres; depth of the floor below the surface)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "{0} long, mostly {1}, {2} below the water table, cover {3} to {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "{0}{1}: {2}, {3} days."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "{0}: no. {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+msgid "Nothing in the way."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "Runs into {0} things below ground."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "{0} deeper clears them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "{0} shallower clears them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs
+#, csharp-format
+msgid "Moving the lines in the way costs {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -3524,6 +3717,26 @@ msgid "Constant slope, elevated where high (G)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Constant slope, elevated where high, tunnel where deep (G)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels: the method the ground suggests (M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels: cut and cover, cheap when shallow, closes the surface while it lasts (M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels: tunnel boring machine, dear to set up, fast in soft ground (M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels: drill and blast, for rock (M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Hold the left button on the ground. [ and ] change the brush. Free in the scenario editor."
 msgstr ""
 
@@ -4022,10 +4235,6 @@ msgstr ""
 msgid "Counts the props and trees placed by hand; removes those near a map point, or all of them."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
-msgid "No city is open."
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Hud/PropsHud.cs
 msgid "Removing every placed prop queued."
 msgstr ""
@@ -4073,11 +4282,6 @@ msgstr ""
 msgid "Multi-storey car park"
 msgstr ""
 
-#. name of the asset core.europe-starter/underground-car-park.
-#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/underground-car-park/asset.toml
-msgid "Underground car park"
-msgstr ""
-
 #. name of the asset core.europe-starter/bus-depot.
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-depot/asset.toml
 msgid "Bus depot"
@@ -4089,6 +4293,26 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Remove a car park, depot or stop"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
+msgid "See through the ground (U)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
+msgid "Cut the ground away to a depth (U, then I and K)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
+msgid "Cut shallower (I)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
+msgid "Depth of the cut"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
+msgid "Cut deeper (K)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -4121,10 +4345,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Municipal power plant"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
-msgid "Water main"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs

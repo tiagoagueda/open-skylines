@@ -213,6 +213,27 @@ namespace OpenSkylines.UI
                 Slope("road.slope.terrain", "Follow the terrain (G)", IconKind.RoadFollowTerrain, RoadVerticalMode.FollowTerrain, 200);
                 Slope("road.slope.adapt", "Constant slope, adapt the terrain (G)", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded, 201);
                 Slope("road.slope.elevated", "Constant slope, elevated where high (G)", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated, 202);
+                Slope("road.slope.tunnel", "Constant slope, elevated where high, tunnel where deep (G)", IconKind.RoadTunnel, RoadVerticalMode.ConstantSlopeTunnel, 203);
+
+                // How tunnels are dug: shown with the tunnel slope only. M cycles it while drawing.
+                void DigOption(string id, [Localised] string name, string lucide, Core.Underground.DigMethod? dig, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "dig", Order = order, Name = name, LucideIcon = lucide,
+                    IsSelected = () => RoadTool.Vertical == RoadVerticalMode.ConstantSlopeTunnel && RoadTool.Dig == dig,
+                    Select = () =>
+                    {
+                        RoadTool.SetVertical(RoadVerticalMode.ConstantSlopeTunnel);
+                        RoadTool.Dig = dig;
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                });
+                DigOption("road.dig.auto", "Tunnels: the method the ground suggests (M)", "gem", null, 300);
+                DigOption("road.dig.cut", "Tunnels: cut and cover, cheap when shallow, closes the surface while it lasts (M)", "shovel", Core.Underground.DigMethod.CutAndCover, 301);
+                DigOption("road.dig.tbm", "Tunnels: tunnel boring machine, dear to set up, fast in soft ground (M)", "cog", Core.Underground.DigMethod.TunnelBoring, 302);
+                DigOption("road.dig.blast", "Tunnels: drill and blast, for rock (M)", "pickaxe", Core.Underground.DigMethod.DrillAndBlast, 303);
             }
 
             if (m_TerraformTool != null)
@@ -286,6 +307,7 @@ namespace OpenSkylines.UI
 
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
+            UndergroundHud.Register();
 
             // Map modes from the player experience design, listed with the milestone that brings each.
             void Coming(string id, [Localised] string name, IconKind icon, [Localised] string coming) =>

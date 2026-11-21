@@ -23,6 +23,51 @@ are marked **Open**.
   refused or must go deeper, shallower or around, or relocate what is in
   the way at a cost.
 
+### How it is built (21 November 2026)
+
+- **Code.** `Core/Underground` (plain C#, tested in `DotNet/`):
+  `IGroundModel` (how hard the ground is to dig, `DigClass` soil / soft rock /
+  hard rock, and the water table's depth) with `GroundModel.Current`, which
+  the geology model sets when a map opens (until then a stand-in: soil to
+  8 m, soft rock to 25 m, hard rock below, water table at sea level);
+  `UndergroundVolume` (a true-scale clearance envelope: a box swept along a
+  straight axis); `ClashCheck` (what new works run into, and the shift down,
+  the shift up that keeps the cover, or the price of moving utility lines
+  that clears it); `DigPlanner` (prices each method along a route and
+  recommends the cheapest that can do it); `UndergroundSlice` (view modes and
+  depth steps). `Simulation/Underground/UndergroundIndex` gathers every
+  envelope from the city: lines under roads (at their module's offset and
+  depth, with the clearance of their kind), buried lines, basements with a
+  0.5 m raft, underground car parks and road tunnels.
+- **Methods.** Cut and cover: cheapest when shallow, no deeper than a 25 m
+  floor, closes the surface over its width while it lasts. Tunnel boring
+  machine: 12 M€ and 120 days to bring in and set up, then 12 to 15 m a day
+  in soil and soft rock (6 in hard rock); needs at least one diameter of
+  cover. Drill and blast: rock only, 4 to 5 m a day, half a diameter of
+  cover. Below the water table every method costs more and goes slower.
+  Prices and speeds are `DigRates`, which a ruleset may replace.
+- **Clashes.** Utility lines in the way are moved at a price (1 500 € a
+  metre plus 10 m each side); foundations, car parks, stations and other
+  tunnels stop the works, and the hint says how much deeper would clear
+  them. Lines under the roads a new tunnel joins, and the tunnels it joins,
+  do not count.
+- **Road tunnels.** A fourth slope mode for roads: constant slope, on a
+  viaduct where high and in a tunnel where the road runs at least its clear
+  height plus a 1 m roof and 2 m of cover below the ground. The ground over
+  the tunnel is left alone; the approaches are cut. The tunnel is priced
+  with the method chosen (M in the road tool) or suggested, booked as road
+  construction like viaducts. Roads cross over tunnels and tunnels under
+  roads without a junction.
+- **View.** U: see through the ground (everything below ground drawn in
+  colour, fainter where something is in front), then cut the ground away to
+  a depth (I and K, 0 to 100 m), drawn as the ground moved down, coloured by
+  the ground at that depth and blue below the water table, with a 10 m grid.
+  Hovering names what is under the cursor, its depths and its ground.
+- **Open.** Construction time on site (the closed surface of cut and cover,
+  the machine's progress) once roads take time to build; stations, malls,
+  metro and utility tunnels as placed works; strata drawn from the geology
+  model in the cut.
+
 ## Groundwater (decided 19 November 2026)
 
 - Digging below the water table costs more (dewatering, sealing) and risks

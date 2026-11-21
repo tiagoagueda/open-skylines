@@ -41,6 +41,18 @@ namespace OpenSkylines.Core.Roads
         /// <summary>Added to <see cref="ViaductCostPerSquareMetre"/> for each metre of pier height.</summary>
         public const double ViaductCostPerSquareMetrePerMetreHigh = 60.0;
 
+        /// <summary>Thickness of a road tunnel's roof, metres.</summary>
+        public const float TunnelRoof = 1.0f;
+
+        /// <summary>Thickness of a road tunnel's floor slab under the road surface, metres.</summary>
+        public const float TunnelFloor = 0.5f;
+
+        /// <summary>Thickness of a road tunnel's side walls, metres.</summary>
+        public const float TunnelWall = 0.5f;
+
+        /// <summary>Least ground over a road tunnel's roof, metres; shallower is an open cutting.</summary>
+        public const float TunnelMinCover = 2.0f;
+
         /// <summary>Two road heights this close at a crossing meet at a junction.</summary>
         public const float JoinTolerance = 1.5f;
 
@@ -88,6 +100,13 @@ namespace OpenSkylines.Core.Roads
         /// <summary>Clear height a road of this class needs under a structure over it, in metres.</summary>
         public static float MinClearance(RoadClass roadClass) =>
             s_Set && (int)roadClass < s_Clearance.Length ? s_Clearance[(int)roadClass] : DefaultClearance;
+
+        /// <summary>
+        /// How far below the ground a tunnelled road must run to be in a tunnel:
+        /// its clear height, the roof and the least cover over it. Shallower, it
+        /// runs in a cutting.
+        /// </summary>
+        public static float TunnelFrom(RoadClass roadClass) => MinClearance(roadClass) + TunnelRoof + TunnelMinCover;
 
         /// <summary>Price of a stretch of viaduct in a game: deck area, dearer the higher the piers.</summary>
         public static double ViaductCost(double length, float width, float meanHeight) =>
