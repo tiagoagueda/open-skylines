@@ -1,0 +1,145 @@
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.Zoning
+{
+    public enum RoofKind : byte
+    {
+        /// <summary>Flat roof behind a parapet: blocks, offices, sheds.</summary>
+        Flat = 0,
+        /// <summary>Pitched roof with the ridge along the street: houses, farm buildings.</summary>
+        Gable = 1,
+    }
+
+    /// <summary>
+    /// A generated building at true scale: its plot and footprint, floors
+    /// above and below ground, what its floors are used for, and what it
+    /// provides. Part of the save format.
+    /// </summary>
+    public struct Building : IComponentData
+    {
+        public Rect2 Plot;
+        public ulong PlotKey;
+
+        /// <summary>The building's outline on the ground. Forward points to the street.</summary>
+        public Rect2 Footprint;
+
+        /// <summary>Height of the ground floor level, in world Y.</summary>
+        public float GroundLevel;
+
+        /// <summary>Zoning-layer value (zone index + 1) it was built under.</summary>
+        public byte Zone;
+
+        /// <summary>Floors above ground, ground floor included.</summary>
+        public byte Floors;
+
+        /// <summary>Levels below ground: at least one (storage, plant room), more for parking.</summary>
+        public byte BasementLevels;
+
+        public float GroundFloorHeight;
+        public float UpperFloorHeight;
+        public float BasementLevelHeight;
+        public float RoofHeight;
+        public RoofKind Roof;
+
+        /// <summary>Floor area above ground by use, in square metres.</summary>
+        public float HousingArea;
+        public float ShopsArea;
+        public float OfficesArea;
+        public float IndustryArea;
+        public float FarmingArea;
+
+        /// <summary>Floor area below ground, in square metres.</summary>
+        public float BasementArea;
+
+        public int Homes;
+        public int Jobs;
+
+        /// <summary>Parking spaces the zone requires, and where the building provides them.</summary>
+        public int ParkingRequired;
+        public int ParkingSurface;
+        public int ParkingUnderground;
+
+        /// <summary>Picks colours and details; never changes the simulation.</summary>
+        public uint StyleSeed;
+
+        /// <summary>Days construction takes, from the ruleset.</summary>
+        public int BuildDays;
+
+        /// <summary>Ground to the top of the roof.</summary>
+        public readonly float Height => GroundFloorHeight + (Floors - 1) * UpperFloorHeight + RoofHeight;
+
+        /// <summary>Ground to the top of the highest floor's ceiling (the eaves or parapet base).</summary>
+        public readonly float WallHeight => GroundFloorHeight + (Floors - 1) * UpperFloorHeight;
+
+        /// <summary>Depth of the bottom of the lowest basement below ground level.</summary>
+        public readonly float BasementDepth => BasementLevels * BasementLevelHeight;
+
+        public readonly float FloorArea => HousingArea + ShopsArea + OfficesArea + IndustryArea + FarmingArea;
+
+        public readonly float Area(BuildingUse use) => use switch
+        {
+            BuildingUse.Housing => HousingArea,
+            BuildingUse.Shops => ShopsArea,
+            BuildingUse.Offices => OfficesArea,
+            BuildingUse.Industry => IndustryArea,
+            _ => FarmingArea,
+        };
+
+        /// <summary>The use with the most floor area.</summary>
+        public readonly BuildingUse MainUse
+        {
+            get
+            {
+                BuildingUse best = BuildingUse.Housing;
+                for (int u = 1; u < ZoneRules.UseCount; u++)
+                {
+                    if (Area((BuildingUse)u) > Area(best)) best = (BuildingUse)u;
+                }
+
+                return best;
+            }
+        }
+
+        /// <summary>The use of the ground floor: shops or offices on the street when the building has them, otherwise its main use.</summary>
+        public readonly BuildingUse GroundFloorUse => ShopsArea > 0f ? BuildingUse.Shops : OfficesArea > 0f && MainUse == BuildingUse.Housing ? BuildingUse.Offices : MainUse;
+    }
+
+    /// <summary>
+    /// A building site: placed instantly, finished when the calendar reaches
+    /// <see cref="EndMs"/>. Removed when the building is done.
+    /// </summary>
+    public struct UnderConstruction : IComponentData
+    {
+        public long StartMs;
+        public long EndMs;
+
+        /// <summary>How far along the work is, 0 to 1.</summary>
+        public readonly float Progress(long calendarMs) =>
+            EndMs <= StartMs ? 1f : math.saturate((float)((calendarMs - StartMs) / (double)(EndMs - StartMs)));
+    }
+
+    /// <summary>
+    /// Singleton describing all buildings. <see cref="Version"/> changes when one
+    /// is placed, finished or removed, so views and plots rebuild only then.
+    /// </summary>
+    public struct BuildingRegistry : IComponentData
+    {
+        public uint Version;
+
+        /// <summary>Id the next firm site gets; ids are never reused.</summary>
+        public int NextSiteId;
+    }
+
+    /// <summary>
+    /// Premises in a building that a firm can use: the building's shops,
+    /// offices, industry or farm floor area. Part of the save format.
+    /// </summary>
+    public struct FirmSiteSlot : IComponentData
+    {
+        public int Id;
+
+        /// <summary>The firm using it, or -1.</summary>
+        public int FirmId;
+    }
+}

@@ -1,0 +1,323 @@
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Zoning;
+using OpenSkylines.Simulation.Roads;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Simulation.Zoning
+{
+    /// <summary>The road network's segments as frontage for plots.</summary>
+    public sealed class EcsRoadFrontage : IRoadFrontageSource
+    {
+        readonly EntityManager m_EntityManager;
+
+        public EcsRoadFrontage(EntityManager entityManager) => m_EntityManager = entityManager;
+
+        public uint Version => RoadNetworkEditor.GetVersion(m_EntityManager);
+
+        public void CollectEdges(List<RoadEdge> edges)
+        {
+            using EntityQuery query = m_EntityManager.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            foreach (RoadSegment s in segments)
+            {
+                edges.Add(new RoadEdge(s.Curve, RoadSpec.HalfWidth, s.StartT, s.EndT));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The plots of the current map, rebuilt lazily when the roads, the
+    /// zoning, the zone rules or the buildings change. Derived data: never
+    /// saved, the same on every machine for the same city.
+    /// </summary>
+    public static class PlotService
+    {
+        /// <summary>
+        /// Where roads come from. Null means the ECS road network; tests and
+        /// tools may set a <see cref="RoadEdgeList"/> instead.
+        /// </summary>
+        public static IRoadFrontageSource RoadsOverride;
+
+        static readonly PlotLayout s_Layout = new PlotLayout();
+        static readonly List<Plot> s_Occupied = new List<Plot>();
+        static (TerrainMap map, uint roads, uint zoning, uint buildings, object zones, uint seed, int roadsSource) s_Built;
+
+        /// <summary>How many times the plots were rebuilt, for tests.</summary>
+        public static int Rebuilds { get; private set; }
+
+        public static PlotLayout Get(EntityManager em, TerrainMap map)
+        {
+            if (map == null)
+            {
+                return null;
+            }
+
+            IRoadFrontageSource roads = RoadsOverride ?? new EcsRoadFrontage(em);
+            uint seed = TryGetClock(em, out SimClock clock) ? clock.WorldSeed : 0u;
+            var key = (map, roads.Version, map.Zoning.Revision, BuildingPlacement.Version(em), (object)ZoneCatalog.Zones, seed,
+                RoadsOverride == null ? 0 : RoadsOverride.GetHashCode());
+            if (s_Built.Equals(key) && Rebuilds > 0)
+            {
+                return s_Layout;
+            }
+
+            s_Occupied.Clear();
+            using (EntityQuery query = em.CreateEntityQuery(typeof(Building)))
+            using (NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp))
+            {
+                foreach (Building b in buildings)
+                {
+                    s_Occupied.Add(new Plot { Area = b.Plot, Zone = b.Zone, Key = b.PlotKey });
+                }
+            }
+
+            s_Occupied.Sort((a, b) => a.Key.CompareTo(b.Key));
+            MapDefinition d = map.Definition;
+            s_Layout.Build(roads, p => map.Zoning.At(p), ZoneCatalog.FromValue, s_Occupied, new float4(d.Min, d.Max), seed);
+            s_Built = key;
+            Rebuilds++;
+            return s_Layout;
+        }
+
+        /// <summary>Number of plots at the start of the layout that hold buildings.</summary>
+        public static int OccupiedCount => s_Occupied.Count;
+
+        public static void Clear()
+        {
+            RoadsOverride = null;
+            s_Built = default;
+            s_Occupied.Clear();
+            Rebuilds = 0;
+        }
+
+        static bool TryGetClock(EntityManager em, out SimClock clock)
+        {
+            using EntityQuery query = em.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out clock);
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Clear();
+    }
+
+    /// <summary>Creates and removes buildings.</summary>
+    public static class BuildingPlacement
+    {
+        /// <summary>Random stream id for generating buildings. Never reuse it for something else.</summary>
+        public const uint GenerateStream = 0x7A0E1001u;
+
+        public static uint Version(EntityManager em)
+        {
+            using EntityQuery query = em.CreateEntityQuery(typeof(BuildingRegistry));
+            return query.TryGetSingleton(out BuildingRegistry r) ? r.Version : 0u;
+        }
+
+        /// <summary>Smallest floor area for business that makes premises a firm can rent.</summary>
+        public const float MinFirmFloorArea = 20f;
+
+        /// <summary>Changes the registry version; returns a new firm site id when asked for one, else 0.</summary>
+        static int Bump(EntityManager em, bool newSite = false)
+        {
+            using EntityQuery query = em.CreateEntityQuery(typeof(BuildingRegistry));
+            if (!query.TryGetSingletonEntity<BuildingRegistry>(out Entity e))
+            {
+                e = em.CreateEntity(typeof(BuildingRegistry));
+                em.SetName(e, "BuildingRegistry");
+            }
+
+            BuildingRegistry r = em.GetComponentData<BuildingRegistry>(e);
+            r.Version++;
+            int id = 0;
+            if (newSite)
+            {
+                if (r.NextSiteId <= 0) r.NextSiteId = 1;
+                id = r.NextSiteId++;
+            }
+
+            em.SetComponentData(e, r);
+            return id;
+        }
+
+        /// <summary>
+        /// Generates a building for a free plot and starts its construction
+        /// now. Placing is instant; the building is usable when its build time
+        /// has passed on the calendar. Returns Entity.Null when the zone allows
+        /// nothing on the plot.
+        /// </summary>
+        public static Entity Place(EntityManager em, in Plot plot, in SimClock clock, TerrainMap map)
+        {
+            ZoneRules zone = ZoneCatalog.FromValue(plot.Zone);
+            Random random = SimRandom.ForEntity(clock.WorldSeed, GenerateStream, clock.Tick, (int)(plot.Key ^ (plot.Key >> 32)));
+            if (!BuildingGenerator.TryGenerate(plot, zone, ZoneCatalog.Construction, ref random, out Building building))
+            {
+                return Entity.Null;
+            }
+
+            building.GroundLevel = GroundLevel(map, building.Footprint);
+            Entity e = em.CreateEntity(typeof(Building), typeof(UnderConstruction));
+            em.SetComponentData(e, building);
+            em.SetComponentData(e, new UnderConstruction
+            {
+                StartMs = clock.CalendarMs,
+                EndMs = clock.CalendarMs + building.BuildDays * Core.Calendar.GameCalendar.MsPerDay,
+            });
+            int siteId = Bump(em, building.FloorArea - building.HousingArea >= MinFirmFloorArea);
+            if (siteId > 0)
+            {
+                em.AddComponentData(e, new FirmSiteSlot { Id = siteId, FirmId = -1 });
+            }
+
+            return e;
+        }
+
+        /// <summary>Removes the building or building site covering a point. Returns whether one was removed.</summary>
+        public static bool Demolish(EntityManager em, float2 point)
+        {
+            using EntityQuery query = em.CreateEntityQuery(typeof(Building));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                if (buildings[i].Plot.Contains(point))
+                {
+                    em.DestroyEntity(entities[i]);
+                    Bump(em);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The ground floor sits at the highest corner of the footprint; the basement makes up the slope.</summary>
+        public static float GroundLevel(TerrainMap map, in Rect2 footprint)
+        {
+            if (map == null) return 0f;
+            System.Span<float2> corners = stackalloc float2[4];
+            footprint.Corners(corners);
+            float level = map.HeightAt(footprint.Centre);
+            foreach (float2 c in corners)
+            {
+                level = math.max(level, map.HeightAt(c));
+            }
+
+            return level;
+        }
+
+        /// <summary>Marks a building site finished.</summary>
+        internal static void Finish(EntityManager em, Entity e)
+        {
+            em.RemoveComponent<UnderConstruction>(e);
+            Bump(em);
+        }
+    }
+
+    /// <summary>Finishes building sites when their build time has passed on the calendar.</summary>
+    [UpdateInGroup(typeof(SimulationTickGroup))]
+    [UpdateAfter(typeof(SimTickBeginGroup))]
+    public partial class ConstructionSystem : SystemBase
+    {
+        protected override void OnCreate()
+        {
+            RequireForUpdate<SimClock>();
+            RequireForUpdate<UnderConstruction>();
+        }
+
+        protected override void OnUpdate()
+        {
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (!clock.StartedNewDay && clock.Tick % SimConstants.TicksPerSecond != 0)
+            {
+                return;
+            }
+
+            CompleteDependency();
+            using EntityQuery query = EntityManager.CreateEntityQuery(typeof(UnderConstruction));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<UnderConstruction> sites = query.ToComponentDataArray<UnderConstruction>(Allocator.Temp);
+            for (int i = 0; i < sites.Length; i++)
+            {
+                if (clock.CalendarMs >= sites[i].EndMs)
+                {
+                    BuildingPlacement.Finish(EntityManager, entities[i]);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Private developers building on zoned land. Until demand exists (M2),
+    /// a stand-in: once a calendar day, each free plot gets a small chance of a
+    /// new building site, up to a few a day. Deterministic: plots in layout
+    /// order, one random stream per day.
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationTickGroup))]
+    [UpdateAfter(typeof(ConstructionSystem))]
+    public partial class DevelopmentSystem : SystemBase
+    {
+        /// <summary>Random stream id for development. Never reuse it for something else.</summary>
+        public const uint Stream = 0x7A0E1002u;
+
+        /// <summary>Chance per day that a developer starts building on a given free plot.</summary>
+        public static float DailyChance = 1f / 60f;
+
+        /// <summary>Most new building sites a day.</summary>
+        public static int MaxStartsPerDay = 8;
+
+        /// <summary>Lets tests and the console stop growth.</summary>
+        public static bool Enabled = true;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<SimClock>();
+        }
+
+        protected override void OnUpdate()
+        {
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (!Enabled || !clock.StartedNewDay || !MapSession.HasMap || ZoneCatalog.Zones.Count == 0)
+            {
+                return;
+            }
+
+            CompleteDependency();
+            Run(EntityManager, clock, MapSession.Current);
+        }
+
+        /// <summary>One day of development. Returns the number of sites started.</summary>
+        public static int Run(EntityManager em, in SimClock clock, TerrainMap map)
+        {
+            PlotLayout layout = PlotService.Get(em, map);
+            if (layout == null) return 0;
+
+            Random random = SimRandom.ForTick(clock.WorldSeed, Stream, clock.Tick);
+            var chosen = new List<Plot>();
+            IReadOnlyList<Plot> plots = layout.Plots;
+            for (int i = PlotService.OccupiedCount; i < plots.Count && chosen.Count < MaxStartsPerDay; i++)
+            {
+                if (random.NextFloat() < DailyChance) chosen.Add(plots[i]);
+            }
+
+            int started = 0;
+            foreach (Plot p in chosen)
+            {
+                if (BuildingPlacement.Place(em, p, clock, map) != Entity.Null) started++;
+            }
+
+            return started;
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            DailyChance = 1f / 60f;
+            MaxStartsPerDay = 8;
+            Enabled = true;
+        }
+    }
+}
