@@ -18,3 +18,51 @@ max_speed_kmh = 160.0
 passengers = 2
 cargo_t = 1.4
 role = "van"
+seats = 2
+standing = 0
+wheelchair_spaces = 0
+crew = 1
+cargo_m3 = 11.0
+cargo_kind = "parcels"
+doors = 1
+boarding_s = 5.0
+step_free = false
+loading_min = 15.0
+max_units = 1
+
+[vehicle_performance]
+acceleration_ms2 = 2.0
+braking_ms2 = 2.5
+emergency_braking_ms2 = 8.0
+power_kw = 120.0
+empty_mass_t = 2.1
+gross_mass_t = 3.5
+axles = 2
+turning_radius_m = 6.5
+max_gradient_pct = 25.0
+
+[vehicle_energy]
+primary = "diesel"
+primary_per_km = 0.09
+primary_range_km = 900.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 238.0
+nox_g_per_km = 0.125
+pm_mg_per_km = 3.0
+noise_db = 72.0
+
+[vehicle_costs]
+price_eur = 42000.0
+life_years = 10.0
+life_km = 300000.0
+depreciation = "declining_balance"
+depreciation_pct_per_year = 18.0
+residual_pct = 5.0
+maintenance_eur_per_km = 0.08
+maintenance_eur_per_year = 700.0
+maintenance_growth_pct_per_year = 6.0
+mdbf_km = 60000.0
+wear_pct_per_year = 3.6
+wear_pct_per_100k_km = 18.0

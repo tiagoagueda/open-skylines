@@ -167,19 +167,19 @@ namespace OpenSkylines.Core.Rail
         /// <summary>The gauges a kind's presets come in: its own first, then the others the rules name, then the dual pairs.</summary>
         public static List<(int gauge, int second)> GaugeOptions(RailKind kind, RailRules rules)
         {
-            int own = rules.Kind(kind).GaugeMm;
-            var options = new List<(int, int)> { (own, 0) };
-            foreach ((_, int mm) in rules.Gauges)
+            List<int> gauges = rules.GaugesOf(kind);
+            var options = new List<(int, int)>();
+            foreach (int g in gauges)
             {
-                if (mm != own)
-                {
-                    options.Add((mm, 0));
-                }
+                options.Add((g, 0));
             }
 
             foreach ((int first, int second) in rules.DualGauges)
             {
-                options.Add((first, second));
+                if (gauges.Contains(first) && gauges.Contains(second))
+                {
+                    options.Add((first, second));
+                }
             }
 
             return options;
@@ -303,6 +303,10 @@ namespace OpenSkylines.Core.Rail
             if (secondGaugeMm > 0)
             {
                 speed = Math.Min(speed, rules.DualGaugeMaxSpeed);
+            }
+            else if (gauge < RailRules.StandardGaugeMm)
+            {
+                speed = Math.Min(speed, rules.NarrowGaugeMaxSpeed);
             }
 
             float clearance = e == Electrification.Overhead ? k.OverheadClearance : k.Clearance;

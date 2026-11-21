@@ -51,6 +51,8 @@ namespace OpenSkylines.Scripting
                 ["unemployment_rate"] = (StatUnit.ShareBp, "unemployed as a share of the labour force"),
                 ["power_supplied"] = (StatUnit.ShareBp, "share of electricity demand met"),
                 ["water_supplied"] = (StatUnit.ShareBp, "share of drinking water demand met"),
+                ["sewage_collected"] = (StatUnit.ShareBp, "share of wastewater the sewers carry away"),
+                ["sewage_treated"] = (StatUnit.ShareBp, "share of collected sewage that is treated, not spilled"),
             };
 
         static readonly Dictionary<string, (StatUnit unit, Func<long> read)> s_Providers =

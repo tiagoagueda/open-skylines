@@ -23,8 +23,12 @@ namespace OpenSkylines.Tests
             IReadOnlyList<string> ids = RailPresets.Ids;
             // Power systems per kind (none + overhead + third rail): light rail 1+2+1,
             // metro 1+2+2, commuter and main line 1+4+1, high speed 1+2; for 1 to 4
-            // tracks; in standard, Iberian and dual gauge.
-            Assert.That(ids.Count, Is.EqualTo((4 + 5 + 6 + 6 + 3) * 4 * 3));
+            // tracks; in standard, Iberian and dual gauge, and metre gauge for light
+            // rail, commuter and main lines (not metro or high speed).
+            Assert.That(ids.Count, Is.EqualTo((4 * 4 + 5 * 3 + 6 * 4 + 6 * 4 + 3 * 3) * 4));
+            Assert.That(ids, Does.Contain("core.rail.heavy-single-none-metre"));
+            Assert.That(ids.Any(id => id.StartsWith("core.rail.high-speed-") && id.EndsWith("-metre")), Is.False);
+            Assert.That(ids.Any(id => id.StartsWith("core.rail.metro-") && id.EndsWith("-metre")), Is.False);
             Assert.That(ids, Does.Contain("core.rail.heavy-double-overhead-25kv-50hz-standard"));
             Assert.That(ids, Does.Contain("core.rail.heavy-double-overhead-15kv-16.7hz-standard"));
             Assert.That(ids, Does.Contain("core.rail.heavy-double-overhead-3kv-dc-iberian"));
@@ -141,8 +145,9 @@ namespace OpenSkylines.Tests
             Assert.That(RailPresets.Get("core.rail.high-speed-double-overhead-25kv-50hz-dual-iberian-standard").SpeedLimit * 3.6f, Is.EqualTo(160f).Within(0.01f), "dual gauge is slow");
 
             Assert.That(iberian.TryParseGauge("iberian", out int mm) && mm == 1668, Is.True);
-            Assert.That(iberian.TryParseGauge("1000mm", out mm) && mm == 1000, Is.True);
-            Assert.That(iberian.GaugeName(1000), Is.EqualTo("1000mm"));
+            Assert.That(iberian.TryParseGauge("762mm", out mm) && mm == 762, Is.True);
+            Assert.That(iberian.GaugeName(762), Is.EqualTo("762mm"));
+            Assert.That(iberian.GaugeName(1000), Is.EqualTo("metre"));
         }
 
         [Test]
@@ -328,6 +333,26 @@ namespace OpenSkylines.Tests
             Assert.That(choice.Apply(new[] { "core.rail.light-rail-single-none-standard" }, rules), Is.Null);
             Assert.That(choice.Section(rules).Kind, Is.EqualTo(RailKind.LightRail));
             Assert.That(choice.Apply(new[] { "monorail" }, rules), Is.EqualTo("monorail"));
+        }
+
+        [Test]
+        public void MetreGaugeIsANarrowSlowerPresetWithTighterCurves()
+        {
+            RailRules rules = RailRules.Default();
+            // The Linha do Vouga: single track, metre gauge, not electrified.
+            RailCrossSection vouga = RailPresets.Get("core.rail.heavy-single-none-metre");
+            Assert.That(vouga.GaugeMm, Is.EqualTo(RailRules.MetreGaugeMm));
+            Assert.That(vouga.Power.IsNone, Is.True);
+            Assert.That(vouga.SpeedLimit * 3.6f, Is.EqualTo(100f).Within(0.01f));
+            Assert.That(rules.MinCurveRadius(RailKind.Heavy, 30f / 3.6f, 1000), Is.EqualTo(60f));
+            Assert.That(rules.MinCurveRadius(RailKind.Heavy, 30f / 3.6f, 1435), Is.EqualTo(190f));
+            Assert.That(RailPresets.Get("core.rail.light-rail-double-overhead-750v-dc-metre"), Is.Not.Null, "metre-gauge trams and light rail");
+
+            var choice = new RailPresetChoice();
+            Assert.That(choice.Apply(new[] { "heavy", "single", "none", "metre" }, rules), Is.Null);
+            Assert.That(choice.Section(rules).Id, Is.EqualTo("core.rail.heavy-single-none-metre"));
+
+            Assert.That(OsmRail.Section(Tags("railway", "narrow_gauge", "gauge", "1000"), rules).Id, Is.EqualTo("core.rail.heavy-single-none-metre"));
         }
     }
 }

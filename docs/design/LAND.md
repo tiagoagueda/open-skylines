@@ -92,14 +92,22 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   days_per_floor × floors + days_per_100m2 × floor area / 100`. Defaults
   give about 7 months for a house, a year or more for a block, two to
   three years for a tower.
+- **Demolition** is ordered at once and takes real time as well
+  (`UnderDemolition`): the building is emptied straight away (it loses its
+  firm premises and no longer counts for homes or jobs), comes down over
+  `demolition_base_days + demolition_days_per_floor × floors +
+  demolition_days_per_basement_level × levels + demolition_days_per_100m2 ×
+  floor area / 100`, and frees its plot when the site is clear. A site
+  abandoned part-built is cleared in the share of that time its progress
+  calls for. The instant-construction cheat builds and demolishes at once.
 - **Who builds.** Until demand exists, `DevelopmentSystem` stands in for
   developers: once a day each free plot has a 1 in 60 chance of a new
   site, at most 8 a day, from a seeded stream. The player can also start
   one by hand. `growth off` in the console stops it.
 - **Look.** Stylised boxes at true size: walls in a palette colour, shop
-  fronts, window bands, gable roofs on houses, flat roofs elsewhere; sites
-  show the dug pit, then a concrete frame rising with the work, with a
-  crane on buildings of three floors or more.
+  fronts, window bands, gable roofs on houses, flat roofs elsewhere; building
+  and demolition sites go through the stages in [ASSETS.md](../ASSETS.md),
+  "Building and demolition sites".
 
 **Open:** demand and land value deciding what developers build; plot
 merging and splitting; OSM and cadastre plots on imported cities; slopes

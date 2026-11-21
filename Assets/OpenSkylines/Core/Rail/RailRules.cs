@@ -58,6 +58,9 @@ namespace OpenSkylines.Core.Rail
         public PowerSystem[] OverheadSystems = { PowerSystem.Ac25kV50Hz };
         public PowerSystem[] ThirdRailSystems = { PowerSystem.Dc750V };
 
+        /// <summary>The other gauges this kind's presets come in besides its own, or null for every gauge the rules name.</summary>
+        public int[] OtherGauges;
+
         public PowerSystem OverheadSystem => OverheadSystems.Length > 0 ? OverheadSystems[0] : default;
         public PowerSystem ThirdRailSystem => ThirdRailSystems.Length > 0 ? ThirdRailSystems[0] : default;
 
@@ -83,6 +86,7 @@ namespace OpenSkylines.Core.Rail
             var copy = (RailKindRules)MemberwiseClone();
             copy.OverheadSystems = (PowerSystem[])OverheadSystems.Clone();
             copy.ThirdRailSystems = (PowerSystem[])ThirdRailSystems.Clone();
+            copy.OtherGauges = (int[])OtherGauges?.Clone();
             return copy;
         }
     }
@@ -112,6 +116,40 @@ namespace OpenSkylines.Core.Rail
 
         public const int StandardGaugeMm = 1435;
         public const int IberianGaugeMm = 1668;
+        public const int MetreGaugeMm = 1000;
+
+        /// <summary>Narrow-gauge track (below standard): slower and with tighter curves, in m/s and metres.</summary>
+        public float NarrowGaugeMaxSpeed = 100f / 3.6f;
+        public float NarrowGaugeMinRadius = 60f;
+
+        /// <summary>The gauges a kind's presets come in: its own first, then the others it allows.</summary>
+        public List<int> GaugesOf(RailKind kind)
+        {
+            RailKindRules k = Kind(kind);
+            var list = new List<int> { k.GaugeMm };
+            if (k.OtherGauges != null)
+            {
+                foreach (int g in k.OtherGauges)
+                {
+                    if (!list.Contains(g))
+                    {
+                        list.Add(g);
+                    }
+                }
+            }
+            else
+            {
+                foreach ((_, int g) in m_Gauges)
+                {
+                    if (!list.Contains(g))
+                    {
+                        list.Add(g);
+                    }
+                }
+            }
+
+            return list;
+        }
 
         readonly List<(string name, int mm)> m_Gauges = new List<(string, int)>();
         readonly List<(int first, int second)> m_DualGauges = new List<(int, int)>();
@@ -200,12 +238,13 @@ namespace OpenSkylines.Core.Rail
         /// V in km/h and cant in mm (the usual railway formula), and never less
         /// than the kind's absolute minimum.
         /// </summary>
-        public float MinCurveRadius(RailKind kind, float speed)
+        public float MinCurveRadius(RailKind kind, float speed, int gaugeMm = 0)
         {
             RailKindRules k = Kind(kind);
             float kmh = speed * 3.6f;
             int allowance = Math.Max(1, k.MaxCantMm + k.MaxCantDeficiencyMm);
-            return Math.Max(k.AbsoluteMinRadius, 11.8f * kmh * kmh / allowance);
+            float floor = gaugeMm > 0 && gaugeMm < StandardGaugeMm ? Math.Min(k.AbsoluteMinRadius, NarrowGaugeMinRadius) : k.AbsoluteMinRadius;
+            return Math.Max(floor, 11.8f * kmh * kmh / allowance);
         }
 
         /// <summary>Fastest speed through a curve of this radius, in m/s, before the kind's design speed caps it.</summary>
@@ -302,7 +341,7 @@ namespace OpenSkylines.Core.Rail
 
         public RailRules Clone()
         {
-            var copy = new RailRules { ThirdRailMaxSpeed = ThirdRailMaxSpeed, DualGaugePremiumBp = DualGaugePremiumBp, DualGaugeMaxSpeed = DualGaugeMaxSpeed };
+            var copy = new RailRules { ThirdRailMaxSpeed = ThirdRailMaxSpeed, DualGaugePremiumBp = DualGaugePremiumBp, DualGaugeMaxSpeed = DualGaugeMaxSpeed, NarrowGaugeMaxSpeed = NarrowGaugeMaxSpeed, NarrowGaugeMinRadius = NarrowGaugeMinRadius };
             copy.m_Gauges.AddRange(m_Gauges);
             copy.m_DualGauges.AddRange(m_DualGauges);
             foreach (KeyValuePair<RailKind, RailKindRules> pair in m_Kinds)
@@ -322,8 +361,10 @@ namespace OpenSkylines.Core.Rail
 
         /// <summary>
         /// European standards (EN 15273 gauges, TSI infrastructure). Every kind
-        /// is built to standard gauge by default; Iberian gauge and dual
-        /// standard/Iberian gauge are offered as presets (country rulesets
+        /// is built to standard gauge by default; Iberian gauge, dual
+        /// standard/Iberian gauge and metre gauge (light rail, commuter and
+        /// main lines only: narrow-gauge lines, mostly unelectrified, such as
+        /// Portugal's Linha do Vouga) are offered as presets (country rulesets
         /// change the defaults: core.rules-portugal builds main lines Iberian); main lines are the state's and light rail
         /// and metro the municipality's. Prices are typical of Western Europe
         /// in 2024, per metre of one track: €3 500 light rail, €3 000 metro on
@@ -333,7 +374,7 @@ namespace OpenSkylines.Core.Rail
         public static RailRules Default()
         {
             var r = new RailRules();
-            r.SetGauges(new[] { ("standard", StandardGaugeMm), ("iberian", IberianGaugeMm) });
+            r.SetGauges(new[] { ("metre", MetreGaugeMm), ("standard", StandardGaugeMm), ("iberian", IberianGaugeMm) });
             r.SetDualGauges(new[] { (IberianGaugeMm, StandardGaugeMm) });
             r.SetKind(RailKind.LightRail, new RailKindRules
             {
@@ -352,6 +393,7 @@ namespace OpenSkylines.Core.Rail
                 OverheadSystems = new[] { PowerSystem.Dc1500V, PowerSystem.Dc750V }, ThirdRailSystems = new[] { PowerSystem.Dc750V, PowerSystem.Dc1500V },
                 CostPerTrackMetreCents = 300_000, OverheadPerTrackMetreCents = 50_000, ThirdRailPerTrackMetreCents = 40_000,
                 UpkeepPerTrackKmCents = 5_000_000,
+                OtherGauges = new[] { IberianGaugeMm },
             });
             r.SetKind(RailKind.Commuter, new RailKindRules
             {
@@ -379,6 +421,7 @@ namespace OpenSkylines.Core.Rail
                 OverheadSystems = new[] { PowerSystem.Ac25kV50Hz, PowerSystem.Ac15kV16Hz7 }, ThirdRailSystems = new[] { PowerSystem.Dc750V },
                 CostPerTrackMetreCents = 600_000, OverheadPerTrackMetreCents = 90_000, ThirdRailPerTrackMetreCents = 50_000,
                 UpkeepPerTrackKmCents = 6_000_000,
+                OtherGauges = new[] { IberianGaugeMm },
             });
 
             r.SetOwner(RailKind.LightRail, TransportOwner.Municipal);

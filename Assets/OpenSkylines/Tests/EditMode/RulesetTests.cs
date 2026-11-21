@@ -111,6 +111,8 @@ namespace OpenSkylines.Tests
             Assert.That(rail.Kind(Core.Rail.RailKind.Commuter).OverheadSystems, Does.Contain(Core.Rail.PowerSystem.Dc1500V), "the Cascais line");
             Assert.That(rail.Kind(Core.Rail.RailKind.Metro).ThirdRailSystem, Is.EqualTo(Core.Rail.PowerSystem.Dc750V));
             Assert.That(rail.DualGauges, Is.EqualTo(new[] { (1668, 1435) }));
+            Assert.That(rail.GaugesOf(Core.Rail.RailKind.Heavy), Does.Contain(1000), "the Linha do Vouga");
+            Assert.That(rail.GaugesOf(Core.Rail.RailKind.HighSpeed), Does.Not.Contain(1000));
             Assert.That(rail.OwnerOf(Core.Rail.RailKind.HighSpeed), Is.EqualTo(Core.Transport.TransportOwner.State));
             Assert.That(rail.OwnerOf(Core.Rail.RailKind.Metro), Is.EqualTo(Core.Transport.TransportOwner.State));
             Assert.That(Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Heavy, 2, Core.Rail.Electrification.Overhead, rail),
@@ -534,6 +536,7 @@ namespace OpenSkylines.Tests
         [TestCase("return { id = 'x', rail = { monorail = { } } }", "unknown entry 'monorail'")]
         [TestCase("return { id = 'x', rail = { heavy = { overhead = { '25 bananas' } } } }", "power systems")]
         [TestCase("return { id = 'x', rail = { heavy = { gauge = 'russian' } } }", "gauge name")]
+        [TestCase("return { id = 'x', rail = { metro = { other_gauges = { 'cape' } } } }", "other_gauges")]
         [TestCase("return { id = 'x', rail = { dual_gauge = { 'standard' } } }", "dual_gauge")]
         public void BadRulesetsExplainWhatIsWrong(string source, string expected)
         {

@@ -189,6 +189,10 @@ namespace OpenSkylines.Scripting
                 rules.DaysPerBasementLevel = build.Fixed("days_per_basement_level", 1, 25, 0, 365);
                 rules.DaysPerFloor = build.Fixed("days_per_floor", 1, 30, 0, 365);
                 rules.DaysPer100m2 = build.Fixed("days_per_100m2", 1000, 1000, 0, 100_000) / 1000f;
+                rules.DemolitionBaseDays = build.Fixed("demolition_base_days", 1, 7, 0, 3650);
+                rules.DemolitionDaysPerFloor = build.Fixed("demolition_days_per_floor", 1, 4, 0, 365);
+                rules.DemolitionDaysPerBasementLevel = build.Fixed("demolition_days_per_basement_level", 1, 6, 0, 365);
+                rules.DemolitionDaysPer100m2 = build.Fixed("demolition_days_per_100m2", 1000, 300, 0, 100_000) / 1000f;
             }
 
             return rules;
