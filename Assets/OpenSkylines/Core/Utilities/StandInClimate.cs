@@ -12,15 +12,27 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Cloud cover, thousandths (0 clear, 1000 overcast).</summary>
         public readonly int CloudPermille;
 
-        public WeatherSample(int temperatureDeci, int cloudPermille)
+        /// <summary>Rain (and melting snow) falling now, tenths of a millimetre per hour.</summary>
+        public readonly int RainDeciMmPerHour;
+
+        /// <summary>What of it runs off sealed ground into the drains, tenths of a millimetre per hour.</summary>
+        public readonly int RunoffDeciMmPerHour;
+
+        public WeatherSample(int temperatureDeci, int cloudPermille, int rainDeciMmPerHour = 0, int runoffDeciMmPerHour = -1)
         {
             TemperatureDeci = temperatureDeci;
             CloudPermille = cloudPermille;
+            RainDeciMmPerHour = Math.Max(0, rainDeciMmPerHour);
+            RunoffDeciMmPerHour = runoffDeciMmPerHour < 0 ? RainDeciMmPerHour * 8 / 10 : runoffDeciMmPerHour;
         }
 
         public float TemperatureC => TemperatureDeci / 10f;
 
-        public override string ToString() => $"{TemperatureC:0.0} °C, {CloudPermille / 10}% cloud";
+        public float RainMmPerHour => RainDeciMmPerHour / 10f;
+
+        public override string ToString() => RainDeciMmPerHour > 0
+            ? $"{TemperatureC:0.0} °C, {CloudPermille / 10}% cloud, rain {RainMmPerHour:0.0} mm/h"
+            : $"{TemperatureC:0.0} °C, {CloudPermille / 10}% cloud";
     }
 
     /// <summary>
@@ -88,7 +100,38 @@ namespace OpenSkylines.Core.Utilities
             int c1 = Noise(worldSeed, knot + 1, 3, 300);
             int cloud = Math.Clamp(cloudBase + c0 + (c1 - c0) * along / span, 0, 1000);
 
-            return new WeatherSample(s_MeanDeci[month] + anomaly + swing, cloud);
+            return new WeatherSample(s_MeanDeci[month] + anomaly + swing, cloud, Rain(worldSeed, day, month, minuteOfDay));
+        }
+
+        // Lisbon: days with at least 1 mm of rain, and rain per month, mm.
+        static readonly int[] s_WetDays = { 11, 10, 8, 9, 7, 2, 1, 1, 4, 9, 11, 12 };
+        static readonly int[] s_RainMm = { 100, 90, 55, 65, 52, 14, 4, 6, 33, 98, 113, 127 };
+
+        /// <summary>Hours it rains on a wet day, in one spell.</summary>
+        const int RainHours = 6;
+
+        /// <summary>
+        /// Rain now, tenths of a mm per hour: wet days come as often as the
+        /// month's normal, each with one spell of <see cref="RainHours"/> hours
+        /// starting at a seeded hour, heavier on about one wet day in six.
+        /// </summary>
+        static int Rain(uint worldSeed, long day, int month, int minuteOfDay)
+        {
+            int roll = Hash(worldSeed, day, 5) % 1000;
+            if (roll >= s_WetDays[month] * 1000 / 30)
+            {
+                return 0;
+            }
+
+            int start = Hash(worldSeed, day, 6) % (24 - RainHours) * 60;
+            if (minuteOfDay < start || minuteOfDay >= start + RainHours * 60)
+            {
+                return 0;
+            }
+
+            int perDayDeci = s_RainMm[month] * 10 / Math.Max(1, s_WetDays[month]);
+            int heavy = Hash(worldSeed, day, 7) % 6 == 0 ? 3 : 1;
+            return perDayDeci * heavy / RainHours;
         }
 
         /// <summary>

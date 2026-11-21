@@ -1,6 +1,7 @@
 using OpenSkylines.Core;
 using OpenSkylines.Core.Geology;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Simulation.Utilities;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -47,6 +48,11 @@ namespace OpenSkylines.Commands
             }
 
             CellsChanged = MapSession.Current.Geology.Paint(Centre, Radius, (byte)Unit);
+            if (CellsChanged > 0)
+            {
+                // The natural water table follows the ground; keep what play changed.
+                GroundwaterSession.GeologyChanged();
+            }
         }
     }
 }

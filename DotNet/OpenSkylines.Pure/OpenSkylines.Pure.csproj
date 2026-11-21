@@ -30,6 +30,7 @@
     <Compile Include="$(OsDir)Core\Setup\GameSetup.cs" />
     <Compile Include="$(OsDir)Core\Sky\*.cs" />
     <Compile Include="$(OsDir)Core\Transport\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Zoning\SiteStages.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GeoTiff.cs" />
     <Compile Include="$(OsDir)Core\Underground\**\*.cs" />
     <Compile Include="$(OsDir)Core\Geology\**\*.cs" />

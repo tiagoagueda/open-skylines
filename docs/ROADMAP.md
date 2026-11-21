@@ -49,6 +49,13 @@ this file supersedes its ordering from milestone 2 on.
   hybrid engine (every tick in a detail area, events elsewhere), on a demo
   street grid until lanes come from the roads. See
   [design/TRAFFIC.md](design/TRAFFIC.md).
+- Building and demolition sites in stages: hoarding, dig, foundations, a
+  frame rising storey by storey in scaffolding with a tower or mobile
+  crane, envelope and fit-out; demolition takes real time too (strip-out in
+  netting, top-down take-down into rubble, clearance). More base assets:
+  `core.europe-city` (47 buildings, services, props and trees from across
+  Europe) and the site kit `core.europe-construction`. See
+  [ASSETS.md](ASSETS.md).
 - Utilities, phase 1: electricity and drinking water with ownership from the
   ruleset, drawn lines and cables or mains under roads, capacity and
   blackout checks, pressure from elevation, demand by time and weather, and
@@ -234,6 +241,18 @@ underground. One shared network framework, many utility types.
   frame rate, owned per milestone rather than left to the end.
 - **Art, audio and localisation.** Asset pipeline at 1:1 scale, building
   styles, sound, translations.
+- **Asset animations.** Three kinds, all driven by simulation state so they
+  stay deterministic and cheap. *Lifecycle* (built): building and
+  demolition sites in stages tied to the build and demolition timers.
+  *Living* (planned): what an asset does while in use: chimney smoke and
+  steam, turning fans and wind turbines, flags, opening doors and roller
+  shutters, lit windows by time of day, fountains, swaying trees, cranes at
+  ports. *Degradation* (planned): what happens to it: fire (smoke, flames,
+  scorch, a burnt-out shell), flood (water line, stains, mud), ageing and
+  weathering (dirt, fading, moss, patina) and neglect (boarded windows,
+  graffiti, broken glass, a derelict shell). **Needs** fire service and
+  disasters for fire and flood, upkeep and the housing market for ageing
+  and neglect. Design in [ASSETS.md](ASSETS.md), "Asset animations".
 
 ## Dependencies
 

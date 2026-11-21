@@ -109,6 +109,7 @@ namespace OpenSkylines.Core.Assets
             CheckCapacity(asset, Add);
             CheckVehicle(asset, Add);
             CheckTransport(asset, Add);
+            CheckLandmark(asset, Add);
 
             // The model itself.
             if (model == null)
@@ -306,7 +307,185 @@ namespace OpenSkylines.Core.Assets
             {
                 add(CheckSeverity.Error, "vehicle", T("Passengers and cargo cannot be negative."));
             }
+
+            CheckVehicleSpec(asset, asset.Spec, add);
         }
+
+        /// <summary>Most a road axle may carry in the EU (a driven axle), tonnes.</summary>
+        public const double MaxRoadAxleTonnes = 11.5;
+        /// <summary>Most a road vehicle or combination may weigh in the EU (44 t for intermodal transport), tonnes.</summary>
+        public const double MaxRoadGrossTonnes = 44;
+        /// <summary>Heaviest axle on European main lines (line class E), tonnes.</summary>
+        public const double MaxRailAxleTonnes = 25;
+        public const double MaxAccelerationMs2 = 15;
+        /// <summary>Narrowest and widest track gauges a rail vehicle may run on, mm (the rail presets' range).</summary>
+        public const int MinGaugeMm = 600, MaxGaugeMm = 1700;
+        public const double MaxBrakingMs2 = 12;
+
+        static void CheckVehicleSpec(AssetDefinition asset, VehicleSpec s, Action<CheckSeverity, string, string> add)
+        {
+            double[] amounts =
+            {
+                s.Seats, s.Standing, s.WheelchairSpaces, s.Crew, s.CargoCubicMetres, s.Doors, s.BoardingSeconds, s.LoadingMinutes, s.MaxUnits, s.GaugeMm,
+                s.AccelerationMs2, s.BrakingMs2, s.EmergencyBrakingMs2, s.PowerKw, s.EmptyMassTonnes, s.GrossMassTonnes, s.Axles, s.TurningRadiusMetres, s.MaxGradientPercent,
+                s.PrimaryPerKm, s.PrimaryRangeKm, s.SecondaryPerKm, s.SecondaryRangeKm, s.Co2GramsPerKm, s.NoxGramsPerKm, s.ParticulatesMgPerKm, s.NoiseDb,
+                s.PriceEuros, s.LifeYears, s.LifeKm, s.DepreciationPercentPerYear, s.ResidualPercent, s.MaintenanceEurosPerKm, s.MaintenanceEurosPerYear,
+                s.MaintenanceGrowthPercentPerYear, s.MdbfKm, s.WearPercentPerYear, s.WearPercentPer100kKm,
+            };
+            if (amounts.Any(v => v < 0))
+            {
+                add(CheckSeverity.Error, "vehicle", T("Vehicle figures (capacity, performance, energy, emissions, costs) cannot be negative."));
+                return;
+            }
+
+            // Capacity and boarding.
+            if (s.Seats + s.Standing != asset.Passengers)
+            {
+                add(CheckSeverity.Warning, "vehicle-capacity", T("Seats ({0}) and standing places ({1}) should add up to the passengers ({2}).", s.Seats, s.Standing, asset.Passengers));
+            }
+
+            if (asset.Passengers > 0 && (s.Doors == 0 || s.BoardingSeconds <= 0))
+            {
+                add(CheckSeverity.Warning, "vehicle-capacity", T("A vehicle with passengers needs doors and a boarding time per passenger."));
+            }
+
+            if (asset.CargoTonnes > 0 && s.CargoKind.Length == 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-capacity", T("A vehicle with cargo needs a cargo kind, such as \"general\" or \"container\"."));
+            }
+
+            // Performance.
+            if (s.AccelerationMs2 > MaxAccelerationMs2 || s.BrakingMs2 > MaxBrakingMs2 || s.EmergencyBrakingMs2 > MaxBrakingMs2)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("Acceleration over {0} m/s² or braking over {1} m/s² is beyond any real vehicle.", MaxAccelerationMs2, MaxBrakingMs2));
+            }
+
+            if (s.IsPowered && s.AccelerationMs2 <= 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("A powered vehicle needs an acceleration."));
+            }
+
+            if (s.BrakingMs2 <= 0 || s.EmergencyBrakingMs2 < s.BrakingMs2)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("A vehicle needs service braking, and emergency braking at least as strong."));
+            }
+
+            if (s.GrossMassTonnes <= 0 || s.GrossMassTonnes < s.EmptyMassTonnes)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("A vehicle needs an empty and a gross mass, the gross mass at least the empty one."));
+            }
+
+            if (asset.Mode == VehicleMode.Rail && (s.GaugeMm < MinGaugeMm || s.GaugeMm > MaxGaugeMm))
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("A rail vehicle needs a track gauge between {0} and {1} mm, such as 1435 (standard) or 1000 (metre gauge).", MinGaugeMm, MaxGaugeMm));
+            }
+            else if (asset.Mode != VehicleMode.Rail && s.GaugeMm != 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("Only rail vehicles have a track gauge."));
+            }
+
+            bool onGround = asset.Mode == VehicleMode.Road || asset.Mode == VehicleMode.Rail;
+            if (onGround && s.Axles <= 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("A road or rail vehicle needs its number of axles."));
+            }
+            else if (onGround && s.Axles > 0)
+            {
+                double axleLoad = s.GrossMassTonnes / s.Axles;
+                double limit = asset.Mode == VehicleMode.Road ? MaxRoadAxleTonnes : MaxRailAxleTonnes;
+                if (axleLoad > limit)
+                {
+                    add(CheckSeverity.Warning, "vehicle-performance", T("{0} t on each axle is over the {1} t European limit.", Math.Round(axleLoad, 1), limit));
+                }
+            }
+
+            if (asset.Mode == VehicleMode.Road && s.GrossMassTonnes > MaxRoadGrossTonnes)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("Road vehicles in Europe weigh at most {0} t.", MaxRoadGrossTonnes));
+            }
+
+            // Energy.
+            if (s.IsPowered && s.Primary == EnergySource.None)
+            {
+                add(CheckSeverity.Error, "vehicle-energy", T("A powered vehicle needs a primary energy source."));
+            }
+
+            foreach (EnergySource source in new[] { s.Primary, s.Secondary }.Where(e => e != EnergySource.None))
+            {
+                if (!SuitsMode(source, asset.Mode))
+                {
+                    add(CheckSeverity.Error, "vehicle-energy", T("A {0} vehicle cannot run on {1}.", AssetDefinition.ModeName(asset.Mode), VehicleSpec.SourceName(source)));
+                }
+            }
+
+            if ((s.Secondary == EnergySource.None) != (s.Powertrain == PowertrainKind.Single) || (s.Secondary != EnergySource.None && s.Secondary == s.Primary))
+            {
+                add(CheckSeverity.Error, "vehicle-energy", T("A single powertrain has no secondary source; a hybrid or dual-mode one needs a different secondary source."));
+            }
+
+            CheckSource(s.Primary, s.PrimaryPerKm, s.PrimaryRangeKm, false, add);
+            if (s.Secondary != EnergySource.None)
+            {
+                // A self-charging hybrid's battery is charged by the engine: it draws nothing of its own.
+                bool selfCharging = s.Secondary == EnergySource.Battery && s.Powertrain != PowertrainKind.DualMode;
+                CheckSource(s.Secondary, s.SecondaryPerKm, s.SecondaryRangeKm, selfCharging, add);
+            }
+
+            // Costs and ageing.
+            if (s.PriceEuros <= 0 || s.LifeYears <= 0 || s.LifeKm <= 0 || s.MdbfKm <= 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-costs", T("A vehicle needs a price, a service life in years and km, and a mean distance between failures."));
+            }
+
+            if (s.ResidualPercent > 100 || s.DepreciationPercentPerYear > 100)
+            {
+                add(CheckSeverity.Error, "vehicle-costs", T("Residual value and yearly depreciation are percentages from 0 to 100."));
+            }
+
+            if (s.Depreciation == DepreciationCurve.DecliningBalance && s.DepreciationPercentPerYear <= 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-costs", T("Declining-balance depreciation needs a yearly percentage."));
+            }
+
+            if (s.WearPercentPerYear <= 0 && s.WearPercentPer100kKm <= 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-costs", T("A vehicle needs to wear with age or distance."));
+            }
+        }
+
+        static void CheckSource(EnergySource source, double perKm, double rangeKm, bool mayDrawNothing, Action<CheckSeverity, string, string> add)
+        {
+            if (source == EnergySource.None || VehicleSpec.UnitOf(source) == EnergyUnit.None)
+            {
+                return;
+            }
+
+            if (perKm <= 0 && !mayDrawNothing)
+            {
+                add(CheckSeverity.Warning, "vehicle-energy", T("Give how much {0} it uses per km.", VehicleSpec.SourceName(source)));
+            }
+
+            if (VehicleSpec.IsStored(source) && rangeKm <= 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-energy", T("Give its range on {0}.", VehicleSpec.SourceName(source)));
+            }
+            else if (VehicleSpec.IsFromInfrastructure(source) && rangeKm > 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-energy", T("Energy from wires or a conductor rail has no range: leave it at 0."));
+            }
+        }
+
+        /// <summary>Whether a vehicle of this mode can use the source at all.</summary>
+        public static bool SuitsMode(EnergySource source, VehicleMode mode) => source switch
+        {
+            EnergySource.ThirdRail => mode == VehicleMode.Rail,
+            EnergySource.OverheadWire => mode == VehicleMode.Road || mode == VehicleMode.Rail,
+            EnergySource.Kerosene or EnergySource.Avgas => mode == VehicleMode.Air,
+            EnergySource.FuelOil => mode == VehicleMode.Water,
+            EnergySource.Wind => mode == VehicleMode.Water || mode == VehicleMode.Air,
+            EnergySource.Muscle => mode == VehicleMode.Road || mode == VehicleMode.Water,
+            _ => true,
+        };
 
         static void CheckTransport(AssetDefinition asset, Action<CheckSeverity, string, string> add)
         {
@@ -342,6 +521,84 @@ namespace OpenSkylines.Core.Assets
             if (asset.BusBays > 0 && plan / asset.BusBays < MinAreaPerBusBay)
             {
                 add(CheckSeverity.Warning, "transport", Translations.N(asset.BusBays, "{0} bus bay on {1} is too little room for a bus.", "{0} bus bays on {1} is {2} each; a bus needs at least {3}.", asset.BusBays, Area(plan), Area(plan / asset.BusBays), Area(MinAreaPerBusBay)));
+            }
+        }
+
+        /// <summary>A hill a transmitter may stand on, above the land it serves, for the horizon check (Monsanto is about 150 m above Lisbon's riverside).</summary>
+        public const double MaxSiteAboveSurroundingsMetres = 500;
+
+        static void CheckLandmark(AssetDefinition asset, Action<CheckSeverity, string, string> add)
+        {
+            if (asset.Unique && (AssetDefinition.IsGrowable(asset.Type) || asset.Type == BuildingType.Vehicle))
+            {
+                add(CheckSeverity.Error, "landmark", T("Only an asset placed by hand can be unique; buildings that grow on zoned land and vehicles cannot."));
+            }
+
+            AssetLocation l = asset.Location;
+            if (l != null)
+            {
+                if (!l.IsValid)
+                {
+                    add(CheckSeverity.Error, "location", T("The latitude must be between -90 and 90 and the longitude between -180 and 180 degrees."));
+                }
+
+                if (!double.IsNaN(l.HeadingDegrees) && (l.HeadingDegrees < 0 || l.HeadingDegrees >= 360))
+                {
+                    add(CheckSeverity.Error, "location", T("The heading is in degrees clockwise from north, from 0 up to 360."));
+                }
+
+                if (asset.Type == BuildingType.Vehicle)
+                {
+                    add(CheckSeverity.Error, "location", T("Vehicles move: they have no place in the real world to stand on."));
+                }
+                else if (!asset.Unique)
+                {
+                    add(CheckSeverity.Warning, "location", T("An asset with a real-world location stands for one real thing; make it unique so it is not placed twice."));
+                }
+            }
+
+            BroadcastSpec b = asset.Broadcast;
+            if (b == null)
+            {
+                return;
+            }
+
+            if (b.AntennaHeightMetres < 0 || new[] { b.Tv, b.Radio, b.Mobile }.Any(s => s.RangeKm < 0 || s.ErpKw < 0 || s.Channels < 0))
+            {
+                add(CheckSeverity.Error, "broadcast", T("Antenna height, ranges, powers and channel counts cannot be negative."));
+                return;
+            }
+
+            if (!b.Services.Any())
+            {
+                add(CheckSeverity.Error, "broadcast", T("A transmitter gives at least one service: TV, radio or mobile, with its range."));
+                return;
+            }
+
+            if (b.Services.Any(s => s.RangeKm <= 0))
+            {
+                add(CheckSeverity.Error, "broadcast", T("Every service needs a range in kilometres."));
+            }
+
+            if (b.AntennaHeightMetres <= 0)
+            {
+                add(CheckSeverity.Error, "broadcast", T("A transmitter needs the height of its antennas above the ground."));
+                return;
+            }
+
+            if (asset.HeightMetres > 0 && b.AntennaHeightMetres > asset.HeightMetres + SizeTolerance)
+            {
+                add(CheckSeverity.Warning, "broadcast", T("The antennas are set at {0}, above the top of the model ({1}).", Metres(b.AntennaHeightMetres), Metres(asset.HeightMetres)));
+            }
+
+            foreach (BroadcastService s in b.Services)
+            {
+                double receiver = s.Kind == BroadcastKind.Mobile ? BroadcastSpec.HandsetHeightMetres : BroadcastSpec.ReceiverHeightMetres;
+                double horizon = BroadcastSpec.RadioHorizonKm(b.AntennaHeightMetres + MaxSiteAboveSurroundingsMetres, receiver);
+                if (s.RangeKm > horizon)
+                {
+                    add(CheckSeverity.Warning, "broadcast", T("A range of {0} km is beyond the radio horizon ({1} km), even from a hilltop.", s.RangeKm.ToString("#,0", Translations.Culture), horizon.ToString("#,0", Translations.Culture)));
+                }
             }
         }
 

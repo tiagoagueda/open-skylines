@@ -215,13 +215,15 @@ return {
   -- (Iberian and standard on one track, a third rail) can be built where
   -- needed, at a heavy premium. Other presets stay available.
   rail = {
-    gauges = { standard = 1435, iberian = 1668 },
+    -- Metre gauge survives on the Linha do Vouga (Espinho - Oliveira de
+    -- Azeméis, Aveiro - Sernada do Vouga), unelectrified.
+    gauges = { metre = 1000, standard = 1435, iberian = 1668 },
     dual_gauge = { "iberian+standard" },
     dual_gauge_premium = 1.5,
     commuter = { gauge = "iberian", overhead = { "25kV 50Hz", "1.5kV DC", "3kV DC", "15kV 16.7Hz" } },
     heavy = { gauge = "iberian", overhead = { "25kV 50Hz", "3kV DC", "1.5kV DC", "15kV 16.7Hz" } },
-    high_speed = { gauge = "standard", overhead = { "25kV 50Hz" } },
-    metro = { gauge = "standard", third_rail = { "750V DC" }, overhead = { "1.5kV DC", "750V DC" } },
+    high_speed = { gauge = "standard", other_gauges = { "iberian" }, overhead = { "25kV 50Hz" } },
+    metro = { gauge = "standard", other_gauges = { "iberian" }, third_rail = { "750V DC" }, overhead = { "1.5kV DC", "750V DC" } },
     light_rail = { gauge = "standard", overhead = { "750V DC", "1.5kV DC" } },
   },
 
