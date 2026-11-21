@@ -149,7 +149,22 @@ namespace OpenSkylines.Core.Traffic
 
         public bool MustStop(int lane) => StopLaneSet.Contains(lane);
 
+        /// <summary>
+        /// For <see cref="IntersectionControl.StopSign"/>: incoming lanes that give way
+        /// without stopping first (a yield sign). The lanes in neither set have priority.
+        /// </summary>
+        public IReadOnlyCollection<int> YieldLanes => YieldLaneSet;
+
+        public bool MustYield(int lane) => YieldLaneSet.Contains(lane);
+
+        /// <summary>How long a vehicle stands at a stop line here, in ticks; 0 for the usual full stop. Toll booths stop longer.</summary>
+        public int StopTicks { get; internal set; }
+
+        /// <summary>Toll each vehicle passing through pays, in cents; 0 where there is none.</summary>
+        public int TollCents { get; internal set; }
+
         internal readonly HashSet<int> StopLaneSet = new();
+        internal readonly HashSet<int> YieldLaneSet = new();
         internal readonly List<int> TurnList = new();
     }
 
@@ -206,23 +221,74 @@ namespace OpenSkylines.Core.Traffic
             i.Control = IntersectionControl.Signal;
             i.Signals = plan;
             i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
         }
 
         /// <summary>Stop signs on the given incoming lanes; the other lanes have priority.</summary>
-        public void SetStopSigns(int intersection, IEnumerable<int> stopLanes)
+        public void SetStopSigns(int intersection, IEnumerable<int> stopLanes) =>
+            SetPriority(intersection, stopLanes, System.Array.Empty<int>());
+
+        /// <summary>
+        /// A priority junction: vehicles on <paramref name="stopLanes"/> stop and then give
+        /// way, those on <paramref name="yieldLanes"/> give way without stopping, and the
+        /// rest (the major road) go first.
+        /// </summary>
+        public void SetPriority(int intersection, IEnumerable<int> stopLanes, IEnumerable<int> yieldLanes)
         {
             Intersection i = IntersectionList[intersection];
             i.Control = IntersectionControl.StopSign;
             i.Signals = null;
             i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
             foreach (int lane in stopLanes)
             {
-                if (LaneList[lane].To != intersection)
+                CheckIncoming(intersection, lane);
+                i.StopLaneSet.Add(lane);
+            }
+
+            foreach (int lane in yieldLanes)
+            {
+                CheckIncoming(intersection, lane);
+                if (!i.StopLaneSet.Contains(lane))
                 {
-                    throw new ArgumentException($"Lane {lane} doesn't lead into intersection {intersection}.");
+                    i.YieldLaneSet.Add(lane);
+                }
+            }
+        }
+
+        /// <summary>
+        /// A toll: every vehicle passing pays <paramref name="cents"/>. At a barrier
+        /// (<paramref name="stopTicks"/> above zero) every incoming vehicle lane stops
+        /// that long at a booth; at an electronic gantry nobody stops.
+        /// </summary>
+        public void SetToll(int intersection, int cents, int stopTicks)
+        {
+            Intersection i = IntersectionList[intersection];
+            if (stopTicks > 0)
+            {
+                var lanes = new List<int>();
+                foreach (int lane in IncomingLanes(intersection))
+                {
+                    if (LaneList[lane].Kind != LaneKind.Sidewalk && LaneList[lane].Kind != LaneKind.Shoulder)
+                    {
+                        lanes.Add(lane);
+                    }
                 }
 
-                i.StopLaneSet.Add(lane);
+                SetPriority(intersection, lanes, System.Array.Empty<int>());
+                i.StopTicks = stopTicks;
+            }
+
+            i.TollCents = System.Math.Max(0, cents);
+        }
+
+        void CheckIncoming(int intersection, int lane)
+        {
+            if (LaneList[lane].To != intersection)
+            {
+                throw new ArgumentException($"Lane {lane} doesn't lead into intersection {intersection}.");
             }
         }
 
@@ -233,6 +299,8 @@ namespace OpenSkylines.Core.Traffic
             i.Control = IntersectionControl.Uncontrolled;
             i.Signals = null;
             i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
         }
 
         /// <summary>Vehicle lanes leading into an intersection.</summary>

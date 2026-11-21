@@ -21,6 +21,15 @@ namespace OpenSkylines.Core.Roads.Lanes
         public const string CountryLane = "core.country-lane";
         public const string Motorway = "core.motorway";
         public const string PedestrianStreet = "core.pedestrian-street";
+        public const string NarrowStreet = "core.narrow-street";
+        public const string ServicedStreet = "core.serviced-street";
+        public const string WideStreet = "core.wide-street";
+        public const string TramStreet = "core.tram-street";
+        public const string TrolleybusAvenue = "core.trolleybus-avenue";
+        public const string TrunkRoad = "core.trunk-road";
+        public const string Expressway = "core.expressway";
+        public const string GravelRoad = "core.gravel-road";
+        public const string DirtTrack = "core.dirt-track";
 
         /// <summary>The preset the road tool starts with.</summary>
         public const string Default = LocalStreet;
@@ -142,6 +151,72 @@ namespace OpenSkylines.Core.Roads.Lanes
             yield return new CrossSection(PedestrianStreet, Translations.Mark("Pedestrian street"), RoadClass.Footway, 10f * Kmh, new[]
             {
                 L(LaneType.Sidewalk, Both, 3f, Surface.Calcada), L(LaneType.Sidewalk, Both, 3f, Surface.Calcada),
+            });
+
+            // 9 m: an old-town street, 30 km/h, setts.
+            yield return new CrossSection(NarrowStreet, Translations.Mark("Narrow street"), RoadClass.Local, 30f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 1.5f), L(LaneType.Driving, B, 3f, Surface.Setts), L(LaneType.Driving, F, 3f, Surface.Setts),
+                L(LaneType.Sidewalk, Both, 1.5f),
+            });
+
+            // The local street with what a new urban street is usually built with underneath.
+            CrossSection serviced = new CrossSection(ServicedStreet, Translations.Mark("Local street with services"), RoadClass.Local, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 2.5f), L(LaneType.Driving, B, 3.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Sidewalk, Both, 2.5f),
+            });
+            foreach (RoadSupplement s in new[] { RoadSupplement.WaterMain, RoadSupplement.Sewer, RoadSupplement.StormDrain, RoadSupplement.LowVoltage, RoadSupplement.Fibre })
+            {
+                serviced = RoadSupplements.Apply(serviced, s, true);
+            }
+
+            yield return serviced;
+
+            // 24.4 m: two lanes each way and parking, no median.
+            yield return new CrossSection(WideStreet, Translations.Mark("Wide street"), RoadClass.Arterial, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 3f), L(LaneType.Parking, B, 2.2f), L(LaneType.Driving, B, 3.25f), L(LaneType.Driving, B, 3.25f),
+                L(LaneType.Driving, F, 3.25f), L(LaneType.Driving, F, 3.25f), L(LaneType.Parking, F, 2.2f), L(LaneType.Sidewalk, Both, 3f),
+            });
+
+            CrossSection tram = new CrossSection(TramStreet, Translations.Mark("Street with tram"), RoadClass.Collector, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 3f), L(LaneType.Driving, B, 3.25f), L(LaneType.Driving, F, 3.25f), L(LaneType.Sidewalk, Both, 3f),
+            }).WithTramTracks(true);
+            yield return tram;
+
+            CrossSection trolleybus = new CrossSection(TrolleybusAvenue, Translations.Mark("Avenue with trolleybus"), RoadClass.Arterial, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 3.5f), L(LaneType.Planting, Both, 1.5f), L(LaneType.Bus, B, 3.5f), L(LaneType.Driving, B, 3.25f),
+                L(LaneType.Median, Both, 2f),
+                L(LaneType.Driving, F, 3.25f), L(LaneType.Bus, F, 3.5f), L(LaneType.Planting, Both, 1.5f), L(LaneType.Sidewalk, Both, 3.5f),
+            }).WithOverhead(OverheadWires.Trolleybus, true);
+            yield return trolleybus;
+
+            // A national road between towns (Portugal's estrada nacional): wide lanes and paved shoulders.
+            yield return new CrossSection(TrunkRoad, Translations.Mark("Trunk road"), RoadClass.Trunk, 90f * Kmh, new[]
+            {
+                L(LaneType.Shoulder, Both, 2.5f), L(LaneType.Driving, B, 3.75f), L(LaneType.Driving, F, 3.75f), L(LaneType.Shoulder, Both, 2.5f),
+            });
+
+            // A dual-carriageway trunk road (itinerário complementar), 100 km/h.
+            yield return new CrossSection(Expressway, Translations.Mark("Expressway"), RoadClass.Trunk, 100f * Kmh, new[]
+            {
+                L(LaneType.Shoulder, Both, 2.5f), L(LaneType.Driving, B, 3.5f), L(LaneType.Driving, B, 3.5f), L(LaneType.Shoulder, Both, 0.75f),
+                L(LaneType.Median, Both, 2f, Surface.Concrete),
+                L(LaneType.Shoulder, Both, 0.75f), L(LaneType.Driving, F, 3.5f), L(LaneType.Driving, F, 3.5f), L(LaneType.Shoulder, Both, 2.5f),
+            });
+
+            yield return new CrossSection(GravelRoad, Translations.Mark("Gravel road"), RoadClass.Rural, 60f * Kmh, new[]
+            {
+                L(LaneType.Shoulder, Both, 0.75f, Surface.Gravel), L(LaneType.Driving, B, 3f, Surface.Gravel),
+                L(LaneType.Driving, F, 3f, Surface.Gravel), L(LaneType.Shoulder, Both, 0.75f, Surface.Gravel),
+            });
+
+            // Unpaved: earth, 30 km/h, just wide enough for two cars to pass slowly.
+            yield return new CrossSection(DirtTrack, Translations.Mark("Unpaved track"), RoadClass.Rural, 30f * Kmh, new[]
+            {
+                L(LaneType.Driving, B, 2.75f, Surface.Dirt), L(LaneType.Driving, F, 2.75f, Surface.Dirt),
             });
         }
     }

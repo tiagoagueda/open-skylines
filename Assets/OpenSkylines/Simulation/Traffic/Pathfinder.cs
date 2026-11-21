@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core;
 using OpenSkylines.Core.Traffic;
 using Unity.Mathematics;
 
@@ -263,6 +264,9 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        /// <summary>Seconds of travel a driver would trade for one cent of toll (12 euros an hour).</summary>
+        public const float SecondsPerTollCent = 3f;
+
         float Penalty(Turn turn, bool walking)
         {
             if (walking)
@@ -278,9 +282,11 @@ namespace OpenSkylines.Simulation.Traffic
             }
             else if (node.Control == IntersectionControl.StopSign && node.MustStop(turn.FromLane))
             {
-                penalty += StopPenalty;
+                penalty += node.StopTicks > 0 ? node.StopTicks / (float)SimConstants.TicksPerSecond : StopPenalty;
             }
 
+            // Drivers weigh a toll against the time it saves, at about 12 euros an hour.
+            penalty += node.TollCents * SecondsPerTollCent;
             return penalty;
         }
 

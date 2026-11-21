@@ -300,6 +300,183 @@ namespace OpenSkylines.Core.Roads.Lanes
             return copy;
         }
 
+        /// <summary>
+        /// Gives buses their own lane on the kerb side. Where the road has two or more
+        /// general lanes that way, the kerbmost becomes a bus lane; where it has one, a
+        /// bus lane is added beside it. Off turns bus lanes back into general lanes, or
+        /// removes the ones that were added.
+        /// </summary>
+        public static CrossSection WithBusLanes(this CrossSection section, RoadSide side, bool on)
+        {
+            CrossSection copy = section.Clone();
+            if (!on)
+            {
+                // Each bus lane goes back to general traffic if it was the only lane its way, else it goes.
+                for (int i = copy.Lanes.Count - 1; i >= 0; i--)
+                {
+                    LaneSpec lane = copy.Lanes[i];
+                    if (lane.Type != LaneType.Bus || !OnSide(copy, i, side))
+                    {
+                        continue;
+                    }
+
+                    if (copy.Count(LaneType.Driving, lane.Direction) > 0)
+                    {
+                        copy.Lanes.RemoveAt(i);
+                    }
+                    else
+                    {
+                        copy.Lanes[i] = new LaneSpec(LaneType.Driving, lane.Direction, lane.Width, lane.Surface);
+                    }
+                }
+
+                return copy;
+            }
+
+            foreach (bool right in Sides(side))
+            {
+                int kerbDriving = KerbmostDriving(copy, right, out LaneDirection direction);
+                if (kerbDriving < 0 || copy.Count(LaneType.Bus, direction) > 0)
+                {
+                    continue;
+                }
+
+                if (copy.Count(LaneType.Driving, direction) >= 2)
+                {
+                    LaneSpec lane = copy.Lanes[kerbDriving];
+                    lane.Type = LaneType.Bus;
+                    lane.Width = Math.Max(lane.Width, LaneType.Bus.MinWidth());
+                    lane.Turns = TurnMask.None;
+                    copy.Lanes[kerbDriving] = lane;
+                }
+                else
+                {
+                    copy.Lanes.Insert(right ? kerbDriving + 1 : kerbDriving, new LaneSpec(LaneType.Bus, direction));
+                }
+            }
+
+            return copy;
+        }
+
+        static bool OnSide(CrossSection section, int index, RoadSide side) =>
+            side == RoadSide.Both || (section.LaneOffset(index) > 0f) == (side == RoadSide.Right);
+
+        /// <summary>
+        /// The general lane nearest the kerb on that side and its direction; -1 if none.
+        /// Looks inward from the edge, so the result does not depend on where the centre line falls.
+        /// </summary>
+        static int KerbmostDriving(CrossSection section, bool right, out LaneDirection direction)
+        {
+            direction = right ? LaneDirection.Forward : LaneDirection.Backward;
+            for (int k = 0; k < section.Lanes.Count; k++)
+            {
+                int i = right ? section.Lanes.Count - 1 - k : k;
+                LaneSpec lane = section.Lanes[i];
+                if (lane.Type == LaneType.Median || lane.Type == LaneType.SharedLeftTurn)
+                {
+                    break; // Past the middle.
+                }
+
+                if (lane.Type == LaneType.Driving)
+                {
+                    // On a two-way road the kerb lane on this side runs this side's way.
+                    direction = lane.Direction;
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        /// <summary>Every sidewalk made the given width, in metres (at least the sidewalk minimum).</summary>
+        public static CrossSection WithSidewalkWidth(this CrossSection section, float width)
+        {
+            CrossSection copy = section.Clone();
+            for (int i = 0; i < copy.Lanes.Count; i++)
+            {
+                if (copy.Lanes[i].Type == LaneType.Sidewalk)
+                {
+                    LaneSpec lane = copy.Lanes[i];
+                    lane.Width = Math.Max(width, LaneType.Sidewalk.MinWidth());
+                    copy.Lanes[i] = lane;
+                }
+            }
+
+            return copy;
+        }
+
+        /// <summary>
+        /// Lays tram track in the middle of the road, one track each way (one only on
+        /// a one-way road), with the overhead wire; or takes it out. A shared turn
+        /// lane makes way for the track; a median stays between the two tracks.
+        /// </summary>
+        public static CrossSection WithTramTracks(this CrossSection section, bool on)
+        {
+            CrossSection copy = section.Clone();
+            copy.Lanes.RemoveAll(l => l.Type == LaneType.LightRail);
+            copy.Overhead &= ~OverheadWires.TramCatenary;
+            if (!on)
+            {
+                return copy;
+            }
+
+            int firstForward = -1, lastBackward = -1;
+            for (int i = 0; i < copy.Lanes.Count; i++)
+            {
+                LaneType type = copy.Lanes[i].Type;
+                bool vehicles = type == LaneType.Driving || type == LaneType.Bus;
+                if (vehicles && copy.Lanes[i].Direction == LaneDirection.Forward && firstForward < 0)
+                {
+                    firstForward = i;
+                }
+
+                if (vehicles && copy.Lanes[i].Direction == LaneDirection.Backward)
+                {
+                    lastBackward = i;
+                }
+            }
+
+            if (firstForward < 0 && lastBackward < 0)
+            {
+                return copy; // No carriageway to put track in.
+            }
+
+            var backward = new LaneSpec(LaneType.LightRail, LaneDirection.Backward, 0f, Surface.Setts);
+            var forward = new LaneSpec(LaneType.LightRail, LaneDirection.Forward, 0f, Surface.Setts);
+            if (lastBackward < 0)
+            {
+                copy.Lanes.Insert(firstForward, forward);
+            }
+            else if (firstForward < 0)
+            {
+                copy.Lanes.Insert(lastBackward + 1, backward);
+            }
+            else
+            {
+                // Between the two directions: after the last backward lane and anything in the middle.
+                int middle = lastBackward + 1;
+                if (middle < copy.Lanes.Count && copy.Lanes[middle].Type == LaneType.SharedLeftTurn)
+                {
+                    copy.Lanes.RemoveAt(middle);
+                    firstForward--;
+                }
+
+                copy.Lanes.Insert(firstForward, forward);
+                copy.Lanes.Insert(middle, backward);
+            }
+
+            copy.Overhead |= OverheadWires.TramCatenary;
+            return copy;
+        }
+
+        /// <summary>Strings wires over the road or takes them down.</summary>
+        public static CrossSection WithOverhead(this CrossSection section, OverheadWires wires, bool on)
+        {
+            CrossSection copy = section.Clone();
+            copy.Overhead = on ? copy.Overhead | wires : copy.Overhead & ~wires;
+            return copy;
+        }
+
         // ------------------------------------------------------------ helpers
 
         static bool[] Sides(RoadSide side) => side switch

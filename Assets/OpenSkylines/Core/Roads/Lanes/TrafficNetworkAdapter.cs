@@ -99,34 +99,34 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case RoadControl.Priority:
                 case RoadControl.AllWayStop:
                 {
-                    // Approaches that yield or stop wait at the line and give way to the major road.
+                    // Approaches with a stop sign stop at the line, those with a yield sign
+                    // slow down, and both give way to the major road.
                     var stop = new List<int>();
+                    var yield = new List<int>();
                     for (int a = junction.ArmStart; a < junction.ArmStart + junction.ArmCount; a++)
                     {
                         NetArm arm = lanes.Arms[a];
-                        if (junction.Control == RoadControl.Priority && arm.Rule == ApproachRule.Major)
+                        ApproachRule rule = junction.Control == RoadControl.AllWayStop ? ApproachRule.Stop : arm.Rule;
+                        if (rule == ApproachRule.Major)
                         {
                             continue;
                         }
 
-                        int start = lanes.SegmentLaneStart[arm.Segment];
-                        int end = lanes.SegmentLaneStart[arm.Segment + 1];
-                        for (int l = start; l < end; l++)
-                        {
-                            if (lanes.Lanes[l].ToJunction == j && lanes.Lanes[l].Type.IsForMovingVehicles() && trafficLane[l] >= 0)
-                            {
-                                stop.Add(trafficLane[l]);
-                            }
-                        }
+                        AddIncoming(lanes, j, arm.Segment, trafficLane, rule == ApproachRule.Stop ? stop : yield);
                     }
 
-                    if (stop.Count > 0)
+                    if (stop.Count > 0 || yield.Count > 0)
                     {
-                        network.SetStopSigns(j, stop);
+                        network.SetPriority(j, stop, yield);
                     }
 
                     break;
                 }
+
+                case RoadControl.TollBarrier:
+                case RoadControl.TollGantry:
+                    network.SetToll(j, junction.TollCents, junction.Control == RoadControl.TollBarrier ? Ticks(junction.TollStopMs) : 0);
+                    break;
 
                 case RoadControl.Signal when junction.StageCount > 0:
                 {
@@ -170,6 +170,19 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                     network.SetSignals(j, plan);
                     break;
+                }
+            }
+        }
+
+        static void AddIncoming(LaneNetwork lanes, int j, int segment, int[] trafficLane, List<int> into)
+        {
+            int start = lanes.SegmentLaneStart[segment];
+            int end = lanes.SegmentLaneStart[segment + 1];
+            for (int l = start; l < end; l++)
+            {
+                if (lanes.Lanes[l].ToJunction == j && lanes.Lanes[l].Type.IsForMovingVehicles() && trafficLane[l] >= 0)
+                {
+                    into.Add(trafficLane[l]);
                 }
             }
         }

@@ -1671,6 +1671,106 @@ msgstr ""
 msgid "Pedestrian street"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Narrow street"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Local street with services"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Wide street"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Street with tram"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Avenue with trolleybus"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Trunk road"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Expressway"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Gravel road"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Unpaved track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Water main"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Gas main"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Fibre optic ducts"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Low-voltage cable"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Medium-voltage cable"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Sewer"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Storm drain"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "District heating"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Kerbside parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Cycle lanes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Bus lanes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Wide pavements"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Narrow pavements"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Street trees"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Tram tracks"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Trolleybus wires"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -2075,6 +2175,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Click or drag over roads to remove them."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click a road to rebuild it as the road chosen in the roads menu, with its supplements."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Choose lights, signs and crossings in the junction panel. Esc to pick another."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click a junction to change who goes first, or a road to put a toll or a crossing on it."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -3149,7 +3261,11 @@ msgid "Fenced, no level crossings."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it."
+msgid "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Shows or sets how the junction where the camera looks is controlled, and each road's sign and crossing (roads numbered as shown). toll and gantry along a road make a node there."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -3162,6 +3278,41 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Slopes: terrain, adapt, elevated."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No city is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Putting a toll where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "No junction where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Back to the game's choice."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "Give a road number from 1 to {0}; type junction to see them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "Road {0}: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Use: junction, junction auto|none|priority|stop|lights, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "That does not fit a junction of {0} roads."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -4230,6 +4381,14 @@ msgstr ""
 msgid "Bulldoze"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Upgrade a road to the chosen road"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Junctions: lights, priority, crossings, tolls"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Roads"
 msgstr ""
@@ -4483,6 +4642,82 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 #, csharp-format
 msgid "Time now runs at {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Back to the game's choice"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Close (Esc)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Let the game choose"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "No signs: priority to the right"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Priority road"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Stop on every road"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Traffic lights"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Toll barrier: every vehicle stops and pays"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Electronic toll: vehicles pay without stopping"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Green time of each stage"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Offset of the cycle, for a green wave"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Toll per vehicle"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Time to pay at the booth"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Zebra crossing"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Crossing with traffic lights"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Give way"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Stop"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Crossing without markings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "No crossing"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
@@ -4745,10 +4980,6 @@ msgstr ""
 msgid "Counts the props and trees placed by hand; removes those near a map point, or all of them."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
-msgid "No city is open."
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Hud/PropsHud.cs
 msgid "Removing every placed prop queued."
 msgstr ""
@@ -4844,10 +5075,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Municipal power plant"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
-msgid "Water main"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
