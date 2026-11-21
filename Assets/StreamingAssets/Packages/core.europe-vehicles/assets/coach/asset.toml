@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 100.0
 passengers = 53
 cargo_t = 0.0
+role = "coach"

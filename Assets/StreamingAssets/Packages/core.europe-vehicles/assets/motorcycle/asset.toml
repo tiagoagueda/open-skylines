@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 180.0
 passengers = 1
 cargo_t = 0.0
+role = "motorcycle"

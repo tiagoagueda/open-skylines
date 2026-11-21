@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 80.0
 passengers = 140
 cargo_t = 0.0
+role = "bus"

@@ -40,6 +40,7 @@ ICONS = sorted(set("""
     ticket tractor hospital train-front user rotate-ccw grid-3x3 scan link ban tag
     gamepad-2 trophy box
     square-parking move-right merge fence footprints
+    lamp-floor lamp lightbulb bike mail recycle signpost cone
 """.split()))
 
 

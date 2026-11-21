@@ -12,7 +12,8 @@
     "Unity.Burst",
     "Unity.Transforms",
     "Unity.Entities.Graphics",
-    "Unity.RenderPipelines.Core.Runtime"
+    "Unity.RenderPipelines.Core.Runtime",
+    "glTFast"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

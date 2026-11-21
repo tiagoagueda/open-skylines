@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Zoning;
+using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using Unity.Collections;
 using Unity.Entities;
@@ -31,6 +32,8 @@ namespace OpenSkylines.Presentation.Buildings
             new Dictionary<long, List<(Building, bool, float)>>();
         readonly BuildingMeshBuilder m_Builder = new BuildingMeshBuilder();
         Material[] m_Materials;
+        readonly List<(uint key, Matrix4x4 world)> m_Models = new List<(uint, Matrix4x4)>();
+        int m_BuiltModels = -1;
         uint m_BuiltVersion = uint.MaxValue;
         long m_BuiltDay = long.MinValue;
         TerrainMap m_BuiltMap;
@@ -92,12 +95,19 @@ namespace OpenSkylines.Presentation.Buildings
             uint version = m_Registry.TryGetSingleton(out BuildingRegistry registry) ? registry.Version : 0u;
             SimClock clock = m_Clock.TryGetSingleton(out SimClock c) ? c : default;
             long day = SiteCount > 0 ? clock.DayNumber : m_BuiltDay;
-            if (version != m_BuiltVersion || day != m_BuiltDay || MapSession.Current != m_BuiltMap)
+            if (version != m_BuiltVersion || day != m_BuiltDay || MapSession.Current != m_BuiltMap || AssetModels.Version != m_BuiltModels)
             {
+                m_BuiltModels = AssetModels.Version;
                 Rebuild(world.EntityManager, clock);
                 m_BuiltVersion = version;
                 m_BuiltDay = clock.DayNumber;
                 m_BuiltMap = MapSession.Current;
+            }
+
+            // Buildings grown from package models: drawn as the models themselves.
+            foreach ((uint key, Matrix4x4 model) in m_Models)
+            {
+                AssetModels.Draw(key, model);
             }
 
             foreach (Chunk chunk in m_Chunks.Values)
@@ -114,6 +124,7 @@ namespace OpenSkylines.Presentation.Buildings
         void Rebuild(EntityManager em, in SimClock clock)
         {
             foreach (var list in m_Groups.Values) list.Clear();
+            m_Models.Clear();
             using NativeArray<Entity> entities = m_Buildings.ToEntityArray(Allocator.Temp);
             using NativeArray<Building> buildings = m_Buildings.ToComponentDataArray<Building>(Allocator.Temp);
             BuildingCount = buildings.Length;
@@ -144,6 +155,15 @@ namespace OpenSkylines.Presentation.Buildings
                 {
                     float lowest = LowestGround(map, building.Footprint);
                     if (site) m_Builder.AddSite(building, progress, lowest);
+                    else if (building.AssetKey != 0 && AssetModels.TryGet(building.AssetKey, out _))
+                    {
+                        // The model stands on the highest corner; a plinth fills the slope below it.
+                        if (building.GroundLevel - lowest > 0.05f)
+                            m_Builder.AddBox(building.Footprint, lowest, building.GroundLevel, BuildingMeshBuilder.Concrete);
+                        float2 c = building.Footprint.Centre;
+                        m_Models.Add((building.AssetKey, Matrix4x4.TRS(new Vector3(c.x, building.GroundLevel, c.y),
+                            Quaternion.Euler(0f, AssetModels.YawOf(building.Footprint.Forward), 0f), Vector3.one)));
+                    }
                     else m_Builder.AddBuilding(building, lowest);
                 }
 

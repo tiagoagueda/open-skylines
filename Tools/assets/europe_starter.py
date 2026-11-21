@@ -854,6 +854,16 @@ def quote(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
+# Pictograms (Lucide icon names) the game's prop menu shows; see docs/ASSETS.md.
+ICONS = {
+    "street-lamp-heritage": "lamp", "street-lamp-column": "lamp-floor", "park-bench": "armchair",
+    "litter-bin": "trash-2", "bollard": "cylinder", "bus-shelter": "bus", "advertising-column": "megaphone",
+    "pillar-box": "mail", "cycle-stands": "bike", "recycling-bins": "recycle", "bus-stop-pole": "signpost",
+    "tree-plane": "trees", "tree-cypress": "tree-pine", "tree-stone-pine": "trees", "tree-birch": "trees",
+    "tree-spruce": "tree-pine",
+}
+
+
 def asset_toml(a, lo, hi):
     width = hi[0] - lo[0]
     depth = hi[2] - lo[2]
@@ -880,6 +890,7 @@ def asset_toml(a, lo, hi):
         f"depth_m = {num(depth)}",
         f"height_m = {num(height)}",
         f"storeys = {a['storeys']}",
+    ] + ([f"icon = {quote(ICONS[a['id']])}"] if a["id"] in ICONS else []) + [
         "",
         "[capacity]",
         f"households = {a['households']}",

@@ -70,6 +70,9 @@ closes. Commands are not case sensitive.
 | `build <x> <z>` | Starts a building on the free plot at a map point | Simulation, through the command queue (`PlaceBuildingCommand`) |
 | `growth [on\|off]` | Turns developers building on zoned plots on or off (a stand-in until demand exists) | This computer |
 | `buildings` | Counts buildings, building sites, homes, jobs and free plots | Read only |
+| `assets [buildings\|props\|vehicles\|errors]` | Counts the assets of the loaded packages (buildings that grow on zoned land, props and trees, vehicles, others) and the models loaded; or lists one kind, or the assets and models that could not be read | Read only |
+| `prop <asset> <x> <z> [heading]` | Places a prop or tree at a map point, its front turned to a heading in degrees clockwise from north. The asset is its full id (`core.europe-starter/tree-plane`) or, when only one package has it, its own id (`tree-plane`) | Simulation, through the command queue (`PlaceAssetsCommand`) |
+| `props [clear\|remove <x> <z> [radius]]` | Counts the props and trees placed by hand; removes those within a radius (2 m by default) of a map point, or all of them | Read only; `clear` and `remove` through the command queue (`ClearPlacedAssetsCommand`, `RemovePlacedAssetsCommand`) |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with
@@ -132,6 +135,12 @@ games stay deterministic and replay the same. Systems add commands with
 | Shift + click (cables and mains under roads) | Take the cable or main out of the road |
 | Z | Zoning: paint the last zone type used (pick others on the toolbar) |
 | Left button (zoning) | Paint the zone, remove zoning, start a building on the plot, or demolish, depending on the tool |
+| T | Props and trees: place one at a time (pick the prop in the props menu on the toolbar) |
+| Left button (props) | Place the prop; in a row, click the start, then the end (the next row carries on from there); remove takes the props within the reach |
+| R, Shift+R (props) | Turn the prop 15°, or 1°; in a row, turn every prop from the row's direction |
+| G (props) | Snap the position to a grid: none, 0.5, 1, 2 or 5 m |
+| [ and ] (props) | Closer or further apart in a row (0.5 m steps, 1 m above 10 m); for remove, a smaller or bigger reach |
+| Right click, Esc (props) | Drop the row being drawn; again, leave the tool |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
 | H | Show or hide the population panel (also a click on the residents count) |

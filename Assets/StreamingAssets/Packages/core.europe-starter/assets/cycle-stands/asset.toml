@@ -11,6 +11,7 @@ width_m = 3.26
 depth_m = 0.76
 height_m = 0.81
 storeys = 1
+icon = "bike"
 
 [capacity]
 households = 0

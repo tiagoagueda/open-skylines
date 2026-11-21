@@ -17,3 +17,4 @@ mode = "air"
 max_speed_kmh = 510.0
 passengers = 70
 cargo_t = 1.0
+role = "aircraft"

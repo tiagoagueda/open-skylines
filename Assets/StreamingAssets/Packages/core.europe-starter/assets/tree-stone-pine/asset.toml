@@ -11,6 +11,7 @@ width_m = 11.41
 depth_m = 11.0
 height_m = 12.9
 storeys = 1
+icon = "trees"
 
 [capacity]
 households = 0

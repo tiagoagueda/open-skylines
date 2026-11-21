@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 25.0
 passengers = 0
 cargo_t = 0.0
+role = "bicycle"

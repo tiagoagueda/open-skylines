@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 100.0
 passengers = 5
 cargo_t = 2.0
+role = "fire"

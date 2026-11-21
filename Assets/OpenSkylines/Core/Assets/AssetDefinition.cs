@@ -139,6 +139,43 @@ namespace OpenSkylines.Core.Assets
         /// <summary>True when the asset has a [transport] table: a car park, a depot or a stop.</summary>
         public bool HasTransport => ParkingSpaces != 0 || ParkingLevels != 0 || BusBays != 0 || StopBays != 0;
 
+        /// <summary>
+        /// Vehicles only: what the vehicle is for (<see cref="VehicleRoles"/>): traffic
+        /// draws a "car" for a car trip, a "bus" for a bus. Guessed from the size, mode and
+        /// load when a file does not say (<see cref="GuessRole"/>).
+        /// </summary>
+        public string Role = string.Empty;
+
+        /// <summary>
+        /// Optional pictogram for the game's menus: a Lucide icon name ("trees", "sofa").
+        /// Empty: the game picks one from the type.
+        /// </summary>
+        public string Icon = string.Empty;
+
+        /// <summary>What a vehicle can be for. Traffic uses car, van, lorry, bus and bicycle so far.</summary>
+        public static readonly string[] VehicleRoles =
+        {
+            "car", "taxi", "police", "van", "lorry", "bus", "trolleybus", "coach", "fire", "ambulance", "refuse",
+            "bicycle", "motorcycle", "tram", "metro", "train", "locomotive", "wagon", "ship", "aircraft", "other",
+        };
+
+        /// <summary>The role of a vehicle whose file names none, from its mode, size and load.</summary>
+        public static string GuessRole(AssetDefinition a)
+        {
+            switch (a.Mode)
+            {
+                case VehicleMode.Rail: return a.Passengers > 0 ? "train" : "wagon";
+                case VehicleMode.Water: return "ship";
+                case VehicleMode.Air: return "aircraft";
+            }
+
+            if (a.DepthMetres < 2.6 && a.WidthMetres < 1.0) return a.MaxSpeedKmh > 45 ? "motorcycle" : "bicycle";
+            if (a.Passengers > 20) return a.DepthMetres > 12.5 && a.CargoTonnes <= 0 && a.MaxSpeedKmh > 90 ? "coach" : "bus";
+            if (a.CargoTonnes >= 3) return "lorry";
+            if (a.CargoTonnes > 0.4) return "van";
+            return a.DepthMetres <= 5.5 ? "car" : "other";
+        }
+
         public static string ModeName(VehicleMode mode) => mode.ToString().ToLowerInvariant();
 
         public static bool IsValidId(string id) => id != null && s_IdPattern.IsMatch(id);
@@ -241,6 +278,7 @@ namespace OpenSkylines.Core.Assets
             w.Set("depth_m", Round(DepthMetres));
             w.Set("height_m", Round(HeightMetres));
             w.Set("storeys", Storeys);
+            if (!string.IsNullOrEmpty(Icon)) w.Set("icon", Icon);
 
             if (Type == BuildingType.Vehicle)
             {
@@ -249,6 +287,7 @@ namespace OpenSkylines.Core.Assets
                 w.Set("max_speed_kmh", Round(MaxSpeedKmh));
                 w.Set("passengers", Passengers);
                 w.Set("cargo_t", Round(CargoTonnes));
+                if (!string.IsNullOrEmpty(Role)) w.Set("role", Role);
                 return w.ToString();
             }
 
@@ -319,6 +358,11 @@ namespace OpenSkylines.Core.Assets
             a.DepthMetres = Num(a.Id, t, "depth_m", 0);
             a.HeightMetres = Num(a.Id, t, "height_m", 0);
             a.Storeys = (int)Num(a.Id, t, "storeys", 1);
+            a.Icon = Str(t, "icon") ?? string.Empty;
+            if (a.Icon.Length > 0 && !Regex.IsMatch(a.Icon, "^[a-z0-9-]{1,40}$"))
+            {
+                throw new ModException($"{a.Id}: icon '{a.Icon}' must be a Lucide icon name such as \"trees\"");
+            }
 
             Dictionary<string, object> capacity = Table(a.Id, t, "capacity");
             a.Households = (int)Num(a.Id, capacity, "households", 0);
@@ -339,6 +383,11 @@ namespace OpenSkylines.Core.Assets
                 a.MaxSpeedKmh = Num(a.Id, v, "max_speed_kmh", 0);
                 a.Passengers = (int)Num(a.Id, v, "passengers", 0);
                 a.CargoTonnes = Num(a.Id, v, "cargo_t", 0);
+                a.Role = Str(v, "role") ?? string.Empty;
+                if (a.Role.Length > 0 && !VehicleRoles.Contains(a.Role))
+                {
+                    throw new ModException($"{a.Id}: unknown vehicle role '{a.Role}' (expected {string.Join(", ", VehicleRoles)})");
+                }
             }
 
             Dictionary<string, object> transport = Table(a.Id, t, "transport");

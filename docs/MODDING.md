@@ -60,8 +60,14 @@ Code: `Assets/OpenSkylines/Core/Modding/`.
 **Sounds and music.** A package adds or replaces sounds and music tracks with
 an `audio.toml` at its root; the base game's are the package `core.audio`.
 See [AUDIO.md](AUDIO.md).
-Asset packages (buildings from glTF models) are made with the separate asset
-editor; their `assets/<id>/asset.toml` format is in [ASSETS.md](ASSETS.md).
+Asset packages (buildings, props, trees and vehicles from glTF models) are
+made with the separate asset editor; their `assets/<id>/asset.toml` format is
+in [ASSETS.md](ASSETS.md). Every game loads the assets of all its packages,
+the base game's (`core.europe-starter`, `core.europe-vehicles`) exactly like
+a mod's: zoning grows the buildings that fit a plot, the props tool places
+props and trees, and traffic draws the vehicles ([ASSETS.md](ASSETS.md), "In
+the game"). To try a mod, put its `.osmod` (or its folder) in
+`<persistent data>/Mods` and start a new game.
 
 ## Lua
 

@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Traffic;
+using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Simulation.Traffic;
 using Unity.Entities;
@@ -34,6 +36,8 @@ namespace OpenSkylines.Presentation.Traffic
         readonly Matrix4x4[] m_Buffer = new Matrix4x4[Batch];
 
         Mesh m_Cube;
+        readonly Dictionary<AgentProfile, CatalogAsset[]> m_Models = new();
+        int m_ModelsFor = -1;
         TrafficNetwork m_MeshNetwork;
         Mesh m_LaneMesh;
         Mesh m_SidewalkMesh;
@@ -83,6 +87,8 @@ namespace OpenSkylines.Presentation.Traffic
                 var heading = Quaternion.LookRotation(new Vector3(direction.x, 0f, direction.z).normalized + new Vector3(0f, 0f, 1e-4f));
                 if (agent.IsVehicle)
                 {
+                    // A package model of the right kind; a box while none fits or it loads.
+                    if (DrawModel(agent, position, direction)) continue;
                     var size = new Vector3(1.8f, 1.5f, agent.Profile.Length);
                     Vector3 centre = (Vector3)position - heading * Vector3.forward * (agent.Profile.Length * 0.5f) + Vector3.up * 0.75f;
                     (agent.Ticked ? m_Cars : m_EventCars).Add(Matrix4x4.TRS(centre, heading, size));
@@ -97,6 +103,56 @@ namespace OpenSkylines.Presentation.Traffic
             Draw(m_EventCars, CityMaterials.Lit(CarEventColor));
             Draw(m_People, CityMaterials.Lit(PedestrianColor));
             DrawSignals(sim);
+        }
+
+        /// <summary>
+        /// Draws a vehicle as a package model of the right kind (<see cref="RoleFor"/>)
+        /// at its real size, its front at the agent's front. The model is picked from the
+        /// agent's id, so a car keeps its look for the whole trip. False when no model
+        /// fits or it is still loading: the caller draws the stand-in box.
+        /// </summary>
+        bool DrawModel(TrafficAgent agent, float3 front, float3 direction)
+        {
+            if (m_ModelsFor != AssetCatalog.Generation)
+            {
+                m_Models.Clear();
+                m_ModelsFor = AssetCatalog.Generation;
+            }
+
+            if (!m_Models.TryGetValue(agent.Profile, out CatalogAsset[] models))
+            {
+                m_Models[agent.Profile] = models = ModelsFor(agent.Profile);
+            }
+
+            if (models.Length == 0) return false;
+            CatalogAsset model = models[(int)(math.hash(new int2(agent.Id, 0x5EED)) % (uint)models.Length)];
+            float3 forward = math.normalizesafe(new float3(direction.x, 0f, direction.z), new float3(0f, 0f, 1f));
+            float3 centre = front - forward * (float)(model.Definition.DepthMetres * 0.5);
+            float yaw = AssetModels.YawOf(forward.xz);
+            return AssetModels.Draw(model.Key, new Vector3(centre.x, front.y, centre.z), yaw);
+        }
+
+        /// <summary>What a traffic agent is, as a vehicle role: buses, lorries for freight, bicycles, cars.</summary>
+        public static string[] RoleFor(AgentProfile profile) =>
+            profile == AgentProfile.Bus ? new[] { "bus", "trolleybus" }
+            : profile == AgentProfile.Truck ? new[] { "lorry", "van" }
+            : profile == AgentProfile.Bike ? new[] { "bicycle" }
+            : new[] { "car", "taxi" };
+
+        /// <summary>Road vehicles of the agent's roles that fit the lane space it takes (its length, with a little slack), in catalog order.</summary>
+        public static CatalogAsset[] ModelsFor(AgentProfile profile)
+        {
+            float longest = profile.Length * 1.1f + 0.5f;
+            var result = new List<CatalogAsset>();
+            foreach (string role in RoleFor(profile))
+            {
+                foreach (CatalogAsset v in AssetCatalog.Current.VehiclesFor(role))
+                {
+                    if (v.Definition.DepthMetres <= longest) result.Add(v);
+                }
+            }
+
+            return result.ToArray();
         }
 
         void DrawSignals(TrafficSim sim)

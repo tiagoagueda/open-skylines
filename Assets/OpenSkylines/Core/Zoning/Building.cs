@@ -66,6 +66,13 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>Days construction takes, from the ruleset.</summary>
         public int BuildDays;
 
+        /// <summary>
+        /// The package model it was built from (<c>Core.Assets.AssetCatalog.KeyOf</c>
+        /// its full id), or 0 for a generated building. The model faces the
+        /// street: its +Z along <see cref="Rect2.Forward"/> of the footprint.
+        /// </summary>
+        public uint AssetKey;
+
         /// <summary>Ground to the top of the roof.</summary>
         public readonly float Height => GroundFloorHeight + (Floors - 1) * UpperFloorHeight + RoofHeight;
 

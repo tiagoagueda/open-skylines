@@ -564,6 +564,20 @@ def hot_air_balloon(m):
 # Writing
 # =============================================================================
 
+# What each vehicle is for: traffic draws a "car" for a car trip, a "bus" for a bus. See docs/ASSETS.md.
+ROLES = {
+    "hatchback": "car", "saloon": "car", "estate": "car", "taxi": "taxi", "police-car": "police",
+    "panel-van": "van", "rigid-lorry": "lorry", "articulated-lorry": "lorry", "city-bus": "bus",
+    "articulated-bus": "bus", "trolleybus": "trolleybus", "coach": "coach", "fire-engine": "fire",
+    "ambulance": "ambulance", "refuse-truck": "refuse", "bicycle": "bicycle", "motorcycle": "motorcycle",
+    "tram": "tram", "metro-car": "metro", "commuter-train-car": "train", "high-speed-power-car": "train",
+    "high-speed-coach": "train", "electric-locomotive": "locomotive", "container-wagon": "wagon",
+    "tank-wagon": "wagon", "hopper-wagon": "wagon", "ro-pax-ferry": "ship", "container-feeder": "ship",
+    "fishing-trawler": "ship", "narrow-body-airliner": "aircraft", "regional-turboprop": "aircraft",
+    "helicopter": "aircraft", "hot-air-balloon": "aircraft",
+}
+
+
 def vehicle_toml(v, lo, hi):
     lines = [
         "# OpenSkylines asset. Lengths in metres, model axes (+Y up, front faces +Z). See docs/ASSETS.md.",
@@ -585,6 +599,7 @@ def vehicle_toml(v, lo, hi):
         f"max_speed_kmh = {num(v['speed'])}",
         f"passengers = {v['passengers']}",
         f"cargo_t = {num(v['cargo'])}",
+        f"role = {quote(ROLES[v['id']])}",
         "",
     ]
     return "\n".join(lines)

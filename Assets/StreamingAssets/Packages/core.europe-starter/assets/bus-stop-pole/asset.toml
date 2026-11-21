@@ -11,6 +11,7 @@ width_m = 0.46
 depth_m = 1.07
 height_m = 3.0
 storeys = 1
+icon = "signpost"
 
 [capacity]
 households = 0

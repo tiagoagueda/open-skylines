@@ -180,6 +180,20 @@ namespace OpenSkylines.Core.Zoning
             b.Jobs = (int)math.round(b.ShopsArea / ShopAreaPerJob + b.OfficesArea / OfficeAreaPerJob +
                                      b.IndustryArea / IndustryAreaPerJob + b.FarmingArea / FarmAreaPerJob);
 
+            Parking(ref b, plot, zone, construction, plotArea, 1);
+            return b;
+        }
+
+        /// <summary>
+        /// Parking the zone asks of a building with these homes and floor areas:
+        /// on the plot where it may be paved, the rest in basements (at least
+        /// <paramref name="minBasementLevels"/>, at most <see cref="MaxBasementLevels"/>);
+        /// then the basement area and the build time. The caller checks whether
+        /// <c>ParkingSurface + ParkingUnderground</c> reaches <c>ParkingRequired</c>.
+        /// </summary>
+        public static void Parking(ref Building b, in Plot plot, ZoneRules zone, ConstructionRules construction, float plotArea, int minBasementLevels)
+        {
+            float footprintArea = b.Footprint.Area;
             b.ParkingRequired = (int)math.ceil(
                 zone.ParkingPerHome * b.Homes +
                 (zone.ParkingPer100m2Housing * b.HousingArea + zone.ParkingPer100m2Shops * b.ShopsArea + zone.ParkingPer100m2Offices * b.OfficesArea +
@@ -190,10 +204,10 @@ namespace OpenSkylines.Core.Zoning
             int underground = b.ParkingRequired - b.ParkingSurface;
             int perLevel = (int)math.floor(footprintArea * 0.85f / BasementParkingArea);
             int levels = underground <= 0 ? 1 : perLevel <= 0 ? MaxBasementLevels + 1 : (int)math.ceil(underground / (float)perLevel);
-            levels = math.max(1, levels);
+            levels = math.max(math.max(1, minBasementLevels), levels);
             if (levels > MaxBasementLevels)
             {
-                b.BasementLevels = MaxBasementLevels;
+                b.BasementLevels = (byte)math.max(MaxBasementLevels, math.min(minBasementLevels, 255));
                 b.ParkingUnderground = perLevel * MaxBasementLevels;
             }
             else
@@ -203,8 +217,7 @@ namespace OpenSkylines.Core.Zoning
             }
 
             b.BasementArea = footprintArea * b.BasementLevels;
-            b.BuildDays = construction.Days(floors, b.BasementLevels, b.FloorArea + b.BasementArea);
-            return b;
+            b.BuildDays = construction.Days(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea);
         }
 
         /// <summary>Smallest floor area a secondary use gets; less and it goes to the main use.</summary>

@@ -144,7 +144,8 @@ namespace OpenSkylines.Simulation.Zoning
         }
 
         /// <summary>
-        /// Generates a building for a free plot and starts its construction
+        /// Grows a building on a free plot (a package model that fits it, or a
+        /// generated one) and starts its construction
         /// now. Placing is instant; the building is usable when its build time
         /// has passed on the calendar. Returns Entity.Null when the zone allows
         /// nothing on the plot.
@@ -153,7 +154,9 @@ namespace OpenSkylines.Simulation.Zoning
         {
             ZoneRules zone = ZoneCatalog.FromValue(plot.Zone);
             Random random = SimRandom.ForEntity(clock.WorldSeed, GenerateStream, clock.Tick, (int)(plot.Key ^ (plot.Key >> 32)));
-            if (!BuildingGenerator.TryGenerate(plot, zone, ZoneCatalog.Construction, ref random, out Building building))
+            // A package model that fits the plot first; a generated building when none does.
+            if (!PackBuildings.TryPick(plot, zone, ZoneCatalog.Construction, Core.Assets.AssetCatalog.Current.Growables, ref random, out Building building) &&
+                !BuildingGenerator.TryGenerate(plot, zone, ZoneCatalog.Construction, ref random, out building))
             {
                 return Entity.Null;
             }

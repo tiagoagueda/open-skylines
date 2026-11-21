@@ -113,6 +113,7 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 
 | Key | Meaning |
 | --- | --- |
+| `icon` | Optional: the pictogram the game's menus show for it, a [Lucide](https://lucide.dev) icon name such as `trees` or `lamp`. The game draws only the icons it carries (`UI/Common/LucideIcons.cs`); any other name falls back to a generic one |
 | `type` | `residential`, `commercial`, `office`, `industrial`, `agricultural`, `service`, `transport`, `utility`, `landmark`, `prop` (street furniture and trees) or `vehicle`. The first five grow on zoned land and need `zones` |
 | `zones` | Land-use groups it fits: `residential`, `commercial`, `industrial`, `mixed`, `agricultural`, `natural`, `protected` (the ruleset groups; a test keeps them in step) |
 | `model_units` | `m`, `cm`, `mm`, `in` or `ft`: what the file was made in. Converted to metres once, at load |
@@ -138,7 +139,19 @@ mode = "road"          # road, rail, water or air
 max_speed_kmh = 80.0   # top speed in service
 passengers = 90        # seated and standing, not counting the driver or crew
 cargo_t = 0.0          # payload in tonnes
+role = "bus"           # what it is for (optional, guessed when left out)
 ```
+
+`role` is one of `car`, `taxi`, `police`, `van`, `lorry`, `bus`,
+`trolleybus`, `coach`, `fire`, `ambulance`, `refuse`, `bicycle`,
+`motorcycle`, `tram`, `metro`, `train`, `locomotive`, `wagon`, `ship`,
+`aircraft` or `other`. Traffic draws a `car` or `taxi` for a car trip, a
+`van` or `lorry` for freight, a `bus` or `trolleybus` for a bus and a
+`bicycle` for a bike. A vehicle without a role is guessed from its mode, size
+and load (`AssetDefinition.GuessRole`): rail is `train` or `wagon`, water
+`ship`, air `aircraft`; on the road, narrow and short is a `bicycle` (or a
+`motorcycle` above 45 km/h), over 20 passengers a `bus` (`coach` when long and
+fast), 3 t of cargo a `lorry`, some cargo a `van`, else up to 5.5 m a `car`.
 
 Vehicles skip the storey and underground checks; the `vehicle` check needs a
 top speed between 1 and 1 200 km/h and no negative passengers or cargo. The
@@ -162,6 +175,65 @@ The `transport` check warns when a car park gives a car less than 20 m² of
 floor (a 2.5 x 5 m bay and its share of the aisle) or a depot gives a bus less
 than 45 m². What the game does with them is in
 [design/TRAFFIC.md](design/TRAFFIC.md) ("Parking" and "Buses").
+
+## In the game
+
+Every game loads the assets of its packages, the base game's and the mods
+alike (see [MODDING.md](MODDING.md) for where packages are found and how a
+set is resolved). `GameContent.StartGame` builds an `AssetCatalog` from the
+packages in load order; an asset that does not read, or whose model is
+missing from its package, is left out and reported (console: `assets
+errors`), never the whole package. Each asset is known by its full id
+(`core.europe-starter/tree-plane`) and a key, FNV-1a of the full id, which
+buildings, placed props and saves keep.
+
+Models load in the background with glTFast the first time something shows
+them, using the game's own materials (base colour, its texture, alpha
+cut-out), so a player build needs none of glTFast's shaders. They are drawn
+at their real size, never scaled, and GPU-instanced. Until a model has
+loaded, the game shows its stand-in (a generated building, a box).
+
+**Zoning grows package buildings** (`PackBuildings`). When the zoning grows
+a building on a plot, it first looks for a model that fits:
+
+- the zone's group is one of the model's `zones`, and the zone allows the
+  model's use (`residential` is housing, `commercial` shops, `office`
+  offices, `industrial` industry, `agricultural` farming);
+- it stands inside the setbacks (width across the frontage, depth from the
+  front setback), under the height limit, the site coverage and the floor
+  area ratio, and uses at least a quarter of the floor area the zone allows
+  there (a lone house does not take a plot zoned for a block);
+- its mix of uses is within the zone's shares: homes take 85 m² of floor
+  each, the rest is the model's use (in a housing model, its jobs are shops
+  on the ground floor where the zone allows shops, else offices);
+- the parking the zone asks for fits on the plot or in its basements.
+
+Among the models that fit, one is picked from the plot's random stream, so
+the same plot, world seed and packages give the same building on every
+machine. The building gets the model's homes, jobs and basement levels,
+faces the street (the model's +Z towards the road) and stands on the
+highest corner of its footprint, with a plinth down a slope. When no model
+fits, a building is generated as before.
+
+**Props and trees are placed by hand** with the props tool (toolbar button
+with the trees pictogram, or T): one at a time, or a row at an exact
+spacing; turned in 15° or 1° steps; snapped to a 0.5 to 5 m grid if wanted;
+the hint reads out position, heading, spacing and count. Any asset that is
+not a vehicle or a growable building can be placed this way
+(`PlaceAssetsCommand`); the menu lists the `prop` type. Placed assets are
+saved (section `assets.placed`) with their full id; a save opened without
+the package keeps them, hidden, until it is back.
+
+**Traffic draws package vehicles** of the agent's role (above) that fit the
+lane space the agent takes (its length, plus 10 % and 0.5 m), picked from the
+agent's id, so a car looks the same for its whole trip; the front of the
+model is at the front of the agent.
+
+**For other systems** (car parks, depots, stations): `AssetModels.Draw(fullId
+or key, position, yaw)` draws any asset's model for the frame and returns
+false until it has loaded; `AssetModels.YawOf(forward)` turns a ground
+direction into the yaw that faces the model's front along it;
+`AssetCatalog.Current.Find(fullId)` gives its definition.
 
 ## Checks
 
@@ -259,6 +331,14 @@ achievement that allows asset mods.
 | File | What |
 | --- | --- |
 | `Core/Assets/AssetDefinition.cs` | The schema, `Parse`, `ToToml`, `ReadAll(package)` |
+| `Core/Assets/AssetCatalog.cs` | The assets of a game's packages, keys and lookups |
+| `Core/Zoning/PackBuildings.cs` | Which models fit a plot, and the building they make |
+| `Simulation/Assets/PlacedAssets.cs` | Hand-placed props: component, add and remove, save section |
+| `Commands/AssetCommands.cs` | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand` |
+| `Presentation/Assets/AssetModels.cs` | Loading models from packages and drawing them, instanced |
+| `Presentation/Assets/PlacedAssetPresenter.cs` | Draws the placed props |
+| `Presentation/Tools/PropTool.cs`, `UI/Hud/PropsHud.cs` | The props tool, its menu and console commands |
+| `Tests/EditMode/AssetCatalogTests.cs`, `PackAssetsInGameTests.cs` | The catalog, fitting models to plots, placing and saving props |
 | `Core/Assets/GltfInfo.cs` | Size, triangles, files and extensions of a `.glb`/`.gltf` without loading it |
 | `Core/Assets/JsonLite.cs` | The JSON reader `GltfInfo` uses |
 | `Core/Assets/AssetChecks.cs` | The checks above |

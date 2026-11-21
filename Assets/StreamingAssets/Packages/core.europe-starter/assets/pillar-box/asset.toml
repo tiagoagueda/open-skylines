@@ -11,6 +11,7 @@ width_m = 0.58
 depth_m = 0.58
 height_m = 1.65
 storeys = 1
+icon = "mail"
 
 [capacity]
 households = 0

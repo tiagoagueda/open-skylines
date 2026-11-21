@@ -17,3 +17,4 @@ mode = "rail"
 max_speed_kmh = 70.0
 passengers = 200
 cargo_t = 0.0
+role = "tram"

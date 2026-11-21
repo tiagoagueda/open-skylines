@@ -11,6 +11,7 @@ width_m = 1.8
 depth_m = 0.6
 height_m = 0.85
 storeys = 1
+icon = "armchair"
 
 [capacity]
 households = 0

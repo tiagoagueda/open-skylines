@@ -1510,6 +1510,48 @@ msgstr ""
 msgid "Tower block"
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+msgid "No props in the loaded packages"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
+msgid "grid {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+msgid "no grid"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
+msgid "{0}: click to place. R turns 15°, Shift+R 1°, G changes the grid."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
+msgid "{0} in a row of {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+msgid "click where the row starts"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
+msgid "{0}: click the start and the end of a row. [ and ] change the spacing, R turns them, G changes the grid."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
+msgid "every {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
+msgid "Click to remove the props and trees within {0}. [ and ] change the reach."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Click where the road starts."
 msgstr ""
@@ -3589,6 +3631,103 @@ msgstr ""
 msgid "Now: residents {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Props and trees"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Place one at a time"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Place a row at an exact spacing"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Remove props and trees"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Turn 15° (R; Shift+R turns 1°)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Snap to a grid (G)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Closer together ([)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Spacing of a row"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Further apart (])"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Counts the assets of the loaded packages and the models loaded, or lists one kind."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "No asset problems."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+#, csharp-format
+msgid "{0} assets: {1} buildings that grow on zoned land, {2} props and trees, {3} vehicles, {4} others. {5} models loaded, {6} loading. {7} problems (assets errors)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Places a prop or tree at a map point, its front turned to a heading in degrees clockwise from north. The asset is its full id or, when only one package has it, its own id."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Usage: prop <asset> <x> <z> [heading]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+#, csharp-format
+msgid "Unknown asset '{0}'. Type assets props for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+#, csharp-format
+msgid "{0} cannot be placed by hand."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+#, csharp-format
+msgid "Placing {0} queued."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Counts the props and trees placed by hand; removes those near a map point, or all of them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No city is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Removing every placed prop queued."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Usage: props remove <x> <z> [radius]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Removal queued."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+#, csharp-format
+msgid "{0} props and trees placed by hand, of {1} kinds."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs
 msgid "All areas"
 msgstr ""
@@ -3742,10 +3881,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
 msgid "Counts buildings, building sites, homes, jobs and plots."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
-msgid "No city is open."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs

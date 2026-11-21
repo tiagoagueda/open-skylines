@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 80.0
 passengers = 3
 cargo_t = 11.0
+role = "refuse"

@@ -19,6 +19,9 @@ namespace OpenSkylines.Scripting
         /// <summary>The packages of the running game, in load order.</summary>
         public static ModResolution Loaded { get; private set; }
 
+        /// <summary>Assets of the loaded packages that could not be read, with the reason.</summary>
+        public static List<string> AssetErrors { get; } = new List<string>();
+
         /// <summary>Every package in the base and user folders.</summary>
         public static List<ModPackage> FindInstalled(List<string> errors)
         {
@@ -65,6 +68,11 @@ namespace OpenSkylines.Scripting
             Rules.Activate(chosen, imposed);
             Loaded = resolution;
             PackageLanguages.Use(resolution.LoadOrder);
+
+            // Buildings, props and vehicles from every package. A broken asset is left out, not the game.
+            AssetErrors.Clear();
+            Core.Assets.AssetCatalog.Use(Core.Assets.AssetCatalog.Build(resolution.LoadOrder, AssetErrors));
+            foreach (string e in AssetErrors) Debug.LogWarning("OpenSkylines: " + e);
 
             // Goods and industries from every package, and the economy's rules from the ruleset.
             int before = errors.Count;

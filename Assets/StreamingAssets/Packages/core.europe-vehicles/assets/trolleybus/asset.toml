@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 70.0
 passengers = 90
 cargo_t = 0.0
+role = "trolleybus"

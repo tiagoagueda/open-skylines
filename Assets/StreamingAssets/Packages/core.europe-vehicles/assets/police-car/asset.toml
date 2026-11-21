@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 210.0
 passengers = 3
 cargo_t = 0.0
+role = "police"

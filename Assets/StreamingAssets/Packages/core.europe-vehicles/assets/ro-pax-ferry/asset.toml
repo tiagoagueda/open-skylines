@@ -17,3 +17,4 @@ mode = "water"
 max_speed_kmh = 39.0
 passengers = 800
 cargo_t = 1500.0
+role = "ship"

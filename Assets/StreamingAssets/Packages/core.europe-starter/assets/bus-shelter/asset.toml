@@ -11,6 +11,7 @@ width_m = 4.2
 depth_m = 1.65
 height_m = 2.62
 storeys = 1
+icon = "bus"
 
 [capacity]
 households = 0

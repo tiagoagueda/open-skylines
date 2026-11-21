@@ -17,3 +17,4 @@ mode = "road"
 max_speed_kmh = 160.0
 passengers = 2
 cargo_t = 1.4
+role = "van"
