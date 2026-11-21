@@ -536,6 +536,7 @@ namespace OpenSkylines.Scripting
                     MinClearanceCm = c.Fixed("min_clearance", 100, 450, 0, 2_000),
                 };
                 rc.Name = c.String("name", rc.Id);
+                rc.GameClass = c.String("game_class", string.Empty);
                 rc.HeavySpeedLimitKmh = (int)c.Integer("heavy_speed_limit", rc.SpeedLimitKmh, 5, rc.SpeedLimitKmh);
                 rc.DesignSpeedKmh = (int)c.Integer("design_speed", rc.SpeedLimitKmh, 5, 300);
                 if (c.Has("min_curve_radius"))

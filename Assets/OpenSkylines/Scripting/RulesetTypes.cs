@@ -275,6 +275,14 @@ namespace OpenSkylines.Scripting
         /// <summary>Clear height under a structure over the road, in centimetres.</summary>
         public long MinClearanceCm { get; internal set; }
 
+        /// <summary>
+        /// The game's own kind of road this class governs (`local`, `collector`,
+        /// `arterial`, `rural`, `motorway` or `footway`), from `game_class`;
+        /// empty when the class governs none. Its grade and clearance limits apply
+        /// to roads of that kind.
+        /// </summary>
+        public string GameClass { get; internal set; } = string.Empty;
+
         /// <summary>True when the player may build, rebuild and demolish roads of this class (state roads too, in god mode).</summary>
         public bool PlayerBuilds => Rules.PlayerActsAs(Owner);
 

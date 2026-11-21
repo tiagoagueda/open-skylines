@@ -3,6 +3,7 @@ using System.Linq;
 using System.Text;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Presentation.Tools;
@@ -24,8 +25,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h>]",
-                Help = "Chooses and composes the cross-section the road tool builds. Without arguments, shows it.",
+                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
+                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it.",
                 Run = Road,
             });
 
@@ -58,6 +59,11 @@ namespace OpenSkylines.UI
             }
 
             string word = args[0].ToLowerInvariant();
+            if (word == "slope")
+            {
+                return Slope(args.Length > 1 ? args[1].ToLowerInvariant() : null);
+            }
+
             if (word == "list")
             {
                 return string.Join("\n", RoadPresets.Ids.Select(id => $"{id} · {RoadPresets.Get(id).TotalWidth:0.##} m"));
@@ -123,6 +129,27 @@ namespace OpenSkylines.UI
 
             RoadTool.Section = next;
             return Describe(next);
+        }
+
+        /// <summary>Shows or sets how the road tool's roads meet the ground.</summary>
+        static string Slope(string word)
+        {
+            RoadVerticalMode? mode = word switch
+            {
+                null => RoadTool.Vertical,
+                "terrain" or "follow" => RoadVerticalMode.FollowTerrain,
+                "adapt" or "cut" or "fill" or "graded" => RoadVerticalMode.ConstantSlopeGraded,
+                "elevated" or "viaduct" or "bridge" => RoadVerticalMode.ConstantSlopeElevated,
+                _ => null,
+            };
+
+            if (mode == null)
+            {
+                return Translations.T("Slopes: terrain, adapt, elevated.");
+            }
+
+            RoadTool.SetVertical(mode.Value);
+            return RoadTool.VerticalName(mode.Value);
         }
 
         static ushort DefaultRating(UtilityKind kind) => kind switch

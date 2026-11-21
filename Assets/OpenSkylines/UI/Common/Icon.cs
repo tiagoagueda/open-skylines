@@ -167,6 +167,9 @@ namespace OpenSkylines.UI
         GameVersion,
         Trophy,
         Box,
+        RoadFollowTerrain,
+        RoadAdaptTerrain,
+        RoadElevated,
     }
 
     /// <summary>
@@ -336,6 +339,9 @@ namespace OpenSkylines.UI
             [IconKind.GameVersion] = "gamepad-2",
             [IconKind.Trophy] = "trophy",
             [IconKind.Box] = "box",
+            [IconKind.RoadFollowTerrain] = "mountain",
+            [IconKind.RoadAdaptTerrain] = "shovel",
+            [IconKind.RoadElevated] = "construction",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

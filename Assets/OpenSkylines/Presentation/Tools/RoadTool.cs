@@ -1,4 +1,6 @@
 using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
@@ -47,8 +49,37 @@ namespace OpenSkylines.Presentation.Tools
             set => s_Section = value?.Clone();
         }
 
+        /// <summary>
+        /// How new roads meet the ground: follow the terrain, or a constant slope
+        /// from end to end with the ground cut and filled, or with viaducts where
+        /// the road runs high. Set by the toolbar, the G key and the <c>road slope</c> console command.
+        /// </summary>
+        public static RoadVerticalMode Vertical { get; set; }
+
+        /// <summary>Raised when <see cref="Vertical"/> changes through <see cref="SetVertical"/>.</summary>
+        public static event System.Action VerticalChanged;
+
+        public static void SetVertical(RoadVerticalMode mode)
+        {
+            Vertical = mode;
+            VerticalChanged?.Invoke();
+        }
+
+        /// <summary>The next vertical mode, for the G key.</summary>
+        public static RoadVerticalMode NextVertical(RoadVerticalMode mode) => mode switch
+        {
+            RoadVerticalMode.FollowTerrain => RoadVerticalMode.ConstantSlopeGraded,
+            RoadVerticalMode.ConstantSlopeGraded => RoadVerticalMode.ConstantSlopeElevated,
+            _ => RoadVerticalMode.FollowTerrain,
+        };
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => s_Section = null;
+        static void ResetStatics()
+        {
+            s_Section = null;
+            Vertical = RoadVerticalMode.FollowTerrain;
+            VerticalChanged = null;
+        }
 
         Mode m_Mode = Mode.None;
 
@@ -63,6 +94,11 @@ namespace OpenSkylines.Presentation.Tools
         bool m_HoverSnapped;
         bool m_PreviewValid;
         Bezier3 m_PreviewCurve;
+        RoadPlan m_Plan;
+        Bezier3 m_PlannedCurve;
+        RoadVerticalMode m_PlannedMode;
+        uint m_PlannedVersion;
+        float m_PlannedHalfWidth;
         bool m_HasPreviewCurve;
         Entity m_HoverSegment;
         Entity m_LastBulldozed;
@@ -73,6 +109,7 @@ namespace OpenSkylines.Presentation.Tools
         Material m_InvalidMaterial;
         Material m_SnapMaterial;
         Material m_BulldozeMaterial;
+        Material m_StructureMaterial;
         Rect m_ToolbarRect;
         Vector2 m_RightPressPosition;
 
@@ -86,6 +123,7 @@ namespace OpenSkylines.Presentation.Tools
             m_InvalidMaterial = CityMaterials.Unlit(new Color(1f, 0.35f, 0.3f));
             m_SnapMaterial = CityMaterials.Unlit(new Color(1f, 0.85f, 0.2f));
             m_BulldozeMaterial = CityMaterials.Unlit(new Color(0.95f, 0.2f, 0.15f));
+            m_StructureMaterial = CityMaterials.Unlit(new Color(0.7f, 0.5f, 1f));
         }
 
         void OnDestroy()
@@ -128,6 +166,10 @@ namespace OpenSkylines.Presentation.Tools
             if (plain && keyboard.digit1Key.wasPressedThisFrame) SetMode(Mode.StraightRoad);
             if (plain && keyboard.digit2Key.wasPressedThisFrame) SetMode(Mode.CurvedRoad);
             if (plain && keyboard.digit3Key.wasPressedThisFrame) SetMode(Mode.Bulldoze);
+            if (plain && keyboard.gKey.wasPressedThisFrame && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
+            {
+                SetVertical(NextVertical(Vertical));
+            }
 
             // Right click cancels only when it was a click, not a camera-rotate drag.
             if (mouse.rightButton.wasPressedThisFrame)
@@ -149,6 +191,7 @@ namespace OpenSkylines.Presentation.Tools
             m_HoverSegment = Entity.Null;
             if (m_Mode == Mode.None || world == null || !world.IsCreated)
             {
+                m_Plan = null;
                 return;
             }
 
@@ -181,7 +224,7 @@ namespace OpenSkylines.Presentation.Tools
             }
 
             m_Hover = RoadNetworkEditor.SnapPoint(em, ground, out m_HoverSnapped);
-            UpdatePreviewCurve();
+            UpdatePreviewCurve(em);
 
             if (mouse.leftButton.wasPressedThisFrame)
             {
@@ -189,10 +232,11 @@ namespace OpenSkylines.Presentation.Tools
             }
         }
 
-        void UpdatePreviewCurve()
+        void UpdatePreviewCurve(EntityManager em)
         {
             if (m_PointCount == 0)
             {
+                m_Plan = null;
                 return;
             }
 
@@ -209,7 +253,23 @@ namespace OpenSkylines.Presentation.Tools
             }
 
             m_HasPreviewCurve = true;
-            m_PreviewValid = RoadNetworkEditor.IsBuildable(m_PreviewCurve);
+
+            // Planning grades a corridor, so only plan again when something changed.
+            uint version = RoadNetworkEditor.GetVersion(em);
+            bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version &&
+                        math.abs(m_PlannedHalfWidth - Section.HalfWidth) < 0.01f &&
+                        math.distancesq(m_PlannedCurve.A, m_PreviewCurve.A) < 0.01f && math.distancesq(m_PlannedCurve.B, m_PreviewCurve.B) < 0.25f &&
+                        math.distancesq(m_PlannedCurve.C, m_PreviewCurve.C) < 0.25f && math.distancesq(m_PlannedCurve.D, m_PreviewCurve.D) < 0.25f;
+            if (!same)
+            {
+                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext);
+                m_PlannedCurve = m_PreviewCurve;
+                m_PlannedMode = Vertical;
+                m_PlannedVersion = version;
+                m_PlannedHalfWidth = Section.HalfWidth;
+            }
+
+            m_PreviewValid = m_Plan.Valid;
         }
 
         void Click()
@@ -236,7 +296,7 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section));
+                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical));
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -254,6 +314,7 @@ namespace OpenSkylines.Presentation.Tools
             World world = World.DefaultGameObjectInjectionWorld;
             m_Builder.Clear();
             Material material;
+            bool structures = false;
 
             if (m_Mode == Mode.Bulldoze)
             {
@@ -265,6 +326,13 @@ namespace OpenSkylines.Presentation.Tools
                 RoadSegment s = world.EntityManager.GetComponentData<RoadSegment>(m_HoverSegment);
                 m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, SegmentCrossSection.HalfWidth(world.EntityManager, m_HoverSegment));
                 material = m_BulldozeMaterial;
+            }
+            else if (m_HasPreviewCurve && m_Plan != null && m_Plan.Profile.Count > 1 && Vertical != RoadVerticalMode.FollowTerrain)
+            {
+                // Constant slope: the road at its planned heights, viaducts and piers in their own colour.
+                m_Builder.AddProfileStrip(m_Plan.Profile, m_Plan.OnStructure, m_Plan.PieceStarts, Section.HalfWidth, PreviewY);
+                material = m_PreviewValid ? m_ValidMaterial : m_InvalidMaterial;
+                structures = true;
             }
             else if (m_HasPreviewCurve)
             {
@@ -288,6 +356,14 @@ namespace OpenSkylines.Presentation.Tools
             m_Builder.ToMesh(m_PreviewMesh);
             var renderParams = new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
             Graphics.RenderMesh(renderParams, m_PreviewMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
+            if (structures)
+            {
+                var deckParams = new RenderParams(m_PreviewValid ? m_StructureMaterial : m_InvalidMaterial)
+                {
+                    shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+                };
+                Graphics.RenderMesh(deckParams, m_PreviewMesh, RoadMeshBuilder.MarkingSubMesh, Matrix4x4.identity);
+            }
         }
 
         static bool TryGroundPoint(Vector2 screen, out float3 point)
@@ -361,15 +437,79 @@ namespace OpenSkylines.Presentation.Tools
             switch (m_Mode)
             {
                 case Mode.StraightRoad:
-                    return m_PointCount == 0 ? Translations.T("Click where the road starts.") : Translations.T("Click where it ends. Esc to stop.");
+                    return (m_PointCount == 0 ? Translations.T("Click where the road starts.") : Translations.T("Click where it ends. Esc to stop."))
+                        + "\n" + PlanLine();
                 case Mode.CurvedRoad:
-                    return m_PointCount == 0 ? Translations.T("Click where the road starts.")
-                        : m_PointCount == 1 ? Translations.T("Click the bend point.") : Translations.T("Click where it ends. Esc to stop.");
+                    return (m_PointCount == 0 ? Translations.T("Click where the road starts.")
+                        : m_PointCount == 1 ? Translations.T("Click the bend point.") : Translations.T("Click where it ends. Esc to stop."))
+                        + "\n" + PlanLine();
                 case Mode.Bulldoze:
                     return Translations.T("Click or drag over roads to remove them.");
                 default:
                     return Translations.T("Pick a tool. F3 debug overlay.");
             }
         }
+
+        /// <summary>The vertical mode's name, translated.</summary>
+        public static string VerticalName(RoadVerticalMode mode) => mode switch
+        {
+            RoadVerticalMode.ConstantSlopeGraded => Translations.T("Constant slope, adapt the terrain"),
+            RoadVerticalMode.ConstantSlopeElevated => Translations.T("Constant slope, elevated where high"),
+            _ => Translations.T("Follow the terrain"),
+        };
+
+        /// <summary>
+        /// What the road being drawn would be: its slope mode (G changes it), its
+        /// grade against the limit, earthworks, viaduct and price, or why it cannot be built.
+        /// </summary>
+        string PlanLine()
+        {
+            string mode = Translations.T("{0} (G to change).", VerticalName(Vertical));
+            RoadPlan plan = m_Plan;
+            if (plan == null || m_PointCount == 0 || !m_HasPreviewCurve)
+            {
+                return mode;
+            }
+
+            if (!plan.Valid)
+            {
+                return mode + " " + Problem(plan);
+            }
+
+            string line = mode + " " + Translations.T("Grade {0} (limit {1}).",
+                DisplayUnits.Permille((int)math.round(plan.Grade * 1000f)), DisplayUnits.Permille((int)math.round(plan.MaxGrade * 1000f)));
+            if (plan.Earthworks.Volume > 1.0)
+            {
+                line += " " + Translations.T("Earthworks {0}.", DisplayUnits.Volume(plan.Earthworks.Volume));
+            }
+
+            if (plan.Structures.Length > 0.0)
+            {
+                line += " " + Translations.T("Viaduct {0}.", DisplayUnits.Length(plan.Structures.Length));
+            }
+
+            if (plan.GradeSeparations > 0)
+            {
+                line += " " + Translations.T("Passes over or under {0} roads.", plan.GradeSeparations);
+            }
+
+            if (plan.TotalCost > 0.0)
+            {
+                line += " " + Translations.T("Costs {0}.", DisplayUnits.Money(plan.TotalCost));
+            }
+
+            return line;
+        }
+
+        static string Problem(RoadPlan plan) => plan.Issue switch
+        {
+            RoadPlan.Problem.TooSteep => Translations.T("Too steep: {0}, the limit for this road is {1}.",
+                DisplayUnits.Permille((int)math.round(plan.Grade * 1000f)), DisplayUnits.Permille((int)math.round(plan.MaxGrade * 1000f))),
+            RoadPlan.Problem.Water => Translations.T("Cannot run through water here."),
+            RoadPlan.Problem.CrossingHeight => Translations.T("Crosses a road at a height where it can neither join nor clear it."),
+            RoadPlan.Problem.OutsideMap => Translations.T("Leaves the map."),
+            RoadPlan.Problem.BadCrossSection => Translations.T("The road's cross-section is not valid."),
+            _ => Translations.T("Too short."),
+        };
     }
 }

@@ -15,13 +15,14 @@ namespace OpenSkylines.Simulation.Roads
     ///
     /// Version 2 adds each segment's cross-section (preset id, class, speed limit,
     /// lanes) and each node's junction outline. Version 1 roads load as the
-    /// default local street.
+    /// default local street. Version 3 adds each segment's vertical mode (follow
+    /// the terrain, constant slope graded or elevated); older roads follow the terrain.
     /// </summary>
     [SaveSection]
     public sealed class RoadSaveSection : SaveSection
     {
         public override string Id => "core.roads";
-        public override int Version => 2;
+        public override int Version => 3;
         public override int Order => 100;
 
         public override ComponentType[] OwnedComponents => new[]
@@ -112,6 +113,8 @@ namespace OpenSkylines.Simulation.Roads
                     w.Out.Write((byte)lane.Surface);
                     w.Out.Write((byte)lane.Turns);
                 }
+
+                w.Out.Write((byte)s.Vertical);
             }
         }
 
@@ -206,6 +209,12 @@ namespace OpenSkylines.Simulation.Roads
 
                 section.Modules.AddRange(list);
                 SegmentCrossSection.Write(em, segment, section);
+
+                if (r.Version >= 3)
+                {
+                    data.Vertical = (RoadVerticalMode)r.In.ReadByte();
+                    em.SetComponentData(segment, data);
+                }
             }
         }
 

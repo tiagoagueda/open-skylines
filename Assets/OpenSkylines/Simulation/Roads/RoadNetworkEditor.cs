@@ -194,17 +194,277 @@ namespace OpenSkylines.Simulation.Roads
         /// the given context. Segments of existing roads split by the new one keep
         /// their own cross-sections.
         /// </summary>
-        public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, TerraformContext context, out TerraformResult grading)
+        public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, TerraformContext context, out TerraformResult grading) =>
+            BuildRoad(em, curve, section, RoadVerticalMode.FollowTerrain, context, out grading, out _);
+
+        /// <summary>
+        /// Works out what building a road would do, changing nothing: whether it is
+        /// allowed, its profile, earthworks, viaducts and price. The road tool's
+        /// preview and <see cref="BuildRoad(EntityManager, Bezier3, CrossSection, RoadVerticalMode, TerraformContext, out TerraformResult, out RoadGrading.StructureResult)"/>
+        /// both use it, so the preview never promises what the build refuses.
+        /// </summary>
+        public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context) =>
+            Plan(em, curve, section, mode, context, estimate: true);
+
+        static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context, bool estimate)
         {
-            grading = default;
+            var plan = new RoadPlan { Mode = mode };
             section ??= DefaultCrossSection();
+            plan.MaxGrade = RoadEngineering.MaxGrade(section.Class);
             if (section.Validate().Count > 0)
             {
-                return 0;
+                plan.Issue = RoadPlan.Problem.BadCrossSection;
+                return plan;
             }
 
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
-            if (!IsBuildable(curve))
+            if (curve.Length() < RoadSpec.MinSegmentLength)
+            {
+                plan.Issue = RoadPlan.Problem.TooShort;
+                return plan;
+            }
+
+            if (!InsideMap(curve))
+            {
+                plan.Issue = RoadPlan.Problem.OutsideMap;
+                return plan;
+            }
+
+            // Bridges come with viaducts; other roads stay out of the water.
+            if (mode != RoadVerticalMode.ConstantSlopeElevated && !IsBuildable(curve))
+            {
+                plan.Issue = RoadPlan.Problem.Water;
+                return plan;
+            }
+
+            Entity startNode = PeekEndpoint(em, curve.A, out float3 start);
+            Entity endNode = PeekEndpoint(em, curve.D, out float3 end);
+            if (startNode != Entity.Null && startNode == endNode)
+            {
+                plan.Issue = RoadPlan.Problem.TooShort;
+                return plan;
+            }
+
+            curve = curve.WithEnds(start, end);
+            plan.StartHeight = start.y;
+            plan.EndHeight = end.y;
+
+            // Where it crosses other roads: a junction, or over or under them.
+            var stops = new List<(float t, float height)> { (0f, start.y), (1f, end.y) };
+            foreach (var crossing in CollectCrossings(em, curve, curve.Length(), startNode, endNode))
+            {
+                switch (DecideCrossing(em, crossing.segment, crossing.tOnSegment, crossing.tOnRoad, crossing.point,
+                            start.y, end.y, section, mode, out float height))
+                {
+                    case CrossingKind.Junction:
+                        plan.Junctions++;
+                        stops.Add((crossing.tOnRoad, height));
+                        break;
+                    case CrossingKind.Separate:
+                        plan.GradeSeparations++;
+                        break;
+                    default:
+                        plan.Issue = RoadPlan.Problem.CrossingHeight;
+                        break;
+                }
+            }
+
+            stops.Sort((x, y) => x.t.CompareTo(y.t));
+            TerrainMap map = MapSession.HasMap ? MapSession.Current : null;
+            for (int i = 1; i < stops.Count; i++)
+            {
+                if (stops[i].t - stops[i - 1].t < 1e-4f)
+                {
+                    continue;
+                }
+
+                Bezier3 piece = curve.Sub(stops[i - 1].t, stops[i].t);
+                float3[] profile = PieceProfile(map, piece, stops[i - 1].height, stops[i].height, mode, plan.MaxGrade);
+                bool[] structure = map != null && mode == RoadVerticalMode.ConstantSlopeElevated
+                    ? RoadGrading.OnStructure(map, profile)
+                    : new bool[profile.Length];
+
+                if (mode != RoadVerticalMode.FollowTerrain)
+                {
+                    plan.Grade = math.max(plan.Grade, RoadGrading.SteepestGrade(profile));
+                }
+
+                plan.PieceStarts.Add(plan.Profile.Count);
+                plan.Profile.AddRange(profile);
+                plan.OnStructure.AddRange(structure);
+                if (map == null)
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < profile.Length; k++)
+                {
+                    if (!structure[k] && map.IsWater(profile[k].xz))
+                    {
+                        plan.Issue = plan.Valid ? RoadPlan.Problem.Water : plan.Issue;
+                    }
+                }
+
+                if (!estimate)
+                {
+                    continue;
+                }
+
+                TerraformResult earth = RoadGrading.GradeProfile(map, profile,
+                    mode == RoadVerticalMode.FollowTerrain ? null : structure, section.HalfWidth, context, apply: false);
+                plan.Earthworks.Volume += earth.Volume;
+                plan.Earthworks.Cost += earth.Cost;
+                plan.Structures += RoadGrading.Structures(map, profile, structure, section.HalfWidth * 2f, context);
+            }
+
+            if (mode == RoadVerticalMode.FollowTerrain && plan.Profile.Count > 1)
+            {
+                plan.Grade = RoadGrading.SteepestGrade(plan.Profile.ToArray());
+            }
+
+            // Constant slopes keep to the class's limit (a little slack for rounding).
+            if (plan.Valid && mode != RoadVerticalMode.FollowTerrain && plan.Grade > plan.MaxGrade + 0.0005f)
+            {
+                plan.Issue = RoadPlan.Problem.TooSteep;
+            }
+
+            return plan;
+        }
+
+        static float3[] PieceProfile(TerrainMap map, in Bezier3 piece, float startHeight, float endHeight, RoadVerticalMode mode, float maxGrade)
+        {
+            if (mode != RoadVerticalMode.FollowTerrain)
+            {
+                return RoadGrading.ConstantProfile(piece, startHeight, endHeight);
+            }
+
+            if (map != null)
+            {
+                return RoadGrading.Profile(map, piece, startHeight, endHeight, maxGrade);
+            }
+
+            float3[] flat = RoadGrading.ConstantProfile(piece, startHeight, endHeight);
+            return flat;
+        }
+
+        enum CrossingKind
+        {
+            Junction,
+            Separate,
+            Refused,
+        }
+
+        /// <summary>
+        /// Whether a new road meets an existing one where they cross, or passes
+        /// over or under it: a viaduct passes over a road it clears by that road's
+        /// clearance plus the deck, and any road passes under a viaduct that clears
+        /// it. Level roads join (the junction takes the existing road's height);
+        /// a junction on a viaduct, or a crossing too close to pass and too far
+        /// apart to join, is refused.
+        /// </summary>
+        static CrossingKind DecideCrossing(EntityManager em, Entity segment, float tOnSegment, float tOnRoad, float3 point,
+            float startHeight, float endHeight, CrossSection section, RoadVerticalMode mode, out float height)
+        {
+            RoadSegment existing = em.GetComponentData<RoadSegment>(segment);
+            float ground = MapSession.HasMap ? MapSession.Current.HeightAt(point.xz) : 0f;
+            height = existing.Curve.Position(tOnSegment).y;
+            float mine = mode == RoadVerticalMode.FollowTerrain ? ground : math.lerp(startHeight, endHeight, tOnRoad);
+            float over = mine - height;
+
+            RoadClass below = em.HasComponent<RoadCrossSectionInfo>(segment)
+                ? em.GetComponentData<RoadCrossSectionInfo>(segment).Class
+                : RoadClass.Local;
+            if (mode == RoadVerticalMode.ConstantSlopeElevated && over >= RoadEngineering.MinClearance(below) + RoadEngineering.DeckDepth)
+            {
+                return CrossingKind.Separate;
+            }
+
+            bool existingOnStructure = existing.OnStructureAt(tOnSegment, ground);
+            if (existingOnStructure && -over >= RoadEngineering.MinClearance(section.Class) + RoadEngineering.DeckDepth)
+            {
+                return CrossingKind.Separate;
+            }
+
+            if (existingOnStructure)
+            {
+                return CrossingKind.Refused;
+            }
+
+            // A constant slope that meets a road far off its line would bend into a junction
+            // it was not drawn to have; only roads close to level join.
+            if (mode != RoadVerticalMode.FollowTerrain && math.abs(over) > RoadEngineering.JoinTolerance)
+            {
+                return CrossingKind.Refused;
+            }
+
+            return CrossingKind.Junction;
+        }
+
+        /// <summary>Where a road end would attach, without changing anything: the node it joins (or null) and the point with its height.</summary>
+        static Entity PeekEndpoint(EntityManager em, float3 p, out float3 position)
+        {
+            Entity node = FindNode(em, p, RoadSpec.SnapRadius);
+            if (node != Entity.Null)
+            {
+                position = Position(em, node);
+                return node;
+            }
+
+            Entity segment = FindSegment(em, p, RoadSpec.SnapRadius, out float t);
+            if (segment != Entity.Null)
+            {
+                RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+                float along = t * data.Length;
+                if (along < RoadSpec.SnapRadius)
+                {
+                    position = Position(em, data.Start);
+                    return data.Start;
+                }
+
+                if (data.Length - along < RoadSpec.SnapRadius)
+                {
+                    position = Position(em, data.End);
+                    return data.End;
+                }
+
+                position = data.Curve.Position(t);
+                return Entity.Null;
+            }
+
+            position = OnGround(p);
+            return Entity.Null;
+        }
+
+        static bool InsideMap(in Bezier3 curve)
+        {
+            float4 bounds = curve.BoundsXZ();
+            if (MapSession.HasMap)
+            {
+                MapDefinition map = MapSession.Current.Definition;
+                return map.Contains(bounds.xy) && map.Contains(bounds.zw);
+            }
+
+            float limit = SimConstants.MapHalfSize;
+            return bounds.x >= -limit && bounds.y >= -limit && bounds.z <= limit && bounds.w <= limit;
+        }
+
+        /// <summary>
+        /// Builds a road with the given cross-section (null for the default preset)
+        /// and vertical mode. Following the terrain, the profile follows the ground
+        /// and the ground is graded to it; with a constant slope the road rises
+        /// evenly between its junctions, and the ground is cut and filled to it, or
+        /// (elevated) the high parts go on a viaduct and only cuttings are dug.
+        /// Earthworks are priced in the context; viaducts in <paramref name="structures"/>.
+        /// A road whose <see cref="Plan"/> is not valid is not built (returns 0).
+        /// </summary>
+        public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
+            out TerraformResult grading, out RoadGrading.StructureResult structures)
+        {
+            grading = default;
+            structures = default;
+            section ??= DefaultCrossSection();
+            curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
+            if (!Plan(em, curve, section, mode, context, estimate: false).Valid)
             {
                 return 0;
             }
@@ -222,11 +482,27 @@ namespace OpenSkylines.Simulation.Roads
 
             curve = curve.WithEnds(Position(em, startNode), Position(em, endNode));
             float length = curve.Length();
+            float startHeight = curve.A.y, endHeight = curve.D.y;
 
-            // Junctions where the new road crosses existing segments.
+            // Junctions where the new road crosses existing segments at their level.
             var stops = new List<(float t, Entity node)> { (0f, startNode), (1f, endNode) };
             foreach (var crossing in CollectCrossings(em, curve, length, startNode, endNode))
             {
+                // A segment split by an earlier junction of this road: decide on the piece that holds the point now.
+                Entity crossed = crossing.segment;
+                float tCrossed = crossing.tOnSegment;
+                if (!em.Exists(crossed))
+                {
+                    crossed = FindSegment(em, crossing.point, 1f, out tCrossed);
+                }
+
+                if (crossed != Entity.Null &&
+                    DecideCrossing(em, crossed, tCrossed, crossing.tOnRoad, crossing.point,
+                        startHeight, endHeight, section, mode, out _) == CrossingKind.Separate)
+                {
+                    continue;
+                }
+
                 Entity node = JoinAtCrossing(em, crossing.segment, crossing.tOnSegment, crossing.point, stops, touched);
                 stops.Add((crossing.tOnRoad, node));
             }
@@ -249,8 +525,8 @@ namespace OpenSkylines.Simulation.Roads
                     continue;
                 }
 
-                Entity segment = CreateSegment(em, n0, n1, piece, section);
-                GradeSegment(em, segment, section.HalfWidth, context, ref grading);
+                Entity segment = CreateSegment(em, n0, n1, piece, section, mode);
+                GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures);
 
                 touched.Add(n0);
                 touched.Add(n1);
@@ -267,9 +543,18 @@ namespace OpenSkylines.Simulation.Roads
         /// road grades more ground, priced in the context. Returns false if the
         /// cross-section is invalid or the segment does not exist.
         /// </summary>
-        public static bool SetCrossSection(EntityManager em, Entity segment, CrossSection section, TerraformContext context, out TerraformResult grading)
+        public static bool SetCrossSection(EntityManager em, Entity segment, CrossSection section, TerraformContext context, out TerraformResult grading) =>
+            SetCrossSection(em, segment, section, context, out grading, out _);
+
+        /// <summary>
+        /// As <see cref="SetCrossSection(EntityManager, Entity, CrossSection, TerraformContext, out TerraformResult)"/>;
+        /// a wider viaduct also costs the extra deck, in <paramref name="structures"/>.
+        /// </summary>
+        public static bool SetCrossSection(EntityManager em, Entity segment, CrossSection section, TerraformContext context,
+            out TerraformResult grading, out RoadGrading.StructureResult structures)
         {
             grading = default;
+            structures = default;
             if (!em.Exists(segment) || !em.HasComponent<RoadSegment>(segment) || section == null || section.Validate().Count > 0)
             {
                 return false;
@@ -279,7 +564,7 @@ namespace OpenSkylines.Simulation.Roads
             SegmentCrossSection.Write(em, segment, section);
             if (section.HalfWidth > oldHalfWidth + 0.01f)
             {
-                GradeSegment(em, segment, section.HalfWidth, context, ref grading);
+                GradeSegment(em, segment, section.HalfWidth, (section.HalfWidth - oldHalfWidth) * 2f, context, ref grading, ref structures);
             }
 
             RoadSegment data = em.GetComponentData<RoadSegment>(segment);
@@ -287,24 +572,54 @@ namespace OpenSkylines.Simulation.Roads
             return true;
         }
 
-        static void GradeSegment(EntityManager em, Entity segment, float halfWidth, TerraformContext context, ref TerraformResult grading)
+        /// <summary>
+        /// Grades the ground for a segment as its vertical mode says, and prices
+        /// <paramref name="structureWidth"/> metres of viaduct deck where it is elevated.
+        /// </summary>
+        static void GradeSegment(EntityManager em, Entity segment, float halfWidth, float structureWidth, TerraformContext context,
+            ref TerraformResult grading, ref RoadGrading.StructureResult structures)
         {
+            RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+            if (data.Vertical != RoadVerticalMode.FollowTerrain)
+            {
+                // The road rises evenly between its ends: a cubic whose control points are evenly spaced in height.
+                float h0 = data.Curve.A.y, h1 = data.Curve.D.y;
+                data.Curve.B.y = math.lerp(h0, h1, 1f / 3f);
+                data.Curve.C.y = math.lerp(h0, h1, 2f / 3f);
+                em.SetComponentData(segment, data);
+            }
+
             if (!MapSession.HasMap)
             {
                 return;
             }
 
-            RoadSegment data = em.GetComponentData<RoadSegment>(segment);
-            TerraformResult result = RoadGrading.Grade(MapSession.Current, data, halfWidth,
-                Position(em, data.Start).y, Position(em, data.End).y, context, out float3[] profile);
+            TerrainMap map = MapSession.Current;
+            TerraformResult result;
+            if (data.Vertical == RoadVerticalMode.FollowTerrain)
+            {
+                result = RoadGrading.Grade(map, data, halfWidth, Position(em, data.Start).y, Position(em, data.End).y, context, out float3[] profile);
+
+                // Keep the curve's inner control points at the profile's heights.
+                data.Curve.B.y = profile[profile.Length / 3].y;
+                data.Curve.C.y = profile[profile.Length * 2 / 3].y;
+                em.SetComponentData(segment, data);
+            }
+            else
+            {
+                float3[] profile = RoadGrading.CurveProfile(data.Curve);
+                bool[] structure = data.Vertical == RoadVerticalMode.ConstantSlopeElevated ? RoadGrading.OnStructure(map, profile) : null;
+                if (structure != null)
+                {
+                    structures += RoadGrading.Structures(map, profile, structure, structureWidth, context);
+                }
+
+                result = RoadGrading.GradeProfile(map, profile, structure, halfWidth, context, apply: true);
+            }
+
             grading.Volume += result.Volume;
             grading.Cost += result.Cost;
             grading.Applied |= result.Applied;
-
-            // Keep the curve's inner control points at the profile's heights.
-            data.Curve.B.y = profile[profile.Length / 3].y;
-            data.Curve.C.y = profile[profile.Length * 2 / 3].y;
-            em.SetComponentData(segment, data);
         }
 
         /// <summary>Removes the segment closest to p within radius. Nodes left with no road are removed too.</summary>
@@ -484,7 +799,8 @@ namespace OpenSkylines.Simulation.Roads
             return node;
         }
 
-        static Entity CreateSegment(EntityManager em, Entity start, Entity end, Bezier3 curve, CrossSection section)
+        static Entity CreateSegment(EntityManager em, Entity start, Entity end, Bezier3 curve, CrossSection section,
+            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain)
         {
             Entity segment = em.CreateEntity(typeof(RoadSegment), typeof(PersistentId));
             em.SetComponentData(segment, new PersistentId { Value = PersistentIds.Take(em) });
@@ -494,6 +810,7 @@ namespace OpenSkylines.Simulation.Roads
                 End = end,
                 Curve = curve,
                 Length = curve.Length(),
+                Vertical = vertical,
             });
             SegmentCrossSection.Write(em, segment, section);
             em.GetBuffer<NodeSegment>(start).Add(new NodeSegment { Segment = segment });
@@ -511,8 +828,8 @@ namespace OpenSkylines.Simulation.Roads
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
-            CreateSegment(em, data.Start, node, left, section);
-            CreateSegment(em, node, data.End, right, section);
+            CreateSegment(em, data.Start, node, left, section, data.Vertical);
+            CreateSegment(em, node, data.End, right, section, data.Vertical);
             touched.Add(node);
             touched.Add(data.Start);
             touched.Add(data.End);

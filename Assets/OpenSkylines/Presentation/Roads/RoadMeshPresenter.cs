@@ -122,7 +122,8 @@ namespace OpenSkylines.Presentation.Roads
                 RoadSegment s = segments[i];
                 m_Builder.Clear();
                 float trimmedLength = math.max(0.01f, s.Length - s.StartTrim - s.EndTrim);
-                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, SegmentCrossSection.Read(em, entities[i]));
+                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, SegmentCrossSection.Read(em, entities[i]),
+                    deck: s.Vertical == RoadVerticalMode.ConstantSlopeElevated);
                 m_Builder.ToMesh(view.Mesh);
                 view.Revision = math.max(1u, s.Revision);
             }

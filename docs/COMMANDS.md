@@ -57,7 +57,7 @@ closes. Commands are not case sensitive.
 | `people household <id>` | One household and each of its people | Read only |
 | `people stub <homes> <jobs>` | Adds stand-in homes and jobs until zoning builds real ones (developer) | Simulation, through the command queue (`AddStubHomesAndJobsCommand`) |
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
-| `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h>]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; without arguments, shows it | This computer (the road tool); building goes through the command queue |
+| `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h> \| slope [terrain\|adapt\|elevated]]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; `road slope` shows or sets how new roads meet the ground (follow the terrain, constant slope with the terrain adapted, constant slope elevated where high); without arguments, shows the cross-section | This computer (the road tool); building goes through the command queue |
 | `lanes` | Counts lanes, turns, conflicts and junctions by control | Read only |
 | `power` | Electricity used and available, and how many buildings are powered, tripped, shed or not connected, from the last check of the network | Read only |
 | `water` | Water delivered and asked for, and how many buildings are fine, dry, short, at low or high pressure, or not connected | Read only |
@@ -117,6 +117,7 @@ games stay deterministic and replay the same. Systems add commands with
 | 1 | Road tool (straight) |
 | 2 | Road tool (curved) |
 | 3 | Bulldoze |
+| G (road tool) | Change how the road meets the ground: follow the terrain, constant slope adapting the terrain, constant slope elevated where high (also on the toolbar) |
 | Right click | Cancel the road being drawn; again, leave the tool |
 | 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground |
 | [ and ] | Smaller or bigger brush (terrain, land-use plan, zoning) |

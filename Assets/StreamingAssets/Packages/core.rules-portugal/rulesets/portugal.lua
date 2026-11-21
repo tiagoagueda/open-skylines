@@ -215,12 +215,12 @@ return {
     -- approximately from the JAE norm.
     road_classes = {
       { id = "zona_30",    name = "Zona 30",                 owner = "municipality", urban = true, speed_limit = 30,  design_speed = 30,  max_grade = 0.12, min_curve_radius = 25 },
-      { id = "arruamento", name = "Arruamento",              owner = "municipality", urban = true, speed_limit = 50,  design_speed = 40,  max_grade = 0.12 },
-      { id = "avenida",    name = "Avenida",                 owner = "municipality", urban = true, speed_limit = 50,  design_speed = 60,  max_grade = 0.08 },
-      { id = "em",         name = "Estrada municipal",       owner = "municipality", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 60,  max_grade = 0.08 },
+      { id = "arruamento", name = "Arruamento",              owner = "municipality", urban = true, game_class = "local", speed_limit = 50,  design_speed = 40,  max_grade = 0.12 },
+      { id = "avenida",    name = "Avenida",                 owner = "municipality", urban = true, game_class = "arterial", speed_limit = 50,  design_speed = 60,  max_grade = 0.08 },
+      { id = "em",         name = "Estrada municipal",       owner = "municipality", game_class = "rural", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 60,  max_grade = 0.08 },
       { id = "en",         name = "Estrada nacional",        owner = "state",        speed_limit = 90,  heavy_speed_limit = 80, design_speed = 80,  max_grade = 0.07 },
       { id = "ic",         name = "Itinerário complementar", owner = "state",        speed_limit = 100, heavy_speed_limit = 80, design_speed = 100, max_grade = 0.05 },
-      { id = "autoestrada", name = "Autoestrada",            owner = "state",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
+      { id = "autoestrada", name = "Autoestrada",            owner = "state",        game_class = "motorway",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
     },
   },
 

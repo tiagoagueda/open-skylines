@@ -1450,6 +1450,73 @@ msgstr ""
 msgid "Pick a tool. F3 debug overlay."
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Constant slope, adapt the terrain"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Constant slope, elevated where high"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Follow the terrain"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "{0} (G to change)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Grade {0} (limit {1})."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Earthworks {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Viaduct {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Passes over or under {0} roads."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Costs {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Too steep: {0}, the limit for this road is {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Cannot run through water here."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Crosses a road at a height where it can neither join nor clear it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Leaves the map."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "The road's cross-section is not valid."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Too short."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/ZoningTool.cs
 #, csharp-format
 msgid "Up to {0} high, floor area {1}× the plot, {2} of the plot covered."
@@ -1539,10 +1606,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Unknown line type."
-msgstr ""
-
-#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
-msgid "Too short."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -2170,7 +2233,7 @@ msgid "No household {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Chooses and composes the cross-section the road tool builds. Without arguments, shows it."
+msgid "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -2179,6 +2242,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "No such preset or change. Try: road list"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Slopes: terrain, adapt, elevated."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs

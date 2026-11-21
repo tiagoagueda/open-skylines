@@ -174,7 +174,17 @@ namespace OpenSkylines.Core.Terrain
         /// layer 1 and priced like any other terraforming.
         /// </summary>
         public static TerraformResult GradeCorridor(TerrainMap map, float3[] path, float flatHalfWidth,
-            TerraformContext context, double budget = double.PositiveInfinity, bool apply = true)
+            TerraformContext context, double budget = double.PositiveInfinity, bool apply = true) =>
+            GradeCorridor(map, path, null, 0f, flatHalfWidth, context, budget, apply);
+
+        /// <summary>
+        /// As <see cref="GradeCorridor(TerrainMap, float3[], float, TerraformContext, double, bool)"/>,
+        /// but where <paramref name="onStructure"/> marks a path point (a viaduct),
+        /// the pieces of path next to it only cut: the ground is lowered to
+        /// <paramref name="structureDepth"/> under the path, never raised.
+        /// </summary>
+        public static TerraformResult GradeCorridor(TerrainMap map, float3[] path, bool[] onStructure, float structureDepth,
+            float flatHalfWidth, TerraformContext context, double budget = double.PositiveInfinity, bool apply = true)
         {
             MapDefinition d = map.Definition;
             float cell = d.CellSize;
@@ -202,6 +212,7 @@ namespace OpenSkylines.Core.Terrain
                 {
                     float2 xz = d.Min + new float2(i, j) * cell;
                     float best = float.MaxValue, level = 0f;
+                    bool structure = false;
                     for (int k = 1; k < path.Length; k++)
                     {
                         float2 a = path[k - 1].xz, ab = path[k].xz - a;
@@ -211,6 +222,7 @@ namespace OpenSkylines.Core.Terrain
                         {
                             best = dist;
                             level = math.lerp(path[k - 1].y, path[k].y, t);
+                            structure = onStructure != null && (onStructure[k - 1] || onStructure[k]);
                         }
                     }
 
@@ -222,7 +234,9 @@ namespace OpenSkylines.Core.Terrain
                     float delta = map.Delta(i, j);
                     float ground = map.BaseSample(0, i, j) + delta;
                     float slack = math.max(0f, best - flatHalfWidth) * EmbankmentSlope;
-                    float graded = math.clamp(ground, level - slack, level + slack);
+                    float graded = structure
+                        ? math.min(ground, level - structureDepth + slack)
+                        : math.clamp(ground, level - slack, level + slack);
                     if (math.abs(graded - ground) < 0.01f)
                     {
                         continue;

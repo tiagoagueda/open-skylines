@@ -76,6 +76,45 @@ the road nearest a point in place. A wider road grades more ground through
 layer 1, at terraforming prices. Splits copy the cross-section, utility lines
 included, to both pieces; bulldozing removes them with the segment.
 
+## Heights and slopes
+
+Every road keeps a vertical mode (`RoadSegment.Vertical`, saved since
+`core.roads` version 3), picked in the road tool with the three pictograms in
+the roads group or the G key, or with `road slope`:
+
+| Mode | Profile | Ground |
+| --- | --- | --- |
+| Follow the terrain (default) | Smoothed ground, never steeper than the class's grade limit, bent onto the junction heights (`RoadGrading.Profile`) | Graded to the profile through layer 1 |
+| Constant slope, adapt the terrain | One even grade from junction to junction (`RoadGrading.ConstantProfile`) | Cut and filled to it through layer 1, 1:1.5 side slopes |
+| Constant slope, elevated where high | The same even grade | Where the road is 6 m or more above the ground (`RoadEngineering.ViaductFrom`) it is on a viaduct and the ground under it is only cut, never filled; lower down it is graded as above |
+
+All earthworks are priced like terraforming (free in the scenario editor).
+Viaducts cost per square metre of deck, more the taller the piers
+(`RoadEngineering.ViaductCost`), and are paid as `construction:roads`. The
+deck is 1.5 m deep, with a pier every 30 m wherever there is room under it.
+Viaducts may cross water; other roads may not.
+
+**Limits** come from the ruleset's road classes (see
+[RULESETS.md](RULESETS.md)): a class with `game_class = "local"` (or
+`arterial`, `rural`, `motorway`...) gives roads of that kind their `max_grade`
+and `min_clearance`; collectors and footways not named take the local
+street's. Without a ruleset the limits are 10 % and 4.5 m. A constant slope
+steeper than its limit is refused; following the terrain caps the profile at
+it instead.
+
+**Crossings.** Where a new road crosses an existing one, it passes over it on
+a viaduct that clears the lower road's `min_clearance` plus the deck, or under
+a viaduct that clears its own; otherwise roads at the same height (within
+1.5 m for a constant slope) meet at a junction at the existing road's height,
+and anything else is refused. A junction is never made on a viaduct.
+
+`RoadNetworkEditor.Plan` works all this out without changing anything: the
+profile with its viaduct parts, the grade against the limit, the earthworks
+and viaduct estimate, the crossings and why a road would be refused. The road
+tool draws the plan (viaducts and piers in violet, refused roads in red) and
+shows its grade and price; `BuildRoad` refuses any road whose plan is not
+valid, so the preview and the build always agree.
+
 ## Junction shapes
 
 `IntersectionGeometry.Compute` follows osm2streets: each road is a centre line
@@ -160,5 +199,7 @@ code owns what the lanes, turns and rules are.
 - Surfaces drawn in their own colours (the mesh has asphalt, pavement and
   markings only).
 - Presets as data in a `core.roads` package.
-- Roundabouts, turn lanes before junctions, bridges and tunnels.
+- Roundabouts, turn lanes before junctions, tunnels.
+- Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
+- Vertical clearance under viaducts over water for shipping.
 - Player overrides of junction control and signal timings.

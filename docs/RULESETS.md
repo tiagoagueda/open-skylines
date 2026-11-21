@@ -256,7 +256,7 @@ traffic = {
   blood_alcohol_limit = 0.5, novice_blood_alcohol_limit = 0.2,
   min_curve_radius = { [40] = 55, [60] = 130, [120] = 700 },   -- design speed (km/h) = metres
   road_classes = {
-    { id = "autoestrada", name = "Autoestrada", owner = "state", urban = false,
+    { id = "autoestrada", name = "Autoestrada", owner = "state", urban = false, game_class = "motorway",
       speed_limit = 120, heavy_speed_limit = 90, design_speed = 120,
       max_grade = 0.04, min_clearance = 5.0 },
   },
@@ -267,7 +267,12 @@ traffic = {
 change the side per mode. A road class without `min_curve_radius` takes
 it from the table at its design speed (or the next faster speed listed).
 The road class decides who may build the road: the player builds only
-municipal classes and lobbies for the others.
+municipal classes and lobbies for the others. `game_class` names the game's
+own kind of road the class governs (`local`, `collector`, `arterial`,
+`rural`, `motorway` or `footway`): roads of that kind are held to its
+`max_grade` and `min_clearance` when built (see [ROADS.md](ROADS.md),
+"Heights and slopes"). The first class naming a kind wins; collectors and
+footways no class names take the local street's limits.
 
 ### Calendar hooks
 

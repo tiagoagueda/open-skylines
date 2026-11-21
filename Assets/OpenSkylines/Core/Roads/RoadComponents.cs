@@ -89,6 +89,17 @@ namespace OpenSkylines.Core.Roads
         /// <summary><see cref="RoadNetwork.Version"/> of the last edit that changed this segment's shape.</summary>
         public uint Revision;
 
+        /// <summary>
+        /// How the road meets the ground. For constant-slope roads the curve's
+        /// heights are the road's heights; an elevated one is on a viaduct
+        /// wherever it is <see cref="RoadEngineering.ViaductFrom"/> or more above the ground.
+        /// </summary>
+        public RoadVerticalMode Vertical;
+
+        /// <summary>True where this road is carried on a structure, given the ground height under it.</summary>
+        public readonly bool OnStructureAt(float t, float ground) =>
+            Vertical == RoadVerticalMode.ConstantSlopeElevated && Curve.Position(t).y - ground >= RoadEngineering.ViaductFrom;
+
         public readonly float StartT => Length > 0f ? math.saturate(StartTrim / Length) : 0f;
         public readonly float EndT => Length > 0f ? math.saturate(1f - EndTrim / Length) : 1f;
 

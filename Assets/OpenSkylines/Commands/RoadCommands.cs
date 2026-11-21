@@ -1,4 +1,5 @@
 using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
@@ -21,24 +22,33 @@ namespace OpenSkylines.Commands
         /// <summary>The road's cross-section (a preset, maybe edited); null for the default preset.</summary>
         public readonly CrossSection Section;
 
+        /// <summary>Whether the road follows the ground or keeps a constant slope, graded or on structures.</summary>
+        public readonly RoadVerticalMode Vertical;
+
         /// <summary>Segments the road was split into when applied; 0 if it was rejected.</summary>
         public int SegmentsCreated { get; private set; }
 
         /// <summary>Earth moved to grade the road, and its price.</summary>
         public TerraformResult Grading { get; private set; }
 
+        /// <summary>Viaduct built for the road, and its price.</summary>
+        public RoadGrading.StructureResult Structures { get; private set; }
+
         public BuildRoadCommand(Bezier3 curve) : this(curve, GameSession.TerraformContext)
         {
         }
 
-        public BuildRoadCommand(Bezier3 curve, TerraformContext context, CrossSection section = null)
+        public BuildRoadCommand(Bezier3 curve, TerraformContext context, CrossSection section = null,
+            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain)
         {
             Curve = curve;
             Context = context;
             Section = section?.Clone();
+            Vertical = vertical;
         }
 
-        public BuildRoadCommand(Bezier3 curve, CrossSection section) : this(curve, GameSession.TerraformContext, section)
+        public BuildRoadCommand(Bezier3 curve, CrossSection section, RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain)
+            : this(curve, GameSession.TerraformContext, section, vertical)
         {
         }
 
@@ -49,9 +59,33 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            SegmentsCreated = RoadNetworkEditor.BuildRoad(entityManager, Curve, Section, Context, out TerraformResult grading);
+            SegmentsCreated = RoadNetworkEditor.BuildRoad(entityManager, Curve, Section, Vertical, Context,
+                out TerraformResult grading, out RoadGrading.StructureResult structures);
             Grading = grading;
+            Structures = structures;
             GameSession.TerraformSpent += grading.Cost;
+            RoadStructureCharges.Pay(structures.Cost);
+        }
+    }
+
+    /// <summary>Books road structures (viaducts) to the municipal budget as road construction.</summary>
+    static class RoadStructureCharges
+    {
+        public static void Pay(double cost)
+        {
+            if (cost <= 0.0)
+            {
+                return;
+            }
+
+            long cents = (long)math.round(cost * 100.0);
+            GameSession.RoadStructureSpent += cost;
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            if (budget != null)
+            {
+                budget.Pay("construction:roads", cents);
+                budget.ReportProject("roads", cents);
+            }
         }
     }
 
@@ -86,14 +120,16 @@ namespace OpenSkylines.Commands
         {
             Entity segment = RoadNetworkEditor.FindSegment(entityManager, Point, RoadSpec.SnapRadius, out _);
             Applied = segment != Entity.Null &&
-                RoadNetworkEditor.SetCrossSection(entityManager, segment, Section, Context, out TerraformResult grading) &&
-                Record(grading);
+                RoadNetworkEditor.SetCrossSection(entityManager, segment, Section, Context, out TerraformResult grading,
+                    out RoadGrading.StructureResult structures) &&
+                Record(grading, structures);
         }
 
-        bool Record(TerraformResult grading)
+        bool Record(TerraformResult grading, RoadGrading.StructureResult structures)
         {
             Grading = grading;
             GameSession.TerraformSpent += grading.Cost;
+            RoadStructureCharges.Pay(structures.Cost);
             return true;
         }
     }

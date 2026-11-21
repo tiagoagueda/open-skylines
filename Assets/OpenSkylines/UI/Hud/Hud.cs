@@ -6,6 +6,7 @@ using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
@@ -157,6 +158,25 @@ namespace OpenSkylines.UI
                 Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
                 Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
                 Road("road.bulldoze", "Bulldoze", IconKind.Bulldoze, "3", RoadTool.Mode.Bulldoze);
+
+                // How new roads meet the ground; G cycles them while drawing.
+                void Slope(string id, [Localised] string name, IconKind icon, RoadVerticalMode vertical) => HudRegistry.Register(new HudTool
+                {
+                    Id = id, Group = "Roads", Order = 0, Name = name, Icon = icon, Key = "G",
+                    IsActive = () => RoadTool.Vertical == vertical,
+                    Toggle = () =>
+                    {
+                        RoadTool.SetVertical(vertical);
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                    Hint = () => road.Hint(),
+                });
+                Slope("road.slope.terrain", "Follow the terrain", IconKind.RoadFollowTerrain, RoadVerticalMode.FollowTerrain);
+                Slope("road.slope.adapt", "Constant slope, adapt the terrain", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded);
+                Slope("road.slope.elevated", "Constant slope, elevated where high", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated);
             }
 
             if (m_TerraformTool != null)

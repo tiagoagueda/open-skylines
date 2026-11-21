@@ -75,7 +75,19 @@ namespace OpenSkylines.Scripting
             ImposedByScenario = imposedByScenario;
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
+            Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
         }
+
+        /// <summary>
+        /// Grade and clearance limits per kind of road, from the ruleset's road
+        /// classes that name a <c>game_class</c>. The first class naming a kind wins.
+        /// </summary>
+        public static Func<Core.Roads.Lanes.RoadClass, (float grade, float clearance)?> RoadLimitsOf(Ruleset ruleset) => roadClass =>
+        {
+            string wanted = roadClass.ToString();
+            RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
+            return rule == null ? ((float, float)?)null : (rule.MaxGradeBp / 10_000f, rule.MinClearanceCm / 100f);
+        };
 
         /// <summary>The utility ownership a ruleset's <c>networks</c> table gives.</summary>
         public static Core.Utilities.UtilityRules UtilityRulesOf(Ruleset ruleset) =>
@@ -95,6 +107,7 @@ namespace OpenSkylines.Scripting
             GodMode = false;
             Core.Utilities.UtilityRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();
+            Core.Roads.RoadEngineering.Reset();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

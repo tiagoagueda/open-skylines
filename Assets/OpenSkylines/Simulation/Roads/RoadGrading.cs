@@ -22,7 +22,11 @@ namespace OpenSkylines.Simulation.Roads
         const int SmoothRadius = 7;
 
         /// <summary>The road's centre line with heights, from the start node's height to the end node's.</summary>
-        public static float3[] Profile(TerrainMap map, in Bezier3 curve, float startHeight, float endHeight)
+        public static float3[] Profile(TerrainMap map, in Bezier3 curve, float startHeight, float endHeight) =>
+            Profile(map, curve, startHeight, endHeight, MaxGrade);
+
+        /// <summary>As <see cref="Profile(TerrainMap, in Bezier3, float, float)"/>, never steeper than <paramref name="maxGrade"/>.</summary>
+        public static float3[] Profile(TerrainMap map, in Bezier3 curve, float startHeight, float endHeight, float maxGrade)
         {
             float length = curve.Length();
             int n = math.max(2, (int)math.ceil(length / Step)) + 1;
@@ -60,7 +64,7 @@ namespace OpenSkylines.Simulation.Roads
 
             // Limit the grade, keeping both ends where the junctions are.
             float spacing = length / (n - 1);
-            float rise = MaxGrade * spacing;
+            float rise = maxGrade * spacing;
             for (int pass = 0; pass < 2; pass++)
             {
                 for (int k = 1; k < n - 1; k++) height[k] = math.clamp(height[k], height[k - 1] - rise, height[k - 1] + rise);
@@ -75,6 +79,116 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             return points;
+        }
+
+        /// <summary>
+        /// The centre line of a constant-slope road: heights rise evenly along the
+        /// curve from <paramref name="startHeight"/> to <paramref name="endHeight"/>,
+        /// whatever the ground does. Sampled like <see cref="Profile(TerrainMap, in Bezier3, float, float)"/>.
+        /// </summary>
+        public static float3[] ConstantProfile(in Bezier3 curve, float startHeight, float endHeight)
+        {
+            float length = curve.Length();
+            int n = math.max(2, (int)math.ceil(length / Step)) + 1;
+            var points = new float3[n];
+            for (int k = 0; k < n; k++)
+            {
+                float t = k / (float)(n - 1);
+                points[k] = curve.Position(t);
+                points[k].y = math.lerp(startHeight, endHeight, t);
+            }
+
+            return points;
+        }
+
+        /// <summary>The profile of a segment as built: its curve's own heights.</summary>
+        public static float3[] CurveProfile(in Bezier3 curve)
+        {
+            float length = curve.Length();
+            int n = math.max(2, (int)math.ceil(length / Step)) + 1;
+            var points = new float3[n];
+            for (int k = 0; k < n; k++)
+            {
+                points[k] = curve.Position(k / (float)(n - 1));
+            }
+
+            return points;
+        }
+
+        /// <summary>Which profile points an elevated road carries on a viaduct: those high enough above the ground.</summary>
+        public static bool[] OnStructure(TerrainMap map, float3[] profile)
+        {
+            var result = new bool[profile.Length];
+            for (int k = 0; k < profile.Length; k++)
+            {
+                result[k] = profile[k].y - map.HeightAt(profile[k].xz) >= RoadEngineering.ViaductFrom;
+            }
+
+            return result;
+        }
+
+        /// <summary>Steepest grade between neighbouring profile points, as a fraction.</summary>
+        public static float SteepestGrade(float3[] profile)
+        {
+            float steepest = 0f;
+            for (int k = 1; k < profile.Length; k++)
+            {
+                float run = math.distance(profile[k].xz, profile[k - 1].xz);
+                if (run > 1e-3f)
+                {
+                    steepest = math.max(steepest, math.abs(profile[k].y - profile[k - 1].y) / run);
+                }
+            }
+
+            return steepest;
+        }
+
+        /// <summary>What a road along a profile costs to carry on structures.</summary>
+        public struct StructureResult
+        {
+            /// <summary>Length of viaduct, in metres.</summary>
+            public double Length;
+
+            /// <summary>Its price in the context it was asked in.</summary>
+            public double Cost;
+
+            public static StructureResult operator +(StructureResult a, StructureResult b) =>
+                new StructureResult { Length = a.Length + b.Length, Cost = a.Cost + b.Cost };
+        }
+
+        /// <summary>Viaduct length and price for the parts of a profile on structures, <paramref name="width"/> metres wide.</summary>
+        public static StructureResult Structures(TerrainMap map, float3[] profile, bool[] onStructure, float width, TerraformContext context)
+        {
+            var result = new StructureResult();
+            for (int k = 1; k < profile.Length; k++)
+            {
+                if (!onStructure[k - 1] && !onStructure[k])
+                {
+                    continue;
+                }
+
+                float run = math.distance(profile[k].xz, profile[k - 1].xz);
+                float height = (profile[k].y - map.HeightAt(profile[k].xz) + profile[k - 1].y - map.HeightAt(profile[k - 1].xz)) * 0.5f;
+                result.Length += run;
+                if (context == TerraformContext.Game)
+                {
+                    result.Cost += RoadEngineering.ViaductCost(run, width, height);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Grades the ground along a profile <paramref name="halfWidth"/> each side
+        /// of the centre line: cut and fill everywhere, or (with <paramref name="onStructure"/>)
+        /// only cuttings under the viaduct parts.
+        /// </summary>
+        public static TerraformResult GradeProfile(TerrainMap map, float3[] profile, bool[] onStructure, float halfWidth,
+            TerraformContext context, bool apply)
+        {
+            float flat = halfWidth + map.Definition.CellSize * 0.5f;
+            return Terraformer.GradeCorridor(map, profile, onStructure, RoadEngineering.DeckDepth, flat, context, double.PositiveInfinity, apply);
         }
 
         /// <summary>Grades the ground for one segment of the original 12 m road. Returns what it moved and cost.</summary>

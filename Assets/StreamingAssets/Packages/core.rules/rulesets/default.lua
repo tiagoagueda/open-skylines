@@ -209,12 +209,12 @@ return {
     -- Tightest curve per design speed (km/h = metres).
     min_curve_radius = { [30] = 25, [40] = 55, [50] = 85, [60] = 130, [70] = 180, [80] = 240, [90] = 320, [100] = 420, [120] = 700 },
     road_classes = {
-      { id = "local",      name = "Local street",   owner = "municipality", urban = true, speed_limit = 50,  design_speed = 40,  max_grade = 0.12 },
-      { id = "avenue",     name = "Avenue",         owner = "municipality", urban = true, speed_limit = 50,  design_speed = 60,  max_grade = 0.08 },
-      { id = "municipal",  name = "Municipal road", owner = "municipality", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 70,  max_grade = 0.08 },
+      { id = "local",      name = "Local street",   owner = "municipality", urban = true, game_class = "local", speed_limit = 50,  design_speed = 40,  max_grade = 0.12 },
+      { id = "avenue",     name = "Avenue",         owner = "municipality", urban = true, game_class = "arterial", speed_limit = 50,  design_speed = 60,  max_grade = 0.08 },
+      { id = "municipal",  name = "Municipal road", owner = "municipality", game_class = "rural", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 70,  max_grade = 0.08 },
       { id = "national",   name = "National road",  owner = "state",        speed_limit = 90,  heavy_speed_limit = 80, design_speed = 90,  max_grade = 0.07 },
       { id = "expressway", name = "Expressway",     owner = "state",        speed_limit = 100, heavy_speed_limit = 80, design_speed = 100, max_grade = 0.05 },
-      { id = "motorway",   name = "Motorway",       owner = "state",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
+      { id = "motorway",   name = "Motorway",       owner = "state",        game_class = "motorway",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
     },
   },
 }

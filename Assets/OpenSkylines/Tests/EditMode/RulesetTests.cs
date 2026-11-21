@@ -253,6 +253,23 @@ namespace OpenSkylines.Tests
             Assert.That(pt.RoadClass("arruamento").MinCurveRadiusCm, Is.EqualTo(5_500), "from the radius table at 40 km/h");
             Assert.That(pt.RoadClass("zona_30").MinCurveRadiusCm, Is.EqualTo(2_500), "given on the class");
             Assert.That(pt.RoadClass("em").Owner, Is.EqualTo(GovernmentLevel.Municipality));
+
+            // Road classes govern the game's own kinds of road: their grade and clearance limits.
+            Assert.That(a.GameClass, Is.EqualTo("motorway"));
+            var limits = Rules.RoadLimitsOf(pt);
+            Assert.That(limits(Core.Roads.Lanes.RoadClass.Motorway), Is.EqualTo((0.04f, 5f)));
+            Assert.That(limits(Core.Roads.Lanes.RoadClass.Local), Is.EqualTo((0.12f, 4.5f)), "arruamento");
+            Assert.That(limits(Core.Roads.Lanes.RoadClass.Collector), Is.Null, "no class names collectors");
+            try
+            {
+                Core.Roads.RoadEngineering.Set(limits);
+                Assert.That(Core.Roads.RoadEngineering.MaxGrade(Core.Roads.Lanes.RoadClass.Collector), Is.EqualTo(0.12f), "the local street's");
+                Assert.That(Core.Roads.RoadEngineering.MinClearance(Core.Roads.Lanes.RoadClass.Motorway), Is.EqualTo(5f));
+            }
+            finally
+            {
+                Core.Roads.RoadEngineering.Reset();
+            }
         }
 
         [Test]

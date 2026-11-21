@@ -1,0 +1,298 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Simulation.Roads;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>Constant-slope roads: graded through layer 1, or on viaducts, within the grade limit.</summary>
+    public class RoadSlopeTests
+    {
+        /// <summary>Ground at <c>baseHeight</c> with a bump of <c>bump</c> metres (negative: a valley) centred on the origin.</summary>
+        sealed class Bump : IHeightSource
+        {
+            readonly float m_Base, m_Bump;
+
+            public Bump(float baseHeight, float bump)
+            {
+                m_Base = baseHeight;
+                m_Bump = bump;
+            }
+
+            public void FillTile(in MapDefinition map, TileKey key, float[] heights)
+            {
+                int step = 1 << key.Level;
+                for (int j = 0; j < HeightTile.Size; j++)
+                for (int i = 0; i < HeightTile.Size; i++)
+                {
+                    int gi = math.min(((key.X << HeightTile.Shift) + i) * step, map.SamplesX - 1);
+                    int gj = math.min(((key.Z << HeightTile.Shift) + j) * step, map.SamplesZ - 1);
+                    float2 p = map.Min + new float2(gi, gj) * map.CellSize;
+                    heights[(j << HeightTile.Shift) + i] = m_Base + m_Bump * math.exp(-math.lengthsq(p) / (120f * 120f));
+                }
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        World m_World;
+
+        EntityManager Em => m_World.EntityManager;
+        static TerrainMap Map => MapSession.Current;
+
+        [SetUp]
+        public void SetUp() => m_World = new World("Road Slope Test World");
+
+        [TearDown]
+        public void TearDown()
+        {
+            MapSession.Close();
+            RoadEngineering.Reset();
+            m_World.Dispose();
+        }
+
+        static void Open(float baseHeight, float bump) =>
+            MapSession.Open(new TerrainMap(MapDefinition.Create(2048f, 2048f, 8f), new Bump(baseHeight, bump)), "Bump");
+
+        static readonly Bezier3 AcrossTheMiddle = Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0));
+
+        int Build(in Bezier3 curve, RoadVerticalMode mode, out TerraformResult grading, out RoadGrading.StructureResult structures) =>
+            RoadNetworkEditor.BuildRoad(Em, curve, null, mode, TerraformContext.Game, out grading, out structures);
+
+        List<RoadSegment> Segments()
+        {
+            using EntityQuery q = Em.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<RoadSegment> all = q.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            return new List<RoadSegment>(all.ToArray());
+        }
+
+        [Test]
+        public void AConstantSlopeCutsStraightThroughAHill()
+        {
+            Open(20f, 40f);
+            int created = Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeGraded, out TerraformResult grading, out var structures);
+
+            Assert.That(created, Is.EqualTo(1));
+            Assert.That(structures.Length, Is.Zero, "no viaducts when the terrain adapts");
+            Assert.That(grading.Applied, Is.True);
+            Assert.That(grading.Cost, Is.EqualTo(grading.Volume * Terraformer.GameCostPerCubicMetre).Within(1.0));
+
+            // Both ends are at 20 m, so the road stays at 20 m and the hilltop is cut down to it.
+            Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(20f).Within(0.5f));
+            Assert.That(Map.BaseHeightAt(float2.zero), Is.EqualTo(60f).Within(0.01f), "layer 0 is untouched");
+
+            RoadSegment road = Segments()[0];
+            Assert.That(road.Vertical, Is.EqualTo(RoadVerticalMode.ConstantSlopeGraded));
+            Assert.That(road.Curve.Position(0.5f).y, Is.EqualTo(20f).Within(0.1f));
+        }
+
+        [Test]
+        public void FollowingTheTerrainClimbsTheSameHill()
+        {
+            Open(20f, 40f);
+            Build(AcrossTheMiddle, RoadVerticalMode.FollowTerrain, out _, out _);
+
+            // The profile follows the hill (within the grade limit), so the top is only trimmed.
+            Assert.That(Map.HeightAt(float2.zero), Is.GreaterThan(35f));
+            Assert.That(Segments()[0].Vertical, Is.EqualTo(RoadVerticalMode.FollowTerrain));
+        }
+
+        [Test]
+        public void AConstantSlopeFillsAValley()
+        {
+            Open(60f, -40f);
+            Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeGraded, out TerraformResult grading, out _);
+
+            Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(60f).Within(0.5f), "an embankment across the valley");
+            Assert.That(grading.Volume, Is.GreaterThan(10_000.0));
+        }
+
+        [Test]
+        public void AnElevatedRoadCrossesAValleyOnAViaduct()
+        {
+            Open(60f, -40f);
+            int created = Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out TerraformResult grading, out var structures);
+
+            Assert.That(created, Is.EqualTo(1));
+            Assert.That(structures.Length, Is.GreaterThan(100.0), "the deep middle of the valley is bridged");
+            Assert.That(structures.Length, Is.LessThan(800.0), "the shallow ends are embankments");
+            Assert.That(structures.Cost, Is.GreaterThan(structures.Length * 10.0 * RoadEngineering.ViaductCostPerSquareMetre));
+
+            // The valley floor under the viaduct is as it was.
+            Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(Map.BaseHeightAt(float2.zero)).Within(0.01f));
+            RoadSegment road = Segments()[0];
+            Assert.That(road.Vertical, Is.EqualTo(RoadVerticalMode.ConstantSlopeElevated));
+            Assert.That(road.OnStructureAt(0.5f, Map.HeightAt(float2.zero)), Is.True);
+            Assert.That(road.OnStructureAt(0.01f, Map.HeightAt(road.Curve.Position(0.01f).xz)), Is.False);
+
+            // Cheaper than an embankment there, and earthworks are only the approaches.
+            RoadPlan graded = RoadNetworkEditor.Plan(Em, Bezier3.Line(new float3(-400, 0, 50), new float3(400, 0, 50)), null,
+                RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
+            Assert.That(grading.Volume, Is.LessThan(graded.Earthworks.Volume));
+        }
+
+        [Test]
+        public void AViaductIsFreeInTheScenarioEditor()
+        {
+            Open(60f, -40f);
+            RoadNetworkEditor.BuildRoad(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.ScenarioEditor,
+                out TerraformResult grading, out var structures);
+            Assert.That(structures.Length, Is.GreaterThan(0.0));
+            Assert.That(structures.Cost, Is.Zero);
+            Assert.That(grading.Cost, Is.Zero);
+        }
+
+        [Test]
+        public void AConstantSlopeSteeperThanTheLimitIsRefused()
+        {
+            Open(20f, 40f);
+
+            // From the hilltop (60 m) down to 22 m in 200 m: 19 %.
+            var steep = Bezier3.Line(new float3(0, 0, 0), new float3(200, 0, 0));
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, steep, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.False);
+            Assert.That(plan.Issue, Is.EqualTo(RoadPlan.Problem.TooSteep));
+            Assert.That(plan.Grade, Is.GreaterThan(0.15f));
+            Assert.That(Build(steep, RoadVerticalMode.ConstantSlopeGraded, out _, out _), Is.Zero);
+            Assert.That(Map.HeightAt(new float2(100f, 0f)), Is.EqualTo(Map.BaseHeightAt(new float2(100f, 0f))).Within(0.01f), "nothing was graded");
+
+            // Following the terrain the same road is built: it bends to the ground instead.
+            Assert.That(Build(steep, RoadVerticalMode.FollowTerrain, out _, out _), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TheGradeLimitComesFromTheRuleset()
+        {
+            Open(20f, 40f);
+
+            // From 40 m on the hillside at x = 100 down to 20 m at x = 500: 5 %.
+            var run = Bezier3.Line(new float3(100, 0, 0), new float3(500, 0, 0));
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, run, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.True, $"{plan.Grade:P1} is within the default limit");
+            Assert.That(plan.MaxGrade, Is.EqualTo(RoadEngineering.DefaultMaxGrade));
+
+            RoadEngineering.Set(c => c == RoadClass.Local ? (plan.Grade * 0.5f, 4.5f) : ((float, float)?)null);
+            RoadPlan strict = RoadNetworkEditor.Plan(Em, run, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
+            Assert.That(strict.Issue, Is.EqualTo(RoadPlan.Problem.TooSteep));
+            Assert.That(strict.MaxGrade, Is.EqualTo(plan.Grade * 0.5f).Within(1e-6f));
+        }
+
+        [Test]
+        public void AViaductPassesOverARoadInTheValley()
+        {
+            Open(60f, -40f);
+            Assert.That(Build(Bezier3.Line(new float3(0, 0, -300), new float3(0, 0, 300)), RoadVerticalMode.FollowTerrain, out _, out _), Is.EqualTo(1));
+
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.True);
+            Assert.That(plan.GradeSeparations, Is.EqualTo(1));
+            Assert.That(plan.Junctions, Is.Zero);
+
+            Assert.That(Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out _, out _), Is.EqualTo(1), "one segment: no junction");
+            Assert.That(Segments().Count, Is.EqualTo(2), "the road below is not split");
+        }
+
+        [Test]
+        public void AGradedConstantSlopeCannotJoinARoadFarBelowIt()
+        {
+            Open(60f, -40f);
+            Build(Bezier3.Line(new float3(0, 0, -300), new float3(0, 0, 300)), RoadVerticalMode.FollowTerrain, out _, out _);
+
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
+            Assert.That(plan.Issue, Is.EqualTo(RoadPlan.Problem.CrossingHeight));
+        }
+
+        [Test]
+        public void AFollowTerrainRoadPassesUnderAViaduct()
+        {
+            Open(60f, -40f);
+            Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out _, out _);
+
+            int created = Build(Bezier3.Line(new float3(0, 0, -300), new float3(0, 0, 300)), RoadVerticalMode.FollowTerrain, out _, out _);
+            Assert.That(created, Is.EqualTo(1));
+            Assert.That(Segments().Count, Is.EqualTo(2), "no junction up on the viaduct");
+        }
+
+        [Test]
+        public void ConstantSlopeRoadsJoinLevelRoads()
+        {
+            Open(20f, 0f);
+            Build(Bezier3.Line(new float3(0, 0, -300), new float3(0, 0, 300)), RoadVerticalMode.FollowTerrain, out _, out _);
+
+            int created = Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out _, out var structures);
+            Assert.That(created, Is.EqualTo(2), "split at a junction with the level road");
+            Assert.That(structures.Length, Is.Zero, "nothing high enough to bridge on flat ground");
+            Assert.That(Segments().Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void TheElevatedPlanMarksWhatIsBridged()
+        {
+            Open(60f, -40f);
+            RoadPlan follow = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.FollowTerrain, TerraformContext.Game);
+            RoadPlan elevated = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game);
+            Assert.That(follow.Valid && elevated.Valid);
+            Assert.That(follow.OnStructure.Contains(true), Is.False, "only elevated roads have viaducts");
+            Assert.That(elevated.Structures.Length, Is.GreaterThan(0.0));
+            Assert.That(elevated.OnStructure.Contains(true));
+        }
+
+        [Test]
+        public void SplitsKeepTheVerticalMode()
+        {
+            Open(60f, -40f);
+            Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out _, out _);
+
+            // A road ending on the approach splits the elevated road there.
+            Build(Bezier3.Line(new float3(-300, 0, 0), new float3(-300, 0, 200)), RoadVerticalMode.FollowTerrain, out _, out _);
+            int elevated = 0;
+            foreach (RoadSegment s in Segments())
+            {
+                elevated += s.Vertical == RoadVerticalMode.ConstantSlopeElevated ? 1 : 0;
+            }
+
+            Assert.That(elevated, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TheVerticalModeSurvivesASave()
+        {
+            Open(60f, -40f);
+            Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out _, out _);
+
+            var sections = new SaveSection[] { new RoadSaveSection() };
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, sections, new List<string>());
+            using var other = new World("Road Slope Load World");
+            WorldSaver.Restore(other.EntityManager, chunks, sections, new List<string>());
+
+            using EntityQuery q = other.EntityManager.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<RoadSegment> loaded = q.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            Assert.That(loaded.Length, Is.EqualTo(1));
+            Assert.That(loaded[0].Vertical, Is.EqualTo(RoadVerticalMode.ConstantSlopeElevated));
+        }
+
+        [Test]
+        public void PlanningChangesNothing()
+        {
+            Open(20f, 40f);
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.True);
+            Assert.That(plan.Earthworks.Volume, Is.GreaterThan(1000.0));
+            Assert.That(plan.Earthworks.Cost, Is.EqualTo(plan.Earthworks.Volume * Terraformer.GameCostPerCubicMetre).Within(1.0));
+            Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(60f).Within(0.01f));
+            Assert.That(Segments().Count, Is.Zero);
+
+            // The plan's estimate is what building it moves.
+            Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeGraded, out TerraformResult grading, out _);
+            Assert.That(grading.Volume, Is.EqualTo(plan.Earthworks.Volume).Within(plan.Earthworks.Volume * 0.01));
+        }
+    }
+}

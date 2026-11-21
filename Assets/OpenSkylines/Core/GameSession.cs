@@ -21,6 +21,9 @@ namespace OpenSkylines.Core
         /// <summary>What concessionaires spent building the layers they run for the city (not the city's money).</summary>
         public static double ConcessionSpent;
 
+        /// <summary>Money the city spent on road structures (viaducts) this session.</summary>
+        public static double RoadStructureSpent;
+
         public static TerraformContext TerraformContext =>
             IsScenarioEditor ? TerraformContext.ScenarioEditor : TerraformContext.Game;
 
@@ -31,6 +34,7 @@ namespace OpenSkylines.Core
             TerraformSpent = 0;
             UtilitySpent = 0;
             ConcessionSpent = 0;
+            RoadStructureSpent = 0;
         }
     }
 }

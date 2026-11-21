@@ -34,6 +34,12 @@ namespace OpenSkylines.Presentation.Roads
         readonly List<Vector3> m_Normals = new List<Vector3>();
         readonly List<int>[] m_Triangles = { new List<int>(), new List<int>(), new List<int>() };
 
+        /// <summary>While true, points carry their own heights (a viaduct deck) instead of being laid on the ground.</summary>
+        bool m_OnDeck;
+
+        /// <summary>Where the outer edge of a road stops: the ground, or the underside of a deck.</summary>
+        float EdgeBottom => m_OnDeck ? -RoadEngineering.DeckDepth : 0f;
+
         public void Clear()
         {
             m_Vertices.Clear();
@@ -72,7 +78,33 @@ namespace OpenSkylines.Presentation.Roads
         /// from its cross-section: carriageway strips at asphalt height, sidewalks,
         /// verges and medians raised behind kerbs, dashed lines between traffic lanes.
         /// </summary>
-        public void AddSegment(in Bezier3 centre, float length, CrossSection section)
+        public void AddSegment(in Bezier3 centre, float length, CrossSection section) => AddSegment(centre, length, section, deck: false);
+
+        /// <summary>
+        /// As <see cref="AddSegment(in Bezier3, float, CrossSection)"/>; with <paramref name="deck"/>
+        /// the road is laid at the curve's own heights instead of on the ground, on
+        /// a deck <see cref="RoadEngineering.DeckDepth"/> deep, with piers down to the
+        /// ground wherever there is room under it.
+        /// </summary>
+        public void AddSegment(in Bezier3 centre, float length, CrossSection section, bool deck)
+        {
+            m_OnDeck = deck;
+            try
+            {
+                AddSegmentStrips(centre, length, section);
+                if (deck)
+                {
+                    AddDeckUnderside(centre, length, section.HalfWidth);
+                    AddPiers(centre, length, section.HalfWidth);
+                }
+            }
+            finally
+            {
+                m_OnDeck = false;
+            }
+        }
+
+        void AddSegmentStrips(in Bezier3 centre, float length, CrossSection section)
         {
             int lanes = section.Lanes.Count;
             var edges = new float2[lanes];
@@ -89,7 +121,7 @@ namespace OpenSkylines.Presentation.Roads
             {
                 float t = i / (float)steps;
                 float3 p = centre.Position(t);
-                p.y = 0f;
+                p.y = m_OnDeck ? p.y : 0f;
                 float3 r = centre.Right(t);
                 if (i > 0)
                 {
@@ -138,15 +170,15 @@ namespace OpenSkylines.Presentation.Roads
             float3 right = (r0 + r1) * 0.5f;
             if (raised)
             {
-                // Kerbs facing a lower strip beside it, and the outer edges down to the ground.
+                // Kerbs facing a lower strip beside it, and the outer edges down to the ground (or the deck's underside).
                 if (!leftRaised)
                 {
-                    AddWall(p0 + r0 * edge.x, p1 + r1 * edge.x, -right, outerLeft ? 0f : AsphaltY);
+                    AddWall(p0 + r0 * edge.x, p1 + r1 * edge.x, -right, outerLeft ? EdgeBottom : AsphaltY);
                 }
 
                 if (!rightRaised)
                 {
-                    AddWall(p0 + r0 * edge.y, p1 + r1 * edge.y, right, outerRight ? 0f : AsphaltY);
+                    AddWall(p0 + r0 * edge.y, p1 + r1 * edge.y, right, outerRight ? EdgeBottom : AsphaltY);
                 }
             }
             else
@@ -154,12 +186,12 @@ namespace OpenSkylines.Presentation.Roads
                 // A road with no sidewalk: the edge of the asphalt down to the ground.
                 if (outerLeft)
                 {
-                    AddWall(p0 + r0 * edge.x, p1 + r1 * edge.x, -right, 0f, AsphaltY);
+                    AddWall(p0 + r0 * edge.x, p1 + r1 * edge.x, -right, EdgeBottom, AsphaltY);
                 }
 
                 if (outerRight)
                 {
-                    AddWall(p0 + r0 * edge.y, p1 + r1 * edge.y, right, 0f, AsphaltY);
+                    AddWall(p0 + r0 * edge.y, p1 + r1 * edge.y, right, EdgeBottom, AsphaltY);
                 }
             }
         }
@@ -170,7 +202,8 @@ namespace OpenSkylines.Presentation.Roads
             float3 p1 = centre.Position(t1) + centre.Right(t1) * offset;
             float3 r0 = centre.Right(t0) * MarkingHalfWidth;
             float3 r1 = centre.Right(t1) * MarkingHalfWidth;
-            p0.y = p1.y = MarkingY;
+            p0.y = m_OnDeck ? p0.y + MarkingY : MarkingY;
+            p1.y = m_OnDeck ? p1.y + MarkingY : MarkingY;
             AddQuadUp(MarkingSubMesh, p0 - r0, p0 + r0, p1 + r1, p1 - r1);
         }
 
@@ -265,6 +298,144 @@ namespace OpenSkylines.Presentation.Roads
             }
         }
 
+        // ------------------------------------------------------------------ viaducts
+
+        /// <summary>The underside of a deck, facing down, so the road is solid seen from below.</summary>
+        void AddDeckUnderside(in Bezier3 centre, float length, float halfWidth)
+        {
+            int steps = math.max(1, (int)math.ceil(length / 3f));
+            float3 down = new float3(0f, -RoadEngineering.DeckDepth, 0f);
+            for (int i = 0; i < steps; i++)
+            {
+                float t0 = i / (float)steps, t1 = (i + 1) / (float)steps;
+                float3 p0 = centre.Position(t0) + down, p1 = centre.Position(t1) + down;
+                float3 r0 = centre.Right(t0) * halfWidth, r1 = centre.Right(t1) * halfWidth;
+                AddQuadDown(PavementSubMesh, p0 - r0, p0 + r0, p1 + r1, p1 - r1);
+            }
+        }
+
+        /// <summary>
+        /// Piers every <see cref="RoadEngineering.PierSpacing"/> metres where the
+        /// deck stands clear of the ground: concrete walls across the road, from a
+        /// little below the ground to the deck's underside.
+        /// </summary>
+        void AddPiers(in Bezier3 centre, float length, float halfWidth)
+        {
+            int count = (int)math.floor(length / RoadEngineering.PierSpacing);
+            float start = (length - count * RoadEngineering.PierSpacing) * 0.5f;
+            for (int i = 0; i <= count; i++)
+            {
+                float t = math.saturate((start + i * RoadEngineering.PierSpacing) / math.max(length, 0.01f));
+                float3 p = centre.Position(t);
+                float top = p.y - RoadEngineering.DeckDepth;
+                float ground = MapSession.GroundHeight(p.x, p.z);
+                if (top - ground < 1f)
+                {
+                    continue;
+                }
+
+                float3 along = centre.Direction(t) * (RoadEngineering.PierThickness * 0.5f);
+                float3 across = centre.Right(t) * (halfWidth * 0.6f);
+                AddBox(PavementSubMesh, new float3(p.x, 0f, p.z), along, across, ground - 0.5f, top);
+            }
+        }
+
+        /// <summary>
+        /// The road as planned, for the road tool: a strip at the profile's own
+        /// heights, submesh 0 on the ground or graded, submesh 2 where it is on a
+        /// viaduct (with its piers). Each piece starts at a <paramref name="pieceStarts"/> index.
+        /// </summary>
+        public void AddProfileStrip(IReadOnlyList<float3> profile, IReadOnlyList<bool> onStructure, IReadOnlyList<int> pieceStarts,
+            float halfWidth, float lift)
+        {
+            m_OnDeck = true;
+            try
+            {
+                float sinceLastPier = RoadEngineering.PierSpacing;
+                for (int k = 1; k < profile.Count; k++)
+                {
+                    if (Contains(pieceStarts, k))
+                    {
+                        continue;
+                    }
+
+                    float3 a = profile[k - 1], b = profile[k];
+                    float3 dir = math.normalizesafe(new float3(b.x - a.x, 0f, b.z - a.z));
+                    float3 r = Bezier3.RightOf(dir) * halfWidth;
+                    bool structure = onStructure[k - 1] || onStructure[k];
+                    int subMesh = structure ? MarkingSubMesh : AsphaltSubMesh;
+                    AddQuadUp(subMesh, a - r + Up(lift), a + r + Up(lift), b + r + Up(lift), b - r + Up(lift));
+
+                    sinceLastPier += math.distance(a.xz, b.xz);
+                    if (structure && sinceLastPier >= RoadEngineering.PierSpacing)
+                    {
+                        sinceLastPier = 0f;
+                        float ground = MapSession.GroundHeight(b.x, b.z);
+                        AddBox(MarkingSubMesh, new float3(b.x, 0f, b.z), dir * 0.5f, r * 0.15f, ground, b.y);
+                    }
+                }
+            }
+            finally
+            {
+                m_OnDeck = false;
+            }
+        }
+
+        static bool Contains(IReadOnlyList<int> list, int value)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] == value)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>An upright box centred on <paramref name="centre"/> (XZ), half-extents along two horizontal axes, from bottom to top.</summary>
+        void AddBox(int subMesh, float3 centre, float3 halfAlong, float3 halfAcross, float bottom, float top)
+        {
+            bool onDeck = m_OnDeck;
+            m_OnDeck = true;
+            float3 c0 = new float3(centre.x, bottom, centre.z), c1 = new float3(centre.x, top, centre.z);
+            float3[] corners = { -halfAlong - halfAcross, halfAlong - halfAcross, halfAlong + halfAcross, -halfAlong + halfAcross };
+            for (int i = 0; i < 4; i++)
+            {
+                float3 a = corners[i], b = corners[(i + 1) % 4];
+                float3 normal = math.normalizesafe(a + b);
+                float3 a0 = c0 + a, b0 = c0 + b, a1 = c1 + a, b1 = c1 + b;
+                if (math.dot(math.cross(b0 - a0, a1 - a0), normal) < 0f)
+                {
+                    (a0, b0) = (b0, a0);
+                    (a1, b1) = (b1, a1);
+                }
+
+                AddTriangle(subMesh, a0, b0, a1, normal);
+                AddTriangle(subMesh, a1, b0, b1, normal);
+            }
+
+            m_OnDeck = onDeck;
+        }
+
+        /// <summary>Adds a quad facing down, whatever order the points come in.</summary>
+        void AddQuadDown(int subMesh, float3 p0, float3 p1, float3 p2, float3 p3)
+        {
+            AddTriangleDown(subMesh, p0, p1, p2);
+            AddTriangleDown(subMesh, p0, p2, p3);
+        }
+
+        void AddTriangleDown(int subMesh, float3 p0, float3 p1, float3 p2)
+        {
+            if (math.cross(p1 - p0, p2 - p0).y > 0f)
+            {
+                (p1, p2) = (p2, p1);
+            }
+
+            AddTriangle(subMesh, p0, p1, p2, new float3(0f, -1f, 0f));
+        }
+
         // ------------------------------------------------------------------ previews
 
         /// <summary>A flat strip the width of the road, for tool previews and highlights.</summary>
@@ -341,8 +512,14 @@ namespace OpenSkylines.Presentation.Roads
         void AddWall(float3 a, float3 b, float3 facing, float bottom = AsphaltY, float top = PavementY)
         {
             float3 normal = math.normalizesafe(new float3(facing.x, 0f, facing.z));
-            float3 a0 = Flat(a) + Up(bottom), a1 = Flat(a) + Up(top);
-            float3 b0 = Flat(b) + Up(bottom), b1 = Flat(b) + Up(top);
+            if (!m_OnDeck)
+            {
+                a = Flat(a);
+                b = Flat(b);
+            }
+
+            float3 a0 = a + Up(bottom), a1 = a + Up(top);
+            float3 b0 = b + Up(bottom), b1 = b + Up(top);
 
             // Unity's front faces wind clockwise, which makes cross(p1-p0, p2-p0) the outward normal.
             if (math.dot(math.cross(b0 - a0, a1 - a0), normal) < 0f)
@@ -357,9 +534,12 @@ namespace OpenSkylines.Presentation.Roads
 
         void AddTriangle(int subMesh, float3 p0, float3 p1, float3 p2, float3 normal)
         {
-            p0.y += MapSession.GroundHeight(p0.x, p0.z);
-            p1.y += MapSession.GroundHeight(p1.x, p1.z);
-            p2.y += MapSession.GroundHeight(p2.x, p2.z);
+            if (!m_OnDeck)
+            {
+                p0.y += MapSession.GroundHeight(p0.x, p0.z);
+                p1.y += MapSession.GroundHeight(p1.x, p1.z);
+                p2.y += MapSession.GroundHeight(p2.x, p2.z);
+            }
 
             int index = m_Vertices.Count;
             m_Vertices.Add(p0);
