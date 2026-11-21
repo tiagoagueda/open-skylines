@@ -13,6 +13,7 @@ The game ships three packages you can read as examples:
 | --- | --- |
 | `core.rules` | `core.rules/default`: the municipality runs every service and sets every tax |
 | `core.rules-portugal` | `core.rules-portugal/portugal`: Portuguese local government, with the laws named |
+| `core.rules-france` | `core.rules-france/france`: French communes, a first version (elections, votes, taxes, owners, hierarchy) |
 | `core.scenarios` | `core.scenarios/river-town`: a village that unlocks services as it grows |
 
 All three live in `Assets/StreamingAssets/Packages/`.
@@ -50,6 +51,7 @@ return {
   name = "Portugal",
   country = "PT",                  -- ISO code, or leave out for a generic ruleset
   description = "...",
+  governance = "portugal",         -- the government hierarchy (GOVERNANCE.md); default core.rules/generic
   elections = { ... },
   approvals = { ... },
   taxes = { ... },
@@ -126,8 +128,10 @@ approvals = {
 The kinds of decision the game asks about are `budget`, `tax_rate`,
 `fees`, `loan`, `land_use_plan_change`, `expropriation`,
 `contested_project`, `works`, `service_level`, `transit_line`,
-`sell_land`, `concession`, `annexation`, `merger` and
-`heritage_demolition`. A kind the ruleset leaves out is the mayor's alone.
+`sell_land`, `concession`, `annexation`, `merger`,
+`heritage_demolition`, and `office_appointment` and `office_dismissal`
+for offices of the hierarchy marked `appointment_vote` or
+`dismissal_vote` (see [GOVERNANCE.md](GOVERNANCE.md)). A kind the ruleset leaves out is the mayor's alone.
 Mods may add new kinds.
 
 ### Taxes

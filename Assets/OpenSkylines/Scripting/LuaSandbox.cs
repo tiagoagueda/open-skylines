@@ -56,8 +56,8 @@ namespace OpenSkylines.Scripting
         /// <summary>Where print and game.log go. Defaults to the Unity console.</summary>
         public Action<string> Log { get; set; }
 
-        /// <summary>Where game.command sends commands. Defaults to <see cref="CommandQueue.Enqueue"/>.</summary>
-        public Action<ISimCommand> CommandSink { get; set; } = CommandQueue.Enqueue;
+        /// <summary>Where game.command sends commands. Defaults to <see cref="CommandQueue.EnqueueFromRules"/>: scripts are the rules, never refused by an office.</summary>
+        public Action<ISimCommand> CommandSink { get; set; } = CommandQueue.EnqueueFromRules;
 
         public LuaTable Globals => m_State.Environment;
 

@@ -272,6 +272,7 @@ namespace OpenSkylines.UI
             CameraCommands.Register();
             UtilityConsole.Register();
             GeologyConsole.Register();
+            GovernanceConsole.Register();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

@@ -38,6 +38,9 @@ namespace OpenSkylines.Scripting
         public string Country { get; private set; }
 
         public ElectionRules Elections { get; private set; }
+
+        /// <summary>The government hierarchy: tiers, offices, who appoints whom, what each office may do (docs/GOVERNANCE.md).</summary>
+        public Core.Politics.GovernanceDefinition Governance { get; private set; }
         public int ElectionTermYears => Elections.TermYears;
         public IReadOnlyList<TaxRule> Taxes { get; private set; }
         public IReadOnlyList<LandUseClass> LandUseClasses { get; private set; }
@@ -120,7 +123,15 @@ namespace OpenSkylines.Scripting
         public static List<Ruleset> LoadAll(IEnumerable<ModPackage> loadOrder, in SimClock clock, List<string> errors = null)
         {
             var result = new List<Ruleset>();
-            foreach (ModPackage package in loadOrder)
+            List<ModPackage> packages = loadOrder.ToList();
+
+            // Hierarchies first: a ruleset may name one from any package it depends on.
+            foreach (ModPackage package in packages)
+            {
+                GovernanceCatalog.LoadPackage(package, errors);
+            }
+
+            foreach (ModPackage package in packages)
             {
                 foreach (string path in package.Manifest.Rulesets)
                 {
@@ -143,8 +154,11 @@ namespace OpenSkylines.Scripting
             return result;
         }
 
-        public static Ruleset Load(ModPackage package, string path, in SimClock clock) =>
-            FromSource(package.Id, package.ReadText(path), path, clock);
+        public static Ruleset Load(ModPackage package, string path, in SimClock clock)
+        {
+            GovernanceCatalog.LoadPackage(package);
+            return FromSource(package.Id, package.ReadText(path), path, clock);
+        }
 
         public static Ruleset FromSource(string packageId, string source, string chunkName, in SimClock clock)
         {
@@ -166,6 +180,18 @@ namespace OpenSkylines.Scripting
                 r.Description = reader.String("description", string.Empty);
                 r.Country = reader.String("country", string.Empty);
                 r.Elections = ReadElections(reader);
+                r.Governance = ReadGovernance(reader, packageId);
+                if (reader.Has("governance"))
+                {
+                    // A hierarchy the ruleset chose must fit its elections.
+                    foreach (Core.Politics.GovernmentBody body in r.Governance.Bodies.Where(b => b.Elections != null))
+                    {
+                        if (r.Elections.Bodies.All(e => e.Id != body.Elections))
+                        {
+                            throw reader.Error($"governance body '{body.Id}' is elected as '{body.Elections}', which is not in elections.bodies");
+                        }
+                    }
+                }
                 r.Taxes = ReadTaxes(reader);
                 r.LandUseClasses = ReadLandUse(reader);
                 r.Zones = r.LandUseClasses.Select(c => c.Rules).ToList();
@@ -189,6 +215,28 @@ namespace OpenSkylines.Scripting
         }
 
         // ---- reading ---------------------------------------------------------
+
+        /// <summary>The <c>governance</c> entry: a hierarchy's id, an inline table, or nothing for the generic one.</summary>
+        static Core.Politics.GovernanceDefinition ReadGovernance(LuaTableReader root, string packageId)
+        {
+            LuaValue v = root.Raw("governance");
+            if (v.Type == LuaValueType.Nil)
+            {
+                return GovernanceCatalog.Resolve(null, packageId, root.Where);
+            }
+
+            if (v.TryRead(out string id))
+            {
+                return GovernanceCatalog.Resolve(id, packageId, root.Where);
+            }
+
+            if (v.TryRead(out LuaTable inline))
+            {
+                return GovernanceCatalog.FromTable(inline, packageId, $"{root.Where}: governance");
+            }
+
+            throw root.Error("'governance' must be the id of a hierarchy (\"core.rules/generic\") or a table");
+        }
 
         static ElectionRules ReadElections(LuaTableReader root)
         {

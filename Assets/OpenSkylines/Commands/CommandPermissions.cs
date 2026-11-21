@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core.Politics;
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>A command that names the permission it needs itself (mods' commands do this).</summary>
+    public interface IGovernedCommand
+    {
+        /// <summary>The permission the issuer needs (<see cref="Permissions"/>), or null for none.</summary>
+        string Permission { get; }
+    }
+
+    /// <summary>A command that needs to know who issued it (appointments, dismissals).</summary>
+    public interface IIssuedCommand
+    {
+        int Issuer { get; set; }
+    }
+
+    /// <summary>
+    /// The permission each of the game's commands needs, checked against the
+    /// issuer's offices before it applies (<see cref="ApplyCommandsSystem"/>).
+    /// Commands not listed (scripts' bookkeeping, demos, cheats, the map
+    /// editor) need none. The table is the single place to look up which
+    /// office may do what; docs/GOVERNANCE.md lists it for players.
+    /// </summary>
+    public static class CommandPermissions
+    {
+        static readonly Dictionary<Type, string> s_ByType = new Dictionary<Type, string>
+        {
+            // Roads and the ground.
+            { typeof(BuildRoadCommand), Permissions.RoadsBuild },
+            { typeof(BuildRoadGridCommand), Permissions.RoadsBuild },
+            { typeof(SetCrossSectionCommand), Permissions.RoadsBuild },
+            { typeof(BulldozeRoadCommand), Permissions.RoadsDemolish },
+            { typeof(TerraformCommand), Permissions.TerrainShape },
+
+            // Planning and buildings.
+            { typeof(PaintZoneCommand), Permissions.PlanningZone },
+            { typeof(ChangeLandUsePlanCommand), Permissions.PlanningLandUsePlan },
+            { typeof(PlaceBuildingCommand), Permissions.BuildingsPlace },
+            { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
+            { typeof(PlaceAssetsCommand), Permissions.PropsPlace },
+            { typeof(RemovePlacedAssetsCommand), Permissions.PropsPlace },
+            { typeof(ClearPlacedAssetsCommand), Permissions.PropsPlace },
+
+            // Utilities.
+            { typeof(PlaceUtilityFacilityCommand), Permissions.UtilitiesBuild },
+            { typeof(BuildUtilityLineCommand), Permissions.UtilitiesBuild },
+            { typeof(LayRoadUtilityCommand), Permissions.UtilitiesBuild },
+            { typeof(RemoveUtilityCommand), Permissions.UtilitiesRemove },
+            { typeof(SetUtilityOperatorCommand), Permissions.UtilitiesOperator },
+
+            // Transport.
+            { typeof(PlaceTransportFacilityCommand), Permissions.TransportFacilities },
+            { typeof(RemoveTransportFacilityCommand), Permissions.TransportRemove },
+            { typeof(AddBusLineCommand), Permissions.TransportLines },
+            { typeof(SetBusLineBusesCommand), Permissions.TransportLines },
+            { typeof(RemoveBusLineCommand), Permissions.TransportLines },
+
+            // Money.
+            { typeof(SetTaxRateCommand), Permissions.FinanceTaxes },
+            { typeof(SetFeeCommand), Permissions.FinanceFees },
+            { typeof(TakeLoanCommand), Permissions.FinanceLoans },
+            { typeof(RepayLoanCommand), Permissions.FinanceLoans },
+            { typeof(ApplyForGrantCommand), Permissions.FinanceGrants },
+            { typeof(SetIncentiveCommand), Permissions.FinanceIncentives },
+
+            // Politics.
+            { typeof(SetPartyVoteCommand), Permissions.PoliticsVote },
+            { typeof(CallReferendumCommand), Permissions.PoliticsReferendum },
+            { typeof(StartPetitionCommand), Permissions.PoliticsPetition },
+            { typeof(WithdrawProposalCommand), Permissions.PoliticsPropose },
+            { typeof(DecideProposalCommand), Permissions.PoliticsDecide },
+            { typeof(ProposeCoalitionCommand), Permissions.PoliticsCoalition },
+            { typeof(EndCoalitionCommand), Permissions.PoliticsCoalition },
+            { typeof(MakePromiseCommand), Permissions.PoliticsCampaign },
+            { typeof(SetCampaignSpendingCommand), Permissions.PoliticsCampaign },
+            { typeof(NoConfidenceCommand), Permissions.PoliticsMotion },
+
+            // The game itself: the host's.
+            { typeof(SetCalendarPaceCommand), Permissions.GamePace },
+            { typeof(SetWeatherCommand), Permissions.GameWeather },
+        };
+
+        /// <summary>The permission <paramref name="command"/> needs, or null for none.</summary>
+        public static string For(ISimCommand command)
+        {
+            if (command is IGovernedCommand governed)
+            {
+                return governed.Permission;
+            }
+
+            return command != null && s_ByType.TryGetValue(command.GetType(), out string permission) ? permission : null;
+        }
+
+        /// <summary>Every command type the table governs, with its permission, for docs and tests.</summary>
+        public static IEnumerable<KeyValuePair<Type, string>> Table => s_ByType;
+    }
+}
