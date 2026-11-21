@@ -87,8 +87,8 @@ beaches dune sand, and quarries and bare rock that say what they dig or
 expose (`resource=*`, `rock=*`, `geological=*`) the matching unit, spread
 over at least 400 m around them because a quarry shows the rock of the
 country (sand and gravel pits only mark their own terrace). Cells with no
-hint stay unknown and fall back to the generator, so imported data can be
-partial. Maps imported before 21 November 2026 have no hints and are fully
+hint stay unknown and are filled by the generator as tiles load
+(`FallbackCategorySource`), so imported data can be partial. Maps imported before 21 November 2026 have no hints and are fully
 generated; import them again to get them.
 
 A real lithology map (bedrock from a geological survey) is not imported
@@ -100,6 +100,13 @@ yet; that is the next step.
 repaints units through `PaintGeologyCommand`, only in the scenario editor;
 in a game the ground is what it is. Changes save as layer overrides with
 the scenario or game, like the land-use plan.
+
+## Seeing it
+
+The Geology map mode (the gem in the map modes bar) colours the terrain by
+unit; `geology` in the console (see [COMMANDS.md](COMMANDS.md)) describes
+the column where the camera looks. The underground view draws the layers
+in section.
 
 ## Where it is used
 

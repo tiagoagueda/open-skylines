@@ -90,4 +90,43 @@ namespace OpenSkylines.Core.Terrain.Layers
 
         public void Dispose() { }
     }
+
+    /// <summary>
+    /// Cells from a primary source (a real map's imported hints), with the
+    /// cells it leaves at 0 (unknown) filled from a fallback (the generator).
+    /// </summary>
+    public sealed class FallbackCategorySource : ICategorySource
+    {
+        readonly ICategorySource m_Primary;
+        readonly ICategorySource m_Fallback;
+        byte[] m_Scratch;
+
+        public FallbackCategorySource(ICategorySource primary, ICategorySource fallback)
+        {
+            m_Primary = primary;
+            m_Fallback = fallback;
+        }
+
+        public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
+        {
+            m_Primary.FillTile(layer, key, cells);
+            if (System.Array.IndexOf(cells, (byte)0) < 0)
+            {
+                return;
+            }
+
+            m_Scratch ??= new byte[cells.Length];
+            m_Fallback.FillTile(layer, key, m_Scratch);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                if (cells[i] == 0) cells[i] = m_Scratch[i];
+            }
+        }
+
+        public void Dispose()
+        {
+            m_Primary.Dispose();
+            m_Fallback.Dispose();
+        }
+    }
 }

@@ -11,8 +11,10 @@ using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Presentation.Audio;
 using OpenSkylines.Presentation.Cameras;
+using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation;
 using Unity.Entities;
@@ -284,6 +286,26 @@ namespace OpenSkylines.UI
                 });
             }
 
+            // The geology units under the map (details: the geology console command).
+            HudRegistry.Register(new HudOverlay
+            {
+                Id = "geology", Name = "Geology", Icon = IconKind.Geology,
+                IsShown = () => MapSession.HasMap && TerrainRenderer.Overlay == MapSession.Current.Geology,
+                Show = shown =>
+                {
+                    if (!MapSession.HasMap) return;
+                    if (shown)
+                    {
+                        TerrainRenderer.Overlay = MapSession.Current.Geology;
+                        TerrainRenderer.OverlayColours = v => GeologyLayer.Colour((OpenSkylines.Core.Geology.GeologyUnit)v);
+                    }
+                    else if (TerrainRenderer.Overlay == MapSession.Current.Geology)
+                    {
+                        TerrainRenderer.Overlay = null;
+                    }
+                },
+            });
+
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
 
@@ -292,7 +314,6 @@ namespace OpenSkylines.UI
                 HudRegistry.Register(new HudOverlay { Id = id, Name = name, Icon = icon, Coming = coming });
             Coming("traffic", "Traffic", IconKind.Traffic, "Arrives with cars on the roads (M1).");
             Coming("zoning", "Zoning", IconKind.Zoning, "Arrives with zoning and buildings (M2).");
-            Coming("geology", "Geology", IconKind.Geology, "Arrives with the subsurface layers (M3).");
             Coming("landvalue", "Land value", IconKind.LandValue, "Arrives with the environment fields (M4).");
             Coming("pollution", "Pollution", IconKind.Pollution, "Arrives with the environment fields (M4).");
             Coming("noise", "Noise", IconKind.Sound, "Arrives with the environment fields (M4).");
