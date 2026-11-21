@@ -294,7 +294,7 @@ namespace OpenSkylines.Presentation.Utilities
                     else if (m_Valid && segment != m_LastModuleSegment)
                     {
                         // Dragging lays the cable or main along every road the cursor passes over.
-                        Send(new SetRoadModuleCommand(ground, ModuleKind, ModuleRating, !keyboard.shiftKey.isPressed));
+                        Send(new LayRoadUtilityCommand(ground, ModuleKind, ModuleRating, !keyboard.shiftKey.isPressed));
                         m_LastModuleSegment = segment;
                     }
 

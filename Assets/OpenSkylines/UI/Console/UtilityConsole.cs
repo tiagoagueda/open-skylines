@@ -123,8 +123,8 @@ namespace OpenSkylines.UI
                     float mid = -half + (j + 0.5f) * block;
                     foreach (float3 p in new[] { new float3(mid, 0f, line), new float3(line, 0f, mid) })
                     {
-                        CommandQueue.Enqueue(new SetRoadModuleCommand(p, UtilityKind.Power, 4));
-                        CommandQueue.Enqueue(new SetRoadModuleCommand(p, UtilityKind.Water, 150));
+                        CommandQueue.Enqueue(new LayRoadUtilityCommand(p, UtilityKind.Power, 4));
+                        CommandQueue.Enqueue(new LayRoadUtilityCommand(p, UtilityKind.Water, 150));
                     }
                 }
             }

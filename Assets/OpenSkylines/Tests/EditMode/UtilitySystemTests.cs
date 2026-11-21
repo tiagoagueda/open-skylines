@@ -45,8 +45,8 @@ namespace OpenSkylines.Tests
                 {
                     foreach (float3 p in new[] { new float3(mid, 0, line), new float3(line, 0, mid) })
                     {
-                        Apply(new SetRoadModuleCommand(p, UtilityKind.Power, 4));
-                        Apply(new SetRoadModuleCommand(p, UtilityKind.Water, 150));
+                        Apply(new LayRoadUtilityCommand(p, UtilityKind.Power, 4));
+                        Apply(new LayRoadUtilityCommand(p, UtilityKind.Water, 150));
                     }
                 }
             }

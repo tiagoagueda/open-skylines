@@ -186,7 +186,8 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   with low voltage, and service reservoirs, towers and booster pumps with
   street mains, as in Portugal. Each municipal layer is run directly or
   handed to a concessionaire (`utility operator`); building costs go to the
-  city, or to the concessionaire. A scenario can lock `utility.electricity`
+  city's budget (`construction:utilities`, refused when it cannot afford
+  them), or to the concessionaire. A scenario can lock `utility.electricity`
   and `utility.water`. `power_supplied` and `water_supplied` are statistics
   rulesets can read.
 - **Drawn networks and road modules.** Lines run between points (poles,

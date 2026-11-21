@@ -87,6 +87,10 @@ msgstr ""
 msgid "Unlocked: {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/UtilityCommands.cs
+msgid "The city cannot afford it."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
 #, csharp-format
 msgid "{0} went bankrupt"

@@ -1,4 +1,6 @@
 using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Utilities;
@@ -43,6 +45,11 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             FacilityType type = UtilityCatalog.Facility(Type);
+            if (type != null && (Reason = CannotAfford(entityManager, type.Layer, type.CostCents, Editor)) != null)
+            {
+                return;
+            }
+
             Placed = UtilityEditor.PlaceFacility(entityManager, type, Position, Yaw, Editor, CapacityOverride, out string reason, out long cost);
             Reason = reason;
             if (Placed != Entity.Null)
@@ -66,7 +73,26 @@ namespace OpenSkylines.Commands
             }
 
             GameSession.UtilitySpent += cents / 100.0;
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            if (budget != null)
+            {
+                budget.Pay("construction:utilities", cents);
+                budget.ReportProject("utilities", cents);
+            }
+
             return cents;
+        }
+
+        /// <summary>Why the city cannot pay for this now (it runs the layer itself and the budget is short), or null.</summary>
+        internal static string CannotAfford(EntityManager em, UtilityLayer layer, long cents, bool editor)
+        {
+            if (editor || cents <= 0 || UtilityEditor.OperatorOf(em, layer) == UtilityOperator.Concession)
+            {
+                return null;
+            }
+
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            return budget == null || budget.CanAfford(cents) ? null : Translations.Mark("The city cannot afford it.");
         }
     }
 
@@ -102,6 +128,12 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             LineType type = UtilityCatalog.Line(Type);
+            long estimate = type == null ? 0 : (long)(type.CostCentsPerKm * (double)math.distance(From.xz, To.xz) / 1000.0);
+            if (type != null && (Reason = CannotAfford(entityManager, type.Layer, estimate, Editor)) != null)
+            {
+                return;
+            }
+
             Built = UtilityEditor.BuildLine(entityManager, type, From, To, Editor, out string reason, out long cost);
             Reason = reason;
             if (Built != Entity.Null)
@@ -131,10 +163,11 @@ namespace OpenSkylines.Commands
 
     /// <summary>
     /// Lays (or takes out) a power cable or water main under the road nearest a
-    /// point, as a module of its cross-section. A stand-in until the roads'
-    /// own cross-section command does this; then this command goes.
+    /// point. The road's cross-section gains or loses the module through the
+    /// roads' own edit; this command adds what utilities decide: whether the
+    /// ruleset and scenario let the municipality build it, and who pays.
     /// </summary>
-    public sealed class SetRoadModuleCommand : ISimCommand
+    public sealed class LayRoadUtilityCommand : ISimCommand
     {
         public readonly float3 Point;
         public readonly UtilityKind Kind;
@@ -145,7 +178,7 @@ namespace OpenSkylines.Commands
         public bool Changed { get; private set; }
         public long CostCents { get; private set; }
 
-        public SetRoadModuleCommand(float3 point, UtilityKind kind, ushort rating, bool add = true)
+        public LayRoadUtilityCommand(float3 point, UtilityKind kind, ushort rating, bool add = true)
         {
             Point = point;
             Kind = kind;
@@ -162,7 +195,7 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            Changed = UtilityEditor.SetRoadModule(entityManager, Point, Kind, Rating, Add, out long cost);
+            Changed = UtilityEditor.SetRoadModule(entityManager, Point, Kind, Rating, Add, GameSession.TerraformContext, out long cost);
             if (Changed)
             {
                 CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, Editor);

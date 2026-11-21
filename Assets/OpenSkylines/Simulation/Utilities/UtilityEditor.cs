@@ -3,6 +3,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
@@ -520,69 +521,47 @@ namespace OpenSkylines.Simulation.Utilities
         }
 
         /// <summary>
-        /// Adds (or removes) an underground module to the road segment nearest p.
-        /// A stand-in until the roads' cross-section command owns this.
-        /// Returns false when there is no road there, or nothing to change.
+        /// Lays (or takes out) a utility line under the road segment nearest p,
+        /// through the road's own cross-section (<see cref="CrossSectionEdits.WithModule"/>
+        /// and <see cref="RoadNetworkEditor.SetCrossSection"/>), so the road
+        /// stays the one owner of what lies under it. Returns false when there is
+        /// no road there or nothing changes; the cost is the line's, per length.
         /// </summary>
-        public static bool SetRoadModule(EntityManager em, float3 p, UtilityKind kind, ushort rating, bool add, out long costCents)
+        public static bool SetRoadModule(EntityManager em, float3 p, UtilityKind kind, ushort rating, bool add, TerraformContext context, out long costCents)
         {
             costCents = 0;
-            Entity segment = RoadNetworkEditor.FindSegment(em, p, RoadSpec.HalfWidth + 4f, out _);
+            Entity segment = RoadNetworkEditor.FindSegment(em, p, RoadSpec.SnapRadius, out _);
             if (segment == Entity.Null)
             {
                 return false;
             }
 
-            DynamicBuffer<SegmentUndergroundModule> modules = em.HasBuffer<SegmentUndergroundModule>(segment)
-                ? em.GetBuffer<SegmentUndergroundModule>(segment)
-                : em.AddBuffer<SegmentUndergroundModule>(segment);
-
-            int found = -1;
-            for (int i = 0; i < modules.Length; i++)
+            CrossSection section = SegmentCrossSection.Read(em, segment);
+            bool has = false;
+            foreach (UndergroundModule m in section.Modules)
             {
-                UndergroundModule m = modules[i].Module;
-                if (m.Kind == kind && (kind != UtilityKind.Power || m.Rating == rating))
+                if (m.Kind == kind && (!add || m.Rating == rating))
                 {
-                    found = i;
-                    break;
+                    has = true;
                 }
+            }
+
+            if (add == has)
+            {
+                return false;
+            }
+
+            if (!RoadNetworkEditor.SetCrossSection(em, segment, section.WithModule(kind, add, rating), context, out _))
+            {
+                return false;
             }
 
             if (add)
             {
-                if (found >= 0 && modules[found].Module.Rating == rating)
-                {
-                    return false;
-                }
-
-                var module = new SegmentUndergroundModule(UndergroundModule.Standard(kind, rating));
-                if (found >= 0)
-                {
-                    modules[found] = module;   // a bigger or smaller water main replaces the old one
-                }
-                else
-                {
-                    modules.Add(module);
-                }
-
                 LineType type = UtilityCatalog.ForModule(kind, rating);
                 costCents = type == null ? 0 : (long)(type.CostCentsPerKm * (double)em.GetComponentData<RoadSegment>(segment).Length / 1000.0);
             }
-            else
-            {
-                if (found < 0)
-                {
-                    return false;
-                }
 
-                modules.RemoveAt(found);
-            }
-
-            // Roads rebuild what depends on their cross-section when their version changes.
-            Entity network = RoadNetworkEditor.GetOrCreateNetwork(em);
-            RoadNetwork rn = em.GetComponentData<RoadNetwork>(network);
-            rn.Version++;
-            em.SetComponentData(network, rn);
             Bump(em);
             return true;
         }
