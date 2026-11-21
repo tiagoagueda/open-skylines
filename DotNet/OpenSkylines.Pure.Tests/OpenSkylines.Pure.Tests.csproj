@@ -22,6 +22,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\ModdingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SkyTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PoliticsModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TransportModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UtilityModelTests.cs" />
   </ItemGroup>
 

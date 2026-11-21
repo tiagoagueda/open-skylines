@@ -51,6 +51,9 @@ namespace OpenSkylines.Scripting
         public TrafficRules Traffic { get; private set; }
         public DebtRules Debt { get; private set; }
 
+        /// <summary>Costs and parking charges of car parks, bus depots and stops (owners come from <see cref="NetworkOwner"/>).</summary>
+        public Core.Transport.TransportRules TransportFacilities { get; private set; }
+
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
         readonly LuaSandbox m_Sandbox;
@@ -169,6 +172,7 @@ namespace OpenSkylines.Scripting
                 r.ReadNetworks(reader);
                 r.Traffic = ReadTraffic(reader);
                 r.Debt = ReadDebt(reader);
+                r.TransportFacilities = ReadTransportFacilities(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -566,6 +570,54 @@ namespace OpenSkylines.Scripting
                 RevenueMultipleMilli = (int)(d?.Fixed("revenue_multiple", 1000, 0, 0, 100_000) ?? 0),
                 Years = (int)(d?.Integer("years", 1, 1, 10) ?? 1),
             };
+        }
+
+        /// <summary>
+        /// The <c>transport_facilities</c> table: per type of car park, depot
+        /// and stop (keys as in <see cref="Core.Transport.TransportFacilityType.CostKey"/>)
+        /// building and running costs in euros, and the hourly parking
+        /// charges. Types left out keep the game's defaults.
+        /// </summary>
+        static Core.Transport.TransportRules ReadTransportFacilities(LuaTableReader root)
+        {
+            Core.Transport.TransportRules rules = Core.Transport.TransportRules.Default();
+            LuaTableReader t = root.Table("transport_facilities");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            const long MaxCents = 100_000_000_000;   // €1 000 million
+            var known = new HashSet<string>(rules.CostKeys, StringComparer.Ordinal) { "parking_fee_per_hour", "street_parking_fee_per_hour" };
+            foreach ((string key, LuaValue value) in t.Entries())
+            {
+                if (!known.Contains(key))
+                {
+                    throw t.Error($"unknown entry '{key}' (expected {string.Join(", ", known.OrderBy(k => k, StringComparer.Ordinal))})");
+                }
+
+                if (key.EndsWith("_per_hour", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                LuaTableReader c = t.Child(value, key);
+                Core.Transport.TransportCost d = rules.Cost(key);
+                rules.SetCost(key, new Core.Transport.TransportCost
+                {
+                    PerSpaceCents = c.Fixed("cost_per_space", 100, d.PerSpaceCents, 0, MaxCents),
+                    PerBayCents = c.Fixed("cost_per_bay", 100, d.PerBayCents, 0, MaxCents),
+                    FixedCents = c.Fixed("cost", 100, d.FixedCents, 0, MaxCents),
+                    DeeperLevelPremiumBp = (int)c.Fixed("deeper_level_premium", 10_000, d.DeeperLevelPremiumBp, 0, 100_000),
+                    UpkeepPerSpaceCents = c.Fixed("upkeep_per_space", 100, d.UpkeepPerSpaceCents, 0, MaxCents),
+                    UpkeepPerBayCents = c.Fixed("upkeep_per_bay", 100, d.UpkeepPerBayCents, 0, MaxCents),
+                    UpkeepFixedCents = c.Fixed("upkeep", 100, d.UpkeepFixedCents, 0, MaxCents),
+                });
+            }
+
+            rules.ParkingFeePerHourCents = t.Fixed("parking_fee_per_hour", 100, rules.ParkingFeePerHourCents, 0, 100_000);
+            rules.StreetParkingFeePerHourCents = t.Fixed("street_parking_fee_per_hour", 100, rules.StreetParkingFeePerHourCents, 0, 100_000);
+            return rules;
         }
 
         static void RejectDuplicates(IEnumerable<string> ids, string what, string where)

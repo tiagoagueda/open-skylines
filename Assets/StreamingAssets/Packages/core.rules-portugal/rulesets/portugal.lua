@@ -195,8 +195,25 @@ return {
     -- IP and CP for heavy rail; the Lisbon and Porto metros are state companies.
     rail = { heavy = "state", metro = "state", light_rail = "state", tram = "municipality" },
     -- Municipal lines are the municipality's; integrated passes and fare
-    -- zones belong to the metropolitan authority (Lei 52/2015).
-    transit = { authority = "municipality", integrated_fares = "intermunicipal" },
+    -- zones belong to the metropolitan authority (Lei 52/2015). Municipal
+    -- bus services, their depots and stops are the municipality's to run.
+    transit = { authority = "municipality", integrated_fares = "intermunicipal", bus = "municipality" },
+    -- Public car parks and kerbside parking are municipal, often run by a
+    -- municipal company (EMEL in Lisbon).
+    parking = { off_street = "municipality", street = "municipality" },
+  },
+
+  -- Car parks, bus depots and stops, at Portuguese prices (euros; running
+  -- costs a year). Kerbside parking in town centres is charged.
+  transport_facilities = {
+    surface_parking = { cost_per_space = 2000, upkeep_per_space = 80 },
+    parking_garage = { cost_per_space = 16000, upkeep_per_space = 350 },
+    underground_parking = { cost_per_space = 25000, deeper_level_premium = 0.15, upkeep_per_space = 500 },
+    bus_depot = { cost_per_bay = 180000, upkeep_per_bay = 5000 },
+    bus_stop = { cost = 1500, upkeep = 120 },
+    bus_shelter = { cost = 9000, upkeep = 500 },
+    parking_fee_per_hour = 0.80,
+    street_parking_fee_per_hour = 0.60,
   },
 
   -- Road code ---------------------------------------------------------------

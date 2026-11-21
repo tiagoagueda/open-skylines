@@ -1,0 +1,138 @@
+using System;
+using System.Collections.Generic;
+
+namespace OpenSkylines.Core.Transport
+{
+    /// <summary>Who owns public car parks or the buses. The player builds what the municipality owns.</summary>
+    public enum TransportOwner : byte
+    {
+        Municipal,
+        /// <summary>A metropolitan transport authority or an association of municipalities.</summary>
+        Regional,
+        State,
+        /// <summary>Private operators: the municipality cannot build them.</summary>
+        Private,
+    }
+
+    /// <summary>What one kind of facility costs to build and run, in euro cents.</summary>
+    public sealed class TransportCost
+    {
+        /// <summary>Car parks: building cost of one bay on the first level.</summary>
+        public long PerSpaceCents;
+
+        /// <summary>Depots: building cost of one bus bay.</summary>
+        public long PerBayCents;
+
+        /// <summary>Building cost of the facility itself, on top of the per-space or per-bay cost.</summary>
+        public long FixedCents;
+
+        /// <summary>Underground car parks: each level below the first costs this much more per bay, in basis points (1500 = 15 %): deeper excavation, more shoring, more pumping.</summary>
+        public int DeeperLevelPremiumBp;
+
+        /// <summary>Running cost a year: per bay (car parks), per bus bay (depots) and fixed.</summary>
+        public long UpkeepPerSpaceCents;
+        public long UpkeepPerBayCents;
+        public long UpkeepFixedCents;
+    }
+
+    /// <summary>
+    /// Ownership, costs and parking charges of car parks, bus depots and stops.
+    /// Read from the ruleset's <c>networks</c> (owners of <c>parking</c> and
+    /// <c>transit.bus</c>) and <c>transport_facilities</c> tables when a
+    /// ruleset is activated (see docs/RULESETS.md); <see cref="Default"/>
+    /// applies until then: the municipality owns everything, at typical
+    /// Portuguese and European prices.
+    /// </summary>
+    public sealed class TransportRules
+    {
+        static TransportRules s_Current;
+
+        /// <summary>The rules of the game in progress; <see cref="Default"/> until a ruleset sets them.</summary>
+        public static TransportRules Current
+        {
+            get => s_Current ??= Default();
+            set => s_Current = value;
+        }
+
+        /// <summary>Who owns public off-street car parks (network <c>parking</c>, part <c>off_street</c>).</summary>
+        public TransportOwner ParkingOwner = TransportOwner.Municipal;
+
+        /// <summary>Who runs the buses, their depots and stops (network <c>transit</c>, part <c>bus</c>).</summary>
+        public TransportOwner BusOwner = TransportOwner.Municipal;
+
+        /// <summary>What a car pays an hour in a municipal car park, and at the kerb, in cents.</summary>
+        public long ParkingFeePerHourCents = 100;
+        public long StreetParkingFeePerHourCents;
+
+        readonly Dictionary<string, TransportCost> m_Costs = new Dictionary<string, TransportCost>(StringComparer.Ordinal);
+
+        /// <summary>The cost of a type's <see cref="TransportFacilityType.CostKey"/>; free when the rules name none.</summary>
+        public TransportCost Cost(string costKey) => costKey != null && m_Costs.TryGetValue(costKey, out TransportCost c) ? c : new TransportCost();
+
+        public void SetCost(string costKey, TransportCost cost) => m_Costs[costKey] = cost ?? throw new ArgumentNullException(nameof(cost));
+
+        public IEnumerable<string> CostKeys => m_Costs.Keys;
+
+        public TransportOwner OwnerOf(TransportFacilityKind kind) => kind == TransportFacilityKind.BusDepot || kind == TransportFacilityKind.BusStop ? BusOwner : ParkingOwner;
+
+        /// <summary>The ruleset's network and part for a kind, as in its <c>networks</c> table.</summary>
+        public static (string network, string part) RulesetPart(TransportFacilityKind kind) =>
+            kind == TransportFacilityKind.BusDepot || kind == TransportFacilityKind.BusStop ? ("transit", "bus") : ("parking", "off_street");
+
+        /// <summary>
+        /// Building cost of a facility, in cents. Underground car parks pay for
+        /// every level, each deeper one dearer by the premium, and for the
+        /// ground: <paramref name="groundFactorBp"/> (10 000 = ordinary soil)
+        /// is where the geology's cost comes in once maps have subsurface
+        /// layers (dewatering below the water table, rock).
+        /// </summary>
+        public long BuildCostCents(TransportFacilityType type, int levels, int groundFactorBp = 10_000)
+        {
+            TransportCost c = Cost(type.CostKey);
+            long cents = c.FixedCents + c.PerBayCents * type.BusBays;
+            if (type.IsParking)
+            {
+                int n = type.ClampLevels(levels);
+                for (int level = 0; level < n; level++)
+                {
+                    long perSpace = type.IsUnderground ? c.PerSpaceCents * (10_000 + (long)c.DeeperLevelPremiumBp * level) / 10_000 : c.PerSpaceCents;
+                    cents += perSpace * type.SpacesPerLevel;
+                }
+            }
+
+            if (type.IsUnderground)
+            {
+                cents = cents * Math.Max(0, groundFactorBp) / 10_000;
+            }
+
+            return cents;
+        }
+
+        /// <summary>Running cost a month, in cents (a twelfth of the yearly upkeep, rounded down).</summary>
+        public long MonthlyUpkeepCents(TransportFacilityType type, int levels)
+        {
+            TransportCost c = Cost(type.CostKey);
+            long year = c.UpkeepFixedCents + c.UpkeepPerBayCents * type.BusBays + c.UpkeepPerSpaceCents * type.Spaces(levels);
+            return year / 12;
+        }
+
+        /// <summary>
+        /// The municipality owns everything. Prices are typical of Portugal
+        /// and Western Europe in 2024: €2 500 a surface bay, €20 000 a
+        /// multi-storey bay, €30 000 an underground bay on the first level and
+        /// 15 % more for each level below, €200 000 a bus bay in a depot, €2 000
+        /// a stop pole and €12 000 a shelter; €1 an hour in a municipal car park.
+        /// </summary>
+        public static TransportRules Default()
+        {
+            var r = new TransportRules();
+            r.SetCost("surface_parking", new TransportCost { PerSpaceCents = 250_000, UpkeepPerSpaceCents = 10_000 });
+            r.SetCost("parking_garage", new TransportCost { PerSpaceCents = 2_000_000, UpkeepPerSpaceCents = 40_000 });
+            r.SetCost("underground_parking", new TransportCost { PerSpaceCents = 3_000_000, DeeperLevelPremiumBp = 1_500, UpkeepPerSpaceCents = 60_000 });
+            r.SetCost("bus_depot", new TransportCost { PerBayCents = 20_000_000, UpkeepPerBayCents = 600_000 });
+            r.SetCost("bus_stop", new TransportCost { FixedCents = 200_000, UpkeepFixedCents = 15_000 });
+            r.SetCost("bus_shelter", new TransportCost { FixedCents = 1_200_000, UpkeepFixedCents = 60_000 });
+            return r;
+        }
+    }
+}

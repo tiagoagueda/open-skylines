@@ -46,6 +46,46 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>
+        /// Every lane <paramref name="mode"/> may use within <paramref name="maxMetres"/>
+        /// of a point, nearest first (ties by lane id), with the distance along it of
+        /// its nearest point: the other carriageway when the nearest lane leads nowhere.
+        /// </summary>
+        public List<(int lane, float along, float away)> Nearby(float2 point, TravelMode mode, float maxMetres)
+        {
+            var found = new List<(int lane, float along, float away)>();
+            var seen = new HashSet<int>();
+            (int cx, int cz) = Key(point);
+            int rings = (int)math.ceil(maxMetres / Cell) + 1;
+            for (int x = cx - rings; x <= cx + rings; x++)
+            {
+                for (int z = cz - rings; z <= cz + rings; z++)
+                {
+                    if (!m_Cells.TryGetValue((x, z), out List<int> lanes))
+                    {
+                        continue;
+                    }
+
+                    foreach (int id in lanes)
+                    {
+                        if (!seen.Add(id) || !TrafficNetwork.Allows(m_Network.Lanes[id].Kind, mode))
+                        {
+                            continue;
+                        }
+
+                        float distance = Project(m_Network.Lanes[id].Path, point, out float t);
+                        if (distance <= maxMetres)
+                        {
+                            found.Add((id, t, distance));
+                        }
+                    }
+                }
+            }
+
+            found.Sort((a, b) => a.away != b.away ? a.away.CompareTo(b.away) : a.lane.CompareTo(b.lane));
+            return found;
+        }
+
+        /// <summary>
         /// The nearest lane <paramref name="mode"/> may use, the distance along it of the
         /// nearest point, and how far that point is from <paramref name="point"/>.
         /// Searches rings of cells outwards up to <paramref name="maxMetres"/>.

@@ -3,6 +3,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Transport;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -60,8 +61,11 @@ namespace OpenSkylines.Commands
     /// <summary>
     /// Adds trips between random points of the current traffic network (the
     /// player's roads, or the demo grid): 70 % by car, 30 % on foot, leaving over
-    /// the next five minutes. A stand-in until households make their own trips;
-    /// drawn from the world seed and the tick, so it replays the same.
+    /// the next five minutes. Cars park near where they go, on the kerb or in a
+    /// car park, for half an hour to four hours, and the driver walks the rest
+    /// (see <see cref="ParkingTraffic"/>). A stand-in until households make
+    /// their own trips; drawn from the world seed and the tick, so it replays
+    /// the same.
     /// </summary>
     public sealed class AddRandomTripsCommand : ISimCommand
     {
@@ -90,6 +94,15 @@ namespace OpenSkylines.Commands
             using EntityQuery query = entityManager.CreateEntityQuery(typeof(SimClock));
             uint seed = query.TryGetSingleton(out SimClock clock) ? clock.WorldSeed : 1u;
             var random = Random.CreateFromIndex(seed ^ (uint)tick);
+
+            // Stays come from their own stream, so the trips themselves are drawn as they were before parking.
+            var stays = Random.CreateFromIndex((seed ^ (uint)tick) + 0x9E3779B9u);
+            ParkingTraffic parking = TransportSystem.Of(entityManager.World)?.Parking;
+            if (parking != null && parking.Traffic != sim)
+            {
+                parking = null;
+            }
+
             var driving = new List<int>();
             var sidewalks = new List<int>();
             foreach (Lane lane in network.Lanes)
@@ -119,6 +132,19 @@ namespace OpenSkylines.Commands
                 float fromDist = random.NextFloat(0.1f, 0.9f) * network.Lanes[from].Length;
                 float toDist = random.NextFloat(0.1f, 0.9f) * network.Lanes[to].Length;
                 ulong depart = tick + (ulong)random.NextInt(0, 5 * 60 * SimConstants.TicksPerSecond);
+                if (!walk && parking != null)
+                {
+                    ulong stay = (ulong)stays.NextInt(30 * 60, 4 * 60 * 60) * (ulong)SimConstants.TicksPerSecond;
+                    float2 a = network.Lanes[from].Path.PointAt(fromDist).xz;
+                    float2 b = network.Lanes[to].Path.PointAt(toDist).xz;
+                    if (parking.AddCarTrip(a, b, depart, stay) >= 0)
+                    {
+                        added++;
+                    }
+
+                    continue;
+                }
+
                 if (sim.AddTrip(walk ? TravelMode.Walk : TravelMode.Car, from, fromDist, to, toDist, depart) >= 0)
                 {
                     added++;

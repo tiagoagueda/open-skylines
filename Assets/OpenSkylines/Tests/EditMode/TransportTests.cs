@@ -1,0 +1,442 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Traffic;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Transport;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Lanes = OpenSkylines.Core.Roads.Lanes;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>Car trips through the parking supply, on lanes built from roads by the road code.</summary>
+    public class ParkingTrafficTests
+    {
+        /// <summary>A crossroads at the origin, arms 200 m long east, west, north and south, with parking on both kerbs.</summary>
+        static TrafficNetwork Street(string preset = Lanes.RoadPresets.LocalStreetParking)
+        {
+            var input = new Lanes.NetworkInput();
+            input.Nodes.Add(new Lanes.NetworkInput.Node { Position = float3.zero });
+            float3[] ends = { new float3(200, 0, 0), new float3(0, 0, 200), new float3(-200, 0, 0), new float3(0, 0, -200) };
+            for (int i = 0; i < ends.Length; i++)
+            {
+                input.Nodes.Add(new Lanes.NetworkInput.Node { Position = ends[i] });
+                input.Segments.Add(new Lanes.NetworkInput.Segment
+                {
+                    Key = (ulong)(i + 1), Start = 0, End = i + 1, Curve = Bezier3.Line(float3.zero, ends[i]), Section = Lanes.RoadPresets.Get(preset),
+                });
+            }
+
+            input.ShapeJunctions();
+            return Lanes.TrafficNetworkAdapter.Build(Lanes.LaneNetworkBuilder.Build(input)).Network;
+        }
+
+        static readonly List<(long, TransportFacility)> NoCarParks = new List<(long, TransportFacility)>();
+
+        static ulong Run(TrafficSim sim, ParkingTraffic parking, ulong tick, int ticks)
+        {
+            for (int i = 0; i < ticks; i++)
+            {
+                sim.Step(++tick);
+                parking.Update(tick);
+            }
+
+            return tick;
+        }
+
+        static ulong Minutes(int m) => (ulong)(m * 60 * SimConstants.TicksPerSecond);
+
+        [Test]
+        public void KerbsOfAStreetWithParkingHoldOneCarEveryFiveAndAHalfMetres()
+        {
+            var sim = new TrafficSim(Street());
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            int expected = 0;
+            foreach (Lane lane in sim.Network.Lanes)
+            {
+                if (lane.Kind == LaneKind.Parking) expected += ParkingSupply.KerbSpaces(lane.Length);
+            }
+
+            Assert.That(expected, Is.GreaterThan(200), "eight kerbs of about 190 m");
+            Assert.That(parking.Supply.CapacityOf(ParkingPlaceKind.Kerb), Is.EqualTo(expected));
+            foreach (ParkingPlace p in parking.Supply.Places)
+            {
+                Assert.That(p.Reachable, Is.True, "every stretch is reached from the lane beside it");
+                Assert.That(p.Capacity, Is.InRange(1, ParkingSupply.KerbChunkSpaces));
+            }
+
+            var plain = new ParkingTraffic();
+            plain.Rebuild(new TrafficSim(Street(Lanes.RoadPresets.LocalStreet)), NoCarParks, TransportRules.Default());
+            Assert.That(plain.Supply.Capacity, Is.EqualTo(0), "a street without parking lanes has no kerb bays");
+        }
+
+        [Test]
+        public void CarsParkNearWhereTheyGoTheDriversWalkOnAndTheCarsLeaveAfterTheirStay()
+        {
+            var sim = new TrafficSim(Street());
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            for (int i = 0; i < 12; i++)
+            {
+                Assert.That(parking.AddCarTrip(new float2(-180, 0), new float2(20 + i * 12, 15), (ulong)i * 30, Minutes(30)), Is.GreaterThanOrEqualTo(0));
+            }
+
+            Assert.That(parking.Supply.Reserved, Is.EqualTo(12), "each trip holds a bay before it leaves");
+            ulong tick = Run(sim, parking, 0, (int)Minutes(5));
+            Assert.That(parking.Stats.Parked, Is.EqualTo(12));
+            Assert.That(parking.Supply.Parked, Is.EqualTo(12));
+            Assert.That(parking.Supply.Reserved, Is.EqualTo(0));
+            Assert.That(parking.Stats.WalksStarted, Is.EqualTo(12), "every driver walks to the door");
+            foreach (ParkingPlace p in parking.Supply.Places)
+            {
+                if (p.Parked > 0) Assert.That(p.X, Is.GreaterThan(-30), "parked near where they went, on the east arm");
+            }
+
+            Run(sim, parking, tick, (int)Minutes(31));
+            Assert.That(parking.Supply.Parked, Is.EqualTo(0), "after half an hour they have all gone");
+            Assert.That(parking.Stats.Left, Is.EqualTo(12));
+            Assert.That(parking.Stats.FeesCents, Is.EqualTo(0), "kerbs are free by default");
+        }
+
+        [Test]
+        public void CarsUseTheCarParkAtTheirDoorAndPayItsCharge()
+        {
+            var sim = new TrafficSim(Street());
+            // A surface car park north of the street, its entrance facing it.
+            var lot = new TransportFacility { Type = new FixedString64Bytes("parking.surface"), Position = new float3(100, 0, 30), Yaw = math.PI, Levels = 1 };
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, new List<(long, TransportFacility)> { (77, lot) }, TransportRules.Default());
+            ParkingPlace carPark = parking.Supply.ByKey(77);
+            Assert.That(carPark, Is.Not.Null);
+            Assert.That(carPark.Capacity, Is.EqualTo(24));
+            Assert.That(carPark.Reachable, Is.True);
+
+            for (int i = 0; i < 30; i++)
+            {
+                Assert.That(parking.AddCarTrip(new float2(-190, 0), new float2(100, 20), (ulong)(i * 20), Minutes(60)), Is.GreaterThanOrEqualTo(0));
+            }
+
+            Assert.That(carPark.Reserved, Is.EqualTo(24), "its entrance is the nearest bay to where they go");
+            Assert.That(parking.Supply.Reserved, Is.EqualTo(30), "the last six take the kerb");
+            Run(sim, parking, 0, (int)Minutes(30));
+            Assert.That(carPark.Parked, Is.EqualTo(24));
+            Run(sim, parking, Minutes(30), (int)Minutes(45));
+            Assert.That(parking.Stats.FeesCents, Is.EqualTo(24 * 100), "an hour each at €1, the kerbs free");
+        }
+
+        [Test]
+        public void TheSameTripsGiveTheSameParkingEveryRun()
+        {
+            string Play()
+            {
+                var sim = new TrafficSim(Street());
+                var parking = new ParkingTraffic();
+                parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+                var random = new Random(42);
+                for (int i = 0; i < 80; i++)
+                {
+                    parking.AddCarTrip(new float2(random.NextFloat(-190, 190), 0), new float2(random.NextFloat(-190, 190), 10),
+                        (ulong)random.NextInt(0, 3000), Minutes(random.NextInt(5, 20)));
+                }
+
+                Run(sim, parking, 0, (int)Minutes(12));
+                var sb = new System.Text.StringBuilder();
+                foreach (ParkingPlace p in parking.Supply.Places) sb.Append(p.Parked).Append(',');
+                sb.Append(parking.Stats.Parked).Append('/').Append(parking.Stats.Left).Append('/').Append(sim.Stats.Arrived);
+                return sb.ToString();
+            }
+
+            Assert.That(Play(), Is.EqualTo(Play()));
+        }
+
+        [Test]
+        public void ParkedCarsStayWhenTheRoadsAreRebuilt()
+        {
+            TrafficNetwork network = Street();
+            var sim = new TrafficSim(network);
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            for (int i = 0; i < 6; i++)
+            {
+                parking.AddCarTrip(new float2(-190, 0), new float2(150, 10), 0, Minutes(60));
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                parking.AddCarTrip(new float2(190, 0), new float2(-150, 10), Minutes(4), Minutes(60));
+            }
+
+            ulong tick = Run(sim, parking, 0, (int)Minutes(3));
+            Assert.That(parking.Supply.Parked, Is.EqualTo(6));
+            Assert.That(parking.Supply.Reserved, Is.EqualTo(4), "four cars still to leave hold their bays");
+
+            TrafficSim rebuilt = TrafficSim.Rebuild(sim, Street());
+            parking.Rebuild(rebuilt, NoCarParks, TransportRules.Default());
+            Assert.That(parking.Supply.Parked, Is.EqualTo(6));
+            Assert.That(parking.Supply.Reserved, Is.EqualTo(4));
+            Run(rebuilt, parking, tick, (int)Minutes(6));
+            Assert.That(parking.Supply.Parked, Is.EqualTo(10));
+        }
+    }
+
+    /// <summary>Buses running lines between stops on lanes built from roads.</summary>
+    public class BusServiceTests
+    {
+        static TrafficNetwork Avenue()
+        {
+            var input = new Lanes.NetworkInput();
+            input.Nodes.Add(new Lanes.NetworkInput.Node { Position = float3.zero });
+            float3[] ends = { new float3(300, 0, 0), new float3(-300, 0, 0) };
+            for (int i = 0; i < ends.Length; i++)
+            {
+                input.Nodes.Add(new Lanes.NetworkInput.Node { Position = ends[i] });
+                input.Segments.Add(new Lanes.NetworkInput.Segment
+                {
+                    Key = (ulong)(i + 1), Start = 0, End = i + 1, Curve = Bezier3.Line(float3.zero, ends[i]), Section = Lanes.RoadPresets.Get(Lanes.RoadPresets.Avenue),
+                });
+            }
+
+            input.ShapeJunctions();
+            return Lanes.TrafficNetworkAdapter.Build(Lanes.LaneNetworkBuilder.Build(input)).Network;
+        }
+
+        [Test]
+        public void BusesLeaveTheDepotAndCallAtEveryStopInTurn()
+        {
+            var sim = new TrafficSim(Avenue());
+            var buses = new BusService();
+            var stops = new List<(long, float2)> { (2, new float2(-200, 12)), (3, new float2(200, 12)), (4, new float2(200, -12)), (5, new float2(-200, -12)) };
+            var lines = new List<(int, (long, float2), List<(long, float2)>, int)> { (1, (1, new float2(-280, 20)), stops, 2) };
+            buses.Rebuild(sim, lines, 0);
+            Assert.That(buses.Routes.Count, Is.EqualTo(1));
+            foreach (BusService.Point p in buses.Routes[0].Stops)
+            {
+                Assert.That(p.Reachable, Is.True);
+            }
+
+            ulong tick = 0;
+            for (int i = 0; i < 15 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                sim.Step(++tick);
+                buses.Update(tick);
+                foreach (int id in sim.Active)
+                {
+                    Assert.That(sim.Agents[id].Mode, Is.EqualTo(TravelMode.Bus));
+                }
+            }
+
+            Assert.That(buses.Stats.StopCalls, Is.GreaterThanOrEqualTo(8), "two buses each go round four stops at least once in 15 minutes");
+            Assert.That(buses.Stats.NoRoute, Is.EqualTo(0));
+            Assert.That(buses.Stats.Lost, Is.EqualTo(0));
+            Assert.That(BusService.Headway(buses.Routes[0], 2), Is.GreaterThan(0UL));
+        }
+    }
+
+    /// <summary>Car parks, depots, stops and lines on a real ECS world (no map loaded: flat ground at 0 m).</summary>
+    public class TransportSystemTests
+    {
+        World m_World;
+        EntityManager Em => m_World.EntityManager;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_World = new World("Transport Test World");
+            Entity clock = Em.CreateEntity(typeof(SimClock));
+            Em.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            TransportRules.Current = null;
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            m_World.Dispose();
+            TransportRules.Current = null;
+        }
+
+        void Apply(ISimCommand command) => command.Apply(Em, 0);
+
+        /// <summary>A street from west to east along z = 0.</summary>
+        void Street() => Apply(new BuildRoadCommand(Bezier3.Line(new float3(-300, 0, 0), new float3(300, 0, 0)),
+            Lanes.RoadPresets.Get(Lanes.RoadPresets.LocalStreetParking)));
+
+        PlaceTransportFacilityCommand Place(string type, float3 at, float yaw = 0f, int levels = 0)
+        {
+            var c = new PlaceTransportFacilityCommand(type, at, yaw, levels, editor: false);
+            Apply(c);
+            return c;
+        }
+
+        [Test]
+        public void CarParksStandBesideRoadsNotOnThem()
+        {
+            Street();
+            Assert.That(Place("parking.surface", new float3(0, 0, 0)).Reason, Is.EqualTo("A road runs through it."));
+            Assert.That(Place("parking.surface", new float3(0, 0, 200)).Reason, Is.EqualTo("The entrance must face a road."));
+
+            // North of the street, turned to face it (south, -Z).
+            PlaceTransportFacilityCommand ok = Place("parking.surface", new float3(0, 0, 25), math.PI);
+            Assert.That(ok.Placed, Is.Not.EqualTo(Entity.Null), ok.Reason);
+            Assert.That(ok.CostCents, Is.EqualTo(24L * 250_000));
+            Assert.That(Place("parking.garage", new float3(5, 0, 35), math.PI).Reason, Is.EqualTo("Too close to another car park, depot or stop."));
+        }
+
+        [Test]
+        public void UndergroundCarParksBuildTheLevelsAskedAndCostMoreDeeper()
+        {
+            Street();
+            PlaceTransportFacilityCommand two = Place("parking.underground", new float3(-100, 0, 36), math.PI, 2);
+            PlaceTransportFacilityCommand four = Place("parking.underground", new float3(100, 0, 36), math.PI, 4);
+            Assert.That(two.Placed, Is.Not.EqualTo(Entity.Null), two.Reason);
+            Assert.That(four.Placed, Is.Not.EqualTo(Entity.Null), four.Reason);
+            Assert.That(Em.GetComponentData<TransportFacility>(four.Placed).Levels, Is.EqualTo(4));
+            Assert.That(four.CostCents, Is.GreaterThan(two.CostCents * 2), "the third and fourth levels cost more than the first two");
+            Assert.That(Place("parking.underground", new float3(-100, 0, -36), 0f, 0).Placed, Is.Not.EqualTo(Entity.Null));
+            Assert.That(Em.GetComponentData<TransportFacility>(Place("parking.underground", new float3(100, 0, -36), 0f, 9).Placed).Levels,
+                Is.EqualTo(TransportCatalog.MaxUndergroundLevels));
+        }
+
+        [Test]
+        public void StopsSnapBesideTheRoadAndFaceIt()
+        {
+            Street();
+            PlaceTransportFacilityCommand north = Place("bus.stop", new float3(50, 0, 15));
+            Assert.That(north.Placed, Is.Not.EqualTo(Entity.Null), north.Reason);
+            TransportFacility f = Em.GetComponentData<TransportFacility>(north.Placed);
+            float half = SegmentCrossSection.HalfWidth(Em, RoadNetworkEditor.FindSegment(Em, f.Position, 50f, out _));
+            Assert.That(f.Position.z, Is.EqualTo(half + TransportEditor.StopSetback).Within(0.05f));
+            Assert.That(f.Forward.y, Is.EqualTo(-1f).Within(1e-3f), "facing the road to the south");
+            Assert.That(Place("bus.stop", new float3(50, 0, 14)).Reason, Is.EqualTo("There is a stop here already."));
+            Assert.That(Place("bus.stop", new float3(50, 0, 200)).Reason, Is.EqualTo("A stop stands beside a road."));
+        }
+
+        [Test]
+        public void WhatAnotherLevelOwnsIsNotTheMunicipalitysToBuild()
+        {
+            Street();
+            TransportRules.Current = new TransportRules { BusOwner = TransportOwner.Regional };
+            Assert.That(Place("bus.stop", new float3(50, 0, 15)).Reason, Does.Contain("metropolitan transport authority"));
+            Assert.That(Place("parking.surface", new float3(0, 0, 25), math.PI).Placed, Is.Not.EqualTo(Entity.Null));
+        }
+
+        Entity Depot(float x = 0f) => Place("bus.depot", new float3(x, 0, 60), math.PI).Placed;
+
+        [Test]
+        public void LinesRunFromADepotThroughStopsWithTheBusesItHasRoomFor()
+        {
+            Street();
+            Entity depot = Depot();
+            Assert.That(depot, Is.Not.EqualTo(Entity.Null));
+            float3 a = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(-150, 0, 15)).Placed).Position;
+            float3 b = Em.GetComponentData<TransportFacility>(Place("bus.shelter", new float3(150, 0, -15)).Placed).Position;
+            float3 depotAt = Em.GetComponentData<TransportFacility>(depot).Position;
+
+            var tooMany = new AddBusLineCommand(depotAt, new[] { a, b }, 41);
+            Apply(tooMany);
+            Assert.That(tooMany.Reason, Is.EqualTo("The depot has no room for that many buses."));
+            var one = new AddBusLineCommand(depotAt, new[] { a }, 2);
+            Apply(one);
+            Assert.That(one.Reason, Is.EqualTo("A line needs at least two stops."));
+
+            var line = new AddBusLineCommand(depotAt, new[] { a, b }, 30);
+            Apply(line);
+            Assert.That(line.Number, Is.EqualTo(1), line.Reason);
+            Assert.That(TransportEditor.FreeBays(Em, depot), Is.EqualTo(10));
+            Apply(new SetBusLineBusesCommand(1, 40));
+            Assert.That(TransportEditor.FreeBays(Em, depot), Is.EqualTo(0));
+
+            // Removing a stop takes it off the line; the line, down to one stop, closes.
+            Apply(new RemoveTransportFacilityCommand(a));
+            Assert.That(TransportEditor.Lines(Em).Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void CarParksDepotsStopsAndLinesSurviveASave()
+        {
+            Street();
+            Place("parking.underground", new float3(-100, 0, 36), math.PI, 3);
+            Entity depot = Depot();
+            float3 a = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(-150, 0, 15)).Placed).Position;
+            float3 b = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(150, 0, -15)).Placed).Position;
+            Apply(new AddBusLineCommand(Em.GetComponentData<TransportFacility>(depot).Position, new[] { a, b, a }, 5));
+
+            var warnings = new List<string>();
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            ulong hash = WorldSaver.StateHash(Em);
+
+            using var loaded = new World("Loaded");
+            Entity clock = loaded.EntityManager.CreateEntity(typeof(SimClock));
+            loaded.EntityManager.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            WorldSaver.Restore(loaded.EntityManager, chunks, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(WorldSaver.StateHash(loaded.EntityManager), Is.EqualTo(hash));
+            List<(Entity, TransportFacility)> facilities = TransportEditor.Facilities(loaded.EntityManager);
+            Assert.That(facilities.Count, Is.EqualTo(4));
+            Assert.That(facilities[0].Item2.Levels, Is.EqualTo(3));
+            List<(Entity e, BusLine line)> lines = TransportEditor.Lines(loaded.EntityManager);
+            Assert.That(lines.Count, Is.EqualTo(1));
+            Assert.That(lines[0].line.Buses, Is.EqualTo(5));
+            Assert.That(loaded.EntityManager.GetBuffer<BusLineStop>(lines[0].e).Length, Is.EqualTo(3), "a, b and a again: the stops run in order");
+            Assert.That(TransportEditor.GetNetworks(loaded.EntityManager).NextLineNumber, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void TheSystemBuildsParkingFromTheRoadsAndCarParksAndRunsTheBuses()
+        {
+            var lanes = m_World.CreateSystemManaged<LaneNetworkSystem>();
+            var traffic = m_World.CreateSystemManaged<TrafficSystem>();
+            var transport = m_World.CreateSystemManaged<TransportSystem>();
+            Street();
+            Assert.That(Place("parking.surface", new float3(0, 0, 25), math.PI).Placed, Is.Not.EqualTo(Entity.Null));
+            Entity depot = Depot(150f);
+            Assert.That(depot, Is.Not.EqualTo(Entity.Null));
+            float3 a = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(-150, 0, 15)).Placed).Position;
+            float3 b = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(150, 0, -15)).Placed).Position;
+            Apply(new AddBusLineCommand(Em.GetComponentData<TransportFacility>(depot).Position, new[] { a, b }, 2));
+
+            void Tick()
+            {
+                Entity e = Em.CreateEntityQuery(typeof(SimClock)).GetSingletonEntity();
+                SimClock c = Em.GetComponentData<SimClock>(e);
+                c.Tick++;
+                Em.SetComponentData(e, c);
+                lanes.Update();
+                traffic.Update();
+                transport.Update();
+            }
+
+            Tick();
+            Assert.That(transport.Parking.Supply.CapacityOf(ParkingPlaceKind.CarPark), Is.EqualTo(24));
+            Assert.That(transport.Parking.Supply.CapacityOf(ParkingPlaceKind.Kerb), Is.GreaterThan(150));
+            Assert.That(transport.Buses.Routes.Count, Is.EqualTo(1));
+
+            var trips = new AddRandomTripsCommand(100);
+            trips.Apply(Em, 1);
+            Assert.That(trips.Added, Is.GreaterThan(80));
+            for (int i = 0; i < 10 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                Tick();
+            }
+
+            Assert.That(transport.Parking.Stats.Parked, Is.GreaterThan(30), "the car trips parked");
+            Assert.That(transport.Buses.Stats.StopCalls, Is.GreaterThan(2), "the buses called at the stops");
+
+            // Removing the car park keeps the cars parked on the kerbs.
+            int kerb = transport.Parking.Supply.ParkedIn(ParkingPlaceKind.Kerb);
+            Apply(new RemoveTransportFacilityCommand(new float3(0, 0, 25)));
+            Tick();
+            Assert.That(transport.Parking.Supply.CapacityOf(ParkingPlaceKind.CarPark), Is.EqualTo(0));
+            Assert.That(transport.Parking.Supply.ParkedIn(ParkingPlaceKind.Kerb), Is.EqualTo(kerb).Within(2));
+        }
+    }
+}

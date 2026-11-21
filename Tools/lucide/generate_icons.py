@@ -41,6 +41,7 @@ ICONS = sorted(set("""
     gamepad-2 trophy box
     square-parking move-right merge fence footprints
     lamp-floor lamp lightbulb bike mail recycle signpost cone
+    circle-parking waypoints bus-front
 """.split()))
 
 

@@ -192,7 +192,21 @@ return {
     water = { bulk = "municipality", distribution = "municipality" },
     sewage = { treatment = "municipality", collection = "municipality" },
     rail = { heavy = "state", metro = "municipality", light_rail = "municipality", tram = "municipality" },
-    transit = { authority = "municipality" },
+    transit = { authority = "municipality", bus = "municipality" },
+    parking = { off_street = "municipality", street = "municipality" },
+  },
+
+  -- Car parks, bus depots and stops: building and running costs in euros
+  -- (running costs a year), and what a car pays an hour to park.
+  transport_facilities = {
+    surface_parking = { cost_per_space = 2500, upkeep_per_space = 100 },
+    parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
+    underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
+    bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+    bus_stop = { cost = 2000, upkeep = 150 },
+    bus_shelter = { cost = 12000, upkeep = 600 },
+    parking_fee_per_hour = 1.00,
+    street_parking_fee_per_hour = 0,
   },
 
   -- Road code ---------------------------------------------------------------

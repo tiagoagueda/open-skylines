@@ -1,0 +1,258 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Text;
+using OpenSkylines.Commands;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Simulation.Transport;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>The <c>parking</c> and <c>bus</c> console commands: car parks, depots, stops, lines and what they do (see docs/COMMANDS.md).</summary>
+    static class TransportConsoleCommands
+    {
+        internal static void Register()
+        {
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "parking",
+                Usage = "[stats] | list | place surface|garage|underground [levels] | remove",
+                Help = "Parking: bays on the kerb and in car parks and how full they are, the car parks, placing one where the camera looks, or removing it.",
+                Run = Parking,
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "bus",
+                Usage = "[stats] | list | place depot|stop|shelter | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | close <line> | remove",
+                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses or close it.",
+                Run = Bus,
+            });
+        }
+
+        static World World => World.DefaultGameObjectInjectionWorld;
+        static EntityManager Em => World.EntityManager;
+
+        static string Parking(string[] args)
+        {
+            string verb = args.Length > 0 ? args[0].ToLowerInvariant() : "stats";
+            switch (verb)
+            {
+                case "stats":
+                    return ParkingStats();
+                case "list":
+                    return List(t => t.IsParking);
+                case "place":
+                {
+                    string kind = args.Length > 1 ? args[1].ToLowerInvariant() : "surface";
+                    int levels = args.Length > 2 && int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
+                    return Place("parking." + kind, levels);
+                }
+
+                case "remove":
+                    return Remove();
+                default:
+                    return Translations.T("Use: parking stats, parking list, parking place surface|garage|underground [levels] or parking remove.");
+            }
+        }
+
+        static string Bus(string[] args)
+        {
+            string verb = args.Length > 0 ? args[0].ToLowerInvariant() : "stats";
+            switch (verb)
+            {
+                case "stats":
+                    return BusStats();
+                case "list":
+                    return List(t => !t.IsParking) + "\n" + Lines();
+                case "place":
+                    return Place("bus." + (args.Length > 1 ? args[1].ToLowerInvariant() : "stop"), 0);
+                case "line":
+                    return NewLine(args);
+                case "buses":
+                {
+                    if (args.Length < 3 || !int.TryParse(args[1], out int line) || !int.TryParse(args[2], out int buses))
+                    {
+                        return Translations.T("Use: bus buses <line> <number of buses>");
+                    }
+
+                    CommandQueue.Enqueue(new SetBusLineBusesCommand(line, buses));
+                    return Translations.T("Line {0} will run {1} buses.", line, buses);
+                }
+
+                case "close":
+                {
+                    if (args.Length < 2 || !int.TryParse(args[1], out int line))
+                    {
+                        return Translations.T("Use: bus close <line>");
+                    }
+
+                    CommandQueue.Enqueue(new RemoveBusLineCommand(line));
+                    return Translations.T("Closing line {0}.", line);
+                }
+
+                case "remove":
+                    return Remove();
+                default:
+                    return Translations.T("Use: bus stats, bus list, bus place depot|stop|shelter, bus line <depot #> <stop #>..., bus buses <line> <n>, bus close <line> or bus remove.");
+            }
+        }
+
+        static string Place(string typeId, int levels)
+        {
+            TransportFacilityType type = TransportCatalog.Type(typeId);
+            if (type == null)
+            {
+                return Translations.T("There is no '{0}'.", typeId);
+            }
+
+            float3 at = ViewCentre();
+            float yaw = TransportEditor.FaceNearestRoad(Em, at, 150f, 0f);
+            string check = type.Kind == TransportFacilityKind.BusStop ? null : TransportEditor.Check(Em, type, at, yaw, false);
+            if (check != null)
+            {
+                return Translations.T(check);
+            }
+
+            CommandQueue.Enqueue(new PlaceTransportFacilityCommand(type.Id, at, yaw, levels));
+            return Translations.T("Placing {0} where the camera looks, for {1}.", Translations.T(type.Name),
+                MunicipalBudget.Money(TransportEditor.CostCents(type, at, levels)));
+        }
+
+        static string Remove()
+        {
+            float3 at = ViewCentre();
+            if (TransportEditor.FindFacility(Em, at, 20f) == Entity.Null)
+            {
+                return Translations.T("No car park, depot or stop where the camera looks.");
+            }
+
+            CommandQueue.Enqueue(new RemoveTransportFacilityCommand(at, 20f));
+            return Translations.T("Removing what stands where the camera looks.");
+        }
+
+        /// <summary>The facilities of the kind asked, numbered as <c>bus line</c> takes them (by the order they were built).</summary>
+        static string List(System.Func<TransportFacilityType, bool> which)
+        {
+            var sb = new StringBuilder();
+            int number = 0;
+            foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(Em))
+            {
+                number++;
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                if (type == null || !which(type))
+                {
+                    continue;
+                }
+
+                sb.Append('#').Append(number).Append(' ').Append(Translations.T(type.Name));
+                if (type.IsUnderground)
+                {
+                    sb.Append(' ').Append(Translations.N(f.Levels, "({0} level)", "({0} levels)", f.Levels));
+                }
+
+                if (type.BusBays > 0)
+                {
+                    sb.Append(' ').Append(Translations.T("({0} of {1} bays free)", TransportEditor.FreeBays(Em, e), type.BusBays));
+                }
+
+                sb.Append(Translations.T(" at {0:0}, {1:0}", f.Position.x, f.Position.z)).Append('\n');
+            }
+
+            return sb.Length == 0 ? Translations.T("None yet.") : sb.ToString().TrimEnd();
+        }
+
+        static string Lines()
+        {
+            var sb = new StringBuilder();
+            BusService service = TransportSystem.Of(World)?.Buses;
+            foreach ((Entity e, BusLine line) in TransportEditor.Lines(Em))
+            {
+                int stops = Em.GetBuffer<BusLineStop>(e, true).Length;
+                sb.Append(Translations.T("Line {0}: {1} stops, {2} buses", line.Number, stops, line.Buses)).Append('\n');
+            }
+
+            return sb.Length == 0 ? Translations.T("No bus lines yet.") : sb.ToString().TrimEnd();
+        }
+
+        static string NewLine(string[] args)
+        {
+            List<(Entity e, TransportFacility f)> all = TransportEditor.Facilities(Em);
+            var points = new List<float3>();
+            int buses = 2;
+            for (int i = 1; i < args.Length; i++)
+            {
+                if (args[i].ToLowerInvariant() == "buses" && i + 1 < args.Length && int.TryParse(args[i + 1], out int b))
+                {
+                    buses = b;
+                    i++;
+                    continue;
+                }
+
+                string token = args[i].TrimStart('#');
+                if (!int.TryParse(token, out int n) || n < 1 || n > all.Count)
+                {
+                    return Translations.T("'{0}' is not a number from bus list.", args[i]);
+                }
+
+                points.Add(all[n - 1].f.Position);
+            }
+
+            if (points.Count < 3)
+            {
+                return Translations.T("Use: bus line <depot #> <stop #> <stop #>... [buses <n>], numbers from bus list.");
+            }
+
+            CommandQueue.Enqueue(new AddBusLineCommand(points[0], points.GetRange(1, points.Count - 1), buses, 1f));
+            return Translations.N(points.Count - 1, "Opening a line through {0} stop with {1} buses.", "Opening a line through {0} stops with {1} buses.", points.Count - 1, buses);
+        }
+
+        static string ParkingStats()
+        {
+            ParkingTraffic parking = TransportSystem.Of(World)?.Parking;
+            if (parking == null)
+            {
+                return Translations.T("No parking yet.");
+            }
+
+            ParkingSupply s = parking.Supply;
+            ParkingStats st = parking.Stats;
+            return Translations.T(
+                "Kerb: {0} of {1} bays taken · car parks: {2} of {3} · {4} cars on their way to a bay · {5} parked so far, {6} found no bay near, {7} lost their bay · charges {8}",
+                s.ParkedIn(ParkingPlaceKind.Kerb), s.CapacityOf(ParkingPlaceKind.Kerb), s.ParkedIn(ParkingPlaceKind.CarPark), s.CapacityOf(ParkingPlaceKind.CarPark),
+                parking.CarsHeadingToBays, st.Parked, st.NoBayFound, st.BayLost, DisplayUnits.Money(st.FeesCents / 100.0));
+        }
+
+        static string BusStats()
+        {
+            BusService buses = TransportSystem.Of(World)?.Buses;
+            if (buses == null)
+            {
+                return Translations.T("No buses yet.");
+            }
+
+            BusStats st = buses.Stats;
+            return Translations.T("{0} lines, {1} buses on the road · {2} stop calls · {3} legs without a route · {4} buses lost on the way",
+                buses.Routes.Count, buses.Running, st.StopCalls, st.NoRoute, st.Lost);
+        }
+
+        /// <summary>Where the camera looks, on the ground (sea level as a stand-in for the terrain).</summary>
+        static float3 ViewCentre()
+        {
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return float3.zero;
+            }
+
+            var ray = new Ray(camera.transform.position, camera.transform.forward);
+            var ground = new Plane(Vector3.up, Vector3.zero);
+            return ground.Raycast(ray, out float distance) ? (float3)ray.GetPoint(distance) : new float3(camera.transform.position.x, 0f, camera.transform.position.z);
+        }
+    }
+}

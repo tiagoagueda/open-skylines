@@ -1,0 +1,596 @@
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Rules;
+using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Core.Zoning;
+using OpenSkylines.Simulation.Roads;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Simulation.Transport
+{
+    /// <summary>
+    /// Every change to car parks, bus depots, stops and lines. Called by the
+    /// commands (never by tools directly), so edits replay the same; the
+    /// checks and the stop snapping are shared with the tool so its preview
+    /// shows exactly what will be built.
+    /// </summary>
+    public static class TransportEditor
+    {
+        /// <summary>A stop stands this far from the road's edge, on the pavement.</summary>
+        public const float StopSetback = 1.0f;
+
+        /// <summary>How far from a road the cursor may be for a stop to snap to it, metres.</summary>
+        public const float StopSnapRadius = 30f;
+
+        /// <summary>Car parks and depots must have their entrance this close to a road, metres.</summary>
+        public const float EntranceReach = 40f;
+
+        /// <summary>
+        /// Stand-in for the geology until maps have subsurface layers: digging
+        /// below mean sea level means working below the water table
+        /// (dewatering, sealing the walls), 30 % dearer.
+        /// </summary>
+        public const int BelowWaterTablePremiumBp = 3_000;
+
+        public static Entity GetOrCreateNetworks(EntityManager em)
+        {
+            using var query = em.CreateEntityQuery(typeof(TransportNetworks));
+            if (query.TryGetSingletonEntity<TransportNetworks>(out Entity e))
+            {
+                return e;
+            }
+
+            e = em.CreateEntity(typeof(TransportNetworks));
+            em.SetComponentData(e, new TransportNetworks { NextLineNumber = 1 });
+            em.SetName(e, "TransportNetworks");
+            return e;
+        }
+
+        public static TransportNetworks GetNetworks(EntityManager em) => em.GetComponentData<TransportNetworks>(GetOrCreateNetworks(em));
+
+        /// <summary>The version of car parks, stops and lines; 0 before any exist.</summary>
+        public static uint Version(EntityManager em)
+        {
+            using var query = em.CreateEntityQuery(typeof(TransportNetworks));
+            return query.TryGetSingleton(out TransportNetworks n) ? n.Version : 0u;
+        }
+
+        static void Bump(EntityManager em)
+        {
+            Entity e = GetOrCreateNetworks(em);
+            TransportNetworks n = em.GetComponentData<TransportNetworks>(e);
+            n.Version++;
+            em.SetComponentData(e, n);
+        }
+
+        // ------------------------------------------------------------ queries
+
+        /// <summary>Every facility, in persistent-id order (the order saves, lines and the parking supply see them in).</summary>
+        public static List<(Entity entity, TransportFacility facility)> Facilities(EntityManager em)
+        {
+            var list = new List<(Entity, TransportFacility, ulong)>();
+            using (var query = em.CreateEntityQuery(typeof(TransportFacility)))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity e in entities)
+                {
+                    list.Add((e, em.GetComponentData<TransportFacility>(e), PersistentIds.Of(em, e)));
+                }
+            }
+
+            list.Sort((a, b) => a.Item3.CompareTo(b.Item3));
+            var result = new List<(Entity, TransportFacility)>(list.Count);
+            foreach ((Entity e, TransportFacility f, ulong _) in list)
+            {
+                result.Add((e, f));
+            }
+
+            return result;
+        }
+
+        /// <summary>Every bus line, by number.</summary>
+        public static List<(Entity entity, BusLine line)> Lines(EntityManager em)
+        {
+            var list = new List<(Entity, BusLine)>();
+            using (var query = em.CreateEntityQuery(typeof(BusLine)))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity e in entities)
+                {
+                    list.Add((e, em.GetComponentData<BusLine>(e)));
+                }
+            }
+
+            list.Sort((a, b) => a.Item2.Number.CompareTo(b.Item2.Number));
+            return list;
+        }
+
+        /// <summary>The facility under or nearest a point within <paramref name="radius"/> of its footprint, or Entity.Null.</summary>
+        public static Entity FindFacility(EntityManager em, float3 p, float radius, Func<TransportFacilityType, bool> accept = null)
+        {
+            Entity best = Entity.Null;
+            float bestDistance = radius;
+            foreach ((Entity e, TransportFacility f) in Facilities(em))
+            {
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                if (type == null || (accept != null && !accept(type)))
+                {
+                    continue;
+                }
+
+                float d = DistanceToRect(f.Footprint(type), p.xz);
+                if (d < bestDistance || (d == 0f && bestDistance == 0f && best == Entity.Null))
+                {
+                    bestDistance = d;
+                    best = e;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>Metres from a point to a rectangle, 0 inside it.</summary>
+        public static float DistanceToRect(in Rect2 r, float2 p)
+        {
+            float2 d = p - r.Centre;
+            float2 local = new float2(math.abs(math.dot(d, r.Right)), math.abs(math.dot(d, r.Forward)));
+            return math.length(math.max(local - r.HalfSize, 0f));
+        }
+
+        /// <summary>Spare bus bays of a depot: its bays less the buses its lines run.</summary>
+        public static int FreeBays(EntityManager em, Entity depot, Entity exceptLine = default)
+        {
+            if (depot == Entity.Null || !em.Exists(depot) || !em.HasComponent<TransportFacility>(depot))
+            {
+                return 0;
+            }
+
+            TransportFacilityType type = TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString());
+            int free = type?.BusBays ?? 0;
+            foreach ((Entity e, BusLine line) in Lines(em))
+            {
+                if (line.Depot == depot && e != exceptLine)
+                {
+                    free -= line.Buses;
+                }
+            }
+
+            return math.max(0, free);
+        }
+
+        /// <summary>
+        /// Where a stop goes for a cursor at <paramref name="p"/>: beside the
+        /// nearest road within <see cref="StopSnapRadius"/>, on the cursor's
+        /// side, on the pavement, facing the road. False when no road is near.
+        /// </summary>
+        public static bool SnapStop(EntityManager em, float3 p, out float3 position, out float yaw)
+        {
+            position = p;
+            yaw = 0f;
+            Entity segment = RoadNetworkEditor.FindSegment(em, p, StopSnapRadius, out float t);
+            if (segment == Entity.Null)
+            {
+                return false;
+            }
+
+            RoadSegment s = em.GetComponentData<RoadSegment>(segment);
+            float3 at = s.Curve.Position(t);
+            float3 tangent = s.Curve.Direction(t);
+            float2 along = math.normalizesafe(tangent.xz, new float2(1f, 0f));
+            float2 right = new float2(along.y, -along.x);
+            float side = math.dot(p.xz - at.xz, right) >= 0f ? 1f : -1f;
+            float half = SegmentCrossSection.HalfWidth(em, segment);
+            float2 xz = at.xz + right * side * (half + StopSetback);
+            position = new float3(xz.x, GroundAt(new float3(xz.x, 0f, xz.y)), xz.y);
+
+            // The model's front (+Z) faces the road.
+            float2 facing = -right * side;
+            yaw = math.atan2(facing.x, facing.y);
+            return true;
+        }
+
+        /// <summary>The yaw that turns a facility at <paramref name="p"/> to face the nearest road, or <paramref name="fallback"/> with no road near.</summary>
+        public static float FaceNearestRoad(EntityManager em, float3 p, float reach, float fallback)
+        {
+            Entity segment = RoadNetworkEditor.FindSegment(em, p, reach, out float t);
+            if (segment == Entity.Null)
+            {
+                return fallback;
+            }
+
+            float3 at = em.GetComponentData<RoadSegment>(segment).Curve.Position(t);
+            float2 facing = at.xz - p.xz;
+            return math.lengthsq(facing) < 1e-6f ? fallback : math.atan2(facing.x, facing.y);
+        }
+
+        // ------------------------------------------------------------ checks
+
+        /// <summary>Whether a scenario lets the player build this yet (always, in a sandbox).</summary>
+        public static bool Unlocked(EntityManager em, TransportFacilityType type) =>
+            RulesStateAccess.IsUnlocked(em, type.IsParking ? Features.Parking : Features.Bus);
+
+        /// <summary>Why the municipality may not build what another level owns (English, marked for translation), or null.</summary>
+        public static string OwnerReason(TransportOwner owner) => owner switch
+        {
+            TransportOwner.Municipal => null,
+            TransportOwner.Regional => Translations.Mark("The metropolitan transport authority builds and runs this, not the municipality."),
+            TransportOwner.State => Translations.Mark("The state builds and runs this, not the municipality."),
+            _ => Translations.Mark("Private operators build and run this, not the municipality."),
+        };
+
+        /// <summary>The cost of the ground under an underground car park, in basis points of the ordinary price (see <see cref="BelowWaterTablePremiumBp"/>).</summary>
+        public static int GroundFactorBp(TransportFacilityType type, float3 position, int levels)
+        {
+            if (!type.IsUnderground || !MapSession.HasMap)
+            {
+                return 10_000;
+            }
+
+            float floor = GroundAt(position) - type.DepthBelowGround(levels);
+            return floor < 0f ? 10_000 + BelowWaterTablePremiumBp : 10_000;
+        }
+
+        /// <summary>What it costs to build here, cents.</summary>
+        public static long CostCents(TransportFacilityType type, float3 position, int levels) =>
+            TransportRules.Current.BuildCostCents(type, levels, GroundFactorBp(type, position, levels));
+
+        /// <summary>Why a facility cannot go here, or null if it can. Stops are checked where <see cref="SnapStop"/> puts them.</summary>
+        public static string Check(EntityManager em, TransportFacilityType type, float3 position, float yaw, bool editor)
+        {
+            if (type == null)
+            {
+                return Translations.Mark("Unknown facility type.");
+            }
+
+            if (!editor && !Unlocked(em, type))
+            {
+                return Translations.Mark("Not unlocked yet in this scenario.");
+            }
+
+            if (!editor && OwnerReason(TransportRules.Current.OwnerOf(type.Kind)) is string owner)
+            {
+                return owner;
+            }
+
+            var facility = new TransportFacility { Position = position, Yaw = yaw };
+            Rect2 footprint = facility.Footprint(type);
+            if (MapSession.HasMap)
+            {
+                Span<float2> corners = stackalloc float2[4];
+                footprint.Corners(corners);
+                foreach (float2 c in corners)
+                {
+                    if (!MapSession.Current.Definition.Contains(c))
+                    {
+                        return Translations.Mark("Outside the map.");
+                    }
+                }
+
+                if (MapSession.Current.IsWater(position.xz))
+                {
+                    return Translations.Mark("Cannot stand in the water.");
+                }
+            }
+
+            bool stop = type.Kind == TransportFacilityKind.BusStop;
+            foreach ((Entity _, TransportFacility other) in Facilities(em))
+            {
+                TransportFacilityType otherType = TransportCatalog.Type(other.Type.ToString());
+                if (otherType != null && Rect2.Overlap(footprint, other.Footprint(otherType)))
+                {
+                    return stop ? Translations.Mark("There is a stop here already.") : Translations.Mark("Too close to another car park, depot or stop.");
+                }
+            }
+
+            if (!stop)
+            {
+                if (OverlapsRoad(em, footprint))
+                {
+                    return Translations.Mark("A road runs through it.");
+                }
+
+                if (OverlapsUtility(em, footprint) || OverlapsBuilding(em, footprint))
+                {
+                    return Translations.Mark("Something else stands here.");
+                }
+
+                if (RoadNetworkEditor.FindSegment(em, new float3(facility.Entrance(type).x, position.y, facility.Entrance(type).y), EntranceReach, out _) == Entity.Null)
+                {
+                    return Translations.Mark("The entrance must face a road.");
+                }
+            }
+
+            return null;
+        }
+
+        static bool OverlapsRoad(EntityManager em, in Rect2 footprint)
+        {
+            float4 bounds = footprint.Bounds();
+            using var query = em.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            foreach (Entity e in entities)
+            {
+                RoadSegment s = em.GetComponentData<RoadSegment>(e);
+                float half = SegmentCrossSection.HalfWidth(em, e);
+                float4 b = s.Curve.BoundsXZ();
+                if (b.z + half < bounds.x || b.x - half > bounds.z || b.w + half < bounds.y || b.y - half > bounds.w)
+                {
+                    continue;
+                }
+
+                int samples = math.max(2, (int)math.ceil(s.Length / 2f));
+                for (int i = 0; i <= samples; i++)
+                {
+                    if (DistanceToRect(footprint, s.Curve.Position(i / (float)samples).xz) < half)
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        static bool OverlapsUtility(EntityManager em, in Rect2 footprint)
+        {
+            using var query = em.CreateEntityQuery(typeof(UtilityFacility));
+            using NativeArray<UtilityFacility> facilities = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
+            foreach (UtilityFacility f in facilities)
+            {
+                FacilityType type = UtilityCatalog.Facility(f.Type.ToString());
+                float size = type?.Size ?? 0f;
+                var r = new Rect2(f.Position.xz, new float2(math.sin(f.Yaw), math.cos(f.Yaw)), new float2(size, size) * 0.5f);
+                if (size > 0f && Rect2.Overlap(footprint, r))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        static bool OverlapsBuilding(EntityManager em, in Rect2 footprint)
+        {
+            using var query = em.CreateEntityQuery(typeof(Building));
+            using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
+            foreach (Building b in buildings)
+            {
+                if (Rect2.Overlap(footprint, b.Plot))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // ------------------------------------------------------------ edits
+
+        static float GroundAt(float3 p) => MapSession.HasMap ? MapSession.GroundHeight(p.x, p.z) : p.y;
+
+        /// <summary>
+        /// Places a facility; returns it, or Entity.Null with the reason. Stops
+        /// snap to the nearest road first. <paramref name="levels"/> 0 means the
+        /// type's default.
+        /// </summary>
+        public static Entity Place(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels, bool editor, out string reason, out long costCents)
+        {
+            costCents = 0;
+            if (type != null && type.Kind == TransportFacilityKind.BusStop)
+            {
+                if (!SnapStop(em, position, out position, out yaw))
+                {
+                    reason = Translations.Mark("A stop stands beside a road.");
+                    return Entity.Null;
+                }
+            }
+
+            reason = Check(em, type, position, yaw, editor);
+            if (reason != null)
+            {
+                return Entity.Null;
+            }
+
+            int n = type.ClampLevels(levels);
+            position.y = GroundAt(position);
+            costCents = editor ? 0 : CostCents(type, position, n);
+            Entity e = em.CreateEntity(typeof(TransportFacility));
+            PersistentIds.Assign(em, e);
+            em.SetComponentData(e, new TransportFacility
+            {
+                Type = new FixedString64Bytes(type.Id),
+                Position = position,
+                Yaw = yaw,
+                Levels = (byte)n,
+                CostCents = costCents,
+            });
+            Bump(em);
+            return e;
+        }
+
+        /// <summary>
+        /// Removes the facility at a point. Lines lose a removed stop (a line
+        /// left with fewer than two stops closes); lines of a removed depot go with it.
+        /// Returns the type id removed, or null.
+        /// </summary>
+        public static string Remove(EntityManager em, float3 p, float radius)
+        {
+            Entity e = FindFacility(em, p, radius);
+            if (e == Entity.Null)
+            {
+                return null;
+            }
+
+            string type = em.GetComponentData<TransportFacility>(e).Type.ToString();
+            foreach ((Entity lineEntity, BusLine line) in Lines(em))
+            {
+                if (line.Depot == e)
+                {
+                    em.DestroyEntity(lineEntity);
+                    continue;
+                }
+
+                DynamicBuffer<BusLineStop> stops = em.GetBuffer<BusLineStop>(lineEntity);
+                for (int i = stops.Length - 1; i >= 0; i--)
+                {
+                    if (stops[i].Stop == e)
+                    {
+                        stops.RemoveAt(i);
+                    }
+                }
+
+                if (stops.Length < 2)
+                {
+                    em.DestroyEntity(lineEntity);
+                }
+            }
+
+            em.DestroyEntity(e);
+            Bump(em);
+            return type;
+        }
+
+        /// <summary>
+        /// Opens a bus line from a depot through stops (each found within
+        /// <paramref name="radius"/> of its point), with some buses. Returns the
+        /// line, or Entity.Null with the reason.
+        /// </summary>
+        public static Entity AddLine(EntityManager em, float3 depotPoint, IReadOnlyList<float3> stopPoints, int buses, float radius, bool editor, out string reason)
+        {
+            if (!editor && OwnerReason(TransportRules.Current.BusOwner) is string owner)
+            {
+                reason = owner;
+                return Entity.Null;
+            }
+
+            if (!editor && !RulesStateAccess.IsUnlocked(em, Features.Bus))
+            {
+                reason = Translations.Mark("Not unlocked yet in this scenario.");
+                return Entity.Null;
+            }
+
+            Entity depot = FindFacility(em, depotPoint, radius, t => t.Kind == TransportFacilityKind.BusDepot);
+            if (depot == Entity.Null)
+            {
+                reason = Translations.Mark("A line starts from a bus depot.");
+                return Entity.Null;
+            }
+
+            var stops = new List<Entity>();
+            foreach (float3 p in stopPoints)
+            {
+                Entity stop = FindFacility(em, p, radius, t => t.Kind == TransportFacilityKind.BusStop);
+                if (stop == Entity.Null)
+                {
+                    reason = Translations.Mark("Every point of a line must be a bus stop.");
+                    return Entity.Null;
+                }
+
+                if (stops.Count == 0 || stops[stops.Count - 1] != stop)
+                {
+                    stops.Add(stop);
+                }
+            }
+
+            if (stops.Count < 2)
+            {
+                reason = Translations.Mark("A line needs at least two stops.");
+                return Entity.Null;
+            }
+
+            int free = FreeBays(em, depot);
+            if (buses < 1 || buses > free)
+            {
+                reason = Translations.Mark("The depot has no room for that many buses.");
+                return Entity.Null;
+            }
+
+            Entity networks = GetOrCreateNetworks(em);
+            TransportNetworks n = em.GetComponentData<TransportNetworks>(networks);
+            Entity line = em.CreateEntity(typeof(BusLine));
+            PersistentIds.Assign(em, line);
+            em.SetComponentData(line, new BusLine { Number = n.NextLineNumber, Depot = depot, Buses = buses });
+            DynamicBuffer<BusLineStop> buffer = em.AddBuffer<BusLineStop>(line);
+            foreach (Entity stop in stops)
+            {
+                buffer.Add(new BusLineStop { Stop = stop });
+            }
+
+            n.NextLineNumber++;
+            em.SetComponentData(networks, n);
+            Bump(em);
+            reason = null;
+            return line;
+        }
+
+        public static Entity FindLine(EntityManager em, int number)
+        {
+            foreach ((Entity e, BusLine line) in Lines(em))
+            {
+                if (line.Number == number)
+                {
+                    return e;
+                }
+            }
+
+            return Entity.Null;
+        }
+
+        /// <summary>Sets how many buses a line runs; null, or why not.</summary>
+        public static string SetLineBuses(EntityManager em, int number, int buses)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return Translations.Mark("There is no such line.");
+            }
+
+            BusLine line = em.GetComponentData<BusLine>(e);
+            if (buses < 1 || buses > FreeBays(em, line.Depot, e))
+            {
+                return Translations.Mark("The depot has no room for that many buses.");
+            }
+
+            line.Buses = buses;
+            em.SetComponentData(e, line);
+            Bump(em);
+            return null;
+        }
+
+        public static bool RemoveLine(EntityManager em, int number)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return false;
+            }
+
+            em.DestroyEntity(e);
+            Bump(em);
+            return true;
+        }
+
+        /// <summary>Running cost of every facility a month, cents: what the municipality pays for what it owns.</summary>
+        public static long MonthlyUpkeepCents(EntityManager em)
+        {
+            long total = 0;
+            foreach ((Entity _, TransportFacility f) in Facilities(em))
+            {
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                if (type != null)
+                {
+                    total += TransportRules.Current.MonthlyUpkeepCents(type, f.Levels);
+                }
+            }
+
+            return total;
+        }
+    }
+}

@@ -460,7 +460,7 @@ msgstr ""
 msgid "Unlocked: {0}"
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/UtilityCommands.cs
+#: Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs
 msgid "The city cannot afford it."
 msgstr ""
 
@@ -1401,6 +1401,31 @@ msgctxt "unit"
 msgid "{0}%"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Surface car park, 24 spaces"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Multi-storey car park, 280 spaces"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Underground car park, 76 spaces a level"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Bus depot, 40 buses"
+msgstr ""
+
+#. name of the asset core.europe-starter/bus-stop-pole.
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-stop-pole/asset.toml
+msgid "Bus stop"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Bus stop with a shelter"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Low-voltage cable, 400 V"
 msgstr ""
@@ -1666,6 +1691,60 @@ msgstr ""
 msgid "Click a building or building site to demolish it."
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A stop stands beside a road."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Click a bus depot."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Click a bus stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+#, csharp-format
+msgid "Line {0} is open."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Click beside a road to place a stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Click to place; it faces the nearest road. R turns it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+#, csharp-format
+msgid "{0} basement level, {1} spaces, {2} m deep ([ and ] change it)."
+msgid_plural "{0} basement levels, {1} spaces, {2} m deep ([ and ] change it)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Click the bus depot the line runs from."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+#, csharp-format
+msgid "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back."
+msgid_plural "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+#, csharp-format
+msgid "{0} bus ([ and ] change it)."
+msgid_plural "{0} buses ([ and ] change it)."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Click a car park, depot or stop to remove it."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "No road here."
 msgstr ""
@@ -1698,16 +1777,76 @@ msgstr ""
 msgid "[ and ] change the size or type."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "The metropolitan transport authority builds and runs this, not the municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "The state builds and runs this, not the municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Private operators build and run this, not the municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Unknown facility type."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Not unlocked yet in this scenario."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Outside the map."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Cannot stand in the water."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "There is a stop here already."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Too close to another car park, depot or stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A road runs through it."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Something else stands here."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "The entrance must face a road."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A line starts from a bus depot."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Every point of a line must be a bus stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A line needs at least two stops."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "The depot has no room for that many buses."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "There is no such line."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "Car parks, bus depots and stops"
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -1720,10 +1859,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Must stand by a river or lake."
-msgstr ""
-
-#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
-msgid "Cannot stand in the water."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -2573,6 +2708,122 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
 msgid "Use: traffic trips, traffic demo, traffic detail view, traffic stats or traffic clear."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Parking: bays on the kerb and in car parks and how full they are, the car parks, placing one where the camera looks, or removing it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses or close it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: parking stats, parking list, parking place surface|garage|underground [levels] or parking remove."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus buses <line> <number of buses>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run {1} buses."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus close <line>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Closing line {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus stats, bus list, bus place depot|stop|shelter, bus line <depot #> <stop #>..., bus buses <line> <n>, bus close <line> or bus remove."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "There is no '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Placing {0} where the camera looks, for {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No car park, depot or stop where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Removing what stands where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "({0} level)"
+msgid_plural "({0} levels)"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "({0} of {1} bays free)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid " at {0:0}, {1:0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "None yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0}: {1} stops, {2} buses"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No bus lines yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "'{0}' is not a number from bus list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus line <depot #> <stop #> <stop #>... [buses <n>], numbers from bus list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Opening a line through {0} stop with {1} buses."
+msgid_plural "Opening a line through {0} stops with {1} buses."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No parking yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Kerb: {0} of {1} bays taken · car parks: {2} of {3} · {4} cars on their way to a bay · {5} parked so far, {6} found no bay near, {7} lost their bay · charges {8}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No buses yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} lines, {1} buses on the road · {2} stop calls · {3} legs without a route · {4} buses lost on the way"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -3738,6 +3989,42 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs
 msgid "Click to look"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Parking"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Buses"
+msgstr ""
+
+#. name of the asset core.europe-starter/surface-car-park.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/surface-car-park/asset.toml
+msgid "Surface car park"
+msgstr ""
+
+#. name of the asset core.europe-starter/multi-storey-car-park.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/multi-storey-car-park/asset.toml
+msgid "Multi-storey car park"
+msgstr ""
+
+#. name of the asset core.europe-starter/underground-car-park.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/underground-car-park/asset.toml
+msgid "Underground car park"
+msgstr ""
+
+#. name of the asset core.europe-starter/bus-depot.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-depot/asset.toml
+msgid "Bus depot"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Bus line"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Remove a car park, depot or stop"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -4941,11 +5228,6 @@ msgstr ""
 msgid "A cast-iron bollard that keeps cars off the pavement."
 msgstr ""
 
-#. name of the asset core.europe-starter/bus-depot.
-#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-depot/asset.toml
-msgid "Bus depot"
-msgstr ""
-
 #. description of the asset core.europe-starter/bus-depot.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-depot/asset.toml
 msgid "A depot for forty buses: a parking shed for thirty, ten bays in the yard, a maintenance hall with pits, fuel and charging, and the drivers' building."
@@ -4959,11 +5241,6 @@ msgstr ""
 #. description of the asset core.europe-starter/bus-shelter.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-shelter/asset.toml
 msgid "A glass shelter with a bench and a timetable panel."
-msgstr ""
-
-#. name of the asset core.europe-starter/bus-stop-pole.
-#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-stop-pole/asset.toml
-msgid "Bus stop"
 msgstr ""
 
 #. description of the asset core.europe-starter/bus-stop-pole.
@@ -5049,11 +5326,6 @@ msgstr ""
 #. description of the asset core.europe-starter/mediterranean-apartments.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/mediterranean-apartments/asset.toml
 msgid "Five storeys in warm render under a terracotta hip roof, with balconies to the street."
-msgstr ""
-
-#. name of the asset core.europe-starter/multi-storey-car-park.
-#: Assets/StreamingAssets/Packages/core.europe-starter/assets/multi-storey-car-park/asset.toml
-msgid "Multi-storey car park"
 msgstr ""
 
 #. description of the asset core.europe-starter/multi-storey-car-park.
@@ -5221,11 +5493,6 @@ msgstr ""
 msgid "A fenced high-to-medium-voltage substation: two transformers, a steel gantry and a control building."
 msgstr ""
 
-#. name of the asset core.europe-starter/surface-car-park.
-#: Assets/StreamingAssets/Packages/core.europe-starter/assets/surface-car-park/asset.toml
-msgid "Surface car park"
-msgstr ""
-
 #. description of the asset core.europe-starter/surface-car-park.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/surface-car-park/asset.toml
 msgid "Twenty-four bays either side of a two-way aisle, with a pay machine and lighting."
@@ -5289,11 +5556,6 @@ msgstr ""
 #. description of the asset core.europe-starter/tree-stone-pine.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-stone-pine/asset.toml
 msgid "An umbrella pine with a flat crown, common along Mediterranean coasts. About 13 m."
-msgstr ""
-
-#. name of the asset core.europe-starter/underground-car-park.
-#: Assets/StreamingAssets/Packages/core.europe-starter/assets/underground-car-park/asset.toml
-msgid "Underground car park"
 msgstr ""
 
 #. description of the asset core.europe-starter/underground-car-park.

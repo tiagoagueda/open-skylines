@@ -36,6 +36,21 @@ are marked **Open**.
   (basement, foundations). Its asset definition can increase this: taller
   buildings and bigger foundations go deeper.
 - Stations, underground malls and car parks are placed by the player.
+
+### Underground car parks (21 November 2026)
+
+- The player chooses 1 to 5 basement levels (default 2), 3 m floor to
+  floor; the car park goes 3 m a level plus a 1.5 m raft below ground, and
+  holds 76 cars a level under a 40 x 50 m paved square.
+- Each level below the first costs the ruleset's `deeper_level_premium`
+  more a bay (15 % by default): deeper excavation, more shoring, more
+  pumping.
+- **Ground.** Until maps have subsurface layers, a floor below mean sea
+  level stands for working below the water table and costs 30 % more
+  (`TransportEditor.GroundFactorBp`). Geology replaces this stand-in: soil,
+  rock and the water table at the site set the factor.
+- It stands on no road, building or utility above it; clash checks with
+  tunnels and pipes join it once underground works have 3D envelopes.
 - Building foundations take part in the clash checks above.
 
 ## Extraction (decided 19 November 2026)

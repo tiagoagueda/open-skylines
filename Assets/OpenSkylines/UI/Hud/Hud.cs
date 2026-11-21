@@ -285,6 +285,7 @@ namespace OpenSkylines.UI
             }
 
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
+            TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
 
             // Map modes from the player experience design, listed with the milestone that brings each.
             void Coming(string id, [Localised] string name, IconKind icon, [Localised] string coming) =>

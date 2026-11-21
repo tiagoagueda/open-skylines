@@ -74,6 +74,7 @@ namespace OpenSkylines.Scripting
             Current = ruleset;
             ImposedByScenario = imposedByScenario;
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
+            Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
         }
@@ -99,6 +100,32 @@ namespace OpenSkylines.Scripting
                 _ => Core.Utilities.UtilityOwner.State,
             });
 
+        /// <summary>
+        /// Costs from the ruleset's <c>transport_facilities</c> table, owners
+        /// from its <c>networks</c> table: <c>parking.off_street</c> for car
+        /// parks, <c>transit.bus</c> for depots and stops.
+        /// </summary>
+        public static Core.Transport.TransportRules TransportRulesOf(Ruleset ruleset)
+        {
+            Core.Transport.TransportRules rules = ruleset.TransportFacilities ?? Core.Transport.TransportRules.Default();
+            Core.Transport.TransportOwner Owner(Core.Transport.TransportFacilityKind kind)
+            {
+                (string network, string part) = Core.Transport.TransportRules.RulesetPart(kind);
+                return ruleset.NetworkOwner(network, part) switch
+                {
+                    GovernmentLevel.Municipality => Core.Transport.TransportOwner.Municipal,
+                    GovernmentLevel.Shared => Core.Transport.TransportOwner.Municipal,
+                    GovernmentLevel.Intermunicipal => Core.Transport.TransportOwner.Regional,
+                    GovernmentLevel.State => Core.Transport.TransportOwner.State,
+                    _ => Core.Transport.TransportOwner.Private,
+                };
+            }
+
+            rules.ParkingOwner = Owner(Core.Transport.TransportFacilityKind.SurfaceParking);
+            rules.BusOwner = Owner(Core.Transport.TransportFacilityKind.BusDepot);
+            return rules;
+        }
+
         public static void Clear()
         {
             Current?.Dispose();
@@ -106,6 +133,7 @@ namespace OpenSkylines.Scripting
             ImposedByScenario = false;
             GodMode = false;
             Core.Utilities.UtilityRules.Current = null;
+            Core.Transport.TransportRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
         }

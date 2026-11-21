@@ -38,6 +38,17 @@ closes. Commands are not case sensitive.
 | `traffic detail all\|none\|view` | Where traffic moves every tick: everywhere, nowhere (events only), or within 400 m of where the camera looks | Simulation, through the command queue (`SetTrafficDetailCommand`) |
 | `traffic stats` | Agents moving (every tick or by events), arrivals, mean trip time, gridlocks and removals | Read only |
 | `traffic clear` | Ends the demo grid or removes all trips; traffic starts over on the player's roads | Simulation, through the command queue (`ClearTrafficCommand`) |
+| `parking [stats]` | Kerb bays and car-park spaces taken and in all, cars on their way to a bay, cars parked so far, trips that found no bay near, and parking charges paid | Read only |
+| `parking list` | Lists the car parks, numbered by the order they were built, with their levels and positions | Read only |
+| `parking place surface\|garage\|underground [levels]` | Places a surface, multi-storey or underground car park where the camera looks, facing the nearest road; `levels` is the number of basement levels of an underground car park (1 to 5, default 2) | Simulation, through the command queue (`PlaceTransportFacilityCommand`) |
+| `parking remove` | Removes the car park, depot or stop where the camera looks | Simulation, through the command queue (`RemoveTransportFacilityCommand`) |
+| `bus [stats]` | Bus lines, buses on the road, stop calls, legs with no route and buses lost on the way | Read only |
+| `bus list` | Lists the depots and stops, numbered by the order they were built (with each depot's free bays), and the lines | Read only |
+| `bus place depot\|stop\|shelter` | Places a bus depot (facing the nearest road) or a stop with or without a shelter (beside the nearest road) where the camera looks | Simulation, through the command queue (`PlaceTransportFacilityCommand`) |
+| `bus line <depot #> <stop #> <stop #>... [buses <n>]` | Opens a line from a depot through stops in order and back round to the first, with numbers from `bus list` (default 2 buses) | Simulation, through the command queue (`AddBusLineCommand`) |
+| `bus buses <line> <n>` | Sets how many buses a line runs, up to the free bays of its depot | Simulation, through the command queue (`SetBusLineBusesCommand`) |
+| `bus close <line>` | Closes a line; its buses finish the leg they are on | Simulation, through the command queue (`RemoveBusLineCommand`) |
+| `bus remove` | Removes the depot or stop where the camera looks (lines that lose their depot, or all but one stop, close) | Simulation, through the command queue (`RemoveTransportFacilityCommand`) |
 | `follow [vehicle\|citizen\|building\|stop]` | Follows something of that kind near the view, or stops; without an argument, says what the camera follows | This computer (camera) |
 | `view orbit\|chase\|eyes` | How the camera follows: around the target, behind it, or through its eyes | This computer (camera) |
 | `citizencam` | Looks through the eyes of a resident near the view; again for another one | This computer (camera) |
@@ -133,6 +144,10 @@ games stay deterministic and replay the same. Systems add commands with
 | [ and ] (utility tools) | Change the voltage, pipe size or facility type of the utility tool that is on |
 | R (utility tools) | Turn the facility being placed by 15° |
 | Shift + click (cables and mains under roads) | Take the cable or main out of the road |
+| Click (parking and bus tools) | Place the car park, depot or stop shown; car parks and depots turn to face the nearest road, stops snap beside it |
+| R (parking and bus tools) | Turn the car park or depot by 15° (it then stops facing the road by itself) |
+| [ and ] (underground car park) | Fewer or more basement levels (1 to 5), with the spaces, depth and price in the hint |
+| Click, then Enter (bus line tool) | Click the depot, then the stops in order; Enter opens the line. [ and ] set its buses; right click or Esc takes back the last stop |
 | Z | Zoning: paint the last zone type used (pick others on the toolbar) |
 | Left button (zoning) | Paint the zone, remove zoning, start a building on the plot, or demolish, depending on the tool |
 | T | Props and trees: place one at a time (pick the prop in the props menu on the toolbar) |

@@ -1,0 +1,148 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Traffic;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Presentation.Assets;
+using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Simulation.Transport;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.Presentation.Transport
+{
+    /// <summary>
+    /// Draws car parks, bus depots and stops with their models from the
+    /// starter pack (<see cref="AssetModels"/>; a box until a model has
+    /// loaded, or where it cannot be), and the cars parked
+    /// on the kerbs and in surface car parks. Reads the simulation only.
+    /// </summary>
+    public sealed class TransportView : MonoBehaviour
+    {
+        const int Batch = 1023;
+
+        static readonly Color ParkedColor = new(0.55f, 0.58f, 0.62f);
+        static readonly Color FallbackColor = new(0.6f, 0.6f, 0.62f);
+
+        readonly List<(Vector3 position, float yaw, string type)> m_Facilities = new();
+        readonly List<Matrix4x4> m_Parked = new();
+        readonly Matrix4x4[] m_Buffer = new Matrix4x4[Batch];
+        Mesh m_Cube;
+        uint m_Version = uint.MaxValue;
+
+        void Awake()
+        {
+            m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        }
+
+        void LateUpdate()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return;
+            }
+
+            EntityManager em = world.EntityManager;
+            uint version = TransportEditor.Version(em);
+            if (version != m_Version)
+            {
+                m_Version = version;
+                m_Facilities.Clear();
+                foreach ((Entity _, TransportFacility f) in TransportEditor.Facilities(em))
+                {
+                    m_Facilities.Add((f.Position, math.degrees(f.Yaw), f.Type.ToString()));
+                }
+            }
+
+            foreach ((Vector3 position, float yaw, string typeId) in m_Facilities)
+            {
+                DrawFacility(position, yaw, TransportCatalog.Type(typeId));
+            }
+
+            DrawParked(TransportSystem.Of(world), em);
+        }
+
+        void DrawFacility(Vector3 position, float yaw, TransportFacilityType type)
+        {
+            if (type == null || AssetModels.Draw(type.AssetId, position, yaw))
+            {
+                return;
+            }
+
+            float height = type.Kind == TransportFacilityKind.BusStop ? 2.5f : type.IsUnderground ? 0.2f : 6f;
+            Matrix4x4 box = Matrix4x4.TRS(position, Quaternion.Euler(0f, yaw, 0f), Vector3.one)
+                            * Matrix4x4.TRS(new Vector3(0f, height * 0.5f, 0f), Quaternion.identity, new Vector3(type.Width, height, type.Depth));
+            Graphics.RenderMesh(new RenderParams(CityMaterials.Lit(FallbackColor)), m_Cube, 0, box);
+        }
+
+        void DrawParked(TransportSystem system, EntityManager em)
+        {
+            ParkingTraffic parking = system?.Parking;
+            TrafficNetwork network = parking?.Traffic?.Network;
+            if (network == null)
+            {
+                return;
+            }
+
+            m_Parked.Clear();
+            var size = new Vector3(1.8f, 1.5f, 4.5f);
+            foreach (ParkingPlace place in parking.Supply.Places)
+            {
+                if (place.Parked == 0)
+                {
+                    continue;
+                }
+
+                if (place.Kind == ParkingPlaceKind.Kerb && place.KerbLane >= 0 && place.KerbLane < network.Lanes.Count)
+                {
+                    Polyline path = network.Lanes[place.KerbLane].Path;
+                    for (int i = 0; i < place.Parked; i++)
+                    {
+                        float d = math.min(place.KerbStart + (i + 0.5f) * ParkingSupply.KerbBayMetres, path.Length);
+                        float3 p = path.PointAt(d);
+                        float3 ahead = path.PointAt(math.min(d + 1f, path.Length)) - path.PointAt(math.max(d - 1f, 0f));
+                        p.y = MapSession.GroundHeight(p.x, p.z) + 0.75f;
+                        var heading = Quaternion.LookRotation(new Vector3(ahead.x, 0f, ahead.z).normalized + new Vector3(0f, 0f, 1e-4f));
+                        m_Parked.Add(Matrix4x4.TRS(p, heading, size));
+                    }
+                }
+            }
+
+            // Cars in surface car parks fill the bays from the entrance back.
+            foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
+            {
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                if (type == null || type.Kind != TransportFacilityKind.SurfaceParking)
+                {
+                    continue;
+                }
+
+                ParkingPlace place = parking.Supply.ByKey((long)Core.Saving.PersistentIds.Of(em, e));
+                if (place == null)
+                {
+                    continue;
+                }
+
+                int rows = type.SpacesPerLevel / 2;
+                var rotation = Quaternion.Euler(0f, math.degrees(f.Yaw), 0f);
+                for (int i = 0; i < place.Parked; i++)
+                {
+                    int side = i % 2 == 0 ? 1 : -1;
+                    int bay = rows - 1 - i / 2;
+                    var local = new Vector3(side * 5.5f, 0.75f, -type.Depth * 0.5f + 1f + (bay + 0.5f) * 2.5f);
+                    Vector3 world = (Vector3)f.Position + rotation * local;
+                    m_Parked.Add(Matrix4x4.TRS(world, rotation * Quaternion.Euler(0f, 90f * side, 0f), size));
+                }
+            }
+
+            var parameters = new RenderParams(CityMaterials.Lit(ParkedColor)) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
+            for (int start = 0; start < m_Parked.Count; start += Batch)
+            {
+                int count = Mathf.Min(Batch, m_Parked.Count - start);
+                m_Parked.CopyTo(start, m_Buffer, 0, count);
+                Graphics.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
+            }
+        }
+    }
+}

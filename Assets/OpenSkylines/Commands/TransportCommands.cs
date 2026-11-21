@@ -1,0 +1,157 @@
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Simulation.Transport;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>
+    /// Places a car park, a bus depot or a bus stop (stops snap beside the
+    /// nearest road). The municipality pays the ruleset's price; refused, with
+    /// <see cref="Reason"/>, where another level owns it, the city cannot
+    /// afford it, or the ground is taken. <see cref="Levels"/> is the number of
+    /// basement levels of an underground car park (0: the default).
+    /// </summary>
+    public sealed class PlaceTransportFacilityCommand : ISimCommand
+    {
+        public readonly string Type;
+        public readonly float3 Position;
+        public readonly float Yaw;
+        public readonly int Levels;
+        public readonly bool Editor;
+
+        public Entity Placed { get; private set; }
+        public string Reason { get; private set; }
+        public long CostCents { get; private set; }
+
+        public PlaceTransportFacilityCommand(string type, float3 position, float yaw = 0f, int levels = 0)
+            : this(type, position, yaw, levels, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public PlaceTransportFacilityCommand(string type, float3 position, float yaw, int levels, bool editor)
+        {
+            Type = type;
+            Position = position;
+            Yaw = yaw;
+            Levels = levels;
+            Editor = editor;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            TransportFacilityType type = TransportCatalog.Type(Type);
+            if (type != null && !Editor)
+            {
+                long estimate = TransportEditor.CostCents(type, Position, Levels);
+                MunicipalBudget budget = EconomySession.Current?.Budget;
+                if (budget != null && !budget.CanAfford(estimate))
+                {
+                    Reason = Translations.Mark("The city cannot afford it.");
+                    return;
+                }
+            }
+
+            Placed = TransportEditor.Place(entityManager, type, Position, Yaw, Levels, Editor, out string reason, out long cost);
+            Reason = reason;
+            if (Placed != Entity.Null && cost > 0)
+            {
+                CostCents = cost;
+                MunicipalBudget budget = EconomySession.Current?.Budget;
+                if (budget != null)
+                {
+                    budget.Pay("construction:transport", cost);
+                    budget.ReportProject("transport", cost);
+                }
+            }
+        }
+    }
+
+    /// <summary>Removes the car park, depot or stop at a point, with the lines that can no longer run. Addressed by position so replays do not depend on entity ids.</summary>
+    public sealed class RemoveTransportFacilityCommand : ISimCommand
+    {
+        public readonly float3 Point;
+        public readonly float Radius;
+
+        /// <summary>Type id of what was removed, or null.</summary>
+        public string Removed { get; private set; }
+
+        public RemoveTransportFacilityCommand(float3 point, float radius = 4f)
+        {
+            Point = point;
+            Radius = radius;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => Removed = TransportEditor.Remove(entityManager, Point, Radius);
+    }
+
+    /// <summary>
+    /// Opens a bus line from the depot at one point through the stops at
+    /// others, in order and back round to the first, with a number of buses
+    /// from the depot.
+    /// </summary>
+    public sealed class AddBusLineCommand : ISimCommand
+    {
+        public readonly float3 Depot;
+        public readonly float3[] Stops;
+        public readonly int Buses;
+        public readonly float Radius;
+        public readonly bool Editor;
+
+        public Entity Line { get; private set; }
+        public int Number { get; private set; }
+        public string Reason { get; private set; }
+
+        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius = 15f)
+        {
+            Depot = depot;
+            Stops = new List<float3>(stops).ToArray();
+            Buses = buses;
+            Radius = radius;
+            Editor = GameSession.IsScenarioEditor;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Line = TransportEditor.AddLine(entityManager, Depot, Stops, Buses, Radius, Editor, out string reason);
+            Reason = reason;
+            Number = Line == Entity.Null ? 0 : entityManager.GetComponentData<BusLine>(Line).Number;
+        }
+    }
+
+    /// <summary>Sets how many buses a line runs.</summary>
+    public sealed class SetBusLineBusesCommand : ISimCommand
+    {
+        public readonly int Number;
+        public readonly int Buses;
+
+        public string Reason { get; private set; }
+
+        public SetBusLineBusesCommand(int number, int buses)
+        {
+            Number = number;
+            Buses = buses;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineBuses(entityManager, Number, Buses);
+    }
+
+    /// <summary>Closes a bus line; its buses finish the leg they are on and go no further.</summary>
+    public sealed class RemoveBusLineCommand : ISimCommand
+    {
+        public readonly int Number;
+
+        public bool Removed { get; private set; }
+
+        public RemoveBusLineCommand(int number)
+        {
+            Number = number;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => Removed = TransportEditor.RemoveLine(entityManager, Number);
+    }
+}

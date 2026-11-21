@@ -241,7 +241,35 @@ game uses: `police`, `fire`, `health`, `education_primary`,
 `prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
 `medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`,
 `collection`), `waste`, `rail` (`heavy`, `metro`, `light_rail`, `tram`),
-`transit` (`authority`, `integrated_fares`).
+`transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
+stops), `parking` (`off_street`: public car parks; `street`: kerbside
+parking). The player builds car parks when `parking.off_street` is the
+municipality's, and depots and stops when `transit.bus` is.
+
+### Car parks, bus depots and stops
+
+```lua
+transport_facilities = {
+  surface_parking = { cost_per_space = 2500, upkeep_per_space = 100 },
+  parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
+  underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
+  bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+  bus_stop = { cost = 2000, upkeep = 150 },
+  bus_shelter = { cost = 12000, upkeep = 600 },
+  parking_fee_per_hour = 1.00,          -- municipal car parks
+  street_parking_fee_per_hour = 0,      -- the kerbs
+},
+```
+
+Building costs are in euros (`cost_per_space` for each bay on a level,
+`cost_per_bay` for each bus a depot holds, `cost` for the whole thing);
+`upkeep*` are euros a year, paid monthly. An underground car park pays
+`cost_per_space` for every bay of every level, each level below the first
+`deeper_level_premium` dearer than the one above (0.15: the second level costs
+115 %, the third 130 %). Every entry and key is optional: what is left out
+keeps the game's defaults, which are the ones above. A car parked in a
+municipal car park, or on a kerb where `street_parking_fee_per_hour` is set,
+pays the charge for its stay into the municipal budget (`fee:parking`).
 
 ### The road code
 
@@ -346,7 +374,7 @@ return {
 
 Feature ids name what a scenario can lock: `service.<service id>`
 (`service.police`), `transport.<mode>` (`transport.bus`, `transport.tram`,
-`transport.metro`), `utility.<network>` (`utility.electricity`,
+`transport.metro`, and `transport.parking` for car parks), `utility.<network>` (`utility.electricity`,
 `utility.water`, `utility.sewage`), `zone.<land-use class id>`,
 `policy.<id>` and `tool.<id>` (`tool.terraform`). Systems check them with
 `RulesStateAccess.IsUnlocked`.

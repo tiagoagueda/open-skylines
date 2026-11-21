@@ -170,6 +170,13 @@ namespace OpenSkylines.UI
         RoadFollowTerrain,
         RoadAdaptTerrain,
         RoadElevated,
+        SurfaceParking,
+        ParkingGarage,
+        UndergroundParking,
+        BusDepot,
+        BusStop,
+        BusShelter,
+        BusLine,
     }
 
     /// <summary>
@@ -342,6 +349,13 @@ namespace OpenSkylines.UI
             [IconKind.RoadFollowTerrain] = "mountain",
             [IconKind.RoadAdaptTerrain] = "shovel",
             [IconKind.RoadElevated] = "construction",
+            [IconKind.SurfaceParking] = "square-parking",
+            [IconKind.ParkingGarage] = "car",
+            [IconKind.UndergroundParking] = "circle-parking",
+            [IconKind.BusDepot] = "warehouse",
+            [IconKind.BusStop] = "signpost",
+            [IconKind.BusShelter] = "bus-front",
+            [IconKind.BusLine] = "waypoints",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

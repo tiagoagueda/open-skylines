@@ -125,6 +125,9 @@ roads offer straight, curved and bulldoze, then a pictogram per road preset
 modes; terraforming offers its
 five tools, then smaller brush, brush size and larger brush. Electricity
 and water (`UtilityHud`) are folded too, one menu each with their families.
+Parking and buses (`TransportHud`) are two more menus: surface, multi-storey
+and underground car parks; and bus depot, stop, stop with a shelter, bus line;
+each with the remove tool.
 
 A system with a panel of its own (politics, budgets, advisors) registers it
 with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:

@@ -5,6 +5,7 @@ using OpenSkylines.Presentation.Sky;
 using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Presentation.Traffic;
+using OpenSkylines.Presentation.Transport;
 using OpenSkylines.Presentation.Utilities;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -49,6 +50,8 @@ namespace OpenSkylines.Presentation
             AddIfMissing<LandUseTool>(city);
             AddIfMissing<UtilityView>(city);
             AddIfMissing<UtilityTool>(city);
+            AddIfMissing<TransportView>(city);
+            AddIfMissing<TransportTool>(city);
             AddIfMissing<ZoningTool>(city);
             AddIfMissing<Buildings.BuildingPresenter>(city);
             AddIfMissing<Assets.PlacedAssetPresenter>(city);

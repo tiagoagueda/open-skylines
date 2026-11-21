@@ -1,0 +1,416 @@
+using System.Collections.Generic;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Presentation.Tools;
+using OpenSkylines.Presentation.Utilities;
+using OpenSkylines.Simulation.Transport;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenSkylines.Presentation.Transport
+{
+    /// <summary>
+    /// Placing car parks, bus depots and stops (click to place; they turn to
+    /// face the nearest road until R turns them by hand; [ and ] choose the
+    /// basement levels of an underground car park), drawing bus lines (click
+    /// a depot, then the stops in order, Enter to open the line, [ and ] for
+    /// the number of buses), and removal. Every change goes through a
+    /// command; the preview uses the same snapping and checks as the build.
+    /// </summary>
+    public sealed class TransportTool : MonoBehaviour
+    {
+        public enum Mode
+        {
+            None,
+            Place,
+            Line,
+            Remove,
+        }
+
+        public Mode CurrentMode { get; private set; }
+
+        /// <summary>Facility type id while placing.</summary>
+        public string TypeId { get; private set; }
+
+        /// <summary>Basement levels for the next underground car park.</summary>
+        public int Levels { get; private set; } = 2;
+
+        /// <summary>Buses for the next line.</summary>
+        public int Buses { get; private set; } = 3;
+
+        public string LastMessage { get; private set; }
+
+        bool m_HasHover;
+        float3 m_Hover;
+        float m_Yaw;
+        bool m_ManualYaw;
+        bool m_Valid;
+        string m_Reason;
+        Vector2 m_RightPress;
+        ISimCommand m_Pending;
+        float3? m_Depot;
+        readonly List<float3> m_Stops = new List<float3>();
+
+        Mesh m_Mesh;
+        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(3);
+        Material m_Ok, m_No, m_Mark;
+
+        public bool IsActive => CurrentMode != Mode.None;
+
+        void Awake()
+        {
+            m_Mesh = new Mesh { name = "Transport tool preview" };
+            m_Mesh.MarkDynamic();
+            m_Ok = CityMaterials.Unlit(new Color(0.35f, 0.65f, 1f));
+            m_No = CityMaterials.Unlit(new Color(1f, 0.35f, 0.3f));
+            m_Mark = CityMaterials.Unlit(new Color(1f, 0.85f, 0.2f));
+        }
+
+        void OnDestroy() => Destroy(m_Mesh);
+        void OnEnable() => ToolCoordinator.Activated += OnOtherTool;
+        void OnDisable() => ToolCoordinator.Activated -= OnOtherTool;
+
+        void OnOtherTool(object tool)
+        {
+            if (tool != (object)this)
+            {
+                Leave();
+            }
+        }
+
+        // ------------------------------------------------------------------ selection (HUD)
+
+        public void SelectPlace(string typeId)
+        {
+            if (TransportCatalog.Type(typeId) == null)
+            {
+                return;
+            }
+
+            Enter(Mode.Place);
+            TypeId = typeId;
+        }
+
+        public void SelectLine() => Enter(Mode.Line);
+
+        public void SelectRemove() => Enter(Mode.Remove);
+
+        public bool Is(Mode mode, string typeId = null) => CurrentMode == mode && (typeId == null || TypeId == typeId);
+
+        public void Leave()
+        {
+            CurrentMode = Mode.None;
+            TypeId = null;
+            m_Depot = null;
+            m_Stops.Clear();
+        }
+
+        void Enter(Mode mode)
+        {
+            CurrentMode = mode;
+            TypeId = null;
+            m_Depot = null;
+            m_Stops.Clear();
+            m_ManualYaw = false;
+            LastMessage = null;
+            ToolCoordinator.Activate(this);
+        }
+
+        // ------------------------------------------------------------------ input
+
+        void Update()
+        {
+            CollectResult();
+            Keyboard keyboard = ToolCoordinator.TextInputActive ? null : Keyboard.current;
+            Mouse mouse = Mouse.current;
+            if (keyboard == null || mouse == null || CurrentMode == Mode.None)
+            {
+                m_HasHover = false;
+                return;
+            }
+
+            if (keyboard.rKey.wasPressedThisFrame)
+            {
+                m_Yaw += math.radians(15f);
+                m_ManualYaw = true;
+            }
+
+            int step = keyboard.rightBracketKey.wasPressedThisFrame ? 1 : keyboard.leftBracketKey.wasPressedThisFrame ? -1 : 0;
+            if (step != 0)
+            {
+                if (CurrentMode == Mode.Line) Buses = math.clamp(Buses + step, 1, 99);
+                else Levels = math.clamp(Levels + step, 1, TransportCatalog.MaxUndergroundLevels);
+            }
+
+            if (mouse.rightButton.wasPressedThisFrame) m_RightPress = mouse.position.ReadValue();
+            bool rightClick = mouse.rightButton.wasReleasedThisFrame && (mouse.position.ReadValue() - m_RightPress).sqrMagnitude < 25f;
+            if (keyboard.escapeKey.wasPressedThisFrame || rightClick)
+            {
+                // In a line, step back one stop (or the depot); otherwise stop the tool.
+                if (CurrentMode == Mode.Line && m_Stops.Count > 0) m_Stops.RemoveAt(m_Stops.Count - 1);
+                else if (CurrentMode == Mode.Line && m_Depot.HasValue) m_Depot = null;
+                else Leave();
+                return;
+            }
+
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (CurrentMode == Mode.Line && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) && m_Depot.HasValue && m_Stops.Count >= 2)
+            {
+                Send(new AddBusLineCommand(m_Depot.Value, m_Stops, Buses));
+                m_Depot = null;
+                m_Stops.Clear();
+            }
+
+            m_HasHover = false;
+            Vector2 pointer = mouse.position.ReadValue();
+            if (world == null || !world.IsCreated || ToolCoordinator.IsOverPanel(pointer) || !TryGround(pointer, out float3 ground))
+            {
+                return;
+            }
+
+            EntityManager em = world.EntityManager;
+            m_HasHover = true;
+            m_Hover = ground;
+            m_Reason = null;
+            bool editor = GameSession.IsScenarioEditor;
+            switch (CurrentMode)
+            {
+                case Mode.Place:
+                {
+                    TransportFacilityType type = TransportCatalog.Type(TypeId);
+                    if (type.Kind == TransportFacilityKind.BusStop)
+                    {
+                        m_Valid = TransportEditor.SnapStop(em, ground, out m_Hover, out m_Yaw);
+                        m_Reason = m_Valid ? TransportEditor.Check(em, type, m_Hover, m_Yaw, editor) : Translations.Mark("A stop stands beside a road.");
+                    }
+                    else
+                    {
+                        if (!m_ManualYaw)
+                        {
+                            m_Yaw = TransportEditor.FaceNearestRoad(em, ground, math.max(type.Width, type.Depth) * 0.5f + TransportEditor.EntranceReach, m_Yaw);
+                        }
+
+                        m_Reason = TransportEditor.Check(em, type, ground, m_Yaw, editor);
+                    }
+
+                    m_Valid = m_Reason == null;
+                    if (mouse.leftButton.wasPressedThisFrame && m_Valid)
+                    {
+                        Send(new PlaceTransportFacilityCommand(TypeId, ground, m_Yaw, type.IsUnderground ? Levels : 0));
+                    }
+
+                    break;
+                }
+
+                case Mode.Line:
+                {
+                    bool depot = !m_Depot.HasValue;
+                    Entity found = TransportEditor.FindFacility(em, ground, 15f, t => depot ? t.Kind == TransportFacilityKind.BusDepot : t.Kind == TransportFacilityKind.BusStop);
+                    m_Valid = found != Entity.Null;
+                    m_Reason = m_Valid ? null : depot ? Translations.Mark("Click a bus depot.") : Translations.Mark("Click a bus stop.");
+                    if (m_Valid)
+                    {
+                        m_Hover = em.GetComponentData<TransportFacility>(found).Position;
+                    }
+
+                    if (mouse.leftButton.wasPressedThisFrame && m_Valid)
+                    {
+                        if (depot) m_Depot = m_Hover;
+                        else m_Stops.Add(m_Hover);
+                    }
+
+                    break;
+                }
+
+                case Mode.Remove:
+                {
+                    m_Valid = TransportEditor.FindFacility(em, ground, 4f) != Entity.Null;
+                    if (mouse.leftButton.wasPressedThisFrame && m_Valid)
+                    {
+                        Send(new RemoveTransportFacilityCommand(ground));
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        void Send(ISimCommand command)
+        {
+            CommandQueue.Enqueue(command);
+            m_Pending = command;
+        }
+
+        void CollectResult()
+        {
+            switch (m_Pending)
+            {
+                case PlaceTransportFacilityCommand place when place.Placed != Entity.Null || place.Reason != null:
+                    LastMessage = (place.Reason != null ? Translations.T(place.Reason) : null) ?? (place.CostCents > 0 ? DisplayUnits.Money(place.CostCents / 100.0) : null);
+                    m_Pending = null;
+                    break;
+                case AddBusLineCommand line when line.Line != Entity.Null || line.Reason != null:
+                    LastMessage = line.Reason != null ? Translations.T(line.Reason) : Translations.T("Line {0} is open.", line.Number);
+                    m_Pending = null;
+                    break;
+            }
+        }
+
+        static bool TryGround(Vector2 screen, out float3 point)
+        {
+            point = default;
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return false;
+            }
+
+            Ray ray = camera.ScreenPointToRay(screen);
+            if (MapSession.HasMap)
+            {
+                if (!MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+                {
+                    return false;
+                }
+
+                point = new float3(hit.x, 0f, hit.z);
+                return true;
+            }
+
+            if (math.abs(ray.direction.y) < 1e-4f)
+            {
+                return false;
+            }
+
+            float distance = -ray.origin.y / ray.direction.y;
+            if (distance < 0f)
+            {
+                return false;
+            }
+
+            Vector3 p = ray.origin + ray.direction * distance;
+            point = new float3(p.x, 0f, p.z);
+            return true;
+        }
+
+        // ------------------------------------------------------------------ preview
+
+        void LateUpdate()
+        {
+            if (CurrentMode == Mode.None)
+            {
+                return;
+            }
+
+            m_Builder.Clear();
+            int bucket = m_Valid ? 0 : 1;
+            if (CurrentMode == Mode.Line)
+            {
+                float3? previous = m_Depot;
+                if (m_Depot.HasValue)
+                {
+                    m_Builder.AddDisc(2, m_Depot.Value, 10f, 1f);
+                }
+
+                foreach (float3 stop in m_Stops)
+                {
+                    if (previous.HasValue)
+                    {
+                        m_Builder.AddRibbon(2, previous.Value, stop, 1.2f, 1f);
+                    }
+
+                    m_Builder.AddDisc(2, stop, 4f, 1f);
+                    previous = stop;
+                }
+
+                if (m_Stops.Count >= 2)
+                {
+                    m_Builder.AddRibbon(2, m_Stops[m_Stops.Count - 1], m_Stops[0], 0.6f, 1f);
+                }
+
+                if (m_HasHover)
+                {
+                    m_Builder.AddDisc(bucket, m_Hover, 5f, 1.2f);
+                }
+            }
+            else if (m_HasHover && CurrentMode == Mode.Place)
+            {
+                TransportFacilityType type = TransportCatalog.Type(TypeId);
+                float height = type.Kind == TransportFacilityKind.BusStop ? 3f : type.IsUnderground ? 0.5f : 2f;
+                m_Builder.AddBox(bucket, m_Hover, m_Yaw, new float3(math.max(type.Width, 1f), height, math.max(type.Depth, 1f)));
+
+                // The entrance: an arrow of discs towards the road.
+                float2 forward = new float2(math.sin(m_Yaw), math.cos(m_Yaw));
+                float2 gate = m_Hover.xz + forward * (type.Depth * 0.5f + 2f);
+                m_Builder.AddDisc(2, new float3(gate.x, m_Hover.y, gate.y), 1.5f, 1f);
+            }
+            else if (m_HasHover)
+            {
+                m_Builder.AddDisc(bucket, m_Hover, 6f, 1f);
+            }
+
+            m_Builder.ToMesh(m_Mesh);
+            Material[] materials = { m_Ok, m_No, m_Mark };
+            for (int i = 0; i < 3; i++)
+            {
+                if (m_Mesh.GetSubMesh(i).indexCount > 0)
+                {
+                    var rp = new RenderParams(materials[i]) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
+                    Graphics.RenderMesh(rp, m_Mesh, i, Matrix4x4.identity);
+                }
+            }
+        }
+
+        /// <summary>One line for the HUD: what to do now, what it costs, and why the cursor spot is refused.</summary>
+        public string Hint()
+        {
+            string what;
+            switch (CurrentMode)
+            {
+                case Mode.Place:
+                {
+                    TransportFacilityType type = TransportCatalog.Type(TypeId);
+                    what = type.Kind == TransportFacilityKind.BusStop
+                        ? Translations.T("Click beside a road to place a stop.")
+                        : Translations.T("Click to place; it faces the nearest road. R turns it.");
+                    what += " " + Translations.T(type.Name);
+                    if (type.IsUnderground)
+                    {
+                        what += " " + Translations.N(Levels, "{0} basement level, {1} spaces, {2} m deep ([ and ] change it).",
+                            "{0} basement levels, {1} spaces, {2} m deep ([ and ] change it).", Levels, type.Spaces(Levels), type.DepthBelowGround(Levels));
+                    }
+
+                    if (m_HasHover)
+                    {
+                        what += " " + DisplayUnits.Money(TransportEditor.CostCents(type, m_Hover, type.IsUnderground ? Levels : 0) / 100.0);
+                    }
+
+                    break;
+                }
+
+                case Mode.Line:
+                    what = !m_Depot.HasValue
+                        ? Translations.T("Click the bus depot the line runs from.")
+                        : Translations.N(m_Stops.Count, "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back.",
+                            "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back.", m_Stops.Count);
+                    what += " " + Translations.N(Buses, "{0} bus ([ and ] change it).", "{0} buses ([ and ] change it).", Buses);
+                    break;
+                case Mode.Remove:
+                    what = Translations.T("Click a car park, depot or stop to remove it.");
+                    break;
+                default:
+                    return null;
+            }
+
+            string extra = m_HasHover && !m_Valid && m_Reason != null ? Translations.T(m_Reason) : LastMessage;
+            return string.IsNullOrEmpty(extra) ? what : what + "\n" + extra;
+        }
+    }
+}

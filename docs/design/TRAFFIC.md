@@ -169,6 +169,73 @@ how removals show up for the player.
   40 m of the map edge links to the outside world, with a placeholder
   capacity until links have road classes.
 
+## Parking (21 November 2026)
+
+Car trips park. The supply (`Core/Transport/ParkingSupply.cs`) is every bay of
+the city, rebuilt with the traffic network and whenever car parks change:
+
+- **Kerbs**: each parking lane of a road's cross-section holds one car every
+  5.5 m (a 5 m car and room to pull in), split into stretches of up to 10
+  bays so cars park near where they go on long streets.
+- **Car parks** the player places (see below): their bays at the entrance,
+  which drivers reach from the nearest driving lane and leave on foot from
+  the nearest sidewalk.
+
+A car trip (`Simulation/Transport/ParkingTraffic.cs`) holds the nearest free
+bay within 400 m of where it goes before it leaves, drives to it, parks
+(30 s at a kerb, 90 s in a car park) and the driver walks to the door. The
+car stays for its stay, then leaves and pays the ruleset's hourly charge
+where the municipality charges (`fee:parking` in the budget). With no free
+bay near, the car drives to the nearest road as before parking existed and is
+counted (`parking stats`). Trips still leave from the road nearest where they
+start: the car comes out of a private garage or drive until households keep
+their cars. Searches go outwards on a 100 m grid and break ties by the order
+places were added; engine events are queued and handled after its step; so
+runs replay the same. After a road or car-park edit, parked cars and held
+bays carry across by a stable key (the road lane's key and stretch number, or
+the car park's persistent id); cars whose bay went are counted.
+
+**Open:** cars cruising for a bay instead of holding one before they leave;
+residents' own cars and the parking every building provides on its plot and
+in its basements ([LAND.md](LAND.md)); time limits, residents' permits and
+charges by zone; saving parked cars with the rest of traffic.
+
+## Buses (21 November 2026)
+
+Bus depots and stops are placed by the player; a **line** runs from a depot
+through stops in order and from the last back to the first, with a number of
+buses up to the depot's free bays (`Simulation/Transport/BusService.cs`).
+Each bus leaves the depot, drives to the next stop as a bus trip in the
+traffic engine (so it uses bus lanes and queues at junctions), waits 20 s,
+and goes on round the stops for ever; a line's buses set off spread over one
+round, so they arrive evenly. A leg with no route skips that stop and tries
+again a minute later; a bus lost on the way starts again from the depot.
+
+**Open:** passengers, timetables and frequencies (see
+[NETWORKS.md](NETWORKS.md) "Service"), fares, fleets of real vehicle types
+with ages and breakdowns, stops' bays (more than one bus at once), bus bays
+off the carriageway.
+
+## Car parks, depots and stops
+
+| Type | Model (`core.europe-starter`) | Holds | Default cost |
+| --- | --- | --- | --- |
+| Surface car park | `surface-car-park`, 18 x 31 m | 24 bays | €2 500 a bay |
+| Multi-storey car park | `multi-storey-car-park`, 32 x 49 m, five levels | 280 bays | €20 000 a bay |
+| Underground car park | `underground-car-park`, 40 x 50 m, 1 to 5 basement levels of 3 m | 76 bays a level | €30 000 a bay, each level down 15 % more |
+| Bus depot | `bus-depot`, 72 x 80 m | 40 buses | €200 000 a bus |
+| Bus stop | `bus-stop-pole` | 1 bus | €2 000 |
+| Bus stop with a shelter | `bus-shelter` | 1 bus | €12 000 |
+
+Car parks and depots stand beside a road with their entrance (the model's
+front) facing it, on no road, building or utility; stops snap beside the
+nearest road, on the pavement, facing it. Ownership comes from the ruleset's
+`networks` (`parking.off_street`, `transit.bus`), prices, running costs and
+parking charges from its `transport_facilities` table (see
+[RULESETS.md](../RULESETS.md)); the defaults are the municipality's, at
+typical Portuguese and Western European prices. Underground car parks follow
+[UNDERGROUND.md](UNDERGROUND.md).
+
 ## What exists
 
 | Piece | File |
@@ -186,8 +253,13 @@ how removals show up for the player.
 | Nearest lane to a point | `Simulation/Traffic/LaneLocator.cs` |
 | Economy seams | `Simulation/Traffic/TrafficEconomy.cs` |
 | Tests | `Tests/EditMode/TrafficTests.cs` |
+| Car parks, depots, stops: catalogue, owners and costs, parking supply | `Core/Transport/` |
+| Placing them, lines, saving | `Simulation/Transport/TransportEditor.cs`, `TransportSaveSection.cs`, `Commands/TransportCommands.cs` |
+| Car trips through parking, buses on lines | `Simulation/Transport/ParkingTraffic.cs`, `BusService.cs`, `TransportSystem.cs` |
+| Tools, drawing, console | `Presentation/Transport/`, `UI/Hud/TransportHud.cs`, `UI/Console/TransportConsoleCommands.cs` (`parking`, `bus`) |
+| Tests | `Tests/EditMode/TransportModelTests.cs` (plain .NET too), `TransportTests.cs` |
 
-Not yet: trips from households, parking,
-buses, bikes on their own lanes in the demo, a performance pass (the engine is
+Not yet: trips from households, passengers on buses,
+bikes on their own lanes in the demo, a performance pass (the engine is
 plain C# objects, ready to move hot loops to Burst once the model settles),
-and save and load of traffic.
+and save and load of traffic (parked cars and buses on the road included).
