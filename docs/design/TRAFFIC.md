@@ -42,6 +42,28 @@ lane model from the roads exists.
 Control is a setting on a built network (`SetSignals`, `SetStopSigns`,
 `SetUncontrolled`), since the player edits it in place.
 
+### Traffic on the player's roads (21 November 2026)
+
+`TrafficSystem` runs after `LaneNetworkSystem`. Whenever the roads' lane
+network is replaced (after any road edit), it converts it with
+`TrafficNetworkAdapter.Build` (from the roads thread) and calls
+`TrafficSim.Rebuild`, which carries the traffic across:
+
+- lanes are matched by `Lane.RoadId`, the road lane's stable key;
+- every agent keeps its id, its place (scaled to the new lane's length;
+  agents inside a junction move to the start of the lane they were turning
+  into) and its destination, and gets a new route;
+- agents whose lane or destination was removed, or that have no way left,
+  are dropped and counted in `TrafficStats.EditRemovals`;
+- junction requests start over; freight follows its trucks across.
+
+`traffic demo` swaps the roads for a demo grid until `traffic clear`.
+`traffic trips` adds random trips on the roads until households make their
+own. **Open:** the ruleset's junction priority and crossing rule reach the
+demo through the console, but networks built from roads still use the
+defaults (`TrafficSystem.Priority`, `PedestriansFirstAtCrossings`) until the
+scripting layer sets them.
+
 ## Routes
 
 `Pathfinder` runs A* over lanes, with turns as edges. Costs are free-flow
@@ -165,8 +187,7 @@ how removals show up for the player.
 | Economy seams | `Simulation/Traffic/TrafficEconomy.cs` |
 | Tests | `Tests/EditMode/TrafficTests.cs` |
 
-Not yet: lanes from the player's roads (the road thread builds the lane
-model; it feeds a `TrafficNetworkBuilder`), trips from households, parking,
+Not yet: trips from households, parking,
 buses, bikes on their own lanes in the demo, a performance pass (the engine is
 plain C# objects, ready to move hot loops to Burst once the model settles),
 and save and load of traffic.

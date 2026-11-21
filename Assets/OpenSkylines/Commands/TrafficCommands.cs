@@ -52,8 +52,41 @@ namespace OpenSkylines.Commands
                 PedestriansFirstAtCrossings = PedestriansFirstAtCrossings,
             });
             var sim = new TrafficSim(network);
-            system.Sim = sim;
+            system.StartDemo(sim);
+            AddRandomTripsCommand.AddRandomTrips(entityManager, sim, Trips, tick);
+        }
+    }
 
+    /// <summary>
+    /// Adds trips between random points of the current traffic network (the
+    /// player's roads, or the demo grid): 70 % by car, 30 % on foot, leaving over
+    /// the next five minutes. A stand-in until households make their own trips;
+    /// drawn from the world seed and the tick, so it replays the same.
+    /// </summary>
+    public sealed class AddRandomTripsCommand : ISimCommand
+    {
+        public readonly int Trips;
+
+        public AddRandomTripsCommand(int trips)
+        {
+            Trips = math.clamp(trips, 0, 20000);
+        }
+
+        /// <summary>Trips actually added (some pairs have no route).</summary>
+        public int Added { get; private set; }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            TrafficSim sim = TrafficSystem.Of(entityManager.World);
+            if (sim != null)
+            {
+                Added = AddRandomTrips(entityManager, sim, Trips, tick);
+            }
+        }
+
+        internal static int AddRandomTrips(EntityManager entityManager, TrafficSim sim, int trips, ulong tick)
+        {
+            TrafficNetwork network = sim.Network;
             using EntityQuery query = entityManager.CreateEntityQuery(typeof(SimClock));
             uint seed = query.TryGetSingleton(out SimClock clock) ? clock.WorldSeed : 1u;
             var random = Random.CreateFromIndex(seed ^ (uint)tick);
@@ -61,20 +94,38 @@ namespace OpenSkylines.Commands
             var sidewalks = new List<int>();
             foreach (Lane lane in network.Lanes)
             {
-                (lane.IsWalkway ? sidewalks : driving).Add(lane.Id);
+                if (lane.IsWalkway)
+                {
+                    sidewalks.Add(lane.Id);
+                }
+                else if (TrafficNetwork.Allows(lane.Kind, TravelMode.Car))
+                {
+                    driving.Add(lane.Id);
+                }
             }
 
-            for (int i = 0; i < Trips; i++)
+            int added = 0;
+            for (int i = 0; i < trips; i++)
             {
-                bool walk = random.NextFloat() < 0.3f;
+                bool walk = sidewalks.Count > 0 && (driving.Count == 0 || random.NextFloat() < 0.3f);
                 List<int> lanes = walk ? sidewalks : driving;
+                if (lanes.Count == 0)
+                {
+                    break;
+                }
+
                 int from = lanes[random.NextInt(lanes.Count)];
                 int to = lanes[random.NextInt(lanes.Count)];
                 float fromDist = random.NextFloat(0.1f, 0.9f) * network.Lanes[from].Length;
                 float toDist = random.NextFloat(0.1f, 0.9f) * network.Lanes[to].Length;
                 ulong depart = tick + (ulong)random.NextInt(0, 5 * 60 * SimConstants.TicksPerSecond);
-                sim.AddTrip(walk ? TravelMode.Walk : TravelMode.Car, from, fromDist, to, toDist, depart);
+                if (sim.AddTrip(walk ? TravelMode.Walk : TravelMode.Car, from, fromDist, to, toDist, depart) >= 0)
+                {
+                    added++;
+                }
             }
+
+            return added;
         }
     }
 
@@ -99,16 +150,10 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick) => TrafficSystem.Of(entityManager.World)?.SetDetail(Mode, Area);
     }
 
-    /// <summary>Takes all traffic and its lane network away.</summary>
+    /// <summary>Ends the demo grid, or empties the roads of traffic: traffic starts over on the player's roads.</summary>
     public sealed class ClearTrafficCommand : ISimCommand
     {
-        public void Apply(EntityManager entityManager, ulong tick)
-        {
-            TrafficSystem system = entityManager.World.GetExistingSystemManaged<TrafficSystem>();
-            if (system != null)
-            {
-                system.Sim = null;
-            }
-        }
+        public void Apply(EntityManager entityManager, ulong tick) =>
+            entityManager.World.GetExistingSystemManaged<TrafficSystem>()?.UseRoads();
     }
 }

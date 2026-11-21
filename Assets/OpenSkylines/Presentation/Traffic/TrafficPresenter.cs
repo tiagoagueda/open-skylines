@@ -38,8 +38,6 @@ namespace OpenSkylines.Presentation.Traffic
         Mesh m_LaneMesh;
         Mesh m_SidewalkMesh;
 
-        /// <summary>Whether to draw lanes from the traffic network (off once roads build their own lanes).</summary>
-        public bool DrawLanes = true;
 
         void Awake()
         {
@@ -54,13 +52,15 @@ namespace OpenSkylines.Presentation.Traffic
 
         void LateUpdate()
         {
-            TrafficSim sim = TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
+            TrafficSystem system = World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<TrafficSystem>();
+            TrafficSim sim = system?.Sim;
             if (sim == null)
             {
                 return;
             }
 
-            if (DrawLanes)
+            // The player's roads draw themselves; only the demo grid needs its lanes drawn.
+            if (system.DemoActive)
             {
                 DrawNetwork(sim.Network);
             }

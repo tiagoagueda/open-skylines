@@ -1,22 +1,54 @@
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Traffic;
+using OpenSkylines.Simulation.Roads;
 using Unity.Entities;
 
 namespace OpenSkylines.Simulation.Traffic
 {
     /// <summary>
     /// Runs the traffic engine once per movement-clock tick, after player commands
-    /// and before the clocks advance. Holds the one <see cref="TrafficSim"/> of the
-    /// world; commands replace it when the lane network is rebuilt, and
-    /// presentation reads it. Also holds what traffic offers the economy:
+    /// and the lane network rebuild, before the clocks advance. Holds the one
+    /// <see cref="TrafficSim"/> of the world: built from the player's roads (the
+    /// roads' <see cref="LaneNetwork"/> through <see cref="TrafficNetworkAdapter"/>)
+    /// and rebuilt, keeping every agent, whenever they change; or a demo grid
+    /// while one runs. Presentation reads it. Also holds what traffic offers the economy:
     /// <see cref="Freight"/>, <see cref="TravelTimes"/> and <see cref="ExternalConnections"/>,
     /// which it plugs into <see cref="EconomySession.Services"/>.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
+    [UpdateAfter(typeof(LaneNetworkSystem))]
     public sealed partial class TrafficSystem : SystemBase
     {
+        LaneNetwork m_Lanes;
+
         /// <summary>The running traffic, or null before any lane network exists.</summary>
-        public TrafficSim Sim { get; set; }
+        public TrafficSim Sim { get; private set; }
+
+        /// <summary>True while a demo grid runs instead of the player's roads.</summary>
+        public bool DemoActive { get; private set; }
+
+        /// <summary>Junction priority for networks built from the roads; the ruleset sets it (default Portugal).</summary>
+        public PriorityRule Priority { get; set; } = PriorityRule.YieldToRight;
+
+        /// <summary>Whether vehicles give way to pedestrians at uncontrolled crossings; the ruleset sets it.</summary>
+        public bool PedestriansFirstAtCrossings { get; set; } = true;
+
+        /// <summary>Runs a demo network instead of the roads until <see cref="UseRoads"/>.</summary>
+        public void StartDemo(TrafficSim demo)
+        {
+            Sim = demo;
+            DemoActive = true;
+        }
+
+        /// <summary>Back to traffic on the player's roads, rebuilt on the next tick.</summary>
+        public void UseRoads()
+        {
+            DemoActive = false;
+            Sim = null;
+            m_Lanes = null;
+        }
 
         /// <summary>Movement-clock tick of the last update.</summary>
         public ulong Tick { get; private set; }
@@ -42,7 +74,32 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Tick = SystemAPI.GetSingleton<SimClock>().Tick;
             PlugIntoEconomy();
+            if (!DemoActive)
+            {
+                FollowRoads();
+            }
+
             Sim?.Step(Tick);
+        }
+
+        // The lane network is replaced (never edited) after each road change, so a new reference means new roads.
+        void FollowRoads()
+        {
+            LaneNetwork lanes = LaneNetworkSystem.Get(EntityManager)?.Network;
+            if (lanes == m_Lanes)
+            {
+                return;
+            }
+
+            m_Lanes = lanes;
+            if (lanes == null)
+            {
+                Sim = null;
+                return;
+            }
+
+            TrafficNetwork network = TrafficNetworkAdapter.Build(lanes, Priority, PedestriansFirstAtCrossings).Network;
+            Sim = Sim == null ? new TrafficSim(network) : TrafficSim.Rebuild(Sim, network);
         }
 
         // The economy forgets its services on every new game, so check each tick (three reference compares).

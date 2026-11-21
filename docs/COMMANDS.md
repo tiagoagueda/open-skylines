@@ -33,10 +33,11 @@ closes. Commands are not case sensitive.
 | `time [hh:mm\|+hours]` | Shows the time, the sun's height, sunrise, sunset, the moon's phase and the season; with a time (`time 21:30`) or a number of hours (`time +3`), moves the calendar forward to it, never back | Simulation, through the command queue (`AdvanceCalendarCommand`) |
 | `weather [kind] [hours]` | Shows the weather; with a kind (`clear`, `cloudy`, `fog`, `rain`, `heavyrain`, `snow`, `storm`, `wind`, `heat`, `cold`) forces it for some calendar hours (6 by default); `weather auto` hands it back to the simulation | Simulation, through the command queue (`SetWeatherCommand`) |
 | `climate` | Shows the map's climate, this month's normals and whether climate change is on | Read only |
+| `traffic trips [count]` | Adds trips (default 200, cars and pedestrians) between random points of the roads, leaving over the next five minutes | Simulation, through the command queue (`AddRandomTripsCommand`) |
 | `traffic demo [size] [trips]` | Lays a demo street grid (default 4 by 4, 100 m blocks) with lanes, sidewalks and signals where the camera looks, and adds trips (default 400, cars and pedestrians) | Simulation, through the command queue (`StartTrafficDemoCommand`) |
 | `traffic detail all\|none\|view` | Where traffic moves every tick: everywhere, nowhere (events only), or within 400 m of where the camera looks | Simulation, through the command queue (`SetTrafficDetailCommand`) |
 | `traffic stats` | Agents moving (every tick or by events), arrivals, mean trip time, gridlocks and removals | Read only |
-| `traffic clear` | Removes the traffic and its lane network | Simulation, through the command queue (`ClearTrafficCommand`) |
+| `traffic clear` | Ends the demo grid or removes all trips; traffic starts over on the player's roads | Simulation, through the command queue (`ClearTrafficCommand`) |
 | `follow [vehicle\|citizen\|building\|stop]` | Follows something of that kind near the view, or stops; without an argument, says what the camera follows | This computer (camera) |
 | `view orbit\|chase\|eyes` | How the camera follows: around the target, behind it, or through its eyes | This computer (camera) |
 | `citizencam` | Looks through the eyes of a resident near the view; again for another one | This computer (camera) |

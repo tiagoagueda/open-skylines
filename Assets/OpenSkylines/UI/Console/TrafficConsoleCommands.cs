@@ -20,8 +20,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "traffic",
-                Usage = "demo [size] [trips]|detail all|none|view|stats|clear",
-                Help = "Traffic: a demo street grid with trips, where traffic moves every tick, statistics.",
+                Usage = "trips [count]|demo [size] [trips]|detail all|none|view|stats|clear",
+                Help = "Traffic: random trips on your roads, a demo street grid, where traffic moves every tick, statistics.",
                 Run = Run,
             });
         }
@@ -70,9 +70,21 @@ namespace OpenSkylines.UI
                     }
                 }
 
+                case "trips":
+                {
+                    int trips = args.Length > 1 && int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 200;
+                    if (TrafficSystem.Of(World.DefaultGameObjectInjectionWorld) == null)
+                    {
+                        return Translations.T("No roads with lanes yet. Build some roads, or try: traffic demo");
+                    }
+
+                    CommandQueue.Enqueue(new AddRandomTripsCommand(trips));
+                    return Translations.T("Adding {0} trips between random points of the roads, leaving over the next five minutes.", trips);
+                }
+
                 case "clear":
                     CommandQueue.Enqueue(new ClearTrafficCommand());
-                    return Translations.T("Traffic cleared.");
+                    return Translations.T("Traffic cleared: it starts over on your roads.");
 
                 case "stats":
                 {
@@ -97,7 +109,7 @@ namespace OpenSkylines.UI
                 }
 
                 default:
-                    return Translations.T("Use: traffic demo, traffic detail view, traffic stats or traffic clear.");
+                    return Translations.T("Use: traffic trips, traffic demo, traffic detail view, traffic stats or traffic clear.");
             }
         }
 
