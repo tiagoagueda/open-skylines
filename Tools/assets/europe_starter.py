@@ -32,15 +32,16 @@ ASSETS = []
 
 
 def asset(id, name, description, type, storeys=1, households=0, jobs=0, visitors=0,
-          zones=None, basement_levels=1, depth_m=None, footing=None):
+          zones=None, basement_levels=1, depth_m=None, footing=None, transport=None):
     """Registers a builder. footing = (width, depth) of what is underground,
-    centred; None means the model's own rectangle."""
+    centred; None means the model's own rectangle. transport = the
+    [transport] table (parking_spaces, parking_levels, bus_bays, stop_bays)."""
     def wrap(fn):
         ASSETS.append(dict(id=id, name=name, description=description, type=type, zones=zones or [],
                            storeys=storeys, households=households, jobs=jobs, visitors=visitors,
                            basement_levels=basement_levels,
                            depth_m=depth_m if depth_m is not None else basement_levels * 3.5 + 1.5,
-                           footing=footing, build=fn))
+                           footing=footing, transport=transport, build=fn))
         return fn
     return wrap
 
@@ -112,7 +113,7 @@ def bollard(m):
 
 @asset("bus-shelter", "Bus shelter",
        "A glass shelter with a bench and a timetable panel.",
-       "prop", basement_levels=0, depth_m=0.6)
+       "prop", basement_levels=0, depth_m=0.6, transport=dict(stop_bays=1))
 def bus_shelter(m):
     w, d = 4.0, 1.5
     for x in (-w / 2 + 0.05, w / 2 - 0.05):
@@ -486,6 +487,227 @@ def light_industrial_unit(m):
 
 
 # =============================================================================
+# Parking and buses
+# =============================================================================
+# Bays follow common European practice: 2.5 x 5.0 m at 90 degrees off a 6.0 m
+# two-way aisle, 2.9 m between garage decks, 3.0 m between basement levels.
+
+BAY_W, BAY_L, AISLE = 2.5, 5.0, 6.0
+
+
+def bay_lines(m, x0, x1, z_kerb, z_end, y):
+    """White lines between 90-degree bays from x0 to x1, the row running from z_kerb to z_end."""
+    n = int(round((x1 - x0) / BAY_W))
+    za, zb = min(z_kerb, z_end), max(z_kerb, z_end)
+    for i in range(n + 1):
+        x = x0 + i * BAY_W
+        m.box("paint_white", x - 0.06, x + 0.06, y, y + 0.01, za, zb)
+
+
+def parking_sign(m, x, z, h=3.0):
+    """The blue square P sign on a post (the P itself is left to the texture-free imagination)."""
+    m.frustum("steel", x, z, 0.04, 0.04, 0.0, h, seg=6)
+    m.box("blue_paint", x - 0.3, x + 0.3, h - 0.6, h, z - 0.03, z + 0.03)
+    m.box("paint_white", x - 0.12, x + 0.12, h - 0.5, h - 0.1, z + 0.03, z + 0.04)
+
+
+@asset("surface-car-park", "Surface car park",
+       "Twenty-four bays either side of a two-way aisle, with a pay machine and lighting.",
+       "transport", basement_levels=0, depth_m=1.0,
+       transport=dict(parking_spaces=24, parking_levels=1))
+def surface_car_park(m):
+    # The aisle runs back from the entrance at the front (+Z); twelve bays each side.
+    rows = 12
+    w = 2 * BAY_L + AISLE + 2.0          # 18 m with a 1 m verge each side
+    d = rows * BAY_W + 1.0               # 31 m with a verge at the back
+    hw, hd = w / 2, d / 2
+    m.box("asphalt", -hw, hw, 0.0, 0.05, -hd, hd)
+    m.box("concrete_light", -hw, -hw + 1.0, 0.0, 0.15, -hd, hd)          # verges with kerbs
+    m.box("concrete_light", hw - 1.0, hw, 0.0, 0.15, -hd, hd)
+    m.box("concrete_light", -hw + 1.0, hw - 1.0, 0.0, 0.15, -hd, -hd + 1.0)
+    z0, z1 = -hd + 1.0, hd
+    for side in (-1, 1):
+        kerb = side * (AISLE / 2 + BAY_L)
+        end = side * (AISLE / 2)
+        for i in range(rows + 1):
+            z = z0 + i * BAY_W
+            m.box("paint_white", min(kerb, end), max(kerb, end), 0.05, 0.06, z - 0.06, z + 0.06)
+        # Wheel stops.
+        for i in range(rows):
+            z = z0 + (i + 0.5) * BAY_W
+            k = kerb - side * 0.6
+            m.box("concrete", min(k, k - side * 0.15), max(k, k - side * 0.15), 0.05, 0.17, z - 0.8, z + 0.8)
+    # Pay machine, lamp columns and the sign at the entrance.
+    m.box("paint_grey", -hw + 0.3, -hw + 0.8, 0.15, 1.75, hd - 6.0, hd - 5.6)
+    for z in (-hd + 8.0, hd - 10.0):
+        for x in (-hw + 0.5, hw - 0.5):
+            m.frustum("steel", x, z, 0.08, 0.06, 0.15, 6.0, seg=6)
+            m.box("aluminium", x - 0.15, x + 0.15, 5.9, 6.05, z - 0.3, z + 0.3)
+    parking_sign(m, hw - 0.5, hd - 0.5)
+
+
+@asset("multi-storey-car-park", "Multi-storey car park",
+       "Five parking levels of 56 bays each, open sides for ventilation, a stair and lift tower and ramps at the back.",
+       "transport", storeys=4, jobs=2, basement_levels=1, depth_m=2.5,
+       transport=dict(parking_spaces=280, parking_levels=5))
+def multi_storey_car_park(m):
+    # Two 16 m modules (bay, aisle, bay) side by side; 14 bays per row between
+    # the 6 m turning aisles at each end. Ground, three decks and the roof.
+    w, d, deck, slab = 32.0, 48.0, 2.9, 0.3
+    hw, hd = w / 2, d / 2
+    m.box("asphalt", -hw, hw, 0.0, 0.05, -hd, hd)
+    levels = 4
+    for i in range(1, levels + 1):
+        y = i * deck
+        m.cbox("concrete", 0, 0, w, d, y - slab, y)
+    for i in range(levels + 1):
+        y = i * deck
+        top = y + 0.05 if i == 0 else y
+        for cx in (-hw / 2, hw / 2):
+            for side in (-1, 1):
+                kerb = cx + side * (AISLE / 2 + BAY_L)
+                end = cx + side * AISLE / 2
+                for j in range(15):
+                    z = -hd + 6.0 + j * BAY_W
+                    m.box("paint_white", min(kerb, end), max(kerb, end), top, top + 0.01, z - 0.06, z + 0.06)
+        # Parapets on every deck above the ground, with the open band above them.
+        if i > 0:
+            pa = y + 1.1
+            m.box("concrete_light", -hw, hw, y, pa, hd - 0.25, hd)
+            m.box("concrete_light", -hw, hw, y, pa, -hd, -hd + 0.25)
+            m.box("concrete_light", -hw, -hw + 0.25, y, pa, -hd, hd)
+            m.box("concrete_light", hw - 0.25, hw, y, pa, -hd, hd)
+    # Columns on a 16 x 7.5 m grid.
+    for x in (-hw + 0.3, 0.0, hw - 0.3):
+        for k in range(7):
+            z = -hd + 0.3 + k * (d - 0.6) / 6
+            m.box("concrete", x - 0.25, x + 0.25, 0.0, levels * deck, z - 0.25, z + 0.25)
+    # Ramps in the back turning aisle, one per deck, alternating sides.
+    for i in range(levels):
+        y0, y1 = i * deck, (i + 1) * deck - slab
+        x0 = -hw + 2.0 if i % 2 == 0 else 2.0
+        m.solid("concrete_dark",
+                [(x0, y0, -hd + 0.5), (x0 + 12.0, y0, -hd + 0.5), (x0 + 12.0, y1, -hd + 0.5), (x0, y1, -hd + 0.5),
+                 (x0, y0, -hd + 5.5), (x0 + 12.0, y0, -hd + 5.5)],
+                [(0, 1, 2, 3), (0, 4, 5, 1), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2)])
+    # Stair and lift tower at the front corner, rising above the roof.
+    m.box("brick_red", hw - 6.0, hw + 0.0, 0.0, levels * deck + 3.0, hd - 6.0, hd + 0.0)
+    m.box("glass", hw - 5.0, hw - 1.0, 0.0, levels * deck + 2.5, hd + 0.0, hd + 0.06)
+    m.box("concrete_dark", hw - 6.2, hw + 0.2, levels * deck + 3.0, levels * deck + 3.3, hd - 6.2, hd + 0.2)
+    # Entrance with a barrier and the sign over it.
+    m.box("concrete_dark", -hw / 2 - 3.0, -hw / 2 + 3.0, 2.2, 2.6, hd - 0.1, hd + 0.3)
+    m.box("yellow_paint", -hw / 2 - 2.5, -hw / 2 + 0.5, 0.95, 1.05, hd + 0.4, hd + 0.5)
+    m.box("paint_grey", -hw / 2 + 0.6, -hw / 2 + 1.0, 0.0, 1.2, hd + 0.3, hd + 0.7)
+    m.box("blue_paint", -hw / 2 - 1.0, -hw / 2 + 1.0, 2.7, 3.9, hd + 0.0, hd + 0.08)
+    # Lamps on the roof deck.
+    for x in (-hw / 2, hw / 2):
+        for z in (-hd / 2, hd / 2):
+            m.frustum("steel", x, z, 0.08, 0.06, levels * deck, levels * deck + 5.0, seg=6)
+            m.box("aluminium", x - 0.15, x + 0.15, levels * deck + 4.9, levels * deck + 5.05, z - 0.3, z + 0.3)
+
+
+@asset("underground-car-park", "Underground car park",
+       "Two basement levels of 76 bays under a paved square: a covered ramp, a stair and lift kiosk and ventilation grilles show above ground.",
+       "transport", jobs=2, basement_levels=2, depth_m=7.5,
+       transport=dict(parking_spaces=152, parking_levels=2))
+def underground_car_park(m):
+    # 40 x 50 m below ground: two 16 m modules and an 8 m band for the ramp
+    # and cores; four rows of 19 bays on each level.
+    w, d = 40.0, 50.0
+    hw, hd = w / 2, d / 2
+    m.box("paving", -hw, hw, 0.0, 0.1, -hd, hd)
+    # The ramp: a 4 m wide covered slot falling 3 m (12 %) towards the back.
+    rx0, rx1 = hw - 6.5, hw - 1.5
+    m.solid("asphalt",
+            [(rx0, 0.0, hd), (rx1, 0.0, hd), (rx1, -3.0, hd - 25.0), (rx0, -3.0, hd - 25.0),
+             (rx0, -3.3, hd), (rx1, -3.3, hd)],
+            [(0, 1, 2, 3), (4, 5, 1, 0), (3, 2, 5, 4), (0, 3, 4), (1, 5, 2)])
+    for x in (rx0 - 0.3, rx1):
+        m.box("concrete", x, x + 0.3, -3.0, 1.1, hd - 25.0, hd)
+    m.box("concrete_dark", rx0 - 0.3, rx1 + 0.3, 2.8, 3.1, hd - 12.0, hd)       # canopy over the mouth
+    for x in (rx0 - 0.15, rx1 + 0.15):
+        m.box("steel", x - 0.1, x + 0.1, 0.1, 2.8, hd - 0.4, hd - 0.2)
+    m.box("yellow_paint", rx0 - 0.3, rx1 + 0.3, 2.3, 2.45, hd - 0.15, hd)        # height bar, 2.1 m clear
+    # Stair and lift kiosk.
+    m.box("glass", -hw + 3.0, -hw + 8.0, 0.1, 3.0, hd - 9.0, hd - 4.0)
+    m.box("concrete_dark", -hw + 2.8, -hw + 8.2, 3.0, 3.3, hd - 9.2, hd - 3.8)
+    m.box("blue_paint", -hw + 4.5, -hw + 6.5, 3.3, 4.3, hd - 4.0, hd - 3.92)
+    # Ventilation grilles and trees on the square.
+    for z in (-hd + 6.0, 0.0):
+        m.box("iron", -4.0, 4.0, 0.1, 0.6, z - 1.0, z + 1.0)
+    for x, z in ((-12.0, -12.0), (-12.0, 8.0), (6.0, -16.0), (6.0, 14.0)):
+        m.frustum("bark", x, z, 0.18, 0.12, 0.1, 3.0, seg=6)
+        m.ellipsoid("leaf_green", x, 4.5, z, 2.2, 2.0, 2.2, seg=8, rings=4)
+    parking_sign(m, hw - 0.6, hd - 0.4)
+
+
+@asset("bus-depot", "Bus depot",
+       "A depot for forty buses: a parking shed for thirty, ten bays in the yard, a maintenance hall with pits, fuel and charging, and the drivers' building.",
+       "transport", storeys=1, jobs=120, basement_levels=1, depth_m=3.5,
+       transport=dict(bus_bays=40))
+def bus_depot(m):
+    w, d = 72.0, 80.0
+    hw, hd = w / 2, d / 2
+    m.box("asphalt", -hw, hw, 0.0, 0.05, -hd, hd)
+    # Parking shed: ten lanes of 3.5 m, three buses deep (13.5 m each).
+    sx0, sx1, sz0, sz1 = -hw + 2.0, -hw + 40.0, -hd + 2.0, -hd + 46.0
+    for x in (sx0, sx1):
+        for k in range(6):
+            z = sz0 + k * (sz1 - sz0) / 5
+            m.box("steel", x - 0.2, x + 0.2, 0.0, 6.0, z - 0.2, z + 0.2)
+    m.box("steel", sx0 - 0.2, sx1 + 0.2, 5.8, 6.0, sz0 - 0.2, sz1 + 0.2)
+    m.gable_roof("zinc", sx0 - 0.5, sx1 + 0.5, sz0 - 0.5, sz1 + 0.5, 6.0, 1.5, along="z")
+    m.box("steel", sx0 - 0.2, sx1 + 0.2, 0.0, 6.0, sz0 - 0.2, sz0)             # closed back wall
+    for i in range(11):
+        x = sx0 + 1.5 + i * 3.5
+        m.box("paint_white", x - 0.06, x + 0.06, 0.05, 0.06, sz0 + 0.5, sz1)
+    # Maintenance hall with roller doors to the yard.
+    mx0, mx1, mz0, mz1 = hw - 28.0, hw - 2.0, -hd + 2.0, -hd + 40.0
+    m.box("render_grey", mx0, mx1, 0.0, 9.0, mz0, mz1)
+    m.gable_roof("zinc", mx0 - 0.3, mx1 + 0.3, mz0 - 0.3, mz1 + 0.3, 9.0, 1.2, along="z")
+    for x in (mx0 + 5.0, mx0 + 13.0, mx0 + 21.0):
+        m.box("concrete_dark", x - 2.5, x + 2.5, 0.0, 5.0, mz1 - 0.02, mz1 + 0.1)
+    m.box("window", mx0 + 1.0, mx1 - 1.0, 6.0, 7.5, mz1 - 0.02, mz1 + 0.06)
+    # Drivers' building: two storeys of offices, a canteen and changing rooms.
+    m.box("render_cream", hw - 22.0, hw - 2.0, 0.0, 7.0, hd - 14.0, hd - 2.0)
+    m.box("concrete_dark", hw - 22.2, hw - 1.8, 7.0, 7.4, hd - 14.2, hd - 1.8)
+    for y in (1.0, 4.5):
+        m.box("window", hw - 21.0, hw - 3.0, y, y + 1.5, hd - 2.02, hd - 1.94)
+    m.box("door", hw - 13.0, hw - 11.0, 0.0, 2.4, hd - 1.98, hd - 1.9)
+    # Ten bays in the yard, 3.5 x 15 m, along the front.
+    for i in range(11):
+        x = -hw + 4.0 + i * 3.5
+        m.box("paint_white", x - 0.06, x + 0.06, 0.05, 0.06, hd - 18.0, hd - 3.0)
+    # Fuel island with a canopy and two chargers, in the yard on the way in.
+    fz = 12.0
+    m.box("concrete", -6.0, 6.0, 0.0, 0.2, fz - 2.0, fz + 2.0)
+    for x in (-4.0, 4.0):
+        m.box("steel", x - 0.2, x + 0.2, 0.2, 5.0, fz - 0.2, fz + 0.2)
+    m.box("paint_white", -7.0, 7.0, 5.0, 5.6, fz - 3.5, fz + 3.5)
+    for x in (-2.0, 2.0):
+        m.box("paint_grey", x - 0.4, x + 0.4, 0.2, 2.0, fz - 0.4, fz + 0.4)
+    # Fence and gate posts.
+    for x in (-hw, hw):
+        m.box("steel", x - 0.03, x + 0.03, 0.0, 2.0, -hd, hd)
+    m.box("steel", -hw, hw, 0.0, 2.0, -hd, -hd + 0.06)
+    m.box("steel", -hw, -10.0, 0.0, 2.0, hd - 0.06, hd)
+    m.box("steel", 10.0, hw - 24.0, 0.0, 2.0, hd - 0.06, hd)
+
+
+@asset("bus-stop-pole", "Bus stop",
+       "A stop without a shelter: a pole with the stop flag and a timetable case.",
+       "prop", basement_levels=0, depth_m=0.8, footing=(0.6, 0.6), transport=dict(stop_bays=1))
+def bus_stop_pole(m):
+    m.frustum("concrete", 0, 0, 0.25, 0.25, 0.0, 0.05, seg=8)
+    m.frustum("aluminium", 0, 0, 0.04, 0.04, 0.0, 3.0, seg=8)
+    m.box("yellow_paint", -0.03, 0.03, 2.4, 3.0, 0.04, 0.54)          # the stop flag
+    m.box("paint_white", -0.04, 0.04, 2.5, 2.9, 0.1, 0.48)
+    m.box("aluminium", -0.06, 0.06, 1.2, 1.8, -0.25, 0.25)           # timetable case
+    m.box("poster", 0.06, 0.07, 1.25, 1.75, -0.22, 0.22)
+    m.frustum("green_paint", 0, -0.35, 0.18, 0.2, 0.0, 0.8, seg=8)  # litter bin on the pole's foot
+
+
+# =============================================================================
 # Utilities
 # =============================================================================
 
@@ -670,15 +892,22 @@ def asset_toml(a, lo, hi):
         "footprint = [" + ", ".join(f"[{num(x)}, {num(z)}]" for x, z in fp) + "]",
         "",
     ]
+    if a["transport"]:
+        lines.append("[transport]")
+        for key in ("parking_spaces", "parking_levels", "bus_bays", "stop_bays"):
+            if key in a["transport"]:
+                lines.append(f"{key} = {a['transport'][key]}")
+        lines.append("")
     return "\n".join(lines)
 
 
-MANIFEST = f"""# The base game's starter set of buildings, street furniture, trees and
-# utility structures, in styles from across Europe. Generated by
+MANIFEST = f"""# The base game's starter set of buildings, street furniture, trees,
+# car parks, bus depots and stops and utility structures, in styles from
+# across Europe. Generated by
 # Tools/assets/europe_starter.py; see docs/ASSETS.md.
 id = "{PACKAGE_ID}"
 name = "European starter assets"
-description = "Homes, shops, offices, street furniture, trees and utility structures in styles from across Europe, at true scale."
+description = "Homes, shops, offices, street furniture, trees, car parks, bus depots and stops, and utility structures in styles from across Europe, at true scale."
 author = "OpenSkylines"
 version = "{PACKAGE_VERSION}"
 game = ">=0.1"

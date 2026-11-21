@@ -21,3 +21,6 @@ visitors = 0
 basement_levels = 0
 depth_m = 0.6
 footprint = [[-2.1, -0.8], [2.1, -0.8], [2.1, 0.85], [-2.1, 0.85]]
+
+[transport]
+stop_bays = 1

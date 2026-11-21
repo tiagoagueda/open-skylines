@@ -144,6 +144,25 @@ Vehicles skip the storey and underground checks; the `vehicle` check needs a
 top speed between 1 and 1 200 km/h and no negative passengers or cargo. The
 asset editor does not edit these fields yet: write them in `asset.toml`.
 
+### Car parks, depots and stops
+
+Car parks, bus depots and bus stops add a `[transport]` table with what they
+hold; any type may carry it (a stop is usually a `prop`, a car park or depot a
+`transport` building). Keys left out are 0.
+
+```toml
+[transport]
+parking_spaces = 152   # bays for cars, all levels together
+parking_levels = 2     # levels the bays are on: decks above ground and basements (default 1 with spaces)
+bus_bays = 0           # buses a depot holds overnight
+stop_bays = 0          # buses that can stop at a stop at once
+```
+
+The `transport` check warns when a car park gives a car less than 20 m² of
+floor (a 2.5 x 5 m bay and its share of the aisle) or a depot gives a bus less
+than 45 m². What the game does with them is in
+[design/TRAFFIC.md](design/TRAFFIC.md) ("Parking" and "Buses").
+
 ## Checks
 
 `AssetChecks.Run` is the one list of rules; the editor shows it and refuses
@@ -163,21 +182,24 @@ to pack with errors, and the game can run it when loading packages.
 | `extension` | The model needs a glTF extension the game cannot load (Draco, Basis, meshopt compression) | |
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
+| `transport` | Negative spaces, levels or bays, or parking spaces on no level | Under 20 m² of floor a parking space, or under 45 m² a bus bay |
 | `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers or cargo | |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
 
 ## The base game's starter assets
 
 `core.europe-starter` (in `Assets/StreamingAssets/Packages`) is the base
-game's first set of models: 35 assets in styles from across Europe, not one
+game's first set of models: 40 assets in styles from across Europe, not one
 city. Homes (Mediterranean townhouse and apartment block, Central European
 detached house and perimeter block, Nordic wooden house and apartments,
 British terraced houses, Dutch canal house, post-war slab block), shops and
 work (high-street shops, supermarket, office block, light industrial unit),
 street furniture (heritage and modern street lights, bench, litter bin,
-bollard, bus shelter, advertising column, pillar post box, cycle stands,
-recycling bins), trees (plane, Italian cypress, stone pine, silver birch,
-Norway spruce) and utilities (400 kV and 132 kV pylons, distribution pole,
+bollard, bus shelter, bus stop without a shelter, advertising column, pillar
+post box, cycle stands, recycling bins), trees (plane, Italian cypress, stone
+pine, silver birch, Norway spruce), parking and buses (surface car park of 24
+bays, multi-storey car park of 280 on five levels, underground car park of 152
+on two basement levels, bus depot for 40 buses) and utilities (400 kV and 132 kV pylons, distribution pole,
 compact and fenced substations, water tower, pumping station).
 
 They are made by a script, not by hand, so anyone can change and re-run it:
@@ -194,8 +216,9 @@ generated model, and the output is the same byte for byte on every run.
 `EuropeStarterPackTests` (plain .NET and Unity) reads the package with
 `AssetDefinition.ReadAll`, runs `AssetChecks` on every asset and fails on any
 error or warning, checks sizes against real ones, and packs it into an
-`.osmod` that must read back. Every building has at least one basement level;
-street furniture and trees declare a footing.
+`.osmod` that must read back. Every building has at least one basement level
+(a surface car park is paved ground, not a building); street furniture and
+trees declare a footing.
 
 Asset names and descriptions are en-GB. `osi18n extract` adds the name and
 description of every asset in the game's own packages to the translation

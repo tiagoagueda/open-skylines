@@ -127,6 +127,18 @@ namespace OpenSkylines.Core.Assets
         /// <summary>Vehicles only: payload in tonnes.</summary>
         public double CargoTonnes;
 
+        /// <summary>Car parks: bays for cars, all levels together ([transport] parking_spaces).</summary>
+        public int ParkingSpaces;
+        /// <summary>Car parks: levels the bays are on, decks above ground and basements below together.</summary>
+        public int ParkingLevels;
+        /// <summary>Bus depots: buses it holds overnight.</summary>
+        public int BusBays;
+        /// <summary>Bus stops: buses that can stop at once.</summary>
+        public int StopBays;
+
+        /// <summary>True when the asset has a [transport] table: a car park, a depot or a stop.</summary>
+        public bool HasTransport => ParkingSpaces != 0 || ParkingLevels != 0 || BusBays != 0 || StopBays != 0;
+
         public static string ModeName(VehicleMode mode) => mode.ToString().ToLowerInvariant();
 
         public static bool IsValidId(string id) => id != null && s_IdPattern.IsMatch(id);
@@ -249,6 +261,15 @@ namespace OpenSkylines.Core.Assets
             w.Set("basement_levels", BasementLevels);
             w.Set("depth_m", Round(UndergroundDepthMetres));
             w.Set("footprint", UndergroundFootprint.Select(p => (Round(p.X), Round(p.Z))));
+            if (HasTransport)
+            {
+                w.Table("transport");
+                if (ParkingSpaces != 0) w.Set("parking_spaces", ParkingSpaces);
+                if (ParkingLevels != 0) w.Set("parking_levels", ParkingLevels);
+                if (BusBays != 0) w.Set("bus_bays", BusBays);
+                if (StopBays != 0) w.Set("stop_bays", StopBays);
+            }
+
             return w.ToString();
         }
 
@@ -319,6 +340,12 @@ namespace OpenSkylines.Core.Assets
                 a.Passengers = (int)Num(a.Id, v, "passengers", 0);
                 a.CargoTonnes = Num(a.Id, v, "cargo_t", 0);
             }
+
+            Dictionary<string, object> transport = Table(a.Id, t, "transport");
+            a.ParkingSpaces = (int)Num(a.Id, transport, "parking_spaces", 0);
+            a.ParkingLevels = (int)Num(a.Id, transport, "parking_levels", a.ParkingSpaces > 0 ? 1 : 0);
+            a.BusBays = (int)Num(a.Id, transport, "bus_bays", 0);
+            a.StopBays = (int)Num(a.Id, transport, "stop_bays", 0);
 
             // Vehicles stand on the ground (or float, or fly): nothing of them is underground.
             Dictionary<string, object> under = Table(a.Id, t, "underground");

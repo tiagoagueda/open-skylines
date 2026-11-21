@@ -58,6 +58,10 @@ namespace OpenSkylines.Core.Assets
         public const double MinResidentialAreaPerHousehold = 20;
         public const double MinAreaPerJob = 5;
         public const long ManyTriangles = 500_000;
+        /// <summary>A car needs about 12.5 m² of bay and as much again of aisle; less than this per space cannot be driven.</summary>
+        public const double MinAreaPerParkingSpace = 20;
+        /// <summary>A 12 m bus in a 3.5 m lane, with room to pull out.</summary>
+        public const double MinAreaPerBusBay = 45;
 
         public static bool HasErrors(IEnumerable<CheckResult> results) => results.Any(r => r.Severity == CheckSeverity.Error);
 
@@ -104,6 +108,7 @@ namespace OpenSkylines.Core.Assets
 
             CheckCapacity(asset, Add);
             CheckVehicle(asset, Add);
+            CheckTransport(asset, Add);
 
             // The model itself.
             if (model == null)
@@ -300,6 +305,43 @@ namespace OpenSkylines.Core.Assets
             if (asset.Passengers < 0 || asset.CargoTonnes < 0)
             {
                 add(CheckSeverity.Error, "vehicle", T("Passengers and cargo cannot be negative."));
+            }
+        }
+
+        static void CheckTransport(AssetDefinition asset, Action<CheckSeverity, string, string> add)
+        {
+            if (!asset.HasTransport)
+            {
+                return;
+            }
+
+            if (asset.ParkingSpaces < 0 || asset.ParkingLevels < 0 || asset.BusBays < 0 || asset.StopBays < 0)
+            {
+                add(CheckSeverity.Error, "transport", T("Parking spaces, levels, bus bays and stop bays cannot be negative."));
+                return;
+            }
+
+            if (asset.ParkingSpaces > 0 && asset.ParkingLevels < 1)
+            {
+                add(CheckSeverity.Error, "transport", T("A car park has its spaces on at least one level."));
+                return;
+            }
+
+            // Basements may reach beyond the building above them: use whichever is larger.
+            double plan = Math.Max(asset.WidthMetres * asset.DepthMetres, asset.UndergroundFootprint.Count >= 3 ? asset.FootprintArea() : 0);
+            if (plan <= 0)
+            {
+                return;
+            }
+
+            if (asset.ParkingSpaces > 0 && plan * asset.ParkingLevels / asset.ParkingSpaces < MinAreaPerParkingSpace)
+            {
+                add(CheckSeverity.Warning, "transport", Translations.N(asset.ParkingSpaces, "{0} parking space on {1} of floor is too little room to drive in.", "{0} parking spaces on {1} of floor is {2} each; a car needs at least {3} with its share of the aisle.", asset.ParkingSpaces, Area(plan * asset.ParkingLevels), Area(plan * asset.ParkingLevels / asset.ParkingSpaces), Area(MinAreaPerParkingSpace)));
+            }
+
+            if (asset.BusBays > 0 && plan / asset.BusBays < MinAreaPerBusBay)
+            {
+                add(CheckSeverity.Warning, "transport", Translations.N(asset.BusBays, "{0} bus bay on {1} is too little room for a bus.", "{0} bus bays on {1} is {2} each; a bus needs at least {3}.", asset.BusBays, Area(plan), Area(plan / asset.BusBays), Area(MinAreaPerBusBay)));
             }
         }
 

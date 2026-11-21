@@ -612,6 +612,28 @@ msgid "Passengers and cargo cannot be negative."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Parking spaces, levels, bus bays and stop bays cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A car park has its spaces on at least one level."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} parking space on {1} of floor is too little room to drive in."
+msgid_plural "{0} parking spaces on {1} of floor is {2} each; a car needs at least {3} with its share of the aisle."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} bus bay on {1} is too little room for a bus."
+msgid_plural "{0} bus bays on {1} is {2} each; a bus needs at least {3}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Basement levels cannot be negative."
 msgstr ""
 
@@ -4784,6 +4806,16 @@ msgstr ""
 msgid "A cast-iron bollard that keeps cars off the pavement."
 msgstr ""
 
+#. name of the asset core.europe-starter/bus-depot.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-depot/asset.toml
+msgid "Bus depot"
+msgstr ""
+
+#. description of the asset core.europe-starter/bus-depot.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-depot/asset.toml
+msgid "A depot for forty buses: a parking shed for thirty, ten bays in the yard, a maintenance hall with pits, fuel and charging, and the drivers' building."
+msgstr ""
+
 #. name of the asset core.europe-starter/bus-shelter.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-shelter/asset.toml
 msgid "Bus shelter"
@@ -4792,6 +4824,16 @@ msgstr ""
 #. description of the asset core.europe-starter/bus-shelter.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-shelter/asset.toml
 msgid "A glass shelter with a bench and a timetable panel."
+msgstr ""
+
+#. name of the asset core.europe-starter/bus-stop-pole.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-stop-pole/asset.toml
+msgid "Bus stop"
+msgstr ""
+
+#. description of the asset core.europe-starter/bus-stop-pole.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-stop-pole/asset.toml
+msgid "A stop without a shelter: a pole with the stop flag and a timetable case."
 msgstr ""
 
 #. name of the asset core.europe-starter/canal-house.
@@ -4872,6 +4914,16 @@ msgstr ""
 #. description of the asset core.europe-starter/mediterranean-apartments.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/mediterranean-apartments/asset.toml
 msgid "Five storeys in warm render under a terracotta hip roof, with balconies to the street."
+msgstr ""
+
+#. name of the asset core.europe-starter/multi-storey-car-park.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/multi-storey-car-park/asset.toml
+msgid "Multi-storey car park"
+msgstr ""
+
+#. description of the asset core.europe-starter/multi-storey-car-park.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/multi-storey-car-park/asset.toml
+msgid "Five parking levels of 56 bays each, open sides for ventilation, a stair and lift tower and ramps at the back."
 msgstr ""
 
 #. name of the asset core.europe-starter/neighbourhood-supermarket.
@@ -5034,6 +5086,16 @@ msgstr ""
 msgid "A fenced high-to-medium-voltage substation: two transformers, a steel gantry and a control building."
 msgstr ""
 
+#. name of the asset core.europe-starter/surface-car-park.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/surface-car-park/asset.toml
+msgid "Surface car park"
+msgstr ""
+
+#. description of the asset core.europe-starter/surface-car-park.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/surface-car-park/asset.toml
+msgid "Twenty-four bays either side of a two-way aisle, with a pay machine and lighting."
+msgstr ""
+
 #. name of the asset core.europe-starter/terraced-houses.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/terraced-houses/asset.toml
 msgid "Terraced houses"
@@ -5092,6 +5154,16 @@ msgstr ""
 #. description of the asset core.europe-starter/tree-stone-pine.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/tree-stone-pine/asset.toml
 msgid "An umbrella pine with a flat crown, common along Mediterranean coasts. About 13 m."
+msgstr ""
+
+#. name of the asset core.europe-starter/underground-car-park.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/underground-car-park/asset.toml
+msgid "Underground car park"
+msgstr ""
+
+#. description of the asset core.europe-starter/underground-car-park.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/underground-car-park/asset.toml
+msgid "Two basement levels of 76 bays under a paved square: a covered ramp, a stair and lift kiosk and ventilation grilles show above ground."
 msgstr ""
 
 #. name of the asset core.europe-starter/water-tower.

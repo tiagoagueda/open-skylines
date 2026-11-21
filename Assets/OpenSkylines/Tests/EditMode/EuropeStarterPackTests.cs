@@ -66,6 +66,7 @@ namespace OpenSkylines.Tests
             Assert.That(assets.Count(a => a.Type == BuildingType.Commercial || a.Type == BuildingType.Office), Is.GreaterThanOrEqualTo(3));
             Assert.That(assets.Count(a => a.Type == BuildingType.Prop), Is.GreaterThanOrEqualTo(10));
             Assert.That(assets.Count(a => a.Type == BuildingType.Utility), Is.GreaterThanOrEqualTo(5));
+            Assert.That(assets.Count(a => a.Type == BuildingType.Transport), Is.GreaterThanOrEqualTo(4));
         }
 
         [Test]
@@ -95,7 +96,9 @@ namespace OpenSkylines.Tests
             using ModPackage package = ModPackage.Open(PackageFolder());
             foreach (AssetDefinition a in ReadAssets(package))
             {
-                bool building = a.Type != BuildingType.Prop && a.Type != BuildingType.Utility;
+                // A surface car park is paved ground on a sub-base, not a building.
+                bool openSite = a.Type == BuildingType.Transport && a.ParkingSpaces > 0 && a.ParkingLevels == 1 && a.BasementLevels == 0;
+                bool building = a.Type != BuildingType.Prop && a.Type != BuildingType.Utility && !openSite;
                 if (building)
                 {
                     Assert.That(a.BasementLevels, Is.GreaterThanOrEqualTo(1), $"{a.Id}: buildings have at least one basement level");
@@ -122,6 +125,51 @@ namespace OpenSkylines.Tests
             Assert.That(assets["terraced-houses"].HeightMetres / assets["terraced-houses"].Storeys, Is.InRange(2.4, 6.0));
             Assert.That(assets["slab-block"].HeightMetres, Is.InRange(25.0, 35.0));
             Assert.That(assets["canal-house"].WidthMetres, Is.LessThan(8.0), "canal houses are narrow");
+        }
+
+        [Test]
+        public void CarParksDepotsAndStopsCarryTheirCapacity()
+        {
+            using ModPackage package = ModPackage.Open(PackageFolder());
+            Dictionary<string, AssetDefinition> assets = ReadAssets(package).ToDictionary(a => a.Id);
+
+            AssetDefinition surface = assets["surface-car-park"];
+            Assert.That((surface.ParkingSpaces, surface.ParkingLevels), Is.EqualTo((24, 1)));
+            AssetDefinition decks = assets["multi-storey-car-park"];
+            Assert.That((decks.ParkingSpaces, decks.ParkingLevels), Is.EqualTo((280, 5)));
+            Assert.That(decks.HeightMetres, Is.InRange(11.0, 18.0), "four decks of 2.9 m, the roof deck's lamps and the stair tower");
+            AssetDefinition under = assets["underground-car-park"];
+            Assert.That((under.ParkingSpaces, under.ParkingLevels, under.BasementLevels), Is.EqualTo((152, 2, 2)));
+            Assert.That(under.UndergroundDepthMetres, Is.GreaterThanOrEqualTo(2 * 3.0), "two basement levels of at least 3 m");
+            Assert.That(assets["bus-depot"].BusBays, Is.EqualTo(40));
+            Assert.That(assets["bus-depot"].Jobs, Is.InRange(80, 160), "about 2.5 drivers a bus, plus mechanics");
+            Assert.That(assets["bus-stop-pole"].StopBays, Is.EqualTo(1));
+            Assert.That(assets["bus-stop-pole"].HeightMetres, Is.InRange(2.5, 3.5));
+            Assert.That(assets["bus-shelter"].StopBays, Is.EqualTo(1));
+
+            // Real parking densities: 20 to 35 m² a car, bays and aisles together.
+            foreach (AssetDefinition a in new[] { surface, decks, under })
+            {
+                double plan = Math.Max(a.WidthMetres * a.DepthMetres, a.FootprintArea());
+                Assert.That(plan * a.ParkingLevels / a.ParkingSpaces, Is.InRange(20.0, 35.0), a.Id);
+            }
+
+            // The [transport] table survives the asset editor's round trip.
+            AssetDefinition back = AssetDefinition.Parse(under.ToToml());
+            Assert.That((back.ParkingSpaces, back.ParkingLevels, back.BusBays, back.StopBays), Is.EqualTo((152, 2, 0, 0)));
+            Assert.That(AssetDefinition.Parse(assets["park-bench"].ToToml()).HasTransport, Is.False);
+        }
+
+        [Test]
+        public void TooManyParkingSpacesForTheFloorIsAWarning()
+        {
+            var lot = new AssetDefinition { Id = "lot", Name = "Lot", Type = BuildingType.Transport, BasementLevels = 0, UndergroundDepthMetres = 1, WidthMetres = 20, DepthMetres = 20, HeightMetres = 1, ParkingSpaces = 40, ParkingLevels = 1 };
+            lot.UndergroundFootprint.AddRange(new[] { (-10.0, -10.0), (10.0, -10.0), (10.0, 10.0), (-10.0, 10.0) });
+            Assert.That(AssetChecks.Run(lot, null).Any(c => c.Code == "transport" && c.Severity == CheckSeverity.Warning), Is.True, "10 m² a car");
+            lot.ParkingSpaces = 16;
+            Assert.That(AssetChecks.Run(lot, null).Any(c => c.Code == "transport"), Is.False, "25 m² a car");
+            lot.ParkingLevels = 0;
+            Assert.That(AssetChecks.Run(lot, null).Any(c => c.Code == "transport" && c.Severity == CheckSeverity.Error), Is.True);
         }
 
         [Test]
