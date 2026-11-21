@@ -111,6 +111,35 @@ namespace OpenSkylines.Core.Geology
             return Math.Max(y, Math.Min(original - 0.3f, SeaLevel));
         }
 
+        uint DepositSeed(GeologyUnitDef def, int index) => GeoNoise.Hash(Seed, ((int)def.Id << 8) | index, 0xDE90);
+
+        static bool Present(in DepositTemplate d, uint seed, double dx, double dz) =>
+            GeoNoise.Uniformish(seed, dx, dz) * 1000.0 < d.AreaPermille;
+
+        /// <summary>
+        /// Which kinds of deposit lie under a point, as bits (1 &lt;&lt; (int)kind),
+        /// without building the whole column: cheap enough for a map overlay.
+        /// </summary>
+        public uint ResourceMask(float x, float z)
+        {
+            GeologyUnitDef def = GeologyUnits.Get(m_Unit(x, z));
+            uint mask = 0;
+            double dx = x / DepositScale, dz = z / DepositScale;
+            for (int i = 0; i < def.Deposits.Length; i++)
+            {
+                DepositTemplate d = def.Deposits[i];
+                if ((mask & (1u << (int)d.Kind)) == 0 && Present(d, DepositSeed(def, i), dx, dz))
+                {
+                    mask |= 1u << (int)d.Kind;
+                }
+            }
+
+            return mask;
+        }
+
+        /// <summary>The deposit the resources map shows at a point: the most valuable present, or None.</summary>
+        public ResourceKind PrimaryResource(float x, float z) => GeologyUnits.Primary(ResourceMask(x, z));
+
         Deposit[] Deposits(GeologyUnitDef def, float x, float z, float original, float[] tops, float[] bottoms)
         {
             if (def.Deposits.Length == 0)
@@ -123,8 +152,8 @@ namespace OpenSkylines.Core.Geology
             for (int i = 0; i < def.Deposits.Length; i++)
             {
                 DepositTemplate d = def.Deposits[i];
-                uint seed = GeoNoise.Hash(Seed, ((int)def.Id << 8) | i, 0xDE90);
-                if (GeoNoise.Uniformish(seed, dx, dz) * 1000.0 >= d.AreaPermille)
+                uint seed = DepositSeed(def, i);
+                if (!Present(d, seed, dx, dz))
                 {
                     continue;
                 }

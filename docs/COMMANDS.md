@@ -71,6 +71,8 @@ closes. Commands are not case sensitive.
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
 | `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h> \| slope [terrain\|adapt\|elevated]]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; `road slope` shows or sets how new roads meet the ground (follow the terrain, constant slope with the terrain adapted, constant slope elevated where high); without arguments, shows the cross-section | This computer (the road tool); building goes through the command queue |
 | `lanes` | Counts lanes, turns, conflicts and junctions by control | Read only |
+| `rail [<kind> <tracks> <electrification> <system> <gauge> \| dual \| <preset>]` | Chooses the railway preset, one axis at a time and in any order: kind (`light`, `metro`, `commuter`, `heavy`, `hs`), tracks (`single`, `double`, `triple`, `quad`), electrification (`none`, `overhead`, `third`), power system (`25kV`, `15kV`, `3kV DC`, `1.5kV DC`, `750V DC`), gauge (`standard`, `iberian`, or millimetres) and `dual` for dual gauge (`single-gauge` to go back); or a preset id. Shows the preset: width, speed, clearance, tightest curve, steepest grade, cost a km and who builds it | This computer (the rail tool, when it comes) |
+| `rail list [words...]` | Lists the railway presets whose ids contain every word (`rail list heavy quad iberian`) | Read only |
 | `power` | Electricity used and available, and how many buildings are powered, tripped, shed or not connected, from the last check of the network | Read only |
 | `water` | Water delivered and asked for, and how many buildings are fine, dry, short, at low or high pressure, or not connected | Read only |
 | `sewage` | Sewage let out, collected, treated and spilled untreated, how many buildings are fine, backing up, on sewers leading nowhere or not connected, and what soaks into the ground | Read only |
@@ -202,6 +204,7 @@ Given to the game's executable, for scripted checks.
 | `-osrealmap lat,lon,width,length[,name]` | A real place, downloaded and built on first use; skips the menu |
 | `-osdemo` | Build a small demo town; skips the menu |
 | `-oszoningdemo` | With `-osdemo`: plan, zone and build up the demo town, some buildings still being built |
+| `-ossitedemo` | With `-osdemo`: the zoning demo, then every third building demolished and the sites moved on, to show every stage of building and demolition sites |
 | `-ospropdemo` | With `-osdemo`: rows of trees, street lamps, benches and bins beside a street of the demo town, and a traffic demo grid (3 by 3, 600 trips) 700 m west of the start point |
 | `-oscamera x,z,yaw,distance` | Start the camera there, relative to the start point |
 | `-oscameraat x,z,yaw,distance` | The same, in map coordinates |

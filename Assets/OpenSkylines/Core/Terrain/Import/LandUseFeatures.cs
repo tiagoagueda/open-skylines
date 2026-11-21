@@ -20,13 +20,17 @@ namespace OpenSkylines.Core.Terrain.Import
 
         sealed class Area
         {
-            public LandUse Use;
+            public byte Value;
+            public bool PaintLast;
             public List<float2[]> Rings = new List<float2[]>();
             public float4 Bounds;
             public float Size;
         }
 
         readonly List<Area> m_Areas = new List<Area>();
+
+        /// <summary>The value of cells no area covers.</summary>
+        byte m_Empty = (byte)LandUse.Unplanned;
 
         public int AreaCount => m_Areas.Count;
 
@@ -77,7 +81,7 @@ namespace OpenSkylines.Core.Terrain.Import
             string box = string.Format(CultureInfo.InvariantCulture, "({0:0.#####},{1:0.#####},{2:0.#####},{3:0.#####})", b.y, b.x, b.w, b.z);
             return "[timeout:300];(" +
                    $"way[\"landuse\"]{box};relation[\"landuse\"]{box};" +
-                   $"way[\"natural\"~\"^(wood|scrub|heath|grassland|wetland|bare_rock|beach|sand|scree)$\"]{box};" +
+                   $"way[\"natural\"~\"^(wood|scrub|heath|grassland|wetland|bare_rock|beach|sand|dune|scree)$\"]{box};" +
                    $"relation[\"natural\"~\"^(wood|scrub|heath|grassland|wetland)$\"]{box};" +
                    $"way[\"leisure\"~\"^(park|garden|pitch|golf_course|sports_centre|nature_reserve)$\"]{box};" +
                    $"relation[\"leisure\"~\"^(park|nature_reserve)$\"]{box};" +
@@ -86,9 +90,29 @@ namespace OpenSkylines.Core.Terrain.Import
                    ");out geom;";
         }
 
-        public static LandUseFeatures LoadOsm(string path, in MapDefinition map)
+        public static LandUseFeatures LoadOsm(string path, in MapDefinition map) =>
+            Load(path, map, tags => Classify(tags) is LandUse use ? (((byte)use, 0f, use == LandUse.Protected)) : ((byte, float, bool)?)null, (byte)LandUse.Unplanned);
+
+        public const string GeologyAttribution = "Geology hints: (c) OpenStreetMap contributors, ODbL 1.0.";
+
+        /// <summary>
+        /// The same OSM file read as hints for the geology layer (see
+        /// <see cref="Geology.GeologyHints"/>): wetlands, dunes, quarries and
+        /// outcrops. Cells with no hint stay 0 (unknown), which the game fills
+        /// with invented geology.
+        /// </summary>
+        public static LandUseFeatures LoadGeologyHints(string path, in MapDefinition map) =>
+            Load(path, map, tags => Geology.GeologyHints.Classify(tags) is (Geology.GeologyUnit unit, float halo) ? (((byte)unit, halo, false)) : ((byte, float, bool)?)null, 0);
+
+        /// <summary>
+        /// Reads the areas of an Overpass XML file (with geometry) that classify
+        /// says something about: a cell value, a halo around the area to paint
+        /// as well (a circle around its middle, 0 for none), and whether it is
+        /// painted after every other area.
+        /// </summary>
+        static LandUseFeatures Load(string path, in MapDefinition map, Func<IReadOnlyDictionary<string, string>, (byte value, float halo, bool last)?> classify, byte empty)
         {
-            var features = new LandUseFeatures();
+            var features = new LandUseFeatures { m_Empty = empty };
             using var stream = File.OpenRead(path);
             using XmlReader xml = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Ignore });
 
@@ -126,10 +150,10 @@ namespace OpenSkylines.Core.Terrain.Import
                 }
                 else if (xml.NodeType == XmlNodeType.EndElement && xml.Name == element)
                 {
-                    LandUse? use = Classify(tags);
-                    if (use.HasValue)
+                    (byte value, float halo, bool last)? hit = classify(tags);
+                    if (hit.HasValue)
                     {
-                        var area = new Area { Use = use.Value };
+                        var area = new Area { Value = hit.Value.value, PaintLast = hit.Value.last };
                         if (element == "way")
                         {
                             if (current.Count > 3 && current[0].Equals(current[current.Count - 1])) area.Rings.Add(Project(map, current));
@@ -141,6 +165,7 @@ namespace OpenSkylines.Core.Terrain.Import
                             foreach (List<double2> ring in WaterFeatures.JoinRingsPublic(ways)) area.Rings.Add(Project(map, ring));
                         }
 
+                        if (area.Rings.Count > 0 && hit.Value.halo > 0f) area.Rings = new List<float2[]> { Halo(area.Rings, hit.Value.halo) };
                         if (area.Rings.Count > 0) features.Add(area, map);
                     }
 
@@ -153,11 +178,30 @@ namespace OpenSkylines.Core.Terrain.Import
             // protected areas last, so nothing overrides them.
             features.m_Areas.Sort((a, b) =>
             {
-                bool pa = a.Use == LandUse.Protected, pb = b.Use == LandUse.Protected;
+                bool pa = a.PaintLast, pb = b.PaintLast;
                 if (pa != pb) return pa ? 1 : -1;
                 return b.Size.CompareTo(a.Size);
             });
             return features;
+        }
+
+        /// <summary>A 24-sided circle around the middle of some rings, at least the halo wide and as big as the rings.</summary>
+        static float2[] Halo(List<float2[]> rings, float halo)
+        {
+            float2 min = new float2(float.MaxValue), max = new float2(float.MinValue);
+            foreach (float2[] ring in rings)
+                foreach (float2 p in ring) { min = math.min(min, p); max = math.max(max, p); }
+            float2 centre = (min + max) * 0.5f;
+            float radius = math.max(halo, math.cmax(max - min) * 0.5f + halo * 0.5f);
+            var circle = new float2[25];
+            for (int i = 0; i < 24; i++)
+            {
+                float a = i * (math.PI * 2f / 24f);
+                circle[i] = centre + radius * new float2(math.cos(a), math.sin(a));
+            }
+
+            circle[24] = circle[0];
+            return circle;
         }
 
         static float2[] Project(in MapDefinition map, List<double2> nodes)
@@ -187,7 +231,7 @@ namespace OpenSkylines.Core.Terrain.Import
 
         public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
         {
-            Array.Fill(cells, (byte)LandUse.Unplanned);
+            Array.Fill(cells, m_Empty);
             int step = 1 << key.Level;
             int size = CategoryLayer.Size;
             float spacing = layer.CellSize * step;
@@ -218,7 +262,7 @@ namespace OpenSkylines.Core.Terrain.Import
                     {
                         int i0 = math.max(0, (int)math.ceil((crossings[k] - origin.x) / spacing));
                         int i1 = math.min(size - 1, (int)math.floor((crossings[k + 1] - origin.x) / spacing));
-                        for (int i = i0; i <= i1; i++) cells[j * size + i] = (byte)area.Use;
+                        for (int i = i0; i <= i1; i++) cells[j * size + i] = area.Value;
                     }
                 }
             }

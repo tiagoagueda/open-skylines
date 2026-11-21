@@ -209,5 +209,21 @@ namespace OpenSkylines.Core.Zoning
             double days = BaseDays + DaysPerBasementLevel * basementLevels + DaysPerFloor * floors + DaysPer100m2 * floorArea / 100.0;
             return Math.Max(1, (int)Math.Round(days));
         }
+
+        /// <summary>Demolition: setting up and stripping out the building.</summary>
+        public float DemolitionBaseDays = 7f;
+
+        /// <summary>Demolition: taking down each storey above ground.</summary>
+        public float DemolitionDaysPerFloor = 4f;
+
+        /// <summary>Demolition: breaking out each basement level and filling the pit.</summary>
+        public float DemolitionDaysPerBasementLevel = 6f;
+
+        /// <summary>Demolition: carting the rubble away, per 100 m² of floor.</summary>
+        public float DemolitionDaysPer100m2 = 0.3f;
+
+        /// <summary>How long taking a building of this size down takes, in whole days (at least one). A house takes two to three weeks, a tower half a year.</summary>
+        public int DemolitionDays(int floors, int basementLevels, float floorArea) =>
+            SiteStages.DemolitionDays(DemolitionBaseDays, DemolitionDaysPerFloor, DemolitionDaysPerBasementLevel, DemolitionDaysPer100m2, floors, basementLevels, floorArea);
     }
 }

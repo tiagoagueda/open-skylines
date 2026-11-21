@@ -19,8 +19,8 @@ limestone, sandstone, marl basin, granite, schist, volcanic, coal
 measures, peat bog, salt basin), each a sequence of layers of 19 materials
 down to bedrock, with a water table and possible deposits. Invented maps
 generate it from their seed and terrain; real maps do the same from their
-real terrain until real geology data is imported; the scenario editor
-repaints it. The
+real terrain, corrected by OpenStreetMap wetlands, dunes and quarries,
+until a real lithology map is imported; the scenario editor repaints it. The
 model, the numbers and how other systems read it are in
 [GEOLOGY.md](../GEOLOGY.md).
 

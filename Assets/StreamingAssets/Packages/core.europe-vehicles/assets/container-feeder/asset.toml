@@ -18,3 +18,50 @@ max_speed_kmh = 33.0
 passengers = 0
 cargo_t = 12000.0
 role = "ship"
+seats = 0
+standing = 0
+wheelchair_spaces = 0
+crew = 14
+cargo_m3 = 33000.0
+cargo_kind = "container"
+doors = 0
+boarding_s = 0.0
+step_free = false
+loading_min = 720.0
+max_units = 1
+
+[vehicle_performance]
+acceleration_ms2 = 0.03
+braking_ms2 = 0.03
+emergency_braking_ms2 = 0.06
+power_kw = 9000.0
+empty_mass_t = 4500.0
+gross_mass_t = 18200.0
+axles = 0
+turning_radius_m = 450.0
+max_gradient_pct = 0.0
+
+[vehicle_energy]
+primary = "fuel_oil"
+primary_per_km = 48.0
+primary_range_km = 15000.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 150000.0
+nox_g_per_km = 2450.0
+pm_mg_per_km = 270000.0
+noise_db = 85.0
+
+[vehicle_costs]
+price_eur = 25000000.0
+life_years = 25.0
+life_km = 3000000.0
+depreciation = "straight_line"
+residual_pct = 10.0
+maintenance_eur_per_km = 5.0
+maintenance_eur_per_year = 1000000.0
+maintenance_growth_pct_per_year = 3.0
+mdbf_km = 60000.0
+wear_pct_per_year = 2.16
+wear_pct_per_100k_km = 1.2
