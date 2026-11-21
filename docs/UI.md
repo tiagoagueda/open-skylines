@@ -123,7 +123,8 @@ short text beside its pictogram. Roads and terraforming are folded this way:
 roads offer straight, curved and bulldoze, then a pictogram per road preset
 (`Hud.RoadPresetIcon`, by preset id or road class), then the three vertical
 modes; terraforming offers its
-five tools, then smaller brush, brush size and larger brush.
+five tools, then smaller brush, brush size and larger brush. Electricity
+and water (`UtilityHud`) are folded too, one menu each with their families.
 
 A system with a panel of its own (politics, budgets, advisors) registers it
 with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:

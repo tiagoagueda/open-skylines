@@ -9,9 +9,9 @@ using OpenSkylines.Simulation.Utilities;
 namespace OpenSkylines.UI
 {
     /// <summary>
-    /// The electricity and water buttons on the toolbar, and their two map
-    /// modes. Each button is a family; [ and ] pick the voltage, pipe size or
-    /// plant type within it, named in the hint.
+    /// The electricity and water menus on the toolbar, and their two map
+    /// modes. Each menu button opens the families of its utility; [ and ] pick
+    /// the voltage, pipe size or plant type within a family, named in the hint.
     /// </summary>
     public static class UtilityHud
     {
@@ -78,6 +78,10 @@ namespace OpenSkylines.UI
                 },
                 Hint = () => tool.Hint(),
             });
+
+            // Each family is one toolbar button; its tools are in the submenu, 9 and 0 still pick them directly.
+            HudRegistry.Register(new HudMenu { Group = power, Name = "Electricity", Icon = IconKind.Utilities });
+            HudRegistry.Register(new HudMenu { Group = water, Name = "Water", Icon = IconKind.Water });
 
             // Until zoning grows buildings, blocks of demand stand in for them.
             Family("utility.demand", Translations.Mark("Planning"), 20, Translations.Mark("Homes and jobs (stand-in until zoning)"), IconKind.Home, null, UtilityTool.Demand);
