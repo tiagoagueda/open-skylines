@@ -213,7 +213,7 @@ economy uses until the real systems plug in through
 
 | Interface | Owner | Stand-in |
 | --- | --- | --- |
-| `IHouseholdDirectory`: households (home, persons, cash, income, home value), job seekers, `Credit`/`TryDebit`, `SetEmployment(person, firm, workplace, wage)` | People | `NoHouseholds` (empty); `SyntheticHouseholds` for the demo and tests |
+| `IHouseholdDirectory`: households (home, persons, cash, income, home value), job seekers, `Credit`/`TryDebit`, `SetEmployment(person, firm, workplace, wage)`, `TakeLeavers` (people who died, retired or moved away; drained daily, their jobs reopen) | People | `NoHouseholds` (empty); `SyntheticHouseholds` for the demo and tests |
 | `IFirmSites`: find a free site by land use, pollution class, floor area and resource; its rent and assessed value; occupy and vacate | Zoning and buildings | `VirtualSites`: premises on demand, typical rents and values per m², resources only where listed |
 | `IFreightCarrier`: `Dispatch(shipment)`, `CollectDelivered(now, ids)` | Traffic | `DirectFreight`: arrival after the trip time at typical speeds plus 30 minutes of loading |
 | `ITravelTimes`: commute seconds between two points | Traffic, pathfinding | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |

@@ -36,6 +36,13 @@ namespace OpenSkylines.Core.Economy
         public MapPoint Home;
     }
 
+    /// <summary>A person who left their job without the economy firing them: died, retired, moved away.</summary>
+    public struct JobLeaver
+    {
+        public long PersonId;
+        public int FirmId;
+    }
+
     /// <summary>Why money moves, so households and the budget can show where it went.</summary>
     public enum MoneyReason : byte
     {
@@ -67,6 +74,13 @@ namespace OpenSkylines.Core.Economy
 
         /// <summary>Takes money if the household has it. Returns false and takes nothing otherwise.</summary>
         bool TryDebit(int householdId, long cents, MoneyReason reason);
+
+        /// <summary>
+        /// Adds everyone who left a job since the last call (death, retirement,
+        /// moving away), and forgets them. The economy calls it once a day,
+        /// before it matches job seekers, and frees those jobs.
+        /// </summary>
+        void TakeLeavers(List<JobLeaver> into);
 
         /// <summary>The person now works at <paramref name="firmId"/> (or nowhere, -1) for <paramref name="monthlyWageCents"/>.</summary>
         void SetEmployment(long personId, int firmId, MapPoint workplace, long monthlyWageCents);

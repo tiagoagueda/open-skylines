@@ -310,6 +310,53 @@ namespace OpenSkylines.Tests
             Assert.That(original.ActiveFirms.Count(), Is.GreaterThan(0));
         }
 
+        /// <summary>One worker who can be made to leave, as the people model reports deaths and moves.</summary>
+        sealed class OneWorker : IHouseholdDirectory
+        {
+            public bool Hired;
+            public int FirmId = -1;
+            public bool Left;
+            public int Population => Left ? 0 : 1;
+            public void GetHouseholds(List<HouseholdView> into) { }
+            public void GetJobSeekers(List<JobSeeker> into)
+            {
+                if (!Hired && !Left) into.Add(new JobSeeker { PersonId = 7, HouseholdId = 0, Skill = SkillLevel.Professional, Home = new MapPoint(0, 0) });
+            }
+
+            public void Credit(int householdId, long cents, MoneyReason reason) { }
+            public bool TryDebit(int householdId, long cents, MoneyReason reason) => true;
+            public void SetEmployment(long personId, int firmId, MapPoint workplace, long monthlyWageCents)
+            {
+                Hired = firmId >= 0;
+                FirmId = firmId;
+            }
+
+            public void TakeLeavers(List<JobLeaver> into)
+            {
+                if (Left && Hired)
+                {
+                    into.Add(new JobLeaver { PersonId = 7, FirmId = FirmId });
+                    Hired = false;
+                }
+            }
+        }
+
+        [Test]
+        public void JobsOfPeopleWhoLeaveAreFreed()
+        {
+            GoodsCatalog c = SmallCatalog();
+            var people = new OneWorker();
+            var w = new EconomyWorld(c, new FixedFiscalRules(), new EconomyServices { Households = people, Sites = new VirtualSites() }, 3, Start);
+            ((VirtualSites)w.Services.Sites).TryFindSite("commercial", 0, 100, null, new MapPoint(100, 0), out FirmSite site);
+            Firm office = w.Found(c.Industry("office"), site);
+            RunHours(w, 25);
+            Assert.That(office.Employees.Any(e => e.PersonId == 7), "hired on the first day");
+
+            people.Left = true;
+            RunHours(w, 24);
+            Assert.That(office.Employees.Any(e => e.PersonId == 7), Is.False, "the job is free again the day after they left");
+        }
+
         [Test]
         public void UnlimitedMoneyNeverRunsOut()
         {

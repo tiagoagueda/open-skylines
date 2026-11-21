@@ -358,7 +358,24 @@ namespace OpenSkylines.Core.Economy
 
             m_Households.Clear();
             Services.Households.GetHouseholds(m_Households);
+            FreeLeftJobs();
             MatchJobs();
+        }
+
+        readonly List<JobLeaver> m_Leavers = new List<JobLeaver>();
+
+        /// <summary>People who died, retired or moved away leave their jobs open; the people model already knows.</summary>
+        void FreeLeftJobs()
+        {
+            m_Leavers.Clear();
+            Services.Households.TakeLeavers(m_Leavers);
+            foreach (JobLeaver l in m_Leavers)
+            {
+                if (l.FirmId < 0 || l.FirmId >= m_Firms.Count) continue;
+                List<Employee> staff = m_Firms[l.FirmId].Employees;
+                int i = staff.FindIndex(e => e.PersonId == l.PersonId);
+                if (i >= 0) staff.RemoveAt(i);
+            }
         }
 
         /// <summary>Daily output at full inputs, per worker count, for a firm's first output (or capacity for services).</summary>

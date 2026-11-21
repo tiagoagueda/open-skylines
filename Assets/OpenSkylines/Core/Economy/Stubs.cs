@@ -16,6 +16,7 @@ namespace OpenSkylines.Core.Economy
         public void GetJobSeekers(List<JobSeeker> into) { }
         public void Credit(int householdId, long cents, MoneyReason reason) { }
         public bool TryDebit(int householdId, long cents, MoneyReason reason) => false;
+        public void TakeLeavers(List<JobLeaver> into) { }
         public void SetEmployment(long personId, int firmId, MapPoint workplace, long monthlyWageCents) { }
     }
 
@@ -147,6 +148,9 @@ namespace OpenSkylines.Core.Economy
         }
 
         public int Employed => m_People.Values.Count(p => p.Works);
+
+        /// <summary>Made-up people never leave their jobs.</summary>
+        public void TakeLeavers(List<JobLeaver> into) { }
 
         public void OnEconomyMonthClosed(long calendarMs)
         {
