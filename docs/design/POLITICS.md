@@ -115,8 +115,13 @@ municipality, each in a role.
   (human or AI) can be in the same game, so a team can face a rival human
   mayor next door.
 
-**Open:** whether role players can disagree in public (and so affect
-opinion), and whether a team can split into rival parties.
+- **Disagreement is politics** (decided 21 November 2026). Team members
+  can disagree, in private or in public, and public disagreement moves
+  opinion. There is a hierarchy: the mayor can fire anyone below them.
+- **A fired or unhappy member stays in the game.** They can run in the
+  next election to win their job back or to replace the mayor outright,
+  and they can leave for another party (or found one) and campaign
+  against their old team.
 
 ## Built (19 November 2026)
 
