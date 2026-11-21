@@ -2,7 +2,8 @@
 
 Detailed design for the economy, built up from Tiago's answers. The
 roadmap ([ROADMAP.md](../ROADMAP.md)) says when each piece is built.
-Decisions are dated; open points are marked **Open**.
+Decisions are dated; open points are marked **Open**. How it is built is in
+[ECONOMY.md](../ECONOMY.md).
 
 ## Shape (decided 19 November 2026)
 

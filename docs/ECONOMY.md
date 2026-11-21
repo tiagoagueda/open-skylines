@@ -1,0 +1,276 @@
+# Economy
+
+How the economy is built: goods, firms, households, trade, labour and the
+municipal budget. The design it follows is in
+[design/ECONOMY.md](design/ECONOMY.md); console commands are in
+[COMMANDS.md](COMMANDS.md).
+
+## Shape
+
+Hybrid, as decided. Inside the governed municipality every firm is an agent
+with its own stock, prices, workers and cash, and every household earns and
+shops. Outside it, **regions** (the outside world, and neighbouring districts)
+are summed markets: each buys and sells every good at its own price up to a
+daily limit, and lends workers who commute in. They trade with the city only
+through **external links**: roads (and later rail lines, ports and airports)
+that leave the map.
+
+```mermaid
+flowchart LR
+  HH[Households\npeople model] -- wages --> HH
+  F1[Producers] -- shipments --> F2[Producers]
+  F1 -- shipments --> R[Shops]
+  R -- purchases --> HH
+  S[Services] -- visits --> HH
+  O[Offices] -- business services --> F1
+  F1 -- exports via link --> X[Regions]
+  X -- imports via link --> F1
+  X -- in-commuters --> F1
+  F1 & HH -- taxes, fees --> B[Municipal budget]
+  G[Higher government] -- transfers, grants --> B
+  K[Banks] -- loans --> B
+```
+
+## Units
+
+Everything is a whole number, so every machine computes the same city
+(`Core/Economy/EconomyMath.cs`):
+
+| Quantity | Unit |
+| --- | --- |
+| Money | cents (`long`) |
+| Goods | milli-units: 1 t = 1000 (a kilogram), 1 h of service = 1000 |
+| Prices | cents per whole unit (per tonne, hour, item) |
+| Rates and shares | basis points (100 = 1 %) |
+| Positions | whole metres on the map |
+
+Decimal numbers in content files and rulesets become fixed point once, when
+they load (halves round to even).
+
+## Time
+
+`EconomySystem` (Simulation) calls `EconomyWorld.Step` every tick; the world
+does its work once per **calendar hour**:
+
+- **Every hour**: deliveries that arrived; then a 1/24 slice of firms
+  (by id) produce a day's output, restock their inputs and export surplus,
+  and a 1/24 slice of households do their daily shopping. Slicing spreads
+  trips and shipments over the day, as the traffic thread will see them.
+- **Every day**: prices adjust to stock (or, for services, to how much of
+  the day's capacity sold); the labour market matches job seekers to
+  vacancies.
+- **Every month**: wages (net of local income tax), rents, business taxes,
+  household property tax and fees; each firm reviews last month and grows,
+  shrinks, moves or closes; wages follow supply and demand; new firms are
+  founded; the budget closes the month (transfers, upkeep, loan instalments,
+  grants, the debt limit).
+
+At the default pace (1 hour of play = 1 day) a calendar hour is 2.5 real
+minutes; at 1 month per hour it is 5 seconds. A shipment takes the time a
+lorry or train really needs, in calendar time.
+
+## Goods and industries
+
+Content, not code: package `core.economy` lists `economy = ["economy/goods.lua"]`
+in its manifest, and mods add goods and industries the same way (their own
+`economy` files, loaded in package order; an id defined twice is an error).
+The format is documented at the top of that file and in
+`GoodsContentReader`. The base game has 28 goods (11 primary, 15
+manufactured, 2 services) and 31 industries:
+
+- **Producers** turn inputs into outputs at a rate per worker and day;
+  primary producers need a natural **resource** at their site (aggregates,
+  clay, metal ore, oil and gas, forest, fish).
+- **Retail** buys goods in and sells them to households with a markup, up to
+  what its staff can handle in a day.
+- **Services** (restaurants, salons) make hours of service households come in
+  for; **offices** make business services firms buy. Services are never
+  stored or shipped: what does not sell today is lost.
+
+Recipes are calibrated so the value a worker adds in a day (outputs minus
+inputs at world prices) is near the real figure for the sector (about 100 in
+farming, 150 to 350 in most manufacturing, 500 to 900 in pharmaceuticals and
+oil), so profits, wages and taxes come out in sensible proportions.
+
+## Trade
+
+A buyer takes the cheapest **delivered** offer: a local firm's price plus
+freight from its site, or a region's price plus freight from the link the
+goods come in by. Freight costs a handling charge plus a rate per tonne and
+kilometre by mode (road 0.12, rail 0.05, sea 0.02, air 1.50, pipeline 0.02),
+over the straight distance times 1.3. Air carries only goods worth 20 or more
+a kilogram; pipelines only liquids and gas. Business services from outside
+need no link (remote work).
+
+Goods leave the seller when the buyer pays and reach the buyer when the
+carrier reports them delivered. Producers with more than six days of output
+in stock export through the link that pays best. A producer never asks more
+locally than the import price when a link exists.
+
+Households buy each consumer good daily: an amount per person (from the
+content) scaled by income with the good's elasticity, at the shop within
+6 km with the best price, counting 5 % per kilometre of the way. When money is
+short they give things up in order of necessity. What no local shop has is
+bought outside (a neighbouring town, online) at a markup: the money leaves,
+and the purchase shows as room for a local shop.
+
+## Firms
+
+- **Founded** monthly where there is room: the value of imports and of
+  household purchases made outside, compared with what a new firm would
+  turn over. Producers whose goods pay at world prices are also founded for
+  export, if a link exists. A firm only starts if job seekers (or
+  in-commuters) could staff it twice over, and only on a site zoning offers.
+  Incentives raise the chance.
+- **Grow** by a tenth when staffed, profitable (margin above 5 %) and selling
+  out; **shrink** when losing money or overstocked, laying off the newest
+  workers; **move** to bigger premises when they outgrow theirs.
+- **Close** after four idle months, three loss-making months with no cash,
+  or debts above three months of wages.
+
+## Labour
+
+Four skill levels (no qualification, vocational, degree, expert). Each day
+every vacancy goes to the nearest job seeker of that skill (or one level
+above) whose commute is under 45 minutes; failing that, to an in-commuter
+from a region linked by road or rail. Each month the wage of a level moves by
+up to 3 % with the gap between vacancies and seekers, never below the
+ruleset's minimum wage. Rises reach people already in work; cuts only reach
+new hires.
+
+## Municipal budget
+
+`MunicipalBudget` keeps the balance, a ledger per month (lines named
+`kind:id`: `tax:income`, `fee:waste`, `transfer:general_fund`,
+`grant:urban_mobility`, `loan:3`, `interest:3`, `principal:3`,
+`upkeep:<id>`, `construction:ground`, `incentive:rent`, `overdraft`,
+`clawback:<id>`) and three years of history.
+
+**Taxes and the legal debt limit come from the ruleset** (see
+[RULESETS.md](RULESETS.md)); the rate the player sets lives in the game's
+rule state (`SetTaxRateCommand`, `RulesStateAccess.TaxRateBp`), and the
+economy reads it every hour. How each tax's `base` is charged:
+
+| `base` | Charged on | When |
+| --- | --- | --- |
+| `assessed_value` | Homes (household pays) and business premises (firm pays), rate per year. The id decides which: `residential`/`home` homes only, `business`/`commercial`/`industrial` premises only, `rural` farmland and natural land, `urban` everything else, otherwise all | Monthly, a twelfth |
+| `taxable_income` | Residents' wages; workers are paid net of it | Monthly |
+| `income_tax_collected` | The state's income tax on residents' wages (wages times the profile's `state_income_tax`); paid by the state, not the worker | Monthly |
+| `taxable_profit` | Firms' monthly profit, when positive | Monthly |
+| `sale_price` | Shop and service sales to households, on top of the price | Each sale |
+
+Property transfer taxes (`sale_price` on property, such as Portugal's IMT)
+are left to the housing market. Whoever pays a tax pays all of it; only its
+`municipal_share` reaches the budget, the rest goes to the state. State-set
+taxes (`set_by = "state"`) are shown in the budget panel but cannot be
+changed, and incentives cannot waive them.
+
+**Everything else comes from a fiscal profile** for the ruleset in force,
+in the packages' `fiscal` files (`core.economy/economy/fiscal.lua` has a
+profile for any ruleset and one for Portugal; a mod adds or replaces
+profiles the same way):
+
+| Key | What |
+| --- | --- |
+| `fees` | Per household and month (waste collection) |
+| `transfers` | From higher government by formula: `base_per_year` plus `per_resident_per_year` (Portugal: FEF and FSM) |
+| `grants` | `amount`, `co_funding` share, `deadline_months`, `requires` (a project tag), `min_population` |
+| `bank` | `base_interest`, `risk_premium`, `max_years`, `overdraft_interest` |
+| `minimum_wage_month`, `starting_cash`, `state_income_tax` | A scenario's `start.money` replaces `starting_cash` |
+
+The economy gives rulesets and scenarios the statistics `money`, `debt`,
+`monthly_income`, `monthly_spending` and `jobs` (`RuleStats`).
+
+The ruleset's `tax_due` hook, if any, computes every tax (brackets,
+allowances). **The debt limit** is the ruleset's `debt` rule applied to the
+budget's yearly revenue (taxes, fees and transfers), with at least the
+starting cash, so a new town can borrow to start. **Loans** are annuities;
+the bank's rate is the base rate plus a premium growing with the square of
+debt over the limit, and no loan may take debt over the limit.
+**Grants** are decided about two months after applying, paid at once, and
+clawed back unless the whole project (grant plus co-funding) is reported spent
+on the required tag by the deadline. A negative balance pays overdraft
+interest. The unlimited-money cheat never charges the balance.
+
+Other systems put their costs on the budget:
+
+```csharp
+EconomyWorld w = EconomySession.Current;
+w.Budget.SetRecurring("water", "Water network", monthlyCents);   // upkeep line, every month
+w.Budget.Pay("construction:roads", cents);                       // one-off
+w.Budget.ReportProject("transit", costCents);                    // counts towards grants
+if (!w.Budget.CanAfford(cents)) { /* refuse the build */ }
+```
+
+Terraforming and road grading (`GameSession.TerraformSpent`) are charged as
+`construction:ground` automatically.
+
+## Seams to the other systems
+
+`Core/Economy/Seams.cs` holds the interfaces; `Stubs.cs` the stand-ins the
+economy uses until the real systems plug in through
+`EconomySession.Services`:
+
+| Interface | Owner | Stand-in |
+| --- | --- | --- |
+| `IHouseholdDirectory`: households (home, persons, cash, income, home value), job seekers, `Credit`/`TryDebit`, `SetEmployment(person, firm, workplace, wage)` | People | `NoHouseholds` (empty); `SyntheticHouseholds` for the demo and tests |
+| `IFirmSites`: find a free site by land use, pollution class, floor area and resource; its rent and assessed value; occupy and vacate | Zoning and buildings | `VirtualSites`: premises on demand, typical rents and values per m², resources only where listed |
+| `IFreightCarrier`: `Dispatch(shipment)`, `CollectDelivered(now, ids)` | Traffic | `DirectFreight`: arrival after the trip time at typical speeds plus 30 minutes of loading |
+| `ITravelTimes`: commute seconds between two points | Traffic, pathfinding | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |
+| `IExternalConnections`: links out of the map, with mode, region and capacity | Networks | `RoadEdgeConnections`: every road end within 40 m of the map edge leads to the outside world |
+| `IFiscalRules` | Rules | `RulesetFiscalRules` over the ruleset and its fiscal profile; `FixedFiscalRules` in tests |
+
+A service that also implements `IEconomyMonthListener` hears when a month
+closes. All calls come on the main thread, at a fixed point in the tick, in
+a fixed order.
+
+## Player actions
+
+Commands, from the panels and the console: the rules' `SetTaxRateCommand`,
+and in `Commands/EconomyCommands.cs` `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`,
+`ApplyForGrantCommand`, `SetIncentiveCommand`, and the developer
+`StartEconomyDemoCommand`. A refusal is posted to the timeline.
+
+## Panels
+
+Two toolbar buttons in the City group (UI/Economy/EconomyPanels.cs):
+
+- **Budget**: balance, income, spending, debt against the limit; each tax and
+  fee with − and + inside its legal range and what it raised; last month's
+  income and spending by line; running loans with repay; new loans with the
+  rate a bank offers; grants with their conditions and status.
+- **Economy**: firms, jobs, job seekers, in-commuters and shipments; wage,
+  open jobs and seekers per skill level; each good's local price, output,
+  use, imports and exports; industries by workers and profit.
+
+The top bar's money figure is the municipal balance.
+
+## Saves
+
+`EconomySaveSection` (`economy.world`, Simulation/Economy) writes the whole
+economy through `EconomyWorld.Write`: firms, regions, links, labour, goods
+figures, shipments on the way, the day's households and job seekers, and the
+budget with its history, loans and grants. Goods and industries are written
+by id, so a save opens after a mod adds goods; a firm whose industry is gone
+stays closed. Stand-ins in use (the demo's households, sites, freight and
+links) are saved under their type name and come back on load; real systems
+save themselves in their own sections. A loaded game plays on exactly like
+the original (`ASavedEconomyPlaysOnTheSame`).
+
+## Performance
+
+A three-year run of a town of 7,600 people (3,000 households, about 130
+firms) takes about 15 seconds of CPU outside Unity, under a millisecond per
+calendar hour: well inside a tick even at 1 month per hour. The model is
+plain C# so it can be measured and tested outside Unity; moving the per-agent
+loops to Burst jobs is the path if cities of hundreds of thousands need it.
+
+## Not yet
+
+- Commuting out of the city to jobs in regions; regions switching to full
+  agents when someone governs them (M4).
+- Housing market (rents and prices of homes) is the zoning and people
+  threads'; the economy reads the assessed value they report.
+- Freight firms (hauliers) as agents; freight charges leave the city today.
+- Construction buying building materials, and municipal service staff hired
+  from the labour market.

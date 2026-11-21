@@ -17,6 +17,8 @@ game = ">=0.4, <0.6"                  # compatible game versions (default "*")
 api = "1"                             # plugin API version, if it has scripts
 kind = ["assets", "lua"]              # assets, lua, csharp (default assets)
 rulesets = ["rulesets/portugal.lua"]  # Lua rulesets it provides
+economy = ["economy/goods.lua"]       # goods and industries it adds
+fiscal = ["economy/fiscal.lua"]       # fiscal profiles: fees, transfers, grants, bank terms per ruleset
 scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides
 
 [dependencies]
@@ -102,3 +104,12 @@ statistic, and the C# calls other systems use, is in
 and locked; otherwise the player's; otherwise the default. `Rules.Activate`
 puts it in force, and `RulesetHookSystem` runs its calendar hooks on the
 main thread after player commands, every new day, month and year.
+
+## Goods, industries and fiscal profiles
+
+A package lists economy content under `economy`; each file returns
+`{ goods = {...}, industries = {...} }` and adds to what earlier packages
+defined. Fiscal profiles (fees, transfers, grants, bank terms, minimum wage
+and starting money for a ruleset) go under `fiscal`. The base game's
+`core.economy/economy/goods.lua` and `fiscal.lua` document every field; see
+[ECONOMY.md](ECONOMY.md).
