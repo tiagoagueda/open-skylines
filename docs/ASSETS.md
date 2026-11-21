@@ -315,6 +315,159 @@ python3 Tools/assets/europe_vehicles.py [--list]
 `EuropeVehiclesPackTests` checks them the same way as the starter assets and
 spot-checks real dimensions.
 
+## The base game's city assets
+
+`core.europe-city` widens the choice for every zone, so streets do not
+repeat, and adds the first public service buildings. 47 assets, again from
+across Europe and none a copy of a real building:
+
+- **Homes:** semi-detached houses, Alpine chalet, Dutch and Belgian brick
+  row houses, Georgian townhouse, Mediterranean balcony block
+  (polykatoikia), post-war residential tower (16 storeys), modern timber
+  apartments, grand boulevard block with a mansard, and a whole courtyard
+  block of 96 flats.
+- **Shops:** corner café, newspaper kiosk, petrol station (tanks below the
+  forecourt), market hall, department store, city hotel.
+- **Offices:** small office building, business park offices, a 23-storey
+  office tower.
+- **Industry and farming:** workshop, logistics warehouse, sawtooth-roofed
+  factory with a chimney, grain silos, farmhouse, timber barn, glasshouse.
+- **Services** (type `service`, placed by the services that will use them):
+  primary school, kindergarten, health centre, district hospital, fire
+  station, police station, town hall, public library, sports hall; and a
+  parish church (`landmark`).
+- **Street and park:** fountain, playground, picnic table, planter, traffic
+  signal, statue, hedge; trees: English oak, lime, olive, Canary Island date
+  palm, Lombardy poplar.
+
+Each built-up zone has small and large models (from a kiosk or a workshop
+to a courtyard block or a warehouse), so a plot of any size finds one.
+
+`core.europe-construction` is the **site kit**: site cabin, portable
+toilet, skip, tracked excavator, long-reach demolition excavator, concrete
+mixer lorry, pallets of bricks, rebar and formwork, mobile crane. They are
+ordinary `prop` assets (they can be placed by hand too); the game draws them
+on building and demolition sites, below. `SiteStages.KitAssets` names the
+ones it uses and a test keeps the package in step.
+
+Both packs come from one script:
+
+```
+python3 Tools/assets/europe_city.py [--list]
+```
+
+`EuropeCityPackTests` checks them like the starter assets: every asset
+passes every check with no warning, buildings from 20 m² have a basement,
+real sizes are spot-checked, and each package packs and reads back.
+
+## Building and demolition sites
+
+Construction is placed instantly and takes realistic time (the ruleset's
+`construction` days); demolition is ordered instantly and takes realistic
+time too (its `demolition_*` days, see [RULESETS.md](RULESETS.md)). What a
+site looks like is a pure function of its progress,
+`Core/Zoning/SiteStages.cs`, so every machine draws the same site for the
+same calendar time and the view keeps no state. It is redrawn once a
+calendar day while there are sites.
+
+**Building**, in phases whose length follows the building (digging grows
+with basements, the frame and envelope with storeys):
+
+| Phase | What shows |
+| --- | --- |
+| Set-up | Hoarding round the plot, site cabins and toilet, materials arriving |
+| Excavation | Bare ground, an excavator, a spoil heap growing with the pit, a skip |
+| Foundations | The slab cast back to front, a mixer lorry; the tower crane goes up |
+| Structure | The concrete frame rises a storey at a time (slabs, columns, a core a storey ahead) inside scaffolding; a tower crane from four storeys or 12 m, a mobile crane below that |
+| Envelope | The finished building (its model, or the generated one) appears inside the scaffolding |
+| Finishing | Scaffolding and crane gone; fit-out and landscaping behind the hoarding |
+
+**Demolition:**
+
+| Phase | What shows |
+| --- | --- |
+| Strip-out | The building behind hoarding, wrapped in scaffolding and debris netting |
+| Take-down | The frame comes down from the top a storey at a time, a long-reach demolition excavator works, the rubble heap grows |
+| Clearance | Rubble carted away, basements broken out and the pit filled; then the plot is free |
+
+A site abandoned part-built is demolished from what stands (only cleared
+if nothing rose yet) in the share of the time its progress calls for.
+
+Tower cranes are the only moving part: the jib slews back and forth, the
+trolley runs along it and the hook rises and falls. That motion is
+presentation only (frame time, no effect on the city). Hoarding,
+scaffolding, netting, frame and rubble are part of the building chunk
+meshes; cabins and plant are the kit models above, instanced, and simply
+missing if `core.europe-construction` is not loaded.
+
+Code: `Core/Zoning/SiteStages.cs` (phases, what each shows, demolition
+days), `UnderDemolition` in `Core/Zoning/Building.cs`,
+`BuildingPlacement.Demolish` and `ConstructionSystem` in
+`Simulation/Zoning/ZoningSystems.cs`, and `BuildingPresenter` /
+`BuildingMeshBuilder.AddSite` in `Presentation/Buildings`. Tests:
+`SiteStagesTests` (plain .NET) and `ZoningTests`.
+
+## Asset animations
+
+Assets will animate in three kinds. Only the first exists; the other two
+are designed here so that the asset format, the simulation and the view
+leave room for them. All three follow the same rules: driven by
+simulation state (never by chance in the view), so every player sees the
+same city; cheap enough for thousands of buildings (state changes rebuild a
+mesh or swap a material, per-frame motion only for a few nearby objects);
+and optional for asset makers, with a generic fallback the game draws for
+any asset.
+
+**Lifecycle** (built, above): building and demolition sites. A community
+asset gets them for free; later an asset may ship its own site stages
+(for example a timber frame instead of concrete).
+
+**Living** (planned): what an asset does while it is in use.
+
+- Chimney smoke and steam (industry, heating plants), heat shimmer.
+- Turning parts: fans, wind turbines, port and site cranes, a water wheel.
+- Doors and roller shutters opening with opening hours, barriers at car
+  parks, level crossings.
+- Lit windows and signs by time of day and occupancy, from the
+  simulation's hours (see [SKY.md](SKY.md)).
+- Flags and awnings in the wind, trees swaying, fountains running,
+  following the weather.
+- Seasonal looks: leaves turning and falling, snow on roofs (with the
+  weather's snow cover).
+
+**Degradation** (planned): what happens to an asset.
+
+- **Fire:** smoke and flames while a fire burns (from the fire service and
+  disaster systems), then scorch marks, and a burnt-out shell if it is
+  lost; repair or demolition removes them.
+- **Flood:** the water line on walls while flooded, then stains and mud
+  until cleaned (from the water and disaster systems).
+- **Ageing and weathering:** dirt, faded paint, moss, patina on copper,
+  rust on steel, growing slowly with the building's age and upkeep;
+  renovation resets it.
+- **Neglect and abandonment:** boarded windows, graffiti, broken glass,
+  an overgrown garden and finally a derelict shell, from vacancy, the
+  housing market and upkeep.
+
+How assets will declare them, so the format can grow without breaking
+packages (not read by the game yet; planned keys):
+
+```toml
+[animation]
+living = ["smoke:chimney", "lights:windows"]   # generic effects at named points
+degradation = ["fire", "flood", "ageing"]       # which generic states it shows (default: all)
+
+[animation.points]
+chimney = [4.0, 34.6, -14.0]                    # model-space anchor points, metres
+```
+
+A model may also carry glTF animations or extra meshes named after a
+state (`state:burnt`, `state:derelict`) for makers who want their own; the
+game would use the generic effect where an asset has none. The simulation
+side needs per-building state that does not exist yet: a fire or flood
+record, an age and condition value, and vacancy. Those come with the fire
+service, disasters, upkeep and the housing market on the roadmap.
+
 ## The manifest and achievements
 
 The editor writes `manifest.toml` through `ModManifestDraft`, and validates
@@ -351,7 +504,10 @@ achievement that allows asset mods.
 | `Tests/EditMode/AssetEditorTests.cs` | Schema, measuring, checks and packing |
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
 | `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check |
-| `Tools/assets/` | The generators of `core.europe-starter` and `core.europe-vehicles` |
+| `Tests/EditMode/EuropeCityPackTests.cs` | The city assets and the site kit pass every check |
+| `Core/Zoning/SiteStages.cs` | The stages of building and demolition sites |
+| `Tests/EditMode/SiteStagesTests.cs` | Site stages and demolition days (plain .NET) |
+| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city` and `core.europe-construction` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
 shader graphs are added to the always-included shaders for the asset

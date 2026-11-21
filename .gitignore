@@ -56,3 +56,4 @@ crashlytics-build.properties
 /DotNet/**/bin/
 /DotNet/**/obj/
 /DotNet/TestResults/
+Tools/assets/__pycache__/

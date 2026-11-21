@@ -20,7 +20,7 @@ namespace OpenSkylines.Scripting
             m_Finished = GetEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Building>() },
-                None = new[] { ComponentType.ReadOnly<UnderConstruction>() },
+                None = new[] { ComponentType.ReadOnly<UnderConstruction>(), ComponentType.ReadOnly<UnderDemolition>() },
             });
             RuleStats.Register("buildings", () => m_Finished.CalculateEntityCount());
             RuleStats.Register("homes", () => Sum(true));
