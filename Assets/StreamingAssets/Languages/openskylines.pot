@@ -1711,6 +1711,10 @@ msgid "Borehole well, 15 L/s"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Well field, 4 boreholes, 60 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Desalination plant, 100 L/s"
 msgstr ""
 
@@ -1724,6 +1728,34 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Pumping station, 150 L/s, 60 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Connection to the regional interceptor, 300 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wastewater treatment works, 50 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wastewater treatment works, 400 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Sewage lift station, 100 L/s, 15 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Storm outfall"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Stormwater retention basin, 20 000 m³"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Stormwater pumping station, 500 L/s, 8 m"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -1741,6 +1773,16 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 #, csharp-format
 msgid "Water main, {0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Sewer, {0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Storm drain, {0} mm"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
@@ -1986,6 +2028,14 @@ msgid "Click or drag along roads to lay a cable under them (Shift takes it out).
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay a sewer under them (Shift takes it out). Sewage runs downhill."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay a storm drain under them (Shift takes it out). Rain runs downhill."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "Click or drag along roads to lay a water main under them (Shift takes it out)."
 msgstr ""
 
@@ -2078,6 +2128,10 @@ msgid "Must stand by the sea."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Must stand by a river, lake or the sea."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Must stand by a river or lake."
 msgstr ""
 
@@ -2107,6 +2161,45 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "The rules do not allow a concession here."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Sewage backing up"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+#, csharp-format
+msgid "{0} buildings cannot get rid of their sewage."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Sewers are flowing again"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Streets flooding"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+#, csharp-format
+msgid "The drains cannot take the rain: {0} streets and {1} buildings flooded."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Untreated sewage released"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "The treatment works cannot treat everything that reaches them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Wells out of use"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+#, csharp-format
+msgid "{0} wells closed by polluted groundwater, {1} dry."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
@@ -3105,7 +3198,19 @@ msgid "Shows water use, supply and buildings with water problems, from the last 
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
-msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power and water."
+msgid "Shows sewage collected, treated and spilled, and buildings whose sewage backs up or has nowhere to go, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows the rain now, what runs off into the drains, and flooded streets and buildings, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows the wells and how far pumping has lowered and sewage has polluted the groundwater; with a point, the water table and pollution there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power, water, sewers and storm drains."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
@@ -4350,6 +4455,42 @@ msgid "Pumping station"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewage"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Storm drains"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewer"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewer under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Treatment works or interceptor connection"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewage lift station"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Storm drain"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Storm drain under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Outfall, retention basin or storm pump"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Remove a utility"
 msgstr ""
 
@@ -4362,6 +4503,10 @@ msgid "Homes and jobs (stand-in until zoning)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Groundwater"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Electricity: {0} used of {1} available; {2} of {3} buildings powered, {4} tripped, {5} shed, {6} not connected."
 msgstr ""
@@ -4369,6 +4514,16 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Water: {0} delivered of {1} asked, sources {2}; {3} of {4} buildings fine, {5} dry, {6} short, {7} low pressure, {8} high pressure, {9} not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Sewage: {0} collected of {1} let out; {2} treated, {3} spilled untreated (works capacity {4}); {5} of {6} buildings fine, {7} backing up, {8} on sewers leading nowhere, {9} not connected; {10} soaking into the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Storm drains: rain {0}; {1} running off, {2} not drained; {3} streets and {4} buildings flooded; {5} buildings drained, {6} not connected."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs

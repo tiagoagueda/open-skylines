@@ -211,7 +211,9 @@ namespace OpenSkylines.Simulation.Utilities
 
             if (type.Site != SiteRequirement.Anywhere && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site == SiteRequirement.Sea))
             {
-                return type.Site == SiteRequirement.Sea ? Translations.Mark("Must stand by the sea.") : Translations.Mark("Must stand by a river or lake.");
+                return type.Site == SiteRequirement.Sea ? Translations.Mark("Must stand by the sea.")
+                    : type.Site == SiteRequirement.AnyWater ? Translations.Mark("Must stand by a river, lake or the sea.")
+                    : Translations.Mark("Must stand by a river or lake.");
             }
 
             if (type.Site == SiteRequirement.Anywhere && MapSession.HasMap && MapSession.Current.IsWater(position.xz))
@@ -255,8 +257,16 @@ namespace OpenSkylines.Simulation.Utilities
         }
 
         /// <summary>Whether a scenario lets the player build this utility yet (always, in a sandbox).</summary>
-        public static bool Unlocked(EntityManager em, UtilityKind kind) =>
-            RulesStateAccess.IsUnlocked(em, kind == UtilityKind.Water ? Features.Water : Features.Electricity);
+        public static bool Unlocked(EntityManager em, UtilityKind kind) => RulesStateAccess.IsUnlocked(em, FeatureOf(kind));
+
+        /// <summary>The scenario feature that unlocks a utility: storm drains come with sewage.</summary>
+        public static string FeatureOf(UtilityKind kind) => kind switch
+        {
+            UtilityKind.Water => Features.Water,
+            UtilityKind.Sewage => Features.Sewage,
+            UtilityKind.Storm => Features.Sewage,
+            _ => Features.Electricity,
+        };
 
 /// <summary>Why the municipality may not build or run a layer another level owns (English, marked for translation).</summary>
         static string Owner(UtilityOwner owner) => owner switch
@@ -337,7 +347,7 @@ namespace OpenSkylines.Simulation.Utilities
                 Position = position,
                 Yaw = yaw,
                 CapacityOverride = capacityOverride,
-                StoredLitres = type.StorageLitres / 2,
+                StoredLitres = type.Role == FacilityRole.Basin ? 0 : type.StorageLitres / 2,   // tanks start half full, basins empty
             };
 
             math.sincos(yaw, out float sin, out float cos);

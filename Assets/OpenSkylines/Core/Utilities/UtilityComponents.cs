@@ -125,6 +125,15 @@ namespace OpenSkylines.Core.Utilities
         public WaterService Water;
         public int WaterPressureKpa;
 
+        /// <summary>Where its wastewater goes: a sewer that takes it all, or not.</summary>
+        public DrainService Sewage;
+
+        /// <summary>Its roof and yard drains: a storm drain (or a combined sewer) that takes the rain, or not. Ok when it is dry.</summary>
+        public DrainService Storm;
+
+        /// <summary>Calendar time its sewage began backing up or having nowhere to go, or 0 while it drains.</summary>
+        public long SewageOutageSinceMs;
+
         /// <summary>Calendar time the current power outage began, or 0 while powered.</summary>
         public long PowerOutageSinceMs;
 
@@ -132,6 +141,9 @@ namespace OpenSkylines.Core.Utilities
         public long WaterOutageSinceMs;
 
         public readonly bool HasPower => Power == PowerService.On;
+        /// <summary>Its wastewater gets away (a building without water lets none out, so it has no problem either).</summary>
+        public readonly bool HasSewage => Sewage == DrainService.Ok;
+
         public readonly bool HasWater => Water == WaterService.Ok || Water == WaterService.LowPressure || Water == WaterService.HighPressure || Water == WaterService.Short;
     }
 }

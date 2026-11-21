@@ -16,6 +16,7 @@
   <ItemGroup>
     <Compile Include="$(OsDir)Tests\EditMode\AssetCatalogTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DrainageModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EconomyModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeStarterPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeVehiclesPackTests.cs" />

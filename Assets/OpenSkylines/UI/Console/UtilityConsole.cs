@@ -10,7 +10,7 @@ using Unity.Mathematics;
 
 namespace OpenSkylines.UI
 {
-    /// <summary>Console commands of the electricity and water networks (see docs/COMMANDS.md).</summary>
+    /// <summary>Console commands of the electricity, water, sewage and storm drain networks and the groundwater (see docs/COMMANDS.md).</summary>
     public static class UtilityConsole
     {
         public static void Register()
@@ -31,9 +31,31 @@ namespace OpenSkylines.UI
 
             ConsoleCommands.Register(new ConsoleCommand
             {
+                Name = "sewage",
+                Help = "Shows sewage collected, treated and spilled, and buildings whose sewage backs up or has nowhere to go, from the last check of the network.",
+                Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No sewers yet." : UtilityHud.SewageSummary(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "storm",
+                Help = "Shows the rain now, what runs off into the drains, and flooded streets and buildings, from the last check of the network.",
+                Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No storm drains yet." : UtilityHud.StormSummary(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "groundwater",
+                Usage = "[<x> <z>]",
+                Help = "Shows the wells and how far pumping has lowered and sewage has polluted the groundwater; with a point, the water table and pollution there.",
+                Run = Groundwater,
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
                 Name = "utility",
                 Usage = "operator [<layer> direct|concession] | demo",
-                Help = "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power and water.",
+                Help = "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power, water, sewers and storm drains.",
                 Run = Run,
             });
         }
@@ -54,6 +76,40 @@ namespace OpenSkylines.UI
                 default:
                     return $"Unknown: {args[0]}. Try 'utility operator' or 'utility demo'.";
             }
+        }
+
+        static string Groundwater(string[] args)
+        {
+            GroundwaterField field = GroundwaterSession.Field;
+            if (args.Length >= 2)
+            {
+                if (!float.TryParse(args[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+                    || !float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+                {
+                    return "Usage: groundwater [<x> <z>] (metres)";
+                }
+
+                int cell = field.CellOf(x, z);
+                return $"Water table {field.TableMm(cell) / 1000.0:0.0} m above the sea, {field.DepthMm(cell) / 1000.0:0.0} m down "
+                    + $"({(field.ChangeMm(cell) >= 0 ? "+" : "")}{field.ChangeMm(cell) / 1000.0:0.00} m against natural); "
+                    + $"wastewater {field.PollutionPpb(cell) / 10_000_000.0:0.###} % (wells need extra treatment above {GroundwaterField.PollutionLimitPpb / 10_000_000.0:0.#} %, close at {GroundwaterField.PollutionClosePpb / 10_000_000.0:0.#} %).";
+            }
+
+            long lowest = 0, worst = 0;
+            int lowered = 0, polluted = 0;
+            for (int i = 0; i < field.Cells; i++)
+            {
+                lowest = Math.Min(lowest, field.ChangeMm(i));
+                worst = Math.Max(worst, field.PollutionPpb(i));
+                if (field.ChangeMm(i) < -1_000) lowered++;
+                if (field.PollutionPpb(i) > GroundwaterField.PollutionLimitPpb) polluted++;
+            }
+
+            int cells = field.Cells;
+            return $"Groundwater over {cells} cells of {GroundwaterField.CellSizeM} m: {lowered} lowered more than 1 m (deepest {-lowest / 1000.0:0.0} m), "
+                + $"{polluted} polluted past what wells treat (worst {worst / 10_000_000.0:0.###} % wastewater). "
+                + $"Wells: {UtilityStatus.WellsLow} low, {UtilityStatus.WellsPolluted} polluted, {UtilityStatus.WellsClosed} closed, {UtilityStatus.WellsDry} dry. "
+                + $"Sewage soaking in: {UtilityHud.LitresPerSecond(UtilityStatus.SewageLeaking)}.";
         }
 
         static string LayerName(UtilityLayer layer) =>
@@ -125,6 +181,8 @@ namespace OpenSkylines.UI
                     {
                         CommandQueue.Enqueue(new LayRoadUtilityCommand(p, UtilityKind.Power, 4));
                         CommandQueue.Enqueue(new LayRoadUtilityCommand(p, UtilityKind.Water, 150));
+                        CommandQueue.Enqueue(new LayRoadUtilityCommand(p, UtilityKind.Sewage, 300));
+                        CommandQueue.Enqueue(new LayRoadUtilityCommand(p, UtilityKind.Storm, 400));
                     }
                 }
             }
@@ -140,6 +198,14 @@ namespace OpenSkylines.UI
             CommandQueue.Enqueue(new PlaceUtilityFacilityCommand("water.bulk_connection", bulk, 0f, editor: true));
             CommandQueue.Enqueue(new BuildUtilityLineCommand("water.pipe_300", bulk, new float3(-half, 0f, half), editor: true));
 
+            // Sewage leaves by the south-east corner for the regional interceptor; rain for a retention basin.
+            float3 interceptor = new float3(half + 60f, 0f, -half - 60f);
+            CommandQueue.Enqueue(new PlaceUtilityFacilityCommand("sewage.connection", interceptor, 0f, editor: true));
+            CommandQueue.Enqueue(new BuildUtilityLineCommand("sewage.pipe_600", new float3(half, 0f, -half), interceptor, editor: true));
+            float3 basin = new float3(half + 120f, 0f, half + 120f);
+            CommandQueue.Enqueue(new PlaceUtilityFacilityCommand("storm.basin", basin, 0f, editor: true));
+            CommandQueue.Enqueue(new BuildUtilityLineCommand("storm.pipe_800", new float3(half, 0f, half), basin, editor: true));
+
             for (int x = 0; x < blocks; x++)
             {
                 for (int z = 0; z < blocks; z++)
@@ -150,7 +216,8 @@ namespace OpenSkylines.UI
                 }
             }
 
-            return "Building a demo town at the map centre: roads with cables and mains, a 15 kV feeder, a transformer, a bulk water connection, 8 blocks of homes and one of shops. Open the Electricity or Water map mode to see it.";
+            return "Building a demo town at the map centre: roads with cables, mains, sewers and storm drains, a 15 kV feeder, a transformer, a bulk water connection, "
+                + "a connection to the regional sewage interceptor, a retention basin, 8 blocks of homes and one of shops. Open the Electricity, Water, Sewage or Storm drains map mode to see it.";
         }
     }
 }
