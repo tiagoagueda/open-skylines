@@ -25,13 +25,16 @@ namespace OpenSkylines.Commands
         /// <summary>Whether the road follows the ground or keeps a constant slope, graded or on structures.</summary>
         public readonly RoadVerticalMode Vertical;
 
+        /// <summary>The bridge type asked for, and how high new ends stand above the ground.</summary>
+        public readonly RoadShape Shape;
+
         /// <summary>Segments the road was split into when applied; 0 if it was rejected.</summary>
         public int SegmentsCreated { get; private set; }
 
         /// <summary>Earth moved to grade the road, and its price.</summary>
         public TerraformResult Grading { get; private set; }
 
-        /// <summary>Viaduct built for the road, and its price.</summary>
+        /// <summary>Bridges built for the road, and their price.</summary>
         public RoadGrading.StructureResult Structures { get; private set; }
 
         public BuildRoadCommand(Bezier3 curve) : this(curve, GameSession.TerraformContext)
@@ -39,16 +42,18 @@ namespace OpenSkylines.Commands
         }
 
         public BuildRoadCommand(Bezier3 curve, TerraformContext context, CrossSection section = null,
-            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain)
+            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, RoadShape shape = default)
         {
             Curve = curve;
             Context = context;
             Section = section?.Clone();
             Vertical = vertical;
+            Shape = shape;
         }
 
-        public BuildRoadCommand(Bezier3 curve, CrossSection section, RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain)
-            : this(curve, GameSession.TerraformContext, section, vertical)
+        public BuildRoadCommand(Bezier3 curve, CrossSection section, RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain,
+            RoadShape shape = default)
+            : this(curve, GameSession.TerraformContext, section, vertical, shape)
         {
         }
 
@@ -60,7 +65,7 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             SegmentsCreated = RoadNetworkEditor.BuildRoad(entityManager, Curve, Section, Vertical, Context,
-                out TerraformResult grading, out RoadGrading.StructureResult structures);
+                out TerraformResult grading, out RoadGrading.StructureResult structures, Shape);
             Grading = grading;
             Structures = structures;
             GameSession.TerraformSpent += grading.Cost;
@@ -68,7 +73,7 @@ namespace OpenSkylines.Commands
         }
     }
 
-    /// <summary>Books road structures (viaducts) to the municipal budget as road construction.</summary>
+    /// <summary>Books road structures (bridges and viaducts) to the municipal budget as road construction.</summary>
     static class RoadStructureCharges
     {
         public static void Pay(double cost)

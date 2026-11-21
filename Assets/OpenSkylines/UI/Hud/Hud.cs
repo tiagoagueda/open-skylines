@@ -215,6 +215,45 @@ namespace OpenSkylines.UI
                 Slope("road.slope.terrain", "Follow the terrain (G)", IconKind.RoadFollowTerrain, RoadVerticalMode.FollowTerrain, 200);
                 Slope("road.slope.adapt", "Constant slope, adapt the terrain (G)", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded, 201);
                 Slope("road.slope.elevated", "Constant slope, elevated where high (G)", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated, 202);
+
+                // Bridges of elevated roads: a pictogram per type. B cycles it while drawing.
+                void Bridge(string id, [Localised] string name, string icon, Core.Roads.Bridges.BridgeStyle style, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "bridge", Order = order, Name = name, LucideIcon = icon,
+                    IsSelected = () => RoadTool.Bridge == style,
+                    Select = () =>
+                    {
+                        RoadTool.Bridge = style;
+                        RoadTool.SetVertical(RoadVerticalMode.ConstantSlopeElevated);
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                });
+                Bridge("road.bridge.auto", "Bridge type chosen by span (B)", GameIcons.BridgeAuto, Core.Roads.Bridges.BridgeStyle.Auto, 300);
+                Bridge("road.bridge.viaduct", "Viaduct (B)", GameIcons.BridgeViaduct, Core.Roads.Bridges.BridgeStyle.Viaduct, 301);
+                Bridge("road.bridge.girder", "Girder bridge (B)", GameIcons.BridgeGirder, Core.Roads.Bridges.BridgeStyle.Girder, 302);
+                Bridge("road.bridge.arch", "Arch bridge (B)", GameIcons.BridgeArch, Core.Roads.Bridges.BridgeStyle.Arch, 303);
+                Bridge("road.bridge.cable", "Cable-stayed bridge (B)", GameIcons.BridgeCableStayed, Core.Roads.Bridges.BridgeStyle.CableStayed, 304);
+                Bridge("road.bridge.suspension", "Suspension bridge (B)", GameIcons.BridgeSuspension, Core.Roads.Bridges.BridgeStyle.Suspension, 305);
+
+                // Height of new road ends above the ground (constant slopes): Page Up / Page Down while drawing.
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.lower", Group = "Roads", Row = "height", Order = 400,
+                    Name = "Lower new road ends (Page Down)", LucideIcon = "arrow-down-to-line", Select = () => RoadTool.Elevation -= 1f,
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.value", Group = "Roads", Row = "height", Order = 401,
+                    Name = "Height of new road ends above the ground", LucideIcon = GameIcons.RoadHeight, Value = () => DisplayUnits.Length(RoadTool.Elevation),
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.raise", Group = "Roads", Row = "height", Order = 402,
+                    Name = "Raise new road ends (Page Up)", LucideIcon = "arrow-up-from-line", Select = () => RoadTool.Elevation += 1f,
+                });
             }
 
             if (m_TerraformTool != null)

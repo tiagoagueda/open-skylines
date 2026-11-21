@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Terrain;
 using Unity.Mathematics;
 
@@ -35,9 +36,21 @@ namespace OpenSkylines.Simulation.Roads
 
             /// <summary>Crosses a road too close above or below it to pass, and not level enough to join it.</summary>
             CrossingHeight,
+
+            /// <summary>A bridge cannot be built as drawn: too low over something, or a span too long (<see cref="BridgeIssue"/>).</summary>
+            Bridge,
+
+            /// <summary>Passes under a bridge where one of its piers stands.</summary>
+            Pier,
         }
 
         public RoadVerticalMode Mode;
+
+        /// <summary>The bridge type asked for, and how high the road's new ends stand above the ground.</summary>
+        public RoadShape Shape;
+
+        /// <summary>The bridge type asked for.</summary>
+        public BridgeStyle Bridge => Shape.Bridge;
         public Problem Issue;
         public bool Valid => Issue == Problem.None;
 
@@ -67,6 +80,28 @@ namespace OpenSkylines.Simulation.Roads
 
         /// <summary>Where each piece of <see cref="Profile"/> begins (pieces are not joined to each other).</summary>
         public readonly List<int> PieceStarts = new List<int>();
+
+        /// <summary>The bridges of each piece of <see cref="Profile"/>, in metres along that piece (elevated roads only).</summary>
+        public readonly List<BridgeDesign> Bridges = new List<BridgeDesign>();
+
+        /// <summary>Why the bridge cannot be built, when <see cref="Issue"/> is <see cref="Problem.Bridge"/>.</summary>
+        public BridgeIssue BridgeIssue;
+
+        /// <summary>The longest span of all the road's bridges (default when there are none).</summary>
+        public BridgeSpan MainSpan
+        {
+            get
+            {
+                BridgeSpan main = default;
+                foreach (BridgeDesign d in Bridges)
+                {
+                    BridgeSpan m = d.Main;
+                    if (m.Length > main.Length) main = m;
+                }
+
+                return main;
+            }
+        }
 
         /// <summary>Everything it costs in the context it was planned in.</summary>
         public double TotalCost => Earthworks.Cost + Structures.Cost;

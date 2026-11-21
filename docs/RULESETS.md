@@ -346,6 +346,35 @@ own kind of road the class governs (`local`, `collector`, `arterial`,
 "Heights and slopes"). The first class naming a kind wins; collectors and
 footways no class names take the local street's limits.
 
+### Bridges
+
+```lua
+bridges = {
+  viaduct_from = 6.0,        -- metres above the ground from which a road goes on a bridge
+  min_span = 12, viaduct_spacing = 30, pier_margin = 2.0,   -- metres
+  building_clearance = 2.5, freeboard = 1.0,                -- metres over roofs and still water
+  per_metre_high = 60,       -- EUR per square metre of deck for each metre of pier height
+  water_pier = 900000,       -- EUR per pier standing in water
+  types = {                  -- max_span and main_span in metres, cost_per_m2 in EUR
+    viaduct = { max_span = 50, cost_per_m2 = 2500 },
+    girder = { max_span = 260, main_span = 80, cost_per_m2 = 3800 },
+    arch = { max_span = 550, main_span = 150, cost_per_m2 = 5500 },
+    cable_stayed = { max_span = 1100, main_span = 300, cost_per_m2 = 7000 },
+    suspension = { max_span = 2000, main_span = 600, cost_per_m2 = 9500 },
+  },
+  navigation = {             -- by width of water crossed: headroom and a channel free of piers
+    { width = 25, clearance = 5.0, channel_share = 0.6, max_channel = 40 },
+    { width = 80, clearance = 9.1, channel_share = 0.5, max_channel = 80 },
+    { width = 300, clearance = 25, channel_share = 0.4, max_channel = 200 },
+    { width = 1000, clearance = 45, channel_share = 0.3, max_channel = 300 },
+  },
+}
+```
+
+Every key is optional; the values above are the defaults (`BridgeRules.Default`).
+`navigation` replaces the whole list when given. How bridges use them is in
+[ROADS.md](ROADS.md), "Bridges".
+
 ### Calendar hooks
 
 `on_new_day`, `on_new_month` and `on_new_year` get a `date` table

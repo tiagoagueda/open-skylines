@@ -57,6 +57,9 @@ namespace OpenSkylines.Scripting
         /// <summary>Railway engineering per kind (gauge, speed, spacing, limits, power, costs) from the <c>rail</c> table; owners and running sides are added by Rules.RailRulesOf.</summary>
         public Core.Rail.RailRules Rail { get; private set; }
 
+        /// <summary>What bridges can span and cost, from the <c>bridges</c> table (the game's European defaults where it says nothing).</summary>
+        public Core.Roads.Bridges.BridgeRules Bridges { get; private set; }
+
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
         readonly LuaSandbox m_Sandbox;
@@ -177,6 +180,7 @@ namespace OpenSkylines.Scripting
                 r.Debt = ReadDebt(reader);
                 r.TransportFacilities = ReadTransportFacilities(reader);
                 r.Rail = ReadRail(reader);
+                r.Bridges = ReadBridges(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -633,6 +637,61 @@ namespace OpenSkylines.Scripting
         /// and <c>third_rail_max_speed</c>. Kinds
         /// and fields left out keep the game's defaults (docs/RULESETS.md).
         /// </summary>
+        static Core.Roads.Bridges.BridgeRules ReadBridges(LuaTableReader root)
+        {
+            Core.Roads.Bridges.BridgeRules rules = Core.Roads.Bridges.BridgeRules.Default();
+            LuaTableReader t = root.Table("bridges");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            float Metres(LuaTableReader table, string key, float fallback, float min, float max) =>
+                table.Fixed(key, 100, (long)Math.Round(fallback * 100f), (long)Math.Round(min * 100f), (long)Math.Round(max * 100f)) / 100f;
+
+            rules.ViaductFrom = Metres(t, "viaduct_from", rules.ViaductFrom, 1f, 50f);
+            rules.MinSpan = Metres(t, "min_span", rules.MinSpan, 4f, 100f);
+            rules.ViaductSpacing = Metres(t, "viaduct_spacing", rules.ViaductSpacing, 8f, 100f);
+            rules.PierMargin = Metres(t, "pier_margin", rules.PierMargin, 0f, 20f);
+            rules.BuildingClearance = Metres(t, "building_clearance", rules.BuildingClearance, 0f, 20f);
+            rules.Freeboard = Metres(t, "freeboard", rules.Freeboard, 0f, 20f);
+            rules.PerMetreHigh = t.Integer("per_metre_high", (long)rules.PerMetreHigh, 0, 100_000);
+            rules.WaterPierCost = t.Integer("water_pier", (long)rules.WaterPierCost, 0, 1_000_000_000);
+
+            LuaTableReader types = t.Table("types");
+            if (types != null)
+            {
+                foreach (Core.Roads.Bridges.BridgeType type in (Core.Roads.Bridges.BridgeType[])Enum.GetValues(typeof(Core.Roads.Bridges.BridgeType)))
+                {
+                    LuaTableReader one = types.Table(LuaTableReader.SnakeCase(type.ToString()));
+                    if (one == null)
+                    {
+                        continue;
+                    }
+
+                    int i = (int)type;
+                    rules.MaxSpan[i] = Metres(one, "max_span", rules.MaxSpan[i], 10f, 5_000f);
+                    rules.PreferredMain[i] = Metres(one, "main_span", rules.PreferredMain[i], 10f, 5_000f);
+                    rules.CostPerSquareMetre[i] = one.Integer("cost_per_m2", (long)rules.CostPerSquareMetre[i], 0, 1_000_000);
+                }
+            }
+
+            if (t.Has("navigation"))
+            {
+                var classes = new List<Core.Roads.Bridges.BridgeRules.NavigationClass>();
+                foreach (LuaTableReader c in t.List("navigation"))
+                {
+                    classes.Add(new Core.Roads.Bridges.BridgeRules.NavigationClass(
+                        Metres(c, "width", 25f, 1f, 100_000f), Metres(c, "clearance", 5f, 0f, 200f),
+                        Metres(c, "channel_share", 0.5f, 0.05f, 1f), Metres(c, "max_channel", 100f, 5f, 5_000f)));
+                }
+
+                rules.Navigation = classes.ToArray();
+            }
+
+            return rules;
+        }
+
         static Core.Rail.RailRules ReadRail(LuaTableReader root)
         {
             Core.Rail.RailRules rules = Core.Rail.RailRules.Default();
