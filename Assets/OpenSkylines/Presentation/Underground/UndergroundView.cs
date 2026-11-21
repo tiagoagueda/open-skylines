@@ -188,8 +188,19 @@ namespace OpenSkylines.Presentation.Underground
             Camera camera = Camera.main;
             Vector3 at = camera != null ? camera.transform.position + camera.transform.forward * 200f : Vector3.zero;
             IGroundModel ground = GroundModel.Current;
-            DigClass c = ground.DigClassAt(at.x, at.z, SliceDepth);
-            m_Cut.SetColor("_BaseColor", s_Ground[(int)c]);
+            Color colour = s_Ground[(int)ground.DigClassAt(at.x, at.z, SliceDepth)];
+            if (Core.Geology.MapGeology.Current != null)
+            {
+                // The map's geology: the colour of the layer the cut is in.
+                Core.Geology.GroundColumn column = Core.Geology.MapGeology.Current.ColumnAt(at.x, at.z);
+                int rgb = Core.Geology.GroundMaterials.Props(column.MaterialAtDepth(SliceDepth)).Rgb;
+                if (rgb != 0)
+                {
+                    colour = new Color(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f);
+                }
+            }
+
+            m_Cut.SetColor("_BaseColor", colour);
             float surface = MapSession.GroundHeight(at.x, at.z);
             m_Cut.SetFloat("_WaterTable", surface - ground.WaterTableDepth(at.x, at.z));
         }
