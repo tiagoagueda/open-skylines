@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text;
+using OpenSkylines.Commands;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
@@ -9,6 +10,8 @@ using OpenSkylines.Core.Setup;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation.Roads;
 using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
 
 namespace OpenSkylines.UI
 {
@@ -25,9 +28,17 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
-                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it.",
+                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
+                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "junction",
+                Usage = "[auto | none | priority | stop | lights | toll <euros> | gantry <euros> | green <s> | offset <s|auto> | arm <n> major|yield|stop|auto | crossing <n> marked|unmarked|none|auto | reset]",
+                Help = "Shows or sets how the junction where the camera looks is controlled, and each road's sign and crossing (roads numbered as shown). toll and gantry along a road make a node there.",
+                Run = Junction,
             });
 
             ConsoleCommands.Register(new ConsoleCommand
@@ -109,6 +120,11 @@ namespace OpenSkylines.UI
                     break;
             }
 
+            if (next == null && on.HasValue && RoadSupplements.TryParse(word, out RoadSupplement supplement))
+            {
+                next = RoadSupplements.Apply(current, supplement, on.Value);
+            }
+
             if (next == null)
             {
                 string id = args[0].Contains('.') ? args[0] : "core." + args[0];
@@ -159,6 +175,167 @@ namespace OpenSkylines.UI
             UtilityKind.Sewage => 300,
             _ => 0,
         };
+
+        // ------------------------------------------------------------ junctions
+
+        static EntityManager? Em
+        {
+            get
+            {
+                World world = World.DefaultGameObjectInjectionWorld;
+                return world != null && world.IsCreated ? world.EntityManager : (EntityManager?)null;
+            }
+        }
+
+        /// <summary>Where the camera looks, on the ground.</summary>
+        static float3 ViewCentre()
+        {
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return float3.zero;
+            }
+
+            var ray = new Ray(camera.transform.position, camera.transform.forward);
+            if (Core.Terrain.MapSession.HasMap && Core.Terrain.MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+            {
+                return new float3(hit.x, 0f, hit.z);
+            }
+
+            var ground = new Plane(Vector3.up, Vector3.zero);
+            return ground.Raycast(ray, out float distance) ? (float3)ray.GetPoint(distance) : new float3(camera.transform.position.x, 0f, camera.transform.position.z);
+        }
+
+        static string Junction(string[] args)
+        {
+            if (Em == null)
+            {
+                return Translations.T("No city is open.");
+            }
+
+            EntityManager em = Em.Value;
+            float3 view = ViewCentre();
+            Entity node = RoadNetworkEditor.FindNode(em, view, SetJunctionCommand.Radius);
+            string word = args.Length > 0 ? args[0].ToLowerInvariant() : string.Empty;
+
+            // Tolls may go along a road, where there is no node yet.
+            if ((word == "toll" || word == "gantry") && args.Length > 1 && TryNumber(args[1], out float euros))
+            {
+                JunctionSettings toll = JunctionSettings.Of(word == "toll" ? IntersectionControl.TollBarrier : IntersectionControl.TollGantry);
+                toll.TollCents = (int)math.round(euros * 100f);
+                CommandQueue.Enqueue(new SetJunctionCommand(view, toll, alongRoad: true));
+                return Translations.T("Putting a toll where the camera looks.");
+            }
+
+            if (node == Entity.Null)
+            {
+                return Translations.T("No junction where the camera looks.");
+            }
+
+            float3 at = em.GetComponentData<RoadNode>(node).Position;
+            JunctionSettings settings = JunctionEditor.Get(em, node);
+            DynamicBuffer<NodeSegment> links = em.GetBuffer<NodeSegment>(node, isReadOnly: true);
+            var roads = new Entity[links.Length];
+            for (int i = 0; i < roads.Length; i++)
+            {
+                roads[i] = links[i].Segment;
+            }
+
+            switch (word)
+            {
+                case "":
+                    return DescribeJunction(em, node, settings, roads);
+                case "reset":
+                    CommandQueue.Enqueue(new ResetJunctionCommand(at));
+                    return Translations.T("Back to the game's choice.");
+                case "auto":
+                    settings.Override = false;
+                    break;
+                case "none":
+                case "priority":
+                case "stop":
+                case "lights":
+                    settings.Override = true;
+                    settings.Control = word switch
+                    {
+                        "none" => IntersectionControl.Uncontrolled,
+                        "priority" => IntersectionControl.Priority,
+                        "stop" => IntersectionControl.AllWayStop,
+                        _ => IntersectionControl.Signal,
+                    };
+                    break;
+                case "green" when args.Length > 1 && TryNumber(args[1], out float green):
+                    settings.GreenMs = (int)math.round(green * 1000f);
+                    break;
+                case "offset" when args.Length > 1:
+                    settings.OffsetMs = TryNumber(args[1], out float offset) ? (int)math.round(offset * 1000f) : -1;
+                    break;
+                case "arm":
+                case "crossing":
+                {
+                    if (args.Length < 3 || !int.TryParse(args[1], out int armNumber) || armNumber < 1 || armNumber > roads.Length)
+                    {
+                        return Translations.T("Give a road number from 1 to {0}; type junction to see them.", roads.Length);
+                    }
+
+                    Entity segment = roads[armNumber - 1];
+                    ArmSettings arm = JunctionEditor.GetArm(em, node, segment);
+                    string value = args[2].ToLowerInvariant();
+                    if (word == "arm")
+                    {
+                        arm.OverrideRule = value != "auto";
+                        arm.Rule = value switch { "major" => ApproachRule.Major, "stop" => ApproachRule.Stop, _ => ApproachRule.Yield };
+                    }
+                    else
+                    {
+                        arm.Crossing = value switch
+                        {
+                            "marked" => CrossingRule.Marked,
+                            "unmarked" => CrossingRule.Unmarked,
+                            "none" => CrossingRule.None,
+                            _ => CrossingRule.Auto,
+                        };
+                    }
+
+                    RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+                    float3 towards = at + math.normalizesafe(RoadGeometry.ArmDirection(data.Curve, data.Start == node)) * 20f;
+                    CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards, arm));
+                    return Translations.T("Road {0}: {1}.", armNumber, arm.ToString());
+                }
+
+                default:
+                    return Translations.T("Use: junction, junction auto|none|priority|stop|lights, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset.");
+            }
+
+            if (settings.Override && !JunctionSettings.Allowed(settings.Control, JunctionArms.VehicleArms(em, node)))
+            {
+                return Translations.T("That does not fit a junction of {0} roads.", JunctionArms.VehicleArms(em, node));
+            }
+
+            CommandQueue.Enqueue(new SetJunctionCommand(at, settings));
+            return settings.ToString();
+        }
+
+        static string DescribeJunction(EntityManager em, Entity node, JunctionSettings settings, Entity[] roads)
+        {
+            var text = new StringBuilder();
+            LaneNetworkSingleton lanes = LaneNetworkSystem.Get(em);
+            int j = lanes?.Nodes == null ? -1 : System.Array.IndexOf(lanes.Nodes, node);
+            string inForce = j >= 0 && j < lanes.Network.Junctions.Length ? lanes.Network.Junctions[j].Control.ToString() : "?";
+            text.Append(settings.Override ? $"{settings} (set)" : $"{inForce} (auto)");
+            for (int i = 0; i < roads.Length; i++)
+            {
+                RoadSegment data = em.GetComponentData<RoadSegment>(roads[i]);
+                float3 d = RoadGeometry.ArmDirection(data.Curve, data.Start == node);
+                float heading = (math.degrees(math.atan2(d.x, d.z)) + 360f) % 360f;
+                text.Append($"\n{i + 1}: {heading:0}° · {SegmentCrossSection.Read(em, roads[i]).Name} · {JunctionEditor.GetArm(em, node, roads[i])}");
+            }
+
+            return text.ToString();
+        }
+
+        static bool TryNumber(string text, out float value) =>
+            float.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out value);
 
         static string Lanes()
         {

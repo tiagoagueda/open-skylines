@@ -176,6 +176,8 @@ namespace OpenSkylines.UI
                 Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
                 Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
                 Road("road.bulldoze", "Bulldoze", IconKind.Bulldoze, "3", RoadTool.Mode.Bulldoze);
+                Road("road.upgrade", "Upgrade a road to the chosen road", IconKind.RoadUpgrade, "U", RoadTool.Mode.Upgrade);
+                Road("road.junction", "Junctions: lights, priority, crossings, tolls", IconKind.Junction, "J", RoadTool.Mode.Junction);
                 HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
 
                 // The road the tool builds: a pictogram per preset, the name in the tooltip.
@@ -215,6 +217,29 @@ namespace OpenSkylines.UI
                 Slope("road.slope.terrain", "Follow the terrain (G)", IconKind.RoadFollowTerrain, RoadVerticalMode.FollowTerrain, 200);
                 Slope("road.slope.adapt", "Constant slope, adapt the terrain (G)", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded, 201);
                 Slope("road.slope.elevated", "Constant slope, elevated where high (G)", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated, 202);
+
+                // Supplements of the chosen road: what goes under it, then what is on it. Each a toggle.
+                void Supplement(RoadSupplement supplement, string row, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.supplement." + supplement, Group = "Roads", Row = row, Order = order,
+                    Name = RoadSupplements.Name(supplement), LucideIcon = RoadSupplements.Icon(supplement),
+                    IsSelected = () => RoadSupplements.Has(RoadTool.Section, supplement),
+                    Select = () =>
+                    {
+                        CrossSection next = RoadSupplements.Toggle(RoadTool.Section, supplement);
+                        if (next.Validate().Count == 0) RoadTool.Section = next;
+                        if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
+                    },
+                });
+                for (int i = 0; i < RoadSupplements.Utilities.Length; i++)
+                {
+                    Supplement(RoadSupplements.Utilities[i], "underground", 300 + i);
+                }
+
+                for (int i = 0; i < RoadSupplements.Street.Length; i++)
+                {
+                    Supplement(RoadSupplements.Street[i], "street", 400 + i);
+                }
             }
 
             if (m_TerraformTool != null)
@@ -355,6 +380,15 @@ namespace OpenSkylines.UI
                 case RoadPresets.CountryLane: return "fence";
                 case RoadPresets.Motorway: return "car";
                 case RoadPresets.PedestrianStreet: return "footprints";
+                case RoadPresets.NarrowStreet: return "brick-wall";
+                case RoadPresets.ServicedStreet: return "plug-zap";
+                case RoadPresets.WideStreet: return "unfold-horizontal";
+                case RoadPresets.TramStreet: return "tram-front";
+                case RoadPresets.TrolleybusAvenue: return "cable-car";
+                case RoadPresets.TrunkRoad: return "route";
+                case RoadPresets.Expressway: return "gauge";
+                case RoadPresets.GravelRoad: return "mountain";
+                case RoadPresets.DirtTrack: return "tractor";
             }
 
             return preset.Class switch
@@ -365,6 +399,7 @@ namespace OpenSkylines.UI
                 RoadClass.Rural => "wheat",
                 RoadClass.Motorway => "car",
                 RoadClass.Footway => "footprints",
+                RoadClass.Trunk => "route",
                 _ => "route",
             };
         }

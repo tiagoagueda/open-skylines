@@ -637,6 +637,46 @@ namespace OpenSkylines.Simulation.Roads
             return true;
         }
 
+        /// <summary>
+        /// The node at p: an existing node within <paramref name="radius"/>, or a new one
+        /// splitting the nearest segment there (both pieces keep its cross-section).
+        /// Entity.Null when there is no road. Used to put a toll or a crossing along a road.
+        /// </summary>
+        public static Entity NodeAt(EntityManager em, float3 p, float radius)
+        {
+            Entity node = FindNode(em, p, radius);
+            if (node != Entity.Null)
+            {
+                return node;
+            }
+
+            Entity segment = FindSegment(em, p, radius, out float t);
+            if (segment == Entity.Null)
+            {
+                return Entity.Null;
+            }
+
+            RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+            float along = t * data.Length;
+            if (along < RoadSpec.MinSegmentLength)
+            {
+                return data.Start;
+            }
+
+            if (data.Length - along < RoadSpec.MinSegmentLength)
+            {
+                return data.End;
+            }
+
+            var touched = new HashSet<Entity>();
+            node = SplitSegment(em, segment, t, touched);
+            Commit(em, touched);
+            return node;
+        }
+
+        /// <summary>Marks a node as changed (new version), so the lane network and views rebuild.</summary>
+        public static void Touch(EntityManager em, Entity node) => Commit(em, new HashSet<Entity> { node });
+
         /// <summary>The segment joining two nodes, or Entity.Null.</summary>
         public static Entity SegmentBetween(EntityManager em, Entity a, Entity b)
         {

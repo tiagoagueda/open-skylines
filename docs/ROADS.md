@@ -61,15 +61,39 @@ upkeep cost per square metre.
 left-hand traffic (`CrossSection.Mirrored`, strip order reversed). Built in:
 local street (12 m, the original road), local street with parking, one-way
 street, collector, avenue, rural road, country lane, motorway, pedestrian
-street. Packages will register more (`RoadPresets.Register`).
+street, narrow street (9 m, setts, 30 km/h), serviced street (local street
+with water, sewer, storm drain, low voltage and fibre under it), wide street
+(2+2 with parking), tram street (collector with tram tracks and catenary),
+trolleybus avenue (bus lanes and overhead wires), trunk road (90 km/h, wide
+shoulders), expressway (dual, 100 km/h), gravel road and unpaved track.
+Packages will register more (`RoadPresets.Register`).
+
+Road classes, from smallest: footway, local, collector, arterial, rural,
+trunk, motorway. A ruleset road class names one with `game_class` (`trunk` for
+national roads). In normal play the state builds trunk roads and motorways;
+the municipality builds the rest (ownership is not enforced yet).
 
 **Composing** (`CrossSectionEdits`): every edit returns a new cross-section.
 Whole-road edits: `WithSidewalks`, `WithParking`, `WithBikeLanes`,
 `WithMedian`, `Narrow`, `SetSurface(type, surface)`, `WithSpeedLimit`,
 `WithModule(kind, on, rating)`. Single-lane edits, as A/B Street's lane
 editor: `AddLane`, `RemoveLane`, `SetLaneType`, `SetDirection`, `SetWidth`,
-`SetSurface(index, surface)`, `SetTurns`.
+`SetSurface(index, surface)`, `SetTurns`. Also `WithBusLanes(side, on)`
+(converts the kerbmost general lane when there are two or more that way,
+else adds one), `WithSidewalkWidth(m)`, `WithTramTracks(on)` (setts track in
+the middle, catenary added) and `WithOverhead(wires, on)`.
 
+**Supplements** (`RoadSupplements`) are the named extras the HUD and console
+toggle on any road: under the road water main (150 mm), gas main (110 mm),
+fibre, low voltage (400 V), medium voltage (15 kV), sewer (300 mm), storm drain
+(400 mm) and district heating (200 mm), at their own depth and offset; on it
+kerb parking, cycle lanes, bus lanes, wide (4.5 m) or narrow (1.5 m)
+pavements, trees, tram tracks and trolleybus wires. `RoadSupplements.Apply`,
+`Toggle`, `Has`, `Of(section)`.
+
+**Overhead wires** (`CrossSection.Overhead`, flags): trolleybus wires over
+driving or bus lanes, tram catenary over tram track. They are saved with the
+road and survive mirroring and reversing. Trams and trolleybuses do not run yet.
 **Commands**: `BuildRoadCommand(curve, section)` builds with a cross-section
 (null for the default preset); `SetCrossSectionCommand(point, section)` changes
 the road nearest a point in place. A wider road grades more ground through
@@ -162,6 +186,31 @@ NativeArrays or blobs for jobs.
   integer milliseconds of movement time; `StageAt(junction, ms)` gives the
   current stage. Each junction has an offset so they do not switch together.
 
+### Junction settings
+
+The player can change what the game chose, per junction (`JunctionSettings`,
+`RoadJunctionSettings` on the node) and per road meeting it (`ArmSettings`,
+`JunctionArmSetting` buffer). Both are saved (`core.junctions`) and read by
+`LaneNetworkBuilder` through `NetworkInput.Node.Junction`; the default changes
+nothing.
+
+- **Control**: no control (give way to the right, or the ruleset's rule),
+  priority road, all-way stop, traffic lights, toll barrier, toll gantry
+  (`NetJunction.PlayerControl` marks a player's choice). Lights also work
+  between two roads, as a signalled crossing; tolls need exactly two.
+- **Priority road**: the major pair defaults to the biggest roads (or the
+  straightest pair); each road can be set to major, give way or stop.
+- **Signals**: green time per stage (5 to 120 s) and cycle offset, for green
+  waves.
+- **Crossings** per road: automatic, zebra (drivers give way), unmarked (no
+  priority) or none. A zebra on a straight road makes a node there.
+- **Tolls**: a price per vehicle, paid to the municipal budget (`fee:tolls`).
+  A barrier stops every vehicle (12 s by default); a gantry charges at full
+  speed. Route choice weighs each cent as 3 s.
+
+Commands: `SetJunctionCommand(point, settings, alongRoad)`,
+`SetJunctionArmCommand(point, towards, arm)`, `ResetJunctionCommand(point)`.
+
 Traffic side matters in two places only: presets are mirrored, and which turn
 is the easy, near-side one follows from the geometry. Lanes are matched by
 their position across the road, never by "left" or "right" words, so the same
@@ -194,13 +243,16 @@ code owns what the lanes, turns and rules are.
 
 ## Not yet
 
-- Composing the cross-section with pictograms in the HUD. The roads menu on
-  the toolbar picks the preset; lanes, parking, bikes and surfaces are still
-  changed with the `road` console command.
+- Editing single lanes with pictograms in the HUD. The roads menu picks the
+  preset and toggles supplements; single lanes and surfaces are still changed
+  with the `road` console command.
+- Charging for road building and supplements (only earthworks and viaducts
+  cost money now).
+- Trams and trolleybuses running on their tracks and wires.
 - Surfaces drawn in their own colours (the mesh has asphalt, pavement and
   markings only).
 - Presets as data in a `core.roads` package.
 - Roundabouts, turn lanes before junctions, tunnels.
 - Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
 - Vertical clearance under viaducts over water for shipping.
-- Player overrides of junction control and signal timings.
+- Roundabout control from the junction panel.

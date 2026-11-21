@@ -32,6 +32,9 @@ namespace OpenSkylines.Core.Roads.Lanes
 
             /// <summary>Junction outline from the road editor, counter-clockwise; null to compute it here.</summary>
             public List<float2> Outline;
+
+            /// <summary>What the player set at this junction; null for the game's own choices.</summary>
+            public JunctionInput Junction;
         }
 
         public readonly List<Segment> Segments = new List<Segment>();

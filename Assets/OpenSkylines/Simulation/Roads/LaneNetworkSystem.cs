@@ -147,6 +147,18 @@ namespace OpenSkylines.Simulation.Roads
                 });
             }
 
+            // What the player set at junctions, by segment index.
+            var segmentIndex = new Dictionary<Entity, int>(segmentEntities.Length);
+            for (int i = 0; i < segmentEntities.Length; i++)
+            {
+                segmentIndex[segmentEntities[i]] = i;
+            }
+
+            for (int i = 0; i < nodeEntities.Length; i++)
+            {
+                input.Nodes[i].Junction = JunctionEditor.ReadInput(em, nodeEntities[i], segmentIndex);
+            }
+
             return input;
         }
     }

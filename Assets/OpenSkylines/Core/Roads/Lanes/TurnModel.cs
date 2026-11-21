@@ -58,6 +58,10 @@ namespace OpenSkylines.Core.Roads.Lanes
         Signal,
         /// <summary>Traffic on the ring has priority; entries yield.</summary>
         Roundabout,
+        /// <summary>A toll plaza on a road: every vehicle stops at a booth and pays.</summary>
+        TollBarrier,
+        /// <summary>An electronic toll gantry over a road: vehicles are charged without stopping.</summary>
+        TollGantry,
     }
 
     /// <summary>What an approach must do before entering a junction under <see cref="IntersectionControl.Priority"/>.</summary>
@@ -208,5 +212,14 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         /// <summary>Signal cycle offset, so neighbouring signals do not all switch together.</summary>
         public int SignalOffsetMs;
+
+        /// <summary>Toll each vehicle pays here, in cents (toll barriers and gantries).</summary>
+        public int TollCents;
+
+        /// <summary>How long each vehicle stops at a toll barrier, in milliseconds; 0 elsewhere.</summary>
+        public int TollStopMs;
+
+        /// <summary>True when the player chose the control rather than the game.</summary>
+        public bool PlayerControl;
     }
 }

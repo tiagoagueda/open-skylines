@@ -23,6 +23,9 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Half the total width (the centre line is the middle of the road), in metres. Cached from the lanes.</summary>
         public float HalfWidth;
+
+        /// <summary>Wires over the road for trolleybuses or trams (saved by the core.junctions section).</summary>
+        public OverheadWires Overhead;
     }
 
     /// <summary>One strip of a segment's cross-section, left to right looking from Start to End.</summary>
@@ -56,6 +59,7 @@ namespace OpenSkylines.Core.Roads
                 Id = info.PresetId.ToString(),
                 Class = info.Class,
                 SpeedLimit = info.SpeedLimit,
+                Overhead = info.Overhead,
             };
 
             DynamicBuffer<SegmentLane> lanes = em.GetBuffer<SegmentLane>(segment, isReadOnly: true);
@@ -93,6 +97,7 @@ namespace OpenSkylines.Core.Roads
                 Class = section.Class,
                 SpeedLimit = section.SpeedLimit,
                 HalfWidth = section.HalfWidth,
+                Overhead = section.Overhead,
             };
 
             if (em.HasComponent<RoadCrossSectionInfo>(segment))

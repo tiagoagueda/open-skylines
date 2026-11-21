@@ -32,6 +32,34 @@ namespace OpenSkylines.Presentation.Tools
             StraightRoad,
             CurvedRoad,
             Bulldoze,
+            /// <summary>Click a road to rebuild it with the tool's cross-section (preset and supplements).</summary>
+            Upgrade,
+            /// <summary>Click a junction, or a point along a road, to change who goes first there.</summary>
+            Junction,
+        }
+
+        /// <summary>A junction (or a point along a road) the junction tool picked, for the junction panel.</summary>
+        public struct JunctionPick
+        {
+            public bool Has;
+
+            /// <summary>Where the player clicked: the node's position, or the point on the road.</summary>
+            public float3 Point;
+
+            /// <summary>The node, or Entity.Null when the point is along a road with no node yet.</summary>
+            public Entity Node;
+        }
+
+        /// <summary>What the junction tool picked; the junction panel shows it.</summary>
+        public static JunctionPick Picked { get; private set; }
+
+        /// <summary>Raised when <see cref="Picked"/> changes.</summary>
+        public static event System.Action PickChanged;
+
+        public static void ClearPick()
+        {
+            Picked = default;
+            PickChanged?.Invoke();
         }
 
         const float PreviewY = 0.8f;
@@ -79,6 +107,8 @@ namespace OpenSkylines.Presentation.Tools
             s_Section = null;
             Vertical = RoadVerticalMode.FollowTerrain;
             VerticalChanged = null;
+            Picked = default;
+            PickChanged = null;
         }
 
         Mode m_Mode = Mode.None;
@@ -101,6 +131,7 @@ namespace OpenSkylines.Presentation.Tools
         float m_PlannedHalfWidth;
         bool m_HasPreviewCurve;
         Entity m_HoverSegment;
+        Entity m_HoverNode;
         Entity m_LastBulldozed;
 
         Mesh m_PreviewMesh;
@@ -135,6 +166,11 @@ namespace OpenSkylines.Presentation.Tools
         {
             m_Mode = mode;
             m_PointCount = 0;
+            if (mode != Mode.Junction && Picked.Has)
+            {
+                ClearPick();
+            }
+
             if (mode != Mode.None)
             {
                 ToolCoordinator.Activate(this);
@@ -150,6 +186,10 @@ namespace OpenSkylines.Presentation.Tools
             {
                 m_Mode = Mode.None;
                 m_PointCount = 0;
+                if (Picked.Has)
+                {
+                    ClearPick();
+                }
             }
         }
 
@@ -166,6 +206,8 @@ namespace OpenSkylines.Presentation.Tools
             if (plain && keyboard.digit1Key.wasPressedThisFrame) SetMode(Mode.StraightRoad);
             if (plain && keyboard.digit2Key.wasPressedThisFrame) SetMode(Mode.CurvedRoad);
             if (plain && keyboard.digit3Key.wasPressedThisFrame) SetMode(Mode.Bulldoze);
+            if (plain && keyboard.uKey.wasPressedThisFrame) SetMode(m_Mode == Mode.Upgrade ? Mode.None : Mode.Upgrade);
+            if (plain && keyboard.jKey.wasPressedThisFrame) SetMode(m_Mode == Mode.Junction ? Mode.None : Mode.Junction);
             if (plain && keyboard.gKey.wasPressedThisFrame && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
             {
                 SetVertical(NextVertical(Vertical));
@@ -182,6 +224,7 @@ namespace OpenSkylines.Presentation.Tools
             if (keyboard.escapeKey.wasPressedThisFrame || rightClick)
             {
                 if (m_PointCount > 0) m_PointCount = 0;
+                else if (m_Mode == Mode.Junction && Picked.Has) ClearPick();
                 else SetMode(Mode.None);
             }
 
@@ -189,6 +232,7 @@ namespace OpenSkylines.Presentation.Tools
             m_HasHover = false;
             m_HasPreviewCurve = false;
             m_HoverSegment = Entity.Null;
+            m_HoverNode = Entity.Null;
             if (m_Mode == Mode.None || world == null || !world.IsCreated)
             {
                 m_Plan = null;
@@ -218,6 +262,46 @@ namespace OpenSkylines.Presentation.Tools
                     // Holding the button bulldozes every road the cursor passes over, once each.
                     CommandQueue.Enqueue(new BulldozeRoadCommand(ground));
                     m_LastBulldozed = m_HoverSegment;
+                }
+
+                return;
+            }
+
+            if (m_Mode == Mode.Upgrade)
+            {
+                m_Hover = ground;
+                m_HoverSegment = RoadNetworkEditor.FindSegment(em, ground, RoadSpec.HalfWidth, out _);
+                if (mouse.leftButton.wasPressedThisFrame && m_HoverSegment != Entity.Null)
+                {
+                    CommandQueue.Enqueue(new SetCrossSectionCommand(ground, Section));
+                }
+
+                return;
+            }
+
+            if (m_Mode == Mode.Junction)
+            {
+                m_Hover = ground;
+                m_HoverNode = RoadNetworkEditor.FindNode(em, ground, SetJunctionCommand.Radius);
+                if (m_HoverNode == Entity.Null)
+                {
+                    m_HoverSegment = RoadNetworkEditor.FindSegment(em, ground, RoadSpec.HalfWidth, out float t);
+                    if (m_HoverSegment != Entity.Null)
+                    {
+                        m_Hover = em.GetComponentData<RoadSegment>(m_HoverSegment).Curve.Position(t);
+                    }
+                }
+                else
+                {
+                    m_Hover = em.GetComponentData<RoadNode>(m_HoverNode).Position;
+                }
+
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    Picked = m_HoverNode != Entity.Null || m_HoverSegment != Entity.Null
+                        ? new JunctionPick { Has = true, Point = m_Hover, Node = m_HoverNode }
+                        : default;
+                    PickChanged?.Invoke();
                 }
 
                 return;
@@ -306,7 +390,7 @@ namespace OpenSkylines.Presentation.Tools
 
         void LateUpdate()
         {
-            if (!m_HasHover)
+            if (!m_HasHover && !(m_Mode == Mode.Junction && Picked.Has))
             {
                 return;
             }
@@ -316,16 +400,33 @@ namespace OpenSkylines.Presentation.Tools
             Material material;
             bool structures = false;
 
-            if (m_Mode == Mode.Bulldoze)
+            if (m_Mode == Mode.Bulldoze || m_Mode == Mode.Upgrade)
             {
                 if (m_HoverSegment == Entity.Null || world == null || !world.EntityManager.Exists(m_HoverSegment))
                 {
                     return;
                 }
 
+                // Upgrading shows the new width over the old road.
                 RoadSegment s = world.EntityManager.GetComponentData<RoadSegment>(m_HoverSegment);
-                m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, SegmentCrossSection.HalfWidth(world.EntityManager, m_HoverSegment));
-                material = m_BulldozeMaterial;
+                float half = m_Mode == Mode.Upgrade ? Section.HalfWidth : SegmentCrossSection.HalfWidth(world.EntityManager, m_HoverSegment);
+                m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, half);
+                material = m_Mode == Mode.Upgrade ? m_ValidMaterial : m_BulldozeMaterial;
+            }
+            else if (m_Mode == Mode.Junction)
+            {
+                // A ring round the junction under the cursor (or the point along the road), and one round the picked one.
+                if (m_HoverNode != Entity.Null || m_HoverSegment != Entity.Null)
+                {
+                    m_Builder.AddRing(m_Hover, 8f, 1f, PreviewY + 0.02f);
+                }
+
+                if (Picked.Has)
+                {
+                    m_Builder.AddRing(Picked.Point, 10f, 1.5f, PreviewY + 0.03f);
+                }
+
+                material = m_SnapMaterial;
             }
             else if (m_HasPreviewCurve && m_Plan != null && m_Plan.Profile.Count > 1 && Vertical != RoadVerticalMode.FollowTerrain)
             {
@@ -344,7 +445,7 @@ namespace OpenSkylines.Presentation.Tools
                 material = m_HoverSnapped ? m_SnapMaterial : m_ValidMaterial;
             }
 
-            if (m_Mode != Mode.Bulldoze)
+            if (m_Mode != Mode.Bulldoze && m_Mode != Mode.Upgrade && m_Mode != Mode.Junction)
             {
                 m_Builder.AddDisc(m_Hover, m_HoverSnapped ? 3f : 2f, PreviewY + 0.02f);
                 if (m_PointCount == 2)
@@ -445,6 +546,12 @@ namespace OpenSkylines.Presentation.Tools
                         + "\n" + PlanLine();
                 case Mode.Bulldoze:
                     return Translations.T("Click or drag over roads to remove them.");
+                case Mode.Upgrade:
+                    return Translations.T("Click a road to rebuild it as the road chosen in the roads menu, with its supplements.");
+                case Mode.Junction:
+                    return Picked.Has
+                        ? Translations.T("Choose lights, signs and crossings in the junction panel. Esc to pick another.")
+                        : Translations.T("Click a junction to change who goes first, or a road to put a toll or a crossing on it.");
                 default:
                     return Translations.T("Pick a tool. F3 debug overlay.");
             }

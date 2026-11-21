@@ -178,6 +178,8 @@ namespace OpenSkylines.UI
         BusStop,
         BusShelter,
         BusLine,
+        RoadUpgrade,
+        Junction,
     }
 
     /// <summary>
@@ -358,6 +360,8 @@ namespace OpenSkylines.UI
             [IconKind.BusStop] = "signpost",
             [IconKind.BusShelter] = "bus-front",
             [IconKind.BusLine] = "waypoints",
+            [IconKind.RoadUpgrade] = "arrow-big-up",
+            [IconKind.Junction] = "signpost",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>
