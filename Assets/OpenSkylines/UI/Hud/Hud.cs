@@ -62,6 +62,7 @@ namespace OpenSkylines.UI
         bool m_PausedBeforeMenu;
         bool m_AnyToolWasActive;
         bool m_ToolbarDirty = true;
+        bool m_DevOverlaysOpened;
 
         EntityQuery m_ClockQuery;
         World m_QueryWorld;
@@ -273,6 +274,9 @@ namespace OpenSkylines.UI
 
             m_OverlayPopup = Ui.Box("os-panel", "os-popup", "os-hidden");
             hud.Add(m_OverlayPopup);
+            // Follow the button when the screen is resized or the toolbar wraps differently.
+            hud.RegisterCallback<GeometryChangedEvent>(_ => PlaceOverlayPopupIfShown());
+            m_Toolbar.RegisterCallback<GeometryChangedEvent>(_ => PlaceOverlayPopupIfShown());
             m_PanelLayer = hud;
             AttachPanels();
 
@@ -484,14 +488,45 @@ namespace OpenSkylines.UI
                 m_OverlayPopup.Add(b);
             }
 
-            // Place it above the overlay button.
-            m_OverlayPopup.schedule.Execute(() =>
-            {
-                Rect button = m_OverlayButton.worldBound;
-                Vector2 local = m_OverlayPopup.parent.WorldToLocal(new Vector2(button.xMax, button.yMin));
-                m_OverlayPopup.style.left = Mathf.Max(8f, local.x - m_OverlayPopup.layout.width);
-                m_OverlayPopup.style.top = local.y - m_OverlayPopup.layout.height - 10f;
-            });
+            PlaceOverlayPopup();
+            m_OverlayPopup.schedule.Execute(PlaceOverlayPopup);
+        }
+
+        /// <summary>
+        /// Keeps the overlay list above the toolbar, by the overlay button, and inside the screen. It is anchored by its
+        /// bottom and right edges, so it grows upwards from the button whatever its height; measuring
+        /// the height first went wrong on the first frame (it was still zero) and let the list hang
+        /// below the screen.
+        /// </summary>
+        void PlaceOverlayPopupIfShown()
+        {
+            if (m_OverlayPopup != null && !m_OverlayPopup.ClassListContains("os-hidden")) PlaceOverlayPopup();
+        }
+
+        void PlaceOverlayPopup()
+        {
+            if (m_OverlayPopup == null || m_OverlayButton == null || m_OverlayPopup.parent == null) return;
+            Rect area = m_OverlayPopup.parent.contentRect;
+            Rect button = m_OverlayButton.worldBound;
+            if (float.IsNaN(area.width) || area.width <= 0f || float.IsNaN(button.width)) return;
+
+            const float margin = 8f;
+            // Above the whole toolbar, not just the button: when the toolbar wraps, the button sits on
+            // a lower row and the list would cover the row above it.
+            float top = m_Toolbar != null && !float.IsNaN(m_Toolbar.worldBound.yMin)
+                ? Mathf.Min(button.yMin, m_Toolbar.worldBound.yMin)
+                : button.yMin;
+            Vector2 anchor = m_OverlayPopup.parent.WorldToLocal(new Vector2(button.xMax, top));
+            float right = Mathf.Clamp(area.width - anchor.x, margin, area.width - margin);
+            float bottom = Mathf.Clamp(area.height - anchor.y + 10f, margin, area.height - margin);
+
+            m_OverlayPopup.style.top = StyleKeyword.Auto;
+            m_OverlayPopup.style.left = StyleKeyword.Auto;
+            m_OverlayPopup.style.right = right;
+            m_OverlayPopup.style.bottom = bottom;
+            // Never taller or wider than the room left above and beside the button.
+            m_OverlayPopup.style.maxHeight = Mathf.Max(0f, area.height - bottom - margin);
+            m_OverlayPopup.style.maxWidth = Mathf.Min(300f, Mathf.Max(0f, area.width - right - margin));
         }
 
         // ---------- Pause menu ----------
@@ -677,6 +712,14 @@ namespace OpenSkylines.UI
             if (m_ToolbarDirty)
             {
                 RebuildToolbar();
+            }
+
+            // -osuioverlays: open the overlay list once the city runs, for scripted screenshots.
+            if (!m_DevOverlaysOpened && Time.realtimeSinceStartup > 2f &&
+                Presentation.Debugging.DevCommandLine.Has("-osuioverlays"))
+            {
+                m_DevOverlaysOpened = true;
+                if (m_OverlayPopup.ClassListContains("os-hidden")) ToggleOverlayPopup();
             }
 
             string hint = null;

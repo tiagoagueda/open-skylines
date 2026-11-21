@@ -175,6 +175,7 @@ Given to the game's executable, for scripted checks.
 | `-osscreenshotdelay seconds` | Wait before that screenshot (default 3) |
 | `-oseditor` | Scenario-editor pricing (terraforming is free) |
 | `-oslanduse` | Start with the land-use plan shown |
+| `-osuioverlays` | Open the overlay list once the city runs (for a screenshot) |
 | `-osterraformdemo` | Raise a mound and dig a terrace by the start point |
 | `-osdate yyyy-mm-dd` | Move the calendar forward to that date once the city runs |
 | `-ostime hh:mm` | Move the calendar forward to that time of day (with `-osdate`, on that date) |
