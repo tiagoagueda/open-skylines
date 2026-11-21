@@ -1,0 +1,158 @@
+using System.Collections.Generic;
+using NUnit.Framework;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Underground;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>Road tunnels and the city's underground index, on a real (in-memory) map.</summary>
+    public class UndergroundTests
+    {
+        /// <summary>Ground at <c>baseHeight</c> with a bump of <c>bump</c> metres centred on the origin.</summary>
+        sealed class Bump : IHeightSource
+        {
+            readonly float m_Base, m_Bump;
+
+            public Bump(float baseHeight, float bump)
+            {
+                m_Base = baseHeight;
+                m_Bump = bump;
+            }
+
+            public void FillTile(in MapDefinition map, TileKey key, float[] heights)
+            {
+                int step = 1 << key.Level;
+                for (int j = 0; j < HeightTile.Size; j++)
+                for (int i = 0; i < HeightTile.Size; i++)
+                {
+                    int gi = math.min(((key.X << HeightTile.Shift) + i) * step, map.SamplesX - 1);
+                    int gj = math.min(((key.Z << HeightTile.Shift) + j) * step, map.SamplesZ - 1);
+                    float2 p = map.Min + new float2(gi, gj) * map.CellSize;
+                    heights[(j << HeightTile.Shift) + i] = m_Base + m_Bump * math.exp(-math.lengthsq(p) / (120f * 120f));
+                }
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        World m_World;
+        EntityManager Em => m_World.EntityManager;
+        static TerrainMap Map => MapSession.Current;
+
+        [SetUp]
+        public void SetUp() => m_World = new World("Underground Test World");
+
+        [TearDown]
+        public void TearDown()
+        {
+            MapSession.Close();
+            GroundModel.Current = null;
+            RoadEngineering.Reset();
+            m_World.Dispose();
+        }
+
+        static void OpenHill() =>
+            MapSession.Open(new TerrainMap(MapDefinition.Create(2048f, 2048f, 8f), new Bump(20f, 40f)), "Hill");
+
+        static readonly Bezier3 ThroughTheHill = Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0));
+
+        List<RoadSegment> Segments()
+        {
+            using EntityQuery q = Em.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<RoadSegment> all = q.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            return new List<RoadSegment>(all.ToArray());
+        }
+
+        [Test]
+        public void ATunnelledRoadGoesUnderTheHillAndLeavesItStanding()
+        {
+            OpenHill();
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, ThroughTheHill, null, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.True, plan.Issue + " " + plan.Tunnel.Problem);
+            Assert.That(plan.Tunnel.Length, Is.GreaterThan(50.0), "the middle of the hill is 40 m over a road at 20 m");
+            Assert.That(plan.Tunnel.Method, Is.Not.Null);
+            Assert.That(plan.Tunnel.Cost, Is.GreaterThan(0.0));
+
+            int created = RoadNetworkEditor.BuildRoad(Em, ThroughTheHill, null, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game,
+                out _, out RoadGrading.StructureResult structures);
+            Assert.That(created, Is.EqualTo(1));
+            Assert.That(structures.Cost, Is.GreaterThanOrEqualTo(plan.Tunnel.Cost - 1.0), "the tunnel is booked with the structures");
+            Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(60f).Within(0.5f), "the hilltop over the tunnel is not cut");
+
+            RoadSegment road = Segments()[0];
+            Assert.That(road.Vertical, Is.EqualTo(RoadVerticalMode.ConstantSlopeTunnel));
+            Assert.That(road.InTunnelAt(0.5f, Map.HeightAt(float2.zero), RoadClass.Local), Is.True);
+            Assert.That(road.InTunnelAt(0.01f, Map.HeightAt(road.Curve.Position(0.01f).xz), RoadClass.Local), Is.False);
+
+            // The index holds the tunnel's envelope, under the hill.
+            List<UndergroundVolume> volumes = UndergroundIndex.Collect(Em);
+            Assert.That(volumes.Exists(v => v.Kind == UndergroundKind.Tunnel && v.Top < 60f - RoadEngineering.TunnelMinCover + 0.01f), Is.True);
+        }
+
+        [Test]
+        public void TheSameRoadGradedCutsTheHillDown()
+        {
+            OpenHill();
+            RoadNetworkEditor.BuildRoad(Em, ThroughTheHill, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game, out _, out _);
+            Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(20f).Within(0.5f));
+        }
+
+        [Test]
+        public void ARoadOverTheHillCrossesTheTunnelWithoutAJunction()
+        {
+            OpenHill();
+            RoadNetworkEditor.BuildRoad(Em, ThroughTheHill, null, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game, out _, out _);
+            Bezier3 over = Bezier3.Line(new float3(0, 0, -300), new float3(0, 0, 300));
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, over, null, RoadVerticalMode.FollowTerrain, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.True, plan.Issue.ToString());
+            Assert.That(plan.Junctions, Is.Zero);
+            Assert.That(plan.GradeSeparations, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ABlastedTunnelThroughSoilIsRefused()
+        {
+            OpenHill();
+            // Soil all the way down: no rock to blast.
+            GroundModel.Current = new AllSoil();
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, ThroughTheHill, null, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game,
+                DigMethod.DrillAndBlast);
+            Assert.That(plan.Valid, Is.False);
+            Assert.That(plan.Issue, Is.EqualTo(RoadPlan.Problem.Tunnel));
+        }
+
+        [Test]
+        public void LinesUnderARoadAreInTheIndexAtTheirDepth()
+        {
+            OpenHill();
+            CrossSection section = RoadPresets.Get(RoadPresets.Default).Clone();
+            section.Modules.Clear();
+            section.Modules.Add(UndergroundModule.Standard(UtilityKind.Water, 150));
+            RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(600, 0, 600), new float3(700, 0, 600)), section,
+                RoadVerticalMode.FollowTerrain, TerraformContext.ScenarioEditor, out _, out _);
+
+            List<UndergroundVolume> volumes = UndergroundIndex.Collect(Em);
+            Assert.That(volumes, Is.Not.Empty);
+            UndergroundVolume main = volumes.Find(v => v.Kind == UndergroundKind.UtilityLine);
+            float surface = Map.HeightAt(new float2((main.A.X + main.B.X) * 0.5f, (main.A.Z + main.B.Z) * 0.5f));
+            Assert.That(surface - main.Top, Is.EqualTo(UndergroundModuleDefaults.Depth(UtilityKind.Water)).Within(0.3f));
+            Assert.That(main.Owner.Detail, Is.EqualTo((int)UtilityKind.Water + 1));
+        }
+
+        sealed class AllSoil : IGroundModel
+        {
+            public DigClass DigClassAt(float x, float z, float depth) => DigClass.Soil;
+            public float WaterTableDepth(float x, float z) => 100f;
+        }
+    }
+}
