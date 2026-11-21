@@ -112,7 +112,12 @@ namespace OpenSkylines.UI
             }
 
             float3 at = ViewCentre();
-            float yaw = TransportEditor.FaceNearestRoad(Em, at, 150f, 0f);
+            float yaw = 0f;
+            if (type.Kind != TransportFacilityKind.BusStop && !TransportEditor.BesideNearestRoad(Em, type, at, 150f, out at, out yaw))
+            {
+                return Translations.T("No road within 150 m of where the camera looks.");
+            }
+
             string check = type.Kind == TransportFacilityKind.BusStop ? null : TransportEditor.Check(Em, type, at, yaw, false);
             if (check != null)
             {
@@ -241,7 +246,7 @@ namespace OpenSkylines.UI
                 buses.Routes.Count, buses.Running, st.StopCalls, st.NoRoute, st.Lost);
         }
 
-        /// <summary>Where the camera looks, on the ground (sea level as a stand-in for the terrain).</summary>
+        /// <summary>Where the camera looks, on the terrain (on sea level without a map).</summary>
         static float3 ViewCentre()
         {
             Camera camera = Camera.main;
@@ -251,6 +256,11 @@ namespace OpenSkylines.UI
             }
 
             var ray = new Ray(camera.transform.position, camera.transform.forward);
+            if (Core.Terrain.MapSession.HasMap && Core.Terrain.MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+            {
+                return new float3(hit.x, 0f, hit.z);
+            }
+
             var ground = new Plane(Vector3.up, Vector3.zero);
             return ground.Raycast(ray, out float distance) ? (float3)ray.GetPoint(distance) : new float3(camera.transform.position.x, 0f, camera.transform.position.z);
         }

@@ -2750,6 +2750,10 @@ msgid "There is no '{0}'."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No road within 150 m of where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "Placing {0} where the camera looks, for {1}."
 msgstr ""

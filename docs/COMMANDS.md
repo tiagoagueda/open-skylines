@@ -40,11 +40,11 @@ closes. Commands are not case sensitive.
 | `traffic clear` | Ends the demo grid or removes all trips; traffic starts over on the player's roads | Simulation, through the command queue (`ClearTrafficCommand`) |
 | `parking [stats]` | Kerb bays and car-park spaces taken and in all, cars on their way to a bay, cars parked so far, trips that found no bay near, and parking charges paid | Read only |
 | `parking list` | Lists the car parks, numbered by the order they were built, with their levels and positions | Read only |
-| `parking place surface\|garage\|underground [levels]` | Places a surface, multi-storey or underground car park where the camera looks, facing the nearest road; `levels` is the number of basement levels of an underground car park (1 to 5, default 2) | Simulation, through the command queue (`PlaceTransportFacilityCommand`) |
+| `parking place surface\|garage\|underground [levels]` | Places a surface, multi-storey or underground car park beside the road nearest where the camera looks, facing it; `levels` is the number of basement levels of an underground car park (1 to 5, default 2) | Simulation, through the command queue (`PlaceTransportFacilityCommand`) |
 | `parking remove` | Removes the car park, depot or stop where the camera looks | Simulation, through the command queue (`RemoveTransportFacilityCommand`) |
 | `bus [stats]` | Bus lines, buses on the road, stop calls, legs with no route and buses lost on the way | Read only |
 | `bus list` | Lists the depots and stops, numbered by the order they were built (with each depot's free bays), and the lines | Read only |
-| `bus place depot\|stop\|shelter` | Places a bus depot (facing the nearest road) or a stop with or without a shelter (beside the nearest road) where the camera looks | Simulation, through the command queue (`PlaceTransportFacilityCommand`) |
+| `bus place depot\|stop\|shelter` | Places a bus depot (beside the nearest road, facing it) or a stop with or without a shelter (beside the nearest road) where the camera looks | Simulation, through the command queue (`PlaceTransportFacilityCommand`) |
 | `bus line <depot #> <stop #> <stop #>... [buses <n>]` | Opens a line from a depot through stops in order and back round to the first, with numbers from `bus list` (default 2 buses) | Simulation, through the command queue (`AddBusLineCommand`) |
 | `bus buses <line> <n>` | Sets how many buses a line runs, up to the free bays of its depot | Simulation, through the command queue (`SetBusLineBusesCommand`) |
 | `bus close <line>` | Closes a line; its buses finish the leg they are on | Simulation, through the command queue (`RemoveBusLineCommand`) |
@@ -209,6 +209,7 @@ Given to the game's executable, for scripted checks.
 | `-ostime hh:mm` | Move the calendar forward to that time of day (with `-osdate`, on that date) |
 | `-osweather kind` | Force the weather for a day (the kinds of the `weather` command) |
 | `-oscamerademo` | Cars, residents and a tower to follow, until traffic and people arrive |
+| `-ostransportdemo` | With `-osdemo`: multi-storey, underground and surface car parks, a bus depot, four stops, a bus line with three buses and 400 car trips that park |
 | `-osfollow kind[,view]` | Follow a `vehicle`, `citizen` or `building` near the view; view `orbit`, `chase` or `eyes` |
 | `-osuipage new\|load\|mods\|settings` | Open a menu page |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |

@@ -196,6 +196,29 @@ namespace OpenSkylines.Simulation.Transport
             return true;
         }
 
+        /// <summary>
+        /// Where a car park or depot goes for a point: moved straight back from
+        /// the nearest road within <paramref name="reach"/> so its entrance meets
+        /// the pavement, facing the road. False when no road is near.
+        /// </summary>
+        public static bool BesideNearestRoad(EntityManager em, TransportFacilityType type, float3 p, float reach, out float3 position, out float yaw)
+        {
+            position = p;
+            yaw = 0f;
+            Entity segment = RoadNetworkEditor.FindSegment(em, p, reach, out float t);
+            if (segment == Entity.Null)
+            {
+                return false;
+            }
+
+            float3 at = em.GetComponentData<RoadSegment>(segment).Curve.Position(t);
+            float2 away = math.normalizesafe(p.xz - at.xz, new float2(0f, 1f));
+            float2 xz = at.xz + away * (SegmentCrossSection.HalfWidth(em, segment) + 1f + type.Depth * 0.5f);
+            position = new float3(xz.x, GroundAt(new float3(xz.x, 0f, xz.y)), xz.y);
+            yaw = math.atan2(-away.x, -away.y);
+            return true;
+        }
+
         /// <summary>The yaw that turns a facility at <paramref name="p"/> to face the nearest road, or <paramref name="fallback"/> with no road near.</summary>
         public static float FaceNearestRoad(EntityManager em, float3 p, float reach, float fallback)
         {

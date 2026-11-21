@@ -27,6 +27,7 @@ namespace OpenSkylines.Presentation.Debugging
     ///   -osfollow kind[,view]        follow a vehicle, citizen or building (view: orbit, chase or eyes)
     ///   -oszoningdemo                plan, zone and build up the demo town (with -osdemo), some still being built
     ///   -ospropdemo                  rows of trees, lamps and benches along the demo town's middle street, and traffic
+    ///   -ostransportdemo             car parks, a bus depot, stops, a bus line and car trips in the demo town (with -osdemo)
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
     /// </summary>
@@ -82,6 +83,11 @@ namespace OpenSkylines.Presentation.Debugging
             if (Has("-ospropdemo"))
             {
                 PropDemo(Terrain.MapBootstrap.StartPoint);
+            }
+
+            if (Has("-ostransportdemo"))
+            {
+                yield return TransportDemo(Terrain.MapBootstrap.StartPoint);
             }
 
             string camera = Value("-oscamera");
@@ -217,6 +223,64 @@ namespace OpenSkylines.Presentation.Debugging
         }
 
         /// <summary>A few blocks, a curve through them and a diagonal: every kind of junction the tool makes.</summary>
+        /// <summary>
+        /// Car parks, a depot, stops and a line in the demo town's grid (blocks of
+        /// 120 m around the centre), then car trips that park, for scripted checks.
+        /// </summary>
+        static IEnumerator TransportDemo(float3 centre)
+        {
+            // Two frames, so the demo town's roads are built.
+            yield return null;
+            yield return null;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null)
+            {
+                yield break;
+            }
+
+            EntityManager em = world.EntityManager;
+            centre.y = 0f;
+            void Beside(string type, float2 offset, int levels = 0)
+            {
+                Core.Transport.TransportFacilityType t = Core.Transport.TransportCatalog.Type(type);
+                if (Simulation.Transport.TransportEditor.BesideNearestRoad(em, t, centre + new float3(offset.x, 0f, offset.y), 150f, out float3 at, out float yaw))
+                {
+                    CommandQueue.Enqueue(new PlaceTransportFacilityCommand(type, at, yaw, levels));
+                }
+            }
+
+            Beside("parking.garage", new float2(-120f, -30f));
+            Beside("parking.underground", new float2(-120f, 30f), 3);
+            Beside("parking.surface", new float2(0f, 100f));
+            Beside("bus.depot", new float2(120f, -10f));
+            float3[] stops = { centre + new float3(-100f, 0f, -50f), centre + new float3(30f, 0f, -50f), centre + new float3(100f, 0f, 50f), centre + new float3(-30f, 0f, 70f) };
+            foreach (float3 stop in stops)
+            {
+                CommandQueue.Enqueue(new PlaceTransportFacilityCommand(stop.z > 0f ? "bus.shelter" : "bus.stop", stop));
+            }
+
+            yield return null;
+            yield return null;
+            Entity depot = Simulation.Transport.TransportEditor.FindFacility(em, centre + new float3(120f, 0f, -10f), 60f,
+                t => t.Kind == Core.Transport.TransportFacilityKind.BusDepot);
+            var stopAt = new System.Collections.Generic.List<float3>();
+            foreach (float3 stop in stops)
+            {
+                Entity e = Simulation.Transport.TransportEditor.FindFacility(em, stop, 20f, t => t.Kind == Core.Transport.TransportFacilityKind.BusStop);
+                if (e != Entity.Null)
+                {
+                    stopAt.Add(em.GetComponentData<Simulation.Transport.TransportFacility>(e).Position);
+                }
+            }
+
+            if (depot != Entity.Null && stopAt.Count >= 2)
+            {
+                CommandQueue.Enqueue(new AddBusLineCommand(em.GetComponentData<Simulation.Transport.TransportFacility>(depot).Position, stopAt, 3, 2f));
+            }
+
+            CommandQueue.Enqueue(new AddRandomTripsCommand(400));
+        }
+
         public static void EnqueueDemoTown(float3 centre)
         {
             centre.y = 0f;
