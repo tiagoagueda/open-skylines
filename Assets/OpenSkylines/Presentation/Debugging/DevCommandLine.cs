@@ -5,6 +5,7 @@ using OpenSkylines.Commands;
 using OpenSkylines.Core.Cameras;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Presentation.Cameras;
+using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -24,6 +25,7 @@ namespace OpenSkylines.Presentation.Debugging
     ///   -osterraformdemo             raise a mound and dig a terrace by the start point
     ///   -oscamerademo                cars, people and a tower to follow, until traffic and people arrive
     ///   -osfollow kind[,view]        follow a vehicle, citizen or building (view: orbit, chase or eyes)
+    ///   -oszoningdemo                plan, zone and build up the demo town (with -osdemo), some still being built
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
     /// </summary>
@@ -69,6 +71,11 @@ namespace OpenSkylines.Presentation.Debugging
             if (Has("-oscamerademo"))
             {
                 CameraDemoTargets.Spawn(Terrain.MapBootstrap.StartPoint);
+            }
+
+            if (Has("-oszoningdemo"))
+            {
+                yield return ZoningDemo(Terrain.MapBootstrap.StartPoint);
             }
 
             string camera = Value("-oscamera");
@@ -133,6 +140,48 @@ namespace OpenSkylines.Presentation.Debugging
 
             FollowView? view = parts.Length > 1 && Enum.TryParse(parts[1], true, out FollowView v) ? v : (FollowView?)null;
             camera.Follow(target, view);
+        }
+
+        /// <summary>
+        /// Plans and zones the land around the start point (town centre in the
+        /// middle, houses to the west, flats to the north, shops to the east,
+        /// light industry to the south), starts a building on every plot and
+        /// moves the sites back up to two years, so the town is part built.
+        /// </summary>
+        static IEnumerator ZoningDemo(float3 centre)
+        {
+            yield return null;
+            yield return null;
+            void Plan(float2 offset, float radius, OpenSkylines.Core.Terrain.Layers.LandUse use) =>
+                CommandQueue.Enqueue(new ChangeLandUsePlanCommand(centre.xz + offset, radius, use,
+                    OpenSkylines.Core.Zoning.PlanAuthority.ScenarioEditor, inScenarioEditor: true));
+            void Zone(float2 offset, float radius, string id) => CommandQueue.Enqueue(new PaintZoneCommand(centre.xz + offset, radius, id));
+
+            Plan(float2.zero, 600f, OpenSkylines.Core.Terrain.Layers.LandUse.Residential);
+            Plan(new float2(240f, 0f), 160f, OpenSkylines.Core.Terrain.Layers.LandUse.Commercial);
+            Plan(new float2(0f, -260f), 150f, OpenSkylines.Core.Terrain.Layers.LandUse.IndustrialLight);
+            Zone(new float2(-250f, 0f), 200f, "residential_low");
+            Zone(new float2(0f, 250f), 180f, "residential_medium");
+            Zone(new float2(60f, 180f), 70f, "residential_high");
+            Zone(new float2(240f, 0f), 160f, "commercial");
+            Zone(new float2(0f, -260f), 150f, "industrial_light");
+            Zone(float2.zero, 130f, "mixed_centre");
+            yield return null;
+            yield return null;
+
+            World world = World.DefaultGameObjectInjectionWorld;
+            var layout = OpenSkylines.Simulation.Zoning.PlotService.Get(world.EntityManager, OpenSkylines.Core.Terrain.MapSession.Current);
+            if (layout != null)
+            {
+                for (int i = OpenSkylines.Simulation.Zoning.PlotService.OccupiedCount; i < layout.Plots.Count; i++)
+                {
+                    CommandQueue.Enqueue(new PlaceBuildingCommand(layout.Plots[i].Area.Centre));
+                }
+            }
+
+            yield return null;
+            CommandQueue.Enqueue(new AdvanceConstructionCommand(730));
+            yield return null;
         }
 
         /// <summary>A few blocks, a curve through them and a diagonal: every kind of junction the tool makes.</summary>

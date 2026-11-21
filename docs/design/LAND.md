@@ -48,3 +48,60 @@ Tiago's answers. Decisions are dated; open points are marked **Open**.
 - Owners renovate when it pays; neglected buildings become derelict.
 - The municipality can encourage renovation with tax reductions or
   subsidies, or require it; the rules are in the ruleset script.
+
+## How it works now (19 November 2026)
+
+Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
+(plots service, placement, construction, development), `Commands/ZoningCommands.cs`,
+`Presentation/Tools/ZoningTool.cs`, `Presentation/Buildings`, `UI/Hud/ZoningHud.cs`.
+
+- **Two layers.** The land-use plan (`landuse`, 16 m cells, one of the
+  `LandUse` classes) belongs to the scenario. The player's zoning
+  (`zoning`, 8 m cells, the ruleset's zone index + 1) is painted only on
+  cells whose plan class the zone allows (`plan` in the ruleset). Both are
+  category layers kept as sparse overrides, saved like the plan.
+- **Plan changes.** `ChangeLandUsePlanCommand` carries who makes it: the
+  scenario editor, or `PlanAuthority.Politics` in a game (the council vote
+  will issue it once politics exists). After a change, zoning the new plan
+  no longer allows is cleared there; standing buildings stay.
+- **Zone rules** come from the ruleset (`land_use_classes`): height, floor
+  area ratio, site coverage, front, side and rear setbacks, plot sizes,
+  shares of each use (minimum and maximum, so zones are not exclusive),
+  parking per home and per 100 m² of other uses. See
+  [MODDING.md](../MODDING.md).
+- **Plots.** `PlotLayout` walks every road stretch in a stable order, on
+  both sides, laying rectangles from the pavement's edge with frontages and
+  depths from the zone; a plot that would overlap a road or another plot is
+  shrunk or skipped, and it must lie in one zone. Roads come through
+  `IRoadFrontageSource` (`EcsRoadFrontage` reads the road network;
+  `RoadEdgeList` is the stand-in for tests). Plots are derived data,
+  rebuilt when roads, zoning, rules or buildings change; plots under
+  buildings are kept.
+- **Buildings.** `BuildingGenerator` makes a building for a plot: the
+  footprint inside the setbacks and coverage, floors within the height
+  limit (roof included) and floor area ratio, a mix of uses within the
+  shares (secondary uses under 20 m² go to the main use; a tall shop front
+  only when shops fill half the ground floor), homes (one house up to
+  300 m², else flats of 85 m²) and jobs from floor area, parking on the
+  plot then in basements. **Every building has at least one basement
+  level**, up to five for parking; if parking still cannot be provided the
+  building gets fewer floors.
+- **Construction.** Placing is instant (`PlaceBuildingCommand`); the
+  building is a site (`UnderConstruction`) until its build time passes on
+  the calendar: `base_days + days_per_basement_level × levels +
+  days_per_floor × floors + days_per_100m2 × floor area / 100`. Defaults
+  give about 7 months for a house, a year or more for a block, two to
+  three years for a tower.
+- **Who builds.** Until demand exists, `DevelopmentSystem` stands in for
+  developers: once a day each free plot has a 1 in 60 chance of a new
+  site, at most 8 a day, from a seeded stream. The player can also start
+  one by hand. `growth off` in the console stops it.
+- **Look.** Stylised boxes at true size: walls in a palette colour, shop
+  fronts, window bands, gable roofs on houses, flat roofs elsewhere; sites
+  show the dug pit, then a concrete frame rising with the work, with a
+  crane on buildings of three floors or more.
+
+**Open:** demand and land value deciding what developers build; plot
+merging and splitting; OSM and cadastre plots on imported cities; slopes
+(the ground floor sits at the highest corner and a plinth fills the rest);
+heritage protection; ageing and renovation.

@@ -64,6 +64,11 @@ closes. Commands are not case sensitive.
 | `utility operator` | Lists each utility layer (power generation to water distribution) with its owner and, for municipal layers, who runs it | Read only |
 | `utility operator <layer> direct\|concession` | Runs a municipal layer directly or hands it to a concessionaire, as the ruleset allows (layers as `utility operator` lists them, such as `power_low_voltage`) | Simulation, through the command queue (`SetUtilityOperatorCommand`) |
 | `utility demo` | Builds a small town at the map centre with cables and mains under its roads, a 15 kV feeder, a transformer, a bulk water connection, and blocks of homes and shops | Simulation, through the command queue |
+| `zones` | Lists the zone types of the ruleset in force with their height, floor area ratio, coverage and uses | Read only |
+| `zone <zone\|none> <x> <z> [radius]` | Paints a zone (or removes zoning) around a map point, where the land-use plan allows | Simulation, through the command queue (`PaintZoneCommand`) |
+| `build <x> <z>` | Starts a building on the free plot at a map point | Simulation, through the command queue (`PlaceBuildingCommand`) |
+| `growth [on\|off]` | Turns developers building on zoned plots on or off (a stand-in until demand exists) | This computer |
+| `buildings` | Counts buildings, building sites, homes, jobs and free plots | Read only |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with
@@ -114,7 +119,7 @@ games stay deterministic and replay the same. Systems add commands with
 | 3 | Bulldoze |
 | Right click | Cancel the road being drawn; again, leave the tool |
 | 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground |
-| [ and ] | Smaller or bigger brush (terrain, land-use painting) |
+| [ and ] | Smaller or bigger brush (terrain, land-use plan, zoning) |
 | L | Show or hide the land-use plan |
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
 | 9 | Overhead power line tool (400 V, 15 kV or 60 kV with [ and ]) |
@@ -122,6 +127,8 @@ games stay deterministic and replay the same. Systems add commands with
 | [ and ] (utility tools) | Change the voltage, pipe size or facility type of the utility tool that is on |
 | R (utility tools) | Turn the facility being placed by 15° |
 | Shift + click (cables and mains under roads) | Take the cable or main out of the road |
+| Z | Zoning: paint the last zone type used (pick others on the toolbar) |
+| Left button (zoning) | Paint the zone, remove zoning, start a building on the plot, or demolish, depending on the tool |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
 | H | Show or hide the population panel (also a click on the residents count) |

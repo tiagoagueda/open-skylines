@@ -35,6 +35,7 @@ ICONS = sorted(set("""
     baby flower-2 plane-landing plane-takeoff briefcase user-search backpack
     graduation-cap armchair hand-heart blocks chart-no-axes-column
     utility-pole cable rows-3 plug-zap plug sun droplet droplets cylinder chevrons-up trash-2
+    building blocks store warehouse tractor trees paintbrush construction trash-2
 """.split()))
 
 

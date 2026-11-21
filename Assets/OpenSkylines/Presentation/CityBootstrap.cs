@@ -49,6 +49,8 @@ namespace OpenSkylines.Presentation
             AddIfMissing<LandUseTool>(city);
             AddIfMissing<UtilityView>(city);
             AddIfMissing<UtilityTool>(city);
+            AddIfMissing<ZoningTool>(city);
+            AddIfMissing<Buildings.BuildingPresenter>(city);
             AddIfMissing<DevCommandLine>(city);
             AddIfMissing<GameSpeedControls>(city);
             AddIfMissing<SkyPresenter>(city);

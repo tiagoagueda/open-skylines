@@ -136,6 +136,15 @@ namespace OpenSkylines.UI
         Tank,
         Pump,
         Remove,
+        Flats,
+        MixedUse,
+        Warehouse,
+        Factory,
+        Farm,
+        Trees,
+        Paint,
+        Construction,
+        Demolish,
     }
 
     /// <summary>
@@ -249,7 +258,6 @@ namespace OpenSkylines.UI
             [IconKind.Expense] = "trending-down",
             [IconKind.Import] = "arrow-down-left",
             [IconKind.Export] = "arrow-up-right",
-            [IconKind.Shop] = "store",
             [IconKind.Freight] = "truck",
             [IconKind.Savings] = "piggy-bank",
             [IconKind.Baby] = "baby",
@@ -274,6 +282,16 @@ namespace OpenSkylines.UI
             [IconKind.Tank] = "cylinder",
             [IconKind.Pump] = "chevrons-up",
             [IconKind.Remove] = "trash-2",
+            [IconKind.Flats] = "building",
+            [IconKind.MixedUse] = "blocks",
+            [IconKind.Shop] = "store",
+            [IconKind.Warehouse] = "warehouse",
+            [IconKind.Factory] = "factory",
+            [IconKind.Farm] = "tractor",
+            [IconKind.Trees] = "trees",
+            [IconKind.Paint] = "paintbrush",
+            [IconKind.Construction] = "construction",
+            [IconKind.Demolish] = "trash-2",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

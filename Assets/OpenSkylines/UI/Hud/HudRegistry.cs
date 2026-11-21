@@ -98,6 +98,12 @@ namespace OpenSkylines.UI
             Changed?.Invoke();
         }
 
+        /// <summary>Removes a toolbar button (a zone type that no longer exists, for example).</summary>
+        public static void Unregister(string toolId)
+        {
+            if (s_Tools.RemoveAll(t => t.Id == toolId) > 0) Changed?.Invoke();
+        }
+
         /// <summary>Adds or replaces (same id) an overlay.</summary>
         public static void Register(HudOverlay overlay)
         {

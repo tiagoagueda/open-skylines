@@ -835,6 +835,33 @@ msgstr ""
 msgid "Pick a tool. F3 debug overlay."
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Tools/ZoningTool.cs
+#, csharp-format
+msgid "Up to {0} high, floor area {1}× the plot, {2} of the plot covered."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ZoningTool.cs
+#, csharp-format
+msgid "{0}: hold the left button to paint where the land-use plan allows. [ and ] change the brush."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ZoningTool.cs
+msgid "Hold the left button to remove zoning. Buildings stay."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ZoningTool.cs
+#, csharp-format
+msgid "Click to start a building on this plot ({0} by {1})."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ZoningTool.cs
+msgid "Point at a free plot along a road in a zone."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ZoningTool.cs
+msgid "Click a building or building site to demolish it."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "No road here."
 msgstr ""
@@ -2405,7 +2432,7 @@ msgstr ""
 msgid "Arrives with cars on the roads (M1)."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
 msgid "Zoning"
 msgstr ""
 
@@ -2839,6 +2866,84 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Water: {0} delivered of {1} asked, sources {2}; {3} of {4} buildings fine, {5} dry, {6} short, {7} low pressure, {8} high pressure, {9} not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Remove zoning"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Start a building"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Demolish a building"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Lists the zone types of the ruleset in force and their rules."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No ruleset is in force."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "no building"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Paints a zone (or removes zoning) around a map point, where the land-use plan allows."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Usage: zone <zone|none> <x> <z> [radius]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+#, csharp-format
+msgid "Unknown zone '{0}'. Type zones for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Zoning queued."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Starts a building on the free plot at a map point."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Usage: build <x> <z>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Building queued."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Turns developers building on zoned plots on or off on this computer (a stand-in until demand exists)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Developers are building."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Developers are not building."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Counts buildings, building sites, homes, jobs and plots."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No city is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+#, csharp-format
+msgid "{0} buildings, {1} of them building sites; {2} homes and {3} jobs finished; {4} free plots."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs

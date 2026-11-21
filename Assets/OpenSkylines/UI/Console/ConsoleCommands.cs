@@ -91,6 +91,7 @@ namespace OpenSkylines.UI
         static void RegisterBuiltIns()
         {
             RoadConsoleCommands.Register();
+            ZoningConsole.Register();
 
             Register(new ConsoleCommand
             {
