@@ -493,3 +493,60 @@ namespace OpenSkylines.Tests
         }
     }
 }
+
+namespace OpenSkylines.Tests
+{
+    public class StyleSheetTests
+    {
+        const string UssPath = "Assets/OpenSkylines/UI/Resources/OpenSkylinesUI/Common.uss";
+
+        [Test]
+        public void TheUiStyleSheetLoads()
+        {
+            StyleSheet sheet = Resources.Load<StyleSheet>(Ui.ResourceFolder + "Common");
+            Assert.That(sheet, Is.Not.Null, "Resources/" + Ui.ResourceFolder + "Common.uss did not import; every screen would draw unstyled");
+            // Unity marks a sheet that parsed with errors; a player build then skips its broken rules.
+            var flag = typeof(StyleSheet).GetProperty("importedWithErrors",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+            if (flag != null)
+            {
+                Assert.That((bool)flag.GetValue(sheet), Is.False, UssPath + " has parse errors; see the Console when it imports");
+            }
+        }
+
+        /// <summary>
+        /// Declarations outside any rule (a selector cut off by a merge) make
+        /// the whole sheet fail to parse in a player build.
+        /// </summary>
+        [Test]
+        public void EveryDeclarationIsInsideARule()
+        {
+            string text = Regex.Replace(File.ReadAllText(UssPath), @"/\*.*?\*/", string.Empty, RegexOptions.Singleline);
+            int depth = 0, line = 1;
+            var outside = new System.Text.StringBuilder();
+            foreach (char c in text)
+            {
+                if (c == '\n') line++;
+                if (c == '{')
+                {
+                    Assert.That(depth, Is.EqualTo(0), $"{UssPath}:{line}: a rule opens inside another rule");
+                    Assert.That(outside.ToString().Trim(), Is.Not.Empty, $"{UssPath}:{line}: a rule has no selector");
+                    depth++;
+                    outside.Clear();
+                }
+                else if (c == '}')
+                {
+                    depth--;
+                    Assert.That(depth, Is.EqualTo(0), $"{UssPath}:{line}: a closing brace has no rule");
+                }
+                else if (depth == 0)
+                {
+                    outside.Append(c);
+                    Assert.That(c, Is.Not.EqualTo(';'), $"{UssPath}:{line}: a declaration outside any rule (selector missing?)");
+                }
+            }
+
+            Assert.That(depth, Is.EqualTo(0), $"{UssPath}: a rule is not closed");
+        }
+    }
+}

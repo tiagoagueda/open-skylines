@@ -356,7 +356,9 @@
     margin-bottom: 6px;
     font-size: 13px;
 }
-.os-toolbar { flex-direction: row; align-items: flex-end; padding: 6px 8px; border-radius: 14px; }
+/* Wraps onto a second row when the tools no longer fit the screen width. */
+.os-toolbar { flex-direction: row; flex-wrap: wrap; justify-content: center; align-items: flex-end; max-width: 96%; padding: 6px 8px; border-radius: 14px; }
+.os-tool-group { margin-top: 2px; margin-bottom: 2px; }
 .os-tool-group { flex-direction: column; align-items: center; padding: 0 8px; border-right-width: 1px; border-color: var(--os-line); }
 .os-tool-group.os-last { border-right-width: 0; }
 .os-tool-group-buttons { flex-direction: row; }
