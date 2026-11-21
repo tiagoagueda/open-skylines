@@ -629,13 +629,9 @@ namespace OpenSkylines.Scripting
         }
 
         /// <summary>
-        /// The <c>rail</c> table: the named <c>gauges</c> presets come in, the
-        /// <c>dual_gauge</c> pairs and their cost premium and speed limit; per
-        /// kind of railway (<c>light_rail</c>, <c>metro</c>, <c>commuter</c>,
-        /// <c>heavy</c>, <c>high_speed</c>) its default gauge, design speed,
-        /// track spacing, limits, clearances, power systems and costs in euros;
-        /// and <c>third_rail_max_speed</c>. Kinds
-        /// and fields left out keep the game's defaults (docs/RULESETS.md).
+        /// The <c>bridges</c> table: span and clearance limits in metres, per
+        /// type <c>max_span</c>, <c>main_span</c> and <c>cost_per_m2</c>, and the
+        /// <c>navigation</c> classes. Fields left out keep the game's defaults.
         /// </summary>
         static Core.Roads.Bridges.BridgeRules ReadBridges(LuaTableReader root)
         {
@@ -692,6 +688,15 @@ namespace OpenSkylines.Scripting
             return rules;
         }
 
+        /// <summary>
+        /// The <c>rail</c> table: the named <c>gauges</c> presets come in, the
+        /// <c>dual_gauge</c> pairs and their cost premium and speed limit; per
+        /// kind of railway (<c>light_rail</c>, <c>metro</c>, <c>commuter</c>,
+        /// <c>heavy</c>, <c>high_speed</c>) its default gauge, design speed,
+        /// track spacing, limits, clearances, power systems and costs in euros;
+        /// and <c>third_rail_max_speed</c>. Kinds
+        /// and fields left out keep the game's defaults (docs/RULESETS.md).
+        /// </summary>
         static Core.Rail.RailRules ReadRail(LuaTableReader root)
         {
             Core.Rail.RailRules rules = Core.Rail.RailRules.Default();
