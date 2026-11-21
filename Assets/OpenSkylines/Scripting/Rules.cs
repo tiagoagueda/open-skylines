@@ -75,6 +75,7 @@ namespace OpenSkylines.Scripting
             ImposedByScenario = imposedByScenario;
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
+            Core.Rail.RailRules.Current = ruleset == null ? null : RailRulesOf(ruleset);
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
         }
@@ -126,6 +127,30 @@ namespace OpenSkylines.Scripting
             return rules;
         }
 
+        /// <summary>
+        /// Railway rules from the ruleset's <c>rail</c> table, owners from the
+        /// <c>rail</c> part of its <c>networks</c> table (unnamed kinds are the
+        /// municipality's). Running sides come from the game's setup.
+        /// </summary>
+        public static Core.Rail.RailRules RailRulesOf(Ruleset ruleset)
+        {
+            Core.Rail.RailRules rules = (ruleset.Rail ?? Core.Rail.RailRules.Default()).Clone();
+            foreach (Core.Rail.RailKind kind in (Core.Rail.RailKind[])Enum.GetValues(typeof(Core.Rail.RailKind)))
+            {
+                (string network, string part) = Core.Rail.RailRules.RulesetPart(kind);
+                rules.SetOwner(kind, ruleset.NetworkOwner(network, part) switch
+                {
+                    GovernmentLevel.Municipality => Core.Transport.TransportOwner.Municipal,
+                    GovernmentLevel.Shared => Core.Transport.TransportOwner.Municipal,
+                    GovernmentLevel.Intermunicipal => Core.Transport.TransportOwner.Regional,
+                    GovernmentLevel.State => Core.Transport.TransportOwner.State,
+                    _ => Core.Transport.TransportOwner.Private,
+                });
+            }
+
+            return rules;
+        }
+
         public static void Clear()
         {
             Current?.Dispose();
@@ -134,6 +159,7 @@ namespace OpenSkylines.Scripting
             GodMode = false;
             Core.Utilities.UtilityRules.Current = null;
             Core.Transport.TransportRules.Current = null;
+            Core.Rail.RailRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
         }

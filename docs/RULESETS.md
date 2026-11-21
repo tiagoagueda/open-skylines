@@ -240,7 +240,7 @@ game uses: `police`, `fire`, `health`, `education_primary`,
 `deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
 `prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
 `medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`,
-`collection`), `waste`, `rail` (`heavy`, `metro`, `light_rail`, `tram`),
+`collection`), `waste`, `rail` (`heavy`, `commuter`, `high_speed`, `metro`, `light_rail`, `tram`),
 `transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
 stops), `parking` (`off_street`: public car parks; `street`: kerbside
 parking). The player builds car parks when `parking.off_street` is the
@@ -270,6 +270,42 @@ Building costs are in euros (`cost_per_space` for each bay on a level,
 keeps the game's defaults, which are the ones above. A car parked in a
 municipal car park, or on a kerb where `street_parking_fee_per_hour` is set,
 pays the charge for its stay into the municipal budget (`fee:parking`).
+
+### Railways
+
+```lua
+rail = {
+  gauges = { standard = 1435, iberian = 1668 },   -- the gauges presets come in (mm)
+  dual_gauge = { "iberian+standard" },             -- gauges that can share a track (a third rail)
+  dual_gauge_premium = 1.5,      -- dual-gauge track costs 150 % more to build and keep
+  dual_gauge_max_speed = 160,    -- km/h
+  third_rail_max_speed = 160,    -- km/h; kinds faster than this get no third-rail presets
+  heavy = {
+    gauge = "iberian",           -- a gauge name or millimetres: the kind's own gauge
+    overhead = { "25kV 50Hz", "3kV DC" },   -- systems offered as presets, the kind's own first
+    third_rail = { "750V DC" },
+    design_speed = 160,          -- km/h
+    track_spacing = 4.0, cess = 1.75, mast_width = 0.6, interspace = 1.5,   -- metres
+    max_grade = 0.0125, min_radius = 190,
+    max_cant = 160, max_cant_deficiency = 130,   -- mm: R = 11.8 V^2 / (cant + deficiency)
+    clearance = 4.8, overhead_clearance = 6.0, contact_wire = 5.5,   -- metres above the rails
+    cost_per_track_metre = 3000, overhead_per_track_metre = 700, third_rail_per_track_metre = 500,
+    upkeep_per_track_km = 35000, electrified_upkeep_premium = 0.2,
+  },
+}
+```
+
+Kinds: `light_rail`, `metro`, `commuter`, `heavy`, `high_speed` (trams are
+road lanes). The game makes a railway preset for every kind, 1 to 4 tracks,
+no electrification, each `overhead` system and each `third_rail` system,
+and each gauge (the kind's own first, the other `gauges`, then each
+`dual_gauge` pair): see [design/NETWORKS.md](design/NETWORKS.md). Power
+systems are written as voltage and frequency (`"25kV 50Hz"`, `"15kV
+16.7Hz"`) or DC (`"3kV DC"`, `"1.5kV DC"`, `"750V DC"`). Every key is
+optional; left out, the game's European defaults apply (standard gauge
+everywhere; see `RailRules.Default`). Owners come from `networks.rail`.
+Running sides come from the game's setup (`traffic.sides` is where the
+new-game screen starts).
 
 ### The road code
 

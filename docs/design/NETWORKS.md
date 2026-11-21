@@ -90,6 +90,39 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
 - Traffic side: heavy rail runs on the left track by default; light rail,
   trams and metro on the right.
 
+### Track presets (21 November 2026)
+
+- Railways are laid from presets, like roads: every kind (light rail,
+  metro, commuter, main line, high speed) with single, double, triple or
+  quadruple track, unelectrified, with overhead wire or with third rail,
+  in each power system and each gauge. Code: `Core/Rail` (`RailPresets`,
+  `RailCrossSection`, `RailRules`, `RailPresetChoice`); ids such as
+  `core.rail.heavy-double-overhead-25kv-50hz-iberian`.
+- Layout: two tracks run one each way; three put a reversible track in the
+  middle; four are paired by direction, slow tracks outside and fast inside,
+  with an interspace for masts between the pairs when wired. Overhead wire
+  widens the cess for masts and raises the clearance bridges must leave.
+  Third rail fences the line, forbids level crossings and caps speed at
+  160 km/h (no third-rail high speed).
+- Gauge is a preset choice. Standard gauge (1 435 mm) for most of Europe;
+  the Portugal ruleset builds main and suburban lines to Iberian gauge
+  (1 668 mm) and high speed to standard, as Spain does. Dual gauge (a
+  third running rail) is offered for the pairs a ruleset allows, at 150 %
+  more track cost and at most 160 km/h.
+- The power system is a preset choice too, because every network differs:
+  25 kV 50 Hz, 15 kV 16.7 Hz, 3 kV DC, 1.5 kV DC, 750 V DC. The ruleset
+  lists the systems offered per kind, its country's first.
+- Curves follow speed: R = 11.8 V² / (cant + cant deficiency), never below
+  the kind's absolute minimum. Grades are per kind (1.25 % for mixed-traffic
+  main lines, 3.5 % for high speed, 6 % for light rail).
+- Real maps: `OsmRail.Section` turns an OpenStreetMap railway way's tags
+  (`railway`, `usage`, `highspeed`, `railway:traffic_mode`, `tracks`,
+  `electrified`, `voltage`, `frequency`, `gauge`, `maxspeed`) into a
+  section, so imported lines keep their real gauge and power.
+- Still to come: the rail network itself (segments, junctions, switches,
+  stations, signals), the rail tool with a pictogram picker for these
+  axes, and trains running on it.
+
 ## Public transport
 
 ### Operators (decided 19 November 2026)

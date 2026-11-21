@@ -1441,6 +1441,54 @@ msgstr ""
 msgid "Freeze {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Light rail"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Metro"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "Commuter rail"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "Main line"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "High-speed line"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "single track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "double track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "triple track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "quadruple track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "not electrified"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "overhead wire"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "third rail"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
 msgid "Local street"
 msgstr ""
@@ -2753,6 +2801,64 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
 #, csharp-format
 msgid "No household {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "Chooses the railway preset: kind (light, metro, commuter, heavy, hs), tracks (single, double, triple, quad), electrification (none, overhead, third), power (25kV, 15kV, 3kV DC, 1.5kV DC, 750V DC) and gauge (standard, iberian, dual), in any order. Without arguments, shows it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "No railway preset matches."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} presets"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "'{0}' is not a kind, number of tracks, electrification, power system, gauge or preset."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the municipality"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the metropolitan authority"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the state"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "private operators"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "dual gauge {0} + {1} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} mm gauge"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} m wide · {1} km/h · clearance {2} m · curves from {3} m · grades to {4} %"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} a km to build, {1} a km a year to run · built by: {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "Fenced, no level crossings."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -4673,17 +4779,9 @@ msgstr ""
 msgid "Heavy rail"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Light rail"
-msgstr ""
-
 #. name of the asset core.europe-vehicles/tram.
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/tram/asset.toml
 msgid "Tram"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Metro"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs

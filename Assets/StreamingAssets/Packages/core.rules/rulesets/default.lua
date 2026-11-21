@@ -191,9 +191,27 @@ return {
     power = { transmission = "state", high = "municipality", medium = "municipality", low = "municipality" },
     water = { bulk = "municipality", distribution = "municipality" },
     sewage = { treatment = "municipality", collection = "municipality" },
-    rail = { heavy = "state", metro = "municipality", light_rail = "municipality", tram = "municipality" },
+    rail = { heavy = "state", commuter = "state", high_speed = "state", metro = "municipality", light_rail = "municipality", tram = "municipality" },
     transit = { authority = "municipality", bus = "municipality" },
     parking = { off_street = "municipality", street = "municipality" },
+  },
+
+  -- Railways: gauges presets come in, and per kind (light_rail, metro,
+  -- commuter, heavy, high_speed) the gauge it is built to and the power
+  -- systems offered, the first being the kind's own. Every network differs,
+  -- so each system is a preset. Left out: the game's European defaults
+  -- (docs/RULESETS.md lists every field: speeds, spacing, grades, curves,
+  -- clearances, costs).
+  rail = {
+    gauges = { standard = 1435, iberian = 1668 },
+    dual_gauge = { "iberian+standard" },   -- a third rail; costs 150 % more
+    dual_gauge_premium = 1.5,
+    third_rail_max_speed = 160,
+    light_rail = { gauge = "standard", overhead = { "750V DC", "1.5kV DC" } },
+    metro = { gauge = "standard", third_rail = { "750V DC", "1.5kV DC" }, overhead = { "1.5kV DC", "750V DC" } },
+    commuter = { gauge = "standard", overhead = { "25kV 50Hz", "15kV 16.7Hz", "3kV DC", "1.5kV DC" } },
+    heavy = { gauge = "standard", overhead = { "25kV 50Hz", "15kV 16.7Hz", "3kV DC", "1.5kV DC" } },
+    high_speed = { gauge = "standard", overhead = { "25kV 50Hz", "15kV 16.7Hz" } },
   },
 
   -- Car parks, bus depots and stops: building and running costs in euros

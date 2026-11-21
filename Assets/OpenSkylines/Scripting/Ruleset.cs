@@ -54,6 +54,9 @@ namespace OpenSkylines.Scripting
         /// <summary>Costs and parking charges of car parks, bus depots and stops (owners come from <see cref="NetworkOwner"/>).</summary>
         public Core.Transport.TransportRules TransportFacilities { get; private set; }
 
+        /// <summary>Railway engineering per kind (gauge, speed, spacing, limits, power, costs) from the <c>rail</c> table; owners and running sides are added by Rules.RailRulesOf.</summary>
+        public Core.Rail.RailRules Rail { get; private set; }
+
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
         readonly LuaSandbox m_Sandbox;
@@ -173,6 +176,7 @@ namespace OpenSkylines.Scripting
                 r.Traffic = ReadTraffic(reader);
                 r.Debt = ReadDebt(reader);
                 r.TransportFacilities = ReadTransportFacilities(reader);
+                r.Rail = ReadRail(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -617,6 +621,148 @@ namespace OpenSkylines.Scripting
 
             rules.ParkingFeePerHourCents = t.Fixed("parking_fee_per_hour", 100, rules.ParkingFeePerHourCents, 0, 100_000);
             rules.StreetParkingFeePerHourCents = t.Fixed("street_parking_fee_per_hour", 100, rules.StreetParkingFeePerHourCents, 0, 100_000);
+            return rules;
+        }
+
+        /// <summary>
+        /// The <c>rail</c> table: the named <c>gauges</c> presets come in, the
+        /// <c>dual_gauge</c> pairs and their cost premium and speed limit; per
+        /// kind of railway (<c>light_rail</c>, <c>metro</c>, <c>commuter</c>,
+        /// <c>heavy</c>, <c>high_speed</c>) its default gauge, design speed,
+        /// track spacing, limits, clearances, power systems and costs in euros;
+        /// and <c>third_rail_max_speed</c>. Kinds
+        /// and fields left out keep the game's defaults (docs/RULESETS.md).
+        /// </summary>
+        static Core.Rail.RailRules ReadRail(LuaTableReader root)
+        {
+            Core.Rail.RailRules rules = Core.Rail.RailRules.Default();
+            LuaTableReader t = root.Table("rail");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            var kinds = new Dictionary<string, Core.Rail.RailKind>(StringComparer.Ordinal);
+            foreach (Core.Rail.RailKind kind in (Core.Rail.RailKind[])Enum.GetValues(typeof(Core.Rail.RailKind)))
+            {
+                kinds[Core.Rail.RailKindExtensions.Key(kind)] = kind;
+            }
+
+            LuaTableReader gauges = t.Table("gauges");
+            if (gauges != null)
+            {
+                var named = new List<(string, int)>();
+                foreach ((string name, LuaValue _) in gauges.Entries())
+                {
+                    named.Add((name, (int)gauges.Integer(name, 0, 600, 1700)));
+                }
+
+                named.Sort((a, b) => a.Item2.CompareTo(b.Item2));
+                rules.SetGauges(named);
+            }
+
+            int Gauge(LuaTableReader table, string field, int fallback)
+            {
+                if (!table.Has(field))
+                {
+                    return fallback;
+                }
+
+                if (table.Raw(field).Type == LuaValueType.String && table.Raw(field).TryRead(out string word))
+                {
+                    return rules.TryParseGauge(word, out int mm) ? mm : throw table.Error($"'{field}' must be a gauge name ({string.Join(", ", rules.Gauges.Select(g => g.name))}) or millimetres, not \"{word}\"");
+                }
+
+                return (int)table.Integer(field, fallback, 600, 1700);
+            }
+
+            if (t.Has("dual_gauge"))
+            {
+                var pairs = new List<(int, int)>();
+                foreach (string pair in t.Strings("dual_gauge"))
+                {
+                    string[] parts = pair.Split('+');
+                    if (parts.Length != 2 || !rules.TryParseGauge(parts[0], out int first) || !rules.TryParseGauge(parts[1], out int second) || first == second)
+                    {
+                        throw t.Error($"'dual_gauge' entries name two different gauges joined by +, such as \"iberian+standard\", not \"{pair}\"");
+                    }
+
+                    pairs.Add((first, second));
+                }
+
+                rules.SetDualGauges(pairs);
+            }
+
+            rules.DualGaugePremiumBp = (int)t.Fixed("dual_gauge_premium", 10_000, rules.DualGaugePremiumBp, 0, 100_000);
+            rules.DualGaugeMaxSpeed = t.Integer("dual_gauge_max_speed", (long)Math.Round(rules.DualGaugeMaxSpeed * 3.6f), 20, 400) / 3.6f;
+
+            const long MaxCents = 100_000_000_000;
+            var general = new HashSet<string>(StringComparer.Ordinal) { "third_rail_max_speed", "gauges", "dual_gauge", "dual_gauge_premium", "dual_gauge_max_speed" };
+            foreach ((string key, LuaValue value) in t.Entries())
+            {
+                if (general.Contains(key))
+                {
+                    continue;
+                }
+
+                if (!kinds.TryGetValue(key, out Core.Rail.RailKind kind))
+                {
+                    throw t.Error($"unknown entry '{key}' (expected {string.Join(", ", general)}, {string.Join(", ", kinds.Keys)})");
+                }
+
+                LuaTableReader c = t.Child(value, key);
+                Core.Rail.RailKindRules d = rules.Kind(kind);
+                float Metres(string field, float fallback, float max) => c.Fixed(field, 1000, (long)Math.Round(fallback * 1000), 1, (long)(max * 1000)) / 1000f;
+                Core.Rail.PowerSystem[] Power(string field, Core.Rail.PowerSystem[] fallback)
+                {
+                    if (!c.Has(field))
+                    {
+                        return fallback;
+                    }
+
+                    List<string> texts = c.Raw(field).Type == LuaValueType.String ? new List<string> { c.String(field) } : c.Strings(field);
+                    if (texts.Count == 0)
+                    {
+                        throw c.Error($"'{field}' must name at least one power system");
+                    }
+
+                    var systems = new List<Core.Rail.PowerSystem>();
+                    foreach (string text in texts)
+                    {
+                        systems.Add(Core.Rail.PowerSystem.TryParse(text, out Core.Rail.PowerSystem p)
+                            ? p
+                            : throw c.Error($"'{field}' must be power systems such as \"25kV 50Hz\", \"15kV 16.7Hz\", \"3kV DC\" or \"750V DC\", not \"{text}\""));
+                    }
+
+                    return systems.Distinct().ToArray();
+                }
+
+                rules.SetKind(kind, new Core.Rail.RailKindRules
+                {
+                    GaugeMm = Gauge(c, "gauge", d.GaugeMm),
+                    DesignSpeed = c.Integer("design_speed", (long)Math.Round(d.DesignSpeed * 3.6f), 5, 600) / 3.6f,
+                    TrackSpacing = Metres("track_spacing", d.TrackSpacing, 10),
+                    CessWidth = Metres("cess", d.CessWidth, 10),
+                    MastWidth = Metres("mast_width", d.MastWidth, 5),
+                    Interspace = Metres("interspace", d.Interspace, 10),
+                    MaxGrade = c.Fixed("max_grade", 10_000, (long)Math.Round(d.MaxGrade * 10_000), 1, 2_000) / 10_000f,
+                    AbsoluteMinRadius = Metres("min_radius", d.AbsoluteMinRadius, 20_000),
+                    MaxCantMm = (int)c.Integer("max_cant", d.MaxCantMm, 0, 250),
+                    MaxCantDeficiencyMm = (int)c.Integer("max_cant_deficiency", d.MaxCantDeficiencyMm, 0, 300),
+                    Clearance = Metres("clearance", d.Clearance, 10),
+                    OverheadClearance = Metres("overhead_clearance", d.OverheadClearance, 10),
+                    ContactWireHeight = Metres("contact_wire", d.ContactWireHeight, 10),
+                    OverheadSystems = Power("overhead", d.OverheadSystems),
+                    ThirdRailSystems = Power("third_rail", d.ThirdRailSystems),
+                    CostPerTrackMetreCents = c.Fixed("cost_per_track_metre", 100, d.CostPerTrackMetreCents, 0, MaxCents),
+                    OverheadPerTrackMetreCents = c.Fixed("overhead_per_track_metre", 100, d.OverheadPerTrackMetreCents, 0, MaxCents),
+                    ThirdRailPerTrackMetreCents = c.Fixed("third_rail_per_track_metre", 100, d.ThirdRailPerTrackMetreCents, 0, MaxCents),
+                    UpkeepPerTrackKmCents = c.Fixed("upkeep_per_track_km", 100, d.UpkeepPerTrackKmCents, 0, MaxCents),
+                    ElectrifiedUpkeepPremiumBp = (int)c.Fixed("electrified_upkeep_premium", 10_000, d.ElectrifiedUpkeepPremiumBp, 0, 100_000),
+                });
+            }
+
+            rules.ThirdRailMaxSpeed = t.Integer("third_rail_max_speed", (long)Math.Round(rules.ThirdRailMaxSpeed * 3.6f), 20, 400) / 3.6f;
             return rules;
         }
 
