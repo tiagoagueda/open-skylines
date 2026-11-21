@@ -320,5 +320,26 @@ namespace OpenSkylines.Tests
             Assert.That(Hint("landuse", "residential", "resource", "granite"), Is.Null);
             Assert.That(Hint("highway", "primary"), Is.Null);
         }
+
+        [Test]
+        public void TheResourcesMapAgreesWithTheColumns()
+        {
+            foreach (GeologyUnit unit in GeologyUnits.All)
+            {
+                GeologyModel model = Uniform(unit, 60f, seed: 21);
+                for (int i = 0; i < 50; i++)
+                {
+                    float x = i * 1_731f, z = i * -977f;
+                    uint expected = 0;
+                    foreach (Deposit d in model.ColumnAt(x, z).Deposits) expected |= 1u << (int)d.Kind;
+                    Assert.That(model.ResourceMask(x, z), Is.EqualTo(expected), $"{unit} at {x}, {z}");
+                }
+            }
+
+            uint oilAndClay = (1u << (int)ResourceKind.BrickClay) | (1u << (int)ResourceKind.Oil);
+            Assert.That(GeologyUnits.Primary(oilAndClay), Is.EqualTo(ResourceKind.Oil), "the most valuable shows");
+            Assert.That(GeologyUnits.Primary(0), Is.EqualTo(ResourceKind.None));
+            Assert.That(GeologyUnits.ByValue.Distinct().Count(), Is.EqualTo(10), "every kind has a place in the order");
+        }
     }
 }

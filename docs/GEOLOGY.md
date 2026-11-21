@@ -104,7 +104,13 @@ the scenario or game, like the land-use plan.
 ## Seeing it
 
 The Geology map mode (the gem in the map modes bar) colours the terrain by
-unit; `geology` in the console (see [COMMANDS.md](COMMANDS.md)) describes
+unit. The Natural resources map mode (the pickaxe) colours each 64 m cell
+by the most valuable deposit under it, in this order: oil (black), natural
+gas (blue), metal ore (rust), coal (dark brown), salt (white), geothermal
+heat (pink), building stone (lilac), limestone (cream), sand and gravel
+(yellow), brick clay (terracotta); nothing where there is none
+(`MapGeology.Current.ResourceMask` / `PrimaryResource`, cheap enough for
+overlays). It is derived from the geology and never saved. `geology` in the console (see [COMMANDS.md](COMMANDS.md)) describes
 the column where the camera looks. The underground view draws the layers
 in section.
 

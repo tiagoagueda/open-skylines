@@ -23,6 +23,23 @@ namespace OpenSkylines.Core.Terrain.Layers
             return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
         }
 
+        public static Color32 Colour(ResourceKind kind)
+        {
+            if (kind == ResourceKind.None) return new Color32(0, 0, 0, 0);
+            int rgb = GeologyUnits.Rgb(kind);
+            return new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 255);
+        }
+
+        /// <summary>Name of the derived resources layer (never saved: it follows from the geology).</summary>
+        public const string ResourcesLayerName = "resources";
+
+        /// <summary>
+        /// A layer of the most valuable deposit under each 64 m cell, for the
+        /// resources map mode. Derived from the geology when built; not saved.
+        /// </summary>
+        public static CategoryLayer ResourcesFor(TerrainMap map) =>
+            new CategoryLayer(ResourcesLayerName, map.Definition, CellFactor, new ResourceSource(ModelFor(map)));
+
         public static Color32 Colour(GroundMaterial material)
         {
             int rgb = GroundMaterials.Props(material).Rgb;
@@ -128,5 +145,29 @@ namespace OpenSkylines.Core.Terrain.Layers
             m_Primary.Dispose();
             m_Fallback.Dispose();
         }
+    }
+
+    /// <summary>Fills a layer with <see cref="GeologyModel.PrimaryResource"/> per cell.</summary>
+    public sealed class ResourceSource : ICategorySource
+    {
+        readonly GeologyModel m_Model;
+
+        public ResourceSource(GeologyModel model) => m_Model = model;
+
+        public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
+        {
+            int size = CategoryLayer.Size;
+            int i0 = key.X * size, j0 = key.Z * size;
+            for (int j = 0; j < size; j++)
+            {
+                for (int i = 0; i < size; i++)
+                {
+                    float2 p = layer.CellPosition(key.Level, math.min(i0 + i, layer.CellsX(key.Level) - 1), math.min(j0 + j, layer.CellsZ(key.Level) - 1));
+                    cells[j * size + i] = (byte)m_Model.PrimaryResource(p.x, p.y);
+                }
+            }
+        }
+
+        public void Dispose() { }
     }
 }

@@ -3901,6 +3901,10 @@ msgid "Geology"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Natural resources"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Traffic"
 msgstr ""
 

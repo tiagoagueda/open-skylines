@@ -306,6 +306,26 @@ namespace OpenSkylines.UI
                 },
             });
 
+            // The most valuable deposit under each place (details: the geology console command).
+            HudRegistry.Register(new HudOverlay
+            {
+                Id = "resources", Name = "Natural resources", Icon = IconKind.Resources,
+                IsShown = () => MapSession.HasMap && TerrainRenderer.Overlay != null && TerrainRenderer.Overlay.Name == GeologyLayer.ResourcesLayerName,
+                Show = shown =>
+                {
+                    if (!MapSession.HasMap) return;
+                    if (shown)
+                    {
+                        TerrainRenderer.Overlay = MapSession.Current.Resources;
+                        TerrainRenderer.OverlayColours = v => GeologyLayer.Colour((OpenSkylines.Core.Geology.ResourceKind)v);
+                    }
+                    else if (TerrainRenderer.Overlay != null && TerrainRenderer.Overlay.Name == GeologyLayer.ResourcesLayerName)
+                    {
+                        TerrainRenderer.Overlay = null;
+                    }
+                },
+            });
+
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
 
