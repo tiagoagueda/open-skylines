@@ -163,13 +163,13 @@ namespace OpenSkylines.Core.Traffic
 
             var road = new Road { Index = index, A = a, B = b };
             road.ForwardLane = builder.AddLane(LaneKind.Driving, a, b,
-                new Polyline(pa + h * r + right * o.LaneOffset * side, pb - h * r + right * o.LaneOffset * side), o.SpeedLimit, index);
+                new Polyline(pa + h * r + right * o.LaneOffset * side, pb - h * r + right * o.LaneOffset * side), o.SpeedLimit, index * 4L);
             road.BackwardLane = builder.AddLane(LaneKind.Driving, b, a,
-                new Polyline(pb - h * r - right * o.LaneOffset * side, pa + h * r - right * o.LaneOffset * side), o.SpeedLimit, index);
+                new Polyline(pb - h * r - right * o.LaneOffset * side, pa + h * r - right * o.LaneOffset * side), o.SpeedLimit, index * 4L + 1);
             road.SidewalkRight = builder.AddLane(LaneKind.Sidewalk, a, b,
-                new Polyline(pa + h * r + right * o.SidewalkOffset, pb - h * r + right * o.SidewalkOffset), 0f, index);
+                new Polyline(pa + h * r + right * o.SidewalkOffset, pb - h * r + right * o.SidewalkOffset), 0f, index * 4L + 2);
             road.SidewalkLeft = builder.AddLane(LaneKind.Sidewalk, a, b,
-                new Polyline(pa + h * r - right * o.SidewalkOffset, pb - h * r - right * o.SidewalkOffset), 0f, index);
+                new Polyline(pa + h * r - right * o.SidewalkOffset, pb - h * r - right * o.SidewalkOffset), 0f, index * 4L + 3);
             return road;
         }
 

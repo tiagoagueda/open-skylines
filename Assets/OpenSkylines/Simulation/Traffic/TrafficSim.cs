@@ -29,6 +29,9 @@ namespace OpenSkylines.Simulation.Traffic
         public int Reroutes;
         public int GridlockRemovals;
         public int StuckRemovals;
+
+        /// <summary>Trips dropped because a road edit removed their lane or their only way.</summary>
+        public int EditRemovals;
         public int GridlocksFound;
         public double TripSeconds;
     }
@@ -110,7 +113,13 @@ namespace OpenSkylines.Simulation.Traffic
 
         public TrafficNetwork Network => m_Network;
         public Pathfinder Pathfinder => m_Pathfinder;
-        public TrafficStats Stats { get; } = new();
+        public TrafficStats Stats { get; private set; } = new();
+
+        /// <summary>
+        /// The traffic this one replaced after a road edit (<see cref="Rebuild"/>), so
+        /// freight can follow its trucks across; null otherwise. Only one step back is kept.
+        /// </summary>
+        public TrafficSim Predecessor { get; private set; }
         public ulong Tick { get; private set; }
         public DetailMode Detail { get; private set; }
 
@@ -284,6 +293,137 @@ namespace OpenSkylines.Simulation.Traffic
                 position = path.PointAt(path.Length - d);
                 direction = -path.DirectionAt(path.Length - d);
             }
+        }
+
+        // ---------------------------------------------------------------- road edits
+
+        /// <summary>
+        /// Traffic on a rebuilt network after the roads changed. Lanes are matched by
+        /// <see cref="Lane.RoadId"/> (the road lane's stable key); every agent keeps its
+        /// id, its place (scaled to the new lane length; agents inside a junction move
+        /// to the start of the lane they were turning into) and its destination, and
+        /// gets a new route. Agents whose lane or destination is gone, or that have no
+        /// way left, are dropped (<see cref="TrafficStats.EditRemovals"/>). Junction
+        /// requests start over.
+        /// </summary>
+        public static TrafficSim Rebuild(TrafficSim old, TrafficNetwork network)
+        {
+            var sim = new TrafficSim(network) { Tick = old.Tick, Stats = old.Stats };
+            sim.SetDetail(old.Detail, old.DetailArea);
+            old.Predecessor = null;
+            sim.Predecessor = old;
+
+            var byKey = new Dictionary<long, int>();
+            foreach (Lane lane in network.Lanes)
+            {
+                byKey.TryAdd(lane.RoadId, lane.Id);
+            }
+
+            bool Map(int oldLane, float oldDistance, out int newLane, out float newDistance)
+            {
+                Lane before = old.m_Network.Lanes[oldLane];
+                newDistance = 0f;
+                if (!byKey.TryGetValue(before.RoadId, out newLane))
+                {
+                    return false;
+                }
+
+                float length = network.Lanes[newLane].Length;
+                newDistance = before.Length > 0f ? math.clamp(oldDistance / before.Length * length, 0f, length) : 0f;
+                return true;
+            }
+
+            foreach (TrafficAgent previous in old.m_Agents)
+            {
+                var agent = new TrafficAgent
+                {
+                    Id = previous.Id,
+                    Mode = previous.Mode,
+                    Profile = previous.Profile,
+                    DepartTick = previous.DepartTick,
+                    SpawnTick = previous.SpawnTick,
+                    Finished = true,
+                    Arrived = previous.Arrived,
+                };
+                sim.m_Agents.Add(agent);
+                if (previous.Finished)
+                {
+                    continue;
+                }
+
+                // Where it is now, in lane coordinates (from the lane's start).
+                RouteStep at = previous.Spawned ? previous.CurrentStep : previous.Route.Steps[0];
+                int laneId;
+                float along;
+                if (old.m_Network.IsTurnTraversable(at.Traversable))
+                {
+                    RouteStep next = previous.Route.Steps[previous.Step + 1];
+                    laneId = next.Traversable;
+                    along = next.Forward ? 0f : old.m_Network.Lanes[laneId].Length;
+                }
+                else
+                {
+                    laneId = at.Traversable;
+                    float travelled = previous.Spawned ? old.CurrentDistance(previous) : previous.Route.StartOffset;
+                    along = at.Forward ? travelled : old.m_Network.Lanes[laneId].Length - travelled;
+                }
+
+                Route route = null;
+                if (Map(laneId, along, out int startLane, out float startDist) && Map(previous.EndLane, previous.EndDistance, out int endLane, out float endDist))
+                {
+                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist);
+                    agent.EndLane = endLane;
+                    agent.EndDistance = endDist;
+                }
+
+                if (route == null)
+                {
+                    sim.Stats.EditRemovals++;
+                    continue;
+                }
+
+                agent.Finished = false;
+                agent.Route = route;
+                if (previous.Spawned)
+                {
+                    sim.Place(agent, previous.Speed);
+                }
+                else
+                {
+                    sim.m_Pending.Add(agent.Id);
+                }
+            }
+
+            return sim;
+        }
+
+        /// <summary>Puts an agent on its route's first step without checking for room (after a road edit).</summary>
+        void Place(TrafficAgent agent, float speed)
+        {
+            int trav = agent.Route.Steps[0].Traversable;
+            float d = agent.Route.StartOffset;
+            int insertAt = 0;
+            if (agent.IsVehicle)
+            {
+                List<int> queue = m_Queues[trav];
+                insertAt = queue.Count;
+                for (int i = 0; i < queue.Count; i++)
+                {
+                    if (CurrentDistance(m_Agents[queue[i]]) < d)
+                    {
+                        insertAt = i;
+                        break;
+                    }
+                }
+
+                m_Reserved[trav] += agent.Profile.Footprint;
+            }
+
+            agent.Spawned = true;
+            agent.LastProgressTick = Tick;
+            int slot = m_Active.BinarySearch(agent.Id);
+            m_Active.Insert(slot < 0 ? ~slot : slot, agent.Id);
+            Enter(agent, 0, d, speed, insertAt);
         }
 
         // ---------------------------------------------------------------- spawning

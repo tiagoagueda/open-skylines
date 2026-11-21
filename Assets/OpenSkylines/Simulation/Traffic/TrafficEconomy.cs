@@ -97,19 +97,30 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            // The network was replaced: goods on trucks that no longer exist arrive now.
+            // The network was replaced. After a road edit the trucks keep their ids in the new
+            // traffic and stay on the road; goods on trucks that no longer exist arrive now.
             ulong now = m_Tick();
             if (m_Bound != null)
             {
                 m_Bound.TripEnded -= OnTripEnded;
+                bool followed = sim != null && sim.Predecessor == m_Bound;
                 var agents = new List<int>(m_InTransit.Keys);
                 agents.Sort();
                 foreach (int agent in agents)
                 {
+                    if (followed && agent < sim.Agents.Count && !sim.Agents[agent].Finished)
+                    {
+                        continue;
+                    }
+
                     m_Arrivals.Add((now, m_Sequence++, m_InTransit[agent]));
+                    m_InTransit.Remove(agent);
                 }
 
-                m_InTransit.Clear();
+                if (!followed)
+                {
+                    m_InTransit.Clear();
+                }
             }
 
             m_Bound = sim;
