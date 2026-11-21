@@ -11,6 +11,19 @@ are marked **Open**.
 - Underground is as rich as above ground; tunnelling is easier in soft
   ground than in bedrock; resources lie at real depths.
 
+## Geology (built 21 November 2026)
+
+Every map has a geology layer: one unit per 64 m cell out of 15 European
+units (alluvium, coastal marsh, dune sand, glacial till, clay vale, chalk,
+limestone, sandstone, marl basin, granite, schist, volcanic, coal
+measures, peat bog, salt basin), each a sequence of layers of 19 materials
+down to bedrock, with a water table and possible deposits. Invented maps
+generate it from their seed and terrain; real maps do the same from their
+real terrain until real geology data is imported; the scenario editor
+repaints it. The
+model, the numbers and how other systems read it are in
+[GEOLOGY.md](../GEOLOGY.md).
+
 ## Digging (decided 19 November 2026)
 
 - The player chooses the construction method: cut-and-cover (cheap, but
@@ -90,10 +103,14 @@ are marked **Open**.
 - Each level below the first costs the ruleset's `deeper_level_premium`
   more a bay (15 % by default): deeper excavation, more shoring, more
   pumping.
-- **Ground.** Until maps have subsurface layers, a floor below mean sea
-  level stands for working below the water table and costs 30 % more
-  (`TransportEditor.GroundFactorBp`). Geology replaces this stand-in: soil,
-  rock and the water table at the site set the factor.
+- **Ground.** The geology at the site sets the price
+  (`Excavation.GroundFactorBp`, see [GEOLOGY.md](../GEOLOGY.md)): 40 % of a
+  car park's price is digging and ground support, which scales with the
+  soil and rock down to its raft (granite costs about 4.5 times as much to
+  dig as clay or sand); below the water table it also needs sealing and
+  pumping, worst in sand and gravel. A box in wet sand costs about 30 %
+  more, one in granite about 2.4 times. (Until 21 November 2026 a floor
+  below mean sea level stood in for the water table at a flat +30 %.)
 - It stands on no road, building or utility above it; clash checks with
   tunnels and pipes join it once underground works have 3D envelopes.
 - Building foundations take part in the clash checks above.

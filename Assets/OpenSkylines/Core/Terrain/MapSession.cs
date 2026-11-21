@@ -1,4 +1,7 @@
 using System;
+using OpenSkylines.Core.Geology;
+using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Underground;
 using UnityEngine;
 
 namespace OpenSkylines.Core.Terrain
@@ -29,11 +32,20 @@ namespace OpenSkylines.Core.Terrain
             Current = map ?? throw new ArgumentNullException(nameof(map));
             Name = name;
             Folder = folder;
+            // The ground under the map, for the underground tools, utilities and costs.
+            MapGeology.Current = GeologyLayer.ModelFor(map);
+            GroundModel.Current = MapGeology.Current;
             Opened?.Invoke(map);
         }
 
         public static void Close()
         {
+            if (Current != null && GroundModel.Current == MapGeology.Current)
+            {
+                GroundModel.Current = null;
+            }
+
+            MapGeology.Current = null;
             Current?.Dispose();
             Current = null;
             Name = null;

@@ -884,6 +884,166 @@ msgstr ""
 msgid "The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Geology/Excavation.cs
+msgid "raft"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/Excavation.cs
+msgid "piled"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/Excavation.cs
+msgid "shallow"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Alluvium"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Coastal marsh"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Dune sand"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Glacial till"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Clay vale"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Chalk"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Limestone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Sandstone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Marl basin"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Granite"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Schist"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Volcanic"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Coal measures"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Peat bog"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Salt basin"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Sand and gravel"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Brick clay"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Building stone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Coal"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Oil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Natural gas"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Metal ore"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Salt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Geothermal"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Made ground"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Topsoil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Peat"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Clay"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Silt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Sand"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Gravel"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Till"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Marl"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Mudstone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Tuff"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Basalt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Rock salt"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Modding/ModManifestDraft.cs
 msgid "The package must contain something: assets, Lua or C#."
 msgstr ""
@@ -2578,6 +2738,52 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GameConsole.cs
 msgid "Type help for the commands."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "Shows the ground under where the camera looks (or a map point): layers, water table, wells, deposits and foundations; lists the geology units; or repaints one in the scenario editor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "No map is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Unknown unit {0}. Try 'geology units'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "Geology can only be changed in the scenario editor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Painting {0} within {1} m of {2}, {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "{0} at {1}, {2}: ground {3} m above the sea, water table {4} m down, {5} ‰ of rain recharges it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "and below"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "A well 50 m deep: {0} m³ a day. Digging 0-10 m costs {1} % of the ordinary price."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "A 30 m building needs {0} foundations, {1} m deep."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Deposit: {0}, {1} to {2} m down, grade {3} ‰."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
