@@ -36,6 +36,9 @@ ICONS = sorted(set("""
     graduation-cap armchair hand-heart blocks chart-no-axes-column
     utility-pole cable rows-3 plug-zap plug sun droplet droplets cylinder chevrons-up trash-2
     building blocks store warehouse tractor trees paintbrush construction trash-2
+    folder-open package package-plus file-up ruler save circle-check store briefcase
+    ticket tractor hospital train-front user rotate-ccw grid-3x3 scan link ban tag
+    gamepad-2 trophy box
 """.split()))
 
 
