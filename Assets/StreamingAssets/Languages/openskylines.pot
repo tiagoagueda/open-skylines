@@ -2411,7 +2411,7 @@ msgid "off"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
-msgid "Traffic: a demo street grid with trips, where traffic moves every tick, statistics."
+msgid "Traffic: random trips on your roads, a demo street grid, where traffic moves every tick, statistics."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
@@ -2437,7 +2437,16 @@ msgid "Use: traffic detail all, traffic detail none or traffic detail view."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
-msgid "Traffic cleared."
+msgid "No roads with lanes yet. Build some roads, or try: traffic demo"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+#, csharp-format
+msgid "Adding {0} trips between random points of the roads, leaving over the next five minutes."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
+msgid "Traffic cleared: it starts over on your roads."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
@@ -2450,7 +2459,7 @@ msgid "{0} moving ({1} every tick, {2} by events), {3} waiting to leave · {4} a
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
-msgid "Use: traffic demo, traffic detail view, traffic stats or traffic clear."
+msgid "Use: traffic trips, traffic demo, traffic detail view, traffic stats or traffic clear."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
