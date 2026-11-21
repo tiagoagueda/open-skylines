@@ -351,8 +351,9 @@ def department_store(m):
         m.windows("glass", side, hw, hd, [0.5], 4.0, 3.4, 5.0, margin=1.5)
     for i in range(1, n):
         for side in ("front", "right", "left"):
-            m.facade_box("window", side, hw, hd, -hw + 2.0, hw - 2.0, i * st + 1.0, i * st + 3.6, 0.06)
-            m.facade_box("render_cream", side, hw, hd, -hw + 1.0, hw - 1.0, i * st + 3.6, i * st + 4.5, 0.3)
+            half = hw if side == "front" else hd  # each wall's own length
+            m.facade_box("window", side, hw, hd, -half + 2.0, half - 2.0, i * st + 1.0, i * st + 3.6, 0.06)
+            m.facade_box("render_cream", side, hw, hd, -half + 1.0, half - 1.0, i * st + 3.6, i * st + 4.5, 0.3)
     m.facade_box("awning_blue", "front", hw, hd, -8.0, 8.0, top - 3.0, top - 1.0, 0.3)  # name sign
     m.box("concrete_dark", -hw + 3.0, -hw + 10.0, 0.0, 4.0, -hd - 0.08, -hd + 0.02)  # deliveries
     m.cbox("aluminium", 10.0, -6.0, 14.0, 10.0, top + 1.0, top + 4.0)
@@ -608,7 +609,12 @@ def hospital(m):
     for side in ("front", "back"):
         m.windows("window", side, hw, hd, sills(0, st, n), 2.0, 1.6, 3.4)
     m.box("concrete_light", -hw, hw, 0.0, 2 * st, -hd - 30.0, -hd)  # clinic wing
-    m.windows("window", "left", hw, hd + 30.0, [1.0, st + 1.0], 2.0, 1.6, 3.4)
+    for y in (1.0, st + 1.0):  # windows on the wing's own walls: its back and both ends
+        for x in [(-hw + 2.0 + i * 3.4) for i in range(20)]:
+            m.box("window", x, x + 2.0, y, y + 1.6, -hd - 30.06, -hd - 29.98)
+        for z in [(-hd - 28.0 + i * 3.4) for i in range(8)]:
+            for x0, x1 in ((-hw - 0.06, -hw + 0.02), (hw - 0.02, hw + 0.06)):
+                m.box("window", x0, x1, y, y + 1.6, z, z + 2.0)
     m.frustum("concrete", -20.0, 0.0, 8.0, 8.0, top, top + 1.2, seg=12)  # helipad
     m.frustum("paint_white", -20.0, 0.0, 6.0, 6.0, top + 1.2, top + 1.25, seg=12)
     m.box("concrete_dark", 20.0, 32.0, 4.0, 4.4, hd, hd + 8.0)  # ambulance canopy
@@ -628,7 +634,8 @@ def fire_station(m):
         m.box("red_paint", x - 2.0, x + 2.0, 0.0, 4.5, hd - 0.02, hd + 0.08)
     m.windows("window", "front", hw, hd, [5.6], 1.4, 1.6, 2.4, margin=1.0)
     m.box("concrete_light", hw - 7.0, hw - 1.0, 0.0, 19.0, -hd + 1.0, -hd + 7.0)  # drill tower
-    m.windows("window", "right", hw - 1.0, 4.0, [3.0, 7.0, 11.0, 15.0], 1.4, 2.0, 3.0, margin=1.0)
+    for y in (3.0, 7.0, 11.0, 15.0):  # on the drill tower's outer face
+        m.box("window", hw - 1.02, hw - 0.94, y, y + 2.0, -hd + 3.3, -hd + 4.7)
 
 
 @city("police-station", "Police station",
@@ -689,8 +696,9 @@ def parish_church(m):
     m.gable_roof("slate", -6.4, 6.4, -24.2, -16.0, 8.0, 5.0, along="z")
     m.box("render_grey", -3.5, 3.5, 0.0, 28.0, 12.0, 19.0)  # tower
     m.pyramid_roof("copper_green", -3.8, 3.8, 11.7, 19.3, 28.0, 14.0)
-    for side in ("left", "right"):
-        m.windows("glass", side, 8.0, 14.0, [3.0], 1.4, 6.0, 4.5, margin=2.5)
+    for x0, x1 in ((-8.06, -7.98), (7.98, 8.06)):  # tall nave windows along both sides
+        for z in [(-14.0 + i * 4.5) for i in range(6)]:
+            m.box("glass", x0, x1, 3.0, 9.0, z, z + 1.4)
     m.box("door", -1.2, 1.2, 0.0, 4.0, 18.98, 19.06)
     m.box("glass", -1.0, 1.0, 20.0, 23.0, 18.98, 19.06)
 
