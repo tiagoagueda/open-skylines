@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
@@ -74,6 +75,7 @@ namespace OpenSkylines.UI
                 SaveFile file = Capture(world.EntityManager, title, autosave, warnings);
                 string path = PathFor(title);
                 file.WriteFile(path);
+                MarkSaved();
                 foreach (string w in warnings)
                 {
                     Debug.LogWarning("OpenSkylines: " + w);
@@ -87,6 +89,50 @@ namespace OpenSkylines.UI
                 errors.Add(Translations.T("Could not save: {0}", e.Message));
                 return null;
             }
+        }
+
+        static ulong? s_SavedTick;
+        static int s_SavedCommands;
+
+        /// <summary>
+        /// Remembers the running city as it is now as saved: after every save
+        /// (autosaves too) and when a city opens, so leaving it only asks to
+        /// save when something happened since.
+        /// </summary>
+        public static void MarkSaved()
+        {
+            s_SavedTick = CurrentTick();
+            s_SavedCommands = CommandQueue.History.Count;
+        }
+
+        /// <summary>
+        /// True when the running city has played on (its tick moved) or taken a
+        /// command since it was last saved or opened. Cheap: no hashing.
+        /// </summary>
+        public static bool HasUnsavedChanges
+        {
+            get
+            {
+                if (!MapSession.HasMap)
+                {
+                    return false;
+                }
+
+                return s_SavedTick == null || CurrentTick() != s_SavedTick ||
+                       CommandQueue.History.Count != s_SavedCommands || CommandQueue.PendingCount > 0;
+            }
+        }
+
+        static ulong CurrentTick()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return 0;
+            }
+
+            using EntityQuery query = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            return query.TryGetSingleton(out SimClock clock) ? clock.Tick : 0;
         }
 
         /// <summary>The file a save with this title goes to (characters a file name cannot hold are replaced).</summary>
@@ -232,7 +278,7 @@ namespace OpenSkylines.UI
         static void Install()
         {
             GameCatalog.ListSaves = List;
-            GameCatalog.Open = (entry, errors) => GameFlow.LoadGame(entry.Path, errors);
+            GameCatalog.Open = (entry, errors) => GameFlow.AskThenLoadGame(entry.Path, entry.Title, errors);
             GameCatalog.Delete = Delete;
         }
     }

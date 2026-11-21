@@ -34,7 +34,7 @@ namespace OpenSkylines.UI
                     string path = SaveGames.Find(name);
                     if (path == null) return Translations.T("No save called '{0}'.", name);
                     var errors = new List<string>();
-                    return GameFlow.LoadGame(path, errors) ? Translations.T("Opening {0}", name) : string.Join(" ", errors);
+                    return GameFlow.AskThenLoadGame(path, name, errors) ? Translations.T("Opening {0}", name) : string.Join(" ", errors);
                 },
             });
 

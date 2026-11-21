@@ -211,12 +211,102 @@ namespace OpenSkylines.UI
 
         public static void Quit()
         {
+            s_QuitConfirmed = true;
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
 #else
             Application.Quit();
 #endif
         }
+
+        // ---------- Asking to save before leaving a city ----------
+
+        /// <summary>
+        /// Set by the HUD while a city runs: asks whether to save first, then
+        /// calls the action it is given (after saving, or straight away), or
+        /// nothing when the player cancels.
+        /// </summary>
+        public static System.Action<System.Action> AskBeforeLeaving;
+
+        static bool s_QuitConfirmed;
+
+        /// <summary>
+        /// Runs <paramref name="leave"/> now, or once the player has chosen to
+        /// save or not when the city has changed since it was last saved.
+        /// </summary>
+        public static void LeaveCity(System.Action leave)
+        {
+            if (InMenu || AskBeforeLeaving == null || !SaveGames.HasUnsavedChanges)
+            {
+                leave();
+                return;
+            }
+
+            AskBeforeLeaving(leave);
+        }
+
+        /// <summary>The pause menu's "Quit to the main menu": asks to save first.</summary>
+        public static void AskThenReturnToMenu() => LeaveCity(ReturnToMenu);
+
+        /// <summary>The pause menu's "Quit the game": asks to save first.</summary>
+        public static void AskThenQuit() => LeaveCity(Quit);
+
+        /// <summary>
+        /// Opens a saved game, asking first to save the running city. Returns
+        /// false with reasons when it fails straight away; once the player
+        /// was asked, a later failure is posted to the timeline instead.
+        /// </summary>
+        public static bool AskThenLoadGame(string path, string title, List<string> errors)
+        {
+            if (InMenu || AskBeforeLeaving == null || !SaveGames.HasUnsavedChanges)
+            {
+                return LoadGame(path, errors);
+            }
+
+            AskBeforeLeaving(() =>
+            {
+                var late = new List<string>();
+                if (!LoadGame(path, late))
+                {
+                    NotificationFeed.Post(CalendarNow(), NotificationArea.General, Importance.Warning,
+                        Translations.T("Could not open {0}", title), string.Join(" ", late));
+                }
+            });
+            return true;
+        }
+
+        static long CalendarNow()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return 0;
+            using EntityQuery query = world.EntityManager.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+        }
+
+        // The window's close button and Alt+F4 ask too.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void InstallQuitGuard()
+        {
+            s_QuitConfirmed = false;
+            AskBeforeLeaving = null;
+            Application.wantsToQuit -= WantsToQuit;
+            Application.wantsToQuit += WantsToQuit;
+        }
+
+        static bool WantsToQuit()
+        {
+            // Unattended runs (a screenshot from the command line) quit on their own.
+            if (s_QuitConfirmed || Application.isBatchMode || HasSwitch("-osscreenshot") ||
+                InMenu || AskBeforeLeaving == null || !SaveGames.HasUnsavedChanges)
+            {
+                return true;
+            }
+
+            AskBeforeLeaving(Quit);
+            return false;
+        }
+
+        static bool HasSwitch(string name) => System.Environment.GetCommandLineArgs().Contains(name);
 
         public static string PaceName(CalendarPace pace) => pace switch
         {

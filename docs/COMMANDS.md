@@ -26,7 +26,7 @@ closes. Commands are not case sensitive.
 | `sound [list [prefix]\|play <id>\|ambience\|reload]` | Lists the sounds of the loaded packages (and their problems), plays one, shows the ambience levels playing now, or reads the sound packages again | This computer |
 | `version` | Shows the game and Unity versions | Read only |
 | `save [name]` | Saves the city; without a name, under the map's name and date | Saves folder |
-| `load <name>` | Opens a saved game, by its name or file | Leaves the city and opens the save |
+| `load <name>` | Opens a saved game, by its name or file | Leaves the city (asking to save first if it has changed) and opens the save |
 | `saves` | Lists the saved games, newest first | Read only |
 | `autosave [minutes\|off]` | Shows or sets the minutes of play between autosaves (saved in `settings.json`) | This computer |
 | `statehash` | Shows a hash of the whole simulation state, to compare two runs (see [SAVES.md](SAVES.md)) | Read only |
@@ -112,9 +112,9 @@ games stay deterministic and replay the same. Systems add commands with
 | , and . | Slower or faster game speed (1×, 2×, 4×) |
 | F6 | Change the calendar pace (1 day, 1 week or 1 month per hour) |
 | Esc | Cancel the current road or tool; with no tool on, open the pause menu |
-| F10 | Open or close the pause menu |
+| F10 | Open or close the pause menu (its Quit buttons ask to save first if the city has changed) |
 | F5 | Quicksave (to the save called Quicksave) |
-| F8 | Open the quicksave |
+| F8 | Open the quicksave (asks to save the running city first if it has changed) |
 | 1 | Road tool (straight) |
 | 2 | Road tool (curved) |
 | 3 | Bulldoze |

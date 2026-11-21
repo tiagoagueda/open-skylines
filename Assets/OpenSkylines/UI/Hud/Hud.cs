@@ -106,6 +106,7 @@ namespace OpenSkylines.UI
             Build();
             ToolCoordinator.GameUiShowsToolbar = true;
             ToolCoordinator.PointerOverUi = screen => Ui.IsPointerOver(m_Root, screen);
+            GameFlow.AskBeforeLeaving = AskToSave;
             HudRegistry.Changed += MarkToolbarDirty;
             Translations.Changed += Rebuild;
 
@@ -118,6 +119,7 @@ namespace OpenSkylines.UI
             ToolCoordinator.GameUiShowsToolbar = false;
             ToolCoordinator.PointerOverUi = null;
             AudioSystem.CoveredByMenu = false;
+            if (GameFlow.AskBeforeLeaving == (System.Action<System.Action>)AskToSave) GameFlow.AskBeforeLeaving = null;
             HudRegistry.Changed -= MarkToolbarDirty;
             Translations.Changed -= Rebuild;
 
@@ -558,8 +560,8 @@ namespace OpenSkylines.UI
             panel.Add(Ui.Button("Settings", ShowSettings, "os-menu-item"));
             panel.Add(Ui.Button("Save", ShowSave, "os-menu-item"));
             panel.Add(Ui.Button("Load", ShowLoad, "os-menu-item"));
-            panel.Add(Ui.Button("Quit to the main menu", GameFlow.ReturnToMenu, "os-menu-item"));
-            panel.Add(Ui.Button("Quit the game", GameFlow.Quit, "os-menu-item", "os-quiet"));
+            panel.Add(Ui.Button("Quit to the main menu", GameFlow.AskThenReturnToMenu, "os-menu-item"));
+            panel.Add(Ui.Button("Quit the game", GameFlow.AskThenQuit, "os-menu-item", "os-quiet"));
             m_PauseMenu.Add(panel);
             m_Root.Add(m_PauseMenu);
         }
@@ -594,7 +596,10 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>The pause menu's save page: a name (the map and date by default) and a Save button.</summary>
-        void ShowSave()
+        void ShowSave() => ShowSave(null);
+
+        /// <summary>The save page; once saved, <paramref name="then"/> runs (leaving the city) instead of resuming.</summary>
+        void ShowSave(System.Action then)
         {
             if (m_PauseMenu == null)
             {
@@ -628,6 +633,12 @@ namespace OpenSkylines.UI
                 }
 
                 NotificationFeed.Post(CalendarNow(), NotificationArea.General, Importance.Info, Translations.T("Saved {0}", title));
+                if (then != null)
+                {
+                    LeaveAfterPrompt(then);
+                    return;
+                }
+
                 BackToPauseMenu();
                 SetPauseMenu(false);
             }, "os-primary");
@@ -639,6 +650,53 @@ namespace OpenSkylines.UI
             panel.Add(error);
             panel.Add(Ui.Box("os-footer").With(Ui.Button("Back", BackToPauseMenu), Ui.Box("os-grow"), save));
             m_PauseMenu.Add(panel);
+        }
+
+        /// <summary>
+        /// Asks whether to save before leaving the city (to the main menu, the
+        /// desktop or another save): save first (the save page, then leave),
+        /// leave without saving, or stay. Set as <see cref="GameFlow.AskBeforeLeaving"/>.
+        /// </summary>
+        void AskToSave(System.Action leave)
+        {
+            if (m_Root == null)
+            {
+                leave();
+                return;
+            }
+
+            bool fromMenu = m_PauseMenu != null;
+            SetPauseMenu(true);
+            m_PauseMenu.Clear();
+            var panel = Ui.Box("os-panel", "os-modal", "os-col");
+            panel.style.width = 360;
+            panel.Add(Ui.Box("os-row").With(new Icon(IconKind.Save) { style = { marginRight = 10 } }, Ui.Text("Save first?", "os-h2")));
+            panel.Add(ChoiceButton(IconKind.Save, "Save", () => ShowSave(leave), "os-primary"));
+            panel.Add(ChoiceButton(IconKind.Ban, "Don't save", () => LeaveAfterPrompt(leave), "os-danger"));
+            panel.Add(ChoiceButton(IconKind.Restore, "Cancel", () =>
+            {
+                if (fromMenu) BackToPauseMenu();
+                else SetPauseMenu(false);
+            }, "os-quiet"));
+            m_PauseMenu.Add(panel);
+        }
+
+        void LeaveAfterPrompt(System.Action leave)
+        {
+            SetPauseMenu(false);
+            leave();
+        }
+
+        /// <summary>A menu button with a pictogram before its (short) text.</summary>
+        static Button ChoiceButton(IconKind icon, [Localised] string english, System.Action clicked, string extraClass)
+        {
+            var button = new Button(clicked);
+            button.AddToClassList("os-menu-item");
+            button.AddToClassList("os-choice");
+            button.AddToClassList(extraClass);
+            button.Add(new Icon(icon));
+            button.Add(Ui.Text(english));
+            return button;
         }
 
         /// <summary>The pause menu's load page: the same list as the start menu's.</summary>

@@ -154,6 +154,15 @@ changes anything:
 - The pause menu (Esc) has **Save** (a name, the map and date by default;
   pressing again replaces an existing save) and **Load** (the same list as the
   start menu's Load page, with Delete).
+- **Leaving asks to save.** Quitting to the main menu or the desktop (pause
+  menu, the window's close button, Alt+F4) and opening another save from a
+  city (Load, F8, the `load` command) first ask: save (the Save page, then
+  leave; a failed save stays), don't save, or cancel. Nothing is asked when
+  the city has not changed since it was last saved, autosaved or opened:
+  `SaveGames.HasUnsavedChanges` compares the tick and the command count with
+  those at that moment. The HUD shows the question
+  (`GameFlow.AskBeforeLeaving`); unattended runs (`-batchmode`,
+  `-osscreenshot`) quit without asking.
 
 ## Determinism checks
 

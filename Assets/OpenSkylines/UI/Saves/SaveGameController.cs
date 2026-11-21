@@ -15,7 +15,8 @@ namespace OpenSkylines.UI
     /// <summary>
     /// Lives in the city: autosaves every few minutes of play (time while the
     /// game is not paused, <see cref="UserSettings.AutosaveMinutes"/>) into
-    /// rotating slots, and handles quicksave (F5) and quickload (F8).
+    /// rotating slots, and handles quicksave (F5) and quickload (F8, which asks
+    /// to save the running city first when it has changed).
     /// </summary>
     public sealed class SaveGameController : MonoBehaviour
     {
@@ -40,6 +41,9 @@ namespace OpenSkylines.UI
 
             new GameObject("Saves").AddComponent<SaveGameController>();
         }
+
+        // A city that has just opened (new or loaded) has nothing to save yet.
+        void Start() => SaveGames.MarkSaved();
 
         void Update()
         {
@@ -98,7 +102,7 @@ namespace OpenSkylines.UI
             }
 
             var errors = new List<string>();
-            if (!GameFlow.LoadGame(path, errors))
+            if (!GameFlow.AskThenLoadGame(path, SaveGames.QuicksaveTitle, errors))
             {
                 Notify(Importance.Warning, Translations.T("Could not open {0}", SaveGames.QuicksaveTitle), string.Join(" ", errors));
             }
