@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Underground;
 using OpenSkylines.Simulation.Roads;
