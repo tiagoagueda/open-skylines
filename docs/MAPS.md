@@ -110,7 +110,8 @@ OpenSkylines.exe -osrealmap 38.72,-9.14,40000,30000,Lisbon
 ```
 
 Land use is downloaded and seeded the same way (`-osimport-landuse` when
-importing from local files). Lisbon builds this way in about three minutes on
+importing from local files); the same file gives the geology hints
+(wetlands, dunes, quarries, see [GEOLOGY.md](GEOLOGY.md)). Lisbon builds this way in about three minutes on
 the first run; its land use alone is a 73 MB download, so very large maps
 will need the land-use query split into pieces. The
 in-game version (point at a place, draw the rectangle) comes with the main

@@ -77,10 +77,22 @@ stored; it is regenerated, and only changes save.
 
 ### Real maps
 
-For now real maps are generated the same way from their real terrain
-(their seed comes from the map's place), so valleys, coasts and mountains
-are right but the bedrock is invented. Cells an import leaves unknown
-always fall back to the generator, so imported data can be partial.
+Real maps are generated the same way from their real terrain (their seed
+comes from the map's place), so valleys, coasts and mountains are right,
+and OpenStreetMap corrects them where it knows better. The import reads the
+land-use file it already downloads (`GeologyHints`) and writes the hints
+as the map's `layers/geology`: bogs and fens become peat bog, marshes and
+other wetlands coastal marsh, swamps alluvium, sand, dunes and sandy
+beaches dune sand, and quarries and bare rock that say what they dig or
+expose (`resource=*`, `rock=*`, `geological=*`) the matching unit, spread
+over at least 400 m around them because a quarry shows the rock of the
+country (sand and gravel pits only mark their own terrace). Cells with no
+hint stay unknown and fall back to the generator, so imported data can be
+partial. Maps imported before 21 November 2026 have no hints and are fully
+generated; import them again to get them.
+
+A real lithology map (bedrock from a geological survey) is not imported
+yet; that is the next step.
 
 ### Scenario editor
 

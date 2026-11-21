@@ -293,5 +293,32 @@ namespace OpenSkylines.Tests
             Assert.That(gen.UnitAt(0f, -20_500f), Is.EqualTo(GeologyUnit.CoastalMarsh), "shallow sea floor");
             Assert.That(gen.UnitAt(0f, 5_000f), Is.EqualTo(gen.ProvinceAt(0.0, 5_000.0)), "hillside shows the bedrock province");
         }
+
+        // ------------------------------------------------------------ OpenStreetMap hints
+
+        static (GeologyUnit unit, float halo)? Hint(params string[] kv)
+        {
+            var tags = new Dictionary<string, string>();
+            for (int i = 0; i + 1 < kv.Length; i += 2) tags[kv[i]] = kv[i + 1];
+            return GeologyHints.Classify(tags);
+        }
+
+        [Test]
+        public void OpenStreetMapTagsHintAtTheGround()
+        {
+            Assert.That(Hint("natural", "wetland", "wetland", "bog")?.unit, Is.EqualTo(GeologyUnit.PeatBog));
+            Assert.That(Hint("natural", "wetland", "wetland", "saltmarsh")?.unit, Is.EqualTo(GeologyUnit.CoastalMarsh));
+            Assert.That(Hint("natural", "wetland")?.unit, Is.EqualTo(GeologyUnit.CoastalMarsh));
+            Assert.That(Hint("natural", "beach")?.unit, Is.EqualTo(GeologyUnit.DuneSand));
+            Assert.That(Hint("natural", "beach", "surface", "pebbles"), Is.Null);
+            Assert.That(Hint("landuse", "quarry", "resource", "granite")?.unit, Is.EqualTo(GeologyUnit.Granite));
+            Assert.That(Hint("landuse", "quarry", "resource", "granite")?.halo, Is.EqualTo(GeologyHints.MinHalo));
+            Assert.That(Hint("landuse", "quarry", "resource", "gravel;sand")?.unit, Is.EqualTo(GeologyUnit.Alluvium));
+            Assert.That(Hint("landuse", "quarry", "resource", "gravel")?.halo, Is.EqualTo(0f), "a gravel pit marks a terrace, not a region");
+            Assert.That(Hint("natural", "bare_rock", "rock", "Limestone")?.unit, Is.EqualTo(GeologyUnit.Limestone));
+            Assert.That(Hint("landuse", "quarry"), Is.Null, "a quarry that does not say what it digs says nothing");
+            Assert.That(Hint("landuse", "residential", "resource", "granite"), Is.Null);
+            Assert.That(Hint("highway", "primary"), Is.Null);
+        }
     }
 }
