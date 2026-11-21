@@ -591,6 +591,9 @@ the ranges (Monsanto 60 km TV, 70 km radio; Monte da Virgem 80 km and
 radio horizon by the game. Transmitter powers are left out until a
 reliable public source gives them.
 
+The structures still to build, 100 of them from across Europe, are listed
+in [LANDMARKS.md](LANDMARKS.md).
+
 ```
 python3 Tools/assets/landmarks_portugal.py [--list]
 ```
