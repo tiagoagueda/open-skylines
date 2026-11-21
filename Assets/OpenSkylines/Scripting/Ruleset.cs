@@ -60,6 +60,9 @@ namespace OpenSkylines.Scripting
         /// <summary>Railway engineering per kind (gauge, speed, spacing, limits, power, costs) from the <c>rail</c> table; owners and running sides are added by Rules.RailRulesOf.</summary>
         public Core.Rail.RailRules Rail { get; private set; }
 
+        /// <summary>Road building, upkeep and demolition prices from the <c>road_costs</c> table; owners are added by Rules.RoadCostRulesOf.</summary>
+        public Core.Roads.RoadCostRules RoadCosts { get; private set; }
+
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
         readonly LuaSandbox m_Sandbox;
@@ -203,6 +206,7 @@ namespace OpenSkylines.Scripting
                 r.Debt = ReadDebt(reader);
                 r.TransportFacilities = ReadTransportFacilities(reader);
                 r.Rail = ReadRail(reader);
+                r.RoadCosts = ReadRoadCosts(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -669,6 +673,142 @@ namespace OpenSkylines.Scripting
 
             rules.ParkingFeePerHourCents = t.Fixed("parking_fee_per_hour", 100, rules.ParkingFeePerHourCents, 0, 100_000);
             rules.StreetParkingFeePerHourCents = t.Fixed("street_parking_fee_per_hour", 100, rules.StreetParkingFeePerHourCents, 0, 100_000);
+            return rules;
+        }
+
+        /// <summary>
+        /// The <c>road_costs</c> table, in euros: per road class (<c>classes</c>)
+        /// the structure under strips that carry vehicles per m² and the wear
+        /// factor on surface upkeep; per surface its price and yearly upkeep per
+        /// m²; utility lines, tram track and wires per metre; charge points;
+        /// upkeep rates of the supplements; demolition refunds. Left out: the
+        /// game's European defaults (docs/RULESETS.md).
+        /// </summary>
+        static Core.Roads.RoadCostRules ReadRoadCosts(LuaTableReader root)
+        {
+            Core.Roads.RoadCostRules rules = Core.Roads.RoadCostRules.Default();
+            LuaTableReader t = root.Table("road_costs");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            const long MaxCents = 100_000_000_000;
+            var known = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "classes", "footway_structure", "surfaces", "planting", "lines", "tram_track", "tram_wire", "trolleybus_wire",
+                "chargers", "upkeep", "demolition", "rework",
+            };
+            foreach ((string key, LuaValue _) in t.Entries())
+            {
+                if (!known.Contains(key))
+                {
+                    throw t.Error($"unknown entry '{key}' (expected {string.Join(", ", known.OrderBy(k => k, StringComparer.Ordinal))})");
+                }
+            }
+
+            var classes = new Dictionary<string, Core.Roads.Lanes.RoadClass>(StringComparer.Ordinal);
+            foreach (Core.Roads.Lanes.RoadClass c in (Core.Roads.Lanes.RoadClass[])Enum.GetValues(typeof(Core.Roads.Lanes.RoadClass)))
+            {
+                classes[Core.Roads.RoadCostRules.Key(c)] = c;
+            }
+
+            foreach (LuaTableReader c in t.List("classes"))
+            {
+                string id = c.String("class");
+                if (!classes.TryGetValue(id, out Core.Roads.Lanes.RoadClass roadClass))
+                {
+                    throw c.Error($"unknown class '{id}' (expected {string.Join(", ", classes.Keys.OrderBy(k => k, StringComparer.Ordinal))})");
+                }
+
+                int i = (int)roadClass;
+                rules.StructurePerSquareMetreCents[i] = c.Fixed("structure", 100, rules.StructurePerSquareMetreCents[i], 0, MaxCents);
+                rules.UpkeepFactorBp[i] = (int)c.Fixed("wear", 10_000, rules.UpkeepFactorBp[i], 0, 100_000);
+            }
+
+            rules.FootwayStructurePerSquareMetreCents = t.Fixed("footway_structure", 100, rules.FootwayStructurePerSquareMetreCents, 0, MaxCents);
+            LuaTableReader surfaces = t.Table("surfaces");
+            if (surfaces != null)
+            {
+                var byKey = new Dictionary<string, Core.Roads.Lanes.Surface>(StringComparer.Ordinal);
+                foreach (Core.Roads.Lanes.Surface sf in (Core.Roads.Lanes.Surface[])Enum.GetValues(typeof(Core.Roads.Lanes.Surface)))
+                {
+                    byKey[Core.Roads.RoadCostRules.Key(sf)] = sf;
+                }
+
+                foreach ((string key, LuaValue value) in surfaces.Entries())
+                {
+                    if (!byKey.TryGetValue(key, out Core.Roads.Lanes.Surface sf))
+                    {
+                        throw surfaces.Error($"unknown surface '{key}' (expected {string.Join(", ", byKey.Keys.OrderBy(k => k, StringComparer.Ordinal))})");
+                    }
+
+                    LuaTableReader e = surfaces.Child(value, key);
+                    rules.SurfacePerSquareMetreCents[(int)sf] = e.Fixed("cost", 100, rules.SurfacePerSquareMetreCents[(int)sf], 0, MaxCents);
+                    rules.SurfaceUpkeepPerSquareMetreCents[(int)sf] = e.Fixed("upkeep", 100, rules.SurfaceUpkeepPerSquareMetreCents[(int)sf], 0, MaxCents);
+                }
+            }
+
+            rules.PlantingPerSquareMetreCents = t.Fixed("planting", 100, rules.PlantingPerSquareMetreCents, 0, MaxCents);
+            LuaTableReader lines = t.Table("lines");
+            if (lines != null)
+            {
+                var lineKeys = Core.Roads.RoadCostRules.LineKeys;
+                foreach ((string key, LuaValue _) in lines.Entries())
+                {
+                    if (!lineKeys.Any(k => k.key == key))
+                    {
+                        throw lines.Error($"unknown line '{key}' (expected {string.Join(", ", lineKeys.Select(k => k.key))})");
+                    }
+                }
+
+                foreach ((string key, Core.Networks.UtilityKind kind, bool medium) in lineKeys)
+                {
+                    rules.LinePerMetreCents.TryGetValue((kind, medium), out long d);
+                    rules.LinePerMetreCents[(kind, medium)] = lines.Fixed(key, 100, d, 0, MaxCents);
+                }
+            }
+
+            rules.TramTrackPerMetreCents = t.Fixed("tram_track", 100, rules.TramTrackPerMetreCents, 0, MaxCents);
+            rules.TramWirePerMetreCents = t.Fixed("tram_wire", 100, rules.TramWirePerMetreCents, 0, MaxCents);
+            rules.TrolleybusWirePerMetreCents = t.Fixed("trolleybus_wire", 100, rules.TrolleybusWirePerMetreCents, 0, MaxCents);
+            LuaTableReader chargers = t.Table("chargers");
+            if (chargers != null)
+            {
+                foreach ((string key, LuaValue _) in chargers.Entries())
+                {
+                    if (!Core.Roads.RoadCostRules.ChargerKeys.Any(k => k.key == key))
+                    {
+                        throw chargers.Error($"unknown charger '{key}' (expected ac7, ac22, dc50, dc150)");
+                    }
+                }
+
+                foreach ((string key, Core.Transport.ChargerKind kind) in Core.Roads.RoadCostRules.ChargerKeys)
+                {
+                    rules.ChargerCents[(int)kind] = chargers.Fixed(key, 100, rules.ChargerCents[(int)kind], 0, MaxCents);
+                }
+            }
+
+            LuaTableReader upkeep = t.Table("upkeep");
+            if (upkeep != null)
+            {
+                rules.TreesUpkeepBp = (int)upkeep.Fixed("trees", 10_000, rules.TreesUpkeepBp, 0, 10_000);
+                rules.UtilitiesUpkeepBp = (int)upkeep.Fixed("utilities", 10_000, rules.UtilitiesUpkeepBp, 0, 10_000);
+                rules.TrackUpkeepBp = (int)upkeep.Fixed("track", 10_000, rules.TrackUpkeepBp, 0, 10_000);
+                rules.WiresUpkeepBp = (int)upkeep.Fixed("wires", 10_000, rules.WiresUpkeepBp, 0, 10_000);
+                rules.ChargersUpkeepBp = (int)upkeep.Fixed("chargers", 10_000, rules.ChargersUpkeepBp, 0, 10_000);
+            }
+
+            LuaTableReader demolition = t.Table("demolition");
+            if (demolition != null)
+            {
+                rules.RefundDays = (int)demolition.Integer("refund_days", rules.RefundDays, 0, 3650);
+                rules.RecentRefundBp = (int)demolition.Fixed("refund", 10_000, rules.RecentRefundBp, 0, 10_000);
+                rules.LaterRefundBp = (int)demolition.Fixed("later_refund", 10_000, rules.LaterRefundBp, 0, 10_000);
+                rules.DemolitionBp = (int)demolition.Fixed("cost", 10_000, rules.DemolitionBp, 0, 10_000);
+            }
+
+            rules.ReworkBp = (int)t.Fixed("rework", 10_000, rules.ReworkBp, 0, 10_000);
             return rules;
         }
 

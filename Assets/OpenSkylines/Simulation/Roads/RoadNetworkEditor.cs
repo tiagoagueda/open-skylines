@@ -203,8 +203,21 @@ namespace OpenSkylines.Simulation.Roads
         /// preview and <see cref="BuildRoad(EntityManager, Bezier3, CrossSection, RoadVerticalMode, TerraformContext, out TerraformResult, out RoadGrading.StructureResult)"/>
         /// both use it, so the preview never promises what the build refuses.
         /// </summary>
-        public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context) =>
-            Plan(em, curve, section, mode, context, estimate: true);
+        public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context)
+        {
+            RoadPlan plan = Plan(em, curve, section, mode, context, estimate: true);
+            section ??= DefaultCrossSection();
+            plan.StateRoad = RoadCosts.IsState(section);
+            if (plan.Valid && context != TerraformContext.ScenarioEditor)
+            {
+                Bezier3 flat = curve;
+                flat.A.y = flat.B.y = flat.C.y = flat.D.y = 0f;
+                plan.Construction = RoadCosts.Build(section, flat.Length());
+                plan.UpkeepPerYearCents = RoadCosts.UpkeepPerYear(section, flat.Length()).Total;
+            }
+
+            return plan;
+        }
 
         static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context, bool estimate)
         {
@@ -458,7 +471,7 @@ namespace OpenSkylines.Simulation.Roads
         /// A road whose <see cref="Plan"/> is not valid is not built (returns 0).
         /// </summary>
         public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
-            out TerraformResult grading, out RoadGrading.StructureResult structures)
+            out TerraformResult grading, out RoadGrading.StructureResult structures, List<Entity> createdSegments = null)
         {
             grading = default;
             structures = default;
@@ -526,6 +539,7 @@ namespace OpenSkylines.Simulation.Roads
                 }
 
                 Entity segment = CreateSegment(em, n0, n1, piece, section, mode);
+                createdSegments?.Add(segment);
                 GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures);
 
                 touched.Add(n0);
@@ -853,9 +867,28 @@ namespace OpenSkylines.Simulation.Roads
                 Vertical = vertical,
             });
             SegmentCrossSection.Write(em, segment, section);
+            if (TryNow(em, out long now))
+            {
+                em.AddComponentData(segment, new RoadBuilt { CalendarMs = now });
+            }
+
             em.GetBuffer<NodeSegment>(start).Add(new NodeSegment { Segment = segment });
             em.GetBuffer<NodeSegment>(end).Add(new NodeSegment { Segment = segment });
             return segment;
+        }
+
+        /// <summary>The calendar time now, when the world has a clock.</summary>
+        static bool TryNow(EntityManager em, out long calendarMs)
+        {
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            if (q.CalculateEntityCount() == 1)
+            {
+                calendarMs = q.GetSingleton<SimClock>().CalendarMs;
+                return true;
+            }
+
+            calendarMs = 0;
+            return false;
         }
 
         /// <summary>Splits a segment at t with a new node; returns the node.</summary>
@@ -865,11 +898,17 @@ namespace OpenSkylines.Simulation.Roads
             data.Curve.Split(t, out Bezier3 left, out Bezier3 right);
             // Both pieces keep the road's lanes and utility lines; splits keep its direction.
             CrossSection section = SegmentCrossSection.Read(em, segment);
+            bool dated = em.HasComponent<RoadBuilt>(segment);
+            RoadBuilt built = dated ? em.GetComponentData<RoadBuilt>(segment) : default;
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
-            CreateSegment(em, data.Start, node, left, section, data.Vertical);
-            CreateSegment(em, node, data.End, right, section, data.Vertical);
+            foreach (Entity piece in new[] { CreateSegment(em, data.Start, node, left, section, data.Vertical), CreateSegment(em, node, data.End, right, section, data.Vertical) })
+            {
+                // The pieces are as old as the road they came from.
+                if (dated) em.SetComponentData(piece, built);
+                else if (em.HasComponent<RoadBuilt>(piece)) em.RemoveComponent<RoadBuilt>(piece);
+            }
             touched.Add(node);
             touched.Add(data.Start);
             touched.Add(data.End);

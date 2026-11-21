@@ -106,4 +106,14 @@ namespace OpenSkylines.Core.Roads
         /// <summary>The centre line between the two junctions.</summary>
         public readonly Bezier3 TrimmedCurve => Curve.Sub(StartT, EndT);
     }
+
+    /// <summary>
+    /// When a segment was built, in calendar milliseconds: demolishing it soon
+    /// after gives its price back (<see cref="RoadCostRules.RefundDays"/>).
+    /// Segments without it are old. Split pieces keep the original's. Saved by core.roads.
+    /// </summary>
+    public struct RoadBuilt : IComponentData
+    {
+        public long CalendarMs;
+    }
 }

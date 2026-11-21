@@ -605,6 +605,18 @@ namespace OpenSkylines.Presentation.Tools
                 line += " " + Translations.T("Costs {0}.", DisplayUnits.Money(plan.TotalCost));
             }
 
+            if (plan.UpkeepPerYearCents > 0)
+            {
+                line += " " + Translations.T("Upkeep {0} a year.", DisplayUnits.Money(plan.UpkeepPerYearCents / 100.0));
+            }
+
+            if (plan.StateRoad)
+            {
+                line += " " + (Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateRoads)
+                    ? Translations.T("A state road: the state pays.")
+                    : Translations.T("A state road: only the state builds it."));
+            }
+
             return line;
         }
 

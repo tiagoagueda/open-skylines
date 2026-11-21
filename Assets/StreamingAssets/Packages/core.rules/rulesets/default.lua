@@ -237,6 +237,14 @@ return {
     street_parking_fee_per_hour = 0,
   },
 
+  -- Roads: what building, keeping and removing them costs, in euros. Left
+  -- out: the game's European defaults (docs/RULESETS.md lists every field).
+  -- Who owns each kind of road is the owner of its class in traffic.road_classes:
+  -- only the owner builds, changes or removes it, and pays.
+  road_costs = {
+    demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
+  },
+
   -- Road code ---------------------------------------------------------------
   -- Follows Portugal (see core.rules-portugal), the game's reference country.
   traffic = {

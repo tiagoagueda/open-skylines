@@ -29,8 +29,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
-                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
+                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
+                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
             });
 
@@ -63,6 +63,32 @@ namespace OpenSkylines.UI
             return text.ToString();
         }
 
+        /// <summary>The price of a length of the chosen road by item, its upkeep, its owner, and the whole network's upkeep.</summary>
+        static string Cost(CrossSection section, float metres)
+        {
+            var text = new StringBuilder();
+            RoadCostEstimate build = RoadCosts.Build(section, metres);
+            RoadCostEstimate upkeep = RoadCosts.UpkeepPerYear(section, metres);
+            text.Append(Translations.T("{0} of {1}: {2} to build, {3} a year to keep.", DisplayUnits.Length(metres),
+                Translations.T(section.Name ?? section.Id), DisplayUnits.Money(build.Total / 100.0), DisplayUnits.Money(upkeep.Total / 100.0)));
+            foreach (RoadCostItem item in RoadCostEstimate.Items)
+            {
+                if (build[item] > 0)
+                {
+                    text.Append($"\n  {Translations.T(RoadCostEstimate.Name(item))}: {DisplayUnits.Money(build[item] / 100.0)} · {DisplayUnits.Money(upkeep[item] / 100.0)}");
+                }
+            }
+
+            text.Append("\n" + (RoadCosts.IsState(section)
+                ? Translations.T("The state's road: only the central government (god mode) builds, changes or removes it, and pays for it.")
+                : Translations.T("The municipality's road.")));
+            RoadTotals totals = RoadCosts.Totals;
+            text.Append("\n" + Translations.T("Network: the city's {0}, {1} a year; the state's and others' {2}, {3} a year.",
+                DisplayUnits.Length(totals.MunicipalMetres), DisplayUnits.Money(totals.MunicipalUpkeepPerYearCents / 100.0),
+                DisplayUnits.Length(totals.OtherMetres), DisplayUnits.Money(totals.OtherUpkeepPerYearCents / 100.0)));
+            return text.ToString();
+        }
+
         static string Road(string[] args)
         {
             if (args.Length == 0)
@@ -74,6 +100,17 @@ namespace OpenSkylines.UI
             if (word == "slope")
             {
                 return Slope(args.Length > 1 ? args[1].ToLowerInvariant() : null);
+            }
+
+            if (word == "cost")
+            {
+                float metres = 100f;
+                if (args.Length > 1 && !float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out metres))
+                {
+                    return Translations.T("Usage: road cost [metres]");
+                }
+
+                return Cost(RoadTool.Section, Mathf.Max(1f, metres));
             }
 
             if (word == "list")

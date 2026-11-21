@@ -191,6 +191,8 @@ namespace OpenSkylines.UI
                         Id = "road.preset." + presetId, Group = "Roads", Row = "presets", Order = 100 + i,
                         Name = preset.Name ?? presetId, LucideIcon = RoadPresetIcon(preset),
                         IsSelected = () => RoadTool.Section.Id == presetId,
+                        // Trunk roads and motorways are the state's: greyed unless the player holds the state's office (god mode).
+                        Permission = () => RoadCosts.IsState(preset) ? Core.Politics.Permissions.StateRoads : null,
                         Select = () =>
                         {
                             CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
@@ -1194,11 +1196,15 @@ namespace OpenSkylines.UI
 
             foreach ((HudMenuOption option, VisualElement element, Label value) in m_OptionElements)
             {
-                bool unlocked = Unlocked(option.Feature) && Allowed(option.Id);
+                string needs = option.Permission?.Invoke();
+                bool allowed = needs == null ? Allowed(option.Id) : Core.Politics.GovernanceSession.LocalMay(needs);
+                bool unlocked = Unlocked(option.Feature) && allowed;
                 if (element.ClassListContains("os-locked") == unlocked)
                 {
                     element.EnableInClassList("os-locked", !unlocked);
-                    element.tooltip = LockedTooltip(option.Name, option.Feature, option.Id);
+                    element.tooltip = !Unlocked(option.Feature) || allowed
+                        ? LockedTooltip(option.Name, option.Feature, option.Id)
+                        : Translations.T("{0} (the state's)", Translations.T(option.Name));
                 }
 
                 element.EnableInClassList("os-on", option.IsSelected != null && option.IsSelected());

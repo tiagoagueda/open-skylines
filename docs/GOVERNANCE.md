@@ -125,8 +125,8 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 
 | Permission | Lets the holder | Commands and tools |
 | --- | --- | --- |
-| `roads.build` | Build roads and change their cross-section | `BuildRoadCommand`, `BuildRoadGridCommand`, `SetCrossSectionCommand`; road tools and presets |
-| `roads.demolish` | Bulldoze roads | `BulldozeRoadCommand`; bulldoze |
+| `roads.build` | Build roads and change their cross-section (the municipality's roads) | `BuildRoadCommand`, `BuildRoadGridCommand`, `SetCrossSectionCommand`; road tools and presets |
+| `roads.demolish` | Bulldoze the municipality's roads | `BulldozeRoadCommand`; bulldoze |
 | `terrain.shape` | Raise, lower, flatten, smooth, restore the ground | `TerraformCommand`; terrain tools |
 | `planning.zone` | Paint and remove zoning | `PaintZoneCommand`; zoning tools |
 | `planning.land_use_plan` | Propose land-use plan changes | `ChangeLandUsePlanCommand`; land-use plan tool |
@@ -141,12 +141,14 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | `finance.budget` | Share out the budget between departments | (to come) |
 | `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion` | Politics | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand` |
 | `team.appoint`, `team.dismiss`, `team.delegate` | The team | `AppointCommand`, `DismissCommand`, `DelegateCommand` (also checked against the hierarchy) |
-| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's | God mode |
+| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's. `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish` | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand` on state roads; their presets |
 | `game.pace`, `game.weather`, `game.roles` | The game itself: always the host's | `SetCalendarPaceCommand`, `SetWeatherCommand`, `TakeOfficeCommand` |
 
 The table lives in `Commands/CommandPermissions.cs` (commands) and
 `ToolPermissions` (toolbar tools, by tool id). A mod's command implements
-`IGovernedCommand` to name its permission. Commands not listed (demos,
+`IGovernedCommand` to name its permission, or `IWorldGovernedCommand` when it
+depends on what the command acts on (the road commands: a state road needs
+`state.roads`). A HUD option can name its own permission (`HudMenuOption.Permission`). Commands not listed (demos,
 cheats, the map editor, the rules' own bookkeeping) need none. Looking is
 never restricted.
 
