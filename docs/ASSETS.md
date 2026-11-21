@@ -113,7 +113,7 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 
 | Key | Meaning |
 | --- | --- |
-| `type` | `residential`, `commercial`, `office`, `industrial`, `agricultural`, `service`, `transport`, `utility`, `landmark` or `prop` (street furniture and trees). The first five grow on zoned land and need `zones` |
+| `type` | `residential`, `commercial`, `office`, `industrial`, `agricultural`, `service`, `transport`, `utility`, `landmark`, `prop` (street furniture and trees) or `vehicle`. The first five grow on zoned land and need `zones` |
 | `zones` | Land-use groups it fits: `residential`, `commercial`, `industrial`, `mixed`, `agricultural`, `natural`, `protected` (the ruleset groups; a test keeps them in step) |
 | `model_units` | `m`, `cm`, `mm`, `in` or `ft`: what the file was made in. Converted to metres once, at load |
 | `width_m`, `depth_m`, `height_m` | Measured from the model; height is above ground |
@@ -121,6 +121,28 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 | `basement_levels` | Levels below ground (default 1). Every building takes at least its foundations |
 | `depth_m` | How deep it goes, foundations included (default: 3.5 m a level plus 1.5 m) |
 | `footprint` | Outline of what is underground, `[x, z]` corners, for clash checks with tunnels, pipes and cables ([UNDERGROUND.md](design/UNDERGROUND.md)). Defaults to the building's rectangle |
+
+### Vehicles
+
+A `vehicle` has a `[vehicle]` table instead of `[capacity]` and
+`[underground]`. Its length runs along Z with the front facing +Z; it stands
+with its wheels on y = 0 (rail vehicles on the rail head, ships at the
+waterline with the hull below it, aircraft on their landing gear).
+
+```toml
+type = "vehicle"
+# ...size keys as above...
+
+[vehicle]
+mode = "road"          # road, rail, water or air
+max_speed_kmh = 80.0   # top speed in service
+passengers = 90        # seated and standing, not counting the driver or crew
+cargo_t = 0.0          # payload in tonnes
+```
+
+Vehicles skip the storey and underground checks; the `vehicle` check needs a
+top speed between 1 and 1 200 km/h and no negative passengers or cargo. The
+asset editor does not edit these fields yet: write them in `asset.toml`.
 
 ## Checks
 
@@ -141,6 +163,7 @@ to pack with errors, and the game can run it when loading packages.
 | `extension` | The model needs a glTF extension the game cannot load (Draco, Basis, meshopt compression) | |
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
+| `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers or cargo | |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
 
 ## The base game's starter assets
@@ -178,6 +201,25 @@ Asset names and descriptions are en-GB. `osi18n extract` adds the name and
 description of every asset in the game's own packages to the translation
 template, so they are translated like the rest of the game.
 
+## The base game's vehicles
+
+`core.europe-vehicles` holds 33 generic European vehicles, none copying a
+real make: hatchback, saloon, estate, taxi, police car, panel van, rigid and
+articulated lorries, city, articulated and trolley buses, coach, fire engine,
+ambulance, refuse lorry, bicycle and motorcycle; tram, metro car, commuter
+train car, high-speed power car and coach, electric locomotive, container,
+tank and hopper wagons; ro-pax ferry, container feeder ship and fishing
+trawler; narrow-body airliner, regional turboprop, helicopter and hot-air
+balloon. Sizes follow typical European dimensions and EU road limits (2.55 m
+wide, 4 m high, 16.5 m articulated lorry, 18.75 m bus).
+
+```
+python3 Tools/assets/europe_vehicles.py [--list]
+```
+
+`EuropeVehiclesPackTests` checks them the same way as the starter assets and
+spot-checks real dimensions.
+
 ## The manifest and achievements
 
 The editor writes `manifest.toml` through `ModManifestDraft`, and validates
@@ -205,7 +247,8 @@ achievement that allows asset mods.
 | `Editor/AssetEditorBuild.cs` | Scene and player build |
 | `Tests/EditMode/AssetEditorTests.cs` | Schema, measuring, checks and packing |
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
-| `Tools/assets/` | The generator of `core.europe-starter` |
+| `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check |
+| `Tools/assets/` | The generators of `core.europe-starter` and `core.europe-vehicles` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
 shader graphs are added to the always-included shaders for the asset

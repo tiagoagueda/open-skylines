@@ -59,6 +59,22 @@ MATERIALS = {
     "leaf_olive": (0.32, 0.40, 0.22, 0.0, 0.9),
     "poster": (0.85, 0.80, 0.62, 0.0, 0.8),
     "solar": (0.10, 0.14, 0.24, 0.5, 0.2),
+    # Vehicles.
+    "tyre": (0.08, 0.08, 0.09, 0.0, 0.9),
+    "paint_white": (0.92, 0.92, 0.90, 0.2, 0.4),
+    "paint_silver": (0.70, 0.72, 0.74, 0.7, 0.35),
+    "paint_navy": (0.10, 0.16, 0.32, 0.4, 0.4),
+    "paint_teal": (0.10, 0.45, 0.48, 0.3, 0.45),
+    "paint_orange": (0.92, 0.45, 0.10, 0.2, 0.45),
+    "paint_black": (0.07, 0.07, 0.08, 0.4, 0.4),
+    "paint_grey": (0.38, 0.40, 0.42, 0.4, 0.45),
+    "hull_red": (0.50, 0.10, 0.08, 0.0, 0.7),
+    "hull_navy": (0.12, 0.16, 0.26, 0.1, 0.6),
+    "deck_green": (0.30, 0.42, 0.32, 0.0, 0.8),
+    "rubber": (0.20, 0.20, 0.20, 0.0, 0.9),
+    "balloon_red": (0.80, 0.16, 0.12, 0.0, 0.7),
+    "balloon_yellow": (0.95, 0.78, 0.18, 0.0, 0.7),
+    "wicker": (0.62, 0.46, 0.26, 0.0, 0.9),
 }
 
 
@@ -182,6 +198,40 @@ class Mesh:
             for su, sv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
                 p.append((end[0] + h * (su * u[0] + sv * v[0]), end[1] + h * (su * u[1] + sv * v[1]), end[2] + h * (su * u[2] + sv * v[2])))
         self.solid(mat, p, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+
+    def taper(self, mat, w0, w1, y0, y1, zb0, zb1, zt0, zt1, cx=0.0, cx1=None):
+        """A box whose top (w1 wide, zt0..zt1) differs from its bottom (w0 wide, zb0..zb1): cabins, noses, hulls."""
+        cx1 = cx if cx1 is None else cx1
+        p = [(cx - w0 / 2, y0, zb0), (cx + w0 / 2, y0, zb0), (cx + w0 / 2, y0, zb1), (cx - w0 / 2, y0, zb1),
+             (cx1 - w1 / 2, y1, zt0), (cx1 + w1 / 2, y1, zt0), (cx1 + w1 / 2, y1, zt1), (cx1 - w1 / 2, y1, zt1)]
+        self.solid(mat, p, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+
+    def tube(self, mat, a, b, r0, r1, seg=10):
+        """A cylinder or cone between points a and b (radius r0 at a, r1 at b)."""
+        axis = _norm(_sub(b, a))
+        helper = (0.0, 1.0, 0.0) if abs(axis[1]) < 0.9 else (1.0, 0.0, 0.0)
+        u = _norm(_cross(axis, helper))
+        v = _norm(_cross(axis, u))
+        p = []
+        for end, r in ((a, r0), (b, r1)):
+            if r <= 1e-6:
+                p.append(end)
+                continue
+            for i in range(seg):
+                t = 2 * math.pi * (i + 0.5) / seg
+                c, s_ = math.cos(t) * r, math.sin(t) * r
+                p.append((end[0] + c * u[0] + s_ * v[0], end[1] + c * u[1] + s_ * v[1], end[2] + c * u[2] + s_ * v[2]))
+        if r0 <= 1e-6:
+            faces = [tuple(range(1, seg + 1))] + [(0, 1 + i, 1 + (i + 1) % seg) for i in range(seg)]
+        elif r1 <= 1e-6:
+            faces = [tuple(range(seg))] + [(i, (i + 1) % seg, seg) for i in range(seg)]
+        else:
+            faces = [tuple(range(seg)), tuple(range(seg, 2 * seg))] + [(i, (i + 1) % seg, seg + (i + 1) % seg, seg + i) for i in range(seg)]
+        self.solid(mat, p, faces)
+
+    def wheel(self, mat, x, y, z, r, width, seg=10):
+        """A wheel with its axle along X, centred at (x, y, z)."""
+        self.tube(mat, (x - width / 2, y, z), (x + width / 2, y, z), r, r, seg)
 
     def gable_roof(self, mat, x0, x1, z0, z1, y, rise, along="x", hip=0.0):
         """A pitched roof over a rectangle. The ridge runs along X or Z; hip > 0 slopes the ends too."""

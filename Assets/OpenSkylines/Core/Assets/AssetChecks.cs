@@ -103,12 +103,13 @@ namespace OpenSkylines.Core.Assets
             }
 
             CheckCapacity(asset, Add);
+            CheckVehicle(asset, Add);
 
             // The model itself.
             if (model == null)
             {
                 Add(CheckSeverity.Error, "model", T("The model could not be read."));
-                CheckUnderground(asset, Bounds3.Empty, Add);
+                if (asset.Type != BuildingType.Vehicle) CheckUnderground(asset, Bounds3.Empty, Add);
                 return r;
             }
 
@@ -140,13 +141,19 @@ namespace OpenSkylines.Core.Assets
             Bounds3 measured = model.Bounds.Scaled(AssetDefinition.UnitsToMetres(asset.Units));
             if (measured.IsEmpty)
             {
-                CheckUnderground(asset, measured, Add);
+                if (asset.Type != BuildingType.Vehicle) CheckUnderground(asset, measured, Add);
                 return r;
             }
 
             CheckUnits(asset, measured, Add);
             CheckSize(asset, measured, Add);
             CheckPlacement(measured, Add);
+            if (asset.Type == BuildingType.Vehicle)
+            {
+                // Vehicles have no storeys and nothing underground; a hull below the waterline is fine.
+                return r;
+            }
+
             CheckStoreys(asset, Add);
             CheckUnderground(asset, measured, Add);
             return r;
@@ -168,7 +175,10 @@ namespace OpenSkylines.Core.Assets
         }
 
         /// <summary>The smallest believable size of an asset of this type, in its largest dimension.</summary>
-        public static double MinSize(BuildingType type) => type == BuildingType.Prop ? MinPropMetres : MinBuildingMetres;
+        public static double MinSize(BuildingType type) => type == BuildingType.Prop || type == BuildingType.Vehicle ? MinPropMetres : MinBuildingMetres;
+
+        /// <summary>Faster than any vehicle the game models (airliners cruise near 900 km/h).</summary>
+        public const double MaxVehicleKmh = 1200;
 
         /// <summary>The units that would bring a wrongly scaled model to a believable building size, if one does. With storeys below 1 (unknown), only the overall size is judged.</summary>
         public static ModelUnits? SuggestUnits(AssetDefinition asset, Bounds3 metres)
@@ -272,6 +282,24 @@ namespace OpenSkylines.Core.Assets
             if (asset.Jobs > 0 && area / asset.Jobs < MinAreaPerJob)
             {
                 add(CheckSeverity.Warning, "capacity", Translations.N(asset.Jobs, "{0} job in {1} of floor is too little room to work.", "{0} jobs in {1} of floor is {2} each, too little room to work.", asset.Jobs, Area(area), Area(area / asset.Jobs)));
+            }
+        }
+
+        static void CheckVehicle(AssetDefinition asset, Action<CheckSeverity, string, string> add)
+        {
+            if (asset.Type != BuildingType.Vehicle)
+            {
+                return;
+            }
+
+            if (asset.MaxSpeedKmh <= 0 || asset.MaxSpeedKmh > MaxVehicleKmh)
+            {
+                add(CheckSeverity.Error, "vehicle", T("A vehicle needs a top speed between 1 and {0} km/h.", DisplayUnits.Number((long)MaxVehicleKmh)));
+            }
+
+            if (asset.Passengers < 0 || asset.CargoTonnes < 0)
+            {
+                add(CheckSeverity.Error, "vehicle", T("Passengers and cargo cannot be negative."));
             }
         }
 

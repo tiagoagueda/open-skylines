@@ -52,6 +52,10 @@ msgid "Street furniture and trees"
 msgstr ""
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Vehicle"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "Residential zone"
 msgstr ""
 
@@ -597,6 +601,15 @@ msgid "{0} job in {1} of floor is too little room to work."
 msgid_plural "{0} jobs in {1} of floor is {2} each, too little room to work."
 msgstr[0] ""
 msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "A vehicle needs a top speed between 1 and {0} km/h."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Passengers and cargo cannot be negative."
+msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Basement levels cannot be negative."
@@ -3954,7 +3967,8 @@ msgstr ""
 msgid "Light rail"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#. name of the asset core.europe-vehicles/tram.
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/tram/asset.toml
 msgid "Tram"
 msgstr ""
 
@@ -5098,4 +5112,329 @@ msgstr ""
 #. description of the asset core.europe-starter/whitewashed-townhouse.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/whitewashed-townhouse/asset.toml
 msgid "A two-storey Mediterranean house with a flat roof terrace and blue shutters."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/ambulance.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/ambulance/asset.toml
+msgid "Ambulance"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/ambulance.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/ambulance/asset.toml
+msgid "A box-bodied emergency ambulance in high-visibility livery."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/articulated-bus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/articulated-bus/asset.toml
+msgid "Articulated bus"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/articulated-bus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/articulated-bus/asset.toml
+msgid "An 18 m bendy bus for busy routes."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/articulated-lorry.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/articulated-lorry/asset.toml
+msgid "Articulated lorry"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/articulated-lorry.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/articulated-lorry/asset.toml
+msgid "A tractor unit and curtain-sided semi-trailer at the EU limit of 16.5 m, 40 tonnes."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/bicycle.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/bicycle/asset.toml
+msgid "Bicycle"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/bicycle.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/bicycle/asset.toml
+msgid "An upright town bicycle."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/city-bus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/city-bus/asset.toml
+msgid "City bus"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/city-bus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/city-bus/asset.toml
+msgid "A 12 m low-floor city bus."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/coach.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/coach/asset.toml
+msgid "Coach"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/coach.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/coach/asset.toml
+msgid "A 13 m high-floor touring coach with a luggage hold."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/commuter-train-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/commuter-train-car/asset.toml
+msgid "Commuter train car"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/commuter-train-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/commuter-train-car/asset.toml
+msgid "The driving car of a double-ended electric suburban train, 25 m."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/container-feeder.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/container-feeder/asset.toml
+msgid "Container feeder ship"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/container-feeder.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/container-feeder/asset.toml
+msgid "A 140 m feeder ship carrying containers between ports."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/container-wagon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/container-wagon/asset.toml
+msgid "Container flat wagon"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/container-wagon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/container-wagon/asset.toml
+msgid "A 60 ft flat wagon carrying a 40 ft and a 20 ft container."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/electric-locomotive.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-locomotive/asset.toml
+msgid "Electric locomotive"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/electric-locomotive.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-locomotive/asset.toml
+msgid "A four-axle mainline electric locomotive for passenger or freight trains."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/estate.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/estate/asset.toml
+msgid "Estate car"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/estate.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/estate/asset.toml
+msgid "A long-roofed estate car with room for luggage or a dog."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/fire-engine.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/fire-engine/asset.toml
+msgid "Fire engine"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/fire-engine.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/fire-engine/asset.toml
+msgid "A pumping appliance with a crew cab, ladder and 2 000 litres of water."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/fishing-trawler.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/fishing-trawler/asset.toml
+msgid "Fishing trawler"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/fishing-trawler.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/fishing-trawler/asset.toml
+msgid "A 22 m stern trawler with a wheelhouse and gantry."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/hatchback.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hatchback/asset.toml
+msgid "Hatchback"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/hatchback.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hatchback/asset.toml
+msgid "A small five-door family car, the commonest car on European streets."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/helicopter.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/helicopter/asset.toml
+msgid "Helicopter"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/helicopter.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/helicopter/asset.toml
+msgid "A light twin-engine helicopter for air ambulance or police work."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/high-speed-coach.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-coach/asset.toml
+msgid "High-speed coach"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/high-speed-coach.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-coach/asset.toml
+msgid "An intermediate passenger coach of a high-speed trainset."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/high-speed-power-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-power-car/asset.toml
+msgid "High-speed power car"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/high-speed-power-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-power-car/asset.toml
+msgid "The streamlined leading car of a high-speed trainset, 320 km/h."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/hopper-wagon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hopper-wagon/asset.toml
+msgid "Hopper wagon"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/hopper-wagon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hopper-wagon/asset.toml
+msgid "An open bogie hopper wagon for aggregates, coal or grain."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/hot-air-balloon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hot-air-balloon/asset.toml
+msgid "Hot-air balloon"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/hot-air-balloon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hot-air-balloon/asset.toml
+msgid "A hot-air balloon with a wicker basket for four passengers and a pilot."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/metro-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/metro-car/asset.toml
+msgid "Metro car"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/metro-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/metro-car/asset.toml
+msgid "One 18 m car of an underground metro train."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/motorcycle.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/motorcycle/asset.toml
+msgid "Motorcycle"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/motorcycle.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/motorcycle/asset.toml
+msgid "A mid-size road motorcycle."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/narrow-body-airliner.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/narrow-body-airliner/asset.toml
+msgid "Narrow-body airliner"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/narrow-body-airliner.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/narrow-body-airliner/asset.toml
+msgid "A single-aisle twin-jet airliner for European routes, about 180 seats."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/panel-van.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/panel-van/asset.toml
+msgid "Panel van"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/panel-van.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/panel-van/asset.toml
+msgid "A large delivery van, 3.5 tonnes, for parcels and trades."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/police-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/police-car/asset.toml
+msgid "Police car"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/police-car.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/police-car/asset.toml
+msgid "A patrol estate car with a light bar and high-visibility markings."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/refuse-truck.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/refuse-truck/asset.toml
+msgid "Refuse lorry"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/refuse-truck.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/refuse-truck/asset.toml
+msgid "A three-axle refuse collection lorry with a rear loader."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/regional-turboprop.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/regional-turboprop/asset.toml
+msgid "Regional turboprop"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/regional-turboprop.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/regional-turboprop/asset.toml
+msgid "A high-wing twin turboprop for short regional flights, about 70 seats."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/rigid-lorry.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/rigid-lorry/asset.toml
+msgid "Rigid lorry"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/rigid-lorry.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/rigid-lorry/asset.toml
+msgid "A two-axle box lorry for city deliveries, 18 tonnes."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/ro-pax-ferry.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/ro-pax-ferry/asset.toml
+msgid "Ro-pax ferry"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/ro-pax-ferry.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/ro-pax-ferry/asset.toml
+msgid "A 110 m roll-on roll-off passenger ferry for cars, lorries and foot passengers."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/saloon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/saloon/asset.toml
+msgid "Saloon car"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/saloon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/saloon/asset.toml
+msgid "A mid-size four-door saloon with a separate boot."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/tank-wagon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/tank-wagon/asset.toml
+msgid "Tank wagon"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/tank-wagon.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/tank-wagon/asset.toml
+msgid "A bogie tank wagon for fuels or chemicals."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/taxi.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/taxi/asset.toml
+msgid "Taxi"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/taxi.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/taxi/asset.toml
+msgid "A saloon in taxi livery with a roof sign."
+msgstr ""
+
+#. description of the asset core.europe-vehicles/tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/tram/asset.toml
+msgid "A 30 m low-floor tram in three sections, on standard-gauge street track."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/trolleybus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/trolleybus/asset.toml
+msgid "Trolleybus"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/trolleybus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/trolleybus/asset.toml
+msgid "A 12 m electric bus fed by two poles from overhead wires."
 msgstr ""

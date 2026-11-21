@@ -25,6 +25,17 @@ namespace OpenSkylines.Core.Assets
         Landmark,
         /// <summary>Street furniture and trees: lamps, benches, bins, bus shelters. Smaller than a building, with no storeys or capacity.</summary>
         Prop,
+        /// <summary>Cars, buses, trains, boats, aircraft: things that move. Described by a [vehicle] table instead of capacity and underground.</summary>
+        Vehicle,
+    }
+
+    /// <summary>What a vehicle moves on.</summary>
+    public enum VehicleMode
+    {
+        Road,
+        Rail,
+        Water,
+        Air,
     }
 
     /// <summary>Units a model file was made in. glTF says metres; some exporters forget.</summary>
@@ -106,6 +117,17 @@ namespace OpenSkylines.Core.Assets
         public double UndergroundDepthMetres = LevelDepthMetres + FoundationMetres;
         /// <summary>Outline of what is underground, for clash checks with tunnels and pipes (x, z).</summary>
         public List<(double X, double Z)> UndergroundFootprint = new List<(double, double)>();
+
+        /// <summary>Vehicles only: what it moves on.</summary>
+        public VehicleMode Mode = VehicleMode.Road;
+        /// <summary>Vehicles only: top speed in service, km/h.</summary>
+        public double MaxSpeedKmh;
+        /// <summary>Vehicles only: passengers it carries, seated and standing (crew and driver not counted).</summary>
+        public int Passengers;
+        /// <summary>Vehicles only: payload in tonnes.</summary>
+        public double CargoTonnes;
+
+        public static string ModeName(VehicleMode mode) => mode.ToString().ToLowerInvariant();
 
         public static bool IsValidId(string id) => id != null && s_IdPattern.IsMatch(id);
 
@@ -208,6 +230,16 @@ namespace OpenSkylines.Core.Assets
             w.Set("height_m", Round(HeightMetres));
             w.Set("storeys", Storeys);
 
+            if (Type == BuildingType.Vehicle)
+            {
+                w.Table("vehicle");
+                w.Set("mode", ModeName(Mode));
+                w.Set("max_speed_kmh", Round(MaxSpeedKmh));
+                w.Set("passengers", Passengers);
+                w.Set("cargo_t", Round(CargoTonnes));
+                return w.ToString();
+            }
+
             w.Table("capacity");
             w.Set("households", Households);
             w.Set("jobs", Jobs);
@@ -272,9 +304,26 @@ namespace OpenSkylines.Core.Assets
             a.Jobs = (int)Num(a.Id, capacity, "jobs", 0);
             a.Visitors = (int)Num(a.Id, capacity, "visitors", 0);
 
+            bool vehicle = a.Type == BuildingType.Vehicle;
+            if (vehicle)
+            {
+                Dictionary<string, object> v = Table(a.Id, t, "vehicle");
+                string mode = Str(v, "mode") ?? throw new ModException($"{a.Id}: a vehicle needs a [vehicle] mode (road, rail, water or air)");
+                a.Mode = Enum.GetValues(typeof(VehicleMode)).Cast<VehicleMode>().FirstOrDefault(m => ModeName(m) == mode);
+                if (ModeName(a.Mode) != mode)
+                {
+                    throw new ModException($"{a.Id}: unknown vehicle mode '{mode}' (expected road, rail, water or air)");
+                }
+
+                a.MaxSpeedKmh = Num(a.Id, v, "max_speed_kmh", 0);
+                a.Passengers = (int)Num(a.Id, v, "passengers", 0);
+                a.CargoTonnes = Num(a.Id, v, "cargo_t", 0);
+            }
+
+            // Vehicles stand on the ground (or float, or fly): nothing of them is underground.
             Dictionary<string, object> under = Table(a.Id, t, "underground");
-            a.BasementLevels = (int)Num(a.Id, under, "basement_levels", 1);
-            a.UndergroundDepthMetres = Num(a.Id, under, "depth_m", DepthFor(a.BasementLevels));
+            a.BasementLevels = (int)Num(a.Id, under, "basement_levels", vehicle ? 0 : 1);
+            a.UndergroundDepthMetres = Num(a.Id, under, "depth_m", vehicle ? 0 : DepthFor(a.BasementLevels));
             a.UndergroundFootprint = new List<(double, double)>();
             if (under.TryGetValue("footprint", out object fp))
             {
