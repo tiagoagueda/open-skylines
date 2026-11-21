@@ -18,7 +18,7 @@ namespace OpenSkylines.Simulation.Roads
     /// queries (FindNode, FindSegment) are also used by the road tool for its
     /// preview, so the preview snaps exactly like the real build.
     /// </summary>
-    public static class RoadNetworkEditor
+    public static partial class RoadNetworkEditor
     {
         public static Entity GetOrCreateNetwork(EntityManager em)
         {

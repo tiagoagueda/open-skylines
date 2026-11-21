@@ -30,7 +30,13 @@ namespace OpenSkylines.Core.Roads.Lanes
             public int[] RoadLane;
         }
 
-        public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true)
+        /// <param name="roundaboutEntriesGiveWay">
+        /// The ruleset's roundabout rule: true (the usual rule) when traffic entering a
+        /// roundabout gives way to traffic on it; false for the old rule where the ring
+        /// gives way to entries, which leaves its nodes to <paramref name="priority"/>.
+        /// </param>
+        public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true,
+            bool roundaboutEntriesGiveWay = true)
         {
             var builder = new TrafficNetworkBuilder
             {
@@ -85,13 +91,13 @@ namespace OpenSkylines.Core.Roads.Lanes
 
             for (int j = 0; j < lanes.Junctions.Length; j++)
             {
-                ApplyControl(lanes, network, j, trafficLane, trafficTurn);
+                ApplyControl(lanes, network, j, trafficLane, trafficTurn, roundaboutEntriesGiveWay);
             }
 
             return new Result { Network = network, TrafficLane = trafficLane, RoadLane = roadLane.ToArray() };
         }
 
-        static void ApplyControl(LaneNetwork lanes, TrafficNetwork network, int j, int[] trafficLane, int[] trafficTurn)
+        static void ApplyControl(LaneNetwork lanes, TrafficNetwork network, int j, int[] trafficLane, int[] trafficTurn, bool roundaboutEntriesGiveWay)
         {
             NetJunction junction = lanes.Junctions[j];
             switch (junction.Control)
@@ -125,6 +131,33 @@ namespace OpenSkylines.Core.Roads.Lanes
                         network.SetStopSigns(j, stop);
                     }
 
+                    break;
+                }
+
+                case RoadControl.Roundabout when roundaboutEntriesGiveWay:
+                {
+                    // Lanes coming in from the roads that join the ring give way to the ring.
+                    var entries = new List<int>();
+                    for (int a = junction.ArmStart; a < junction.ArmStart + junction.ArmCount; a++)
+                    {
+                        NetArm arm = lanes.Arms[a];
+                        if (arm.Rule == ApproachRule.Major)
+                        {
+                            continue;
+                        }
+
+                        int start = lanes.SegmentLaneStart[arm.Segment];
+                        int end = lanes.SegmentLaneStart[arm.Segment + 1];
+                        for (int l = start; l < end; l++)
+                        {
+                            if (lanes.Lanes[l].ToJunction == j && lanes.Lanes[l].Type.IsForMovingVehicles() && trafficLane[l] >= 0)
+                            {
+                                entries.Add(trafficLane[l]);
+                            }
+                        }
+                    }
+
+                    network.SetRoundabout(j, entries);
                     break;
                 }
 

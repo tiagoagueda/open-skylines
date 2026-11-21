@@ -1317,6 +1317,18 @@ msgstr ""
 msgid "Pedestrian street"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Single-lane roundabout"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Two-lane roundabout"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Compact roundabout"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -1597,6 +1609,56 @@ msgstr ""
 msgid "Pick a tool. F3 debug overlay."
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "{0}, {1} across."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click a junction, a road or open ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click to turn this junction into a roundabout."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click to put a roundabout on this road."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click to place a roundabout; draw roads to it later."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "{0} roads join it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Leaves the map."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Cannot be built in water."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A viaduct passes here."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A road passes too close to the ring."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Two roads would join the ring too close together. Try a bigger size."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A junction is too close to the ring."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Constant slope, adapt the terrain"
 msgstr ""
@@ -1650,10 +1712,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Crosses a road at a height where it can neither join nor clear it."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Leaves the map."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -2490,7 +2548,7 @@ msgid "No household {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it."
+msgid "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope); picks the roundabout size, or places one where the camera looks (here). Without arguments, shows the cross-section."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -2503,6 +2561,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Slopes: terrain, adapt, elevated."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Roundabout sizes: compact, single, two-lane."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Placing it where the camera looks."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -3447,8 +3513,24 @@ msgstr ""
 msgid "Bulldoze"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Roundabout"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Compact roundabout, 26 m across, one lane"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Single-lane roundabout, 36 m across"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Two-lane roundabout, 50 m across"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs

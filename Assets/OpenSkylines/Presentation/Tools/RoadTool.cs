@@ -32,6 +32,9 @@ namespace OpenSkylines.Presentation.Tools
             StraightRoad,
             CurvedRoad,
             Bulldoze,
+
+            /// <summary>Places a roundabout on a junction, on a road or on open ground.</summary>
+            Roundabout,
         }
 
         const float PreviewY = 0.8f;
@@ -56,6 +59,9 @@ namespace OpenSkylines.Presentation.Tools
         /// </summary>
         public static RoadVerticalMode Vertical { get; set; }
 
+        /// <summary>The size of roundabout the roundabout tool places. Set by the roads menu and the <c>road roundabout</c> console command.</summary>
+        public static RoundaboutSize RoundaboutSize { get; set; } = RoundaboutSize.SingleLane;
+
         /// <summary>Raised when <see cref="Vertical"/> changes through <see cref="SetVertical"/>.</summary>
         public static event System.Action VerticalChanged;
 
@@ -78,6 +84,7 @@ namespace OpenSkylines.Presentation.Tools
         {
             s_Section = null;
             Vertical = RoadVerticalMode.FollowTerrain;
+            RoundaboutSize = RoundaboutSize.SingleLane;
             VerticalChanged = null;
         }
 
@@ -102,6 +109,9 @@ namespace OpenSkylines.Presentation.Tools
         bool m_HasPreviewCurve;
         Entity m_HoverSegment;
         Entity m_LastBulldozed;
+        RoundaboutPlan m_RoundaboutPlan;
+        float3 m_RoundaboutPlannedAt;
+        uint m_RoundaboutPlannedVersion;
 
         Mesh m_PreviewMesh;
         readonly RoadMeshBuilder m_Builder = new RoadMeshBuilder();
@@ -166,6 +176,7 @@ namespace OpenSkylines.Presentation.Tools
             if (plain && keyboard.digit1Key.wasPressedThisFrame) SetMode(Mode.StraightRoad);
             if (plain && keyboard.digit2Key.wasPressedThisFrame) SetMode(Mode.CurvedRoad);
             if (plain && keyboard.digit3Key.wasPressedThisFrame) SetMode(Mode.Bulldoze);
+            if (plain && keyboard.oKey.wasPressedThisFrame) SetMode(m_Mode == Mode.Roundabout ? Mode.None : Mode.Roundabout);
             if (plain && keyboard.gKey.wasPressedThisFrame && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
             {
                 SetVertical(NextVertical(Vertical));
@@ -223,6 +234,18 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
+            if (m_Mode == Mode.Roundabout)
+            {
+                UpdateRoundabout(em, ground);
+                if (mouse.leftButton.wasPressedThisFrame && m_RoundaboutPlan != null && m_RoundaboutPlan.Valid)
+                {
+                    CommandQueue.Enqueue(new BuildRoundaboutCommand(ground, RoundaboutSize));
+                }
+
+                return;
+            }
+
+            m_RoundaboutPlan = null;
             m_Hover = RoadNetworkEditor.SnapPoint(em, ground, out m_HoverSnapped);
             UpdatePreviewCurve(em);
 
@@ -230,6 +253,21 @@ namespace OpenSkylines.Presentation.Tools
             {
                 Click();
             }
+        }
+
+        void UpdateRoundabout(EntityManager em, float3 ground)
+        {
+            m_Hover = ground;
+            uint version = RoadNetworkEditor.GetVersion(em);
+            if (m_RoundaboutPlan == null || m_RoundaboutPlan.Size != RoundaboutSize || m_RoundaboutPlannedVersion != version ||
+                math.distancesq(m_RoundaboutPlannedAt, ground) > 0.25f)
+            {
+                m_RoundaboutPlan = RoadNetworkEditor.PlanRoundabout(em, ground, RoundaboutSize);
+                m_RoundaboutPlannedAt = ground;
+                m_RoundaboutPlannedVersion = version;
+            }
+
+            m_HoverSnapped = m_RoundaboutPlan.Junction != Entity.Null || m_RoundaboutPlan.Road != Entity.Null;
         }
 
         void UpdatePreviewCurve(EntityManager em)
@@ -316,7 +354,27 @@ namespace OpenSkylines.Presentation.Tools
             Material material;
             bool structures = false;
 
-            if (m_Mode == Mode.Bulldoze)
+            if (m_Mode == Mode.Roundabout)
+            {
+                if (m_RoundaboutPlan == null)
+                {
+                    return;
+                }
+
+                // The ring as it would be built: carriageway and footway, centred where it would land.
+                RoundaboutSpec spec = m_RoundaboutPlan.Spec;
+                float3 c = m_RoundaboutPlan.Centre;
+                float width = spec.OuterRadius - spec.IslandRadius;
+                for (int q = 0; q < 4; q++)
+                {
+                    Bezier3 arc = RoundaboutDesign.Arc(c, spec.CentreRadius, q * math.PI * 0.5f, (q + 1) * math.PI * 0.5f);
+                    m_Builder.AddFlatStrip(arc, arc.Length(), PreviewY, width * 0.5f);
+                }
+
+                m_Builder.AddDisc(c, m_HoverSnapped ? 3f : 2f, PreviewY + 0.02f);
+                material = !m_RoundaboutPlan.Valid ? m_InvalidMaterial : m_HoverSnapped ? m_SnapMaterial : m_ValidMaterial;
+            }
+            else if (m_Mode == Mode.Bulldoze)
             {
                 if (m_HoverSegment == Entity.Null || world == null || !world.EntityManager.Exists(m_HoverSegment))
                 {
@@ -344,7 +402,7 @@ namespace OpenSkylines.Presentation.Tools
                 material = m_HoverSnapped ? m_SnapMaterial : m_ValidMaterial;
             }
 
-            if (m_Mode != Mode.Bulldoze)
+            if (m_Mode != Mode.Bulldoze && m_Mode != Mode.Roundabout)
             {
                 m_Builder.AddDisc(m_Hover, m_HoverSnapped ? 3f : 2f, PreviewY + 0.02f);
                 if (m_PointCount == 2)
@@ -410,7 +468,7 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
-            const float width = 380f;
+            const float width = 480f;
             const float height = 64f;
             m_ToolbarRect = new Rect(10f, Screen.height - height - 10f, width, height);
             ToolCoordinator.SetPanel(this, m_ToolbarRect);
@@ -419,6 +477,7 @@ namespace OpenSkylines.Presentation.Tools
             ToolButton("1 Road", Mode.StraightRoad);
             ToolButton("2 Curved road", Mode.CurvedRoad);
             ToolButton("3 Bulldoze", Mode.Bulldoze);
+            ToolButton("O Roundabout", Mode.Roundabout);
             GUILayout.EndHorizontal();
             GUILayout.Label(Hint());
             GUILayout.EndArea();
@@ -445,10 +504,48 @@ namespace OpenSkylines.Presentation.Tools
                         + "\n" + PlanLine();
                 case Mode.Bulldoze:
                     return Translations.T("Click or drag over roads to remove them.");
+                case Mode.Roundabout:
+                    return RoundaboutLine();
                 default:
                     return Translations.T("Pick a tool. F3 debug overlay.");
             }
         }
+
+        /// <summary>What the roundabout under the cursor would be, or why it cannot be built there.</summary>
+        string RoundaboutLine()
+        {
+            RoundaboutSize size = RoundaboutSize;
+            RoundaboutSpec spec = RoundaboutDesign.Spec(size);
+            string what = Translations.T("{0}, {1} across.", Translations.T(RoundaboutDesign.Name(size)), DisplayUnits.Length(spec.InscribedDiameter));
+            RoundaboutPlan plan = m_RoundaboutPlan;
+            if (plan == null)
+            {
+                return Translations.T("Click a junction, a road or open ground.") + "\n" + what;
+            }
+
+            if (!plan.Valid)
+            {
+                return what + " " + RoundaboutProblem(plan.Issue);
+            }
+
+            string where = plan.Junction != Entity.Null
+                ? Translations.T("Click to turn this junction into a roundabout.")
+                : plan.Road != Entity.Null
+                    ? Translations.T("Click to put a roundabout on this road.")
+                    : Translations.T("Click to place a roundabout; draw roads to it later.");
+            return where + "\n" + what + " " + Translations.T("{0} roads join it.", plan.ArmAngles.Count);
+        }
+
+        static string RoundaboutProblem(RoundaboutPlan.Problem problem) => problem switch
+        {
+            RoundaboutPlan.Problem.OutsideMap => Translations.T("Leaves the map."),
+            RoundaboutPlan.Problem.Water => Translations.T("Cannot be built in water."),
+            RoundaboutPlan.Problem.OnStructure => Translations.T("A viaduct passes here."),
+            RoundaboutPlan.Problem.RoadTooClose => Translations.T("A road passes too close to the ring."),
+            RoundaboutPlan.Problem.ArmsTooClose => Translations.T("Two roads would join the ring too close together. Try a bigger size."),
+            RoundaboutPlan.Problem.JunctionTooClose => Translations.T("A junction is too close to the ring."),
+            _ => string.Empty,
+        };
 
         /// <summary>The vertical mode's name, translated.</summary>
         public static string VerticalName(RoadVerticalMode mode) => mode switch

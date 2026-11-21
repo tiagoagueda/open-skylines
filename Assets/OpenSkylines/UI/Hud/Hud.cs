@@ -174,6 +174,7 @@ namespace OpenSkylines.UI
                 Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
                 Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
                 Road("road.bulldoze", "Bulldoze", IconKind.Bulldoze, "3", RoadTool.Mode.Bulldoze);
+                Road("road.roundabout", "Roundabout", IconKind.Roundabout, "O", RoadTool.Mode.Roundabout);
                 HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
 
                 // The road the tool builds: a pictogram per preset, the name in the tooltip.
@@ -195,6 +196,21 @@ namespace OpenSkylines.UI
                         },
                     });
                 }
+
+                // Roundabout sizes, real dimensions in the tooltip.
+                void RoundaboutOption(string id, [Localised] string name, string icon, RoundaboutSize size, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "roundabout", Order = order, Name = name, LucideIcon = icon,
+                    IsSelected = () => RoadTool.RoundaboutSize == size,
+                    Select = () =>
+                    {
+                        RoadTool.RoundaboutSize = size;
+                        if (road.CurrentMode != RoadTool.Mode.Roundabout) road.SetMode(RoadTool.Mode.Roundabout);
+                    },
+                });
+                RoundaboutOption("road.roundabout.compact", "Compact roundabout, 26 m across, one lane", "circle-dot", RoundaboutSize.Compact, 250);
+                RoundaboutOption("road.roundabout.single", "Single-lane roundabout, 36 m across", "circle", RoundaboutSize.SingleLane, 251);
+                RoundaboutOption("road.roundabout.two-lane", "Two-lane roundabout, 50 m across", "target", RoundaboutSize.TwoLane, 252);
 
                 // How new roads meet the ground: a choice, not a tool, so it is a submenu row. G cycles it while drawing.
                 void Slope(string id, [Localised] string name, IconKind icon, RoadVerticalMode vertical, int order) => HudRegistry.Register(new HudMenuOption

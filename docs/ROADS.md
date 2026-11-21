@@ -126,6 +126,42 @@ The outline joins the trimmed ends and the kerb corners, counter-clockwise.
 The road editor stores the trims on `RoadSegment` and the outline in the node's
 `JunctionOutline` buffer.
 
+## Roundabouts
+
+A roundabout is a ring of one-way road segments round a central island, with
+a node wherever a road joins it, as OpenStreetMap and osm2streets model them
+(`junction=roundabout` ways). The ring's segments carry a cross-section whose
+preset id starts with `core.roundabout-` (`RoundaboutDesign.IsRing`); that is
+all the lane builder needs, so saves need nothing new.
+
+Sizes (`RoundaboutDesign.Spec`, after UK DMRB CD 116 and Portuguese practice;
+inscribed circle diameter is kerb to kerb across the ring):
+
+| Size | Across | Ring | Apron (setts) | Footway | Ring speed |
+| --- | --- | --- | --- | --- | --- |
+| Compact | 26 m | 1 lane, 5.5 m | 1.5 m | 2.5 m | 30 km/h |
+| Single-lane | 36 m | 1 lane, 6 m | 2 m | 2.5 m | 30 km/h |
+| Two-lane | 50 m | 2 lanes, 4.5 m | 1 m | 2.5 m | 40 km/h |
+
+Traffic goes round anticlockwise where it drives on the right and clockwise
+where it drives on the left, the footway always outside. Each ring segment
+spans at most a quarter turn (a cubic Bezier is then a circle to 0.03 %), so
+bend nodes are added between roads that join far apart.
+
+`RoadNetworkEditor.BuildRoundabout(point, size)` (the roundabout tool, O, and
+`BuildRoundaboutCommand`): the centre snaps to a junction within 12 m (which
+the roundabout replaces), or to the nearest point of a road within 8 m (which
+it splits), or stays on open ground (roads drawn to the ring later join it at
+a new node like any road). Every road that reaches the ring's centre line is
+cut there and joins the ring at a node; road inside the ring goes. The ring
+takes the class of the biggest road that joins it (never a motorway) and
+carries their utility lines round under the footway. `PlanRoundabout` works
+this out without changing anything, for the preview; it refuses a ring off
+the map or in water, over a viaduct, crossing a road that would pass too
+close without joining, with two roads joining too close together (less than
+4 m of ring between their kerbs), or leaving a stub shorter than 8 m between
+the ring and a junction just outside it.
+
 ## The lane network
 
 `LaneNetwork` is flat arrays of plain structs, so it copies straight into
@@ -151,7 +187,8 @@ NativeArrays or blobs for jobs.
 - **Movements** (`NetMovement`): turns grouped by the road they come from and
   the road they go to (or one crossing), with a conflict bit mask per junction.
 - **Control** (`NetJunction.Control`, `NetArm.Rule`): none for bends and dead
-  ends; signals where three or more arms are arterials or motorways; priority
+  ends; roundabout on a ring node (the ring is major, the road joining it
+  yields); signals where three or more arms are arterials or motorways; priority
   for the bigger road where smaller ones join it (minor roads yield, or stop
   when the major road is 70 km/h or faster); uncontrolled between equals,
   where the ruleset's rule applies (priority to the right in Portugal).
@@ -183,7 +220,8 @@ Traffic moves on its own `TrafficNetwork` (Core/Traffic).
 the lane network into one: one intersection per junction, one lane per strip
 something travels along (medians, verges, shared turn lanes and tram track are
 left out), the same turns and conflicts, stop signs on yielding approaches,
-and the signal stages converted to ticks. `Result.TrafficLane` and
+the roundabout entries as give-way lanes, and the signal stages converted to
+ticks. `Result.TrafficLane` and
 `Result.RoadLane` map lanes between the two, and each traffic lane's `RoadId`
 is the road lane's `Key`.
 
@@ -200,7 +238,9 @@ code owns what the lanes, turns and rules are.
 - Surfaces drawn in their own colours (the mesh has asphalt, pavement and
   markings only).
 - Presets as data in a `core.roads` package.
-- Roundabouts, turn lanes before junctions, tunnels.
+- Turn lanes before junctions, tunnels. Roundabouts: spiral lane markings
+  on two-lane rings, turbo roundabouts, signalised rings, and a drawn island
+  (the ground shows through for now).
 - Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
 - Vertical clearance under viaducts over water for shipping.
 - Player overrides of junction control and signal timings.

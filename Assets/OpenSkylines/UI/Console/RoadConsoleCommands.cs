@@ -6,9 +6,13 @@ using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Commands;
 using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
 
 namespace OpenSkylines.UI
 {
@@ -25,8 +29,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
-                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). Without arguments, shows it.",
+                Usage = "[list | <preset> | parking|bikes|sidewalks|median|narrow on|off | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated] | roundabout [compact|single|two-lane] [here]]",
+                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope); picks the roundabout size, or places one where the camera looks (here). Without arguments, shows the cross-section.",
                 Run = Road,
             });
 
@@ -62,6 +66,11 @@ namespace OpenSkylines.UI
             if (word == "slope")
             {
                 return Slope(args.Length > 1 ? args[1].ToLowerInvariant() : null);
+            }
+
+            if (word == "roundabout")
+            {
+                return Roundabout(args.Skip(1).Select(a => a.ToLowerInvariant()).ToArray());
             }
 
             if (word == "list")
@@ -150,6 +159,50 @@ namespace OpenSkylines.UI
 
             RoadTool.SetVertical(mode.Value);
             return RoadTool.VerticalName(mode.Value);
+        }
+
+        /// <summary>Shows or picks the roundabout size; with "here", places one where the camera looks.</summary>
+        static string Roundabout(string[] args)
+        {
+            bool here = args.Contains("here");
+            string sizeWord = args.FirstOrDefault(a => a != "here");
+            if (sizeWord != null)
+            {
+                if (!RoundaboutDesign.TryParse(sizeWord, out RoundaboutSize size))
+                {
+                    return Translations.T("Roundabout sizes: compact, single, two-lane.");
+                }
+
+                RoadTool.RoundaboutSize = size;
+            }
+
+            RoundaboutSpec spec = RoundaboutDesign.Spec(RoadTool.RoundaboutSize);
+            string what = Translations.T("{0}, {1} across.", Translations.T(RoundaboutDesign.Name(spec.Size)), DisplayUnits.Length(spec.InscribedDiameter));
+            if (!here)
+            {
+                return what;
+            }
+
+            CommandQueue.Enqueue(new BuildRoundaboutCommand(ViewCentre(), spec.Size));
+            return what + " " + Translations.T("Placing it where the camera looks.");
+        }
+
+        static float3 ViewCentre()
+        {
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return float3.zero;
+            }
+
+            var ray = new Ray(camera.transform.position, camera.transform.forward);
+            if (MapSession.HasMap && MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+            {
+                return new float3(hit.x, 0f, hit.z);
+            }
+
+            var ground = new Plane(Vector3.up, Vector3.zero);
+            return ground.Raycast(ray, out float distance) ? (float3)ray.GetPoint(distance) : new float3(camera.transform.position.x, 0f, camera.transform.position.z);
         }
 
         static ushort DefaultRating(UtilityKind kind) => kind switch

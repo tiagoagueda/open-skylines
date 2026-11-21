@@ -134,6 +134,45 @@ namespace OpenSkylines.Commands
         }
     }
 
+    /// <summary>
+    /// Builds a roundabout at a point: on the junction there, on the road there, or
+    /// on open ground. Roads that reach the ring are cut and join it. The ring's
+    /// ground is graded like any road, priced in the command's context.
+    /// Addressed by position so replays do not depend on entity ids.
+    /// </summary>
+    public sealed class BuildRoundaboutCommand : ISimCommand
+    {
+        public readonly float3 Point;
+        public readonly RoundaboutSize Size;
+        public readonly TerraformContext Context;
+
+        public bool Built { get; private set; }
+
+        /// <summary>What was planned, and why it was refused if it was.</summary>
+        public RoundaboutPlan Plan { get; private set; }
+
+        public TerraformResult Grading { get; private set; }
+
+        public BuildRoundaboutCommand(float3 point, RoundaboutSize size) : this(point, size, GameSession.TerraformContext)
+        {
+        }
+
+        public BuildRoundaboutCommand(float3 point, RoundaboutSize size, TerraformContext context)
+        {
+            Point = point;
+            Size = size;
+            Context = context;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Built = RoadNetworkEditor.BuildRoundabout(entityManager, Point, Size, Context, out RoundaboutPlan plan, out TerraformResult grading);
+            Plan = plan;
+            Grading = grading;
+            GameSession.TerraformSpent += grading.Cost;
+        }
+    }
+
     /// <summary>Removes the road segment nearest to a point. Addressed by position so replays do not depend on entity ids.</summary>
     public sealed class BulldozeRoadCommand : ISimCommand
     {

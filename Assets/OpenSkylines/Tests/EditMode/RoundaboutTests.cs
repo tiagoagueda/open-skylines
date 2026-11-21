@@ -1,0 +1,378 @@
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Traffic;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Traffic;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using RoadControl = OpenSkylines.Core.Roads.Lanes.IntersectionControl;
+using TrafficControl = OpenSkylines.Core.Traffic.IntersectionControl;
+
+namespace OpenSkylines.Tests
+{
+    public class RoundaboutDesignTests
+    {
+        [Test]
+        public void ArcsStayOnTheCircle()
+        {
+            float3 c = new float3(10, 0, -5);
+            Bezier3 arc = RoundaboutDesign.Arc(c, 15f, 0.3f, 0.3f + math.PI * 0.5f);
+            for (int i = 0; i <= 20; i++)
+            {
+                float r = math.sqrt(Bezier3.DistanceSqXZ(arc.Position(i / 20f), c));
+                Assert.That(r, Is.EqualTo(15f).Within(0.01f));
+            }
+
+            Assert.That(arc.Length(), Is.EqualTo(15f * math.PI * 0.5f).Within(0.05f));
+        }
+
+        [Test]
+        public void RingNodesSplitArcsToQuarterTurns()
+        {
+            foreach (bool anticlockwise in new[] { true, false })
+            {
+                List<float> angles = RoundaboutDesign.RingNodeAngles(new[] { 0.1f, 2.0f }, anticlockwise);
+                float total = 0f;
+                for (int i = 0; i < angles.Count; i++)
+                {
+                    float sweep = RoundaboutDesign.Sweep(angles[i], angles[(i + 1) % angles.Count], anticlockwise);
+                    Assert.That(math.abs(sweep), Is.LessThanOrEqualTo(RoundaboutDesign.MaxArcRadians + 1e-3f));
+                    Assert.That(math.sign(sweep), Is.EqualTo(anticlockwise ? 1f : -1f));
+                    total += sweep;
+                }
+
+                Assert.That(math.abs(total), Is.EqualTo(2f * math.PI).Within(1e-3f), "the ring closes once");
+            }
+
+            Assert.That(RoundaboutDesign.RingNodeAngles(new float[0], true).Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void SizesHaveRealDimensions()
+        {
+            foreach (RoundaboutSize size in RoundaboutDesign.Sizes)
+            {
+                RoundaboutSpec spec = RoundaboutDesign.Spec(size);
+                Assert.That(spec.IslandRadius, Is.GreaterThan(4f), $"{size} keeps an island");
+                CrossSection ring = RoundaboutDesign.RingSection(size, TrafficSide.Right, RoadClass.Local);
+                Assert.That(ring.Validate(), Is.Empty);
+                Assert.That(ring.TotalWidth, Is.EqualTo(spec.OuterRadius - spec.IslandRadius).Within(0.01f));
+                Assert.That(RoundaboutDesign.IsRing(ring));
+                Assert.That(ring.Lanes.Count(l => l.Type == LaneType.Driving), Is.EqualTo(spec.RingLanes));
+                Assert.That(ring.Lanes.Last().Type, Is.EqualTo(LaneType.Sidewalk), "the footway is outside, on the right of anticlockwise travel");
+                Assert.That(RoundaboutDesign.RingSection(size, TrafficSide.Left, RoadClass.Local).Lanes.First().Type, Is.EqualTo(LaneType.Sidewalk));
+            }
+
+            Assert.That(RoundaboutDesign.Spec(RoundaboutSize.Compact).InscribedDiameter, Is.EqualTo(26f));
+            Assert.That(RoundaboutDesign.Spec(RoundaboutSize.TwoLane).InscribedDiameter, Is.EqualTo(50f));
+            Assert.That(RoundaboutDesign.IsRing(RoadPresets.Get(RoadPresets.LocalStreet)), Is.False);
+        }
+
+        [Test]
+        public void TheRingCarriesTheUtilityLinesOfItsRoads()
+        {
+            var modules = new[]
+            {
+                UndergroundModule.Standard(UtilityKind.Water, 150),
+                UndergroundModule.Standard(UtilityKind.Water, 200),
+                UndergroundModule.Standard(UtilityKind.Power, 4),
+            };
+            CrossSection ring = RoundaboutDesign.RingSection(RoundaboutSize.SingleLane, TrafficSide.Right, RoadClass.Local, modules);
+            Assert.That(ring.Modules.Count, Is.EqualTo(2));
+            Assert.That(ring.Modules.Single(m => m.Kind == UtilityKind.Water).Rating, Is.EqualTo(200));
+            Assert.That(ring.Validate(), Is.Empty);
+        }
+    }
+
+    public class RoundaboutBuildTests
+    {
+        World m_World;
+        GameSetup m_Setup;
+        EntityManager Em => m_World.EntityManager;
+
+        [SetUp]
+        public void SetUp()
+        {
+            m_World = new World("Roundabout Test World");
+            m_Setup = GameSetup.Current;
+            GameSetup.Current = new GameSetup();
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            m_World.Dispose();
+            GameSetup.Current = m_Setup;
+        }
+
+        int Count<T>()
+        {
+            using var query = Em.CreateEntityQuery(typeof(T));
+            return query.CalculateEntityCount();
+        }
+
+        void Road(float3 a, float3 b) => Assert.That(RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(a, b)), Is.GreaterThan(0));
+
+        void Crossroads()
+        {
+            Road(new float3(-150, 0, 0), new float3(150, 0, 0));
+            Road(new float3(0, 0, -150), new float3(0, 0, 150));
+        }
+
+        bool Build(float3 p, RoundaboutSize size, out RoundaboutPlan plan) =>
+            RoadNetworkEditor.BuildRoundabout(Em, p, size, TerraformContext.ScenarioEditor, out plan, out _);
+
+        List<(Entity entity, RoadSegment data, CrossSection section)> Segments()
+        {
+            using var query = Em.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            return entities.ToArray()
+                .Select(e => (e, Em.GetComponentData<RoadSegment>(e), SegmentCrossSection.Read(Em, e)))
+                .ToList();
+        }
+
+        [Test]
+        public void AJunctionBecomesARing()
+        {
+            Crossroads();
+            Assert.That(Count<RoadNode>(), Is.EqualTo(5));
+            Assert.That(Build(new float3(3, 0, 2), RoundaboutSize.SingleLane, out RoundaboutPlan plan), Is.True);
+            Assert.That(plan.Centre.x, Is.EqualTo(0f).Within(0.01f), "snapped to the junction");
+            Assert.That(plan.ArmAngles.Count, Is.EqualTo(4));
+
+            var segments = Segments();
+            var ring = segments.Where(s => RoundaboutDesign.IsRing(s.section)).ToList();
+            Assert.That(ring.Count, Is.EqualTo(4));
+            Assert.That(segments.Count, Is.EqualTo(8));
+            Assert.That(RoadNetworkEditor.FindNode(Em, float3.zero, 1f), Is.EqualTo(Entity.Null), "the old junction is gone");
+
+            float rc = RoundaboutDesign.Spec(RoundaboutSize.SingleLane).CentreRadius;
+            foreach (var (entity, data, _) in ring)
+            {
+                for (int i = 0; i <= 8; i++)
+                {
+                    Assert.That(math.sqrt(Bezier3.DistanceSqXZ(data.Curve.Position(i / 8f), float3.zero)), Is.EqualTo(rc).Within(0.05f));
+                }
+
+                // Anticlockwise (right-hand traffic): the end is further round than the start.
+                float a0 = RoundaboutDesign.AngleOf(float3.zero, data.Curve.A);
+                float a1 = RoundaboutDesign.AngleOf(float3.zero, data.Curve.D);
+                Assert.That(RoundaboutDesign.Sweep(a0, a1, true), Is.LessThan(math.PI * 0.51f));
+                Assert.That(Em.GetBuffer<NodeSegment>(data.Start).Length, Is.EqualTo(3), "each ring node joins one road");
+            }
+
+            // The four roads now end on the ring.
+            foreach (var (_, data, section) in segments.Where(s => !RoundaboutDesign.IsRing(s.section)))
+            {
+                float3 inner = math.lengthsq(data.Curve.A.xz) < math.lengthsq(data.Curve.D.xz) ? data.Curve.A : data.Curve.D;
+                Assert.That(math.length(inner.xz), Is.EqualTo(rc).Within(0.05f));
+                Assert.That(data.Length, Is.EqualTo(150f - rc).Within(0.5f));
+            }
+        }
+
+        [Test]
+        public void ARoadThroughGetsTwoEntries()
+        {
+            Road(new float3(-200, 0, 0), new float3(200, 0, 0));
+            Assert.That(Build(new float3(40, 0, 3), RoundaboutSize.Compact, out RoundaboutPlan plan), Is.True);
+            Assert.That(plan.Road, Is.Not.EqualTo(Entity.Null));
+            Assert.That(plan.Centre.z, Is.EqualTo(0f).Within(0.01f), "snapped onto the road");
+            Assert.That(plan.ArmAngles.Count, Is.EqualTo(2));
+
+            var segments = Segments();
+            Assert.That(segments.Count(s => RoundaboutDesign.IsRing(s.section)), Is.EqualTo(4), "two half turns, each split in two");
+            Assert.That(segments.Count(s => !RoundaboutDesign.IsRing(s.section)), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ARoundaboutStandsAloneOnOpenGround()
+        {
+            Assert.That(Build(new float3(500, 0, 500), RoundaboutSize.TwoLane, out _), Is.True);
+            Assert.That(Count<RoadSegment>(), Is.EqualTo(4));
+            Assert.That(Count<RoadNode>(), Is.EqualTo(4));
+
+            // A road drawn to it joins it at a ring node.
+            float rc = RoundaboutDesign.Spec(RoundaboutSize.TwoLane).CentreRadius;
+            Road(new float3(500 + rc, 0, 500), new float3(700, 0, 500));
+            Entity node = RoadNetworkEditor.FindNode(Em, new float3(500 + rc, 0, 500), 1f);
+            Assert.That(Em.GetBuffer<NodeSegment>(node).Length, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ARoadPassingTooCloseIsRefusedAndNothingChanges()
+        {
+            RoundaboutSpec spec = RoundaboutDesign.Spec(RoundaboutSize.SingleLane);
+            Road(new float3(-150, 0, spec.OuterRadius + 2f), new float3(150, 0, spec.OuterRadius + 2f));
+            uint version = RoadNetworkEditor.GetVersion(Em);
+            Assert.That(Build(new float3(0, 0, 0), RoundaboutSize.SingleLane, out RoundaboutPlan plan), Is.False);
+            Assert.That(plan.Issue, Is.EqualTo(RoundaboutPlan.Problem.RoadTooClose));
+            Assert.That(RoadNetworkEditor.GetVersion(Em), Is.EqualTo(version));
+            Assert.That(Count<RoadSegment>(), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AJunctionJustOutsideTheRingIsRefused()
+        {
+            Crossroads();
+            RoundaboutSpec spec = RoundaboutDesign.Spec(RoundaboutSize.TwoLane);
+            Road(new float3(spec.CentreRadius + 4f, 0, 0), new float3(spec.CentreRadius + 4f, 0, -100));
+            Assert.That(Build(float3.zero, RoundaboutSize.TwoLane, out RoundaboutPlan plan), Is.False);
+            Assert.That(plan.Issue, Is.EqualTo(RoundaboutPlan.Problem.JunctionTooClose));
+        }
+
+        [Test]
+        public void LeftHandTrafficGoesRoundClockwise()
+        {
+            var setup = new GameSetup();
+            setup.TrafficSides.Road = TrafficSide.Left;
+            GameSetup.Current = setup;
+            Crossroads();
+            Assert.That(Build(float3.zero, RoundaboutSize.SingleLane, out _), Is.True);
+            foreach (var (_, data, section) in Segments().Where(s => RoundaboutDesign.IsRing(s.section)))
+            {
+                float a0 = RoundaboutDesign.AngleOf(float3.zero, data.Curve.A);
+                float a1 = RoundaboutDesign.AngleOf(float3.zero, data.Curve.D);
+                Assert.That(RoundaboutDesign.Sweep(a0, a1, false), Is.GreaterThan(-math.PI * 0.51f));
+                Assert.That(section.Lanes.First().Type, Is.EqualTo(LaneType.Sidewalk), "footway on the outside, the driver's left");
+            }
+        }
+
+        [Test]
+        public void EntriesGiveWayToTheRing()
+        {
+            Crossroads();
+            Assert.That(Build(float3.zero, RoundaboutSize.SingleLane, out _), Is.True);
+            LaneNetwork lanes = LaneNetworkBuilder.Build(LaneNetworkSystem.ReadInput(Em, out _, out _));
+
+            int ringJunctions = 0;
+            foreach (NetJunction j in lanes.Junctions)
+            {
+                if (j.Control != RoadControl.Roundabout)
+                {
+                    continue;
+                }
+
+                ringJunctions++;
+                for (int a = j.ArmStart; a < j.ArmStart + j.ArmCount; a++)
+                {
+                    NetArm arm = lanes.Arms[a];
+                    bool ring = lanes.Lanes.Any(l => l.Segment == arm.Segment && l.Type == LaneType.Driving && l.SpeedLimit < 9f);
+                    Assert.That(arm.Rule, Is.EqualTo(ring ? ApproachRule.Major : ApproachRule.Yield));
+                }
+            }
+
+            Assert.That(ringJunctions, Is.EqualTo(4));
+
+            TrafficNetwork traffic = TrafficNetworkAdapter.Build(lanes).Network;
+            var nodes = traffic.Intersections.Where(i => i.Control == TrafficControl.Roundabout).ToList();
+            Assert.That(nodes.Count, Is.EqualTo(4));
+            foreach (Intersection node in nodes)
+            {
+                Assert.That(node.GiveWayLanes.Count, Is.EqualTo(1), "the one lane coming in from the road");
+
+                // No turn from the ring onto the ring back the way it came: it is one-way.
+                foreach (int lane in traffic.IncomingLanes(node.Id))
+                {
+                    Assert.That(traffic.Lanes[lane].Kind, Is.Not.EqualTo(LaneKind.Sidewalk));
+                }
+            }
+
+            // The old rule: the ring gives way to entries, so the nodes are left to the priority rule.
+            TrafficNetwork old = TrafficNetworkAdapter.Build(lanes, roundaboutEntriesGiveWay: false).Network;
+            Assert.That(old.Intersections.Count(i => i.Control == TrafficControl.Roundabout), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void TrafficFlowsRoundTheRingAndEntriesWait()
+        {
+            Crossroads();
+            Assert.That(Build(float3.zero, RoundaboutSize.SingleLane, out _), Is.True);
+            LaneNetwork lanes = LaneNetworkBuilder.Build(LaneNetworkSystem.ReadInput(Em, out _, out _));
+            TrafficNetwork network = TrafficNetworkAdapter.Build(lanes).Network;
+            var sim = new TrafficSim(network);
+
+            // Every road end to every other road end, in both directions: left turns go three quarters round.
+            var ends = new List<int>();
+            foreach (Lane lane in network.Lanes)
+            {
+                if (lane.Kind == LaneKind.Driving && math.length(lane.Path.Start.xz) > 100f)
+                {
+                    ends.Add(lane.Id);
+                }
+            }
+
+            var exits = new List<int>();
+            foreach (Lane lane in network.Lanes)
+            {
+                if (lane.Kind == LaneKind.Driving && math.length(lane.Path.End.xz) > 100f)
+                {
+                    exits.Add(lane.Id);
+                }
+            }
+
+            Assert.That(ends.Count, Is.EqualTo(4));
+            Assert.That(exits.Count, Is.EqualTo(4));
+            int trips = 0;
+            for (int round = 0; round < 6; round++)
+            {
+                foreach (int from in ends)
+                {
+                    foreach (int to in exits)
+                    {
+                        if (network.Lanes[from].From == network.Lanes[to].To)
+                        {
+                            continue; // same road
+                        }
+
+                        sim.AddTrip(TravelMode.Car, from, 10f, to, network.Lanes[to].Length - 10f,
+                            (ulong)((round * 12 + trips % 12) * SimConstants.TicksPerSecond / 2));
+                        trips++;
+                    }
+                }
+            }
+
+            bool sawGiveWay = false;
+            ulong tick = 0;
+            for (int i = 0; i < 30 * 60 * SimConstants.TicksPerSecond && (sim.ActiveCount > 0 || sim.PendingCount > 0); i++)
+            {
+                sim.Step(++tick);
+                foreach (int id in sim.Active)
+                {
+                    TrafficAgent agent = sim.Agents[id];
+                    if (agent.Waiting == WaitReason.GiveWay && agent.RequestedTurn >= 0 &&
+                        network.Intersections[network.Turns[agent.RequestedTurn].Intersection].Control == TrafficControl.Roundabout)
+                    {
+                        sawGiveWay = true;
+                    }
+                }
+
+                foreach (Turn turn in network.Turns)
+                {
+                    if (sim.UsersOf(turn.Id) == 0)
+                    {
+                        continue;
+                    }
+
+                    foreach (int other in turn.Conflicts)
+                    {
+                        Assert.That(sim.UsersOf(other), Is.EqualTo(0), $"conflicting turns {turn.Id} and {other} at tick {tick}");
+                    }
+                }
+            }
+
+            TrafficStats stats = sim.Stats;
+            Assert.That(stats.NoRoute, Is.EqualTo(0), "every entry reaches every exit round the ring");
+            Assert.That(stats.Arrived, Is.EqualTo(trips));
+            Assert.That(stats.GridlockRemovals + stats.StuckRemovals, Is.EqualTo(0));
+            Assert.That(sawGiveWay, "entering cars gave way to the ring");
+        }
+    }
+}

@@ -52,6 +52,7 @@ namespace OpenSkylines.Simulation.Traffic
         const float UTurnPenalty = 20f;
         const float SignalPenalty = 6f;
         const float StopPenalty = 4f;
+        const float GiveWayPenalty = 2f;
 
         readonly TrafficNetwork m_Network;
         readonly float[] m_Cost;
@@ -279,6 +280,10 @@ namespace OpenSkylines.Simulation.Traffic
             else if (node.Control == IntersectionControl.StopSign && node.MustStop(turn.FromLane))
             {
                 penalty += StopPenalty;
+            }
+            else if (node.Control == IntersectionControl.Roundabout && node.MustGiveWay(turn.FromLane))
+            {
+                penalty += GiveWayPenalty;
             }
 
             return penalty;

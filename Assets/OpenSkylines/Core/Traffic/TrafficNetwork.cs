@@ -54,6 +54,13 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Traffic signals running a <see cref="SignalPlan"/>.</summary>
         Signal,
+
+        /// <summary>
+        /// A node on a roundabout: lanes listed as give-way lanes (the entries) let
+        /// traffic on the ring go first, including traffic about to reach the node,
+        /// and go without stopping when there is a gap.
+        /// </summary>
+        Roundabout,
     }
 
     /// <summary>
@@ -149,6 +156,13 @@ namespace OpenSkylines.Core.Traffic
 
         public bool MustStop(int lane) => StopLaneSet.Contains(lane);
 
+        /// <summary>For <see cref="IntersectionControl.Roundabout"/>: incoming lanes that give way (the entries).</summary>
+        public IReadOnlyCollection<int> GiveWayLanes => GiveWayLaneSet;
+
+        public bool MustGiveWay(int lane) => GiveWayLaneSet.Contains(lane);
+
+        internal readonly HashSet<int> GiveWayLaneSet = new();
+
         internal readonly HashSet<int> StopLaneSet = new();
         internal readonly List<int> TurnList = new();
     }
@@ -206,6 +220,7 @@ namespace OpenSkylines.Core.Traffic
             i.Control = IntersectionControl.Signal;
             i.Signals = plan;
             i.StopLaneSet.Clear();
+            i.GiveWayLaneSet.Clear();
         }
 
         /// <summary>Stop signs on the given incoming lanes; the other lanes have priority.</summary>
@@ -215,6 +230,7 @@ namespace OpenSkylines.Core.Traffic
             i.Control = IntersectionControl.StopSign;
             i.Signals = null;
             i.StopLaneSet.Clear();
+            i.GiveWayLaneSet.Clear();
             foreach (int lane in stopLanes)
             {
                 if (LaneList[lane].To != intersection)
@@ -226,6 +242,25 @@ namespace OpenSkylines.Core.Traffic
             }
         }
 
+        /// <summary>A roundabout node: the given incoming lanes (the entries) give way to the others (the ring).</summary>
+        public void SetRoundabout(int intersection, IEnumerable<int> giveWayLanes)
+        {
+            Intersection i = IntersectionList[intersection];
+            i.Control = IntersectionControl.Roundabout;
+            i.Signals = null;
+            i.StopLaneSet.Clear();
+            i.GiveWayLaneSet.Clear();
+            foreach (int lane in giveWayLanes)
+            {
+                if (LaneList[lane].To != intersection)
+                {
+                    throw new ArgumentException($"Lane {lane} doesn't lead into intersection {intersection}.");
+                }
+
+                i.GiveWayLaneSet.Add(lane);
+            }
+        }
+
         /// <summary>Removes signals and signs: the <see cref="Priority"/> rule decides.</summary>
         public void SetUncontrolled(int intersection)
         {
@@ -233,6 +268,7 @@ namespace OpenSkylines.Core.Traffic
             i.Control = IntersectionControl.Uncontrolled;
             i.Signals = null;
             i.StopLaneSet.Clear();
+            i.GiveWayLaneSet.Clear();
         }
 
         /// <summary>Vehicle lanes leading into an intersection.</summary>
