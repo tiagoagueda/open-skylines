@@ -79,6 +79,14 @@ closes. Commands are not case sensitive.
 | `geology [<x> <z>]` | What lies under where the camera looks (or a map point): the geology unit, each layer with its depth and hardness, the water table depth, how much rain recharges it, what a 50 m well yields, what digging the top 10 m costs, the foundations a 30 m building needs, and any deposits | Read only |
 | `geology units` | Lists the geology units with their layers, and the ids `geology paint` takes | Read only |
 | `geology paint <unit> <x> <z> [radius]` | Repaints the geology unit within a radius (200 m by default) of a map point; scenario editor only | Simulation, through the command queue (`PaintGeologyCommand`) |
+| `gov` | Your offices, the vacant offices you run until someone is appointed, and everything you may do | Read only |
+| `gov tree` | The government hierarchy: levels, offices, who each answers to and who holds it | Read only |
+| `gov office <id>` | One office: how it is filled, who may dismiss its holder, whether it is playable, what it may do and what can be delegated to it | Read only |
+| `gov appoint <office> <player\|ai> [permission...]` | Appoints a player (numbered from 1) or the AI to an office, delegating permissions where the office takes them (`gov appoint vereador_pelouro 2 transport.* roads.*`); offices that need a vote become a proposal | Simulation, through the command queue (`AppointCommand`) |
+| `gov dismiss <office> <player\|ai>` | Removes a holder from an office | Simulation, through the command queue (`DismissCommand`) |
+| `gov delegate <office> <player\|ai> [permission...]` | Changes what a holder of a delegated office may do; no permissions takes everything back | Simulation, through the command queue (`DelegateCommand`) |
+| `gov resign <office>` | Leaves an appointed office | Simulation, through the command queue (`ResignCommand`) |
+| `gov role <office>` | Moves you into an office outside the rules, to try its tools (the host only); `gov role mayor` takes you back | Simulation, through the command queue (`TakeOfficeCommand`) |
 | `zones` | Lists the zone types of the ruleset in force with their height, floor area ratio, coverage and uses | Read only |
 | `zone <zone\|none> <x> <z> [radius]` | Paints a zone (or removes zoning) around a map point, where the land-use plan allows | Simulation, through the command queue (`PaintZoneCommand`) |
 | `build <x> <z>` | Starts a building on the free plot at a map point | Simulation, through the command queue (`PlaceBuildingCommand`) |
@@ -89,7 +97,10 @@ closes. Commands are not case sensitive.
 | `props [clear\|remove <x> <z> [radius]]` | Counts the props and trees placed by hand; removes those within a radius (2 m by default) of a map point, or all of them | Read only; `clear` and `remove` through the command queue (`ClearPlacedAssetsCommand`, `RemovePlacedAssetsCommand`) |
 
 Commands that change the simulation always go through the command queue, so
-games stay deterministic and replay the same. Systems add commands with
+games stay deterministic and replay the same. The queue refuses a command
+the issuer's office does not allow, and says so on the timeline (see
+[GOVERNANCE.md](GOVERNANCE.md)); toolbar tools that are not your office's
+are greyed, with "not your office's" in their tooltip. Systems add commands with
 `ConsoleCommands.Register` (see [UI.md](UI.md)); add them here too.
 
 ## Keyboard and mouse

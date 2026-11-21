@@ -26,6 +26,22 @@
     <Compile Include="$(OsDir)Tests\EditMode\UtilityModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UndergroundModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GeologyModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\GovernanceModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\GovernanceScriptTests.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!--
+      The governance scripts are read with the real interpreter (Lua-CSharp,
+      the DLLs Unity uses) and the Unity-free Lua-to-data converter.
+    -->
+    <Compile Include="$(OsDir)Scripting\LuaData.cs" />
+    <Reference Include="Lua">
+      <HintPath>$(AssetsDir)ThirdParty\LuaCSharp\Lua.dll</HintPath>
+    </Reference>
+    <Reference Include="Lua.Annotations">
+      <HintPath>$(AssetsDir)ThirdParty\LuaCSharp\Lua.Annotations.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>

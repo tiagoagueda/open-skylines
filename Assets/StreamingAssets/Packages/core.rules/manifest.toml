@@ -3,8 +3,9 @@ id = "core.rules"
 name = "Default rules"
 description = "A generic municipality that runs every city service and sets every tax itself."
 author = "OpenSkylines"
-version = "1.1.0"
+version = "1.2.0"
 game = ">=0.1"
 api = "1"
 kind = ["lua"]
 rulesets = ["rulesets/default.lua"]
+governance = ["governance/generic.lua"]

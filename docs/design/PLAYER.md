@@ -43,6 +43,9 @@ from Tiago's answers. Decisions are dated; open points are marked **Open**.
 
 - In co-op, each player sees the tools, panels and advisors of their role;
   other areas are read-only for them. See [politics](POLITICS.md).
+- Built (21 November 2026): tools outside the player's offices stay on the
+  toolbar, greyed, with "not your office's" in the tooltip; the queue
+  refuses such commands. See [GOVERNANCE.md](../GOVERNANCE.md).
 
 ## God mode (decided 19 November 2026)
 

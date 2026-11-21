@@ -52,6 +52,10 @@ return {
   description = "Portuguese municipalities: a câmara and an assembleia elected by D'Hondt every four years, " ..
     "IMI, derrama and a share of IRS set locally, health, police and the high-voltage grid run by the state.",
 
+  -- The hierarchy: Presidente da Câmara and vereadores with pelouros,
+  -- freguesias, CIM, CCDR and the Governo (governance/portugal.lua here).
+  governance = "portugal",
+
   -- Elections ------------------------------------------------------------
   -- Autárquicas every four years (last held 12 October 2025), on a Sunday
   -- between 22 September and 14 October. The government picks the Sunday;

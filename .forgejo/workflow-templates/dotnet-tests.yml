@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true   # Lua.dll and the asset packs' models are LFS files
       - uses: https://github.com/actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
