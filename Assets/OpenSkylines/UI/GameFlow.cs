@@ -248,6 +248,7 @@ namespace OpenSkylines.UI
             TerrainRenderer.Overlay = null;
             // The next tick starts a fresh economy with the new game's seed and date.
             Core.Economy.EconomySession.Reset();
+            OpenSkylines.Core.People.CityMarkets.Reset();
         }
 
         /// <summary>Starts both clocks again from the setup's seed, date and pace.</summary>

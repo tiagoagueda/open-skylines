@@ -1,0 +1,265 @@
+using OpenSkylines.Core.Economy;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Core.People
+{
+    /// <summary>Sex at birth. Only used for births and life expectancy.</summary>
+    public enum Sex : byte
+    {
+        Female,
+        Male,
+    }
+
+    /// <summary>Highest education completed.</summary>
+    public enum Education : byte
+    {
+        /// <summary>Not yet through basic school (children, or never schooled).</summary>
+        None,
+
+        /// <summary>Compulsory basic school (to about 15).</summary>
+        Basic,
+
+        /// <summary>Secondary school (to about 18).</summary>
+        Secondary,
+
+        /// <summary>A university degree.</summary>
+        Tertiary,
+    }
+
+    /// <summary>What a person does with their days.</summary>
+    public enum Activity : byte
+    {
+        /// <summary>Under school age, at home or in day care.</summary>
+        Infant,
+
+        /// <summary>At basic or secondary school.</summary>
+        Pupil,
+
+        /// <summary>At university.</summary>
+        Student,
+
+        Working,
+
+        /// <summary>Of working age, without a job, looking for one.</summary>
+        JobSeeking,
+
+        Retired,
+    }
+
+    /// <summary>A person's place in their household, used when households split.</summary>
+    public enum HouseholdRole : byte
+    {
+        Head,
+        Partner,
+        Child,
+
+        /// <summary>A lodger, relative or flatmate.</summary>
+        Other,
+    }
+
+    /// <summary>Household types as censuses count them; derived from the members.</summary>
+    public enum HouseholdKind : byte
+    {
+        Single,
+        Couple,
+        CoupleWithChildren,
+        SingleParent,
+
+        /// <summary>Flatmates, relatives or several generations.</summary>
+        Other,
+    }
+
+    /// <summary>What a place on a trip is.</summary>
+    public enum PlaceKind : byte
+    {
+        None,
+        Home,
+        Work,
+        School,
+        Shops,
+        Leisure,
+
+        /// <summary>Beyond the map edge, for people who work or shop outside.</summary>
+        Outside,
+    }
+
+    /// <summary>
+    /// A place people travel to or from. The id belongs to whoever owns that
+    /// kind of place (homes to the housing market, workplaces to the job
+    /// market...); the position is in map metres so traffic can route to it
+    /// without asking.
+    /// </summary>
+    public struct PlaceRef
+    {
+        public PlaceKind Kind;
+        public int Id;
+        public float3 Position;
+
+        public PlaceRef(PlaceKind kind, int id, float3 position)
+        {
+            Kind = kind;
+            Id = id;
+            Position = position;
+        }
+
+        public readonly bool IsSet => Kind != PlaceKind.None;
+
+        public static PlaceRef None => default;
+    }
+
+    /// <summary>
+    /// One person. People live as data inside their household (one agent per
+    /// household, see the roadmap Decisions), so the population is counted
+    /// exactly: a household of four is four of these.
+    /// Age is not stored: it follows from <see cref="BirthDay"/> and the calendar.
+    /// </summary>
+    [InternalBufferCapacity(6)]
+    public struct Person : IBufferElementData
+    {
+        /// <summary>Unique for the whole game; also the key of the person's random stream.</summary>
+        public ulong Id;
+
+        /// <summary>Day of birth, as a calendar day number (days since 1 January 1970; negative before).</summary>
+        public int BirthDay;
+
+        public Sex Sex;
+        public HouseholdRole Role;
+        public Education Education;
+        public SkillLevel Skill;
+        public Activity Activity;
+
+        /// <summary>0 (dying) to 100 (perfect). Raises or lowers the chance of death.</summary>
+        public byte Health;
+
+        /// <summary>1 if the person is religious (one generic attribute, no specific faiths).</summary>
+        public byte Religious;
+
+        /// <summary>The job, or -1. Owned by the job market (<see cref="IJobMarket"/>).</summary>
+        public int JobId;
+
+        /// <summary>Gross monthly wage of the job, in cents.</summary>
+        public int MonthlyWageCents;
+
+        /// <summary>Where the person works, while <see cref="JobId"/> is set.</summary>
+        public PlaceRef Work;
+
+        /// <summary>Where the person studies, while a pupil or student.</summary>
+        public PlaceRef School;
+
+        /// <summary>Minute of the day the person starts work.</summary>
+        public short ShiftStartMinute;
+
+        /// <summary>Days worked in total, for experience.</summary>
+        public int DaysWorked;
+
+        /// <summary>Months in a row without work while seeking it.</summary>
+        public byte MonthsSeeking;
+
+        public readonly bool IsReligious => Religious != 0;
+        public readonly bool HasJob => JobId >= 0;
+    }
+
+    /// <summary>
+    /// A household: the agent of the population simulation. Its people are the
+    /// <see cref="Person"/> buffer on the same entity.
+    /// </summary>
+    public struct Household : IComponentData
+    {
+        /// <summary>Unique for the whole game, never reused.</summary>
+        public uint Id;
+
+        /// <summary>The home, or -1 when homeless. Owned by the housing market (<see cref="IHousingMarket"/>).</summary>
+        public int HomeId;
+
+        /// <summary>Where the home is.</summary>
+        public float3 HomePosition;
+
+        public HouseholdKind Kind;
+
+        /// <summary>Day the household moved into this home or this city.</summary>
+        public int MovedInDay;
+
+        /// <summary>Serial for the next person born or joining, so person ids never repeat.</summary>
+        public ushort NextMemberSerial;
+
+        /// <summary>Income last month: wages, pensions and benefits, in cents.</summary>
+        public int MonthlyIncomeCents;
+
+        /// <summary>Wages and transfers paid in so far this month, in cents; becomes <see cref="MonthlyIncomeCents"/> when the month ends.</summary>
+        public int IncomeThisMonthCents;
+
+        /// <summary>Rent (or mortgage) last month, in cents.</summary>
+        public int MonthlyRentCents;
+
+        /// <summary>Savings, in cents; negative is debt.</summary>
+        public long CashCents;
+
+        /// <summary>0 to 100: how happy the household is here. Low values make it leave.</summary>
+        public byte Satisfaction;
+
+        /// <summary>Average commute of its workers and pupils, in minutes, from the last trips.</summary>
+        public ushort CommuteMinutes;
+
+        /// <summary>Where the household shops and goes out; refreshed monthly from <see cref="ICityLife"/>.</summary>
+        public PlaceRef Shops;
+        public PlaceRef Leisure;
+
+        /// <summary>Whether the household owns a car (for trip mode choice).</summary>
+        public byte HasCar;
+
+        public readonly bool IsHomeless => HomeId < 0;
+    }
+
+    /// <summary>
+    /// Settings of the population model that a ruleset or scenario can change.
+    /// A singleton on the people entity.
+    /// </summary>
+    public struct PeopleSettings : IComponentData
+    {
+        /// <summary>Fertility against the built-in rates, in percent (100 = Portugal 2022, about 1.43 children per woman).</summary>
+        public int FertilityPercent;
+
+        /// <summary>Mortality against the built-in life table, in percent (100 = Portugal 2022).</summary>
+        public int MortalityPercent;
+
+        /// <summary>Age at which people retire.</summary>
+        public int RetirementAge;
+
+        /// <summary>Unemployment outside the map, in tenths of a percent, that migrants compare with.</summary>
+        public int OutsideUnemploymentPermille;
+
+        /// <summary>Quality of life outside the map, 0 to 100, that migrants compare with.</summary>
+        public int OutsideQualityOfLife;
+
+        /// <summary>Share of people who are religious, in percent, among newcomers.</summary>
+        public int ReligiousPercent;
+
+        /// <summary>Monthly unemployment benefit per job seeker, in cents.</summary>
+        public int UnemploymentBenefitCents;
+
+        /// <summary>Monthly living costs per adult and per child, in cents (food, clothes, bills).</summary>
+        public int LivingCostAdultCents;
+
+        public int LivingCostChildCents;
+
+        public static PeopleSettings Default => new PeopleSettings
+        {
+            FertilityPercent = 100,
+            MortalityPercent = 100,
+            RetirementAge = 66,
+            OutsideUnemploymentPermille = 65,
+            OutsideQualityOfLife = 50,
+            ReligiousPercent = 70,
+            UnemploymentBenefitCents = 500_00,
+            LivingCostAdultCents = 450_00,
+            LivingCostChildCents = 250_00,
+        };
+    }
+
+    /// <summary>Counters the people systems keep; a singleton next to <see cref="PeopleSettings"/>.</summary>
+    public struct PeopleIds : IComponentData
+    {
+        public uint NextHouseholdId;
+    }
+}

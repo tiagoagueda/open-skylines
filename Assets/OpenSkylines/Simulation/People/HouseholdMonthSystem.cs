@@ -1,0 +1,340 @@
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.People;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Simulation.People
+{
+    /// <summary>
+    /// Once a calendar month, every household settles its money, looks for
+    /// work, checks how happy it is here and may leave; young adults leave
+    /// home, couples form and split; and newcomers arrive if the city has
+    /// homes, jobs and a good quality of life compared with outside.
+    ///
+    /// <para>Runs on the main thread in household id order, because it talks
+    /// to the housing and job markets (<see cref="CityMarkets"/>), which belong
+    /// to other systems. Random draws come from per-household streams, so the
+    /// result does not depend on that order beyond who gets a scarce home or
+    /// job first.</para>
+    /// </summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup))]
+    [UpdateAfter(typeof(LifeCycleSystem))]
+    public partial class HouseholdMonthSystem : SystemBase
+    {
+        public const uint StreamId = 0x50454F04u;
+
+        /// <summary>Monthly chance (out of 10 000) that a worker loses their job.</summary>
+        public const int JobLossPer10000 = 80;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<SimClock>();
+        }
+
+        protected override void OnUpdate()
+        {
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (!clock.StartedNewMonth)
+            {
+                return;
+            }
+
+            CompleteDependency();
+            RunMonth(EntityManager, clock);
+        }
+
+        /// <summary>One month of household decisions. Public so tests and commands can run it.</summary>
+        public static void RunMonth(EntityManager em, SimClock clock)
+        {
+            Entity singleton = PeopleWorld.Ensure(em);
+            PeopleSettings settings = em.GetComponentData<PeopleSettings>(singleton);
+            int today = (int)clock.DayNumber;
+            long month = GameCalendar.MonthNumber(clock.CalendarMs);
+            uint seed = clock.WorldSeed;
+
+            var leaving = new List<Entity>();
+            var movers = new List<(Person person, uint fromHousehold)>();
+            var singles = new List<(ulong personId, Entity e, Sex sex)>();
+            long qualitySum = 0;
+            int qualityCount = 0;
+            int departures = 0;
+
+            using (NativeArray<Entity> households = HouseholdOps.SortedHouseholds(em, Allocator.Temp))
+            {
+                foreach (Entity e in households)
+                {
+                    Household h = em.GetComponentData<Household>(e);
+                    DynamicBuffer<Person> members = em.GetBuffer<Person>(e);
+                    Random random = SimRandom.ForKey(seed, StreamId, month, h.Id);
+
+                    Jobs(ref h, members, ref random, today);
+                    HouseholdOps.UsePlaces(ref h, members);
+                    Health(members, CityMarkets.Life.HealthcareAccess(h.HomePosition), ref random, today);
+
+                    // Money.
+                    NativeArray<Person> array = members.AsNativeArray();
+                    h.MonthlyRentCents = h.HomeId >= 0 ? CityMarkets.Housing.Get(h.HomeId).RentCents : 0;
+                    if (PeopleEconomy.External)
+                    {
+                        // The economy paid wages and charged shopping during the month; pensions and benefits come from here.
+                        int transfers = HouseholdRules.Transfers(array, settings);
+                        h.MonthlyIncomeCents = h.IncomeThisMonthCents + transfers;
+                        h.CashCents += transfers - h.MonthlyRentCents;
+                    }
+                    else
+                    {
+                        h.MonthlyIncomeCents = HouseholdRules.MonthlyIncome(array, settings, false);
+                        h.CashCents += h.MonthlyIncomeCents - h.MonthlyRentCents - HouseholdRules.LivingCosts(array, today, settings);
+                    }
+
+                    h.IncomeThisMonthCents = 0;
+
+                    int quality = CityMarkets.Life.QualityOfLife(h.HomePosition);
+                    qualitySum += quality;
+                    qualityCount++;
+                    h.Satisfaction = (byte)HouseholdRules.Satisfaction(array, h, today, quality, CityMarkets.Life.ReligiousServiceNear(h.HomePosition));
+                    h.Kind = HouseholdRules.Classify(array, today);
+                    em.SetComponentData(e, h);
+
+                    if (random.NextInt(0, 10000) < HouseholdRules.LeaveChancePer10000(h.Satisfaction, h.IsHomeless))
+                    {
+                        leaving.Add(e);
+                        departures += members.Length;
+                        continue;
+                    }
+
+                    LeaveHome(e, h, members, ref random, today, movers);
+                }
+
+                PairUp(em, households, leaving, today, seed, month);
+            }
+
+            // Structural changes from here on.
+            foreach (Entity e in leaving)
+            {
+                HouseholdOps.Remove(em, e);
+            }
+
+            int moved = SettleMovers(em, movers, today, settings);
+            HouseholdOps.RemoveEmptyHouseholds(em);
+
+            PopulationStats stats = em.GetComponentData<PopulationStats>(singleton);
+            stats.DeparturesThisMonth += departures;
+            stats.DeparturesThisYear += departures;
+            stats.HouseholdsLeftThisMonth += leaving.Count;
+            em.SetComponentData(singleton, stats);
+
+            int newcomers = NewcomerHouseholds(em, settings, qualityCount > 0 ? (int)(qualitySum / qualityCount) : 50);
+            int arrived = HouseholdOps.Settle(em, newcomers, true, today, seed, month, out int arrivedHouseholds);
+            stats = em.GetComponentData<PopulationStats>(singleton);
+            stats.ArrivalsThisMonth += arrived;
+            stats.ArrivalsThisYear += arrived;
+            stats.HouseholdsArrivedThisMonth += arrivedHouseholds;
+            em.SetComponentData(singleton, stats);
+            LastMonth = new MonthReport { Departed = departures, Arrived = arrived, MovedOut = moved, HouseholdsArrived = arrivedHouseholds, HouseholdsLeft = leaving.Count };
+        }
+
+        /// <summary>What the last month did, for tests and the console.</summary>
+        public struct MonthReport
+        {
+            public int Arrived;
+            public int Departed;
+            public int HouseholdsArrived;
+            public int HouseholdsLeft;
+
+            /// <summary>Young adults and separated partners who moved into a home of their own.</summary>
+            public int MovedOut;
+        }
+
+        public static MonthReport LastMonth;
+
+        static void Jobs(ref Household h, DynamicBuffer<Person> members, ref Random random, int today)
+        {
+            for (int i = 0; i < members.Length; i++)
+            {
+                Person p = members[i];
+                p.Skill = p.Activity == Activity.Working || p.Activity == Activity.JobSeeking ? Demography.SkillFor(p.Education, p.DaysWorked) : p.Skill;
+                // Anyone holding a job they no longer go to gives it back.
+                if (p.JobId >= 0 && p.Activity != Activity.Working)
+                {
+                    HouseholdOps.LoseJob(ref p);
+                }
+                else if (p.Activity == Activity.Working && random.NextInt(0, 10000) < JobLossPer10000)
+                {
+                    HouseholdOps.LoseJob(ref p);
+                }
+
+                members[i] = p;
+            }
+
+            HouseholdOps.FindJobs(ref h, members, today);
+        }
+
+        /// <summary>Health drifts towards what is normal for the age, better with good healthcare.</summary>
+        static void Health(DynamicBuffer<Person> members, int healthcare, ref Random random, int today)
+        {
+            for (int i = 0; i < members.Length; i++)
+            {
+                Person p = members[i];
+                int target = math.clamp(Demography.ExpectedHealth(Demography.AgeOn(p.BirthDay, today)) + (healthcare - 50) / 5, 1, 100);
+                if (p.Health < target && random.NextInt(0, 3) == 0) p.Health++;
+                else if (p.Health > target && random.NextInt(0, 3) == 0) p.Health--;
+                members[i] = p;
+            }
+        }
+
+        /// <summary>Grown-up children with work move out; some couples separate.</summary>
+        static void LeaveHome(Entity e, in Household h, DynamicBuffer<Person> members, ref Random random, int today, List<(Person, uint)> movers)
+        {
+            for (int i = members.Length - 1; i >= 0; i--)
+            {
+                Person p = members[i];
+                int age = Demography.AgeOn(p.BirthDay, today);
+                bool youngAdult = p.Role == HouseholdRole.Child && age >= Demography.AdultAge && p.Activity == Activity.Working
+                    && random.NextInt(0, 10000) < (age >= 30 ? 500 : 250);
+                // About 1% of couples a year separate.
+                bool separates = p.Role == HouseholdRole.Partner && random.NextInt(0, 10000) < 8;
+                if (youngAdult || separates)
+                {
+                    movers.Add((p, h.Id));
+                    members.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>
+        /// People living alone, aged 22 to 45, may move in with a partner: some
+        /// join the pool each month and are paired in id order. The one from the
+        /// newer household moves; their old home becomes vacant.
+        /// </summary>
+        static void PairUp(EntityManager em, NativeArray<Entity> households, List<Entity> leaving, int today, uint seed, long month)
+        {
+            var gone = new HashSet<Entity>(leaving);
+            var women = new List<(uint id, Entity e)>();
+            var men = new List<(uint id, Entity e)>();
+            foreach (Entity e in households)
+            {
+                if (gone.Contains(e)) continue;
+                Household h = em.GetComponentData<Household>(e);
+                DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
+                if (members.Length != 1) continue;
+                Person p = members[0];
+                int age = Demography.AgeOn(p.BirthDay, today);
+                if (age < 22 || age > 45) continue;
+                Random random = SimRandom.ForKey(seed, StreamId ^ 0x5Au, month, p.Id);
+                if (random.NextInt(0, 100) >= 4) continue;
+                (p.Sex == Sex.Female ? women : men).Add((h.Id, e));
+            }
+
+            int pairs = math.min(women.Count, men.Count);
+            for (int i = 0; i < pairs; i++)
+            {
+                (uint aId, Entity a) = women[i];
+                (uint bId, Entity b) = men[i];
+                Entity stays = aId < bId ? a : b;
+                Entity moves = aId < bId ? b : a;
+                DynamicBuffer<Person> from = em.GetBuffer<Person>(moves);
+                Person mover = from[0];
+                from.Clear();
+                mover.Role = HouseholdRole.Partner;
+                em.GetBuffer<Person>(stays).Add(mover);
+                Household h = em.GetComponentData<Household>(stays);
+                h.Kind = HouseholdKind.Couple;
+                em.SetComponentData(stays, h);
+            }
+        }
+
+        /// <summary>People who left their household find a home of their own, or stay where they were.</summary>
+        static int SettleMovers(EntityManager em, List<(Person person, uint fromHousehold)> movers, int today, in PeopleSettings settings)
+        {
+            if (movers.Count == 0)
+            {
+                return 0;
+            }
+
+            // Where each mover came from, to put them back when no home is found.
+            var origin = new Dictionary<uint, Entity>();
+            using (EntityQuery query = em.CreateEntityQuery(typeof(Household)))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity e in entities)
+                {
+                    origin[em.GetComponentData<Household>(e).Id] = e;
+                }
+            }
+
+            int moved = 0;
+            var alone = new List<Person>(1);
+            foreach ((Person person, uint fromHousehold) in movers)
+            {
+                Person p = person;
+                p.Role = HouseholdRole.Head;
+                uint id = HouseholdOps.NextHouseholdId(em);
+                var search = new HomeSearch
+                {
+                    HouseholdId = id,
+                    MaxRentCents = HouseholdRules.AffordableRent(math.max(p.MonthlyWageCents, HouseholdRules.ExpectedWage(p.Skill))),
+                    MinBedrooms = 1,
+                };
+                if (CityMarkets.Housing.TryMoveIn(search, out HomeOffer home))
+                {
+                    alone.Clear();
+                    alone.Add(p);
+                    HouseholdOps.Spawn(em, id, alone, home, 0, today, false, 0, settings);
+                    moved++;
+                }
+                else if (origin.TryGetValue(fromHousehold, out Entity back) && em.Exists(back))
+                {
+                    em.GetBuffer<Person>(back).Add(person);
+                }
+            }
+
+            return moved;
+        }
+
+        /// <summary>
+        /// How many households try to move in this month. Newcomers compare
+        /// jobs and quality of life here with outside; homes must be vacant.
+        /// </summary>
+        static int NewcomerHouseholds(EntityManager em, in PeopleSettings settings, int qualityOfLife)
+        {
+            int vacant = CityMarkets.Housing.VacantHomes;
+            if (vacant == 0)
+            {
+                return 0;
+            }
+
+            Entity singleton = PeopleWorld.Ensure(em);
+            PopulationStats stats = em.GetComponentData<PopulationStats>(singleton);
+            int openJobs = 0;
+            for (int s = 0; s <= (int)SkillLevel.Expert; s++)
+            {
+                openJobs += CityMarkets.Jobs.OpenJobs((SkillLevel)s);
+            }
+
+            int attraction = Attraction(settings, stats.UnemploymentPermille, qualityOfLife, openJobs, stats.JobSeekers);
+            // A quarter of the homes that would attract someone fill each month.
+            int wanted = (int)((long)vacant * attraction / 100 / 4);
+            if (attraction >= 30)
+            {
+                wanted = math.max(wanted, 1);
+            }
+
+            return math.min(wanted, math.min(vacant, 5000));
+        }
+
+        /// <summary>0 to 100: how attractive the city is to people deciding where to live.</summary>
+        public static int Attraction(in PeopleSettings settings, int unemploymentPermille, int qualityOfLife, int openJobs, int jobSeekers)
+        {
+            int attraction = 40
+                + (settings.OutsideUnemploymentPermille - unemploymentPermille) / 4
+                + (qualityOfLife - settings.OutsideQualityOfLife)
+                + (openJobs > jobSeekers ? 30 : 0);
+            return math.clamp(attraction, 0, 100);
+        }
+    }
+}

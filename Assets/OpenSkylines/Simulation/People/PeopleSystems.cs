@@ -1,0 +1,425 @@
+using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.People;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Entities;
+
+namespace OpenSkylines.Simulation.People
+{
+    /// <summary>
+    /// The population simulation: households and their people. Runs in the
+    /// tick after the commands, in this order:
+    /// <list type="number">
+    /// <item><see cref="PeopleCalendarSystem"/>: closes a month or year in the statistics.</item>
+    /// <item><see cref="LifeCycleSystem"/> (daily): births, deaths, school, retirement.</item>
+    /// <item><see cref="HouseholdMonthSystem"/> (monthly): jobs, money, moving in, out and within.</item>
+    /// <item><see cref="DayPlanSystem"/> (daily): every household plans its trips.</item>
+    /// <item><see cref="PopulationStatsSystem"/> (daily): recounts the population.</item>
+    /// <item><see cref="TripDispatchSystem"/> (every tick): hands due trips to traffic.</item>
+    /// <item><see cref="TripStandInSystem"/>, <see cref="TripOutcomeSystem"/> (every tick).</item>
+    /// </list>
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationTickGroup))]
+    public partial class PeopleSystemGroup : ComponentSystemGroup
+    {
+    }
+
+    /// <summary>The people singleton: settings, ids, statistics, the trip exchange and their buffers.</summary>
+    public struct PeopleSingleton : IComponentData
+    {
+    }
+
+    public static class PeopleWorld
+    {
+        /// <summary>Creates the people singleton if the world has none.</summary>
+        public static Entity Ensure(EntityManager em)
+        {
+            using EntityQuery query = em.CreateEntityQuery(typeof(PeopleSingleton));
+            if (query.TryGetSingletonEntity<PeopleSingleton>(out Entity existing))
+            {
+                return existing;
+            }
+
+            Entity e = em.CreateEntity(typeof(PeopleSingleton), typeof(PeopleSettings), typeof(PeopleIds), typeof(PopulationStats), typeof(TripExchange));
+            em.SetName(e, "People"); // i18n-ignore: entity name for the debugger
+            em.SetComponentData(e, PeopleSettings.Default);
+            em.SetComponentData(e, new PeopleIds { NextHouseholdId = 1 });
+            em.SetComponentData(e, new TripExchange { SampleEvery = 1 });
+            em.AddBuffer<ScheduledTrip>(e);
+            em.AddBuffer<TripRequest>(e);
+            em.AddBuffer<TripOutcome>(e);
+            em.AddBuffer<PopulationMonth>(e);
+            DynamicBuffer<AgePyramidBand> pyramid = em.AddBuffer<AgePyramidBand>(e);
+            pyramid.ResizeUninitialized(AgePyramidBand.Count);
+            for (int i = 0; i < AgePyramidBand.Count; i++)
+            {
+                pyramid[i] = default;
+            }
+
+            return e;
+        }
+    }
+
+    /// <summary>Closes the month and the year in the statistics before anything else of the new day happens.</summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup), OrderFirst = true)]
+    public partial struct PeopleCalendarSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<SimClock>();
+            PeopleWorld.Ensure(state.EntityManager);
+        }
+
+        public void OnUpdate(ref SystemState state)
+        {
+            // Households belong to the economy while one runs (it pays wages and hires).
+            bool economy = Core.Economy.EconomySession.Current != null;
+            if (economy && !(Core.Economy.EconomySession.Services.Households is HouseholdDirectory))
+            {
+                Core.Economy.EconomySession.Services.Households = PeopleEconomy.Connect(state.World);
+            }
+            else if (!economy && PeopleEconomy.External)
+            {
+                PeopleEconomy.Disconnect();
+            }
+
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (!clock.StartedNewMonth)
+            {
+                return;
+            }
+
+            RefRW<PopulationStats> stats = SystemAPI.GetSingletonRW<PopulationStats>();
+            DynamicBuffer<PopulationMonth> history = SystemAPI.GetSingletonBuffer<PopulationMonth>();
+            ref PopulationStats s = ref stats.ValueRW;
+            history.Add(new PopulationMonth
+            {
+                Month = (int)GameCalendar.MonthNumber(clock.PreviousCalendarMs),
+                Residents = s.Residents,
+                Households = s.Households,
+                Births = s.BirthsThisMonth,
+                Deaths = s.DeathsThisMonth,
+                Arrivals = s.ArrivalsThisMonth,
+                Departures = s.DeparturesThisMonth,
+                Workers = s.Workers,
+                JobSeekers = s.JobSeekers,
+            });
+            if (history.Length > PopulationMonth.Kept)
+            {
+                history.RemoveRange(0, history.Length - PopulationMonth.Kept);
+            }
+
+            s.BirthsThisMonth = s.DeathsThisMonth = s.ArrivalsThisMonth = s.DeparturesThisMonth = 0;
+            s.HouseholdsArrivedThisMonth = s.HouseholdsLeftThisMonth = 0;
+            if (clock.StartedNewYear)
+            {
+                s.BirthsThisYear = s.DeathsThisYear = s.ArrivalsThisYear = s.DeparturesThisYear = 0;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every calendar day, every person may die, give birth, start school,
+    /// finish it, graduate or retire, each drawn from their own seeded random
+    /// stream in a parallel Burst job. The consequences that touch other
+    /// systems (giving a job back, an empty home) are handled afterwards on the
+    /// main thread, in a fixed order.
+    /// </summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup))]
+    [UpdateAfter(typeof(PeopleCalendarSystem))]
+    public partial class LifeCycleSystem : SystemBase
+    {
+        EntityQuery m_Households;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<SimClock>();
+            RequireForUpdate<PeopleSingleton>();
+            m_Households = GetEntityQuery(ComponentType.ReadWrite<Household>(), ComponentType.ReadWrite<Person>());
+        }
+
+        protected override void OnUpdate()
+        {
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (!clock.StartedNewDay)
+            {
+                return;
+            }
+
+            var events = new NativeQueue<LifeEvent>(Allocator.TempJob);
+            new LifeCycleJob
+            {
+                Today = (int)clock.DayNumber,
+                Seed = clock.WorldSeed,
+                Settings = SystemAPI.GetSingleton<PeopleSettings>(),
+                Events = events.AsParallelWriter(),
+            }.ScheduleParallel(m_Households, Dependency).Complete();
+
+            NativeArray<LifeEvent> list = events.ToArray(Allocator.Temp);
+            events.Dispose();
+            list.Sort(new LifeEventOrder());
+
+            RefRW<PopulationStats> stats = SystemAPI.GetSingletonRW<PopulationStats>();
+            foreach (LifeEvent e in list)
+            {
+                switch (e.Kind)
+                {
+                    case LifeEventKind.Death:
+                        stats.ValueRW.DeathsThisMonth++;
+                        stats.ValueRW.DeathsThisYear++;
+                        if (e.JobId >= 0) CityMarkets.Jobs.Release(e.JobId, e.PersonId);
+                        break;
+                    case LifeEventKind.Birth:
+                        stats.ValueRW.BirthsThisMonth++;
+                        stats.ValueRW.BirthsThisYear++;
+                        break;
+                    case LifeEventKind.Retired:
+                        if (e.JobId >= 0) CityMarkets.Jobs.Release(e.JobId, e.PersonId);
+                        break;
+                }
+            }
+
+            list.Dispose();
+            HouseholdOps.RemoveEmptyHouseholds(EntityManager);
+        }
+
+        [BurstCompile]
+        partial struct LifeCycleJob : IJobEntity
+        {
+            public int Today;
+            public uint Seed;
+            public PeopleSettings Settings;
+            public NativeQueue<LifeEvent>.ParallelWriter Events;
+
+            void Execute(ref Household household, DynamicBuffer<Person> members) =>
+                LifeCycle.StepDay(ref household, members, Today, Seed, Settings, Events);
+        }
+
+        struct LifeEventOrder : System.Collections.Generic.IComparer<LifeEvent>
+        {
+            public int Compare(LifeEvent a, LifeEvent b)
+            {
+                int c = a.HouseholdId.CompareTo(b.HouseholdId);
+                if (c != 0) return c;
+                c = a.PersonId.CompareTo(b.PersonId);
+                return c != 0 ? c : ((int)a.Kind).CompareTo((int)b.Kind);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every morning each household plans its day (parallel Burst job), and
+    /// the trips are sorted into one schedule by departure time.
+    /// </summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup))]
+    [UpdateAfter(typeof(HouseholdMonthSystem))]
+    public partial class DayPlanSystem : SystemBase
+    {
+        EntityQuery m_Households;
+
+        protected override void OnCreate()
+        {
+            RequireForUpdate<SimClock>();
+            RequireForUpdate<PeopleSingleton>();
+            m_Households = GetEntityQuery(ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<Person>());
+        }
+
+        protected override void OnUpdate()
+        {
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (!clock.StartedNewDay)
+            {
+                return;
+            }
+
+            EntityManager em = EntityManager;
+            Entity singleton = SystemAPI.GetSingletonEntity<PeopleSingleton>();
+            TripExchange exchange = em.GetComponentData<TripExchange>(singleton);
+            int sampleEvery = DayPlanner.SampleEvery(clock.Pace);
+
+            var trips = new NativeQueue<TripRequest>(Allocator.TempJob);
+            new PlanJob
+            {
+                Day = (int)clock.DayNumber,
+                Seed = clock.WorldSeed,
+                SampleEvery = sampleEvery,
+                Trips = trips.AsParallelWriter(),
+            }.ScheduleParallel(m_Households, Dependency).Complete();
+
+            NativeArray<TripRequest> list = trips.ToArray(Allocator.Temp);
+            trips.Dispose();
+            list.Sort(new DayPlanner.DepartureOrder());
+
+            DynamicBuffer<ScheduledTrip> schedule = em.GetBuffer<ScheduledTrip>(singleton);
+            schedule.Clear();
+            schedule.ResizeUninitialized(list.Length);
+            ulong dayBits = (ulong)(uint)(int)clock.DayNumber << 32;
+            int planned = 0;
+            for (int i = 0; i < list.Length; i++)
+            {
+                TripRequest t = list[i];
+                t.TripId = dayBits | (uint)i;
+                planned += t.Weight;
+                schedule[i] = new ScheduledTrip { Trip = t };
+            }
+
+            list.Dispose();
+            exchange.Cursor = 0;
+            exchange.SampleEvery = sampleEvery;
+            exchange.PlannedToday = planned;
+            exchange.RequestedToday = 0;
+            exchange.CompletedToday = 0;
+            exchange.TravelSecondsToday = 0;
+            em.SetComponentData(singleton, exchange);
+        }
+
+        [BurstCompile]
+        partial struct PlanJob : IJobEntity
+        {
+            public int Day;
+            public uint Seed;
+            public int SampleEvery;
+            public NativeQueue<TripRequest>.ParallelWriter Trips;
+
+            void Execute(Entity entity, in Household household, in DynamicBuffer<Person> members) =>
+                DayPlanner.Plan(entity, household, members.AsNativeArray(), Day, Seed, SampleEvery, Trips);
+        }
+    }
+
+    /// <summary>
+    /// Every tick, hands the trips whose departure time has come to traffic by
+    /// appending them to the <see cref="TripRequest"/> buffer. Trips of
+    /// households that left in the meantime are dropped.
+    /// </summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup))]
+    [UpdateAfter(typeof(PopulationStatsSystem))]
+    public partial struct TripDispatchSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state)
+        {
+            state.RequireForUpdate<SimClock>();
+            state.RequireForUpdate<PeopleSingleton>();
+        }
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            long now = SystemAPI.GetSingleton<SimClock>().CalendarMs;
+            Entity singleton = SystemAPI.GetSingletonEntity<PeopleSingleton>();
+            RefRW<TripExchange> exchange = SystemAPI.GetComponentRW<TripExchange>(singleton);
+            DynamicBuffer<ScheduledTrip> schedule = SystemAPI.GetBuffer<ScheduledTrip>(singleton);
+            int cursor = exchange.ValueRO.Cursor;
+            if (cursor >= schedule.Length || schedule[cursor].Trip.DepartCalendarMs > now)
+            {
+                return;
+            }
+
+            DynamicBuffer<TripRequest> outbox = SystemAPI.GetBuffer<TripRequest>(singleton);
+            ComponentLookup<Household> households = SystemAPI.GetComponentLookup<Household>(true);
+            while (cursor < schedule.Length && schedule[cursor].Trip.DepartCalendarMs <= now)
+            {
+                TripRequest trip = schedule[cursor].Trip;
+                cursor++;
+                if (households.TryGetComponent(trip.Household, out Household h) && h.Id == trip.HouseholdId)
+                {
+                    outbox.Add(trip);
+                    exchange.ValueRW.RequestedToday++;
+                }
+            }
+
+            exchange.ValueRW.Cursor = cursor;
+        }
+    }
+
+    /// <summary>
+    /// Stands in for traffic until it exists (or when it is switched off): every
+    /// requested trip arrives at once, with a travel time from the distance.
+    /// Does nothing while <see cref="TripExchange.ExternalTraffic"/> is set.
+    /// </summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup))]
+    [UpdateAfter(typeof(TripDispatchSystem))]
+    public partial struct TripStandInSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<PeopleSingleton>();
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            Entity singleton = SystemAPI.GetSingletonEntity<PeopleSingleton>();
+            if (SystemAPI.GetComponent<TripExchange>(singleton).ExternalTraffic != 0)
+            {
+                return;
+            }
+
+            DynamicBuffer<TripRequest> outbox = SystemAPI.GetBuffer<TripRequest>(singleton);
+            if (outbox.Length == 0)
+            {
+                return;
+            }
+
+            DynamicBuffer<TripOutcome> inbox = SystemAPI.GetBuffer<TripOutcome>(singleton);
+            for (int i = 0; i < outbox.Length; i++)
+            {
+                TripRequest t = outbox[i];
+                float metres = Unity.Mathematics.math.distance(t.From.Position, t.To.Position);
+                bool car = t.CarAvailable != 0 && metres > 1500f;
+                inbox.Add(new TripOutcome
+                {
+                    TripId = t.TripId,
+                    Household = t.Household,
+                    HouseholdId = t.HouseholdId,
+                    PersonId = t.PersonId,
+                    Purpose = t.Purpose,
+                    Mode = car ? TravelMode.Car : metres < 1500f ? TravelMode.Walk : TravelMode.PublicTransport,
+                    TravelSeconds = DayPlanner.EstimateTravelSeconds(metres, car),
+                    Arrived = 1,
+                });
+            }
+
+            outbox.Clear();
+        }
+    }
+
+    /// <summary>
+    /// Reads what traffic reports back: commute times feed each household's
+    /// satisfaction, and the day's travel statistics.
+    /// </summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup), OrderLast = true)]
+    public partial struct TripOutcomeSystem : ISystem
+    {
+        public void OnCreate(ref SystemState state) => state.RequireForUpdate<PeopleSingleton>();
+
+        [BurstCompile]
+        public void OnUpdate(ref SystemState state)
+        {
+            Entity singleton = SystemAPI.GetSingletonEntity<PeopleSingleton>();
+            DynamicBuffer<TripOutcome> inbox = SystemAPI.GetBuffer<TripOutcome>(singleton);
+            if (inbox.Length == 0)
+            {
+                return;
+            }
+
+            RefRW<TripExchange> exchange = SystemAPI.GetComponentRW<TripExchange>(singleton);
+            ComponentLookup<Household> households = SystemAPI.GetComponentLookup<Household>();
+            for (int i = 0; i < inbox.Length; i++)
+            {
+                TripOutcome o = inbox[i];
+                exchange.ValueRW.CompletedToday++;
+                exchange.ValueRW.TravelSecondsToday += o.TravelSeconds;
+                bool commute = o.Purpose == TripPurpose.Work || o.Purpose == TripPurpose.School;
+                if (!commute || !households.TryGetComponent(o.Household, out Household h) || h.Id != o.HouseholdId)
+                {
+                    continue;
+                }
+
+                // Moving average over roughly the last ten commutes.
+                int minutes = o.Arrived != 0 ? o.TravelSeconds / 60 : 120;
+                h.CommuteMinutes = (ushort)(h.CommuteMinutes == 0 ? minutes : (h.CommuteMinutes * 9 + minutes) / 10);
+                households[o.Household] = h;
+            }
+
+            inbox.Clear();
+        }
+    }
+}
