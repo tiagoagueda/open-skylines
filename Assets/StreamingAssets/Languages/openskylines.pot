@@ -696,6 +696,12 @@ msgctxt "unit"
 msgid "{0} °C"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
+#, csharp-format
+msgctxt "unit"
+msgid "{0}%"
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
 msgid "Demo car"
 msgstr ""
@@ -1170,7 +1176,7 @@ msgstr ""
 msgid "Shows the calendar date and the simulation tick."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/PeopleConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "No game is running."
 msgstr ""
 
@@ -1215,6 +1221,86 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GameConsole.cs
 msgid "Type help for the commands."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+msgid "Shows the population, or one household; stub adds stand-in homes and jobs, settle moves households in."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+msgid "Use: people stub 500 400"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "Stand-in homes to add: {0}. Stand-in jobs to add: {1}. They last until zoning builds real ones."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+msgid "Use: people settle 200"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "Up to {0} household will move into vacant homes."
+msgid_plural "Up to {0} households will move into vacant homes."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+msgid "Use: people household 12"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+msgid "Use: people, people household <id>, people stub <homes> <jobs> or people settle <households>."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "Residents: {0}. Households: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "Working: {0}. Looking for work: {1} ({2}). Pupils: {3}. Students: {4}. Retired: {5}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "This month: births {0}, deaths {1}, moved in {2}, moved away {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "Trips today: planned {0}, handed to traffic {1} (1 in {2} driven), finished {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "Vacant homes: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "Household {0}: {1}, home {2}, income {3}/month, rent {4}, savings {5}, happiness {6}, commute {7} min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "  {0}: {1}, {2} years, {3}, {4}, {5}, {6}, health {7}, {8}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+msgid "religious"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+msgid "not religious"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "No household {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
@@ -1601,7 +1687,7 @@ msgstr ""
 msgid "Economy"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/Timeline.cs
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/Timeline.cs
 msgid "Close"
 msgstr ""
 
@@ -2137,7 +2223,7 @@ msgid "Speed {0}× (comma and period keys)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Residents arrive with households, homes and jobs (M2)."
+msgid "Residents (H): who lives here"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -2255,6 +2341,174 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Music"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Residents"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Households"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Nobody lives here yet. Households move in when there are homes and jobs."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Education of adults: none, basic, secondary, university"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Skills of workers and job seekers: basic, skilled, professional, expert"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Age pyramid: men left, women right, five years a row"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Residents, last two years"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Under school age"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Pupils"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "University students"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Workers"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Job seekers"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Retired"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Births this month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "This year: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Deaths this month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Moved in this month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Moved away this month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Average health (0 to 100)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Religious residents"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Median household income per month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "How happy households are here (0 to 100)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Average commute"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "{0} min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Average age"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "No schooling"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Basic school"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Secondary school"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "University"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgctxt "skill"
+msgid "Basic"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgctxt "skill"
+msgid "Skilled"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgctxt "skill"
+msgid "Professional"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgctxt "skill"
+msgid "Expert"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "{0} · {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "{0}: {1} ({2})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "Aged {0} and over: men {1}, women {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "Aged {0} to {1}: men {2}, women {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "{0} {1}: residents {2}, births {3}, deaths {4}, moved in {5}, moved away {6}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "Now: residents {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs

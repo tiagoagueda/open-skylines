@@ -53,6 +53,10 @@ closes. Commands are not case sensitive.
 | `economy [demo [households]]` | Summarises firms, jobs, wages and freight; `economy demo 3000` adds made-up households, premises, road links at the map edges and a neighbouring town, to watch the economy before people, zoning and traffic exist | Read only; `demo` through the command queue (`StartEconomyDemoCommand`) |
 | `goods` | Lists every good: average local price, and how much was made, used, imported and exported last month | Read only |
 | `firms [industry]` | Counts firms and workers per industry, or lists one industry's firms | Read only |
+| `people` | Population at a glance: residents, households, work, births, deaths, migration, today's trips, vacant homes | Read only |
+| `people household <id>` | One household and each of its people | Read only |
+| `people stub <homes> <jobs>` | Adds stand-in homes and jobs until zoning builds real ones (developer) | Simulation, through the command queue (`AddStubHomesAndJobsCommand`) |
+| `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
 
 Commands that change the simulation always go through the command queue, so
 games stay deterministic and replay the same. Systems add commands with
@@ -108,6 +112,7 @@ games stay deterministic and replay the same. Systems add commands with
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
 | F3 | Developer overlay: frame time, tick, map and terrain streaming |
+| H | Show or hide the population panel (also a click on the residents count) |
 
 ### Photo mode
 

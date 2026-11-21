@@ -32,6 +32,8 @@ ICONS = sorted(set("""
     axe scroll-text brick-wall anvil fuel flask-conical shirt cog cpu sofa shopping-bag
     pill briefcase scissors package hand-coins percent trending-up trending-down truck
     award chart-column store banknote piggy-bank arrow-down-left arrow-up-right
+    baby flower-2 plane-landing plane-takeoff briefcase user-search backpack
+    graduation-cap armchair hand-heart blocks chart-no-axes-column
 """.split()))
 
 

@@ -93,5 +93,11 @@ namespace OpenSkylines.Core.Setup
 
         /// <summary>A plain number in the language's style: "12,345" or "12 345".</summary>
         public static string Number(double value, string format = "#,0") => value.ToString(format, Translations.Culture);
+
+        /// <summary>A count of things (residents, households), in the language's style.</summary>
+        public static string Count(long count) => Number(count);
+
+        /// <summary>A share in tenths of a percent: "6.5%".</summary>
+        public static string Permille(int permille) => Unit("{0}%", permille / 10.0, "0.#");
     }
 }

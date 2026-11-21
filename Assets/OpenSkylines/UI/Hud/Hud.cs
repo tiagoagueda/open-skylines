@@ -53,6 +53,7 @@ namespace OpenSkylines.UI
         Button m_OverlayButton;
         VisualElement m_OverlayPopup;
         Timeline m_Timeline;
+        PeoplePanel m_People;
         Button m_TimelineButton;
         Label m_Unread;
         VisualElement m_PauseMenu;
@@ -244,6 +245,11 @@ namespace OpenSkylines.UI
             m_Timeline.FocusRequested += FocusOn;
             hud.Add(m_Timeline.Root);
 
+            bool peopleOpen = m_People != null && m_People.IsOpen;
+            m_People = new PeoplePanel();
+            hud.Add(m_People.Root);
+            m_People.SetOpen(peopleOpen);
+
             m_OverlayPopup = Ui.Box("os-panel", "os-popup", "os-hidden");
             hud.Add(m_OverlayPopup);
             m_PanelLayer = hud;
@@ -322,11 +328,13 @@ namespace OpenSkylines.UI
             money.Add(m_Money);
             m_MoneyTooltip = money;
             stats.Add(money);
-            var population = Ui.Box("os-stat");
+            var population = new Button(() => m_People?.Toggle());
+            population.AddToClassList("os-stat");
+            population.AddToClassList("os-stat-button");
             m_Population = Ui.Raw("0", "os-stat-value");
             population.Add(new Icon(IconKind.Residents));
             population.Add(m_Population);
-            Ui.LocaliseTooltip(population, "Residents arrive with households, homes and jobs (M2).");
+            Ui.LocaliseTooltip(population, "Residents (H): who lives here");
             stats.Add(population);
             bar.Add(stats);
 
@@ -638,6 +646,11 @@ namespace OpenSkylines.UI
                 {
                     SetPauseMenu(m_PauseMenu == null);
                 }
+
+                if (keyboard.hKey.wasPressedThisFrame)
+                {
+                    m_People.Toggle();
+                }
             }
 
             if (m_ToolbarDirty)
@@ -684,6 +697,9 @@ namespace OpenSkylines.UI
             }
 
             m_CityName.text = MapSession.Name ?? Translations.T("City");
+            int residents = m_People.ResidentsNow();
+            m_Population.text = residents < 0 ? "0" : DisplayUnits.Count(residents);
+            m_People.Update();
             UpdateClock();
             UpdateWeather();
 

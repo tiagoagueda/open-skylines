@@ -114,6 +114,18 @@ namespace OpenSkylines.UI
         Shop,
         Freight,
         Savings,
+        Baby,
+        Died,
+        Arrivals,
+        Departures,
+        Work,
+        JobSeeking,
+        Pupil,
+        Graduate,
+        Retired,
+        Religious,
+        Infant,
+        Statistics,
     }
 
     /// <summary>
@@ -230,6 +242,18 @@ namespace OpenSkylines.UI
             [IconKind.Shop] = "store",
             [IconKind.Freight] = "truck",
             [IconKind.Savings] = "piggy-bank",
+            [IconKind.Baby] = "baby",
+            [IconKind.Died] = "flower-2",
+            [IconKind.Arrivals] = "plane-landing",
+            [IconKind.Departures] = "plane-takeoff",
+            [IconKind.Work] = "briefcase",
+            [IconKind.JobSeeking] = "user-search",
+            [IconKind.Pupil] = "backpack",
+            [IconKind.Graduate] = "graduation-cap",
+            [IconKind.Retired] = "armchair",
+            [IconKind.Religious] = "hand-heart",
+            [IconKind.Infant] = "blocks",
+            [IconKind.Statistics] = "chart-no-axes-column",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>
