@@ -129,7 +129,7 @@ namespace OpenSkylines.Commands
         {
             LineType type = UtilityCatalog.Line(Type);
             long estimate = type == null ? 0 : (long)(type.CostCentsPerKm * (double)math.distance(From.xz, To.xz) / 1000.0);
-            if (type != null && (Reason = CannotAfford(entityManager, type.Layer, estimate, Editor)) != null)
+            if (type != null && (Reason = PlaceUtilityFacilityCommand.CannotAfford(entityManager, type.Layer, estimate, Editor)) != null)
             {
                 return;
             }
