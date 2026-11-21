@@ -26,6 +26,7 @@ namespace OpenSkylines.Presentation.Debugging
     ///   -oscamerademo                cars, people and a tower to follow, until traffic and people arrive
     ///   -osfollow kind[,view]        follow a vehicle, citizen or building (view: orbit, chase or eyes)
     ///   -oszoningdemo                plan, zone and build up the demo town (with -osdemo), some still being built
+    ///   -ospropdemo                  rows of trees, lamps and benches along the demo town's middle street, and traffic
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
     /// </summary>
@@ -76,6 +77,11 @@ namespace OpenSkylines.Presentation.Debugging
             if (Has("-oszoningdemo"))
             {
                 yield return ZoningDemo(Terrain.MapBootstrap.StartPoint);
+            }
+
+            if (Has("-ospropdemo"))
+            {
+                PropDemo(Terrain.MapBootstrap.StartPoint);
             }
 
             string camera = Value("-oscamera");
@@ -182,6 +188,32 @@ namespace OpenSkylines.Presentation.Debugging
             yield return null;
             CommandQueue.Enqueue(new AdvanceConstructionCommand(730));
             yield return null;
+        }
+
+        /// <summary>Package props along the demo grid's street at x = 60 m from the start point, each kind in a row, and a traffic demo grid 700 m west to show the vehicle models.</summary>
+        static void PropDemo(float3 centre)
+        {
+            void Row(string id, float side, float spacing, float yaw)
+            {
+                var points = new System.Collections.Generic.List<float2>();
+                var yaws = new System.Collections.Generic.List<float>();
+                for (float z = -110f; z <= 110f; z += spacing)
+                {
+                    points.Add(centre.xz + new float2(60f + side, z));
+                    yaws.Add(yaw);
+                }
+
+                CommandQueue.Enqueue(new PlaceAssetsCommand(id, points.ToArray(), yaws.ToArray()));
+            }
+
+            Row("core.europe-starter/tree-plane", -14f, 12f, 0f);
+            Row("core.europe-starter/street-lamp-heritage", -9f, 24f, 90f);
+            Row("core.europe-starter/park-bench", -11f, 24f, 90f);
+            Row("core.europe-starter/tree-birch", 14f, 10f, 0f);
+            Row("core.europe-starter/street-lamp-column", 9f, 30f, 270f);
+            Row("core.europe-starter/litter-bin", 10f, 30f, 270f);
+            // Traffic on a demo grid of its own beside the town, to show the vehicle models.
+            CommandQueue.Enqueue(new StartTrafficDemoCommand(centre + new float3(-700f, 0f, 0f), 3, 600));
         }
 
         /// <summary>A few blocks, a curve through them and a diagonal: every kind of junction the tool makes.</summary>

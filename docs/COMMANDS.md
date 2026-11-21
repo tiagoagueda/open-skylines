@@ -195,6 +195,8 @@ Given to the game's executable, for scripted checks.
 | `-osnewmap width,length[,seed]` | A new invented map, sizes in metres; skips the menu |
 | `-osrealmap lat,lon,width,length[,name]` | A real place, downloaded and built on first use; skips the menu |
 | `-osdemo` | Build a small demo town; skips the menu |
+| `-oszoningdemo` | With `-osdemo`: plan, zone and build up the demo town, some buildings still being built |
+| `-ospropdemo` | With `-osdemo`: rows of trees, street lamps, benches and bins beside a street of the demo town, and a traffic demo grid (3 by 3, 600 trips) 700 m west of the start point |
 | `-oscamera x,z,yaw,distance` | Start the camera there, relative to the start point |
 | `-oscameraat x,z,yaw,distance` | The same, in map coordinates |
 | `-osscreenshot file.png` | Screenshot of the city after a few seconds, then quit |

@@ -145,9 +145,9 @@ role = "bus"           # what it is for (optional, guessed when left out)
 `role` is one of `car`, `taxi`, `police`, `van`, `lorry`, `bus`,
 `trolleybus`, `coach`, `fire`, `ambulance`, `refuse`, `bicycle`,
 `motorcycle`, `tram`, `metro`, `train`, `locomotive`, `wagon`, `ship`,
-`aircraft` or `other`. Traffic draws a `car` or `taxi` for a car trip, a
-`van` or `lorry` for freight, a `bus` or `trolleybus` for a bus and a
-`bicycle` for a bike. A vehicle without a role is guessed from its mode, size
+`aircraft` or `other`. Traffic draws a `car` for a car trip, a `van` or
+`lorry` for freight, a `bus` for a bus and a `bicycle` for a bike; taxis and
+trolleybuses wait for their own services. A vehicle without a role is guessed from its mode, size
 and load (`AssetDefinition.GuessRole`): rail is `train` or `wagon`, water
 `ship`, air `aircraft`; on the road, narrow and short is a `bicycle` (or a
 `motorcycle` above 45 km/h), over 20 passengers a `bus` (`coach` when long and

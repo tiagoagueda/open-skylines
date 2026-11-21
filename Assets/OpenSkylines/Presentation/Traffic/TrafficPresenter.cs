@@ -132,12 +132,15 @@ namespace OpenSkylines.Presentation.Traffic
             return AssetModels.Draw(model.Key, new Vector3(centre.x, front.y, centre.z), yaw);
         }
 
-        /// <summary>What a traffic agent is, as a vehicle role: buses, lorries for freight, bicycles, cars.</summary>
+        /// <summary>
+        /// What a traffic agent is, as vehicle roles: buses, lorries and vans for freight,
+        /// bicycles, private cars. Taxis and trolleybuses wait for their own services.
+        /// </summary>
         public static string[] RoleFor(AgentProfile profile) =>
-            profile == AgentProfile.Bus ? new[] { "bus", "trolleybus" }
+            profile == AgentProfile.Bus ? new[] { "bus" }
             : profile == AgentProfile.Truck ? new[] { "lorry", "van" }
             : profile == AgentProfile.Bike ? new[] { "bicycle" }
-            : new[] { "car", "taxi" };
+            : new[] { "car" };
 
         /// <summary>Road vehicles of the agent's roles that fit the lane space it takes (its length, with a little slack), in catalog order.</summary>
         public static CatalogAsset[] ModelsFor(AgentProfile profile)
