@@ -159,7 +159,7 @@ games stay deterministic and replay the same. Systems add commands with
 | Click, then Enter (bus line tool) | Click the depot, then the stops in order; Enter opens the line. [ and ] set its buses; right click or Esc takes back the last stop |
 | Z | Zoning: paint the last zone type used (pick others on the toolbar) |
 | Left button (zoning) | Paint the zone, remove zoning, start a building on the plot, or demolish, depending on the tool |
-| B | Networks in parallel: lay the strands of a template (street, trees, cycle track, tracks, lines) side by side along one path, straight; opens the parallel menu on the toolbar, which also has curved and beside existing roads |
+| Y | Networks in parallel: lay the strands of a template (street, trees, cycle track, tracks, lines) side by side along one path, straight; opens the parallel menu on the toolbar, which also has curved and beside existing roads |
 | Left button (parallel) | Straight or curved: click the start (and the bend), then the end; the next stretch carries on from there. Beside roads: click a road, Shift+click the next one on, then click a chosen road again or press Enter to build |
 | Tab, Shift+Tab (parallel) | Pick the next or previous strand (also a click on its pictogram in the menu) |
 | [ and ] (parallel) | Move the picked strand 0.5 m left or right; with Shift, 0.1 m |

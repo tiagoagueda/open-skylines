@@ -372,7 +372,7 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
-            if (keyboard.bKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
+            if (keyboard.yKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
             {
                 Toggle(CurrentMode == Mode.None ? Mode.Straight : CurrentMode);
             }

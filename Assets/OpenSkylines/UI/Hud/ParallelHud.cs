@@ -20,7 +20,7 @@ namespace OpenSkylines.UI
     /// roads), a pictogram per template, a pictogram per strand of the
     /// template being laid (click to pick it, its offset beside it), and
     /// buttons to move, mirror, reverse, copy, remove a strand, add one of
-    /// each kind and save the template. B turns the tool on and off.
+    /// each kind and save the template. Y turns the tool on and off.
     /// </summary>
     public sealed class ParallelHud : MonoBehaviour
     {
@@ -81,7 +81,7 @@ namespace OpenSkylines.UI
                 Toggle = () => tool.Toggle(mode),
                 Hint = () => tool.Hint(),
             });
-            Mode("parallel.straight", "Lay the template along a straight path", IconKind.Road, ParallelTool.Mode.Straight, "B");
+            Mode("parallel.straight", "Lay the template along a straight path", IconKind.Road, ParallelTool.Mode.Straight, "Y");
             Mode("parallel.curved", "Lay the template along a curved path", IconKind.CurvedRoad, ParallelTool.Mode.Curved);
             Mode("parallel.along", "Lay the strands beside existing roads", IconKind.Parallel, ParallelTool.Mode.AlongRoad);
 

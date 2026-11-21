@@ -6,7 +6,7 @@ and a cycle track beside it, two single railway tracks of different presets,
 a dual carriageway, a rural road with a power line alongside. It works for
 every network that has presets, and for rows of props and trees.
 
-Press **B**, or open the parallel menu on the toolbar (the pictogram with
+Press **Y**, or open the parallel menu on the toolbar (the pictogram with
 three rows). Keys and mouse are in [COMMANDS.md](COMMANDS.md); the `parallel`
 console command edits a template to the centimetre.
 
