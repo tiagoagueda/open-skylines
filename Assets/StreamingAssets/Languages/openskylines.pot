@@ -1426,6 +1426,66 @@ msgstr ""
 msgid "Bus stop with a shelter"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "No route."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Too deep to dig from the surface."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Too little ground above for a boring machine."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Blasting needs rock all the way; this route runs through soil."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Too little rock above to blast safely."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Part of the route is above the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Cut and cover"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Tunnel boring machine"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Drill and blast"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/GroundModel.cs
+msgid "Soil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/GroundModel.cs
+msgid "Soft rock"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/GroundModel.cs
+msgid "Hard rock"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
+msgid "See through the ground"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
+msgid "Cut the ground away to a depth"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
+msgid "Above ground"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Low-voltage cable, 400 V"
 msgstr ""
