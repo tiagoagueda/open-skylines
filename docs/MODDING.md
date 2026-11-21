@@ -60,6 +60,8 @@ Code: `Assets/OpenSkylines/Core/Modding/`.
 **Sounds and music.** A package adds or replaces sounds and music tracks with
 an `audio.toml` at its root; the base game's are the package `core.audio`.
 See [AUDIO.md](AUDIO.md).
+Asset packages (buildings from glTF models) are made with the separate asset
+editor; their `assets/<id>/asset.toml` format is in [ASSETS.md](ASSETS.md).
 
 ## Lua
 

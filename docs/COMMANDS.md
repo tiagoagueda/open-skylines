@@ -187,5 +187,26 @@ Given to the game's executable, for scripted checks.
 | `-osuistart` | Press Start on the new-game page |
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
 
+## Asset editor
+
+The asset editor is a separate program (`OpenSkylinesAssetEditor.exe`, see
+[ASSETS.md](ASSETS.md)). Every toolbar button has its name in a tooltip.
+
+| Keys | Action |
+| --- | --- |
+| Left or right button drag | Orbit around the model |
+| Middle button drag | Pan |
+| Mouse wheel | Zoom |
+| F | Frame the model |
+| Ctrl+S | Save the package folder |
+
+| Switch | Effect |
+| --- | --- |
+| `-osassetfolder folder` | Open a package folder |
+| `-osassetimport model.glb` | Import a .glb or .gltf as a new asset of that package |
+| `-osassetunderground` | Start in the underground view |
+| `-osassetpack folder` | Check and pack the package into that folder, then quit (exit code 1 if a check fails) |
+| `-osassetshot file.png` | Screenshot once the model has loaded, then quit |
+
 Unity's own switches work too, for example
 `-screen-fullscreen 0 -screen-width 1600 -screen-height 900`.

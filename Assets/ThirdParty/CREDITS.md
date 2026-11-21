@@ -26,6 +26,7 @@ to the files.
 | --- | --- | --- | --- |
 | `LuaCSharp/Lua.dll`, `Lua.Annotations.dll` (Lua-CSharp 0.5.8) | Yusuke Nakada | https://github.com/nuskey8/Lua-CSharp | MIT |
 | `Assets/OpenSkylines/Core/Roads/Lanes/` (lane types, junction geometry, turns, crossings, conflicts and signal stages, ported from Rust to C# and changed; see `ABStreet/NOTICE.txt`) | The A/B Street contributors | https://github.com/a-b-street/abstreet and https://github.com/a-b-street/osm2streets | Apache-2.0, text in `ABStreet/LICENSE.txt` |
+| `com.unity.cloud.gltfast` 6.21.0 (Unity package, glTF loading in the asset editor preview) | Unity Technologies | https://docs.unity3d.com/Packages/com.unity.cloud.gltfast@6.21 | Apache-2.0, notice in the package's `LICENSE.md` |
 | `LuaCSharp/Microsoft.Bcl.*.dll`, `System.Runtime.CompilerServices.Unsafe.dll` | .NET Foundation | https://github.com/dotnet/runtime | MIT |
 
 ## Data shipped with the game

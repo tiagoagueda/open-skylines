@@ -1,0 +1,179 @@
+/* Asset editor layout. Colours and controls come from the game's Common.uss. */
+
+.ae-top {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    top: 10px;
+    flex-direction: row;
+    align-items: center;
+    padding: 6px 8px;
+}
+
+.ae-title {
+    -unity-font-style: bold;
+    font-size: 16px;
+    margin-left: 8px;
+}
+
+.ae-sep {
+    width: 1px;
+    height: 26px;
+    margin: 0 6px;
+    background-color: var(--os-line);
+}
+
+.ae-side {
+    position: absolute;
+    top: 72px;
+    bottom: 196px;
+    width: 360px;
+    padding: 8px 10px;
+}
+
+.ae-left { left: 10px; }
+.ae-right { right: 10px; width: 400px; }
+
+.ae-section {
+    margin-top: 10px;
+    margin-bottom: 2px;
+}
+
+.ae-section > .os-h3 {
+    margin: 0 0 0 6px;
+}
+
+.ae-field {
+    margin-top: 3px;
+    margin-bottom: 3px;
+}
+
+.ae-field > .os-icon {
+    margin-right: 8px;
+    color: var(--os-dim);
+}
+
+.ae-chips {
+    flex-wrap: wrap;
+}
+
+.ae-chips > .unity-button {
+    margin: 2px 4px 2px 0;
+}
+
+.ae-big {
+    font-size: 18px;
+    -unity-font-style: bold;
+    color: var(--os-accent);
+}
+
+.os-root .ae-multiline .unity-base-text-field__input {
+    min-height: 54px;
+    white-space: normal;
+}
+
+.ae-asset-item {
+    flex-direction: row;
+    align-items: center;
+    -unity-text-align: middle-left;
+}
+
+.ae-asset-item > .os-icon {
+    margin-right: 8px;
+}
+
+.ae-checks {
+    position: absolute;
+    left: 380px;
+    right: 420px;
+    bottom: 10px;
+    height: 176px;
+    padding: 8px 10px;
+}
+
+.ae-checks-summary {
+    -unity-font-style: bold;
+    margin-left: 8px;
+}
+
+.ae-check {
+    align-items: flex-start;
+    margin-top: 4px;
+}
+
+.ae-check > .os-icon {
+    margin-right: 8px;
+    width: 16px;
+    height: 16px;
+}
+
+.ae-check--error > .os-icon { color: var(--os-danger); }
+.ae-check--warning > .os-icon { color: var(--os-warn); }
+.ae-check--info > .os-icon { color: var(--os-info); }
+
+.ae-status {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    width: 360px;
+    padding: 8px 10px;
+    border-radius: var(--os-radius);
+    background-color: var(--os-on-dark);
+    border-width: 1px;
+    border-color: var(--os-on);
+    white-space: normal;
+}
+
+.ae-status--error {
+    background-color: #3A1A16;
+    border-color: var(--os-danger);
+}
+
+.ae-error { color: var(--os-danger); }
+
+.ae-dim-label {
+    position: absolute;
+    translate: -50% -50%;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background-color: rgba(16, 26, 35, 0.85);
+    color: var(--os-accent);
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+
+.ae-ask {
+    width: 520px;
+    align-self: center;
+    margin-top: 160px;
+}
+
+.ae-browser {
+    width: 760px;
+    height: 600px;
+    align-self: center;
+    margin-top: 90px;
+}
+
+.ae-browser-list {
+    flex-grow: 1;
+    margin: 6px 0;
+    background-color: #0E171F;
+    border-radius: 6px;
+}
+
+.os-root .unity-button.ae-browser-item {
+    flex-direction: row;
+    align-items: center;
+    -unity-text-align: middle-left;
+    background-color: rgba(0, 0, 0, 0);
+    border-color: rgba(0, 0, 0, 0);
+    margin: 0;
+    padding: 4px 8px;
+}
+
+.ae-browser-item > .os-icon {
+    margin-right: 8px;
+    width: 16px;
+    height: 16px;
+}

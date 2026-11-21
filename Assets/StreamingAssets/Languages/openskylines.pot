@@ -11,6 +11,371 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Residential"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Commercial"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Offices"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Industrial"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Farm"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Public service"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Transport"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Utility"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Landmark"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Residential zone"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Commercial zone"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Industrial zone"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Mixed-use zone"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Agricultural zone"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Natural zone"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Protected (heritage) zone"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "New package"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Open a package folder"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Import a glTF model as a new asset (.glb or .gltf)"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Import a glTF model"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Save (Ctrl+S)"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Check and pack as .osmod"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Copy the packed .osmod into the game's Mods folder"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Metre grid"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "A 1.75 m person, for scale"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Underground view: basements and footprint"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Frame the model (F)"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "No package open"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Package"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Make a new package or open one to start."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/LoadPage.cs
+msgid "Open"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Package name, as players see it"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Package id: lower-case, reverse-name style, such as yourname.my-buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Version (semantic: major.minor.patch). Raise it for every release"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Compatible game versions, a range such as \">=0.1, <0.2\""
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "This game is {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Author"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Description"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Dependencies"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Packages this one needs, one per line: id and version range, such as someone.props ^2.1"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Packages this one cannot load with, one per line: id and version range"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Asset package: counts for achievements that allow asset mods."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Packages carry no achievement flag. Each achievement says which kinds of packages it allows; this one is of kind \"assets\"."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Assets"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Import a glTF model as a new asset"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Asset"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Name, as players see it"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Asset id inside the package: lower-case letters, digits, - and _"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Building type"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Zones it may grow in (land-use plan groups)"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "True size"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Width x depth x height in metres, from the model"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Units the model was made in. A wrong unit is converted, never scaled: the game is 1:1"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Take the size and footprint from the model again"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Replace the model"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Storeys above ground"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Capacity"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Households"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+msgid "Jobs"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Visitors or places (shoppers, pupils, beds) at once"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Underground"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Basement levels"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Depth below ground in metres, foundations included"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Underground footprint for clash checks with tunnels and pipes: one x, z corner per line, in metres"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0}, {1} deep"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Model"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0} triangles, {1} materials, {2} images"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Two assets share this id."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "True to scale and ready to pack."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0} to fix, {1} to look at"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "My buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Package name"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "Made in {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/AssetEditor/FileBrowser.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Cancel"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Create"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0} already exists; open it instead."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0} has no manifest.toml. Make a new package instead."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "The model looks like it was made in {0}; its size was converted to metres."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "Missing next to the model: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "'{0}' is not a valid asset id; it was not saved."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "An asset called '{0}' already exists."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Saved."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "Packed {0} ({1:N0} KB)."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "Copied to {0}. Choose it on the game's mods page."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/AssetPreview.cs
+msgid "The model could not be loaded for the preview."
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/FileBrowser.cs
+msgid "Up one folder"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/FileBrowser.cs
+msgid "Documents"
+msgstr ""
+
+#: Assets/OpenSkylines/AssetEditor/FileBrowser.cs
+msgid "Choose"
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/EconomyCommands.cs
 msgid "The economy has not started yet."
 msgstr ""
@@ -89,6 +454,249 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/UtilityCommands.cs
 msgid "The city cannot afford it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The asset id must be lower-case letters, digits, '-' or '_', such as \"corner-house\"."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The asset has no name; players will see its id."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "'{0}' is not a zone the game knows."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "This type of building grows on zoned land: pick at least one zone it fits."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A building has at least one storey."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Capacity cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The model could not be read."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The model has no meshes in its scene."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The model needs the glTF extension {0}, which the game cannot load. Export it without compression."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The model needs '{0}', which is not next to it. Export as .glb to keep everything in one file."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} triangles is a lot for one building; cities hold thousands of them."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "At {0} by {1} and {2} tall, this is not a real building size."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "If it was made in {0}, set the model units to {1}: the size will be converted, not scaled."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Check the units it was exported in."
+msgstr ""
+
+#. two sentences of a check result, joined.
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The width is set to {0} but the model measures {1}. Measure again to take the model's size."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The depth is set to {0} but the model measures {1}. Measure again to take the model's size."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The height is set to {0} but the model measures {1}. Measure again to take the model's size."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The model floats {0} above the ground. Its origin should be at ground level."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The whole model is below the ground. Its origin should be at ground level."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The model reaches {0} below the ground; that part is hidden like a basement."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The model is {0} off its origin. Put the origin in the middle of the footprint so it sits on its plot."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} storey in {1} is lower than people can stand in."
+msgid_plural "{0} storeys in {1} is {2} a storey, lower than people can stand in."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} storey of {1} is very tall. Is the storey count right?"
+msgid_plural "{0} storeys in {1} is {2} a storey. Is the storey count right?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A residential building with no households will stay empty."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A building of this type with no jobs has no one working in it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} household in {1} of floor is too little room for a home."
+msgid_plural "{0} households in {1} of floor is {2} each; homes are rarely under {3}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} job in {1} of floor is too little room to work."
+msgid_plural "{0} jobs in {1} of floor is {2} each, too little room to work."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Basement levels cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Every building takes at least 1 m below ground for its foundations."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} basement level needs at least {1} below ground, not {2}."
+msgid_plural "{0} basement levels need at least {1} below ground, not {2}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The model goes {0} below ground but the underground depth is {1}; tunnels would cut through it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The underground footprint needs at least three corners."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The underground footprint has no area."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The underground footprint ({0}) covers less than half of the building ({1}); foundations usually reach the whole of it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The underground footprint reaches {0} beyond the building. That is fine for a car park, but check it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "centimetres"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "millimetres"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "inches"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "feet"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "metres"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
+#, csharp-format
+msgctxt "unit"
+msgid "{0} m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgctxt "unit"
+msgid "{0} m²"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetPackageFolder.cs
+msgid "The package has no manifest."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetPackageFolder.cs
+msgid "An asset package must have the kind \"assets\"."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetPackageFolder.cs
+msgid "The package has no assets yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/GltfInfo.cs
+#, csharp-format
+msgid "Node {0} does not exist."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/GltfInfo.cs
+#, csharp-format
+msgid "Node {0} is its own ancestor."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/GltfInfo.cs
+msgid "A mesh has no position bounds (min and max); export it again."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/GltfInfo.cs
+msgid "A mesh uses sparse positions; its size may be measured wrong."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/GltfInfo.cs
+#, csharp-format
+msgid "'{0}' points outside the model's folder; export as .glb or keep its files next to it."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
@@ -232,6 +840,23 @@ msgstr ""
 msgid "The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Modding/ModManifestDraft.cs
+msgid "The package must contain something: assets, Lua or C#."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModManifestDraft.cs
+#, csharp-format
+msgid "'{0}' is listed twice in dependencies or conflicts."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModManifestDraft.cs
+msgid "A package cannot conflict with itself."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModManifestDraft.cs
+msgid "Ids starting with \"core.\" belong to the game's own packages; use your own name, such as \"yourname.my-buildings\"."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
 msgid "Commute"
 msgstr ""
@@ -254,10 +879,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
 msgid "Safety"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
-msgid "Jobs"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
@@ -626,12 +1247,6 @@ msgstr ""
 #, csharp-format
 msgctxt "unit"
 msgid "{0} mi"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
-#, csharp-format
-msgctxt "unit"
-msgid "{0} m"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
@@ -2619,10 +3234,6 @@ msgid "Residents"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
-msgid "Households"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
 msgid "Nobody lives here yet. Households move in when there are homes and jobs."
 msgstr ""
 
@@ -2967,10 +3578,6 @@ msgid "Delete?"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
-msgid "Open"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "Play"
 msgstr ""
 
@@ -3309,10 +3916,6 @@ msgid "Starting…"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Cancel"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Cancelled. What was already downloaded is kept for next time."
 msgstr ""
 
@@ -3356,10 +3959,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Finance"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Transport"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
