@@ -1,0 +1,213 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Traffic;
+using Unity.Mathematics;
+using RoadControl = OpenSkylines.Core.Roads.Lanes.IntersectionControl;
+using TrafficControl = OpenSkylines.Core.Traffic.IntersectionControl;
+using TrafficSignalStage = OpenSkylines.Core.Traffic.SignalStage;
+
+namespace OpenSkylines.Core.Roads.Lanes
+{
+    /// <summary>
+    /// Turns the road code's <see cref="LaneNetwork"/> into the <see cref="TrafficNetwork"/>
+    /// that traffic moves on: one intersection per road node, one lane per strip
+    /// that something travels along (medians, verges and turn-waiting lanes are
+    /// left out), the same turns, junction control and signal stages. Traffic
+    /// calls this whenever the road version changes.
+    /// </summary>
+    public static class TrafficNetworkAdapter
+    {
+        /// <summary>Distance between points of a lane's path, in metres.</summary>
+        const float Spacing = 2f;
+
+        public sealed class Result
+        {
+            public TrafficNetwork Network;
+
+            /// <summary>Traffic lane id of each lane-network lane, or -1 where it has none.</summary>
+            public int[] TrafficLane;
+
+            /// <summary>Lane-network lane of each traffic lane.</summary>
+            public int[] RoadLane;
+        }
+
+        public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true)
+        {
+            var builder = new TrafficNetworkBuilder
+            {
+                Priority = priority,
+                PedestriansFirstAtCrossings = pedestriansFirstAtCrossings,
+            };
+
+            foreach (NetJunction j in lanes.Junctions)
+            {
+                builder.AddIntersection(j.Position);
+            }
+
+            var trafficLane = new int[lanes.Lanes.Length];
+            var roadLane = new List<int>();
+            for (int i = 0; i < lanes.Lanes.Length; i++)
+            {
+                NetLane lane = lanes.Lanes[i];
+                if (!KindOf(lane.Type, out LaneKind kind) || lane.FromJunction < 0 || lane.ToJunction < 0)
+                {
+                    trafficLane[i] = -1;
+                    continue;
+                }
+
+                // Sidewalks run Start to End; vehicle lanes run in their travel direction. Both match From and To.
+                trafficLane[i] = builder.AddLane(kind, lane.FromJunction, lane.ToJunction, ToPolyline(lane.Curve, lane.Length),
+                    lane.SpeedLimit * SurfaceInfo.Of(lane.Surface).SpeedFactor, (long)lane.Key);
+                roadLane.Add(i);
+            }
+
+            var trafficTurn = new int[lanes.Turns.Length];
+            for (int t = 0; t < lanes.Turns.Length; t++)
+            {
+                NetTurn turn = lanes.Turns[t];
+                int from = trafficLane[turn.From];
+                int to = trafficLane[turn.To];
+                trafficTurn[t] = -1;
+                if (from < 0 || to < 0)
+                {
+                    continue;
+                }
+
+                Polyline path = ToPolyline(turn.Curve, turn.Length);
+                trafficTurn[t] = turn.Type switch
+                {
+                    TurnType.Crosswalk or TurnType.UnmarkedCrossing => builder.AddWalkingTurn(turn.Junction, from, to, TurnKind.Crosswalk, path),
+                    TurnType.SidewalkCorner => builder.AddWalkingTurn(turn.Junction, from, to, TurnKind.SidewalkCorner, path),
+                    _ => builder.AddTurn(from, to, path, KindOf(turn.Type)),
+                };
+            }
+
+            TrafficNetwork network = builder.Build();
+
+            for (int j = 0; j < lanes.Junctions.Length; j++)
+            {
+                ApplyControl(lanes, network, j, trafficLane, trafficTurn);
+            }
+
+            return new Result { Network = network, TrafficLane = trafficLane, RoadLane = roadLane.ToArray() };
+        }
+
+        static void ApplyControl(LaneNetwork lanes, TrafficNetwork network, int j, int[] trafficLane, int[] trafficTurn)
+        {
+            NetJunction junction = lanes.Junctions[j];
+            switch (junction.Control)
+            {
+                case RoadControl.Priority:
+                case RoadControl.AllWayStop:
+                {
+                    // Approaches that yield or stop wait at the line and give way to the major road.
+                    var stop = new List<int>();
+                    for (int a = junction.ArmStart; a < junction.ArmStart + junction.ArmCount; a++)
+                    {
+                        NetArm arm = lanes.Arms[a];
+                        if (junction.Control == RoadControl.Priority && arm.Rule == ApproachRule.Major)
+                        {
+                            continue;
+                        }
+
+                        int start = lanes.SegmentLaneStart[arm.Segment];
+                        int end = lanes.SegmentLaneStart[arm.Segment + 1];
+                        for (int l = start; l < end; l++)
+                        {
+                            if (lanes.Lanes[l].ToJunction == j && lanes.Lanes[l].Type.IsForMovingVehicles() && trafficLane[l] >= 0)
+                            {
+                                stop.Add(trafficLane[l]);
+                            }
+                        }
+                    }
+
+                    if (stop.Count > 0)
+                    {
+                        network.SetStopSigns(j, stop);
+                    }
+
+                    break;
+                }
+
+                case RoadControl.Signal when junction.StageCount > 0:
+                {
+                    var plan = new SignalPlan
+                    {
+                        AmberTicks = Ticks(LaneNetworkBuilder.AmberMs),
+                        AllRedTicks = Ticks(LaneNetworkBuilder.AllRedMs),
+                        OffsetTicks = Ticks(junction.SignalOffsetMs),
+                    };
+
+                    for (int s = 0; s < junction.StageCount; s++)
+                    {
+                        Lanes.SignalStage stage = lanes.Stages[junction.StageStart + s];
+                        var trafficStage = new TrafficSignalStage { GreenTicks = Ticks(stage.GreenMs) };
+                        for (int t = junction.TurnStart; t < junction.TurnStart + junction.TurnCount; t++)
+                        {
+                            NetTurn turn = lanes.Turns[t];
+                            if (turn.Movement < 0 || trafficTurn[t] < 0)
+                            {
+                                continue;
+                            }
+
+                            int bit = turn.Movement - junction.MovementStart;
+                            if (bit >= 64)
+                            {
+                                continue;
+                            }
+
+                            if ((stage.ProtectedMask & (1ul << bit)) != 0)
+                            {
+                                trafficStage.Protected.Add(trafficTurn[t]);
+                            }
+                            else if ((stage.YieldMask & (1ul << bit)) != 0)
+                            {
+                                trafficStage.Permitted.Add(trafficTurn[t]);
+                            }
+                        }
+
+                        plan.Stages.Add(trafficStage);
+                    }
+
+                    network.SetSignals(j, plan);
+                    break;
+                }
+            }
+        }
+
+        static int Ticks(int milliseconds) => (int)((long)milliseconds * SimConstants.TicksPerSecond / 1000);
+
+        static bool KindOf(LaneType type, out LaneKind kind)
+        {
+            switch (type)
+            {
+                case LaneType.Driving: kind = LaneKind.Driving; return true;
+                case LaneType.Bus: kind = LaneKind.Bus; return true;
+                case LaneType.Biking: kind = LaneKind.Bike; return true;
+                case LaneType.Parking: kind = LaneKind.Parking; return true;
+                case LaneType.Sidewalk: kind = LaneKind.Sidewalk; return true;
+                case LaneType.Shoulder: kind = LaneKind.Shoulder; return true;
+                default: kind = default; return false;
+            }
+        }
+
+        static TurnKind KindOf(TurnType type) => type switch
+        {
+            TurnType.Left => TurnKind.Left,
+            TurnType.Right => TurnKind.Right,
+            TurnType.UTurn => TurnKind.UTurn,
+            _ => TurnKind.Straight,
+        };
+
+        static Polyline ToPolyline(in Bezier3 curve, float length)
+        {
+            int steps = math.clamp((int)math.ceil(length / Spacing), 1, 128);
+            var points = new float3[steps + 1];
+            for (int i = 0; i <= steps; i++)
+            {
+                points[i] = curve.Position(i / (float)steps);
+            }
+
+            return new Polyline(points);
+        }
+    }
+}

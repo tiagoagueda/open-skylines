@@ -139,6 +139,15 @@ int lane = network.NearestLane(p, VehicleMask.Car, out float t);
 foreach (int turn in network.TurnsFrom(lane)) { /* network.Turns[turn].To ... */ }
 ```
 
+Traffic moves on its own `TrafficNetwork` (Core/Traffic).
+`TrafficNetworkAdapter.Build(network, priorityRule, pedestriansFirst)` turns
+the lane network into one: one intersection per junction, one lane per strip
+something travels along (medians, verges, shared turn lanes and tram track are
+left out), the same turns and conflicts, stop signs on yielding approaches,
+and the signal stages converted to ticks. `Result.TrafficLane` and
+`Result.RoadLane` map lanes between the two, and each traffic lane's `RoadId`
+is the road lane's `Key`.
+
 `lanes.Segments[s]` and `lanes.Nodes[j]` map back to the road entities. When
 the road version changes, match vehicles to their lanes again by `NetLane.Key`.
 Movement code owns how vehicles move, queue, yield and follow signals; this

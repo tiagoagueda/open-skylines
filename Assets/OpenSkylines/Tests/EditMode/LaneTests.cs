@@ -373,6 +373,22 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheLaneNetworkFeedsTraffic()
+        {
+            CrossSection avenue = RoadPresets.Get(RoadPresets.Avenue);
+            LaneNetwork lanes = LaneNetworkBuilder.Build(Cross(avenue, avenue));
+            TrafficNetworkAdapter.Result result = TrafficNetworkAdapter.Build(lanes);
+            Core.Traffic.TrafficNetwork traffic = result.Network;
+
+            int travelled = lanes.Lanes.Count(l => l.Type is LaneType.Driving or LaneType.Biking or LaneType.Sidewalk or LaneType.Parking);
+            Assert.That(traffic.Lanes.Count, Is.EqualTo(travelled));
+            Assert.That(traffic.Intersections.Count, Is.EqualTo(lanes.Junctions.Length));
+            Assert.That(traffic.Intersections[0].Control, Is.EqualTo(Core.Traffic.IntersectionControl.Signal));
+            traffic.Intersections[0].Signals.Validate(traffic, 0);
+            Assert.That(traffic.Turns.Count(t => t.Intersection == 0 && t.Kind == Core.Traffic.TurnKind.Crosswalk), Is.EqualTo(4));
+        }
+
+        [Test]
         public void BikesMayUseBikeLanesAndCarsMayNot()
         {
             CrossSection collector = RoadPresets.Get(RoadPresets.Collector);
