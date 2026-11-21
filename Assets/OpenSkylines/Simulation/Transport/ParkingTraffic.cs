@@ -72,17 +72,52 @@ namespace OpenSkylines.Simulation.Transport
         public static readonly int KerbParkTicks = 30 * SimConstants.TicksPerSecond;
         public static readonly int CarParkParkTicks = 90 * SimConstants.TicksPerSecond;
 
+        /// <summary>Farthest a driver low on charge walks from a charger to the door, metres.</summary>
+        public const float UrgentChargerWalkMetres = 1000f;
+
+        /// <summary>Time for a recovery truck to reach a car that ran flat and take it away.</summary>
+        public static readonly ulong RecoveryTicks = 90UL * 60 * (ulong)SimConstants.TicksPerSecond;
+
+        /// <summary>Stays not in any bay (no bay found, or the rest of an errand after a charger's time limit) use this key.</summary>
+        const long NoPlace = long.MinValue;
+
         sealed class CarTrip
         {
             public long PlaceKey;
             public bool HasBay;
             public float2 Destination;
             public ulong StayTicks;
+
+            /// <summary>Electric cars: the car; whether this leg is a charging stop on the way to <see cref="FinalTo"/>; whether it runs flat before the end.</summary>
+            public EvCar Car;
+            public bool EnRoute;
+            public float2 FinalTo;
+            public bool Strands;
+        }
+
+        /// <summary>An electric car's stay: plugged in or in an ordinary bay.</summary>
+        sealed class EvStay
+        {
+            public EvCar Car;
+            public bool Charging;
+            public ChargerKind Kind;
+            public long LaneKey;
+            public long Watts;
+            public bool EnRoute;
+            public float2 At;
+            public float2 FinalTo;
+            public ulong FinalStay;
+
+            /// <summary>Errand time left when the charger's time limit moved the car on.</summary>
+            public ulong RemainingTicks;
         }
 
         readonly Dictionary<int, CarTrip> m_Trips = new Dictionary<int, CarTrip>();
         readonly SortedSet<(ulong tick, long seq, long key, ulong stay)> m_Stays = new SortedSet<(ulong, long, long, ulong)>();
         readonly List<(int agent, bool arrived)> m_Ended = new List<(int, bool)>();
+        readonly Dictionary<long, EvStay> m_EvStays = new Dictionary<long, EvStay>();
+        readonly SortedSet<(ulong tick, long seq, int car)> m_Recoveries = new SortedSet<(ulong, long, int)>();
+        TransportRules m_Rules = TransportRules.Default();
         long m_Sequence;
         TrafficSim m_Sim;
         LaneLocator m_Locator;
@@ -92,6 +127,27 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>The traffic the supply was built for; car trips go into it.</summary>
         public TrafficSim Traffic => m_Sim;
         public ParkingStats Stats { get; } = new ParkingStats();
+
+        /// <summary>The electric cars: their batteries carry from one trip to the next.</summary>
+        public EvFleet Fleet { get; private set; } = new EvFleet();
+
+        /// <summary>Whether a traffic agent is an electric car on a trip through parking (to draw it as one).</summary>
+        public bool IsElectric(int agent) => m_Trips.TryGetValue(agent, out CarTrip t) && t.Car != null;
+
+        /// <summary>Electric cars plugged in at kerb chargers now.</summary>
+        public int CarsCharging
+        {
+            get
+            {
+                int n = 0;
+                foreach (EvStay s in m_EvStays.Values)
+                {
+                    if (s.Charging) n++;
+                }
+
+                return n;
+            }
+        }
 
         /// <summary>Cars on their way to a bay.</summary>
         public int CarsHeadingToBays
@@ -122,6 +178,8 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             bool sameTraffic = sim != null && (sim == m_Sim || sim.Predecessor == m_Sim);
+            m_Rules = rules ?? TransportRules.Default();
+            ChargingGrid.Live = sim != null;
             m_Sim = sim;
             m_Locator = sim == null ? null : new LaneLocator(sim.Network);
             ParkingSupply old = Supply;
@@ -137,6 +195,11 @@ namespace OpenSkylines.Simulation.Transport
                 bool alive = sameTraffic && agent < sim.Agents.Count && !sim.Agents[agent].Finished;
                 if (!alive)
                 {
+                    if (trip.Car != null)
+                    {
+                        Fleet.Release(trip.Car, m_Sim?.Tick ?? 0);
+                    }
+
                     m_Trips.Remove(agent);
                     continue;
                 }
@@ -193,6 +256,8 @@ namespace OpenSkylines.Simulation.Transport
                     reserved.KerbStart = start;
                     reserved.BayMetres = length;
                     reserved.BayAngle = angle;
+                    reserved.Charger = kerb.Charger;
+                    reserved.LaneKey = lane.RoadId;
                     Locate(reserved, locator, spot.xz, 15f, 15f);
                     start += bays * length;
                 }
@@ -254,38 +319,120 @@ namespace OpenSkylines.Simulation.Transport
         /// Adds a car trip from one point of the map to another, leaving at
         /// <paramref name="departTick"/>; the car stays <paramref name="stayTicks"/>
         /// where it parks. Returns the agent id, or -1 when there is no road or route.
+        /// <para>
+        /// An electric car (<paramref name="car"/>, from <see cref="Fleet"/>)
+        /// drives on its battery. Low after the trip, it parks at a free,
+        /// powered kerb charger near the destination instead of an ordinary bay
+        /// (walking up to <see cref="UrgentChargerWalkMetres"/> when under the
+        /// reserve); too low for the trip, it stops at a charger on the way and
+        /// carries on when charged; with no charger in reach it drives anyway
+        /// and runs flat where the battery ends.
+        /// </para>
         /// </summary>
-        public int AddCarTrip(float2 from, float2 to, ulong departTick, ulong stayTicks)
+        public int AddCarTrip(float2 from, float2 to, ulong departTick, ulong stayTicks, EvCar car = null) =>
+            AddCarTrip(from, to, departTick, stayTicks, car, afterCharging: false);
+
+        /// <summary>Stops on the way are at least this far from where a car that has just charged sets off, so it never goes round the same charger.</summary>
+        const float NextStopMetres = 500f;
+
+        int AddCarTrip(float2 from, float2 to, ulong departTick, ulong stayTicks, EvCar car, bool afterCharging)
         {
             if (m_Sim == null || !m_Locator.TryNearest(from, TravelMode.Car, MaxRoadMetres, out _, out _, out float startAway))
             {
+                if (car != null)
+                {
+                    Fleet.Release(car, departTick);
+                }
+
                 return -1;
             }
 
-            // The nearest free bay may be on the far side of the road with no way to turn round: try the next ones.
-            int agent = -1;
+            double range = car == null ? double.PositiveInfinity : car.RangeMetres;
+            EvNeed need = car == null ? EvNeed.None : EvBattery.Need(car, math.distance(from, to) * EvBattery.DetourFactor);
+            int agent;
+            bool strands;
+
+            // Too far for the battery: a charger on the way, within reach of where the car is.
+            if (need == EvNeed.OutOfRange)
+            {
+                ParkingPlace stop = Supply.ChargingStop(from.x, from.y, to.x, to.y, range / EvBattery.DetourFactor,
+                    p => p.CanCharge && (!afterCharging || math.distance(from, new float2((float)p.X, (float)p.Z)) > NextStopMetres));
+                if (stop != null && (agent = AddFrom(from, startAway, stop.DriveLane, stop.DriveDistance, departTick, range, out strands)) >= 0)
+                {
+                    if (!strands)
+                    {
+                        Supply.Reserve(stop);
+                        Stats.TripsWithBay++;
+                    }
+
+                    m_Trips[agent] = new CarTrip
+                    {
+                        PlaceKey = stop.Key, HasBay = !strands, Destination = new float2((float)stop.X, (float)stop.Z), StayTicks = stayTicks,
+                        Car = car, EnRoute = true, FinalTo = to, Strands = strands,
+                    };
+                    return agent;
+                }
+            }
+
+            agent = -1;
+            strands = false;
             ParkingPlace place = null;
             var tried = new HashSet<long>();
+
+            // Low after the trip: a charger near the destination, further on foot when it is urgent.
+            if (need != EvNeed.None)
+            {
+                float walk = need == EvNeed.TopUp ? MaxWalkMetres : UrgentChargerWalkMetres;
+                for (int attempt = 0; attempt < MaxBayAttempts && agent < 0; attempt++)
+                {
+                    place = Supply.Nearest(to.x, to.y, walk, p => p.CanCharge && !tried.Contains(p.Key));
+                    if (place == null)
+                    {
+                        break;
+                    }
+
+                    tried.Add(place.Key);
+                    agent = AddFrom(from, startAway, place.DriveLane, place.DriveDistance, departTick, range, out strands);
+                }
+
+                if (agent < 0)
+                {
+                    Fleet.Stats.NoFreeCharger++;
+                }
+            }
+
+            // The nearest free bay may be on the far side of the road with no way to turn round: try the next ones.
             for (int attempt = 0; attempt < MaxBayAttempts && agent < 0; attempt++)
             {
-                place = Supply.Nearest(to.x, to.y, MaxWalkMetres, p => p.Reachable && p.Free > 0 && !tried.Contains(p.Key));
+                place = Supply.Nearest(to.x, to.y, MaxWalkMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General && !tried.Contains(p.Key));
                 if (place == null)
                 {
                     break;
                 }
 
                 tried.Add(place.Key);
-                agent = AddFrom(from, startAway, place.DriveLane, place.DriveDistance, departTick);
+                agent = AddFrom(from, startAway, place.DriveLane, place.DriveDistance, departTick, range, out strands);
             }
 
             if (agent < 0)
             {
                 place = null;
                 if (!m_Locator.TryNearest(to, TravelMode.Car, MaxRoadMetres, out int endLane, out float endDist, out _) ||
-                    (agent = AddFrom(from, startAway, endLane, endDist, departTick)) < 0)
+                    (agent = AddFrom(from, startAway, endLane, endDist, departTick, range, out strands)) < 0)
                 {
+                    if (car != null)
+                    {
+                        Fleet.Release(car, departTick);
+                    }
+
                     return -1;
                 }
+            }
+
+            // A car that will run flat never reaches the bay: it does not hold one.
+            if (strands)
+            {
+                place = null;
             }
 
             if (place != null)
@@ -298,23 +445,101 @@ namespace OpenSkylines.Simulation.Transport
                 Stats.NoBayFound++;
             }
 
-            m_Trips[agent] = new CarTrip { PlaceKey = place?.Key ?? 0, HasBay = place != null, Destination = to, StayTicks = stayTicks };
+            m_Trips[agent] = new CarTrip { PlaceKey = place?.Key ?? 0, HasBay = place != null, Destination = to, StayTicks = stayTicks, Car = car, Strands = strands };
             return agent;
         }
 
-        /// <summary>A car trip from the lanes of the road nearest <paramref name="from"/> (the nearest may lead away into a dead end), or -1.</summary>
-        int AddFrom(float2 from, float startAway, int endLane, float endDist, ulong departTick)
+        /// <summary>
+        /// A car trip from the lanes of the road nearest <paramref name="from"/> (the nearest may lead away into a dead end), or -1.
+        /// When the route is longer than <paramref name="maxMetres"/> (an electric car's range), the trip ends where the car runs flat.
+        /// </summary>
+        int AddFrom(float2 from, float startAway, int endLane, float endDist, ulong departTick, double maxMetres, out bool strands)
         {
+            strands = false;
             foreach ((int lane, float along, float _) in m_Locator.Nearby(from, TravelMode.Car, startAway + StartLaneSpread))
             {
                 // Ask the pathfinder first, so trips that will not be made do not count as trips without a route.
-                if (m_Sim.Pathfinder.Find(TravelMode.Car, AgentProfile.Car.MaxSpeed, lane, along, endLane, endDist) != null)
+                Route route = m_Sim.Pathfinder.Find(TravelMode.Car, AgentProfile.Car.MaxSpeed, lane, along, endLane, endDist);
+                if (route == null)
                 {
-                    return m_Sim.AddTrip(TravelMode.Car, lane, along, endLane, endDist, departTick);
+                    continue;
                 }
+
+                if (maxMetres < RouteMetres(route) && Cut(route, maxMetres, out int flatLane, out float flatAt))
+                {
+                    int stranded = m_Sim.AddTrip(TravelMode.Car, lane, along, flatLane, flatAt, departTick);
+                    if (stranded >= 0)
+                    {
+                        strands = true;
+                        return stranded;
+                    }
+                }
+
+                return m_Sim.AddTrip(TravelMode.Car, lane, along, endLane, endDist, departTick);
             }
 
             return -1;
+        }
+
+        /// <summary>Metres a route drives, from where it starts on its first step to where it ends on its last.</summary>
+        public double RouteMetres(Route route)
+        {
+            if (route == null || route.Steps.Count == 0)
+            {
+                return 0;
+            }
+
+            double metres = 0;
+            foreach (RouteStep step in route.Steps)
+            {
+                metres += m_Sim.Network.LengthOf(step.Traversable);
+            }
+
+            RouteStep last = route.Steps[route.Steps.Count - 1];
+            return math.max(0.0, metres - route.StartOffset - (m_Sim.Network.LengthOf(last.Traversable) - route.EndOffset));
+        }
+
+        /// <summary>The lane and metres along it where a route has driven <paramref name="metres"/>, at the end of a lane if that falls in a junction.</summary>
+        bool Cut(Route route, double metres, out int lane, out float along)
+        {
+            TrafficNetwork network = m_Sim.Network;
+            double left = metres + route.StartOffset;
+            int lastLane = -1;
+            for (int i = 0; i < route.Steps.Count; i++)
+            {
+                int t = route.Steps[i].Traversable;
+                bool isLane = !network.IsTurnTraversable(t);
+                double length = i == route.Steps.Count - 1 ? route.EndOffset : network.LengthOf(t);
+                if (left <= length)
+                {
+                    if (isLane)
+                    {
+                        lane = t;
+                        along = (float)math.max(0.0, left);
+                        return true;
+                    }
+
+                    if (lastLane >= 0)
+                    {
+                        lane = lastLane;
+                        along = math.max(0f, network.LengthOf(lastLane) - 0.5f);
+                        return true;
+                    }
+
+                    break;
+                }
+
+                if (isLane)
+                {
+                    lastLane = t;
+                }
+
+                left -= length;
+            }
+
+            lane = -1;
+            along = 0;
+            return false;
         }
 
         void OnTripEnded(TrafficAgent agent)
@@ -341,44 +566,183 @@ namespace OpenSkylines.Simulation.Transport
                 if (!arrived)
                 {
                     Supply.Unreserve(place);
+                    if (trip.Car != null)
+                    {
+                        Fleet.Release(trip.Car, tick);
+                    }
+
                     continue;
                 }
 
-                if (!trip.HasBay)
+                EvCar car = trip.Car;
+                if (car != null)
                 {
-                    continue;
+                    EvBattery.Drive(car, RouteMetres(m_Sim.Agents[agent].Route));
+                    if (trip.Strands)
+                    {
+                        // Flat at the roadside: the recovery truck takes it to a charger.
+                        Fleet.Stats.Stranded++;
+                        car.ChargeWh = 0;
+                        car.State = EvState.Stranded;
+                        m_Recoveries.Add((tick + RecoveryTicks, m_Sequence++, car.Id));
+                        continue;
+                    }
                 }
 
-                if (!Supply.Park(place, reserved: true))
+                if (!trip.HasBay || !Supply.Park(place, reserved: true))
                 {
-                    Stats.BayLost++;
+                    if (trip.HasBay)
+                    {
+                        Stats.BayLost++;
+                    }
+
+                    if (car != null)
+                    {
+                        // Left at the roadside for the errand, or on its way on if it was only stopping to charge.
+                        AddEvStay(tick, NoPlace, trip.EnRoute ? 0 : trip.StayTicks, new EvStay
+                        {
+                            Car = car, EnRoute = trip.EnRoute, At = trip.Destination, FinalTo = trip.FinalTo, FinalStay = trip.StayTicks,
+                        });
+                    }
+
                     continue;
                 }
 
                 Stats.Parked++;
-                m_Stays.Add((tick + trip.StayTicks, m_Sequence++, place.Key, trip.StayTicks));
-                WalkToDoor(place, trip.Destination, tick + (ulong)(place.Kind == ParkingPlaceKind.Kerb ? KerbParkTicks : CarParkParkTicks));
+                ulong stay = trip.StayTicks;
+                if (car != null)
+                {
+                    var ev = new EvStay { Car = car, EnRoute = trip.EnRoute, At = trip.Destination, FinalTo = trip.FinalTo, FinalStay = trip.StayTicks };
+                    if (place.Use == BayUse.EvCharging && ChargingGrid.IsPowered(place.LaneKey))
+                    {
+                        long errand = (long)(trip.StayTicks / (ulong)SimConstants.TicksPerSecond);
+                        stay = (ulong)EvBattery.DwellSeconds(car, place.Charger, errand, trip.EnRoute) * (ulong)SimConstants.TicksPerSecond;
+                        ev.Charging = true;
+                        ev.Kind = place.Charger;
+                        ev.LaneKey = place.LaneKey;
+                        ev.Watts = EvBattery.DrawWatts(place.Charger);
+                        ev.RemainingTicks = trip.EnRoute || stay >= trip.StayTicks ? 0 : trip.StayTicks - stay;
+                        car.State = EvState.Charging;
+                        ChargingGrid.Plug(ev.LaneKey, ev.Watts);
+                        if (trip.EnRoute)
+                        {
+                            Fleet.Stats.ChargingStops++;
+                        }
+                        else
+                        {
+                            Fleet.Stats.DestinationCharges++;
+                        }
+                    }
+                    else
+                    {
+                        car.State = EvState.Parked;
+                        stay = trip.EnRoute ? 0 : stay;
+                    }
+
+                    AddEvStay(tick, place.Key, stay, ev);
+                }
+                else
+                {
+                    m_Stays.Add((tick + stay, m_Sequence++, place.Key, stay));
+                }
+
+                if (!trip.EnRoute)
+                {
+                    WalkToDoor(place, trip.Destination, tick + (ulong)(place.Kind == ParkingPlaceKind.Kerb ? KerbParkTicks : CarParkParkTicks));
+                }
             }
 
             m_Ended.Clear();
 
             while (m_Stays.Count > 0 && m_Stays.Min.tick <= tick)
             {
-                (ulong _, long _, long key, ulong stay) = m_Stays.Min;
+                (ulong _, long seq, long key, ulong stay) = m_Stays.Min;
                 m_Stays.Remove(m_Stays.Min);
-                ParkingPlace place = Supply.ByKey(key);
-                if (!Supply.Leave(place))
+                ParkingPlace place = key == NoPlace ? null : Supply.ByKey(key);
+                bool left = Supply.Leave(place);
+                if (m_EvStays.TryGetValue(seq, out EvStay ev))
+                {
+                    m_EvStays.Remove(seq);
+                    EndEvStay(ev, stay, tick);
+                }
+
+                if (!left)
                 {
                     continue;
                 }
 
                 Stats.Left++;
-                long cents = place.Municipal ? place.FeePerHourCents * (long)stay / (3600L * SimConstants.TicksPerSecond) : 0;
+
+                // Charging bays charge for the energy, not the time.
+                long cents = place.Municipal && place.Use != BayUse.EvCharging ? place.FeePerHourCents * (long)stay / (3600L * SimConstants.TicksPerSecond) : 0;
                 if (cents > 0)
                 {
                     Stats.FeesCents += cents;
                     EconomySession.Current?.Budget?.Receive("fee:parking", cents);
                 }
+            }
+
+            while (m_Recoveries.Count > 0 && m_Recoveries.Min.tick <= tick)
+            {
+                (ulong _, long _, int id) = m_Recoveries.Min;
+                m_Recoveries.Remove(m_Recoveries.Min);
+                if (Fleet[id] is EvCar car && car.State == EvState.Stranded)
+                {
+                    Fleet.Recover(car, tick);
+                }
+            }
+        }
+
+        void AddEvStay(ulong tick, long key, ulong stay, EvStay ev)
+        {
+            long seq = m_Sequence++;
+            m_EvStays[seq] = ev;
+            m_Stays.Add((tick + stay, seq, key, stay));
+        }
+
+        /// <summary>An electric car's stay is over: the energy it took and the fee, then on with its trip, the rest of its errand, or home.</summary>
+        void EndEvStay(EvStay ev, ulong stayTicks, ulong tick)
+        {
+            EvCar car = ev.Car;
+            long seconds = (long)(stayTicks / (ulong)SimConstants.TicksPerSecond);
+            if (ev.Charging)
+            {
+                ChargingGrid.Unplug(ev.LaneKey, ev.Watts);
+
+                // A charger whose power was cut while the car stood there gave nothing.
+                if (ChargingGrid.IsPowered(ev.LaneKey))
+                {
+                    int target = ev.EnRoute && (ev.Kind == ChargerKind.DcFast || ev.Kind == ChargerKind.DcHigh) ? EvBattery.FastChargeTargetPermille : 1000;
+                    long wh = EvBattery.Charge(car.ChargeWh, car.CapacityWh, ev.Kind, seconds, target);
+                    car.ChargeWh += wh;
+                    Fleet.Stats.PublicWh += wh;
+                    long cents = EvBattery.FeeCents(wh, ev.Kind, m_Rules);
+                    if (cents > 0)
+                    {
+                        Fleet.Stats.FeesCents += cents;
+                        EconomySession.Current?.Budget?.Receive("fee:charging", cents);
+                    }
+                }
+            }
+            else if (!ev.EnRoute)
+            {
+                Fleet.ChargeAtWork(car, seconds);
+            }
+
+            if (ev.EnRoute)
+            {
+                car.State = EvState.Driving;
+                AddCarTrip(ev.At, ev.FinalTo, tick, ev.FinalStay, car, afterCharging: true);
+            }
+            else if (ev.RemainingTicks > 0)
+            {
+                // Moved off the charger at its time limit; parked on for the rest of the errand.
+                car.State = EvState.Parked;
+                AddEvStay(tick, NoPlace, ev.RemainingTicks, new EvStay { Car = car, At = ev.At });
+            }
+            else
+            {
+                Fleet.Release(car, tick);
             }
         }
 
@@ -408,6 +772,10 @@ namespace OpenSkylines.Simulation.Transport
             m_Trips.Clear();
             m_Stays.Clear();
             m_Ended.Clear();
+            m_EvStays.Clear();
+            m_Recoveries.Clear();
+            Fleet = new EvFleet();
+            ChargingGrid.Clear();
             Supply = new ParkingSupply();
         }
     }

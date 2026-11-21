@@ -21,8 +21,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "parking",
-                Usage = "[stats] | list | place surface|garage|underground [levels] | remove",
-                Help = "Parking: bays on the kerb and in car parks and how full they are, the car parks, placing one where the camera looks, or removing it.",
+                Usage = "[stats] | ev | list | place surface|garage|underground [levels] | remove",
+                Help = "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it.",
                 Run = Parking,
             });
 
@@ -45,6 +45,8 @@ namespace OpenSkylines.UI
             {
                 case "stats":
                     return ParkingStats();
+                case "ev":
+                    return EvStats();
                 case "list":
                     return List(t => t.IsParking);
                 case "place":
@@ -57,7 +59,7 @@ namespace OpenSkylines.UI
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: parking stats, parking list, parking place surface|garage|underground [levels] or parking remove.");
+                    return Translations.T("Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels] or parking remove.");
             }
         }
 
@@ -231,6 +233,30 @@ namespace OpenSkylines.UI
                 "Kerb: {0} of {1} bays taken · car parks: {2} of {3} · {4} cars on their way to a bay · {5} parked so far, {6} found no bay near, {7} lost their bay · charges {8}",
                 s.ParkedIn(ParkingPlaceKind.Kerb), s.CapacityOf(ParkingPlaceKind.Kerb), s.ParkedIn(ParkingPlaceKind.CarPark), s.CapacityOf(ParkingPlaceKind.CarPark),
                 parking.CarsHeadingToBays, st.Parked, st.NoBayFound, st.BayLost, DisplayUnits.Money(st.FeesCents / 100.0));
+        }
+
+        static string EvStats()
+        {
+            ParkingTraffic parking = TransportSystem.Of(World)?.Parking;
+            if (parking == null)
+            {
+                return Translations.T("No parking yet.");
+            }
+
+            EvFleet fleet = parking.Fleet;
+            EvStats st = fleet.Stats;
+            int cars = fleet.Cars.Count;
+            long charge = 0;
+            foreach (EvCar car in fleet.Cars)
+            {
+                charge += car.Permille;
+            }
+
+            return Translations.T(
+                "{0} electric cars, {1} % charged on average · {2} plugged in at {3} kerb chargers ({4} kW now) · {5} charged at their destination, {6} stopped on the way, {7} found no free charger, {8} ran flat · kerb {9} kWh, home {10} kWh, work {11} kWh · charging fees {12}",
+                cars, cars == 0 ? 0 : charge / cars / 10, parking.CarsCharging, parking.Supply.BaysFor(BayUse.EvCharging), ChargingGrid.TotalWatts / 1000,
+                st.DestinationCharges, st.ChargingStops, st.NoFreeCharger, st.Stranded,
+                st.PublicWh / 1000, st.HomeWh / 1000, st.WorkWh / 1000, DisplayUnits.Money(st.FeesCents / 100.0));
         }
 
         static string BusStats()

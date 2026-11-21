@@ -39,6 +39,7 @@ closes. Commands are not case sensitive.
 | `traffic stats` | Agents moving (every tick or by events), arrivals, mean trip time, gridlocks and removals | Read only |
 | `traffic clear` | Ends the demo grid or removes all trips; traffic starts over on the player's roads | Simulation, through the command queue (`ClearTrafficCommand`) |
 | `parking [stats]` | Kerb bays and car-park spaces taken and in all, cars on their way to a bay, cars parked so far, trips that found no bay near, and parking charges paid | Read only |
+| `parking ev` | Electric cars: how many and their average charge, cars plugged in at kerb chargers and the power they draw, charges at the destination and stops on the way, drivers who found no free charger, cars that ran flat, energy charged at the kerb, at home and at work, and charging fees paid | Read only |
 | `parking list` | Lists the car parks, numbered by the order they were built, with their levels and positions | Read only |
 | `parking place surface\|garage\|underground [levels]` | Places a surface, multi-storey or underground car park beside the road nearest where the camera looks, facing it; `levels` is the number of basement levels of an underground car park (1 to 5, default 2) | Simulation, through the command queue (`PlaceTransportFacilityCommand`) |
 | `parking remove` | Removes the car park, depot or stop where the camera looks | Simulation, through the command queue (`RemoveTransportFacilityCommand`) |

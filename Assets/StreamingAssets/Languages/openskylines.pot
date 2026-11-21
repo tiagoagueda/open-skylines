@@ -1727,11 +1727,11 @@ msgstr ""
 msgid "Medium-voltage cable"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Sewer"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Storm drain"
 msgstr ""
 
@@ -3529,7 +3529,7 @@ msgid "Use: traffic trips, traffic demo, traffic detail view, traffic stats or t
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Parking: bays on the kerb and in car parks and how full they are, the car parks, placing one where the camera looks, or removing it."
+msgid "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -3537,7 +3537,7 @@ msgid "Buses: depots, stops and lines; place a depot or stop where the camera lo
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: parking stats, parking list, parking place surface|garage|underground [levels] or parking remove."
+msgid "Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels] or parking remove."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -3637,6 +3637,11 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "Kerb: {0} of {1} bays taken · car parks: {2} of {3} · {4} cars on their way to a bay · {5} parked so far, {6} found no bay near, {7} lost their bay · charges {8}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} electric cars, {1} % charged on average · {2} plugged in at {3} kerb chargers ({4} kW now) · {5} charged at their destination, {6} stopped on the way, {7} found no free charger, {8} ran flat · kerb {9} kWh, home {10} kWh, work {11} kWh · charging fees {12}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -5003,10 +5008,6 @@ msgid "Storm drains"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
-msgid "Sewer"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Sewer under roads"
 msgstr ""
 
@@ -5016,10 +5017,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Sewage lift station"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
-msgid "Storm drain"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs

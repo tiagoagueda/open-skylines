@@ -127,6 +127,22 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void RulesetsSetChargingTariffsAndElectricCarShares()
+        {
+            using Ruleset pt = LoadShipped("core.rules-portugal");
+            Assert.That(pt.TransportFacilities.AcChargingFeePerKwhCents, Is.EqualTo(30));
+            Assert.That(pt.TransportFacilities.DcChargingFeePerKwhCents, Is.EqualTo(50));
+            Assert.That(pt.TransportFacilities.EvSharePercent, Is.EqualTo(6));
+
+            using Ruleset def = LoadShipped("core.rules");
+            Assert.That(def.TransportFacilities.AcChargingFeePerKwhCents, Is.EqualTo(35));
+            Assert.That(def.TransportFacilities.DcChargingFeePerKwhCents, Is.EqualTo(55));
+            Assert.That(def.TransportFacilities.EvSharePercent, Is.EqualTo(10));
+            Assert.That(def.TransportFacilities.HomeChargerPercent, Is.EqualTo(60));
+            Assert.That(def.TransportFacilities.WorkChargerPercent, Is.EqualTo(25));
+        }
+
+        [Test]
         public void PortugalElectsACamaraAndAnAssembleiaByDHondt()
         {
             using Ruleset pt = LoadShipped("core.rules-portugal");

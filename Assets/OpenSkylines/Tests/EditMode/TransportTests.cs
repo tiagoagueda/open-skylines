@@ -188,6 +188,202 @@ namespace OpenSkylines.Tests
         }
     }
 
+    /// <summary>Electric cars on the road: their batteries, the kerb chargers they choose, and running flat.</summary>
+    public class EvTrafficTests
+    {
+        /// <summary>
+        /// A crossroads at the origin, arms 200 m long east, west, north and south, with parking
+        /// on both kerbs; <paramref name="chargerArms"/> (0 east, 1 north, 2 west, 3 south) also
+        /// have two charging bays per 100 m with <paramref name="kind"/> chargers.
+        /// </summary>
+        static TrafficNetwork Street(ChargerKind kind, params int[] chargerArms)
+        {
+            var input = new Lanes.NetworkInput();
+            input.Nodes.Add(new Lanes.NetworkInput.Node { Position = float3.zero });
+            float3[] ends = { new float3(200, 0, 0), new float3(0, 0, 200), new float3(-200, 0, 0), new float3(0, 0, -200) };
+            for (int i = 0; i < ends.Length; i++)
+            {
+                Lanes.CrossSection section = Lanes.RoadPresets.Get(Lanes.RoadPresets.LocalStreetParking);
+                if (System.Array.IndexOf(chargerArms, i) >= 0)
+                {
+                    KerbParking kerb = KerbParking.Of(ParkingLayout.Parallel).With(BayUse.EvCharging, 2);
+                    kerb.Charger = kind;
+                    section.Kerb = kerb;
+                }
+
+                input.Nodes.Add(new Lanes.NetworkInput.Node { Position = ends[i] });
+                input.Segments.Add(new Lanes.NetworkInput.Segment
+                {
+                    Key = (ulong)(i + 1), Start = 0, End = i + 1, Curve = Bezier3.Line(float3.zero, ends[i]), Section = section,
+                });
+            }
+
+            input.ShapeJunctions();
+            return Lanes.TrafficNetworkAdapter.Build(Lanes.LaneNetworkBuilder.Build(input)).Network;
+        }
+
+        static readonly List<(long, TransportFacility)> NoCarParks = new List<(long, TransportFacility)>();
+
+        static ulong Minutes(int m) => (ulong)(m * 60 * SimConstants.TicksPerSecond);
+
+        static ulong Run(TrafficSim sim, ParkingTraffic parking, ulong tick, ulong ticks)
+        {
+            for (ulong i = 0; i < ticks; i++)
+            {
+                sim.Step(++tick);
+                parking.Update(tick);
+            }
+
+            return tick;
+        }
+
+        static EvCar Car(ParkingTraffic parking, int permille)
+        {
+            EvCar car = parking.Fleet.Add(TransportRules.Default());
+            car.ChargeWh = car.CapacityWh * permille / 1000;
+            car.State = EvState.Driving;
+            return car;
+        }
+
+        [SetUp]
+        [TearDown]
+        public void ResetGrid() => ChargingGrid.Clear();
+
+        [Test]
+        public void ALowCarPlugsInNearWhereItGoesAndPaysForTheEnergy()
+        {
+            var sim = new TrafficSim(Street(ChargerKind.AcFast, 0));
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            Assert.That(parking.Supply.BaysFor(BayUse.EvCharging), Is.GreaterThan(0));
+
+            EvCar car = Car(parking, 300);
+            int agent = parking.AddCarTrip(new float2(-180, 0), new float2(150, 15), 0, Minutes(60), car);
+            Assert.That(agent, Is.GreaterThanOrEqualTo(0));
+            Assert.That(parking.IsElectric(agent), Is.True);
+
+            ulong tick = Run(sim, parking, 0, Minutes(5));
+            Assert.That(car.State, Is.EqualTo(EvState.Charging));
+            Assert.That(parking.CarsCharging, Is.EqualTo(1));
+            Assert.That(ChargingGrid.TotalWatts, Is.EqualTo(11_000), "a car on a 22 kW post draws its onboard charger's 11 kW");
+            long before = car.ChargeWh;
+
+            Run(sim, parking, tick, Minutes(61));
+            Assert.That(car.State, Is.EqualTo(EvState.Idle));
+            Assert.That(car.ChargeWh - before, Is.EqualTo(11_000).Within(10), "an hour at 11 kW");
+            Assert.That(parking.Fleet.Stats.DestinationCharges, Is.EqualTo(1));
+            Assert.That(parking.Fleet.Stats.FeesCents, Is.EqualTo(385), "11 kWh at €0.35");
+            Assert.That(ChargingGrid.TotalWatts, Is.Zero, "unplugged when it leaves");
+        }
+
+        [Test]
+        public void AWellChargedCarTakesAnOrdinaryBay()
+        {
+            var sim = new TrafficSim(Street(ChargerKind.AcFast, 0));
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            EvCar car = Car(parking, 900);
+            parking.AddCarTrip(new float2(-180, 0), new float2(150, 15), 0, Minutes(30), car);
+            Run(sim, parking, 0, Minutes(5));
+            Assert.That(car.State, Is.EqualTo(EvState.Parked));
+            Assert.That(parking.CarsCharging, Is.Zero);
+            Assert.That(car.ChargeWh, Is.LessThan(car.CapacityWh * 900 / 1000), "the drive used some charge");
+        }
+
+        [Test]
+        public void ACarWithoutTheRangeAndNoChargerRunsFlatAndIsRecovered()
+        {
+            var sim = new TrafficSim(Street(ChargerKind.AcFast));
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            EvCar car = Car(parking, 0);
+            car.ChargeWh = 36;   // 200 m at 180 Wh/km
+
+            Assert.That(parking.AddCarTrip(new float2(-180, 0), new float2(150, 15), 0, Minutes(30), car), Is.GreaterThanOrEqualTo(0));
+            Assert.That(parking.Supply.Reserved, Is.Zero, "it never reaches a bay, so holds none");
+            ulong tick = Run(sim, parking, 0, Minutes(5));
+            Assert.That(parking.Fleet.Stats.Stranded, Is.EqualTo(1));
+            Assert.That(car.State, Is.EqualTo(EvState.Stranded));
+            Assert.That(car.ChargeWh, Is.Zero);
+            Assert.That(car.MetresDriven, Is.InRange(150, 210));
+
+            Run(sim, parking, tick, ParkingTraffic.RecoveryTicks);
+            Assert.That(car.State, Is.EqualTo(EvState.Idle));
+            Assert.That(car.Permille, Is.EqualTo(300));
+        }
+
+        [Test]
+        public void ACarWithoutTheRangeStopsAtAChargerOnTheWayAndCarriesOn()
+        {
+            var sim = new TrafficSim(Street(ChargerKind.DcFast, 1));
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            EvCar car = Car(parking, 0);
+            car.ChargeWh = 60;   // 333 m: enough to the north arm's chargers, not to the far east
+
+            parking.AddCarTrip(new float2(-180, 0), new float2(190, 15), 0, Minutes(30), car);
+            ulong tick = Run(sim, parking, 0, Minutes(5));
+            Assert.That(parking.Fleet.Stats.ChargingStops, Is.EqualTo(1));
+            Assert.That(car.State, Is.EqualTo(EvState.Charging));
+
+            Run(sim, parking, tick, Minutes(75));
+            Assert.That(parking.Fleet.Stats.Stranded, Is.Zero);
+            Assert.That(car.State, Is.EqualTo(EvState.Parked), "charged, then on to where it was going");
+            Assert.That(car.Permille, Is.InRange(600, 700), "an hour on 50 kW, the longest a DC bay allows: 50 kWh");
+            Assert.That(parking.Fleet.Stats.PublicWh, Is.EqualTo(50_000).Within(10));
+        }
+
+        [Test]
+        public void ChargersWithoutPowerAreNotChosen()
+        {
+            var sim = new TrafficSim(Street(ChargerKind.AcFast, 0));
+            var parking = new ParkingTraffic();
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            var dead = new List<long>();
+            foreach (ParkingPlace p in parking.Supply.Places)
+            {
+                if (p.Use == BayUse.EvCharging) dead.Add(p.LaneKey);
+            }
+
+            ChargingGrid.SetPower(dead);
+            EvCar car = Car(parking, 300);
+            parking.AddCarTrip(new float2(-180, 0), new float2(150, 15), 0, Minutes(30), car);
+            Run(sim, parking, 0, Minutes(5));
+            Assert.That(car.State, Is.EqualTo(EvState.Parked));
+            Assert.That(parking.Fleet.Stats.NoFreeCharger, Is.EqualTo(1), "it wanted one: unmet demand");
+        }
+
+        [Test]
+        public void ElectricTrafficReplaysTheSame()
+        {
+            string Play()
+            {
+                ChargingGrid.Clear();
+                var sim = new TrafficSim(Street(ChargerKind.AcSlow, 0, 2));
+                var parking = new ParkingTraffic();
+                TransportRules rules = TransportRules.Default();
+                parking.Rebuild(sim, NoCarParks, rules);
+                var random = new Random(7);
+                for (int i = 0; i < 60; i++)
+                {
+                    ulong depart = (ulong)random.NextInt(0, 3000);
+                    EvCar car = random.NextInt(0, 2) == 0 ? parking.Fleet.Take(depart, random.NextUInt(), rules, true) : null;
+                    if (car != null) car.ChargeWh = car.CapacityWh * random.NextInt(0, 600) / 1000;
+                    parking.AddCarTrip(new float2(random.NextFloat(-190, 190), 0), new float2(random.NextFloat(-190, 190), 10), depart, Minutes(random.NextInt(5, 20)), car);
+                }
+
+                Run(sim, parking, 0, Minutes(30));
+                var sb = new System.Text.StringBuilder();
+                foreach (EvCar c in parking.Fleet.Cars) sb.Append(c.ChargeWh).Append(c.State).Append(',');
+                EvStats st = parking.Fleet.Stats;
+                sb.Append(st.DestinationCharges).Append('/').Append(st.PublicWh).Append('/').Append(st.FeesCents).Append('/').Append(st.NoFreeCharger);
+                return sb.ToString();
+            }
+
+            Assert.That(Play(), Is.EqualTo(Play()));
+        }
+    }
+
     /// <summary>Buses running lines between stops on lanes built from roads.</summary>
     public class BusServiceTests
     {

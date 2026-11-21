@@ -38,6 +38,8 @@ namespace OpenSkylines.Presentation.Traffic
         Mesh m_Cube;
         readonly Dictionary<AgentProfile, CatalogAsset[]> m_Models = new();
         int m_ModelsFor = -1;
+        CatalogAsset[] m_Electric;
+        Simulation.Transport.ParkingTraffic m_Parking;
         TrafficNetwork m_MeshNetwork;
         Mesh m_LaneMesh;
         Mesh m_SidewalkMesh;
@@ -62,6 +64,8 @@ namespace OpenSkylines.Presentation.Traffic
             {
                 return;
             }
+
+            m_Parking = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Simulation.Transport.TransportSystem>()?.Parking;
 
             // The player's roads draw themselves; only the demo grid needs its lanes drawn.
             if (system.DemoActive)
@@ -116,12 +120,23 @@ namespace OpenSkylines.Presentation.Traffic
             if (m_ModelsFor != AssetCatalog.Generation)
             {
                 m_Models.Clear();
+                m_Electric = null;
                 m_ModelsFor = AssetCatalog.Generation;
             }
 
             if (!m_Models.TryGetValue(agent.Profile, out CatalogAsset[] models))
             {
                 m_Models[agent.Profile] = models = ModelsFor(agent.Profile);
+            }
+
+            // Electric cars on their battery (see ParkingTraffic) are drawn as battery cars.
+            if (agent.Profile == AgentProfile.Car && m_Parking != null && m_Parking.IsElectric(agent.Id))
+            {
+                m_Electric ??= System.Array.FindAll(models, m => m.Definition.Spec != null && m.Definition.Spec.Primary == EnergySource.Battery);
+                if (m_Electric.Length > 0)
+                {
+                    models = m_Electric;
+                }
             }
 
             if (models.Length == 0) return false;

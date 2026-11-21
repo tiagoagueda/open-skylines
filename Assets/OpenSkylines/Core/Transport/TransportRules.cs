@@ -64,6 +64,17 @@ namespace OpenSkylines.Core.Transport
         public long ParkingFeePerHourCents = 100;
         public long StreetParkingFeePerHourCents;
 
+        /// <summary>What a kWh costs at the municipality's kerb chargers, cents: AC (7.4 and 22 kW) and DC (50 and 150 kW).</summary>
+        public long AcChargingFeePerKwhCents = 35;
+        public long DcChargingFeePerKwhCents = 55;
+
+        /// <summary>Share of private cars that are electric, percent (used by the stand-in car trips until households drive).</summary>
+        public int EvSharePercent = 10;
+
+        /// <summary>Share of electric cars with a wallbox at home / a charger at work, percent.</summary>
+        public int HomeChargerPercent = 60;
+        public int WorkChargerPercent = 25;
+
         readonly Dictionary<string, TransportCost> m_Costs = new Dictionary<string, TransportCost>(StringComparer.Ordinal);
 
         /// <summary>The cost of a type's <see cref="TransportFacilityType.CostKey"/>; free when the rules name none.</summary>

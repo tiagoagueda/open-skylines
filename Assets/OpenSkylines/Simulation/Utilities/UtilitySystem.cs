@@ -377,7 +377,9 @@ namespace OpenSkylines.Simulation.Utilities
 
             // Charging bays at the kerb: one consumer per road, on the road's own
             // low-voltage cable (medium voltage for 150 kW chargers), shed first.
-            var chargers = new List<(Entity segment, int consumer, int bays, long watts)>();
+            // While cars are simulated, the chargers draw what the plugged-in cars
+            // draw now (ChargingGrid); otherwise their average over a day.
+            var chargers = new List<(Entity segment, int consumer, int bays, long watts, List<long> laneKeys)>();
             for (int i = 0; i < segmentEntities.Length; i++)
             {
                 Entity segment = segmentEntities[i];
@@ -394,11 +396,15 @@ namespace OpenSkylines.Simulation.Utilities
                 }
 
                 int strips = 0;
-                foreach (SegmentLane lane in em.GetBuffer<SegmentLane>(segment, true))
+                var laneKeys = new List<long>();
+                ulong segmentKey = ((ulong)(uint)segment.Index << 32) | (uint)segment.Version;
+                DynamicBuffer<SegmentLane> lanes = em.GetBuffer<SegmentLane>(segment, true);
+                for (int l = 0; l < lanes.Length; l++)
                 {
-                    if (lane.Lane.Type == Core.Roads.Lanes.LaneType.Parking)
+                    if (lanes[l].Lane.Type == Core.Roads.Lanes.LaneType.Parking)
                     {
                         strips++;
+                        laneKeys.Add((long)Core.Roads.Lanes.LaneNetworkBuilder.LaneKey(segmentKey, l));
                     }
                 }
 
@@ -412,7 +418,16 @@ namespace OpenSkylines.Simulation.Utilities
                 float3 middle = seg.Curve.Position(0.5f);
                 int node = power.Attach(middle, seg.Length * 0.5f + ChargerReach, e => e.Rating == rating);
                 long watts = bays * Chargers.AverageWatts(kerb.Charger);
-                chargers.Add((segment, node < 0 ? -1 : power.Graph.AddConsumer(node, math.max(1, watts), priority: 0, tag: segment.Index), bays, watts));
+                if (ChargingGrid.Live)
+                {
+                    watts = 0;
+                    foreach (long key in laneKeys)
+                    {
+                        watts += ChargingGrid.WattsOn(key);
+                    }
+                }
+
+                chargers.Add((segment, node < 0 ? -1 : power.Graph.AddConsumer(node, math.max(1, watts), priority: 0, tag: segment.Index), bays, watts, laneKeys));
             }
 
             PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
@@ -662,9 +677,15 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Power = powerTotals;
             var chargerTotals = new ChargerTotals();
             UtilityStatus.ChargerPower.Clear();
-            foreach ((Entity segment, int consumer, int bays, long watts) in chargers)
+            var unpowered = new List<long>();
+            foreach ((Entity segment, int consumer, int bays, long watts, List<long> laneKeys) in chargers)
             {
                 bool on = consumer >= 0 && pr.Consumer[consumer] == PowerService.On;
+                if (!on)
+                {
+                    unpowered.AddRange(laneKeys);
+                }
+
                 chargerTotals.Bays += bays;
                 chargerTotals.Powered += on ? bays : 0;
                 chargerTotals.NotConnected += consumer < 0 ? bays : 0;
@@ -673,6 +694,7 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             UtilityStatus.Chargers = chargerTotals;
+            ChargingGrid.SetPower(unpowered);
             UtilityStatus.Water = waterTotals;
             UtilityStatus.Tripped = tripped;
             UtilityStatus.Shed = shed;
