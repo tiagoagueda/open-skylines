@@ -203,15 +203,16 @@ return {
   -- (docs/RULESETS.md lists every field: speeds, spacing, grades, curves,
   -- clearances, costs).
   rail = {
-    gauges = { standard = 1435, iberian = 1668 },
+    gauges = { metre = 1000, standard = 1435, iberian = 1668 },   -- metre gauge: narrow lines, mostly unelectrified
     dual_gauge = { "iberian+standard" },   -- a third rail; costs 150 % more
     dual_gauge_premium = 1.5,
     third_rail_max_speed = 160,
+    narrow_gauge_max_speed = 100, narrow_gauge_min_radius = 60,   -- metre gauge: slower, tighter curves
     light_rail = { gauge = "standard", overhead = { "750V DC", "1.5kV DC" } },
-    metro = { gauge = "standard", third_rail = { "750V DC", "1.5kV DC" }, overhead = { "1.5kV DC", "750V DC" } },
+    metro = { gauge = "standard", other_gauges = { "iberian" }, third_rail = { "750V DC", "1.5kV DC" }, overhead = { "1.5kV DC", "750V DC" } },
     commuter = { gauge = "standard", overhead = { "25kV 50Hz", "15kV 16.7Hz", "3kV DC", "1.5kV DC" } },
     heavy = { gauge = "standard", overhead = { "25kV 50Hz", "15kV 16.7Hz", "3kV DC", "1.5kV DC" } },
-    high_speed = { gauge = "standard", overhead = { "25kV 50Hz", "15kV 16.7Hz" } },
+    high_speed = { gauge = "standard", other_gauges = { "iberian" }, overhead = { "25kV 50Hz", "15kV 16.7Hz" } },
   },
 
   -- Car parks, bus depots and stops: building and running costs in euros

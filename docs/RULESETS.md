@@ -275,13 +275,16 @@ pays the charge for its stay into the municipal budget (`fee:parking`).
 
 ```lua
 rail = {
-  gauges = { standard = 1435, iberian = 1668 },   -- the gauges presets come in (mm)
+  gauges = { metre = 1000, standard = 1435, iberian = 1668 },   -- the gauges presets come in (mm)
   dual_gauge = { "iberian+standard" },             -- gauges that can share a track (a third rail)
   dual_gauge_premium = 1.5,      -- dual-gauge track costs 150 % more to build and keep
   dual_gauge_max_speed = 160,    -- km/h
   third_rail_max_speed = 160,    -- km/h; kinds faster than this get no third-rail presets
+  narrow_gauge_max_speed = 100,  -- km/h, track narrower than standard gauge
+  narrow_gauge_min_radius = 60,  -- metres: narrow gauge may curve tighter than the kind's min_radius
   heavy = {
     gauge = "iberian",           -- a gauge name or millimetres: the kind's own gauge
+    other_gauges = { "standard", "metre" },   -- other gauges offered; left out, every one in gauges
     overhead = { "25kV 50Hz", "3kV DC" },   -- systems offered as presets, the kind's own first
     third_rail = { "750V DC" },
     design_speed = 160,          -- km/h

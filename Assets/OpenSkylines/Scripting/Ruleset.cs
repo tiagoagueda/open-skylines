@@ -695,9 +695,11 @@ namespace OpenSkylines.Scripting
 
             rules.DualGaugePremiumBp = (int)t.Fixed("dual_gauge_premium", 10_000, rules.DualGaugePremiumBp, 0, 100_000);
             rules.DualGaugeMaxSpeed = t.Integer("dual_gauge_max_speed", (long)Math.Round(rules.DualGaugeMaxSpeed * 3.6f), 20, 400) / 3.6f;
+            rules.NarrowGaugeMaxSpeed = t.Integer("narrow_gauge_max_speed", (long)Math.Round(rules.NarrowGaugeMaxSpeed * 3.6f), 20, 400) / 3.6f;
+            rules.NarrowGaugeMinRadius = t.Integer("narrow_gauge_min_radius", (long)Math.Round(rules.NarrowGaugeMinRadius), 10, 2000);
 
             const long MaxCents = 100_000_000_000;
-            var general = new HashSet<string>(StringComparer.Ordinal) { "third_rail_max_speed", "gauges", "dual_gauge", "dual_gauge_premium", "dual_gauge_max_speed" };
+            var general = new HashSet<string>(StringComparer.Ordinal) { "third_rail_max_speed", "gauges", "dual_gauge", "dual_gauge_premium", "dual_gauge_max_speed", "narrow_gauge_max_speed", "narrow_gauge_min_radius" };
             foreach ((string key, LuaValue value) in t.Entries())
             {
                 if (general.Contains(key))
@@ -737,9 +739,26 @@ namespace OpenSkylines.Scripting
                     return systems.Distinct().ToArray();
                 }
 
+                int[] ReadOtherGauges(LuaTableReader table, int[] fallback)
+                {
+                    if (!table.Has("other_gauges"))
+                    {
+                        return fallback;
+                    }
+
+                    var list = new List<int>();
+                    foreach (string word in table.Strings("other_gauges"))
+                    {
+                        list.Add(rules.TryParseGauge(word, out int mm) ? mm : throw table.Error($"'other_gauges' must name gauges ({string.Join(", ", rules.Gauges.Select(g => g.name))}) or millimetres, not \"{word}\""));
+                    }
+
+                    return list.ToArray();
+                }
+
                 rules.SetKind(kind, new Core.Rail.RailKindRules
                 {
                     GaugeMm = Gauge(c, "gauge", d.GaugeMm),
+                    OtherGauges = ReadOtherGauges(c, d.OtherGauges),
                     DesignSpeed = c.Integer("design_speed", (long)Math.Round(d.DesignSpeed * 3.6f), 5, 600) / 3.6f,
                     TrackSpacing = Metres("track_spacing", d.TrackSpacing, 10),
                     CessWidth = Metres("cess", d.CessWidth, 10),

@@ -109,6 +109,10 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
   (1 668 mm) and high speed to standard, as Spain does. Dual gauge (a
   third running rail) is offered for the pairs a ruleset allows, at 150 %
   more track cost and at most 160 km/h.
+- Metre gauge (1 000 mm) is a preset too, for light rail, commuter and
+  main lines (not metro or high speed): narrow lines, usually not
+  electrified, such as Portugal's only one, the Linha do Vouga. Narrow
+  gauge runs at 100 km/h at most and may curve down to 60 m.
 - The power system is a preset choice too, because every network differs:
   25 kV 50 Hz, 15 kV 16.7 Hz, 3 kV DC, 1.5 kV DC, 750 V DC. The ruleset
   lists the systems offered per kind, its country's first.
