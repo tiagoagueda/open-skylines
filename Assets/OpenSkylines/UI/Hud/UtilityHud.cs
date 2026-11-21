@@ -54,14 +54,14 @@ namespace OpenSkylines.UI
             });
 
             string power = Translations.Mark("Electricity"), water = Translations.Mark("Water");
-            Family("power.overhead", power, 30, Translations.Mark("Overhead power line"), IconKind.PowerLine, "P", UtilityTool.OverheadLines);
+            Family("power.overhead", power, 30, Translations.Mark("Overhead power line"), IconKind.PowerLine, "9", UtilityTool.OverheadLines);
             Family("power.cable", power, 30, Translations.Mark("Underground power cable"), IconKind.Cable, null, UtilityTool.Cables);
             Modules("power.road", power, 30, Translations.Mark("Power cable under roads"), UtilityKind.Power);
             Family("power.transformer", power, 30, Translations.Mark("Transformer or substation"), IconKind.Transformer, null, UtilityTool.Transformers);
             Family("power.connection", power, 30, Translations.Mark("Connection to the national grid"), IconKind.Connection, null, UtilityTool.Connections);
             Family("power.plant", power, 30, Translations.Mark("Municipal power plant"), IconKind.Sun, null, UtilityTool.Plants);
 
-            Family("water.main", water, 31, Translations.Mark("Water main"), IconKind.Water, "O", UtilityTool.Mains);
+            Family("water.main", water, 31, Translations.Mark("Water main"), IconKind.Water, "0", UtilityTool.Mains);
             Modules("water.road", water, 31, Translations.Mark("Water main under roads"), UtilityKind.Water);
             Family("water.source", water, 31, Translations.Mark("Water source"), IconKind.WaterSource, null, UtilityTool.WaterSources);
             Family("water.storage", water, 31, Translations.Mark("Reservoir or water tower"), IconKind.Tank, null, UtilityTool.Storage);

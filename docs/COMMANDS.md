@@ -117,8 +117,8 @@ games stay deterministic and replay the same. Systems add commands with
 | [ and ] | Smaller or bigger brush (terrain, land-use painting) |
 | L | Show or hide the land-use plan |
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
-| P | Overhead power line tool (400 V, 15 kV or 60 kV with [ and ]) |
-| O | Water main tool (100 to 800 mm with [ and ]) |
+| 9 | Overhead power line tool (400 V, 15 kV or 60 kV with [ and ]) |
+| 0 | Water main tool (100 to 800 mm with [ and ]) |
 | [ and ] (utility tools) | Change the voltage, pipe size or facility type of the utility tool that is on |
 | R (utility tools) | Turn the facility being placed by 15° |
 | Shift + click (cables and mains under roads) | Take the cable or main out of the road |

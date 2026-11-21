@@ -24,7 +24,7 @@ namespace OpenSkylines.Presentation.Utilities
     /// Shows the matching overlay while it is on. Every change goes through a
     /// command; the preview uses the same snapping and checks as the build.
     ///
-    /// Keys: P power line, O water main, Esc or right click to stop.
+    /// Keys: 9 power line, 0 water main (after the road and terrain tools' 1 to 8), Esc or right click to stop.
     /// </summary>
     public sealed class UtilityTool : MonoBehaviour
     {
@@ -209,8 +209,8 @@ namespace OpenSkylines.Presentation.Utilities
                 return;
             }
 
-            if (keyboard.pKey.wasPressedThisFrame) SelectFamily(OverheadLines);
-            if (keyboard.oKey.wasPressedThisFrame) SelectFamily(Mains);
+            if (keyboard.digit9Key.wasPressedThisFrame) SelectFamily(OverheadLines);
+            if (keyboard.digit0Key.wasPressedThisFrame) SelectFamily(Mains);
             if (CurrentMode == Mode.None)
             {
                 m_HasHover = false;
