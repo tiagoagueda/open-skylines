@@ -251,7 +251,7 @@ namespace OpenSkylines.UI
                 HudRegistry.Register(new HudMenuOption
                 {
                     Id = "road.height.value", Group = "Roads", Row = "height", Order = 261,
-                    Name = "Height of new road ends above the ground", LucideIcon = GameIcons.RoadHeight, Value = () => DisplayUnits.Length(RoadTool.Elevation),
+                    Name = "Height of new road ends above the ground (below it, negative, in tunnel mode)", LucideIcon = GameIcons.RoadHeight, Value = () => DisplayUnits.Length(RoadTool.Elevation),
                 });
                 HudRegistry.Register(new HudMenuOption
                 {

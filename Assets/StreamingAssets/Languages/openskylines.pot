@@ -2421,6 +2421,16 @@ msgid "Click to remove the props and trees within {0}. [ and ] change the reach.
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "New road ends {0} below the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "New road ends {0} above the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "One bore"
 msgstr ""
 
@@ -2565,8 +2575,7 @@ msgid "{0} (G to change)."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-#, csharp-format
-msgid "New ends {0} above the ground ([ and ] to change)."
+msgid "([ and ] to change; below the ground in tunnel mode)."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -3889,12 +3898,7 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 #, csharp-format
-msgid "Height in metres above the ground, 0 to {0}."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-#, csharp-format
-msgid "New road ends {0} above the ground."
+msgid "Height in metres above the ground, 0 to {0}; in tunnel mode down to -{1}, below the ground."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -5208,7 +5212,7 @@ msgid "Lower new road ends ([)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Height of new road ends above the ground"
+msgid "Height of new road ends above the ground (below it, negative, in tunnel mode)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
