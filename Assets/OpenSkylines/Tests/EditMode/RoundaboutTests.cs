@@ -275,13 +275,22 @@ namespace OpenSkylines.Tests
         public void ARingOnATunnelsApproachKeepsHowTheTunnelWasBuilt()
         {
             TunnelThroughAHill();
+            RoadTunnel whole = Em.GetComponentData<RoadTunnel>(Segments().Single().entity);
+            Assert.That(whole.UpkeepPerYearCents, Is.GreaterThan(0));
             Assert.That(Build(new float3(-350, 0, 0), RoundaboutSize.SingleLane, out _), Is.True);
             var roads = Segments().Where(s => !RoundaboutDesign.IsRing(s.section)).ToList();
             Assert.That(roads.Count, Is.EqualTo(2));
+            long upkeep = 0;
+            float load = 0f;
             foreach (var (entity, _, _) in roads)
             {
                 Assert.That(Em.HasComponent<RoadTunnel>(entity), "the cut pieces keep the tunnel's method and layout");
+                upkeep += Em.GetComponentData<RoadTunnel>(entity).UpkeepPerYearCents;
+                load += Em.GetComponentData<RoadTunnel>(entity).LoadKw;
             }
+
+            Assert.That(upkeep, Is.EqualTo(whole.UpkeepPerYearCents), "the tunnel's upkeep is shared, not charged twice");
+            Assert.That(load, Is.EqualTo(whole.LoadKw).Within(0.01f));
         }
 
         [Test]

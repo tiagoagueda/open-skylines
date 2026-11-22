@@ -310,7 +310,8 @@ a new node like any road). Every road that reaches the ring's centre line is
 cut there and joins the ring at a node; road inside the ring goes. The ring
 takes the class of the biggest road that joins it (never a motorway) and
 carries their utility lines round under the footway, and their trolleybus
-wires over it. Cut pieces keep their bridges and tunnels. `PlanRoundabout` works
+wires over it. Cut pieces keep their bridges and tunnels,
+sharing a tunnel's upkeep and load by length. `PlanRoundabout` works
 this out without changing anything, for the preview; it refuses a ring off
 the map or in water, on a bridge or over a tunnel, on tram track, crossing a road that would pass too
 close without joining, with two roads joining too close together (less than
