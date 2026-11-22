@@ -62,9 +62,10 @@ namespace OpenSkylines.Core.Traffic
         Signal,
 
         /// <summary>
-        /// A node on a roundabout: lanes listed as give-way lanes (the entries) let
-        /// traffic on the ring go first, including traffic about to reach the node,
-        /// and go without stopping when there is a gap.
+        /// A node on a roundabout: lanes listed as give-way lanes (the entries, or the
+        /// ring where the rules put entering traffic first) let the others go first,
+        /// including traffic about to reach the node, and go without stopping when
+        /// there is a gap.
         /// </summary>
         Roundabout,
     }
@@ -234,6 +235,12 @@ namespace OpenSkylines.Core.Traffic
 
         public bool MustYield(int lane) => YieldLaneSet.Contains(lane);
 
+        /// <summary>
+        /// For <see cref="IntersectionControl.Roundabout"/>: true where entering traffic
+        /// goes first, so the ring's lanes are the <see cref="YieldLanes"/>.
+        /// </summary>
+        public bool RingGivesWay { get; internal set; }
+
         /// <summary>How long a vehicle stands at a stop line here, in ticks; 0 for the usual full stop. Toll booths stop longer.</summary>
         public int StopTicks { get; internal set; }
 
@@ -369,16 +376,20 @@ namespace OpenSkylines.Core.Traffic
             }
         }
 
-        /// <summary>A roundabout node: the given incoming lanes (the entries) give way to the others (the ring).</summary>
-        public void SetRoundabout(int intersection, IEnumerable<int> entryLanes)
+        /// <summary>
+        /// A roundabout node: the given incoming lanes give way to the others. They are
+        /// the entries, or the ring's lanes when <paramref name="ringGivesWay"/>.
+        /// </summary>
+        public void SetRoundabout(int intersection, IEnumerable<int> giveWayLanes, bool ringGivesWay = false)
         {
             Intersection i = IntersectionList[intersection];
             i.Control = IntersectionControl.Roundabout;
+            i.RingGivesWay = ringGivesWay;
             i.Signals = null;
             i.StopLaneSet.Clear();
             i.YieldLaneSet.Clear();
             i.StopTicks = 0;
-            foreach (int lane in entryLanes)
+            foreach (int lane in giveWayLanes)
             {
                 CheckIncoming(intersection, lane);
                 i.YieldLaneSet.Add(lane);

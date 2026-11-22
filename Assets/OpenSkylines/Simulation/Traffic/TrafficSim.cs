@@ -70,8 +70,8 @@ namespace OpenSkylines.Simulation.Traffic
         static readonly int GiveWayPatienceTicks = 4 * SimConstants.TicksPerSecond;
 
         /// <summary>
-        /// Roundabouts: an entering vehicle waits while a vehicle on the ring would reach
-        /// the entry within this many seconds (critical headway; HCM 2010 gives 4.1 to 5.1 s
+        /// Roundabouts: a vehicle giving way waits while one with priority would reach
+        /// the node within this many seconds (critical headway; HCM 2010 gives 4.1 to 5.1 s
         /// for single-lane roundabouts, measured from the vehicle before; this is the time
         /// still to go).
         /// </summary>
@@ -1143,7 +1143,9 @@ namespace OpenSkylines.Simulation.Traffic
                     }
 
                     bool givesWay = mustStop || !walking && node.MustYield(turn.FromLane);
-                    if (givesWay && YieldsTo(agent, turn, waiting, other => !other.IsVehicle || HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)))
+                    if (givesWay && YieldsTo(agent, turn, waiting, other => other.IsVehicle
+                            ? HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)
+                            : m_Network.PedestriansFirstAtCrossings))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1163,10 +1165,13 @@ namespace OpenSkylines.Simulation.Traffic
                         return WaitReason.GiveWay;
                     }
 
-                    // Entries give way to traffic on the ring: waiting at the node, or about to reach it.
-                    if (node.MustYield(turn.FromLane) &&
+                    // Entries give way to the ring (or, where entering traffic goes first, the ring to entries):
+                    // to traffic waiting at the node, or about to reach it. A ring that gives way would lock
+                    // solid behind an entry with no room to go, so it stops giving way after a while.
+                    bool patienceOver = node.RingGivesWay && Tick - agent.RequestTick > (ulong)GiveWayPatienceTicks;
+                    if (node.MustYield(turn.FromLane) && !patienceOver &&
                         (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
-                         RingTrafficComing(node, turn)))
+                         PriorityTrafficComing(node, turn)))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1253,13 +1258,13 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>
-        /// Gap acceptance at a roundabout entry: whether a vehicle on the ring (on a lane
+        /// Gap acceptance at a roundabout: whether a vehicle with priority (on a lane
         /// into this node that does not give way, or on the turn just before it) will reach
         /// the node within <see cref="RoundaboutCriticalGap"/> and then takes a turn that
         /// conflicts with ours. Vehicles already waiting at the line are handled by the
         /// request queue.
         /// </summary>
-        bool RingTrafficComing(Intersection node, Turn turn)
+        bool PriorityTrafficComing(Intersection node, Turn turn)
         {
             foreach (int id in node.Turns)
             {
@@ -1276,7 +1281,7 @@ namespace OpenSkylines.Simulation.Traffic
                     return true;
                 }
 
-                // Short ring lanes: also look at the turns feeding the lane at the node upstream.
+                // Short lanes: also look at the turns feeding the lane at the node upstream.
                 Intersection upstream = m_Network.Intersections[m_Network.Lanes[lane].From];
                 foreach (int up in upstream.Turns)
                 {

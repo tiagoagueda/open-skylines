@@ -154,7 +154,13 @@ namespace OpenSkylines.UI
                 controls.Add(b);
             }
 
-            Control("circle-off", Translations.Mark("No signs: priority to the right"), Core.Roads.Lanes.IntersectionControl.Uncontrolled);
+            string noSigns = Core.Traffic.TrafficPriorityRules.Current.Junction switch
+            {
+                Core.Traffic.PriorityRule.YieldToLeft => Translations.Mark("No signs: priority to the left"),
+                Core.Traffic.PriorityRule.FirstCome => Translations.Mark("No signs: first to arrive goes first"),
+                _ => Translations.Mark("No signs: priority to the right"),
+            };
+            Control("circle-off", noSigns, Core.Roads.Lanes.IntersectionControl.Uncontrolled);
             Control("diamond", Translations.Mark("Priority road"), Core.Roads.Lanes.IntersectionControl.Priority);
             Control("octagon", Translations.Mark("Stop on every road"), Core.Roads.Lanes.IntersectionControl.AllWayStop);
             Control("ellipsis-vertical", Translations.Mark("Traffic lights"), Core.Roads.Lanes.IntersectionControl.Signal);

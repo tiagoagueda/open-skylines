@@ -454,7 +454,7 @@ directive (2004/54/EC) and the rail tunnel TSI; every key is optional. See
 traffic = {
   sides = { road = "right", heavy_rail = "left", light_rail = "right", tram = "right", metro = "right" },
   junction_priority = "right",          -- right, left, first_to_arrive
-  roundabout_priority = "circulating",  -- circulating, entering
+  roundabout_priority = "circulating",  -- circulating (entries give way), entering (the ring gives way)
   turn_on_red = "where_signed",         -- never, where_signed, kerb_side_after_stop
   pedestrian_priority_at_crossings = true,
   min_driving_age = 18,

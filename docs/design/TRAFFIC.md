@@ -124,7 +124,9 @@ room. Requests are served in the order they were made, then by agent id.
   for any junction: facing approaches share a stage, pedestrians cross
   whatever the stage leaves alone.
 - **Stop signs**: listed lanes stop for a second at the line, then give way
-  to lanes without a sign; all-way stop when every lane has one.
+  to lanes without a sign; all-way stop when every lane has one. Vehicles
+  that give way there give way to waiting pedestrians too, unless the ruleset
+  turns `pedestrian_priority_at_crossings` off.
 - **Uncontrolled**: the ruleset's priority rule (`traffic.junction_priority`,
   see [RULESETS.md](../RULESETS.md)). Default (Portugal): priority to the
   right. Where the ruleset sets `pedestrian_priority_at_crossings`, vehicles
@@ -141,14 +143,21 @@ room. Requests are served in the order they were made, then by agent id.
   an entry they don't cross. No patience timer: a busy ring can hold an entry
   for a long time, as it does in real life. Vehicles give way to pedestrians
   waiting at the crossings on the arms where the ruleset says so. Rulesets with
-  `roundabout_priority = "entering"` (old French circles) leave the nodes to
-  the junction priority rule instead (`TrafficNetworkAdapter.Build(...,
-  roundaboutEntriesGiveWay: false)`). Routes add 2 s for each entry.
+  `roundabout_priority = "entering"` (old French circles) turn this round: the
+  ring gives way to entries, whatever the junction priority rule, and stops
+  after 4 s of waiting, or a full circle would lock solid behind an entry with
+  no room to go. Routes add 2 s for each give-way.
+
+**The ruleset's rules.** `Rules.Activate` puts the three priority rules
+(`junction_priority`, `roundabout_priority`,
+`pedestrian_priority_at_crossings`) in `TrafficPriorityRules.Current`.
+`TrafficSystem` builds them into the network, and rebuilds it, keeping every
+trip, when they change. A traffic demo keeps the rules it was started with.
 
 **Open:** actuated and adaptive signals, signal pre-emption for emergency
-vehicles, turning on red, and the ruleset hooks for these;
-`TrafficSystem` still takes the priority rule, crossings rule and roundabout
-rule from defaults, not from the ruleset.
+vehicles, turning on red, and the ruleset hooks for these. Crossings the
+player left unmarked still give pedestrians the same priority as zebras, and
+the major road of a priority junction does not yet give way at its zebras.
 
 ## Gridlock
 

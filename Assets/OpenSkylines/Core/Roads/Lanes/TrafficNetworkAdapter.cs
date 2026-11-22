@@ -33,7 +33,7 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <param name="roundaboutEntriesGiveWay">
         /// The ruleset's roundabout rule: true (the usual rule) when traffic entering a
         /// roundabout gives way to traffic on it; false for the old rule where the ring
-        /// gives way to entries, which leaves its nodes to <paramref name="priority"/>.
+        /// gives way to entries, whatever <paramref name="priority"/> says.
         /// </param>
         public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true,
             bool roundaboutEntriesGiveWay = true)
@@ -146,27 +146,26 @@ namespace OpenSkylines.Core.Roads.Lanes
                     network.SetToll(j, junction.TollCents, junction.Control == RoadControl.TollBarrier ? Ticks(junction.TollStopMs) : 0);
                     break;
 
-                case RoadControl.Roundabout when roundaboutEntriesGiveWay:
+                case RoadControl.Roundabout:
                 {
-                    // Lanes coming in from the roads that join the ring give way to it. A junction the
-                    // player set to roundabout with no ring has no major arm: the priority rule decides.
-                    var entries = new List<int>();
+                    // Either the lanes joining the ring give way or the ring's do, as the rules say. A junction
+                    // the player set to roundabout with no ring has no major arm: the priority rule decides.
+                    var giveWay = new List<int>();
                     bool ring = false;
                     for (int a = junction.ArmStart; a < junction.ArmStart + junction.ArmCount; a++)
                     {
                         NetArm arm = lanes.Arms[a];
-                        if (arm.Rule == ApproachRule.Major)
+                        bool onRing = arm.Rule == ApproachRule.Major;
+                        ring |= onRing;
+                        if (onRing != roundaboutEntriesGiveWay)
                         {
-                            ring = true;
-                            continue;
+                            AddIncoming(lanes, j, arm.Segment, trafficLane, giveWay);
                         }
-
-                        AddIncoming(lanes, j, arm.Segment, trafficLane, entries);
                     }
 
                     if (ring)
                     {
-                        network.SetRoundabout(j, entries);
+                        network.SetRoundabout(j, giveWay, ringGivesWay: !roundaboutEntriesGiveWay);
                     }
 
                     break;
