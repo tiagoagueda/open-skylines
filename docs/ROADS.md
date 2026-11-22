@@ -107,7 +107,51 @@ up to 12 h), AC 22 kW (4 h; cars draw 11 kW), DC 50 kW (1 h) and DC 150 kW
 Each road's chargers are one power consumer on the road's own low-voltage
 cable (DC 150 kW needs medium voltage), drawing their average load, shed first;
 without the cable they have no power (`UtilityStatus.Chargers`,
-`ChargerPower`). Electric cars do not yet choose them or charge.
+`ChargerPower`). While cars are simulated, the load is what the plugged-in
+cars draw now (`ChargingGrid`, refreshed at every solve); otherwise each
+charger's average over a day.
+
+### Electric cars
+
+Electric cars (`EvFleet`, `EvCar`, `EvBattery` in Core/Transport) keep their
+battery from one trip to the next, in whole watt-hours so every machine gets
+the same result. A car is drawn from the vehicle packs' battery cars (usable
+capacity and Wh/km from `primary_per_km` and `primary_range_km`; the base
+estate is 75.6 kWh at 180 Wh/km, 420 km). The share of private cars that are
+electric, and of those with a wallbox at home or a charger at work, come from
+the ruleset (`ev_share`, `home_charger_share`, `work_charger_share`).
+
+- **Driving** drains the battery by the route's length (`ParkingTraffic`).
+  Before a trip the driver checks the charge left after it (the crow-fly
+  distance times 1.3): under 50 % they plug in at a free, powered kerb charger
+  within 400 m of where they go instead of an ordinary bay; under 20 % they
+  walk up to 1 km from one. When nothing is free they park as usual and the
+  miss is counted (`EvStats.NoFreeCharger`, unmet demand).
+- **Too far for the battery**: the car stops at a charger on the way (within
+  reach of where it is, the one that adds least to the trip, DC preferred),
+  charges and carries on. With no charger in reach it drives anyway and runs
+  flat where the battery ends; a recovery truck takes it away after 90 minutes
+  and it comes back with 30 %.
+- **Dwell by charger**: a car at its destination stays for the errand, a stop
+  on the way until 80 % on DC or 90 % on AC (plus 5 minutes), never longer
+  than the bay allows (12 h, 4 h, 1 h, 30 min). AC charges at the car's draw
+  (7.4 or 11 kW) to full; DC at 50 or 120 kW to 80 %, half that to 90 %, a
+  quarter above.
+- **Home and work**: a car with a wallbox charges at 7.4 kW to 90 % for the
+  time it stood idle (at least 30 minutes); one with a charger at work charges
+  the same way during stays of 3 hours or more. In a city with no kerb chargers
+  at all, cars without a wallbox charge outside it after 8 hours idle.
+- **Fees and load**: kerb charging is paid per kWh (`charging_fee_per_kwh` on
+  AC, `fast_charging_fee_per_kwh` on DC) into `fee:charging`, not per hour.
+  While plugged in a car adds its draw to its parking lane's load
+  (`ChargingGrid`), which the next power solve puts on the road's cable. A
+  charger that loses power gives nothing to the cars plugged in.
+
+Households do not drive in traffic yet: the car trips are the stand-in random
+trips (`traffic trips`), a share of them electric, and the fleet is as large
+as the most electric cars out at once. When households drive, each one's car
+becomes an `EvCar` and the same rules apply. `parking ev` shows the figures.
+Electric cars are drawn as battery-car models. Not saved yet, like traffic.
 
 **Overhead wires** (`CrossSection.Overhead`, flags): trolleybus wires over
 driving or bus lanes, tram catenary over tram track. They are saved with the

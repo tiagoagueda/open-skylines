@@ -224,6 +224,23 @@ return {
     high_speed = { gauge = "standard", other_gauges = { "iberian" }, overhead = { "25kV 50Hz", "15kV 16.7Hz" } },
   },
 
+  -- Tunnels (docs/TUNNELS.md): limits, safety equipment, fit-out prices in
+  -- euros, power in kW, speeds in km/h. Defaults follow the EU road tunnel
+  -- directive 2004/54/EC and the rail tunnel TSI; left out keeps the default.
+  tunnels = {
+    road_max_grade = 0.05,
+    single_bore_two_way_max_length = 10000,   -- longer two-way roads need twin bores
+    single_bore_max_lanes_each_way = 1,
+    lighting_from = 100,
+    mechanical_ventilation_from = 500, jet_fan_spacing = 120,
+    ventilation_shaft_from = 4000, ventilation_shaft_spacing = 3000,
+    emergency_exits_from = 500, emergency_exit_spacing = 500,
+    emergency_station_spacing = 150,
+    lay_by_from = 1500, lay_by_spacing = 1000,
+    immersed_tube_cover = 1.5, subsea_rock_cover = 25,
+    one_way_speed_limit = 100, two_way_speed_limit = 80,
+  },
+
   -- Car parks, bus depots and stops: building and running costs in euros
   -- (running costs a year), and what a car pays an hour to park.
   transport_facilities = {
@@ -236,6 +253,11 @@ return {
     bus_shelter = { cost = 12000, upkeep = 600 },
     parking_fee_per_hour = 1.00,
     street_parking_fee_per_hour = 0,
+    charging_fee_per_kwh = 0.35,        -- municipal kerb chargers, AC (7.4 and 22 kW)
+    fast_charging_fee_per_kwh = 0.55,   -- DC (50 and 150 kW)
+    ev_share = 0.10,                    -- private cars that are electric
+    home_charger_share = 0.60,       -- electric cars with a wallbox at home
+    work_charger_share = 0.25,       -- ... and a charger at work
   },
 
   -- Roads: what building, keeping and removing them costs, in euros. Left

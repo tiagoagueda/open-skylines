@@ -269,6 +269,11 @@ transport_facilities = {
   bus_shelter = { cost = 12000, upkeep = 600 },
   parking_fee_per_hour = 1.00,          -- municipal car parks
   street_parking_fee_per_hour = 0,      -- the kerbs
+  charging_fee_per_kwh = 0.35,          -- municipal kerb chargers, AC (7.4 and 22 kW)
+  fast_charging_fee_per_kwh = 0.55,     -- DC (50 and 150 kW)
+  ev_share = 0.10,                      -- private cars that are electric
+  home_charger_share = 0.60,            -- electric cars with a wallbox at home
+  work_charger_share = 0.25,            -- ... and a charger at work
 },
 ```
 
@@ -281,6 +286,11 @@ Building costs are in euros (`cost_per_space` for each bay on a level,
 keeps the game's defaults, which are the ones above. A car parked in a
 municipal car park, or on a kerb where `street_parking_fee_per_hour` is set,
 pays the charge for its stay into the municipal budget (`fee:parking`).
+An electric car that charges at a kerb charger pays for the energy it took,
+at `charging_fee_per_kwh` on AC or `fast_charging_fee_per_kwh` on DC, into
+`fee:charging`. `ev_share` is the share of private cars that are electric;
+`home_charger_share` and `work_charger_share` say how many of them charge at
+home or at work, so need the kerb chargers less (docs/ROADS.md, "Electric cars").
 
 ### Roads: costs and owners
 
@@ -404,6 +414,39 @@ optional; left out, the game's European defaults apply (standard gauge
 everywhere; see `RailRules.Default`). Owners come from `networks.rail`.
 Running sides come from the game's setup (`traffic.sides` is where the
 new-game screen starts).
+
+### Tunnels
+
+```lua
+tunnels = {
+  road_max_grade = 0.05,                    -- steepest grade inside a road tunnel
+  road_max_length = 25000,                  -- metres
+  single_bore_two_way_max_length = 10000,   -- longer two-way roads need twin bores
+  single_bore_max_lanes_each_way = 1,       -- more lanes each way: twin bores
+  rail_twin_bore_from = 15000,              -- double-track lines this long get a bore per track
+  lighting_from = 100,                      -- lit inside from this length
+  mechanical_ventilation_from = 500, jet_fan_spacing = 120,
+  ventilation_shaft_from = 4000, ventilation_shaft_spacing = 3000,
+  emergency_exits_from = 500, emergency_exit_spacing = 500,
+  emergency_station_spacing = 150,
+  lay_by_from = 1500, lay_by_spacing = 1000,   -- two-way bores without a hard shoulder
+  immersed_tube_cover = 1.5,                -- metres of backfill over an immersed tube
+  subsea_rock_cover = 25,                   -- metres of rock over a tunnel blasted under water
+  exit_shaft_max_depth = 30,                -- deeper single bores get an escape gallery, not stairs
+  fit_out_per_metre = 4000, jet_fan_pair = 250000, shaft_head = 3000000, shaft_per_metre_deep = 30000,
+  cross_passage_per_metre = 60000, exit_shaft = 800000, exit_shaft_per_metre_deep = 20000,
+  escape_gallery_per_metre = 25000, lay_by = 1500000, portal = 2500000,
+  upkeep_per_metre = 150,                   -- euros a year per metre of bore, before energy
+  lighting_kw_per_metre = 0.05, threshold_zone_kw = 120, jet_fan_pair_kw = 60, shaft_fans_kw = 600,
+  ventilation_duty = 0.15,                  -- share of the time the fans run
+  one_way_speed_limit = 100, two_way_speed_limit = 80,   -- km/h inside
+  no_lane_changes = true,
+}
+```
+
+Money in euros, lengths in metres. Defaults follow the EU road tunnel
+directive (2004/54/EC) and the rail tunnel TSI; every key is optional. See
+[TUNNELS.md](TUNNELS.md) for what each one does.
 
 ### The road code
 
