@@ -53,6 +53,22 @@ namespace OpenSkylines.Simulation.Utilities
         public bool IsWell;
     }
 
+    /// <summary>Charging bays at the kerb, from the roads' parking layouts, at the last solve.</summary>
+    public struct ChargerTotals
+    {
+        /// <summary>Charge points on roads.</summary>
+        public int Bays;
+
+        /// <summary>Charge points with power.</summary>
+        public int Powered;
+
+        /// <summary>Charge points on roads without a suitable cable (low voltage; medium voltage for 150 kW).</summary>
+        public int NotConnected;
+
+        /// <summary>Average watts they draw.</summary>
+        public long Watts;
+    }
+
     /// <summary>Totals of one utility.</summary>
     public struct UtilityTotals
     {
@@ -82,6 +98,10 @@ namespace OpenSkylines.Simulation.Utilities
 
         public static UtilityTotals Power;
         public static UtilityTotals Water;
+        public static ChargerTotals Chargers;
+
+        /// <summary>Roads with charging bays: whether their chargers have power.</summary>
+        public static readonly Dictionary<Entity, bool> ChargerPower = new Dictionary<Entity, bool>();
 
         public static int Tripped;
         public static int Shed;
@@ -137,6 +157,8 @@ namespace OpenSkylines.Simulation.Utilities
             Facilities.Clear();
             Power = default;
             Water = default;
+            Chargers = default;
+            ChargerPower.Clear();
             Sewage = default;
             Storm = default;
             SewageBackedUp = SewageNoOutlet = FloodedBuildings = 0;

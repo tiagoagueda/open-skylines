@@ -28,6 +28,8 @@ namespace OpenSkylines.Presentation.Debugging
     ///   -oszoningdemo                plan, zone and build up the demo town (with -osdemo), some still being built
     ///   -ospropdemo                  rows of trees, lamps and benches along the demo town's middle street, and traffic
     ///   -ostransportdemo             car parks, a bus depot, stops, a bus line and car trips in the demo town (with -osdemo)
+    ///   -ostunneldemo                a hill 600 m west of the start point with a road tunnel through it and a street over it
+    ///   -osunderground mode[,depth]  start in the underground view: xray, or slice with a depth in metres
     ///
     /// Example: OpenSkylines.exe -osdemo -osscreenshot demo.png -screen-width 1600 -screen-height 900
     /// </summary>
@@ -43,6 +45,27 @@ namespace OpenSkylines.Presentation.Debugging
         }
 
         public static bool AnyActive => Has("-osdemo") || Has("-osscreenshot") || Has("-oscamera") || Has("-osfollow");
+
+        /// <summary>A hill west of the start point, a tunnelled road through it, and a street with its utility lines over the top.</summary>
+        static void TunnelDemo(float3 start)
+        {
+            float2 hill = start.xz + new float2(-600f, 0f);
+            for (int k = 0; k < 25; k++)
+            {
+                CommandQueue.Enqueue(new TerraformCommand(new OpenSkylines.Core.Terrain.TerraformBrush
+                {
+                    Centre = hill, Radius = 140f, Strength = 2f,
+                    Operation = OpenSkylines.Core.Terrain.TerraformOperation.Raise,
+                }, OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor));
+            }
+
+            CommandQueue.Enqueue(new BuildRoadCommand(
+                Bezier3.Line(new float3(hill.x - 330f, 0f, hill.y), new float3(hill.x + 330f, 0f, hill.y)),
+                OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor, null, OpenSkylines.Core.Roads.RoadVerticalMode.ConstantSlopeTunnel));
+            CommandQueue.Enqueue(new BuildRoadCommand(
+                Bezier3.Line(new float3(hill.x - 40f, 0f, hill.y - 260f), new float3(hill.x - 40f, 0f, hill.y + 260f)),
+                OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor));
+        }
 
         IEnumerator Start()
         {
@@ -108,6 +131,26 @@ namespace OpenSkylines.Presentation.Debugging
             if (Has("-ostransportdemo"))
             {
                 yield return TransportDemo(Terrain.MapBootstrap.StartPoint);
+            }
+
+            if (Has("-ostunneldemo"))
+            {
+                TunnelDemo(Terrain.MapBootstrap.StartPoint);
+            }
+
+            string underground = Value("-osunderground");
+            if (underground != null)
+            {
+                string[] parts = underground.Split(',');
+                if (parts[0] == "slice")
+                {
+                    float depth = parts.Length > 1 && float.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float dd) ? dd : 6f;
+                    Underground.UndergroundView.SetSlice(depth);
+                }
+                else
+                {
+                    Underground.UndergroundView.SetMode(OpenSkylines.Core.Underground.UndergroundViewMode.XRay);
+                }
             }
 
             string camera = Value("-oscamera");

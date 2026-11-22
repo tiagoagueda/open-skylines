@@ -191,6 +191,52 @@ namespace OpenSkylines.Simulation.Roads
             return Terraformer.GradeCorridor(map, profile, onStructure, RoadEngineering.DeckDepth, flat, context, double.PositiveInfinity, apply);
         }
 
+        /// <summary>
+        /// As <see cref="GradeProfile"/>, leaving the ground alone over the parts of
+        /// the profile in a tunnel (<paramref name="inTunnel"/>, null for none): each
+        /// open run is graded on its own, so the approaches get their cuttings and the
+        /// hill stays over the tunnel.
+        /// </summary>
+        public static TerraformResult GradeOutsideTunnels(TerrainMap map, float3[] profile, bool[] onStructure, bool[] inTunnel, float halfWidth,
+            TerraformContext context, bool apply)
+        {
+            if (inTunnel == null || System.Array.IndexOf(inTunnel, true) < 0)
+            {
+                return GradeProfile(map, profile, onStructure, halfWidth, context, apply);
+            }
+
+            var total = new TerraformResult();
+            int start = -1;
+            for (int k = 0; k <= profile.Length; k++)
+            {
+                bool open = k < profile.Length && !inTunnel[k];
+                if (open && start < 0) start = k;
+                if (!open && start >= 0)
+                {
+                    if (k - start >= 2)
+                    {
+                        float3[] run = new float3[k - start];
+                        System.Array.Copy(profile, start, run, 0, run.Length);
+                        bool[] structure = null;
+                        if (onStructure != null)
+                        {
+                            structure = new bool[run.Length];
+                            System.Array.Copy(onStructure, start, structure, 0, run.Length);
+                        }
+
+                        TerraformResult r = GradeProfile(map, run, structure, halfWidth, context, apply);
+                        total.Volume += r.Volume;
+                        total.Cost += r.Cost;
+                        total.Applied |= r.Applied;
+                    }
+
+                    start = -1;
+                }
+            }
+
+            return total;
+        }
+
         /// <summary>Grades the ground for one segment of the original 12 m road. Returns what it moved and cost.</summary>
         public static TerraformResult Grade(TerrainMap map, in RoadSegment segment, float startHeight, float endHeight,
             TerraformContext context, out float3[] profile) =>

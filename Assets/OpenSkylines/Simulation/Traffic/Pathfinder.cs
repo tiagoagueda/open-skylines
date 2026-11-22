@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using OpenSkylines.Core;
 using OpenSkylines.Core.Traffic;
 using Unity.Mathematics;
 
@@ -54,6 +56,7 @@ namespace OpenSkylines.Simulation.Traffic
         const float UTurnPenalty = 20f;
         const float SignalPenalty = 6f;
         const float StopPenalty = 4f;
+        const float GiveWayPenalty = 2f;
 
         readonly TrafficNetwork m_Network;
         readonly float[] m_Cost;
@@ -64,6 +67,7 @@ namespace OpenSkylines.Simulation.Traffic
         readonly bool[] m_Closed;
         readonly MinHeap<float, int> m_Open = new();
         int m_Search;
+        Func<Lane, bool> m_LaneOk;
 
         public Pathfinder(TrafficNetwork network)
         {
@@ -84,9 +88,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// The quickest route for <paramref name="mode"/> from <paramref name="startDist"/>
         /// metres along <paramref name="startLane"/> to <paramref name="endDist"/> metres
         /// along <paramref name="endLane"/> (both from the lane's start), or null.
+        /// <paramref name="laneOk"/>, when given, narrows the lanes it may use
+        /// further: under the wire, track of the right gauge, slopes it climbs.
         /// </summary>
         public Route Find(TravelMode mode, float speed, int startLane, float startDist, int endLane, float endDist,
-            ICollection<int> bannedTurns = null)
+            ICollection<int> bannedTurns = null, Func<Lane, bool> laneOk = null)
         {
             Lane start = m_Network.Lanes[startLane];
             Lane end = m_Network.Lanes[endLane];
@@ -94,6 +100,13 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 return null;
             }
+
+            if (laneOk != null && (!laneOk(start) || !laneOk(end)))
+            {
+                return null;
+            }
+
+            m_LaneOk = laneOk;
 
             m_Search++;
             m_Open.Clear();
@@ -241,6 +254,11 @@ namespace OpenSkylines.Simulation.Traffic
                     continue;
                 }
 
+                if (m_LaneOk != null && !m_LaneOk(m_Network.Lanes[nextLane]))
+                {
+                    continue;
+                }
+
                 // Streets under too much water for this mode are closed; the agent's own street is not (it is already on it).
                 if (wet && m_Network.IsFloodedFor(nextLane, mode))
                 {
@@ -272,6 +290,9 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        /// <summary>Seconds of travel a driver would trade for one cent of toll (12 euros an hour).</summary>
+        public const float SecondsPerTollCent = 3f;
+
         float Penalty(Turn turn, bool walking)
         {
             if (walking)
@@ -287,9 +308,15 @@ namespace OpenSkylines.Simulation.Traffic
             }
             else if (node.Control == IntersectionControl.StopSign && node.MustStop(turn.FromLane))
             {
-                penalty += StopPenalty;
+                penalty += node.StopTicks > 0 ? node.StopTicks / (float)SimConstants.TicksPerSecond : StopPenalty;
+            }
+            else if (node.Control == IntersectionControl.Roundabout && node.MustYield(turn.FromLane))
+            {
+                penalty += GiveWayPenalty;
             }
 
+            // Drivers weigh a toll against the time it saves, at about 12 euros an hour.
+            penalty += node.TollCents * SecondsPerTollCent;
             return penalty;
         }
 

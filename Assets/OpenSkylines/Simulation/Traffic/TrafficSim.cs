@@ -40,6 +40,10 @@ namespace OpenSkylines.Simulation.Traffic
         public int EditRemovals;
         public int GridlocksFound;
         public double TripSeconds;
+
+        /// <summary>Vehicles that went through a toll barrier or gantry, and what they paid in cents.</summary>
+        public int TollsPaid;
+        public long TollCents;
     }
 
     /// <summary>
@@ -70,6 +74,17 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>Uncontrolled junctions: after this long, a waiting vehicle stops giving way (breaks four-way stand-offs).</summary>
         static readonly int GiveWayPatienceTicks = 4 * SimConstants.TicksPerSecond;
+
+        /// <summary>
+        /// Roundabouts: an entering vehicle waits while a vehicle on the ring would reach
+        /// the entry within this many seconds (critical headway; HCM 2010 gives 4.1 to 5.1 s
+        /// for single-lane roundabouts, measured from the vehicle before; this is the time
+        /// still to go).
+        /// </summary>
+        public const float RoundaboutCriticalGap = 3.5f;
+
+        /// <summary>A vehicle moving slower than this counts as moving at it when judging a gap.</summary>
+        const float MinGapSpeed = 2f;
 
         /// <summary>A cycle of full lanes, each front vehicle waiting this long for room, is a gridlock.</summary>
         public static readonly int GridlockTicks = 20 * SimConstants.TicksPerSecond;
@@ -166,7 +181,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Stats.TripsAdded++;
             profile ??= AgentProfile.For(mode);
-            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist);
+            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist, null, profile.LaneFilter);
             if (route == null)
             {
                 Stats.NoRoute++;
@@ -377,7 +392,7 @@ namespace OpenSkylines.Simulation.Traffic
                 Route route = null;
                 if (Map(laneId, along, out int startLane, out float startDist) && Map(previous.EndLane, previous.EndDistance, out int endLane, out float endDist))
                 {
-                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist);
+                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, previous.Profile.LaneFilter);
                     agent.EndLane = endLane;
                     agent.EndDistance = endDist;
                 }
@@ -1128,6 +1143,13 @@ namespace OpenSkylines.Simulation.Traffic
             m_TurnUsers[turn.Id]++;
             if (agent.IsVehicle)
             {
+                int toll = m_Network.Intersections[turn.Intersection].TollCents;
+                if (toll > 0)
+                {
+                    Stats.TollCents += toll;
+                    Stats.TollsPaid++;
+                }
+
                 m_Reserved[turn.ToLane] += agent.Profile.Footprint;
             }
 
@@ -1174,12 +1196,37 @@ namespace OpenSkylines.Simulation.Traffic
                 case IntersectionControl.StopSign:
                 {
                     bool mustStop = !walking && node.MustStop(turn.FromLane);
-                    if (mustStop && (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)StopTicks))
+                    int stopTicks = node.StopTicks > 0 ? node.StopTicks : StopTicks;
+                    if (mustStop && (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)stopTicks))
                     {
                         return WaitReason.StopSign;
                     }
 
-                    if (mustStop && YieldsTo(agent, turn, waiting, other => !other.IsVehicle || !node.MustStop(m_Network.Turns[other.RequestedTurn].FromLane)))
+                    bool givesWay = mustStop || !walking && node.MustYield(turn.FromLane);
+                    if (givesWay && YieldsTo(agent, turn, waiting, other => !other.IsVehicle || HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)))
+                    {
+                        return WaitReason.GiveWay;
+                    }
+
+                    break;
+                }
+
+                case IntersectionControl.Roundabout:
+                {
+                    if (walking)
+                    {
+                        break;
+                    }
+
+                    if (PedestrianWaiting(turn, waiting))
+                    {
+                        return WaitReason.GiveWay;
+                    }
+
+                    // Entries give way to traffic on the ring: waiting at the node, or about to reach it.
+                    if (node.MustYield(turn.FromLane) &&
+                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
+                         RingTrafficComing(node, turn)))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1222,6 +1269,9 @@ namespace OpenSkylines.Simulation.Traffic
             return WaitReason.None;
         }
 
+        /// <summary>Whether a lane is on the major road of a priority junction (neither stop nor yield sign).</summary>
+        static bool HasPriority(Intersection node, int lane) => !node.MustStop(lane) && !node.MustYield(lane);
+
         /// <summary>Whether another waiting agent with a conflicting turn, matching <paramref name="hasPriority"/>, goes first.</summary>
         bool YieldsTo(TrafficAgent agent, Turn turn, List<int> waiting, Func<TrafficAgent, bool> hasPriority)
         {
@@ -1242,16 +1292,127 @@ namespace OpenSkylines.Simulation.Traffic
             return false;
         }
 
-        bool GivesWayUncontrolled(TrafficAgent agent, Turn turn, List<int> waiting)
+        /// <summary>Whether a pedestrian waits at a crossing this turn passes over, where the ruleset gives them priority (zebra crossings).</summary>
+        bool PedestrianWaiting(Turn turn, List<int> waiting)
         {
-            // Pedestrians waiting at a crossing go first (zebra crossings), where the ruleset says so.
+            if (!m_Network.PedestriansFirstAtCrossings)
+            {
+                return false;
+            }
+
             foreach (int id in waiting)
             {
                 TrafficAgent other = m_Agents[id];
-                if (m_Network.PedestriansFirstAtCrossings && !other.IsVehicle && turn.ConflictsWith(other.RequestedTurn))
+                if (!other.IsVehicle && turn.ConflictsWith(other.RequestedTurn))
                 {
                     return true;
                 }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Gap acceptance at a roundabout entry: whether a vehicle on the ring (on a lane
+        /// into this node that does not give way, or on the turn just before it) will reach
+        /// the node within <see cref="RoundaboutCriticalGap"/> and then takes a turn that
+        /// conflicts with ours. Vehicles already waiting at the line are handled by the
+        /// request queue.
+        /// </summary>
+        bool RingTrafficComing(Intersection node, Turn turn)
+        {
+            foreach (int id in node.Turns)
+            {
+                Turn ringTurn = m_Network.Turns[id];
+                if (node.MustYield(ringTurn.FromLane) || !turn.ConflictsWith(ringTurn.Id))
+                {
+                    continue;
+                }
+
+                int lane = ringTurn.FromLane;
+                float laneLength = m_Network.Lanes[lane].Length;
+                if (ApproachingWithin(m_Network.LaneTraversable(lane), laneLength, 0f, ringTurn.Id))
+                {
+                    return true;
+                }
+
+                // Short ring lanes: also look at the turns feeding the lane at the node upstream.
+                Intersection upstream = m_Network.Intersections[m_Network.Lanes[lane].From];
+                foreach (int up in upstream.Turns)
+                {
+                    Turn feed = m_Network.Turns[up];
+                    if (feed.ToLane == lane && ApproachingWithin(m_Network.TurnTraversable(up), feed.Length, laneLength, ringTurn.Id))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether a vehicle on the traversable, <paramref name="beyond"/> metres more from
+        /// its end to the node, reaches the node within the critical gap and goes on
+        /// through <paramref name="turn"/> there.
+        /// </summary>
+        bool ApproachingWithin(int traversable, float length, float beyond, int turn)
+        {
+            foreach (int id in m_Queues[traversable])
+            {
+                TrafficAgent q = m_Agents[id];
+                if (!q.IsVehicle || q.Finished)
+                {
+                    continue;
+                }
+
+                float remaining = length - CurrentDistance(q) + beyond;
+                float speed = q.Ticked ? math.max(q.Speed, MinGapSpeed) : m_Network.SpeedLimitOf(traversable);
+                if (remaining / speed > RoundaboutCriticalGap)
+                {
+                    break; // the ones behind are further away
+                }
+
+                if (q.Granted && q.RequestedTurn == turn || NextTurn(q, traversable) == turn)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The turn an agent takes at the end of its lane (or, on a turn, at the end of the lane after it), or -1.</summary>
+        int NextTurn(TrafficAgent agent, int traversable)
+        {
+            for (int s = agent.Step; s < agent.Route.Steps.Count; s++)
+            {
+                int trav = agent.Route.Steps[s].Traversable;
+                if (trav == traversable)
+                {
+                    // Skip ahead past the step we are on, to the next turn.
+                    for (int n = s + 1; n < agent.Route.Steps.Count; n++)
+                    {
+                        int next = agent.Route.Steps[n].Traversable;
+                        if (m_Network.IsTurnTraversable(next))
+                        {
+                            return m_Network.TurnOf(next);
+                        }
+                    }
+
+                    return -1;
+                }
+            }
+
+            return -1;
+        }
+
+        bool GivesWayUncontrolled(TrafficAgent agent, Turn turn, List<int> waiting)
+        {
+            // Pedestrians waiting at a crossing go first (zebra crossings), where the ruleset says so.
+            if (PedestrianWaiting(turn, waiting))
+            {
+                return true;
             }
 
             PriorityRule rule = m_Network.Priority;
@@ -1376,7 +1537,7 @@ namespace OpenSkylines.Simulation.Traffic
                 int lane = agent.CurrentStep.Traversable;
                 float distance = CurrentDistance(agent);
                 Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance,
-                    new[] { agent.RequestedTurn });
+                    new[] { agent.RequestedTurn }, agent.Profile.LaneFilter);
                 if (route == null || route.Steps.Count < 2)
                 {
                     continue;

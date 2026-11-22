@@ -3,8 +3,9 @@ id = "core.rules-portugal"
 name = "Portugal"
 description = "Portuguese municipalities: D'Hondt elections every four years, the state runs health and police and the high-voltage grid, the Portuguese road code, and the votes the municipal assembly must hold."
 author = "OpenSkylines"
-version = "1.0.0"
+version = "1.1.0"
 game = ">=0.1"
 api = "1"
 kind = ["lua"]
 rulesets = ["rulesets/portugal.lua"]
+governance = ["governance/portugal.lua"]

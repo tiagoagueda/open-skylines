@@ -12,6 +12,10 @@ return {
   name = "Default rules",
   description = "The municipality runs every service and sets every tax. Motorways, heavy rail and the very-high-voltage grid belong to the state.",
 
+  -- The hierarchy: a mayor and a team of department heads (the co-op
+  -- roles). See governance/generic.lua in this package.
+  governance = "generic",
+
   -- Elections ------------------------------------------------------------
   -- One municipal assembly, elected every four years by D'Hondt; the head
   -- of the largest list becomes mayor.
@@ -220,6 +224,23 @@ return {
     high_speed = { gauge = "standard", other_gauges = { "iberian" }, overhead = { "25kV 50Hz", "15kV 16.7Hz" } },
   },
 
+  -- Tunnels (docs/TUNNELS.md): limits, safety equipment, fit-out prices in
+  -- euros, power in kW, speeds in km/h. Defaults follow the EU road tunnel
+  -- directive 2004/54/EC and the rail tunnel TSI; left out keeps the default.
+  tunnels = {
+    road_max_grade = 0.05,
+    single_bore_two_way_max_length = 10000,   -- longer two-way roads need twin bores
+    single_bore_max_lanes_each_way = 1,
+    lighting_from = 100,
+    mechanical_ventilation_from = 500, jet_fan_spacing = 120,
+    ventilation_shaft_from = 4000, ventilation_shaft_spacing = 3000,
+    emergency_exits_from = 500, emergency_exit_spacing = 500,
+    emergency_station_spacing = 150,
+    lay_by_from = 1500, lay_by_spacing = 1000,
+    immersed_tube_cover = 1.5, subsea_rock_cover = 25,
+    one_way_speed_limit = 100, two_way_speed_limit = 80,
+  },
+
   -- Car parks, bus depots and stops: building and running costs in euros
   -- (running costs a year), and what a car pays an hour to park.
   transport_facilities = {
@@ -227,10 +248,24 @@ return {
     parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
     underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
     bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+    tram_depot = { cost_per_bay = 1500000, upkeep_per_bay = 25000 },   -- track, wires, substation and workshop share per tram
     bus_stop = { cost = 2000, upkeep = 150 },
     bus_shelter = { cost = 12000, upkeep = 600 },
     parking_fee_per_hour = 1.00,
     street_parking_fee_per_hour = 0,
+    charging_fee_per_kwh = 0.35,        -- municipal kerb chargers, AC (7.4 and 22 kW)
+    fast_charging_fee_per_kwh = 0.55,   -- DC (50 and 150 kW)
+    ev_share = 0.10,                    -- private cars that are electric
+    home_charger_share = 0.60,       -- electric cars with a wallbox at home
+    work_charger_share = 0.25,       -- ... and a charger at work
+  },
+
+  -- Roads: what building, keeping and removing them costs, in euros. Left
+  -- out: the game's European defaults (docs/RULESETS.md lists every field).
+  -- Who owns each kind of road is the owner of its class in traffic.road_classes:
+  -- only the owner builds, changes or removes it, and pays.
+  road_costs = {
+    demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
   },
 
   -- Road code ---------------------------------------------------------------
@@ -250,7 +285,7 @@ return {
       { id = "local",      name = "Local street",   owner = "municipality", urban = true, game_class = "local", speed_limit = 50,  design_speed = 40,  max_grade = 0.12 },
       { id = "avenue",     name = "Avenue",         owner = "municipality", urban = true, game_class = "arterial", speed_limit = 50,  design_speed = 60,  max_grade = 0.08 },
       { id = "municipal",  name = "Municipal road", owner = "municipality", game_class = "rural", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 70,  max_grade = 0.08 },
-      { id = "national",   name = "National road",  owner = "state",        speed_limit = 90,  heavy_speed_limit = 80, design_speed = 90,  max_grade = 0.07 },
+      { id = "national",   name = "National road",  owner = "state",        game_class = "trunk", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 90,  max_grade = 0.07 },
       { id = "expressway", name = "Expressway",     owner = "state",        speed_limit = 100, heavy_speed_limit = 80, design_speed = 100, max_grade = 0.05 },
       { id = "motorway",   name = "Motorway",       owner = "state",        game_class = "motorway",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
     },

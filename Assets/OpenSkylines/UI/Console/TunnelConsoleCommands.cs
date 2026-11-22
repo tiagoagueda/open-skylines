@@ -1,0 +1,198 @@
+using System.Collections.Generic;
+using System.Globalization;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Rail;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Underground;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Underground;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// The <c>tunnel</c> console command: the city's road tunnels, and the size
+    /// of a bore for a road or a railway (see docs/COMMANDS.md and docs/TUNNELS.md).
+    /// </summary>
+    static class TunnelConsoleCommands
+    {
+        internal static void Register()
+        {
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "tunnel",
+                Usage = "[road <lanes> [oneway] [tbm|box|blast] [one|twin] | rail <kind> <1|2> [overhead|third|none] [gauge] [tbm|box|blast] [one|twin] | rules]",
+                Help = "Lists the city's road tunnels, or sizes a tunnel's bores for a road or a railway by the tunnel rules.",
+                Run = Run,
+            });
+        }
+
+        static string Run(string[] args)
+        {
+            string word = args.Length > 0 ? args[0].ToLowerInvariant() : null;
+            return word switch
+            {
+                null => List(),
+                "road" => Road(args),
+                "rail" => Rail(args),
+                "rules" => RulesText(),
+                _ => Translations.T("Use: tunnel, tunnel road <lanes> [oneway] [tbm|box|blast] [one|twin], tunnel rail <kind> <1|2> [overhead|third|none] [gauge] or tunnel rules."),
+            };
+        }
+
+        static bool Shape(string word, ref TunnelShape shape)
+        {
+            switch (word)
+            {
+                case "tbm" or "bore" or "round":
+                    shape = TunnelShape.Circular;
+                    return true;
+                case "box" or "cut" or "immersed":
+                    shape = TunnelShape.Box;
+                    return true;
+                case "blast" or "horseshoe":
+                    shape = TunnelShape.Horseshoe;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        static bool Layout(string word, ref TunnelLayout layout)
+        {
+            switch (word)
+            {
+                case "one" or "single":
+                    layout = TunnelLayout.SingleBore;
+                    return true;
+                case "twin" or "two":
+                    layout = TunnelLayout.TwinBore;
+                    return true;
+                case "auto":
+                    layout = TunnelLayout.Auto;
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        static string Road(string[] args)
+        {
+            if (args.Length < 2 || !int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out int lanes) || lanes < 1 || lanes > 8)
+            {
+                return Translations.T("Give the number of lanes, 1 to 8.");
+            }
+
+            var needs = new RoadTunnelNeeds { Lanes = lanes, LaneWidth = 3.5f, Clearance = RoadEngineering.MinClearance(Core.Roads.Lanes.RoadClass.Local) };
+            TunnelShape shape = TunnelShape.Circular;
+            TunnelLayout layout = TunnelLayout.Auto;
+            for (int i = 2; i < args.Length; i++)
+            {
+                string w = args[i].ToLowerInvariant();
+                if (w == "oneway" || w == "one-way")
+                {
+                    needs.OneWay = true;
+                }
+                else if (!Shape(w, ref shape) && !Layout(w, ref layout))
+                {
+                    return Translations.T("Unknown word '{0}'.", args[i]);
+                }
+            }
+
+            return Describe(TunnelProfiles.Road(needs, shape, layout, 1000f, DigClass.Soil), shape);
+        }
+
+        static string Rail(string[] args)
+        {
+            if (args.Length < 3 || !RailKindExtensions.TryParse(args[1], out RailKind kind)
+                || !int.TryParse(args[2], NumberStyles.None, CultureInfo.InvariantCulture, out int tracks) || tracks < 1 || tracks > 2)
+            {
+                return Translations.T("Give a kind of railway (light, metro, commuter, heavy, hs) and 1 or 2 tracks.");
+            }
+
+            Electrification e = kind == RailKind.Metro ? Electrification.ThirdRail : Electrification.Overhead;
+            int gauge = 0;
+            TunnelShape shape = TunnelShape.Circular;
+            TunnelLayout layout = TunnelLayout.SingleBore;
+            for (int i = 3; i < args.Length; i++)
+            {
+                string w = args[i].ToLowerInvariant();
+                if (ElectrificationExtensions.TryParse(w, out Electrification parsed))
+                {
+                    e = parsed;
+                }
+                else if (RailRules.Current.TryParseGauge(w, out int mm))
+                {
+                    gauge = mm;
+                }
+                else if (!Shape(w, ref shape) && !Layout(w, ref layout))
+                {
+                    return Translations.T("Unknown word '{0}'.", args[i]);
+                }
+            }
+
+            return Describe(TunnelProfiles.Rail(kind, tracks, e, gauge, shape, layout, 2000f, DigClass.Soil), shape);
+        }
+
+        static string Describe(in TunnelSection s, TunnelShape shape)
+        {
+            string size = shape == TunnelShape.Circular
+                ? Translations.T("{0} inside, {1} dug", DisplayUnits.Length(s.InnerWidth), DisplayUnits.Length(s.OuterWidth))
+                : Translations.T("{0} by {1} inside, {2} by {3} outside", DisplayUnits.Length(s.InnerWidth), DisplayUnits.Length(s.InnerHeight),
+                    DisplayUnits.Length(s.OuterWidth), DisplayUnits.Length(s.OuterHeight));
+            string bores = s.Bores >= 2
+                ? Translations.T("Twin bores, {0} each, centres {1} apart, {2} wide in all.", s.PerBore, DisplayUnits.Length(s.BoreSpacing), DisplayUnits.Length(s.TotalWidth))
+                : Translations.T("One bore, {0} in it.", s.PerBore);
+            return size + ". " + bores + " " + Translations.T("Free area {0} m².", s.FreeArea.ToString("0", CultureInfo.InvariantCulture));
+        }
+
+        static string List()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return Translations.T("No city is open.");
+            }
+
+            EntityManager em = world.EntityManager;
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<RoadTunnel>());
+            using NativeArray<Entity> segments = query.ToEntityArray(Allocator.Temp);
+            if (segments.Length == 0)
+            {
+                return Translations.T("No road tunnels.");
+            }
+
+            var methods = new Dictionary<DigMethod, int>();
+            float length = 0f;
+            foreach (Entity e in segments)
+            {
+                RoadSegment s = em.GetComponentData<RoadSegment>(e);
+                length += s.Length;
+                RoadTunnel t = em.GetComponentData<RoadTunnel>(e);
+                methods.TryGetValue(t.Method, out int n);
+                methods[t.Method] = n + 1;
+            }
+
+            var parts = new List<string>();
+            foreach (KeyValuePair<DigMethod, int> m in methods)
+            {
+                parts.Add(Translations.T("{0}: {1}", Translations.T(DigPlanner.Name(m.Key)), m.Value));
+            }
+
+            parts.Sort(System.StringComparer.Ordinal);
+            return Translations.T("{0} tunnelled road segments, {1} of road.", segments.Length, DisplayUnits.Length(length)) + " " + string.Join(", ", parts) + ".";
+        }
+
+        static string RulesText()
+        {
+            TunnelRules r = TunnelRules.Current;
+            return Translations.T("Road tunnels: grade up to {0}, two-way in one bore up to {1}, lit from {2}, jet fans from {3}, shafts beyond {4}, exits every {5}, speed {6} one-way and {7} two-way.",
+                DisplayUnits.Permille((int)math.round(r.RoadMaxGrade * 1000f)), DisplayUnits.Length(r.SingleBoreTwoWayMaxLength),
+                DisplayUnits.Length(r.LightingFrom), DisplayUnits.Length(r.MechanicalVentilationFrom), DisplayUnits.Length(r.VentilationShaftFrom),
+                DisplayUnits.Length(r.EmergencyExitSpacing), DisplayUnits.Speed(r.OneWaySpeedLimitKmh), DisplayUnits.Speed(r.TwoWaySpeedLimitKmh));
+        }
+    }
+}

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Simulation.Traffic;
 using OpenSkylines.Simulation.Transport;
@@ -103,6 +105,15 @@ namespace OpenSkylines.Commands
                 parking = null;
             }
 
+            // Electric cars from a third stream, so the trips and stays are drawn as they were before.
+            var evDraw = Random.CreateFromIndex((seed ^ (uint)tick) + 0x3C6EF372u);
+            TransportRules rules = TransportRules.Current;
+            bool cityHasChargers = parking != null && parking.Supply.BaysFor(BayUse.EvCharging) > 0;
+            if (parking != null && parking.Fleet.Cars.Count == 0)
+            {
+                parking.Fleet.SetModels(BatteryCars());
+            }
+
             var driving = new List<int>();
             var sidewalks = new List<int>();
             foreach (Lane lane in network.Lanes)
@@ -137,7 +148,11 @@ namespace OpenSkylines.Commands
                     ulong stay = (ulong)stays.NextInt(30 * 60, 4 * 60 * 60) * (ulong)SimConstants.TicksPerSecond;
                     float2 a = network.Lanes[from].Path.PointAt(fromDist).xz;
                     float2 b = network.Lanes[to].Path.PointAt(toDist).xz;
-                    if (parking.AddCarTrip(a, b, depart, stay) >= 0)
+                    // Some private cars are electric: one of the fleet, its battery carried from its last trip.
+                    bool electric = evDraw.NextInt(0, 100) < rules.EvSharePercent;
+                    uint pick = evDraw.NextUInt();
+                    EvCar car = electric ? parking.Fleet.Take(depart, pick, rules, cityHasChargers) : null;
+                    if (parking.AddCarTrip(a, b, depart, stay, car) >= 0)
                     {
                         added++;
                     }
@@ -152,6 +167,27 @@ namespace OpenSkylines.Commands
             }
 
             return added;
+        }
+
+        /// <summary>The battery cars of the vehicle packs, as usable Wh and Wh per km, in catalog order.</summary>
+        internal static List<(long capacityWh, int whPerKm)> BatteryCars()
+        {
+            var models = new List<(long, int)>();
+            if (AssetCatalog.Current == null)
+            {
+                return models;
+            }
+
+            foreach (CatalogAsset v in AssetCatalog.Current.VehiclesFor("car"))
+            {
+                VehicleSpec spec = v.Definition.Spec;
+                if (spec != null && spec.Primary == EnergySource.Battery && spec.PrimaryPerKm > 0 && spec.PrimaryRangeKm > 0)
+                {
+                    models.Add(((long)System.Math.Round(spec.PrimaryPerKm * spec.PrimaryRangeKm * 1000), (int)System.Math.Round(spec.PrimaryPerKm * 1000)));
+                }
+            }
+
+            return models;
         }
     }
 

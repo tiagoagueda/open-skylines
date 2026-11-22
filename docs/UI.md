@@ -120,15 +120,16 @@ HudRegistry.Register(new HudMenuOption
 
 An option with no `Select` is a read-out (the brush size); `Value` adds a
 short text beside its pictogram. Roads and terraforming are folded this way:
-roads offer straight, curved and bulldoze, then a pictogram per road preset
+roads offer straight, curved, bulldoze and roundabout, then a pictogram per road preset
 (`Hud.RoadPresetIcon`, by preset id or road class), then the three vertical
-modes; terraforming offers its
+modes, then the three roundabout sizes; terraforming offers its
 five tools, then smaller brush, brush size and larger brush. Electricity,
 water, sewage and storm drains (`UtilityHud`) are folded too, one menu each
 with their families and the remove tool; their map modes, with groundwater,
 are in the overlay list.
 Parking and buses (`TransportHud`) are two more menus: surface, multi-storey
-and underground car parks; and bus depot, stop, stop with a shelter, bus line;
+and underground car parks; and bus depot, stop, stop with a shelter, tram
+depot (pictogram: tram front), bus line;
 each with the remove tool.
 
 A system with a panel of its own (politics, budgets, advisors) registers it

@@ -4,6 +4,7 @@ using NUnit.Framework;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Roads;
@@ -476,6 +477,22 @@ namespace OpenSkylines.Tests
             LaneNetwork after = LaneNetworkSystem.Rebuild(Em).Network;
             Assert.That(after.Lanes.Length, Is.EqualTo(before.Lanes.Length + 4));
             Assert.That(after.RoadVersion, Is.EqualTo(RoadNetworkEditor.GetVersion(Em)));
+        }
+
+        [Test]
+        public void LoadingKeepsTheRoadVersionAndDropsTheOldLanes()
+        {
+            Build(new float3(-100, 0, 0), new float3(100, 0, 0));
+            LaneNetworkSystem.Rebuild(Em);
+            uint version = RoadNetworkEditor.GetVersion(Em);
+            var sections = new SaveSection[] { new RoadSaveSection(), new JunctionSaveSection() };
+            var warnings = new List<string>();
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, sections, warnings);
+
+            WorldSaver.Restore(Em, chunks, sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(RoadNetworkEditor.GetVersion(Em), Is.EqualTo(version), "the version is saved state");
+            Assert.That(LaneNetworkSystem.Get(Em), Is.Null, "so the next tick rebuilds them from what was loaded");
         }
 
         [Test]

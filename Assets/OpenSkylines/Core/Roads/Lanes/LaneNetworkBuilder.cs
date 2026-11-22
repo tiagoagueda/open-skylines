@@ -66,6 +66,13 @@ namespace OpenSkylines.Core.Roads.Lanes
                 {
                     LaneSpec spec = seg.Section.Lanes[i];
                     float offset = seg.Section.LaneOffset(i);
+
+                    // Trams keep to their own side: where it is not the road's, each track carries the other direction.
+                    if (spec.Type == LaneType.LightRail && input.TramSide != input.Side && spec.Direction != LaneDirection.Both)
+                    {
+                        spec.Direction = spec.Direction == LaneDirection.Forward ? LaneDirection.Backward : LaneDirection.Forward;
+                    }
+
                     bool backward = spec.Direction == LaneDirection.Backward;
                     Bezier3 curve = backward ? centre.Reversed().Offset(-offset) : centre.Offset(offset);
                     lanes.Add(new NetLane
@@ -78,6 +85,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Surface = spec.Surface,
                         Allowed = spec.Type.Allowed(),
                         Turns = spec.Turns,
+                        Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
+                        Overhead = seg.Section.Overhead,
+                        GaugeMm = spec.Type == LaneType.LightRail ? seg.Section.TrackGaugeMm : 0,
                         Curve = curve,
                         Length = math.max(0.1f, curve.Length()),
                         Width = spec.Width,
@@ -137,6 +147,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                     StageStart = stages.Count,
                 };
 
+                JunctionInput settings = input.Nodes[n].Junction;
                 List<float2> outline = input.Nodes[n].Outline ?? ComputeOutline(input, armList);
                 outlines.AddRange(outline);
                 junction.OutlineCount = outline.Count;
@@ -154,7 +165,7 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                 int firstTurn = turns.Count;
                 MakeVehicleTurns(n, armList, lanes, outline, turns);
-                MakeWalkingTurns(n, armList, lanes, turns);
+                MakeWalkingTurns(n, armList, lanes, turns, settings);
                 junction.TurnCount = turns.Count - firstTurn;
 
                 for (int t = firstTurn; t < turns.Count; t++)
@@ -183,12 +194,15 @@ namespace OpenSkylines.Core.Roads.Lanes
                 MakeMovements(n, armList, turns, firstTurn, conflictLists, movements);
                 junction.MovementCount = movements.Count - junction.MovementStart;
 
-                ChooseControl(ref junction, armList, arms, movements);
+                ChooseControl(ref junction, armList, arms, movements, settings);
                 if (junction.Control == IntersectionControl.Signal)
                 {
-                    MakeSignalStages(junction, turns, movements, stages);
+                    int greenMs = settings != null && settings.Settings.GreenMs > 0 ? settings.Settings.GreenMs : 0;
+                    MakeSignalStages(junction, turns, movements, stages, greenMs);
                     junction.StageCount = stages.Count - junction.StageStart;
-                    junction.SignalOffsetMs = (int)(math.hash(new int2(n, 0x5161)) % 30_000u);
+                    junction.SignalOffsetMs = settings != null && settings.Settings.OffsetMs >= 0
+                        ? settings.Settings.OffsetMs
+                        : (int)(math.hash(new int2(n, 0x5161)) % 30_000u);
                 }
 
                 junctions.Add(junction);
@@ -348,7 +362,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                                 continue;
                             }
 
-                            if (math.distancesq(from.Curve.D.xz, to.Curve.A.xz) < 1e-6f)
+                            // Two roads in line meet without a junction box: the turn between them has
+                            // no length, but it is still the way through (and where tolls and lights act).
+                            if (math.distancesq(from.Curve.D.xz, to.Curve.A.xz) < 1e-6f && sa == da)
                             {
                                 continue;
                             }
@@ -599,7 +615,7 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// sidewalks next to each other are joined round the corner, and a sidewalk is
         /// joined across a road to the next one along with a crossing.
         /// </summary>
-        static void MakeWalkingTurns(int node, List<ArmInfo> armList, List<NetLane> lanes, List<NetTurn> output)
+        static void MakeWalkingTurns(int node, List<ArmInfo> armList, List<NetLane> lanes, List<NetTurn> output, JunctionInput settings)
         {
             // For each arm counter-clockwise: its right-hand sidewalk (met first), then its left-hand one.
             var sidewalks = new List<(int lane, int arm)>();
@@ -688,15 +704,28 @@ namespace OpenSkylines.Core.Roads.Lanes
                 adjacent = true;
             }
 
-            // A bend between two roads needs no crossing: the corners join the sidewalks.
-            if (armList.Count == 2)
+            // A bend between two roads needs no crossing (the corners join the sidewalks)
+            // unless the player marked one or put up lights; the player can also mark
+            // crossings as unmarked or remove them at any junction.
+            bool bend = armList.Count == 2;
+            bool signalled = settings != null && settings.Settings.Override && settings.Settings.Control == IntersectionControl.Signal;
+            for (int t = output.Count - 1; t >= first; t--)
             {
-                for (int t = output.Count - 1; t >= first; t--)
+                NetTurn turn = output[t];
+                if (!turn.Type.IsCrossing())
                 {
-                    if (output[t].Type.IsCrossing())
-                    {
-                        output.RemoveAt(t);
-                    }
+                    continue;
+                }
+
+                CrossingRule rule = settings?.Arm(lanes[turn.From].Segment).Crossing ?? CrossingRule.Auto;
+                if (rule == CrossingRule.None || rule == CrossingRule.Auto && bend && !signalled)
+                {
+                    output.RemoveAt(t);
+                }
+                else if (rule == CrossingRule.Unmarked)
+                {
+                    turn.Type = TurnType.UnmarkedCrossing;
+                    output[t] = turn;
                 }
             }
         }
@@ -877,7 +906,8 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         static int Rank(RoadClass c) => c switch
         {
-            RoadClass.Motorway => 5,
+            RoadClass.Motorway => 6,
+            RoadClass.Trunk => 5,
             RoadClass.Arterial => 4,
             RoadClass.Rural => 3,
             RoadClass.Collector => 2,
@@ -886,11 +916,13 @@ namespace OpenSkylines.Core.Roads.Lanes
         };
 
         /// <summary>
-        /// Default control from the classes of the roads that meet: signals where two
-        /// main roads cross, priority to the bigger road where a smaller one joins it,
-        /// and the ruleset's rule (priority to the right by default) between equals.
+        /// Default control from the classes of the roads that meet: give way to the ring
+        /// on a roundabout, signals where two main roads cross, priority to the bigger road
+        /// where a smaller one joins it, and the ruleset's rule (priority to the right by
+        /// default) between equals.
         /// </summary>
-        static void ChooseControl(ref NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, List<NetMovement> movements)
+        static void ChooseControl(ref NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, List<NetMovement> movements,
+            JunctionInput settings)
         {
             int vehicleArms = 0;
             foreach (ArmInfo a in armList)
@@ -901,6 +933,161 @@ namespace OpenSkylines.Core.Roads.Lanes
                 }
             }
 
+            if (settings != null && settings.Settings.Override && JunctionSettings.Allowed(settings.Settings.Control, vehicleArms))
+            {
+                PlayerControl(ref junction, armList, arms, settings);
+                return;
+            }
+
+            AutoControl(ref junction, armList, arms, movements, vehicleArms);
+            if (junction.Control == IntersectionControl.Priority && settings != null)
+            {
+                ApplyArmRules(junction, armList, arms, settings);
+            }
+        }
+
+        /// <summary>The control the player chose, with each approach's rule.</summary>
+        static void PlayerControl(ref NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, JunctionInput settings)
+        {
+            JunctionSettings s = settings.Settings;
+            junction.Control = s.Control;
+            junction.PlayerControl = true;
+            switch (s.Control)
+            {
+                case IntersectionControl.Priority:
+                {
+                    // The player's majors, or else the biggest roads; if all are equal, the straightest pair.
+                    bool[] major = DefaultMajors(armList);
+                    for (int a = 0; a < armList.Count; a++)
+                    {
+                        SetRule(arms, junction.ArmStart + a, major[a] ? ApproachRule.Major : ApproachRule.Yield);
+                    }
+
+                    ApplyArmRules(junction, armList, arms, settings);
+                    return;
+                }
+
+                case IntersectionControl.AllWayStop:
+                case IntersectionControl.TollBarrier:
+                    SetAllRules(junction, armList, arms, ApproachRule.Stop);
+                    break;
+                case IntersectionControl.Uncontrolled:
+                    SetAllRules(junction, armList, arms, ApproachRule.Yield);
+                    break;
+                case IntersectionControl.Roundabout:
+                    for (int a = 0; a < armList.Count; a++)
+                    {
+                        SetRule(arms, junction.ArmStart + a, RoundaboutDesign.IsRing(armList[a].Section) ? ApproachRule.Major : ApproachRule.Yield);
+                    }
+
+                    break;
+                default:
+                    SetAllRules(junction, armList, arms, ApproachRule.Major);
+                    break;
+            }
+
+            if (s.Control == IntersectionControl.TollBarrier || s.Control == IntersectionControl.TollGantry)
+            {
+                junction.TollCents = math.max(0, s.TollCents);
+                junction.TollStopMs = s.Control == IntersectionControl.TollBarrier ? s.TollStopMs : 0;
+            }
+        }
+
+        static void SetAllRules(NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, ApproachRule rule)
+        {
+            for (int a = 0; a < armList.Count; a++)
+            {
+                SetRule(arms, junction.ArmStart + a, rule);
+            }
+        }
+
+        /// <summary>The player's per-road rules at a priority junction.</summary>
+        static void ApplyArmRules(NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, JunctionInput settings)
+        {
+            for (int a = 0; a < armList.Count; a++)
+            {
+                ArmSettings arm = settings.Arm(armList[a].Segment);
+                if (arm.OverrideRule)
+                {
+                    SetRule(arms, junction.ArmStart + a, arm.Rule);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Which roads have priority when nobody said: those of the highest class;
+        /// where all are equal, the two that line up best (the road that goes straight through).
+        /// </summary>
+        static bool[] DefaultMajors(List<ArmInfo> armList)
+        {
+            var major = new bool[armList.Count];
+            int top = 0, topCount = 0;
+            foreach (ArmInfo a in armList)
+            {
+                int r = HasVehicleLanes(a.Section) ? Rank(a.Section.Class) : -1;
+                if (r > top)
+                {
+                    top = r;
+                    topCount = 1;
+                }
+                else if (r == top)
+                {
+                    topCount++;
+                }
+            }
+
+            if (topCount < armList.Count && topCount >= 2)
+            {
+                for (int a = 0; a < armList.Count; a++)
+                {
+                    major[a] = HasVehicleLanes(armList[a].Section) && Rank(armList[a].Section.Class) == top;
+                }
+
+                return major;
+            }
+
+            int bestA = -1, bestB = -1;
+            float straightest = float.MaxValue;
+            for (int a = 0; a < armList.Count; a++)
+            {
+                for (int b = a + 1; b < armList.Count; b++)
+                {
+                    if (!HasVehicleLanes(armList[a].Section) || !HasVehicleLanes(armList[b].Section) ||
+                        Rank(armList[a].Section.Class) != top || Rank(armList[b].Section.Class) != top && topCount >= 2)
+                    {
+                        continue;
+                    }
+
+                    // Opposite directions have a dot product of -1.
+                    float d = math.dot(armList[a].Direction, armList[b].Direction);
+                    if (d < straightest)
+                    {
+                        straightest = d;
+                        bestA = a;
+                        bestB = b;
+                    }
+                }
+            }
+
+            if (bestA < 0)
+            {
+                // A single top road: it and the straightest road opposite it.
+                for (int a = 0; a < armList.Count; a++)
+                {
+                    major[a] = HasVehicleLanes(armList[a].Section) && Rank(armList[a].Section.Class) == top;
+                }
+
+                return major;
+            }
+
+            major[bestA] = true;
+            major[bestB] = true;
+            return major;
+        }
+
+        /// <summary>The game's own choice, from the classes of the roads that meet.</summary>
+        static void AutoControl(ref NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, List<NetMovement> movements, int vehicleArms)
+        {
             if (vehicleArms <= 2)
             {
                 junction.Control = junction.MovementCount > 0 && HasCrossing(movements, junction) && vehicleArms == 2 && armList.Count > 2
@@ -909,6 +1096,24 @@ namespace OpenSkylines.Core.Roads.Lanes
                 for (int a = 0; a < armList.Count; a++)
                 {
                     SetRule(arms, junction.ArmStart + a, ApproachRule.Major);
+                }
+
+                return;
+            }
+
+            // A node on a roundabout's ring: traffic on the ring goes first, every road joining it gives way.
+            bool onRing = false;
+            foreach (ArmInfo a in armList)
+            {
+                onRing |= RoundaboutDesign.IsRing(a.Section);
+            }
+
+            if (onRing)
+            {
+                junction.Control = IntersectionControl.Roundabout;
+                for (int a = 0; a < armList.Count; a++)
+                {
+                    SetRule(arms, junction.ArmStart + a, RoundaboutDesign.IsRing(armList[a].Section) ? ApproachRule.Major : ApproachRule.Yield);
                 }
 
                 return;
@@ -1014,7 +1219,8 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// then add to every stage whatever else fits. Crossings get enough green to
         /// walk across.
         /// </summary>
-        static void MakeSignalStages(NetJunction junction, List<NetTurn> turns, List<NetMovement> movements, List<SignalStage> stages)
+        static void MakeSignalStages(NetJunction junction, List<NetTurn> turns, List<NetMovement> movements, List<SignalStage> stages,
+            int greenMs)
         {
             int count = math.min(junction.MovementCount, 64);
             if (count == 0)
@@ -1064,7 +1270,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                     }
                 }
 
-                int green = DefaultGreenMs;
+                int green = greenMs > 0 ? greenMs : DefaultGreenMs;
                 for (int m = 0; m < count; m++)
                 {
                     if ((mask & (1ul << m)) != 0 && movements[junction.MovementStart + m].Type.IsCrossing())
