@@ -62,6 +62,13 @@ namespace OpenSkylines.Core.Roads.Lanes
                     builder.SetKerbParking(trafficLane[i], lane.Kerb);
                 }
 
+                bool wired = kind == LaneKind.Tram
+                    ? (lane.Overhead & OverheadWires.TramCatenary) != 0
+                    : (kind == LaneKind.Driving || kind == LaneKind.Bus) && (lane.Overhead & OverheadWires.Trolleybus) != 0;
+                if (wired || lane.GaugeMm != 0)
+                {
+                    builder.SetTraction(trafficLane[i], wired, lane.GaugeMm);
+                }
                 roadLane.Add(i);
             }
 
@@ -204,6 +211,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case LaneType.Parking: kind = LaneKind.Parking; return true;
                 case LaneType.Sidewalk: kind = LaneKind.Sidewalk; return true;
                 case LaneType.Shoulder: kind = LaneKind.Shoulder; return true;
+                case LaneType.LightRail: kind = LaneKind.Tram; return true;
                 default: kind = default; return false;
             }
         }

@@ -77,6 +77,7 @@ namespace OpenSkylines.Scripting
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
             Core.Rail.RailRules.Current = ruleset == null ? null : RailRulesOf(ruleset);
             Core.Roads.RoadCostRules.Current = ruleset == null ? null : RoadCostRulesOf(ruleset);
+            Core.Transit.TransitRules.Current = ruleset?.Transit;
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
         }
@@ -134,7 +135,7 @@ namespace OpenSkylines.Scripting
         /// <summary>
         /// Costs from the ruleset's <c>transport_facilities</c> table, owners
         /// from its <c>networks</c> table: <c>parking.off_street</c> for car
-        /// parks, <c>transit.bus</c> for depots and stops.
+        /// parks, <c>transit.bus</c> for bus depots and stops, <c>rail.tram</c> for tram depots.
         /// </summary>
         public static Core.Transport.TransportRules TransportRulesOf(Ruleset ruleset)
         {
@@ -154,6 +155,7 @@ namespace OpenSkylines.Scripting
 
             rules.ParkingOwner = Owner(Core.Transport.TransportFacilityKind.SurfaceParking);
             rules.BusOwner = Owner(Core.Transport.TransportFacilityKind.BusDepot);
+            rules.TramOwner = Owner(Core.Transport.TransportFacilityKind.TramDepot);
             return rules;
         }
 
@@ -191,6 +193,7 @@ namespace OpenSkylines.Scripting
             Core.Transport.TransportRules.Current = null;
             Core.Rail.RailRules.Current = null;
             Core.Roads.RoadCostRules.Current = null;
+            Core.Transit.TransitRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
         }

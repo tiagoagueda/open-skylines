@@ -29,7 +29,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | speed <km/h> | slope [terrain|adapt|elevated]]",
+                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated]]",
                 Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
             });
@@ -161,6 +161,9 @@ namespace OpenSkylines.UI
                     bool lay = args[2].ToLowerInvariant() is "on" or "yes" or "1";
                     next = current.WithModule(kind, lay, DefaultRating(kind));
                     break;
+                case "gauge" when args.Length > 1 && TryGauge(args[1], out int gaugeMm):
+                    next = current.WithTrackGauge(gaugeMm);
+                    break;
                 case "speed" when args.Length > 1 && float.TryParse(args[1], System.Globalization.NumberStyles.Float,
                     System.Globalization.CultureInfo.InvariantCulture, out float kmh) && kmh > 0f:
                     next = current.WithSpeedLimit(kmh / 3.6f);
@@ -192,6 +195,19 @@ namespace OpenSkylines.UI
 
             RoadTool.Section = next;
             return Describe(next);
+        }
+
+        /// <summary>A track gauge from a name (standard, metre, iberian) or millimetres; 0 is standard.</summary>
+        static bool TryGauge(string word, out int gaugeMm)
+        {
+            switch (word.ToLowerInvariant())
+            {
+                case "standard": gaugeMm = 0; return true;
+                case "metre" or "meter": gaugeMm = 1000; return true;
+                case "iberian": gaugeMm = 1668; return true;
+            }
+
+            return int.TryParse(word, out gaugeMm) && gaugeMm >= 600 && gaugeMm <= 1700;
         }
 
         /// <summary>Shows or sets how the road tool's roads meet the ground.</summary>

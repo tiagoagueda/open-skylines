@@ -253,9 +253,10 @@ outfalls and retention basins), `waste`, `rail` (`heavy`, `commuter`, `high_spee
 `transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
 stops), `parking` (`off_street`: public car parks; `street`: kerbside
 parking). The player builds car parks when `parking.off_street` is the
-municipality's, and depots and stops when `transit.bus` is.
+municipality's, bus depots and stops when `transit.bus` is, and tram depots
+when `rail.tram` is.
 
-### Car parks, bus depots and stops
+### Car parks, depots and stops
 
 ```lua
 transport_facilities = {
@@ -263,6 +264,7 @@ transport_facilities = {
   parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
   underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
   bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+  tram_depot = { cost_per_bay = 1500000, upkeep_per_bay = 25000 },
   bus_stop = { cost = 2000, upkeep = 150 },
   bus_shelter = { cost = 12000, upkeep = 600 },
   parking_fee_per_hour = 1.00,          -- municipal car parks
@@ -271,7 +273,7 @@ transport_facilities = {
 ```
 
 Building costs are in euros (`cost_per_space` for each bay on a level,
-`cost_per_bay` for each bus a depot holds, `cost` for the whole thing);
+`cost_per_bay` for each bus or tram a depot holds, `cost` for the whole thing);
 `upkeep*` are euros a year, paid monthly. An underground car park pays
 `cost_per_space` for every bay of every level, each level below the first
 `deeper_level_premium` dearer than the one above (0.15: the second level costs
@@ -318,6 +320,51 @@ listed: concrete 70/0.8, calçada 90/2.5, gravel 12/1.5, dirt 4/1.0, pavers
 50/1.0, footway 25/0.5, trunk 85/1.6). Within `refund_days` of building a road
 gives back `refund` of its price when removed; later it gives back
 `later_refund` and removal costs `cost`.
+
+### Public transport
+
+```lua
+transit = {
+  fares = {
+    kind = "flat",              -- flat, distance or free
+    single = 1.80,              -- a single ticket (the base of a distance fare)
+    per_km = 0,                 -- distance fares: per kilometre ridden
+    max_single = 0,             -- cap on a single (0: none)
+    integrated = true,          -- one ticket covers changes within transfer_minutes
+    transfer_minutes = 60,
+    monthly_pass = 40.00,       -- 0: no pass
+    child_max_age = 12, senior_min_age = 65,
+    child_discount = 1.0, student_discount = 0.25, senior_discount = 0.5,
+  },
+  mode_choice = {
+    value_of_time = 10.00,      -- euros an hour
+    car_cost_per_km = 0.12,
+    car_park_minutes = 5,
+    walk_bias = 0, bike_bias = -15, car_bias = 0, transit_bias = -5,   -- minutes
+  },
+  operators = {
+    municipal = { name = "Municipal transport company", kind = "municipal" },
+    concession = { name = "Concessionaire", kind = "concession", contract = "gross_cost", price_per_km = 3.20 },
+  },
+  default_operator = { bus = "municipal" },
+  max_wait_minutes = 30,
+},
+```
+
+Fares are the same for every mode; a commuter pays a 44th of the monthly
+pass a trip when that is cheaper than singles. Discounts are fractions off
+the price (1.0 is free). `mode_choice` sets how people choose between walking,
+cycling, driving and public transport: the biases are minutes a person would
+travel longer to use the mode (a cycling country might set `bike_bias = 5`).
+Operators are `municipal` (the municipality keeps the fares and pays every
+cost), `concession` (a private company paid `price_per_km` a bus-km: on a
+`gross_cost` contract the municipality keeps the fares, on `net_cost` the
+operator does) or `authority` (a regional or state operator: the municipality
+neither pays nor earns). `default_operator` names the operator new lines of a
+mode get (`bus`, `trolleybus`, `coach`, `tram`, `light_rail`, `metro`,
+`commuter_rail`, `heavy_rail`, `high_speed_rail`, `ferry`, `cable_car`).
+People give up waiting after `max_wait_minutes`. Every entry is optional; what
+is left out keeps the defaults above. See [TRANSIT.md](TRANSIT.md).
 
 ### Railways
 

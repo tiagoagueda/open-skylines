@@ -16,6 +16,9 @@ namespace OpenSkylines.Simulation.Traffic
         readonly TrafficNetwork m_Network;
         readonly Dictionary<(int, int), List<int>> m_Cells = new();
 
+        /// <summary>The network it finds lanes on.</summary>
+        public TrafficNetwork Network => m_Network;
+
         public LaneLocator(TrafficNetwork network)
         {
             m_Network = network;

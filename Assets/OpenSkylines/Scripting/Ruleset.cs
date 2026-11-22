@@ -57,6 +57,9 @@ namespace OpenSkylines.Scripting
         /// <summary>Costs and parking charges of car parks, bus depots and stops (owners come from <see cref="NetworkOwner"/>).</summary>
         public Core.Transport.TransportRules TransportFacilities { get; private set; }
 
+        /// <summary>Fares, mode choice and transit operators from the <c>transit</c> table (see docs/TRANSIT.md).</summary>
+        public Core.Transit.TransitRules Transit { get; private set; }
+
         /// <summary>Railway engineering per kind (gauge, speed, spacing, limits, power, costs) from the <c>rail</c> table; owners and running sides are added by Rules.RailRulesOf.</summary>
         public Core.Rail.RailRules Rail { get; private set; }
 
@@ -207,6 +210,7 @@ namespace OpenSkylines.Scripting
                 r.TransportFacilities = ReadTransportFacilities(reader);
                 r.Rail = ReadRail(reader);
                 r.RoadCosts = ReadRoadCosts(reader);
+                r.Transit = ReadTransit(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -809,9 +813,103 @@ namespace OpenSkylines.Scripting
             }
 
             rules.ReworkBp = (int)t.Fixed("rework", 10_000, rules.ReworkBp, 0, 10_000);
+
             return rules;
         }
 
+        /// <summary>
+        /// The <c>transit</c> table: <c>fares</c>, how people choose a mode
+        /// (<c>mode_choice</c>), the <c>operators</c> lines can have and the
+        /// <c>default_operator</c> of each mode, and <c>max_wait_minutes</c>.
+        /// Money in euros, discounts as fractions (0.5 is half price). Every
+        /// entry is optional; what is left out keeps the defaults of
+        /// <see cref="Core.Transit.TransitRules.Default"/>.
+        /// </summary>
+        static Core.Transit.TransitRules ReadTransit(LuaTableReader root)
+        {
+            Core.Transit.TransitRules rules = Core.Transit.TransitRules.Default();
+            LuaTableReader t = root.Table("transit");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            const long MaxCents = 100_000_000;   // €1 million
+            rules.MaxWaitSeconds = (int)t.Integer("max_wait_minutes", rules.MaxWaitSeconds / 60, 1, 240) * 60;
+
+            LuaTableReader f = t.Table("fares");
+            if (f != null)
+            {
+                Core.Transit.FareRules d = rules.Fares;
+                rules.Fares = new Core.Transit.FareRules
+                {
+                    Kind = f.Enum("kind", d.Kind),
+                    SingleCents = f.Fixed("single", 100, d.SingleCents, 0, MaxCents),
+                    PerKmCents = f.Fixed("per_km", 100, d.PerKmCents, 0, MaxCents),
+                    MaxSingleCents = f.Fixed("max_single", 100, d.MaxSingleCents, 0, MaxCents),
+                    Integrated = f.Bool("integrated", d.Integrated),
+                    TransferMinutes = (int)f.Integer("transfer_minutes", d.TransferMinutes, 0, 24 * 60),
+                    MonthlyPassCents = f.Fixed("monthly_pass", 100, d.MonthlyPassCents, 0, MaxCents),
+                    ChildMaxAge = (int)f.Integer("child_max_age", d.ChildMaxAge, 0, 30),
+                    SeniorMinAge = (int)f.Integer("senior_min_age", d.SeniorMinAge, 40, 120),
+                    ChildDiscountBp = (int)f.Fixed("child_discount", 10_000, d.ChildDiscountBp, 0, 10_000),
+                    StudentDiscountBp = (int)f.Fixed("student_discount", 10_000, d.StudentDiscountBp, 0, 10_000),
+                    SeniorDiscountBp = (int)f.Fixed("senior_discount", 10_000, d.SeniorDiscountBp, 0, 10_000),
+                };
+            }
+
+            LuaTableReader m = t.Table("mode_choice");
+            if (m != null)
+            {
+                Core.Transit.ModeChoiceParams d = rules.ModeChoice;
+                float Minutes(string key, float fallback) => m.Fixed(key, 100, (long)Math.Round(fallback * 100), -100_00, 100_00) / 100f;
+                rules.ModeChoice = new Core.Transit.ModeChoiceParams
+                {
+                    ValueOfTimeCentsPerHour = m.Fixed("value_of_time", 100, d.ValueOfTimeCentsPerHour, 1, 1_000_000),
+                    CarCostPerKmCents = m.Fixed("car_cost_per_km", 100, d.CarCostPerKmCents, 0, 10_000),
+                    CarParkMinutes = Minutes("car_park_minutes", d.CarParkMinutes),
+                    WalkBias = Minutes("walk_bias", d.WalkBias),
+                    BikeBias = Minutes("bike_bias", d.BikeBias),
+                    CarBias = Minutes("car_bias", d.CarBias),
+                    TransitBias = Minutes("transit_bias", d.TransitBias),
+                };
+            }
+
+            LuaTableReader ops = t.Table("operators");
+            if (ops != null)
+            {
+                foreach ((string id, LuaValue value) in ops.Entries())
+                {
+                    LuaTableReader o = ops.Child(value, id);
+                    Core.Transit.TransitOperator before = rules.Operator(id);
+                    rules.SetOperator(new Core.Transit.TransitOperator
+                    {
+                        Id = id,
+                        Name = o.String("name", before?.Name ?? id),
+                        Kind = o.Enum("kind", before?.Kind ?? Core.Transit.OperatorKind.Concession),
+                        Contract = o.Enum("contract", before?.Contract ?? Core.Transit.ConcessionContract.GrossCost),
+                        PricePerKmCents = o.Fixed("price_per_km", 100, before?.PricePerKmCents ?? 0, 0, MaxCents),
+                    });
+                }
+            }
+
+            LuaTableReader defaults = t.Table("default_operator");
+            if (defaults != null)
+            {
+                foreach ((string mode, LuaValue _) in defaults.Entries())
+                {
+                    string id = defaults.String(mode);
+                    if (rules.Operator(id) == null)
+                    {
+                        throw defaults.Error($"'{mode}': there is no operator '{id}'");
+                    }
+
+                    rules.SetDefaultOperator(defaults.ParseEnum<Core.Transit.TransitMode>(mode, mode), id);
+                }
+            }
+
+            return rules;
+        }
         /// <summary>
         /// The <c>rail</c> table: the named <c>gauges</c> presets come in, the
         /// <c>dual_gauge</c> pairs and their cost premium and speed limit; per

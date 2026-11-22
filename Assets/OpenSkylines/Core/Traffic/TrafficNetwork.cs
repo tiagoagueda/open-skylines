@@ -17,6 +17,9 @@ namespace OpenSkylines.Core.Traffic
         Parking,
         Sidewalk,
         Shoulder,
+
+        /// <summary>Tram track in the street: trams only.</summary>
+        Tram,
     }
 
     /// <summary>How an agent travels. Decides lanes, turns and speed.</summary>
@@ -26,6 +29,9 @@ namespace OpenSkylines.Core.Traffic
         Bus,
         Bike,
         Walk,
+
+        /// <summary>On tram track.</summary>
+        Tram,
     }
 
     /// <summary>The kind of movement through an intersection.</summary>
@@ -97,6 +103,66 @@ namespace OpenSkylines.Core.Traffic
         public IReadOnlyList<int> TurnsAtEnd => EndTurns;
 
         public bool IsWalkway => Kind == LaneKind.Sidewalk || Kind == LaneKind.Shoulder;
+
+        /// <summary>
+        /// Whether a live wire runs over it: trolleybus wires over a road's
+        /// vehicle lanes (the poles reach across the carriageway), the contact
+        /// wire over tram track. Set by the road code.
+        /// </summary>
+        public bool Wired { get; internal set; }
+
+        /// <summary>Tram track: its gauge in millimetres, 0 for standard gauge.</summary>
+        public int GaugeMm { get; internal set; }
+
+        /// <summary>
+        /// Steepest slope along the lane, rise per thousand, measured over
+        /// <see cref="GradeWindowMetres"/> so short bumps do not count.
+        /// </summary>
+        public int GradePermille
+        {
+            get
+            {
+                if (m_Grade < 0)
+                {
+                    m_Grade = SteepestGrade(Path);
+                }
+
+                return m_Grade;
+            }
+        }
+
+        /// <summary>Length over which <see cref="GradePermille"/> is measured, metres.</summary>
+        public const float GradeWindowMetres = 20f;
+
+        int m_Grade = -1;
+
+        static int SteepestGrade(Polyline path)
+        {
+            float steepest = 0f;
+            int n = path.PointCount;
+            int j = 0;
+            for (int i = 0; i < n - 1; i++)
+            {
+                j = math.max(j, i + 1);
+                while (j < n - 1 && math.distance(path[i].xz, path[j].xz) < GradeWindowMetres)
+                {
+                    j++;
+                }
+
+                float run = math.distance(path[i].xz, path[j].xz);
+                if (run >= 1f)
+                {
+                    steepest = math.max(steepest, math.abs(path[j].y - path[i].y) / run);
+                }
+
+                if (j == n - 1)
+                {
+                    break;
+                }
+            }
+
+            return (int)math.round(steepest * 1000f);
+        }
 
         internal readonly List<int> StartTurns = new();
         internal readonly List<int> EndTurns = new();
@@ -328,6 +394,7 @@ namespace OpenSkylines.Core.Traffic
             TravelMode.Bus => lane == LaneKind.Driving || lane == LaneKind.Bus,
             TravelMode.Bike => lane == LaneKind.Bike || lane == LaneKind.Driving,
             TravelMode.Walk => lane == LaneKind.Sidewalk || lane == LaneKind.Shoulder,
+            TravelMode.Tram => lane == LaneKind.Tram,
             _ => false,
         };
 
@@ -402,6 +469,13 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Sets how a parking lane's bays are laid out and reserved.</summary>
         public void SetKerbParking(int lane, OpenSkylines.Core.Transport.KerbParking kerb) => m_Network.LaneList[lane].Kerb = kerb;
+        /// <summary>Marks a lane as under a live wire, and its track gauge (0: standard).</summary>
+        public void SetTraction(int lane, bool wired, int gaugeMm = 0)
+        {
+            Lane l = m_Network.LaneList[lane];
+            l.Wired = wired;
+            l.GaugeMm = gaugeMm;
+        }
 
         /// <summary>
         /// A vehicle turn from the end of <paramref name="fromLane"/> to the start of

@@ -146,6 +146,10 @@ namespace OpenSkylines.Tests
             Assert.That(assets["bus-stop-pole"].StopBays, Is.EqualTo(1));
             Assert.That(assets["bus-stop-pole"].HeightMetres, Is.InRange(2.5, 3.5));
             Assert.That(assets["bus-shelter"].StopBays, Is.EqualTo(1));
+            AssetDefinition trams = assets["tram-depot"];
+            Assert.That(trams.TramBays, Is.EqualTo(12));
+            Assert.That(trams.DepthMetres, Is.GreaterThanOrEqualTo(2 * 30.0), "two 30 m trams deep on each road");
+            Assert.That(AssetDefinition.Parse(trams.ToToml()).TramBays, Is.EqualTo(12), "tram bays survive the round trip");
 
             // Real parking densities: 20 to 35 m² a car, bays and aisles together.
             foreach (AssetDefinition a in new[] { surface, decks, under })
