@@ -87,6 +87,10 @@ namespace OpenSkylines.Simulation.Roads
                 }
             }
 
+            // A side road at a junction just outside the ring is also too close to it. The
+            // junction is the thing to tell the player about, so that check goes first.
+            bool roadTooClose = false;
+
             using (var query = em.CreateEntityQuery(typeof(RoadSegment)))
             using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
             using (NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp))
@@ -132,8 +136,7 @@ namespace OpenSkylines.Simulation.Roads
                         // Never reaches the ring's centre line: it must stay clear of the ring altogether.
                         if (nearest + rc < outer + half)
                         {
-                            plan.Issue = RoundaboutPlan.Problem.RoadTooClose;
-                            return plan;
+                            roadTooClose = true;
                         }
 
                         continue;
@@ -168,6 +171,12 @@ namespace OpenSkylines.Simulation.Roads
                         return plan;
                     }
                 }
+            }
+
+            if (roadTooClose)
+            {
+                plan.Issue = RoundaboutPlan.Problem.RoadTooClose;
+                return plan;
             }
 
             // Roads must meet the ring with room between their kerbs.
