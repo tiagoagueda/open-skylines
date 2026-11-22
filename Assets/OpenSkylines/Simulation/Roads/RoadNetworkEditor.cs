@@ -42,6 +42,29 @@ namespace OpenSkylines.Simulation.Roads
             return query.TryGetSingleton(out RoadNetwork network) ? network.Version : 0u;
         }
 
+        static float s_EndpointSnap = RoadSpec.SnapRadius;
+
+        /// <summary>
+        /// Runs <paramref name="build"/> (a <see cref="BuildRoad(EntityManager, Bezier3, CrossSection, RoadVerticalMode, TerraformContext, out TerraformResult, out RoadGrading.StructureResult)"/>
+        /// or <see cref="Plan(EntityManager, Bezier3, CrossSection, RoadVerticalMode, TerraformContext)"/>) with the
+        /// ends joining existing roads within <paramref name="radius"/> metres instead of
+        /// <see cref="RoadSpec.SnapRadius"/>: roads laid side by side closer than that
+        /// must not join each other at their ends.
+        /// </summary>
+        public static T WithEndpointSnap<T>(float radius, System.Func<T> build)
+        {
+            float old = s_EndpointSnap;
+            s_EndpointSnap = math.max(0.01f, radius);
+            try
+            {
+                return build();
+            }
+            finally
+            {
+                s_EndpointSnap = old;
+            }
+        }
+
         // ---------------------------------------------------------------- queries
 
         /// <summary>Closest node within radius of p (on XZ), or Entity.Null.</summary>
@@ -457,25 +480,25 @@ namespace OpenSkylines.Simulation.Roads
         static Entity PeekEndpoint(EntityManager em, float3 p, out float3 position, out bool free)
         {
             free = false;
-            Entity node = FindNode(em, p, RoadSpec.SnapRadius);
+            Entity node = FindNode(em, p, s_EndpointSnap);
             if (node != Entity.Null)
             {
                 position = Position(em, node);
                 return node;
             }
 
-            Entity segment = FindSegment(em, p, RoadSpec.SnapRadius, out float t);
+            Entity segment = FindSegment(em, p, s_EndpointSnap, out float t);
             if (segment != Entity.Null)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
                 float along = t * data.Length;
-                if (along < RoadSpec.SnapRadius)
+                if (along < s_EndpointSnap)
                 {
                     position = Position(em, data.Start);
                     return data.Start;
                 }
 
-                if (data.Length - along < RoadSpec.SnapRadius)
+                if (data.Length - along < s_EndpointSnap)
                 {
                     position = Position(em, data.End);
                     return data.End;
@@ -821,23 +844,23 @@ namespace OpenSkylines.Simulation.Roads
 
         static Entity ResolveEndpoint(EntityManager em, float3 p, HashSet<Entity> touched, float elevation = 0f)
         {
-            Entity node = FindNode(em, p, RoadSpec.SnapRadius);
+            Entity node = FindNode(em, p, s_EndpointSnap);
             if (node != Entity.Null)
             {
                 return node;
             }
 
-            Entity segment = FindSegment(em, p, RoadSpec.SnapRadius, out float t);
+            Entity segment = FindSegment(em, p, s_EndpointSnap, out float t);
             if (segment != Entity.Null)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
                 float along = t * data.Length;
-                if (along < RoadSpec.SnapRadius)
+                if (along < s_EndpointSnap)
                 {
                     return data.Start;
                 }
 
-                if (data.Length - along < RoadSpec.SnapRadius)
+                if (data.Length - along < s_EndpointSnap)
                 {
                     return data.End;
                 }

@@ -43,6 +43,7 @@ ICONS = sorted(set("""
     square-parking move-right merge fence footprints
     lamp-floor lamp lightbulb bike mail recycle signpost cone
     circle-parking waypoints bus-front
+    flip-horizontal-2 arrow-left-right copy
     ellipsis-vertical octagon triangle diamond tram-front nfc receipt refresh-ccw timer
     heater unfold-horizontal fold-horizontal cloud-rain milestone cable-car
     arrow-right-left circle-off car-front sprout arrow-big-up

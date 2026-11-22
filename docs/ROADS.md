@@ -65,8 +65,11 @@ street, narrow street (9 m, setts, 30 km/h), serviced street (local street
 with water, sewer, storm drain, low voltage and fibre under it), wide street
 (2+2 with parking), tram street (collector with tram tracks and catenary),
 trolleybus avenue (bus lanes and overhead wires), trunk road (90 km/h, wide
-shoulders), expressway (dual, 100 km/h), gravel road and unpaved track.
-Packages will register more (`RoadPresets.Register`).
+shoulders), expressway (dual, 100 km/h), gravel road, unpaved track,
+cycle track (3 m, two ways) and footpath (2.4 m, gravel).
+Packages will register more (`RoadPresets.Register`). To lay several roads,
+tracks, lines and rows of trees side by side along one path, see the parallel
+tool in [PARALLEL.md](PARALLEL.md).
 
 Road classes, from smallest: footway, local, collector, arterial, rural,
 trunk, motorway. A ruleset road class names one with `game_class` (`trunk` for

@@ -27,6 +27,27 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>A line end this close to a point of the same network joins it.</summary>
         public const float SnapRadius = 12f;
 
+        static float s_EndpointSnap = SnapRadius;
+
+        /// <summary>
+        /// Runs <paramref name="build"/> with the ends of new lines joining existing
+        /// points and road junctions within <paramref name="radius"/> metres instead of
+        /// <see cref="SnapRadius"/>, so lines laid side by side do not join each other.
+        /// </summary>
+        public static T WithEndpointSnap<T>(float radius, System.Func<T> build)
+        {
+            float old = s_EndpointSnap;
+            s_EndpointSnap = math.max(0.01f, radius);
+            try
+            {
+                return build();
+            }
+            finally
+            {
+                s_EndpointSnap = old;
+            }
+        }
+
         /// <summary>A point this close to a road junction joins the road's underground modules there.</summary>
         public const float RoadAnchorRadius = 20f;
 
@@ -427,7 +448,7 @@ namespace OpenSkylines.Simulation.Utilities
         static Entity EndPoint(EntityManager em, LineType type, float3 p, out string reason)
         {
             reason = null;
-            Entity existing = FindPoint(em, p, type.Kind, type.Rating, SnapRadius);
+            Entity existing = FindPoint(em, p, type.Kind, type.Rating, s_EndpointSnap);
             if (existing != Entity.Null)
             {
                 return existing;
@@ -448,7 +469,7 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
-            Entity node = RoadNetworkEditor.FindNode(em, p, SnapRadius);
+            Entity node = RoadNetworkEditor.FindNode(em, p, s_EndpointSnap);
             float3 at = node != Entity.Null ? em.GetComponentData<RoadNode>(node).Position : p;
             return CreatePoint(em, at, type.Kind, type.Rating, Entity.Null, 0);
         }

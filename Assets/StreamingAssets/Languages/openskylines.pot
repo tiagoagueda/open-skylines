@@ -409,6 +409,20 @@ msgstr ""
 msgid "Use 1 to 200,000 households."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/ParallelCommands.cs
+msgid "Nothing to build."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ParallelCommands.cs Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "Strand {0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ParallelCommands.cs
+#, csharp-format
+msgid "Strand {0}: the road cannot be built there ({1})."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/PoliticsCommands.cs
 #, csharp-format
 msgid "Raise {0} to {1} %"
@@ -1214,6 +1228,55 @@ msgstr ""
 msgid "Ids starting with \"core.\" belong to the game's own packages; use your own name, such as \"yourname.my-buildings\"."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Cycle track with a row of trees"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Street, trees and a cycle track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Two single tracks, different presets"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Dual carriageway with a planted median"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Rural road with a power line alongside"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Two rows of trees"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
+#, csharp-format
+msgid "Unknown road preset '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
+#, csharp-format
+msgid "Unknown rail word '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
+#, csharp-format
+msgid "Unknown rail preset '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
+#, csharp-format
+msgid "Unknown line type '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
+#, csharp-format
+msgid "Unknown prop '{0}'. Type assets props for the list."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
 msgid "Commute"
 msgstr ""
@@ -1712,6 +1775,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
 msgid "Unpaved track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Cycle track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Footpath"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -2246,6 +2317,72 @@ msgstr ""
 msgid "Tower block"
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+#, csharp-format
+msgid "{0} (mine)"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+msgid "on the path"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+#, csharp-format
+msgid "{0} right"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+#, csharp-format
+msgid "{0} left"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
+msgid "every {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "reversed"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+#, csharp-format
+msgid "gap {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+msgid "rail is drawn but waits for the rail network"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+msgid "Click where the path starts."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click where it ends. Esc to stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click the bend point."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+msgid "Click a road to lay the strands beside it; Shift+click adds the next road."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+msgid "Click a chosen road or press Enter to build; Shift+click adds the next road."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+msgid "Tab strand, [ ] move 0.5 m (Shift 0.1 m), M mirror, R reverse, N preset, X turn the path round, Ctrl+S save."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
+#, csharp-format
+msgid "Path {0}."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
 msgid "No props in the loaded packages"
 msgstr ""
@@ -2276,11 +2413,6 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
 #, csharp-format
 msgid "{0}: click the start and the end of a row. [ and ] change the spacing, R turns them, G changes the grid."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
-#, csharp-format
-msgid "every {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
@@ -2316,14 +2448,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Click where the road starts."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Click where it ends. Esc to stop."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Click the bend point."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -3533,6 +3657,83 @@ msgstr ""
 msgid "Deposit: {0}, {1} to {2} m down, grade {3} ‰."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "Shows the template the parallel tool lays (strands, offsets, gaps) and edits it: kinds are road, rail, utility and props; offsets are metres right of the path (negative left). build lays it along a straight or bent path."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "Usage: parallel use <id>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "No template '{0}'. Type parallel templates for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "Usage: parallel add <road|rail|utility|props> <preset> <offset> [spacing]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "Usage: parallel set <n> offset|preset|spacing|phase|turn|reversed <value>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "Usage: parallel remove <n>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "Saved as {0} in {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "Not saved: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "Usage: parallel delete <id>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "Deleted {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "{0} is not a template of yours."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "{0} templates."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+msgid "Usage: parallel build <x1> <z1> <x2> <z2> [<bend x> <bend z>]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No city is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "Laying {0} along {1} queued."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "Unknown option '{0}'. Type help parallel."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
+#, csharp-format
+msgid "gap {0} m"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
 msgid "Shows the population, or one household; stub adds stand-in homes and jobs, settle moves households in."
 msgstr ""
@@ -3706,10 +3907,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Bore layouts: auto, one, twin."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
-msgid "No city is open."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -5380,6 +5577,74 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Music"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Networks in parallel"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Lay the template along a straight path"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Lay the template along a curved path"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Lay the strands beside existing roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Move the strand 0.5 m left ([; Shift 0.1 m)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Offset of the strand from the path"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Move the strand 0.5 m right (]; Shift 0.1 m)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Mirror the strand to the other side (M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Build the strand the other way (R)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Next preset for the strand (N; Shift+N previous)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Copy the strand (Insert)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Remove the strand (Delete)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Save the template as your own (Ctrl+S)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Add a road, cycle track or path"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Add a railway track"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Add a power line, cable or pipe"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
+msgid "Add a row of trees or props"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs

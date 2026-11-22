@@ -488,6 +488,8 @@ namespace OpenSkylines.UI
                 case RoadPresets.Expressway: return "gauge";
                 case RoadPresets.GravelRoad: return "mountain";
                 case RoadPresets.DirtTrack: return "tractor";
+                case RoadPresets.CycleTrack: return "bike";
+                case RoadPresets.Footpath: return "signpost";
             }
 
             return preset.Class switch
