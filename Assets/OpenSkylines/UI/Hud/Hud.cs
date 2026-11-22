@@ -8,6 +8,7 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
@@ -176,6 +177,8 @@ namespace OpenSkylines.UI
                 Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
                 Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
                 Road("road.bulldoze", "Bulldoze", IconKind.Bulldoze, "3", RoadTool.Mode.Bulldoze);
+                Road("road.upgrade", "Upgrade a road to the chosen road", IconKind.RoadUpgrade, "U", RoadTool.Mode.Upgrade);
+                Road("road.junction", "Junctions: lights, priority, crossings, tolls", IconKind.Junction, "J", RoadTool.Mode.Junction);
                 HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
 
                 // The road the tool builds: a pictogram per preset, the name in the tooltip.
@@ -236,6 +239,66 @@ namespace OpenSkylines.UI
                 DigOption("road.dig.cut", "Tunnels: cut and cover, cheap when shallow, closes the surface while it lasts (M)", "shovel", Core.Underground.DigMethod.CutAndCover, 301);
                 DigOption("road.dig.tbm", "Tunnels: tunnel boring machine, dear to set up, fast in soft ground (M)", "cog", Core.Underground.DigMethod.TunnelBoring, 302);
                 DigOption("road.dig.blast", "Tunnels: drill and blast, for rock (M)", "pickaxe", Core.Underground.DigMethod.DrillAndBlast, 303);
+                DigOption("road.dig.immersed", "Tunnels: immersed tube, sunk into a trench in the river or sea bed (M)", "waves", Core.Underground.DigMethod.ImmersedTube, 304);
+
+                // Supplements of the chosen road: what goes under it, then what is on it. Each a toggle.
+                void Supplement(RoadSupplement supplement, string row, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.supplement." + supplement, Group = "Roads", Row = row, Order = order,
+                    Name = RoadSupplements.Name(supplement), LucideIcon = RoadSupplements.Icon(supplement),
+                    IsSelected = () => RoadSupplements.Has(RoadTool.Section, supplement),
+                    Select = () =>
+                    {
+                        CrossSection next = RoadSupplements.Toggle(RoadTool.Section, supplement);
+                        if (next.Validate().Count == 0) RoadTool.Section = next;
+                        if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
+                    },
+                });
+                for (int i = 0; i < RoadSupplements.Utilities.Length; i++)
+                {
+                    Supplement(RoadSupplements.Utilities[i], "underground", 300 + i);
+                }
+
+                for (int i = 0; i < RoadSupplements.Street.Length; i++)
+                {
+                    Supplement(RoadSupplements.Street[i], "street", 400 + i);
+                }
+
+                // Kerbside parking: layout of the bays, bays reserved for special uses, chargers.
+                void Parking(string id, string row, int order, string name, string icon, System.Func<bool> selected, System.Func<CrossSection, CrossSection> apply, System.Func<string> value = null) =>
+                    HudRegistry.Register(new HudMenuOption
+                    {
+                        Id = id, Group = "Roads", Row = row, Order = order, Name = name, LucideIcon = icon, IsSelected = selected, Value = value,
+                        Select = () =>
+                        {
+                            CrossSection next = apply(RoadTool.Section);
+                            if (next.Validate().Count == 0) RoadTool.Section = next;
+                            if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
+                        },
+                    });
+                bool HasParking() => RoadTool.Section.Has(LaneType.Parking);
+                for (int i = 0; i < KerbParkingChoices.Layouts.Length; i++)
+                {
+                    ParkingLayout layout = KerbParkingChoices.Layouts[i];
+                    Parking("road.parking." + layout, "parking", 500 + i, KerbParkingChoices.LayoutName(layout), KerbParkingChoices.LayoutIcon(layout),
+                        () => HasParking() && RoadTool.Section.Kerb.Layout == layout, s => KerbParkingChoices.SetLayout(s, layout));
+                }
+
+                for (int i = 0; i < KerbParkingChoices.Uses.Length; i++)
+                {
+                    BayUse use = KerbParkingChoices.Uses[i];
+                    Parking("road.bays." + use, "parking", 510 + i, KerbParkingChoices.UseName(use), KerbParkingChoices.UseIcon(use),
+                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0, s => KerbParkingChoices.ToggleReserved(s, use),
+                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0 ? Translations.T("{0} per 100 m", RoadTool.Section.Kerb.PerHundred(use)) : null);
+                }
+
+                for (int i = 0; i < Chargers.All.Length; i++)
+                {
+                    ChargerKind charger = Chargers.All[i];
+                    Parking("road.charger." + charger, "chargers", 530 + i, KerbParkingChoices.ChargerName(charger), Chargers.Icon(charger),
+                        () => HasParking() && RoadTool.Section.Kerb.EvCharging > 0 && RoadTool.Section.Kerb.Charger == charger,
+                        s => KerbParkingChoices.SetCharger(s, charger));
+                }
             }
 
             if (m_TerraformTool != null)
@@ -377,6 +440,15 @@ namespace OpenSkylines.UI
                 case RoadPresets.CountryLane: return "fence";
                 case RoadPresets.Motorway: return "car";
                 case RoadPresets.PedestrianStreet: return "footprints";
+                case RoadPresets.NarrowStreet: return "brick-wall";
+                case RoadPresets.ServicedStreet: return "plug-zap";
+                case RoadPresets.WideStreet: return "unfold-horizontal";
+                case RoadPresets.TramStreet: return "tram-front";
+                case RoadPresets.TrolleybusAvenue: return "cable-car";
+                case RoadPresets.TrunkRoad: return "route";
+                case RoadPresets.Expressway: return "gauge";
+                case RoadPresets.GravelRoad: return "mountain";
+                case RoadPresets.DirtTrack: return "tractor";
             }
 
             return preset.Class switch
@@ -387,6 +459,7 @@ namespace OpenSkylines.UI
                 RoadClass.Rural => "wheat",
                 RoadClass.Motorway => "car",
                 RoadClass.Footway => "footprints",
+                RoadClass.Trunk => "route",
                 _ => "route",
             };
         }

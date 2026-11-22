@@ -58,6 +58,20 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Kerb stretches: the parking lane and where along it the stretch starts, metres, for drawing the cars.</summary>
         public int KerbLane { get; set; } = -1;
         public float KerbStart { get; set; }
+
+        /// <summary>Kerb length of one bay, metres, and the angle cars stand at to the kerb, degrees (0 parallel).</summary>
+        public float BayMetres { get; set; } = ParkingSupply.KerbBayMetres;
+        public float BayAngle { get; set; }
+
+        /// <summary>Who may park here; private cars only use <see cref="BayUse.General"/> bays.</summary>
+        public BayUse Use { get; set; }
+
+        /// <summary>Charging bays: the charger, and the parking lane's road lane key its power and load are booked under (<see cref="ChargingGrid"/>).</summary>
+        public ChargerKind Charger { get; set; }
+        public long LaneKey { get; set; }
+
+        /// <summary>A charging bay with a free bay and power, that a car can drive to.</summary>
+        public bool CanCharge => Use == BayUse.EvCharging && Reachable && Free > 0 && ChargingGrid.IsPowered(LaneKey);
     }
 
     /// <summary>
@@ -116,14 +130,54 @@ namespace OpenSkylines.Core.Transport
         public int Parked { get { int n = 0; foreach (ParkingPlace p in m_Places) n += p.Parked; return n; } }
         public int Reserved { get { int n = 0; foreach (ParkingPlace p in m_Places) n += p.Reserved; return n; } }
 
-        public int CapacityOf(ParkingPlaceKind kind) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Kind == kind) n += p.Capacity; return n; }
+        /// <summary>General bays of a kind of place (reserved bays are counted by <see cref="BaysFor"/>).</summary>
+        public int CapacityOf(ParkingPlaceKind kind) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Kind == kind && p.Use == BayUse.General) n += p.Capacity; return n; }
+
+        /// <summary>Bays reserved for (or open to) one use.</summary>
+        public int BaysFor(BayUse use) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Use == use) n += p.Capacity; return n; }
         public int ParkedIn(ParkingPlaceKind kind) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Kind == kind) n += p.Parked; return n; }
 
         /// <summary>The nearest reachable place with a free bay within <paramref name="maxMetres"/>, or null.</summary>
-        public ParkingPlace NearestFree(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Free > 0);
+        public ParkingPlace NearestFree(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General);
 
         /// <summary>The nearest reachable place with a parked car within <paramref name="maxMetres"/>, or null: where someone's car waits.</summary>
-        public ParkingPlace NearestParked(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Parked > 0);
+        public ParkingPlace NearestParked(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Parked > 0 && p.Use == BayUse.General);
+
+        /// <summary>
+        /// A charger to stop at on the way from one point to another: among the
+        /// places <paramref name="accept"/> takes within <paramref name="maxFromMetres"/>
+        /// of the start (crow-fly), the one that adds least to the trip, DC
+        /// chargers counted a third nearer (the stop is shorter); ties by index. Null when none.
+        /// </summary>
+        public ParkingPlace ChargingStop(double fromX, double fromZ, double toX, double toZ, double maxFromMetres, Func<ParkingPlace, bool> accept)
+        {
+            ParkingPlace best = null;
+            double bestCost = double.PositiveInfinity;
+            foreach (ParkingPlace p in m_Places)
+            {
+                if (p.Use != BayUse.EvCharging)
+                {
+                    continue;
+                }
+
+                double a = Math.Sqrt((p.X - fromX) * (p.X - fromX) + (p.Z - fromZ) * (p.Z - fromZ));
+                if (a > maxFromMetres || !accept(p))
+                {
+                    continue;
+                }
+
+                double b = Math.Sqrt((toX - p.X) * (toX - p.X) + (toZ - p.Z) * (toZ - p.Z));
+                bool dc = p.Charger == ChargerKind.DcFast || p.Charger == ChargerKind.DcHigh;
+                double cost = (a + b) * (dc ? 2.0 / 3.0 : 1.0);
+                if (cost < bestCost)
+                {
+                    best = p;
+                    bestCost = cost;
+                }
+            }
+
+            return best;
+        }
 
         public ParkingPlace Nearest(double x, double z, double maxMetres, Func<ParkingPlace, bool> accept)
         {

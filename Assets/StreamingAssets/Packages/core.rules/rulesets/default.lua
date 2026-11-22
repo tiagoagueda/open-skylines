@@ -244,10 +244,16 @@ return {
     parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
     underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
     bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+    tram_depot = { cost_per_bay = 1500000, upkeep_per_bay = 25000 },   -- track, wires, substation and workshop share per tram
     bus_stop = { cost = 2000, upkeep = 150 },
     bus_shelter = { cost = 12000, upkeep = 600 },
     parking_fee_per_hour = 1.00,
     street_parking_fee_per_hour = 0,
+    charging_fee_per_kwh = 0.35,        -- municipal kerb chargers, AC (7.4 and 22 kW)
+    fast_charging_fee_per_kwh = 0.55,   -- DC (50 and 150 kW)
+    ev_share = 0.10,                    -- private cars that are electric
+    home_charger_share = 0.60,       -- electric cars with a wallbox at home
+    work_charger_share = 0.25,       -- ... and a charger at work
   },
 
   -- Road code ---------------------------------------------------------------
@@ -267,7 +273,7 @@ return {
       { id = "local",      name = "Local street",   owner = "municipality", urban = true, game_class = "local", speed_limit = 50,  design_speed = 40,  max_grade = 0.12 },
       { id = "avenue",     name = "Avenue",         owner = "municipality", urban = true, game_class = "arterial", speed_limit = 50,  design_speed = 60,  max_grade = 0.08 },
       { id = "municipal",  name = "Municipal road", owner = "municipality", game_class = "rural", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 70,  max_grade = 0.08 },
-      { id = "national",   name = "National road",  owner = "state",        speed_limit = 90,  heavy_speed_limit = 80, design_speed = 90,  max_grade = 0.07 },
+      { id = "national",   name = "National road",  owner = "state",        game_class = "trunk", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 90,  max_grade = 0.07 },
       { id = "expressway", name = "Expressway",     owner = "state",        speed_limit = 100, heavy_speed_limit = 80, design_speed = 100, max_grade = 0.05 },
       { id = "motorway",   name = "Motorway",       owner = "state",        game_class = "motorway",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
     },

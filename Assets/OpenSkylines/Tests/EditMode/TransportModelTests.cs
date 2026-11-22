@@ -50,6 +50,7 @@ namespace OpenSkylines.Tests
                 Assert.That(type.Spaces(type.DefaultLevels), Is.EqualTo(a.ParkingSpaces), $"{type.Id} spaces");
                 Assert.That(type.BusBays, Is.EqualTo(a.BusBays), $"{type.Id} bus bays");
                 Assert.That(type.StopBays, Is.EqualTo(a.StopBays), $"{type.Id} stop bays");
+                Assert.That(type.TramBays, Is.EqualTo(a.TramBays), $"{type.Id} tram bays");
                 Assert.That(type.Jobs, Is.EqualTo(a.Jobs), $"{type.Id} jobs");
                 if (type.IsUnderground)
                 {
