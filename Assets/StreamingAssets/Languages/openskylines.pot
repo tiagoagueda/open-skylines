@@ -1254,6 +1254,30 @@ msgstr ""
 msgid "Ids starting with \"core.\" belong to the game's own packages; use your own name, such as \"yourname.my-buildings\"."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Cycle track with a row of trees"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Street, trees and a cycle track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Two single tracks, different presets"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Dual carriageway with a planted median"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Rural road with a power line alongside"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
+msgid "Two rows of trees"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
 #, csharp-format
 msgid "Unknown road preset '{0}'."
@@ -1277,30 +1301,6 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
 #, csharp-format
 msgid "Unknown prop '{0}'. Type assets props for the list."
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
-msgid "Cycle track with a row of trees"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
-msgid "Street, trees and a cycle track"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
-msgid "Two single tracks, different presets"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
-msgid "Dual carriageway with a planted median"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
-msgid "Rural road with a power line alongside"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
-msgid "Two rows of trees"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
@@ -1357,6 +1357,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 msgid "Build roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Set junctions and tolls"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs

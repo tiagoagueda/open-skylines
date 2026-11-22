@@ -9,6 +9,7 @@ namespace OpenSkylines.Core.Politics
         static readonly Dictionary<string, string> s_Names = new Dictionary<string, string>
         {
             { Permissions.RoadsBuild, Translations.Mark("Build roads") },
+            { Permissions.RoadsTraffic, Translations.Mark("Set junctions and tolls") },
             { Permissions.RoadsDemolish, Translations.Mark("Demolish roads") },
             { Permissions.TerrainShape, Translations.Mark("Shape the ground") },
             { Permissions.PlanningZone, Translations.Mark("Zone land") },
