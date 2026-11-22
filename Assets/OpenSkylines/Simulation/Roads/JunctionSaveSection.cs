@@ -143,11 +143,10 @@ namespace OpenSkylines.Simulation.Roads
                 }
             }
 
-            // Derived data (lanes) rebuilds from the new settings.
-            Entity network = RoadNetworkEditor.GetOrCreateNetwork(em);
-            RoadNetwork version = em.GetComponentData<RoadNetwork>(network);
-            version.Version++;
-            em.SetComponentData(network, version);
+            // Lanes are derived: drop them so they rebuild from what was loaded. The road
+            // version is saved state, so it must stay as core.roads read it.
+            using EntityQuery lanes = em.CreateEntityQuery(typeof(LaneNetworkSingleton));
+            em.DestroyEntity(lanes);
         }
     }
 }
