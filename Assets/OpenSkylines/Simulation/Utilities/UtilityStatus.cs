@@ -21,6 +21,9 @@ namespace OpenSkylines.Simulation.Utilities
 
         /// <summary>Whether anything flows or is supplied through it at all.</summary>
         public bool Live;
+
+        /// <summary>Sewers and drains: it cannot run either way, the ground rises too much for its fall.</summary>
+        public bool NoFall;
     }
 
     /// <summary>How a facility did at the last solve.</summary>
@@ -40,6 +43,14 @@ namespace OpenSkylines.Simulation.Utilities
         public long PowerDraw;
 
         public bool Tripped;
+
+        /// <summary>Treatment works: millilitres per second spilled untreated.</summary>
+        public long Overflow;
+
+        /// <summary>Wells: how the groundwater under it is doing.</summary>
+        public WellState Well;
+
+        public bool IsWell;
     }
 
     /// <summary>Charging bays at the kerb, from the roads' parking layouts, at the last solve.</summary>
@@ -99,6 +110,33 @@ namespace OpenSkylines.Simulation.Utilities
         public static int HighPressure;
         public static int Short;
 
+        public static UtilityTotals Sewage;
+        public static UtilityTotals Storm;
+
+        /// <summary>Buildings whose sewage backs up, or that are on sewers leading nowhere.</summary>
+        public static int SewageBackedUp;
+        public static int SewageNoOutlet;
+
+        /// <summary>Millilitres per second of sewage treated, and spilled untreated by full or unpowered works.</summary>
+        public static long SewageTreated;
+        public static long SewageOverflow;
+
+        /// <summary>Millilitres per second of wastewater soaking into the ground (no sewer, or backing up).</summary>
+        public static long SewageLeaking;
+
+        /// <summary>Millilitres per second of rain reaching drains, sewers or the street, and what the drains could not carry.</summary>
+        public static long StormRunoff;
+        public static long StormBackedUp;
+
+        /// <summary>Buildings and road segments flooded by rain the drains cannot take.</summary>
+        public static int FloodedBuildings;
+        public static readonly HashSet<Entity> FloodedSegments = new HashSet<Entity>();
+
+        public static int WellsLow;
+        public static int WellsPolluted;
+        public static int WellsClosed;
+        public static int WellsDry;
+
         public static WeatherSample Weather;
         public static int SolarPermille;
         public static int RiverPermille;
@@ -118,6 +156,12 @@ namespace OpenSkylines.Simulation.Utilities
             Water = default;
             Chargers = default;
             ChargerPower.Clear();
+            Sewage = default;
+            Storm = default;
+            SewageBackedUp = SewageNoOutlet = FloodedBuildings = 0;
+            SewageTreated = SewageOverflow = SewageLeaking = StormRunoff = StormBackedUp = 0;
+            WellsLow = WellsPolluted = WellsClosed = WellsDry = 0;
+            FloodedSegments.Clear();
             Tripped = Shed = Dry = LowPressure = HighPressure = Short = 0;
             Weather = default;
             SolarPermille = RiverPermille = 0;

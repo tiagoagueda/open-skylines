@@ -60,12 +60,13 @@ namespace OpenSkylines.Simulation.Utilities
         uint m_Version = uint.MaxValue;
         uint m_RoadVersion = uint.MaxValue;
         int m_ConsumerOrder = -1;
+        uint m_TractionVersion = uint.MaxValue;
         long m_NextSolveMs = long.MinValue;
         long m_LastSolveMs = long.MinValue;
         bool m_PowerOutage;
         bool m_WaterOutage;
 
-        /// <summary>Water each plant handled at the last solve, mL/s; sets its power draw at the next.</summary>
+        /// <summary>Water (or sewage) each plant or pump handled at the last solve, mL/s; sets its power draw at the next.</summary>
         readonly Dictionary<Entity, long> m_PlantFlow = new Dictionary<Entity, long>();
 
         EntityQuery m_Points, m_Lines, m_Facilities, m_Consumers, m_Segments, m_Clock, m_Weather;
@@ -90,7 +91,7 @@ namespace OpenSkylines.Simulation.Utilities
             uint roadVersion = RoadNetworkEditor.GetVersion(EntityManager);
             int consumerOrder = m_Consumers.GetCombinedComponentOrderVersion(false);
 
-            bool changed = version != m_Version || roadVersion != m_RoadVersion || consumerOrder != m_ConsumerOrder;
+            bool changed = version != m_Version || roadVersion != m_RoadVersion || consumerOrder != m_ConsumerOrder || TractionPower.Version != m_TractionVersion;
             if (!changed && clock.CalendarMs < m_NextSolveMs)
             {
                 return;
@@ -100,6 +101,7 @@ namespace OpenSkylines.Simulation.Utilities
             m_Version = version;
             m_RoadVersion = roadVersion;
             m_ConsumerOrder = consumerOrder;
+            m_TractionVersion = TractionPower.Version;
             Solve(clock, networks);
             m_NextSolveMs = (GameCalendar.FloorDiv(clock.CalendarMs, SolveIntervalMs) + 1) * SolveIntervalMs;
         }
@@ -263,7 +265,7 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 UtilityLine line = lines[i];
                 LineType type = UtilityCatalog.Line(line.Type.ToString());
-                if (type == null || !pointIndex.TryGetValue(line.A, out int ia) || !pointIndex.TryGetValue(line.B, out int ib))
+                if (type == null || UtilityCatalog.IsGravity(type.Kind) || !pointIndex.TryGetValue(line.A, out int ia) || !pointIndex.TryGetValue(line.B, out int ib))
                 {
                     continue;
                 }
@@ -415,11 +417,28 @@ namespace OpenSkylines.Simulation.Utilities
                 chargers.Add((segment, node < 0 ? -1 : power.Graph.AddConsumer(node, math.max(1, watts), priority: 0, tag: segment.Index), bays, watts));
             }
 
+            // Traction substations of tram and trolleybus depots, on medium or low voltage.
+            List<(Entity depot, float3 at, long watts)> traction = TractionPower.Loads();
+            var tractionConsumer = new int[traction.Count];
+            for (int i = 0; i < traction.Count; i++)
+            {
+                int node = power.Attach(traction[i].at, TractionPower.Reach, e => e.Rating <= PlantMaxRating);
+                tractionConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node, traction[i].watts, TractionPower.Priority, tag: traction[i].depot.Index);
+            }
+
             PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
+            TractionPower.ClearPowered();
+            for (int i = 0; i < traction.Count; i++)
+            {
+                TractionPower.SetPowered(traction[i].depot, tractionConsumer[i] >= 0 && pr.Consumer[tractionConsumer[i]] == PowerService.On);
+            }
 
             bool Powered(Entity facility) => plantConsumer.TryGetValue(facility, out int ci) && ci >= 0 && pr.Consumer[ci] == PowerService.On;
 
             // Water facilities.
+            GroundwaterField groundwater = GroundwaterSession.Field;
+            IGroundwaterGeology geology = GroundwaterSession.Geology;
+            var wellState = new Dictionary<Entity, WellState>();
             var waterSource = new Dictionary<Entity, int>();
             var reservoirIndex = new Dictionary<Entity, int>();
             var pumpLink = new Dictionary<Entity, int>();
@@ -449,6 +468,13 @@ namespace OpenSkylines.Simulation.Utilities
                         {
                             // Abstraction licences shrink in the dry season.
                             cap = cap * math.min(1000, river * 2) / 1000;
+                        }
+
+                        if (f.Type.WellDepthM > 0)
+                        {
+                            // Wells pump what the groundwater under them gives now.
+                            cap = groundwater.WellCapacity(geology, f.Data.Position.x, f.Data.Position.z, f.Type.WellDepthM, f.Type.Boreholes, cap, out WellState ws);
+                            wellState[f.Entity] = ws;
                         }
 
                         if (f.Type.WhPerM3 > 0 && !Powered(f.Entity))
@@ -493,6 +519,42 @@ namespace OpenSkylines.Simulation.Utilities
 
             WaterResult wr = WaterSolver.Solve(water.Graph);
 
+            // Sewers and storm drains take what the buildings let out; wells draw down the groundwater.
+            var wastewater = new long[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                wastewater[i] = waterConsumer[i] < 0 ? 0 : DrainageSolver.Wastewater(wr.ConsumerFlow[waterConsumer[i]]);
+            }
+
+            DrainageOutcome drainage = SolveDrainage(em, facilities, pointEntities, points, pointIndex, lineEntities, lines,
+                segmentEntities, segments, consumers, wastewater, weather, elapsedMs, Powered);
+
+            var pumping = new List<GroundwaterFlux>();
+            int wellsLow = 0, wellsPolluted = 0, wellsClosed = 0, wellsDry = 0;
+            float3? wellAt = null;
+            foreach (FacilityRef f in facilities)
+            {
+                if (!wellState.TryGetValue(f.Entity, out WellState ws))
+                {
+                    continue;
+                }
+
+                if (waterSource.TryGetValue(f.Entity, out int si) && wr.SourceOutput[si] > 0)
+                {
+                    pumping.Add(new GroundwaterFlux(f.Data.Position.x, f.Data.Position.z, wr.SourceOutput[si]));
+                }
+
+                switch (ws)
+                {
+                    case WellState.LowWater: wellsLow++; break;
+                    case WellState.Polluted: wellsPolluted++; break;
+                    case WellState.Closed: wellsClosed++; wellAt ??= f.Data.Position; break;
+                    case WellState.Dry: wellsDry++; wellAt ??= f.Data.Position; break;
+                }
+            }
+
+            StepGroundwater(groundwater, elapsedMs, weather, pumping, drainage);
+
             // ---- write back: consumers
             int tripped = 0, shed = 0, dry = 0, low = 0, high = 0, shortWater = 0;
             var powerTotals = new UtilityTotals { Demand = pr.TotalDemand, Served = pr.TotalServed, Capacity = pr.TotalCapacity, Consumers = consumers.Length };
@@ -507,8 +569,12 @@ namespace OpenSkylines.Simulation.Utilities
                     Water = waterConsumer[i] < 0 ? WaterService.NotConnected : wr.Consumer[waterConsumer[i]],
                     WaterPressureKpa = waterConsumer[i] < 0 ? 0 : wr.ConsumerPressureKpa[waterConsumer[i]],
                 };
+                s.Sewage = drainage.Sewage[i];
+                s.Storm = drainage.Storm[i];
                 s.PowerOutageSinceMs = s.HasPower ? 0 : old.PowerOutageSinceMs != 0 ? old.PowerOutageSinceMs : now;
                 s.WaterOutageSinceMs = s.HasWater ? 0 : old.WaterOutageSinceMs != 0 ? old.WaterOutageSinceMs : now;
+                bool sewageProblem = s.Sewage == DrainService.BackedUp || s.Sewage == DrainService.NoOutlet;
+                s.SewageOutageSinceMs = !sewageProblem ? 0 : old.SewageOutageSinceMs != 0 ? old.SewageOutageSinceMs : now;
                 em.SetComponentData(consumerEntities[i], s);
 
                 switch (s.Power)
@@ -565,9 +631,27 @@ namespace OpenSkylines.Simulation.Utilities
                     em.SetComponentData(f.Entity, data);
                 }
 
+                if (wellState.TryGetValue(f.Entity, out WellState well))
+                {
+                    st.IsWell = true;
+                    st.Well = well;
+                }
+
+                if (drainage.Facilities.TryGetValue(f.Entity, out FacilityStatus drain))
+                {
+                    st = drain;
+                }
+
+                if (drainage.Stored.TryGetValue(f.Entity, out long stored))
+                {
+                    UtilityFacility data = f.Data;
+                    data.StoredLitres = stored;
+                    em.SetComponentData(f.Entity, data);
+                }
+
                 if (f.Type.WhPerM3 > 0)
                 {
-                    m_PlantFlow[f.Entity] = math.abs(st.Output);
+                    m_PlantFlow[f.Entity] = drainage.PlantFlow.TryGetValue(f.Entity, out long handled) ? handled : math.abs(st.Output);
                 }
 
                 UtilityStatus.Facilities[f.Entity] = st;
@@ -586,6 +670,11 @@ namespace OpenSkylines.Simulation.Utilities
                 UtilityStatus.Modules[key] = LinkStatus(kind == UtilityKind.Power ? power.Graph : water.Graph, link, pr, wr);
             }
 
+            WriteDrainageStatus(drainage);
+            UtilityStatus.WellsLow = wellsLow;
+            UtilityStatus.WellsPolluted = wellsPolluted;
+            UtilityStatus.WellsClosed = wellsClosed;
+            UtilityStatus.WellsDry = wellsDry;
             UtilityStatus.Power = powerTotals;
             var chargerTotals = new ChargerTotals();
             UtilityStatus.ChargerPower.Clear();
@@ -614,6 +703,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Revision++;
 
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
+            NotifyDrainage(now, drainage, wellsClosed, wellsDry, wellAt);
         }
 
         /// <summary>
@@ -625,7 +715,9 @@ namespace OpenSkylines.Simulation.Utilities
         {
             if (m_Weather.TryGetSingleton(out WeatherNow w))
             {
-                weather = new WeatherSample((int)math.round(w.State.Temperature * 10f), (int)math.round(math.saturate(w.State.CloudCover) * 1000f));
+                float rain = w.State.PrecipitationKind == PrecipitationKind.Snow ? 0f : w.State.PrecipitationRate;
+                weather = new WeatherSample((int)math.round(w.State.Temperature * 10f), (int)math.round(math.saturate(w.State.CloudCover) * 1000f),
+                    (int)math.round(math.max(0f, rain) * 10f), (int)math.round(math.max(0f, WeatherEffects.RunoffPerSquareMetre(w.State)) * 10f));
                 double elevation = SkySession.SkyAt(clock.CalendarMs).Sun.ElevationDegrees;
                 solarPermille = (int)math.clamp(math.round(WeatherEffects.SolarIrradiance(elevation, w.State.CloudCover)), 0f, 1000f);
                 return;

@@ -212,7 +212,11 @@ in 100 % and the maximums must reach it. Parking keys: `per_home`,
 `per_100m2_housing`, `per_100m2_shops`, `per_100m2_offices`,
 `per_100m2_industry`. How long building takes is ruleset-wide:
 `construction = { base_days = 120, days_per_basement_level = 25,
-days_per_floor = 30, days_per_100m2 = 1 }`. See
+days_per_floor = 30, days_per_100m2 = 1 }`. Demolition has its own rates in
+the same table: `demolition_base_days = 7, demolition_days_per_floor = 4,
+demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3`
+(a house two to three weeks, a six-storey block about two months, a tower
+half a year). See
 [design/LAND.md](design/LAND.md) for how the game uses them.
 
 ### Services and networks
@@ -239,14 +243,16 @@ game uses: `police`, `fire`, `health`, `education_primary`,
 `education_secondary`, `higher_education`, `garbage`, `parks`,
 `deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
 `prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
-`medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`,
-`collection`), `waste`, `rail` (`heavy`, `commuter`, `high_speed`, `metro`, `light_rail`, `tram`),
+`medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`:
+works and interceptors, `collection`: street sewers and lift stations, `storm`: storm drains,
+outfalls and retention basins), `waste`, `rail` (`heavy`, `commuter`, `high_speed`, `metro`, `light_rail`, `tram`),
 `transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
 stops), `parking` (`off_street`: public car parks; `street`: kerbside
 parking). The player builds car parks when `parking.off_street` is the
-municipality's, and depots and stops when `transit.bus` is.
+municipality's, bus depots and stops when `transit.bus` is, and tram depots
+when `rail.tram` is.
 
-### Car parks, bus depots and stops
+### Car parks, depots and stops
 
 ```lua
 transport_facilities = {
@@ -254,6 +260,7 @@ transport_facilities = {
   parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
   underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
   bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+  tram_depot = { cost_per_bay = 1500000, upkeep_per_bay = 25000 },
   bus_stop = { cost = 2000, upkeep = 150 },
   bus_shelter = { cost = 12000, upkeep = 600 },
   parking_fee_per_hour = 1.00,          -- municipal car parks
@@ -262,7 +269,7 @@ transport_facilities = {
 ```
 
 Building costs are in euros (`cost_per_space` for each bay on a level,
-`cost_per_bay` for each bus a depot holds, `cost` for the whole thing);
+`cost_per_bay` for each bus or tram a depot holds, `cost` for the whole thing);
 `upkeep*` are euros a year, paid monthly. An underground car park pays
 `cost_per_space` for every bay of every level, each level below the first
 `deeper_level_premium` dearer than the one above (0.15: the second level costs
@@ -271,17 +278,65 @@ keeps the game's defaults, which are the ones above. A car parked in a
 municipal car park, or on a kerb where `street_parking_fee_per_hour` is set,
 pays the charge for its stay into the municipal budget (`fee:parking`).
 
+### Public transport
+
+```lua
+transit = {
+  fares = {
+    kind = "flat",              -- flat, distance or free
+    single = 1.80,              -- a single ticket (the base of a distance fare)
+    per_km = 0,                 -- distance fares: per kilometre ridden
+    max_single = 0,             -- cap on a single (0: none)
+    integrated = true,          -- one ticket covers changes within transfer_minutes
+    transfer_minutes = 60,
+    monthly_pass = 40.00,       -- 0: no pass
+    child_max_age = 12, senior_min_age = 65,
+    child_discount = 1.0, student_discount = 0.25, senior_discount = 0.5,
+  },
+  mode_choice = {
+    value_of_time = 10.00,      -- euros an hour
+    car_cost_per_km = 0.12,
+    car_park_minutes = 5,
+    walk_bias = 0, bike_bias = -15, car_bias = 0, transit_bias = -5,   -- minutes
+  },
+  operators = {
+    municipal = { name = "Municipal transport company", kind = "municipal" },
+    concession = { name = "Concessionaire", kind = "concession", contract = "gross_cost", price_per_km = 3.20 },
+  },
+  default_operator = { bus = "municipal" },
+  max_wait_minutes = 30,
+},
+```
+
+Fares are the same for every mode; a commuter pays a 44th of the monthly
+pass a trip when that is cheaper than singles. Discounts are fractions off
+the price (1.0 is free). `mode_choice` sets how people choose between walking,
+cycling, driving and public transport: the biases are minutes a person would
+travel longer to use the mode (a cycling country might set `bike_bias = 5`).
+Operators are `municipal` (the municipality keeps the fares and pays every
+cost), `concession` (a private company paid `price_per_km` a bus-km: on a
+`gross_cost` contract the municipality keeps the fares, on `net_cost` the
+operator does) or `authority` (a regional or state operator: the municipality
+neither pays nor earns). `default_operator` names the operator new lines of a
+mode get (`bus`, `trolleybus`, `coach`, `tram`, `light_rail`, `metro`,
+`commuter_rail`, `heavy_rail`, `high_speed_rail`, `ferry`, `cable_car`).
+People give up waiting after `max_wait_minutes`. Every entry is optional; what
+is left out keeps the defaults above. See [TRANSIT.md](TRANSIT.md).
+
 ### Railways
 
 ```lua
 rail = {
-  gauges = { standard = 1435, iberian = 1668 },   -- the gauges presets come in (mm)
+  gauges = { metre = 1000, standard = 1435, iberian = 1668 },   -- the gauges presets come in (mm)
   dual_gauge = { "iberian+standard" },             -- gauges that can share a track (a third rail)
   dual_gauge_premium = 1.5,      -- dual-gauge track costs 150 % more to build and keep
   dual_gauge_max_speed = 160,    -- km/h
   third_rail_max_speed = 160,    -- km/h; kinds faster than this get no third-rail presets
+  narrow_gauge_max_speed = 100,  -- km/h, track narrower than standard gauge
+  narrow_gauge_min_radius = 60,  -- metres: narrow gauge may curve tighter than the kind's min_radius
   heavy = {
     gauge = "iberian",           -- a gauge name or millimetres: the kind's own gauge
+    other_gauges = { "standard", "metre" },   -- other gauges offered; left out, every one in gauges
     overhead = { "25kV 50Hz", "3kV DC" },   -- systems offered as presets, the kind's own first
     third_rail = { "750V DC" },
     design_speed = 160,          -- km/h
@@ -461,6 +516,8 @@ is wrong.
 | `unemployment_rate` | fraction | Unemployed as a share of the labour force |
 | `power_supplied` | fraction | Share of electricity demand met |
 | `water_supplied` | fraction | Share of drinking water demand met |
+| `sewage_collected` | fraction | Share of wastewater the sewers carry away |
+| `sewage_treated` | fraction | Share of collected sewage treated rather than spilled |
 
 A statistic no system provides yet reads 0, and `game.has_stat` says
 false. Naming a statistic that does not exist is an error, so typos show

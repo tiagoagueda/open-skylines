@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using OpenSkylines.Commands;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
@@ -13,6 +14,7 @@ using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Scripting;
 using OpenSkylines.Simulation;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -77,6 +79,7 @@ namespace OpenSkylines.UI
             GameSpeed.Reset();
 
             MapSession.Open(map, mapName, mapFolder);
+            PlaceRealWorldAssets();
             NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Notable,
                 Translations.T("Welcome to {0}", mapName),
                 setup.Mode == GameMode.Sandbox || Scenarios.Current == null
@@ -100,6 +103,23 @@ namespace OpenSkylines.UI
 
             SceneManager.LoadScene(CityScene);
             return true;
+        }
+
+        /// <summary>
+        /// On a map made from a real place, queues the placing of every asset
+        /// whose [location] lies on it (a landmark where it stands in reality,
+        /// docs/ASSETS.md "Real-world location"). Only for a new game: a saved
+        /// game keeps what the player left standing.
+        /// </summary>
+        static void PlaceRealWorldAssets()
+        {
+            if (!MapSession.HasMap) return;
+            MapDefinition d = MapSession.Current.Definition;
+            if (!d.IsGeographic) return;
+            foreach ((CatalogAsset asset, double x, double z, double heading) in AssetCatalog.Current.LocatedOn(d.CentreLatitude, d.CentreLongitude, d.Width, d.Length))
+            {
+                CommandQueue.Enqueue(new PlaceAssetsCommand(asset.FullId, new float2((float)x, (float)z), (float)heading));
+            }
         }
 
         /// <summary>Leaves the city for the start menu, throwing the world away.</summary>

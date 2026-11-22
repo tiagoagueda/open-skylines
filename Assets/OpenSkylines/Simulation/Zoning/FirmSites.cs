@@ -94,11 +94,11 @@ namespace OpenSkylines.Simulation.Zoning
             return false;
         }
 
-        /// <summary>Finished buildings with premises (a site under construction cannot take a firm yet).</summary>
+        /// <summary>Finished buildings with premises (a site under construction cannot take a firm yet, one coming down no longer can).</summary>
         EntityQuery Query() => m_EntityManager.CreateEntityQuery(new EntityQueryDesc
         {
             All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<FirmSiteSlot>() },
-            None = new[] { ComponentType.ReadOnly<UnderConstruction>() },
+            None = new[] { ComponentType.ReadOnly<UnderConstruction>(), ComponentType.ReadOnly<UnderDemolition>() },
         });
 
         /// <summary>A firm asking for commercial land also fits a mixed town centre; anything else must match.</summary>

@@ -6,7 +6,7 @@ namespace OpenSkylines.UI
 {
     /// <summary>
     /// The parking and bus menus on the toolbar: one button each, opening the
-    /// car parks, or the depot, stops, lines and removal. Each tool is a
+    /// car parks, or the bus and tram depots, stops, lines and removal. Each tool is a
     /// pictogram; its name and what it costs are in the tooltip and the hint.
     /// </summary>
     public static class TransportHud
@@ -39,6 +39,7 @@ namespace OpenSkylines.UI
             Place("bus.depot", buses, 41, Translations.Mark("Bus depot"), IconKind.BusDepot, Features.Bus);
             Place("bus.stop", buses, 41, Translations.Mark("Bus stop"), IconKind.BusStop, Features.Bus);
             Place("bus.shelter", buses, 41, Translations.Mark("Bus stop with a shelter"), IconKind.BusShelter, Features.Bus);
+            Place("tram.depot", buses, 41, Translations.Mark("Tram depot"), IconKind.TramDepot, Features.Tram);
             HudRegistry.Register(new HudTool
             {
                 Id = "transport.bus.line", Group = buses, Order = 41, Name = Translations.Mark("Bus line"), Icon = IconKind.BusLine, Feature = Features.Bus,

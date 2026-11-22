@@ -66,6 +66,13 @@ namespace OpenSkylines.Core.Roads.Lanes
                 {
                     LaneSpec spec = seg.Section.Lanes[i];
                     float offset = seg.Section.LaneOffset(i);
+
+                    // Trams keep to their own side: where it is not the road's, each track carries the other direction.
+                    if (spec.Type == LaneType.LightRail && input.TramSide != input.Side && spec.Direction != LaneDirection.Both)
+                    {
+                        spec.Direction = spec.Direction == LaneDirection.Forward ? LaneDirection.Backward : LaneDirection.Forward;
+                    }
+
                     bool backward = spec.Direction == LaneDirection.Backward;
                     Bezier3 curve = backward ? centre.Reversed().Offset(-offset) : centre.Offset(offset);
                     lanes.Add(new NetLane
@@ -79,6 +86,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Allowed = spec.Type.Allowed(),
                         Turns = spec.Turns,
                         Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
+                        Overhead = seg.Section.Overhead,
+                        GaugeMm = spec.Type == LaneType.LightRail ? seg.Section.TrackGaugeMm : 0,
                         Curve = curve,
                         Length = math.max(0.1f, curve.Length()),
                         Width = spec.Width,

@@ -135,9 +135,11 @@ namespace OpenSkylines.Core.Assets
         public int BusBays;
         /// <summary>Bus stops: buses that can stop at once.</summary>
         public int StopBays;
+        /// <summary>Tram depots: trams it holds overnight.</summary>
+        public int TramBays;
 
         /// <summary>True when the asset has a [transport] table: a car park, a depot or a stop.</summary>
-        public bool HasTransport => ParkingSpaces != 0 || ParkingLevels != 0 || BusBays != 0 || StopBays != 0;
+        public bool HasTransport => ParkingSpaces != 0 || ParkingLevels != 0 || BusBays != 0 || StopBays != 0 || TramBays != 0;
 
         /// <summary>
         /// Vehicles only: what the vehicle is for (<see cref="VehicleRoles"/>): traffic
@@ -147,10 +149,32 @@ namespace OpenSkylines.Core.Assets
         public string Role = string.Empty;
 
         /// <summary>
+        /// Vehicles only: performance, capacity detail, energy, emissions and
+        /// costs (the rest of [vehicle] and the [vehicle_*] tables). Keys a file
+        /// leaves out take the defaults for its role.
+        /// </summary>
+        public VehicleSpec Spec = new VehicleSpec();
+
+        /// <summary>
         /// Optional pictogram for the game's menus: a Lucide icon name ("trees", "sofa").
         /// Empty: the game picks one from the type.
         /// </summary>
         public string Icon = string.Empty;
+
+        /// <summary>
+        /// Landmarks: at most one on a map ([landmark] unique). A real building
+        /// exists once; placing it again is refused (PlaceAssetsCommand).
+        /// </summary>
+        public bool Unique;
+
+        /// <summary>Landmarks: the real thing's own name in its own language ("Torre de Telecomunicações de Monsanto"); empty when none.</summary>
+        public string RealName = string.Empty;
+
+        /// <summary>Where it stands in the real world ([location]); null when it stands for nothing real. Real maps place it there by themselves.</summary>
+        public AssetLocation Location;
+
+        /// <summary>TV, radio and mobile services it transmits ([broadcast]); null when none.</summary>
+        public BroadcastSpec Broadcast;
 
         /// <summary>What a vehicle can be for. Traffic uses car, van, lorry, bus and bicycle so far.</summary>
         public static readonly string[] VehicleRoles =
@@ -288,6 +312,7 @@ namespace OpenSkylines.Core.Assets
                 w.Set("passengers", Passengers);
                 w.Set("cargo_t", Round(CargoTonnes));
                 if (!string.IsNullOrEmpty(Role)) w.Set("role", Role);
+                Spec.Write(w);
                 return w.ToString();
             }
 
@@ -306,7 +331,43 @@ namespace OpenSkylines.Core.Assets
                 if (ParkingSpaces != 0) w.Set("parking_spaces", ParkingSpaces);
                 if (ParkingLevels != 0) w.Set("parking_levels", ParkingLevels);
                 if (BusBays != 0) w.Set("bus_bays", BusBays);
+                if (TramBays != 0) w.Set("tram_bays", TramBays);
                 if (StopBays != 0) w.Set("stop_bays", StopBays);
+            }
+
+            if (Unique || RealName.Length > 0)
+            {
+                w.Table("landmark");
+                w.Set("unique", Unique);
+                if (RealName.Length > 0) w.Set("real_name", RealName);
+            }
+
+            if (Location != null)
+            {
+                w.Table("location");
+                w.Set("latitude", Location.Latitude);
+                w.Set("longitude", Location.Longitude);
+                if (!double.IsNaN(Location.HeadingDegrees)) w.Set("heading_deg", Location.HeadingDegrees);
+                if (!double.IsNaN(Location.ElevationMetres)) w.Set("elevation_m", Round(Location.ElevationMetres));
+                if (Location.Osm.Length > 0) w.Set("osm", Location.Osm);
+            }
+
+            if (Broadcast != null && Broadcast.IsSet)
+            {
+                BroadcastSpec b = Broadcast;
+                w.Table("broadcast");
+                w.Set("antenna_height_m", Round(b.AntennaHeightMetres));
+                void Service(string prefix, string count, BroadcastService s)
+                {
+                    if (!s.IsSet) return;
+                    w.Set(prefix + "_range_km", s.RangeKm);
+                    if (s.ErpKw > 0) w.Set(prefix + "_erp_kw", s.ErpKw);
+                    if (s.Channels > 0) w.Set(count, s.Channels);
+                }
+
+                Service("tv", "tv_channels", b.Tv);
+                Service("radio", "radio_stations", b.Radio);
+                Service("mobile", "mobile_operators", b.Mobile);
             }
 
             return w.ToString();
@@ -388,6 +449,14 @@ namespace OpenSkylines.Core.Assets
                 {
                     throw new ModException($"{a.Id}: unknown vehicle role '{a.Role}' (expected {string.Join(", ", VehicleRoles)})");
                 }
+
+                VehicleSpec defaults = VehicleSpec.Defaults(a.Role.Length > 0 ? a.Role : GuessRole(a), a.Mode, a.Passengers, a.CargoTonnes, a.DepthMetres);
+                a.Spec = VehicleSpec.Read(a.Id, defaults, v, Table(a.Id, t, "vehicle_performance"), Table(a.Id, t, "vehicle_energy"),
+                    Table(a.Id, t, "vehicle_emissions"), Table(a.Id, t, "vehicle_costs"), Num, Str);
+                if (!v.ContainsKey("passengers"))
+                {
+                    a.Passengers = a.Spec.Passengers;
+                }
             }
 
             Dictionary<string, object> transport = Table(a.Id, t, "transport");
@@ -395,6 +464,53 @@ namespace OpenSkylines.Core.Assets
             a.ParkingLevels = (int)Num(a.Id, transport, "parking_levels", a.ParkingSpaces > 0 ? 1 : 0);
             a.BusBays = (int)Num(a.Id, transport, "bus_bays", 0);
             a.StopBays = (int)Num(a.Id, transport, "stop_bays", 0);
+            a.TramBays = (int)Num(a.Id, transport, "tram_bays", 0);
+
+            Dictionary<string, object> landmark = Table(a.Id, t, "landmark");
+            if (landmark.TryGetValue("unique", out object unique))
+            {
+                a.Unique = unique as bool? ?? throw new ModException($"{a.Id}: [landmark] unique must be true or false");
+            }
+
+            a.RealName = Str(landmark, "real_name") ?? string.Empty;
+
+            if (t.ContainsKey("location"))
+            {
+                Dictionary<string, object> loc = Table(a.Id, t, "location");
+                if (!loc.ContainsKey("latitude") || !loc.ContainsKey("longitude"))
+                {
+                    throw new ModException($"{a.Id}: [location] needs a latitude and a longitude");
+                }
+
+                a.Location = new AssetLocation
+                {
+                    Latitude = Num(a.Id, loc, "latitude", 0),
+                    Longitude = Num(a.Id, loc, "longitude", 0),
+                    HeadingDegrees = Num(a.Id, loc, "heading_deg", double.NaN),
+                    ElevationMetres = Num(a.Id, loc, "elevation_m", double.NaN),
+                    Osm = Str(loc, "osm") ?? string.Empty,
+                };
+            }
+
+            if (t.ContainsKey("broadcast"))
+            {
+                Dictionary<string, object> b = Table(a.Id, t, "broadcast");
+                BroadcastService Service(BroadcastKind kind, string prefix, string count) => new BroadcastService
+                {
+                    Kind = kind,
+                    RangeKm = Num(a.Id, b, prefix + "_range_km", 0),
+                    ErpKw = Num(a.Id, b, prefix + "_erp_kw", 0),
+                    Channels = (int)Num(a.Id, b, count, 0),
+                };
+
+                a.Broadcast = new BroadcastSpec
+                {
+                    AntennaHeightMetres = Num(a.Id, b, "antenna_height_m", a.HeightMetres),
+                    Tv = Service(BroadcastKind.Tv, "tv", "tv_channels"),
+                    Radio = Service(BroadcastKind.Radio, "radio", "radio_stations"),
+                    Mobile = Service(BroadcastKind.Mobile, "mobile", "mobile_operators"),
+                };
+            }
 
             // Vehicles stand on the ground (or float, or fly): nothing of them is underground.
             Dictionary<string, object> under = Table(a.Id, t, "underground");

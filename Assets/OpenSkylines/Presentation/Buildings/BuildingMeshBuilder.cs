@@ -9,8 +9,9 @@ namespace OpenSkylines.Presentation.Buildings
     /// <summary>
     /// Turns generated buildings into stylised meshes at true scale: walls in
     /// a palette colour, a shop front on the ground floor, window bands on
-    /// each floor, a gable or flat roof; building sites as a dug pit, then a
-    /// concrete frame rising with the work, with a crane on tall ones.
+    /// each floor, a gable or flat roof; building and demolition sites in
+    /// the stages of <see cref="SiteStages"/> (hoarding, dug ground, frame,
+    /// scaffolding, crane mast, rubble).
     /// One submesh per material slot.
     /// </summary>
     public sealed class BuildingMeshBuilder
@@ -24,7 +25,11 @@ namespace OpenSkylines.Presentation.Buildings
         public const int Earth = WallSlots + 5;
         public const int Crane = WallSlots + 6;
         public const int Windows = WallSlots + 7;
-        public const int SlotCount = WallSlots + 8;
+        public const int Hoarding = WallSlots + 8;
+        public const int Scaffold = WallSlots + 9;
+        public const int Netting = WallSlots + 10;
+        public const int Rubble = WallSlots + 11;
+        public const int SlotCount = WallSlots + 12;
 
         public static readonly Color[] SlotColours =
         {
@@ -33,6 +38,8 @@ namespace OpenSkylines.Presentation.Buildings
             new Color(0.20f, 0.27f, 0.33f), new Color(0.66f, 0.28f, 0.20f), new Color(0.45f, 0.46f, 0.48f),
             new Color(0.70f, 0.74f, 0.78f), new Color(0.74f, 0.73f, 0.70f), new Color(0.42f, 0.33f, 0.25f),
             new Color(0.95f, 0.75f, 0.15f), new Color(0.28f, 0.34f, 0.40f),
+            new Color(0.20f, 0.36f, 0.30f), new Color(0.62f, 0.64f, 0.66f), new Color(0.30f, 0.48f, 0.42f),
+            new Color(0.55f, 0.52f, 0.48f),
         };
 
         readonly List<Vector3> m_Vertices = new List<Vector3>();
@@ -98,32 +105,199 @@ namespace OpenSkylines.Presentation.Buildings
             else AddBox(new Rect2(f.Centre, f.Forward, f.HalfSize), eaves, eaves + b.RoofHeight, FlatRoof);
         }
 
-        /// <summary>A building site, progress 0 to 1.</summary>
-        public void AddSite(in Building b, float progress, float lowestGround)
+        /// <summary>
+        /// A building or demolition site as <see cref="SiteStages"/> describes
+        /// it: hoarding round the plot, the dug ground, basement slab, the
+        /// bare frame (floor slabs and columns), scaffolding (netted on a
+        /// demolition), a tower crane's mast and a rubble heap. The finished
+        /// building itself, when the look shows it, the crane's turning jib
+        /// and the site kit are drawn by the caller.
+        /// </summary>
+        public void AddSite(in Building b, in SiteLook look, float lowestGround)
         {
             Rect2 f = b.Footprint;
             float ground = b.GroundLevel;
-            const float dig = 0.15f;
 
-            // The pit stays visible as dark earth around the frame until the work is done.
-            var pit = new Rect2(f.Centre, f.Forward, f.HalfSize + 1f);
-            AddBox(pit, math.min(lowestGround, ground) - 0.2f, ground + 0.06f, Earth);
-            if (progress < dig) return;
-
-            float t = (progress - dig) / (1f - dig);
-            float height = math.max(0.5f, b.WallHeight * t);
-            AddBox(f, ground, ground + height, Concrete);
-
-            if (b.Floors >= 3)
+            if (look.Hoarding)
             {
-                // A tower crane beside the building, taller than it will be.
-                float mastHeight = b.Height + 8f;
-                float2 at = f.Point(new float2(f.HalfSize.x + 3f, -f.HalfSize.y * 0.5f));
-                AddBox(new Rect2(at, f.Forward, new float2(0.8f, 0.8f)), ground, ground + mastHeight, Crane);
-                float jib = math.max(f.HalfSize.x, f.HalfSize.y) * 2f + 6f;
-                float2 jibCentre = at - f.Right * (jib * 0.5f - 4f);
-                AddBox(new Rect2(jibCentre, f.Forward, new float2(jib * 0.5f, 0.6f)), ground + mastHeight - 1.5f, ground + mastHeight, Crane);
+                // 2.4 m site hoarding just inside the plot edge.
+                Rect2 plot = b.Plot;
+                var inner = new Rect2(plot.Centre, plot.Forward, plot.HalfSize - 0.3f);
+                AddFence(inner, PlotGround(lowestGround, ground), 2.4f, 0.08f, Hoarding);
             }
+
+            // Bare, worked ground over the footprint and a margin, until the building or its slab covers it.
+            bool slabDone = look.FloorsUp > 0 || look.ShowBuilding;
+            if (!slabDone)
+            {
+                var pad = new Rect2(f.Centre, f.Forward, f.HalfSize + 1f);
+                AddBox(pad, math.min(lowestGround, ground) - 0.2f, ground + 0.06f, Earth);
+            }
+
+            if (look.PitDepth > 0f && !look.IsDemolition)
+            {
+                // Spoil heap beside the pit, growing with the dig.
+                float heap = math.min(4f, look.PitDepth * 0.6f);
+                float2 at = f.Point(new float2(-f.HalfSize.x * 0.5f, -f.HalfSize.y - 2.5f));
+                AddHeap(new Rect2(at, f.Forward, new float2(math.max(2f, f.HalfSize.x * 0.4f), 2f)), ground, heap, Earth);
+            }
+
+            if (look.Phase == SitePhase.Foundations && look.PitDepth > 0f)
+            {
+                // The slab spreads back to front as the foundations are cast.
+                float share = math.saturate(1f - look.BasementTopDepth / look.PitDepth);
+                if (share > 0.02f)
+                {
+                    float depth = f.HalfSize.y * share;
+                    var cast = new Rect2(f.Point(new float2(0f, -f.HalfSize.y + depth)), f.Forward, new float2(f.HalfSize.x, depth));
+                    AddBox(cast, ground - 0.1f, ground + 0.25f, Concrete);
+                }
+            }
+
+            if (look.FloorsUp > 0 && !look.ShowBuilding)
+            {
+                AddFrame(b, look.FloorsUp, look.FrameHeight, lowestGround);
+            }
+
+            if (look.ScaffoldHeight > 0f)
+            {
+                var around = new Rect2(f.Centre, f.Forward, f.HalfSize + 0.9f);
+                AddScaffold(around, ground, ground + look.ScaffoldHeight, look.Netting);
+            }
+
+            if (look.TowerCrane)
+            {
+                float2 at = CraneBase(f);
+                AddBox(new Rect2(at, f.Forward, new float2(2.4f, 2.4f)), ground - 0.3f, ground + 0.4f, Concrete);
+                AddLattice(new Rect2(at, f.Forward, new float2(0.8f, 0.8f)), ground + 0.4f, ground + look.CraneHeight, Crane);
+            }
+
+            if (look.RubbleHeight > 0.05f)
+            {
+                var heap = new Rect2(f.Centre, f.Forward, f.HalfSize * math.max(0.2f, look.RubbleSpread));
+                AddHeap(heap, ground, look.RubbleHeight, Rubble);
+            }
+        }
+
+        /// <summary>Where a tower crane stands: beside the building, on its right, a third of the way back.</summary>
+        public static float2 CraneBase(in Rect2 footprint) =>
+            footprint.Point(new float2(footprint.HalfSize.x + 3.5f, -footprint.HalfSize.y * 0.33f));
+
+        static float PlotGround(float lowest, float ground) => math.min(lowest, ground);
+
+        /// <summary>The bare concrete frame: a slab at each floor and columns about every 6 m.</summary>
+        void AddFrame(in Building b, int floors, float top, float lowestGround)
+        {
+            Rect2 f = b.Footprint;
+            float ground = b.GroundLevel;
+            if (ground - lowestGround > 0.05f) AddBox(f, lowestGround, ground, Concrete);
+            AddBox(f, ground - 0.1f, ground + 0.25f, Concrete);
+            float floorHeight = top / math.max(1, floors);
+            for (int i = 1; i <= floors; i++)
+            {
+                float y = ground + i * floorHeight;
+                AddBox(f, y - 0.3f, y, Concrete);
+            }
+
+            int nx = math.max(2, (int)math.ceil(f.HalfSize.x * 2f / 6f) + 1);
+            int nz = math.max(2, (int)math.ceil(f.HalfSize.y * 2f / 6f) + 1);
+            for (int ix = 0; ix < nx; ix++)
+            {
+                for (int iz = 0; iz < nz; iz++)
+                {
+                    bool edge = ix == 0 || iz == 0 || ix == nx - 1 || iz == nz - 1;
+                    if (!edge && (ix + iz) % 2 == 1) continue; // fewer inner columns
+                    float2 local = new float2(-f.HalfSize.x + 0.25f + ix * (f.HalfSize.x * 2f - 0.5f) / (nx - 1),
+                        -f.HalfSize.y + 0.25f + iz * (f.HalfSize.y * 2f - 0.5f) / (nz - 1));
+                    AddBox(new Rect2(f.Point(local), f.Forward, new float2(0.22f, 0.22f)), ground, ground + top, Concrete, top: false);
+                }
+            }
+
+            // The lift and stair core runs a storey ahead of the slabs.
+            float2 core = f.Point(new float2(0f, -f.HalfSize.y * 0.3f));
+            float coreTop = math.min(b.Height, top + floorHeight);
+            AddBox(new Rect2(core, f.Forward, math.min(new float2(2.5f, 2.5f), f.HalfSize * 0.4f)), ground, ground + coreTop, Concrete);
+        }
+
+        /// <summary>Tube scaffolding round a rectangle: standards every 2.5 m, a boarded lift every 2 m, wrapped in netting when asked.</summary>
+        void AddScaffold(in Rect2 r, float y0, float y1, bool netting)
+        {
+            Span4(r, out float2 a, out float2 b, out float2 c, out float2 d);
+            float2[] corners = { a, b, c, d };
+            for (int s = 0; s < 4; s++)
+            {
+                float2 p0 = corners[s], p1 = corners[(s + 1) % 4];
+                float length = math.length(p1 - p0);
+                if (length < 0.1f) continue;
+                float2 dir = (p1 - p0) / length;
+                int bays = math.max(1, (int)math.round(length / 2.5f));
+                for (int i = 0; i < bays; i++)
+                {
+                    float2 at = p0 + dir * (i * length / bays);
+                    AddBox(new Rect2(at, dir, new float2(0.05f, 0.05f)), y0, y1, Scaffold, top: false);
+                }
+
+                float2 mid = (p0 + p1) * 0.5f;
+                var board = new Rect2(mid, dir, new float2(0.6f, length * 0.5f));
+                for (float y = y0 + 2f; y <= y1 - 0.2f; y += 2f)
+                {
+                    AddBox(board, y - 0.06f, y, Scaffold, top: true);
+                }
+
+                if (netting)
+                {
+                    // The net hangs on the outside face of the scaffold.
+                    float2 outward = new float2(dir.y, -dir.x);
+                    if (math.dot(outward, mid - r.Centre) < 0f) outward = -outward;
+                    AddBox(new Rect2(mid + outward * 0.65f, dir, new float2(0.02f, length * 0.5f + 0.65f)), y0 + 0.2f, y1, Netting, top: false);
+                }
+            }
+        }
+
+        /// <summary>A fence of panels along the edge of a rectangle.</summary>
+        void AddFence(in Rect2 r, float y0, float height, float thickness, int slot)
+        {
+            Span4(r, out float2 a, out float2 b, out float2 c, out float2 d);
+            float2[] corners = { a, b, c, d };
+            for (int s = 0; s < 4; s++)
+            {
+                float2 p0 = corners[s], p1 = corners[(s + 1) % 4];
+                float length = math.length(p1 - p0);
+                if (length < 0.1f) continue;
+                float2 dir = (p1 - p0) / length;
+                AddBox(new Rect2((p0 + p1) * 0.5f, dir, new float2(thickness, length * 0.5f)), y0, y0 + height, slot);
+            }
+        }
+
+        /// <summary>A square lattice mast: four legs and cross-bracing every few metres, drawn as solid boxes.</summary>
+        public void AddLattice(in Rect2 r, float y0, float y1, int slot)
+        {
+            Span4(r, out float2 a, out float2 b, out float2 c, out float2 d);
+            float2[] legs = { a, b, c, d };
+            foreach (float2 leg in legs)
+            {
+                AddBox(new Rect2(leg, r.Forward, new float2(0.09f, 0.09f)), y0, y1, slot, top: false);
+            }
+
+            for (float y = y0 + 2.5f; y < y1; y += 2.5f)
+            {
+                AddFence(r, y - 0.08f, 0.16f, 0.05f, slot);
+            }
+        }
+
+        /// <summary>A heap: a truncated pyramid over a rectangle, its top half as wide.</summary>
+        public void AddHeap(in Rect2 r, float y0, float height, int slot)
+        {
+            Span4(r, out float2 a, out float2 b, out float2 c, out float2 d);
+            float2 m = r.Centre;
+            Vector3 P(float2 xz, float y) => new Vector3(xz.x, y, xz.y);
+            float2 ta = m + (a - m) * 0.45f, tb = m + (b - m) * 0.45f, tc = m + (c - m) * 0.45f, td = m + (d - m) * 0.45f;
+            float y1 = y0 + height;
+            AddQuad(P(a, y0), P(b, y0), P(tb, y1), P(ta, y1), slot);
+            AddQuad(P(b, y0), P(c, y0), P(tc, y1), P(tb, y1), slot);
+            AddQuad(P(c, y0), P(d, y0), P(td, y1), P(tc, y1), slot);
+            AddQuad(P(d, y0), P(a, y0), P(ta, y1), P(td, y1), slot);
+            AddQuad(P(ta, y1), P(tb, y1), P(tc, y1), P(td, y1), slot);
         }
 
         void AddGable(in Rect2 f, float eaves, float rise, int roofSlot, int wallSlot)

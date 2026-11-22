@@ -118,6 +118,14 @@ in-game version (point at a place, draw the rectangle) comes with the main
 menu; the grid spacing (`-osimport-cell`, 8 m by default) will be a setting
 there.
 
+### Real landmarks
+
+Assets with a real-world `[location]` (the base game's Monsanto and Monte da
+Virgem towers, community landmarks) are placed by themselves when a new
+game starts on a map made from a real place that holds them, with the same
+projection as water and land use. See [ASSETS.md](ASSETS.md), "Landmarks,
+real-world location and broadcasting".
+
 ## Water
 
 Water is part of the original map, beside layer 0: a water surface height for

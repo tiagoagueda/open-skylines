@@ -20,7 +20,7 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Car parks: building cost of one bay on the first level.</summary>
         public long PerSpaceCents;
 
-        /// <summary>Depots: building cost of one bus bay.</summary>
+        /// <summary>Depots: building cost of one bus (or tram) bay.</summary>
         public long PerBayCents;
 
         /// <summary>Building cost of the facility itself, on top of the per-space or per-bay cost.</summary>
@@ -60,6 +60,9 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Who runs the buses, their depots and stops (network <c>transit</c>, part <c>bus</c>).</summary>
         public TransportOwner BusOwner = TransportOwner.Municipal;
 
+        /// <summary>Who runs the trams and builds their depots (network <c>rail</c>, part <c>tram</c>).</summary>
+        public TransportOwner TramOwner = TransportOwner.Municipal;
+
         /// <summary>What a car pays an hour in a municipal car park, and at the kerb, in cents.</summary>
         public long ParkingFeePerHourCents = 100;
         public long StreetParkingFeePerHourCents;
@@ -73,11 +76,20 @@ namespace OpenSkylines.Core.Transport
 
         public IEnumerable<string> CostKeys => m_Costs.Keys;
 
-        public TransportOwner OwnerOf(TransportFacilityKind kind) => kind == TransportFacilityKind.BusDepot || kind == TransportFacilityKind.BusStop ? BusOwner : ParkingOwner;
+        public TransportOwner OwnerOf(TransportFacilityKind kind) => kind switch
+        {
+            TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop => BusOwner,
+            TransportFacilityKind.TramDepot => TramOwner,
+            _ => ParkingOwner,
+        };
 
         /// <summary>The ruleset's network and part for a kind, as in its <c>networks</c> table.</summary>
-        public static (string network, string part) RulesetPart(TransportFacilityKind kind) =>
-            kind == TransportFacilityKind.BusDepot || kind == TransportFacilityKind.BusStop ? ("transit", "bus") : ("parking", "off_street");
+        public static (string network, string part) RulesetPart(TransportFacilityKind kind) => kind switch
+        {
+            TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop => ("transit", "bus"),
+            TransportFacilityKind.TramDepot => ("rail", "tram"),
+            _ => ("parking", "off_street"),
+        };
 
         /// <summary>
         /// Building cost of a facility, in cents. Underground car parks pay for
@@ -89,7 +101,7 @@ namespace OpenSkylines.Core.Transport
         public long BuildCostCents(TransportFacilityType type, int levels, int groundFactorBp = 10_000)
         {
             TransportCost c = Cost(type.CostKey);
-            long cents = c.FixedCents + c.PerBayCents * type.BusBays;
+            long cents = c.FixedCents + c.PerBayCents * type.LineBays;
             if (type.IsParking)
             {
                 int n = type.ClampLevels(levels);
@@ -112,7 +124,7 @@ namespace OpenSkylines.Core.Transport
         public long MonthlyUpkeepCents(TransportFacilityType type, int levels)
         {
             TransportCost c = Cost(type.CostKey);
-            long year = c.UpkeepFixedCents + c.UpkeepPerBayCents * type.BusBays + c.UpkeepPerSpaceCents * type.Spaces(levels);
+            long year = c.UpkeepFixedCents + c.UpkeepPerBayCents * type.LineBays + c.UpkeepPerSpaceCents * type.Spaces(levels);
             return year / 12;
         }
 
@@ -120,8 +132,10 @@ namespace OpenSkylines.Core.Transport
         /// The municipality owns everything. Prices are typical of Portugal
         /// and Western Europe in 2024: €2 500 a surface bay, €20 000 a
         /// multi-storey bay, €30 000 an underground bay on the first level and
-        /// 15 % more for each level below, €200 000 a bus bay in a depot, €2 000
-        /// a stop pole and €12 000 a shelter; €1 an hour in a municipal car park.
+        /// 15 % more for each level below, €200 000 a bus bay in a depot,
+        /// €1.5 million a tram bay (track, wires, the traction substation and
+        /// workshop share), €2 000 a stop pole and €12 000 a shelter; €1 an hour
+        /// in a municipal car park.
         /// </summary>
         public static TransportRules Default()
         {
@@ -130,6 +144,7 @@ namespace OpenSkylines.Core.Transport
             r.SetCost("parking_garage", new TransportCost { PerSpaceCents = 2_000_000, UpkeepPerSpaceCents = 40_000 });
             r.SetCost("underground_parking", new TransportCost { PerSpaceCents = 3_000_000, DeeperLevelPremiumBp = 1_500, UpkeepPerSpaceCents = 60_000 });
             r.SetCost("bus_depot", new TransportCost { PerBayCents = 20_000_000, UpkeepPerBayCents = 600_000 });
+            r.SetCost("tram_depot", new TransportCost { PerBayCents = 150_000_000, UpkeepPerBayCents = 2_500_000 });
             r.SetCost("bus_stop", new TransportCost { FixedCents = 200_000, UpkeepFixedCents = 15_000 });
             r.SetCost("bus_shelter", new TransportCost { FixedCents = 1_200_000, UpkeepFixedCents = 60_000 });
             return r;

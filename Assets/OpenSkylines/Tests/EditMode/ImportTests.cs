@@ -109,6 +109,21 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void RealWorldAssetsUseTheImportersProjection()
+        {
+            // Landmarks with a [location] land on the terrain and OSM features around them only if both agree.
+            Assert.That(OpenSkylines.Core.Assets.AssetLocation.MetresPerDegree, Is.EqualTo(GeoElevationSource.MetresPerDegree));
+            MapDefinition map = MapDefinition.Create(40_000, 30_000);
+            map.CentreLatitude = 38.711;
+            map.CentreLongitude = -9.137;
+            var monsanto = new OpenSkylines.Core.Assets.AssetLocation { Latitude = 38.7272065, Longitude = -9.1890835 };
+            (double x, double z) = monsanto.ToMap(map.CentreLatitude, map.CentreLongitude);
+            double2 back = GeoElevationSource.ToGeographic(map, new float2((float)x, (float)z));
+            Assert.That(back.y, Is.EqualTo(monsanto.Latitude).Within(1e-6));
+            Assert.That(back.x, Is.EqualTo(monsanto.Longitude).Within(1e-6));
+        }
+
+        [Test]
         public void FindsTheElevationTilesAPlaceNeeds()
         {
             MapDefinition lisbon = MapDefinition.Create(40_000f, 30_000f);

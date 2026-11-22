@@ -211,13 +211,15 @@ return {
   -- (Iberian and standard on one track, a third rail) can be built where
   -- needed, at a heavy premium. Other presets stay available.
   rail = {
-    gauges = { standard = 1435, iberian = 1668 },
+    -- Metre gauge survives on the Linha do Vouga (Espinho - Oliveira de
+    -- Azeméis, Aveiro - Sernada do Vouga), unelectrified.
+    gauges = { metre = 1000, standard = 1435, iberian = 1668 },
     dual_gauge = { "iberian+standard" },
     dual_gauge_premium = 1.5,
     commuter = { gauge = "iberian", overhead = { "25kV 50Hz", "1.5kV DC", "3kV DC", "15kV 16.7Hz" } },
     heavy = { gauge = "iberian", overhead = { "25kV 50Hz", "3kV DC", "1.5kV DC", "15kV 16.7Hz" } },
-    high_speed = { gauge = "standard", overhead = { "25kV 50Hz" } },
-    metro = { gauge = "standard", third_rail = { "750V DC" }, overhead = { "1.5kV DC", "750V DC" } },
+    high_speed = { gauge = "standard", other_gauges = { "iberian" }, overhead = { "25kV 50Hz" } },
+    metro = { gauge = "standard", other_gauges = { "iberian" }, third_rail = { "750V DC" }, overhead = { "1.5kV DC", "750V DC" } },
     light_rail = { gauge = "standard", overhead = { "750V DC", "1.5kV DC" } },
   },
 
@@ -228,6 +230,7 @@ return {
     parking_garage = { cost_per_space = 16000, upkeep_per_space = 350 },
     underground_parking = { cost_per_space = 25000, deeper_level_premium = 0.15, upkeep_per_space = 500 },
     bus_depot = { cost_per_bay = 180000, upkeep_per_bay = 5000 },
+    tram_depot = { cost_per_bay = 1300000, upkeep_per_bay = 22000 },
     bus_stop = { cost = 1500, upkeep = 120 },
     bus_shelter = { cost = 9000, upkeep = 500 },
     parking_fee_per_hour = 0.80,

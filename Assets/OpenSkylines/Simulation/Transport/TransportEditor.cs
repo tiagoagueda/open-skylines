@@ -6,6 +6,7 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
@@ -147,7 +148,7 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             TransportFacilityType type = TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString());
-            int free = type?.BusBays ?? 0;
+            int free = type?.LineBays ?? 0;
             foreach ((Entity e, BusLine line) in Lines(em))
             {
                 if (line.Depot == depot && e != exceptLine)
@@ -231,7 +232,7 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>Whether a scenario lets the player build this yet (always, in a sandbox).</summary>
         public static bool Unlocked(EntityManager em, TransportFacilityType type) =>
-            RulesStateAccess.IsUnlocked(em, type.IsParking ? Features.Parking : Features.Bus);
+            RulesStateAccess.IsUnlocked(em, type.IsParking ? Features.Parking : type.Kind == TransportFacilityKind.TramDepot ? Features.Tram : Features.Bus);
 
         /// <summary>Why the municipality may not build what another level owns (English, marked for translation), or null.</summary>
         public static string OwnerReason(TransportOwner owner) => owner switch
@@ -324,13 +325,46 @@ namespace OpenSkylines.Simulation.Transport
                     return Translations.Mark("Something else stands here.");
                 }
 
-                if (RoadNetworkEditor.FindSegment(em, new float3(facility.Entrance(type).x, position.y, facility.Entrance(type).y), EntranceReach, out _) == Entity.Null)
+                Entity gate = RoadNetworkEditor.FindSegment(em, new float3(facility.Entrance(type).x, position.y, facility.Entrance(type).y), EntranceReach, out _);
+                if (gate == Entity.Null)
                 {
                     return Translations.Mark("The entrance must face a road.");
+                }
+
+                if (type.Kind == TransportFacilityKind.TramDepot && !HasTramTrack(em, gate))
+                {
+                    return Translations.Mark("A tram depot's gate must face a street with tram track.");
                 }
             }
 
             return null;
+        }
+
+        /// <summary>Whether a stop stands beside a street with tram track, so trams can call there.</summary>
+        public static bool BesideTramTrack(EntityManager em, Entity stop)
+        {
+            float3 at = em.GetComponentData<TransportFacility>(stop).Position;
+            Entity segment = RoadNetworkEditor.FindSegment(em, at, StopSnapRadius, out _);
+            return segment != Entity.Null && HasTramTrack(em, segment);
+        }
+
+        /// <summary>Whether a road segment has tram track.</summary>
+        public static bool HasTramTrack(EntityManager em, Entity segment)
+        {
+            if (!em.HasBuffer<SegmentLane>(segment))
+            {
+                return false;
+            }
+
+            foreach (SegmentLane lane in em.GetBuffer<SegmentLane>(segment, isReadOnly: true))
+            {
+                if (lane.Lane.Type == Core.Roads.Lanes.LaneType.LightRail)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         static bool OverlapsRoad(EntityManager em, in Rect2 footprint)
@@ -481,28 +515,31 @@ namespace OpenSkylines.Simulation.Transport
         }
 
         /// <summary>
-        /// Opens a bus line from a depot through stops (each found within
-        /// <paramref name="radius"/> of its point), with some buses. Returns the
+        /// Opens a line from a depot through stops (each found within
+        /// <paramref name="radius"/> of its point), with some vehicles: a bus
+        /// line from a bus depot, a tram line from a tram depot. Returns the
         /// line, or Entity.Null with the reason.
         /// </summary>
         public static Entity AddLine(EntityManager em, float3 depotPoint, IReadOnlyList<float3> stopPoints, int buses, float radius, bool editor, out string reason)
         {
-            if (!editor && OwnerReason(TransportRules.Current.BusOwner) is string owner)
+            Entity depot = FindFacility(em, depotPoint, radius, t => t.IsDepot);
+            if (depot == Entity.Null)
+            {
+                reason = Translations.Mark("A line starts from a bus or tram depot.");
+                return Entity.Null;
+            }
+
+            TransportFacilityType depotType = TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString());
+            bool tram = depotType.Kind == TransportFacilityKind.TramDepot;
+            if (!editor && OwnerReason(TransportRules.Current.OwnerOf(depotType.Kind)) is string owner)
             {
                 reason = owner;
                 return Entity.Null;
             }
 
-            if (!editor && !RulesStateAccess.IsUnlocked(em, Features.Bus))
+            if (!editor && !RulesStateAccess.IsUnlocked(em, tram ? Features.Tram : Features.Bus))
             {
                 reason = Translations.Mark("Not unlocked yet in this scenario.");
-                return Entity.Null;
-            }
-
-            Entity depot = FindFacility(em, depotPoint, radius, t => t.Kind == TransportFacilityKind.BusDepot);
-            if (depot == Entity.Null)
-            {
-                reason = Translations.Mark("A line starts from a bus depot.");
                 return Entity.Null;
             }
 
@@ -513,6 +550,12 @@ namespace OpenSkylines.Simulation.Transport
                 if (stop == Entity.Null)
                 {
                     reason = Translations.Mark("Every point of a line must be a bus stop.");
+                    return Entity.Null;
+                }
+
+                if (tram && !BesideTramTrack(em, stop))
+                {
+                    reason = Translations.Mark("A tram stops only beside tram track.");
                     return Entity.Null;
                 }
 
@@ -539,7 +582,13 @@ namespace OpenSkylines.Simulation.Transport
             TransportNetworks n = em.GetComponentData<TransportNetworks>(networks);
             Entity line = em.CreateEntity(typeof(BusLine));
             PersistentIds.Assign(em, line);
-            em.SetComponentData(line, new BusLine { Number = n.NextLineNumber, Depot = depot, Buses = buses });
+            TransitMode mode = tram ? TransitMode.Tram : TransitMode.Bus;
+            em.SetComponentData(line, new BusLine
+            {
+                Number = n.NextLineNumber, Depot = depot, Buses = buses, Shape = (byte)LineShape.Loop,
+                VehicleType = new FixedString32Bytes(TransitVehicleCatalog.DefaultFor(mode).Id),
+                Operator = new FixedString32Bytes(TransitRules.Current.DefaultOperatorFor(mode).Id),
+            });
             DynamicBuffer<BusLineStop> buffer = em.AddBuffer<BusLineStop>(line);
             foreach (Entity stop in stops)
             {
@@ -582,6 +631,77 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             line.Buses = buses;
+            em.SetComponentData(e, line);
+            Bump(em);
+            return null;
+        }
+
+        /// <summary>
+        /// Changes how a line runs; null leaves a setting as it is. Returns
+        /// null, or why not. <paramref name="peakMinutes"/> and
+        /// <paramref name="offPeakMinutes"/> both 0 restore the standard timetable.
+        /// </summary>
+        public static string SetLineService(EntityManager em, int number, LineShape? shape, string vehicleType, string operatorId, int? peakMinutes, int? offPeakMinutes)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return Translations.Mark("There is no such line.");
+            }
+
+            BusLine line = em.GetComponentData<BusLine>(e);
+            if (shape.HasValue)
+            {
+                line.Shape = (byte)shape.Value;
+            }
+
+            if (vehicleType != null)
+            {
+                TransitVehicleType type = TransitVehicleCatalog.Type(vehicleType);
+                if (type == null)
+                {
+                    return Translations.Mark("There is no such vehicle.");
+                }
+
+                bool tramDepot = em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot)
+                    && TransportCatalog.Type(em.GetComponentData<TransportFacility>(line.Depot).Type.ToString())?.Kind == TransportFacilityKind.TramDepot;
+                if (tramDepot && type.Mode != TransitMode.Tram)
+                {
+                    return Translations.Mark("A tram depot's lines run trams.");
+                }
+
+                if (!tramDepot && TransitModes.GuidewayOf(type.Mode) != Guideway.Road)
+                {
+                    return Translations.Mark("Buses only: that vehicle cannot run on a bus line.");
+                }
+
+                line.VehicleType = new FixedString32Bytes(vehicleType);
+            }
+
+            if (operatorId != null)
+            {
+                TransitOperator op = TransitRules.Current.Operator(operatorId);
+                if (op == null || op.Kind == OperatorKind.Authority)
+                {
+                    return Translations.Mark("There is no such operator for municipal lines.");
+                }
+
+                line.Operator = new FixedString32Bytes(operatorId);
+            }
+
+            if (peakMinutes.HasValue || offPeakMinutes.HasValue)
+            {
+                int peak = peakMinutes ?? line.PeakMinutes;
+                int off = offPeakMinutes ?? line.OffPeakMinutes;
+                if (peak < 0 || off < 0 || peak > 240 || off > 240)
+                {
+                    return Translations.Mark("Headways run from 1 to 240 minutes.");
+                }
+
+                line.PeakMinutes = (ushort)peak;
+                line.OffPeakMinutes = (ushort)off;
+            }
+
             em.SetComponentData(e, line);
             Bump(em);
             return null;

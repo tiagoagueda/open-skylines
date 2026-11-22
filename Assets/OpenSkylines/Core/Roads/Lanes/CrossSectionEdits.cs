@@ -471,6 +471,14 @@ namespace OpenSkylines.Core.Roads.Lanes
             return copy;
         }
 
+        /// <summary>Sets the gauge of the road's tram track, millimetres (0 or 1435: standard gauge).</summary>
+        public static CrossSection WithTrackGauge(this CrossSection section, int gaugeMm)
+        {
+            CrossSection copy = section.Clone();
+            copy.TrackGaugeMm = gaugeMm == 1435 ? 0 : System.Math.Max(0, gaugeMm);
+            return copy;
+        }
+
         /// <summary>Strings wires over the road or takes them down.</summary>
         public static CrossSection WithOverhead(this CrossSection section, OverheadWires wires, bool on)
         {

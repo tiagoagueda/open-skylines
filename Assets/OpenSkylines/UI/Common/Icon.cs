@@ -136,6 +136,11 @@ namespace OpenSkylines.UI
         WaterSource,
         Tank,
         Pump,
+        Sewage,
+        Treatment,
+        StormDrain,
+        Outfall,
+        Groundwater,
         Remove,
         Flats,
         MixedUse,
@@ -180,6 +185,7 @@ namespace OpenSkylines.UI
         BusLine,
         RoadUpgrade,
         Junction,
+        TramDepot,
     }
 
     /// <summary>
@@ -317,6 +323,11 @@ namespace OpenSkylines.UI
             [IconKind.WaterSource] = "droplets",
             [IconKind.Tank] = "cylinder",
             [IconKind.Pump] = "chevrons-up",
+            [IconKind.Sewage] = "waves",
+            [IconKind.Treatment] = "flask-conical",
+            [IconKind.StormDrain] = "cloud-rain",
+            [IconKind.Outfall] = "arrow-down-to-line",
+            [IconKind.Groundwater] = "layers",
             [IconKind.Remove] = "trash-2",
             [IconKind.Flats] = "building",
             [IconKind.MixedUse] = "blocks",
@@ -362,6 +373,7 @@ namespace OpenSkylines.UI
             [IconKind.BusLine] = "waypoints",
             [IconKind.RoadUpgrade] = "arrow-big-up",
             [IconKind.Junction] = "signpost",
+            [IconKind.TramDepot] = "tram-front",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>
