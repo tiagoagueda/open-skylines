@@ -7,7 +7,11 @@ shape markup of each icon is kept.
 
 Usage: python Tools/lucide/generate_icons.py   (from the repository root)
 Add an icon: put its Lucide name in ICONS and run again.
+Offline or behind a proxy that blocks unpkg: unpack the lucide-static
+package of VERSION (npm pack lucide-static@VERSION) and set LUCIDE_DIR to its
+"package" folder; the icons and licence are then read from there.
 """
+import os
 import re
 import sys
 import urllib.request
@@ -48,10 +52,16 @@ ICONS = sorted(set("""
     heater unfold-horizontal fold-horizontal cloud-rain milestone cable-car
     arrow-right-left circle-off car-front sprout arrow-big-up
     refresh-ccw-dot target circle
+    tram-front battery-charging repeat arrow-left-right hourglass chevron-up chevron-down
+    chevron-left chevron-right copy rabbit
 """.split()))
 
 
 def fetch(url):
+    local = os.environ.get("LUCIDE_DIR")
+    if local:
+        with open(os.path.join(local, url[len(BASE) + 1:]), encoding="utf-8") as f:
+            return f.read()
     request = urllib.request.Request(url, headers={"User-Agent": "OpenSkylines icon generator"})
     with urllib.request.urlopen(request, timeout=30) as response:
         return response.read().decode("utf-8")
