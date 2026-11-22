@@ -84,6 +84,8 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>
         /// Stations for the bridge designer: the road's height, the ground (the bed,
         /// under water) and the water surface, at its highest tide where the sea comes in.
+        /// Where the road runs below the ground (in a cutting or a tunnel, under the
+        /// bed where it passes under water) the water above it is not the bridge's.
         /// </summary>
         public BridgeStation[] Stations(TerrainMap map)
         {
@@ -93,7 +95,7 @@ namespace OpenSkylines.Simulation.Roads
                 float2 xz = Points[k].xz;
                 float ground = map != null ? map.HeightAt(xz) : 0f;
                 float water = float.NaN;
-                if (map != null)
+                if (map != null && Points[k].y >= ground)
                 {
                     water = map.WaterSurfaceAt(xz);
                     if (map.Definition.IsTidal(water))

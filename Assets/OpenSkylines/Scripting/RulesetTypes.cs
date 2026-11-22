@@ -277,7 +277,7 @@ namespace OpenSkylines.Scripting
 
         /// <summary>
         /// The game's own kind of road this class governs (`local`, `collector`,
-        /// `arterial`, `rural`, `motorway` or `footway`), from `game_class`;
+        /// `arterial`, `rural`, `trunk`, `motorway` or `footway`), from `game_class`;
         /// empty when the class governs none. Its grade and clearance limits apply
         /// to roads of that kind.
         /// </summary>

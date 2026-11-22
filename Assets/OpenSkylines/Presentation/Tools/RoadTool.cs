@@ -5,6 +5,7 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Roads;
 using OpenSkylines.Simulation.Roads;
@@ -22,7 +23,7 @@ namespace OpenSkylines.Presentation.Tools
     ///
     /// Keys: 1 straight road, 2 curved road, 3 bulldoze, Esc or right click to
     /// cancel the current road (a second press leaves the tool). While drawing:
-    /// G slope mode, B bridge type, Page Up / Page Down the height of new road
+    /// G slope mode, B bridge type, [ and ] the height of new road
     /// ends above the ground (Shift for 5 m steps).
     ///
     /// The IMGUI toolbar is a stand-in until the UI Toolkit game UI exists.
@@ -35,6 +36,34 @@ namespace OpenSkylines.Presentation.Tools
             StraightRoad,
             CurvedRoad,
             Bulldoze,
+            /// <summary>Click a road to rebuild it with the tool's cross-section (preset and supplements).</summary>
+            Upgrade,
+            /// <summary>Click a junction, or a point along a road, to change who goes first there.</summary>
+            Junction,
+        }
+
+        /// <summary>A junction (or a point along a road) the junction tool picked, for the junction panel.</summary>
+        public struct JunctionPick
+        {
+            public bool Has;
+
+            /// <summary>Where the player clicked: the node's position, or the point on the road.</summary>
+            public float3 Point;
+
+            /// <summary>The node, or Entity.Null when the point is along a road with no node yet.</summary>
+            public Entity Node;
+        }
+
+        /// <summary>What the junction tool picked; the junction panel shows it.</summary>
+        public static JunctionPick Picked { get; private set; }
+
+        /// <summary>Raised when <see cref="Picked"/> changes.</summary>
+        public static event System.Action PickChanged;
+
+        public static void ClearPick()
+        {
+            Picked = default;
+            PickChanged?.Invoke();
         }
 
         const float PreviewY = 0.8f;
@@ -73,6 +102,7 @@ namespace OpenSkylines.Presentation.Tools
         {
             RoadVerticalMode.FollowTerrain => RoadVerticalMode.ConstantSlopeGraded,
             RoadVerticalMode.ConstantSlopeGraded => RoadVerticalMode.ConstantSlopeElevated,
+            RoadVerticalMode.ConstantSlopeElevated => RoadVerticalMode.ConstantSlopeTunnel,
             _ => RoadVerticalMode.FollowTerrain,
         };
 
@@ -89,7 +119,7 @@ namespace OpenSkylines.Presentation.Tools
 
         /// <summary>
         /// How high above the ground new road ends stand where they do not join a
-        /// road, in metres (constant slopes only). Set by Page Up / Page Down, the
+        /// road, in metres (constant slopes only). Set by [ and ] while drawing, the
         /// roads menu and the <c>road height</c> console command.
         /// </summary>
         public static float Elevation
@@ -102,6 +132,47 @@ namespace OpenSkylines.Presentation.Tools
 
         /// <summary>What new roads are built with besides their curve, slope and cross-section.</summary>
         public static RoadShape Shape => new RoadShape(Bridge, Elevation, Elevation);
+        /// How tunnels of new roads are dug, or null for the method the ground
+        /// suggests. Set by the roads menu, the M key while drawing a tunnelled
+        /// road and the <c>road dig</c> console command.
+        /// </summary>
+        public static DigMethod? Dig { get; set; }
+
+        /// <summary>The next dig choice: suggested, cut and cover, boring machine, drill and blast, immersed tube.</summary>
+        public static DigMethod? NextDig(DigMethod? dig) => dig switch
+        {
+            null => DigMethod.CutAndCover,
+            DigMethod.CutAndCover => DigMethod.TunnelBoring,
+            DigMethod.TunnelBoring => DigMethod.DrillAndBlast,
+            DigMethod.DrillAndBlast => DigMethod.ImmersedTube,
+            _ => null,
+        };
+
+        /// <summary>
+        /// How the bores of new roads' tunnels are laid out. Set by Shift+M while
+        /// drawing a tunnelled road and the <c>road bores</c> console command.
+        /// </summary>
+        public static TunnelLayout Layout { get; set; }
+
+        /// <summary>The next bore layout: as the rules suggest, one bore, twin bores.</summary>
+        public static TunnelLayout NextLayout(TunnelLayout layout) => layout switch
+        {
+            TunnelLayout.Auto => TunnelLayout.SingleBore,
+            TunnelLayout.SingleBore => TunnelLayout.TwinBore,
+            _ => TunnelLayout.Auto,
+        };
+
+        /// <summary>The layout's name, translated.</summary>
+        public static string LayoutName(TunnelLayout layout) => layout switch
+        {
+            TunnelLayout.SingleBore => Translations.T("One bore"),
+            TunnelLayout.TwinBore => Translations.T("Twin bores"),
+            _ => Translations.T("Bores as the rules suggest"),
+        };
+
+        /// <summary>The dig choice's name, translated.</summary>
+        public static string DigName(DigMethod? dig) =>
+            dig == null ? Translations.T("Dig method suggested by the ground") : Translations.T(DigPlanner.Name(dig.Value));
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -111,6 +182,9 @@ namespace OpenSkylines.Presentation.Tools
             VerticalChanged = null;
             Bridge = BridgeStyle.Auto;
             s_Elevation = 0f;
+            Dig = null;
+            Picked = default;
+            PickChanged = null;
         }
 
         Mode m_Mode = Mode.None;
@@ -132,8 +206,10 @@ namespace OpenSkylines.Presentation.Tools
         RoadShape m_PlannedShape;
         uint m_PlannedVersion;
         float m_PlannedHalfWidth;
+        DigMethod? m_PlannedDig;
         bool m_HasPreviewCurve;
         Entity m_HoverSegment;
+        Entity m_HoverNode;
         Entity m_LastBulldozed;
 
         Mesh m_PreviewMesh;
@@ -168,6 +244,11 @@ namespace OpenSkylines.Presentation.Tools
         {
             m_Mode = mode;
             m_PointCount = 0;
+            if (mode != Mode.Junction && Picked.Has)
+            {
+                ClearPick();
+            }
+
             if (mode != Mode.None)
             {
                 ToolCoordinator.Activate(this);
@@ -183,6 +264,10 @@ namespace OpenSkylines.Presentation.Tools
             {
                 m_Mode = Mode.None;
                 m_PointCount = 0;
+                if (Picked.Has)
+                {
+                    ClearPick();
+                }
             }
         }
 
@@ -200,6 +285,8 @@ namespace OpenSkylines.Presentation.Tools
             if (plain && keyboard.digit2Key.wasPressedThisFrame) SetMode(Mode.CurvedRoad);
             if (plain && keyboard.digit3Key.wasPressedThisFrame) SetMode(Mode.Bulldoze);
             bool drawing = m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad;
+            if (plain && keyboard.uKey.wasPressedThisFrame) SetMode(m_Mode == Mode.Upgrade ? Mode.None : Mode.Upgrade);
+            if (plain && keyboard.jKey.wasPressedThisFrame) SetMode(m_Mode == Mode.Junction ? Mode.None : Mode.Junction);
             if (plain && keyboard.gKey.wasPressedThisFrame && drawing)
             {
                 SetVertical(NextVertical(Vertical));
@@ -210,10 +297,22 @@ namespace OpenSkylines.Presentation.Tools
                 Bridge = NextBridge(Bridge);
             }
 
-            if (drawing && (keyboard.pageUpKey.wasPressedThisFrame || keyboard.pageDownKey.wasPressedThisFrame))
+            if (drawing && (keyboard.rightBracketKey.wasPressedThisFrame || keyboard.leftBracketKey.wasPressedThisFrame))
             {
                 float step = keyboard.shiftKey.isPressed ? 5f : 1f;
-                Elevation += keyboard.pageUpKey.wasPressedThisFrame ? step : -step;
+                Elevation += keyboard.rightBracketKey.wasPressedThisFrame ? step : -step;
+            }
+
+            if (keyboard.mKey.wasPressedThisFrame && Vertical.Tunnels() && drawing)
+            {
+                if (plain)
+                {
+                    Dig = NextDig(Dig);
+                }
+                else if (keyboard.shiftKey.isPressed && !keyboard.ctrlKey.isPressed && !keyboard.altKey.isPressed)
+                {
+                    Layout = NextLayout(Layout);
+                }
             }
 
             // Right click cancels only when it was a click, not a camera-rotate drag.
@@ -227,6 +326,7 @@ namespace OpenSkylines.Presentation.Tools
             if (keyboard.escapeKey.wasPressedThisFrame || rightClick)
             {
                 if (m_PointCount > 0) m_PointCount = 0;
+                else if (m_Mode == Mode.Junction && Picked.Has) ClearPick();
                 else SetMode(Mode.None);
             }
 
@@ -234,6 +334,7 @@ namespace OpenSkylines.Presentation.Tools
             m_HasHover = false;
             m_HasPreviewCurve = false;
             m_HoverSegment = Entity.Null;
+            m_HoverNode = Entity.Null;
             if (m_Mode == Mode.None || world == null || !world.IsCreated)
             {
                 m_Plan = null;
@@ -263,6 +364,46 @@ namespace OpenSkylines.Presentation.Tools
                     // Holding the button bulldozes every road the cursor passes over, once each.
                     CommandQueue.Enqueue(new BulldozeRoadCommand(ground));
                     m_LastBulldozed = m_HoverSegment;
+                }
+
+                return;
+            }
+
+            if (m_Mode == Mode.Upgrade)
+            {
+                m_Hover = ground;
+                m_HoverSegment = RoadNetworkEditor.FindSegment(em, ground, RoadSpec.HalfWidth, out _);
+                if (mouse.leftButton.wasPressedThisFrame && m_HoverSegment != Entity.Null)
+                {
+                    CommandQueue.Enqueue(new SetCrossSectionCommand(ground, Section));
+                }
+
+                return;
+            }
+
+            if (m_Mode == Mode.Junction)
+            {
+                m_Hover = ground;
+                m_HoverNode = RoadNetworkEditor.FindNode(em, ground, SetJunctionCommand.Radius);
+                if (m_HoverNode == Entity.Null)
+                {
+                    m_HoverSegment = RoadNetworkEditor.FindSegment(em, ground, RoadSpec.HalfWidth, out float t);
+                    if (m_HoverSegment != Entity.Null)
+                    {
+                        m_Hover = em.GetComponentData<RoadSegment>(m_HoverSegment).Curve.Position(t);
+                    }
+                }
+                else
+                {
+                    m_Hover = em.GetComponentData<RoadNode>(m_HoverNode).Position;
+                }
+
+                if (mouse.leftButton.wasPressedThisFrame)
+                {
+                    Picked = m_HoverNode != Entity.Null || m_HoverSegment != Entity.Null
+                        ? new JunctionPick { Has = true, Point = m_Hover, Node = m_HoverNode }
+                        : default;
+                    PickChanged?.Invoke();
                 }
 
                 return;
@@ -302,15 +443,16 @@ namespace OpenSkylines.Presentation.Tools
             // Planning grades a corridor, so only plan again when something changed.
             uint version = RoadNetworkEditor.GetVersion(em);
             RoadShape shape = Shape;
-            bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version &&
+            bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version && m_PlannedDig == Dig &&
                         m_PlannedShape.Bridge == shape.Bridge && m_PlannedShape.StartElevation == shape.StartElevation &&
                         math.abs(m_PlannedHalfWidth - Section.HalfWidth) < 0.01f &&
                         math.distancesq(m_PlannedCurve.A, m_PreviewCurve.A) < 0.01f && math.distancesq(m_PlannedCurve.B, m_PreviewCurve.B) < 0.25f &&
                         math.distancesq(m_PlannedCurve.C, m_PreviewCurve.C) < 0.25f && math.distancesq(m_PlannedCurve.D, m_PreviewCurve.D) < 0.25f;
             if (!same)
             {
-                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, shape);
+                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, Dig, Layout, shape);
                 m_PlannedShape = shape;
+                m_PlannedDig = Dig;
                 m_PlannedCurve = m_PreviewCurve;
                 m_PlannedMode = Vertical;
                 m_PlannedVersion = version;
@@ -344,7 +486,7 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Shape));
+                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Dig, Layout, Shape));
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -354,7 +496,7 @@ namespace OpenSkylines.Presentation.Tools
 
         void LateUpdate()
         {
-            if (!m_HasHover)
+            if (!m_HasHover && !(m_Mode == Mode.Junction && Picked.Has))
             {
                 return;
             }
@@ -364,16 +506,33 @@ namespace OpenSkylines.Presentation.Tools
             Material material;
             bool structures = false;
 
-            if (m_Mode == Mode.Bulldoze)
+            if (m_Mode == Mode.Bulldoze || m_Mode == Mode.Upgrade)
             {
                 if (m_HoverSegment == Entity.Null || world == null || !world.EntityManager.Exists(m_HoverSegment))
                 {
                     return;
                 }
 
+                // Upgrading shows the new width over the old road.
                 RoadSegment s = world.EntityManager.GetComponentData<RoadSegment>(m_HoverSegment);
-                m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, SegmentCrossSection.HalfWidth(world.EntityManager, m_HoverSegment));
-                material = m_BulldozeMaterial;
+                float half = m_Mode == Mode.Upgrade ? Section.HalfWidth : SegmentCrossSection.HalfWidth(world.EntityManager, m_HoverSegment);
+                m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, half);
+                material = m_Mode == Mode.Upgrade ? m_ValidMaterial : m_BulldozeMaterial;
+            }
+            else if (m_Mode == Mode.Junction)
+            {
+                // A ring round the junction under the cursor (or the point along the road), and one round the picked one.
+                if (m_HoverNode != Entity.Null || m_HoverSegment != Entity.Null)
+                {
+                    m_Builder.AddRing(m_Hover, 8f, 1f, PreviewY + 0.02f);
+                }
+
+                if (Picked.Has)
+                {
+                    m_Builder.AddRing(Picked.Point, 10f, 1.5f, PreviewY + 0.03f);
+                }
+
+                material = m_SnapMaterial;
             }
             else if (m_HasPreviewCurve && m_Plan != null && m_Plan.Profile.Count > 1 && Vertical != RoadVerticalMode.FollowTerrain)
             {
@@ -404,7 +563,7 @@ namespace OpenSkylines.Presentation.Tools
                 material = m_HoverSnapped ? m_SnapMaterial : m_ValidMaterial;
             }
 
-            if (m_Mode != Mode.Bulldoze)
+            if (m_Mode != Mode.Bulldoze && m_Mode != Mode.Upgrade && m_Mode != Mode.Junction)
             {
                 m_Builder.AddDisc(m_Hover, m_HoverSnapped ? 3f : 2f, PreviewY + 0.02f);
                 if (m_PointCount == 2)
@@ -505,6 +664,12 @@ namespace OpenSkylines.Presentation.Tools
                         + "\n" + PlanLine();
                 case Mode.Bulldoze:
                     return Translations.T("Click or drag over roads to remove them.");
+                case Mode.Upgrade:
+                    return Translations.T("Click a road to rebuild it as the road chosen in the roads menu, with its supplements.");
+                case Mode.Junction:
+                    return Picked.Has
+                        ? Translations.T("Choose lights, signs and crossings in the junction panel. Esc to pick another.")
+                        : Translations.T("Click a junction to change who goes first, or a road to put a toll or a crossing on it.");
                 default:
                     return Translations.T("Pick a tool. F3 debug overlay.");
             }
@@ -554,6 +719,7 @@ namespace OpenSkylines.Presentation.Tools
         {
             RoadVerticalMode.ConstantSlopeGraded => Translations.T("Constant slope, adapt the terrain"),
             RoadVerticalMode.ConstantSlopeElevated => Translations.T("Constant slope, elevated where high"),
+            RoadVerticalMode.ConstantSlopeTunnel => Translations.T("Constant slope, elevated where high, tunnel where deep"),
             _ => Translations.T("Follow the terrain"),
         };
 
@@ -566,10 +732,10 @@ namespace OpenSkylines.Presentation.Tools
             string mode = Translations.T("{0} (G to change).", VerticalName(Vertical));
             if (Vertical != RoadVerticalMode.FollowTerrain)
             {
-                mode += " " + Translations.T("New ends {0} above the ground (Page Up / Page Down).", DisplayUnits.Length(Elevation));
+                mode += " " + Translations.T("New ends {0} above the ground ([ and ] to change).", DisplayUnits.Length(Elevation));
             }
 
-            if (Vertical == RoadVerticalMode.ConstantSlopeElevated)
+            if (Vertical.Elevates())
             {
                 mode += " " + Translations.T("{0} (B to change).", BridgeName(Bridge));
             }
@@ -601,6 +767,43 @@ namespace OpenSkylines.Presentation.Tools
                     : " " + Translations.T("Viaduct {0}.", DisplayUnits.Length((float)plan.Structures.Length));
             }
 
+            if (plan.Tunnel.Length > 0.0)
+            {
+                line += " " + Translations.T("Tunnel {0} through {1}, {2}, {3} days (M to change).",
+                    DisplayUnits.Length((float)plan.Tunnel.Length), Translations.T(GroundModel.Name(plan.Tunnel.Ground)).ToLowerInvariant(),
+                    plan.Tunnel.Method.HasValue ? Translations.T(DigPlanner.Name(plan.Tunnel.Method.Value)).ToLowerInvariant() : "?",
+                    plan.Tunnel.Days);
+                if (plan.Tunnel.Wet > 1.0)
+                {
+                    line += " " + Translations.T("{0} below the water table.", DisplayUnits.Length((float)plan.Tunnel.Wet));
+                }
+
+                if (plan.Tunnel.UnderWater > 1.0)
+                {
+                    line += " " + Translations.T("{0} under water.", DisplayUnits.Length((float)plan.Tunnel.UnderWater));
+                }
+
+                TunnelSection bores = plan.Tunnel.Section;
+                line += " " + (bores.Bores >= 2
+                    ? Translations.T("Twin bores {0} across (Shift+M to change).", DisplayUnits.Length(bores.OuterWidth))
+                    : Translations.T("One bore {0} across (Shift+M to change).", DisplayUnits.Length(bores.OuterWidth)));
+                string safety = SafetyLine(plan.Tunnel);
+                if (safety.Length > 0)
+                {
+                    line += " " + safety;
+                }
+
+                if (plan.Tunnel.SpeedLimitKmh > 0)
+                {
+                    line += " " + Translations.T("Speed limit inside {0}.", DisplayUnits.Speed(plan.Tunnel.SpeedLimitKmh));
+                }
+
+                if (plan.Tunnel.RelocateCost > 0.0)
+                {
+                    line += " " + Translations.T("Moves utility lines in the way for {0}.", DisplayUnits.Money(plan.Tunnel.RelocateCost));
+                }
+            }
+
             if (plan.GradeSeparations > 0)
             {
                 line += " " + Translations.T("Passes over or under {0} roads.", plan.GradeSeparations);
@@ -614,6 +817,19 @@ namespace OpenSkylines.Presentation.Tools
             return line;
         }
 
+        /// <summary>The safety works a planned tunnel gets, in a few words.</summary>
+        static string SafetyLine(in Simulation.Underground.UndergroundTunnels.Result t)
+        {
+            var parts = new System.Collections.Generic.List<string>();
+            if (t.JetFanPairs > 0) parts.Add(Translations.T("{0} jet fan pairs", t.JetFanPairs));
+            if (t.VentilationShafts > 0) parts.Add(Translations.T("{0} ventilation shafts", t.VentilationShafts));
+            if (t.CrossPassages > 0) parts.Add(Translations.T("{0} cross-passages", t.CrossPassages));
+            if (t.ExitShafts > 0) parts.Add(Translations.T("{0} emergency exits", t.ExitShafts));
+            if (t.EscapeGallery > 1.0) parts.Add(Translations.T("an escape gallery"));
+            if (t.LayBys > 0) parts.Add(Translations.T("{0} lay-bys", t.LayBys));
+            return parts.Count == 0 ? "" : Translations.T("Safety: {0}.", string.Join(", ", parts));
+        }
+
         static string Problem(RoadPlan plan) => plan.Issue switch
         {
             RoadPlan.Problem.TooSteep => Translations.T("Too steep: {0}, the limit for this road is {1}.",
@@ -624,6 +840,8 @@ namespace OpenSkylines.Presentation.Tools
             RoadPlan.Problem.Pier => Translations.T("A bridge's pier stands in the way."),
             RoadPlan.Problem.OutsideMap => Translations.T("Leaves the map."),
             RoadPlan.Problem.BadCrossSection => Translations.T("The road's cross-section is not valid."),
+            RoadPlan.Problem.Tunnel => Translations.T(plan.Tunnel.Problem)
+                + (float.IsNaN(plan.Tunnel.Deeper) || plan.Tunnel.Deeper <= 0f ? "" : " " + Translations.T("It would clear it {0} deeper.", DisplayUnits.Length(plan.Tunnel.Deeper))),
             _ => Translations.T("Too short."),
         };
     }

@@ -68,7 +68,7 @@ namespace OpenSkylines.Tests
         static readonly Bezier3 AcrossTheMiddle = Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0));
 
         int Build(in Bezier3 curve, RoadVerticalMode mode, RoadShape shape = default) =>
-            RoadNetworkEditor.BuildRoad(Em, curve, null, mode, TerraformContext.Game, out _, out _, shape);
+            RoadNetworkEditor.BuildRoad(Em, curve, null, mode, TerraformContext.Game, out _, out _, shape: shape);
 
         List<(Entity entity, RoadSegment segment)> Segments()
         {
@@ -194,7 +194,7 @@ namespace OpenSkylines.Tests
         {
             Open(60f, -40f);
             RoadPlan plan = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game,
-                new RoadShape(BridgeStyle.Arch));
+                shape: new RoadShape(BridgeStyle.Arch));
             Assert.That(plan.Valid, Is.True);
             Assert.That(plan.MainSpan.Type, Is.EqualTo(BridgeType.Arch));
             Assert.That(plan.MainSpan.Length, Is.GreaterThan(100f));
@@ -209,7 +209,7 @@ namespace OpenSkylines.Tests
             Open(20f, 0f);
             var line = Bezier3.Line(new float3(-200, 0, 0), new float3(200, 0, 0));
             RoadPlan plan = RoadNetworkEditor.Plan(Em, line, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game,
-                new RoadShape(BridgeStyle.Auto, 12f, 12f));
+                shape: new RoadShape(BridgeStyle.Auto, 12f, 12f));
             Assert.That(plan.Valid, Is.True);
             Assert.That(plan.StartHeight, Is.EqualTo(32f).Within(0.01f));
             Assert.That(plan.Structures.Length, Is.GreaterThan(380.0), "on structures from end to end");
@@ -219,7 +219,7 @@ namespace OpenSkylines.Tests
 
             // Following the terrain ignores the height: its ends stay on the ground.
             RoadPlan follow = RoadNetworkEditor.Plan(Em, Bezier3.Line(new float3(-200, 0, 100), new float3(200, 0, 100)), null,
-                RoadVerticalMode.FollowTerrain, TerraformContext.Game, new RoadShape(BridgeStyle.Auto, 12f, 12f));
+                RoadVerticalMode.FollowTerrain, TerraformContext.Game, shape: new RoadShape(BridgeStyle.Auto, 12f, 12f));
             Assert.That(follow.StartHeight, Is.EqualTo(20f).Within(0.01f));
         }
 
@@ -236,12 +236,12 @@ namespace OpenSkylines.Tests
 
             var line = Bezier3.Line(new float3(-200, 0, 0), new float3(200, 0, 0));
             RoadPlan low = RoadNetworkEditor.Plan(Em, line, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game,
-                new RoadShape(BridgeStyle.Auto, 12f, 12f));
+                shape: new RoadShape(BridgeStyle.Auto, 12f, 12f));
             Assert.That(low.Issue, Is.EqualTo(RoadPlan.Problem.Bridge));
             Assert.That(low.BridgeIssue.Over, Is.EqualTo(ObstacleKind.Building));
 
             RoadPlan high = RoadNetworkEditor.Plan(Em, line, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game,
-                new RoadShape(BridgeStyle.Auto, 25f, 25f));
+                shape: new RoadShape(BridgeStyle.Auto, 25f, 25f));
             Assert.That(high.Valid, Is.True);
         }
     }

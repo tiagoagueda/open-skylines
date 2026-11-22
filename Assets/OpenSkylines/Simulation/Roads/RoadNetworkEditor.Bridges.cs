@@ -19,11 +19,15 @@ namespace OpenSkylines.Simulation.Roads
     public static partial class RoadNetworkEditor
     {
         /// <summary>True for slope modes whose high parts go on bridges. (Becomes mode.Elevates() with tunnels.)</summary>
-        static bool Bridged(RoadVerticalMode mode) => mode == RoadVerticalMode.ConstantSlopeElevated;
+        static bool Bridged(RoadVerticalMode mode) => mode.Elevates();
 
-        /// <summary>A new free-standing end's height above the ground: only constant slopes leave the ground, never below it yet.</summary>
+        /// <summary>
+        /// A new free-standing end's height above the ground: only constant slopes
+        /// leave the ground, and only modes that tunnel may start below it.
+        /// </summary>
         static float EndElevation(RoadVerticalMode mode, float elevation) =>
-            mode == RoadVerticalMode.FollowTerrain ? 0f : math.clamp(elevation, 0f, RoadShape.MaxElevation);
+            mode == RoadVerticalMode.FollowTerrain ? 0f
+            : math.clamp(elevation, mode.Tunnels() ? -RoadShape.MaxDepth : 0f, RoadShape.MaxElevation);
 
         /// <summary>
         /// Designs the bridges of one piece of a planned road (between junctions),

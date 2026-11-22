@@ -183,6 +183,11 @@ namespace OpenSkylines.UI
         BusStop,
         BusShelter,
         BusLine,
+        Underground,
+        RoadTunnel,
+        RoadUpgrade,
+        Junction,
+        TramDepot,
     }
 
     /// <summary>
@@ -364,10 +369,15 @@ namespace OpenSkylines.UI
             [IconKind.SurfaceParking] = "square-parking",
             [IconKind.ParkingGarage] = "car",
             [IconKind.UndergroundParking] = "circle-parking",
+            [IconKind.Underground] = "scan",
+            [IconKind.RoadTunnel] = "pickaxe",
             [IconKind.BusDepot] = "warehouse",
             [IconKind.BusStop] = "signpost",
             [IconKind.BusShelter] = "bus-front",
             [IconKind.BusLine] = "waypoints",
+            [IconKind.RoadUpgrade] = "arrow-big-up",
+            [IconKind.Junction] = "signpost",
+            [IconKind.TramDepot] = "tram-front",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

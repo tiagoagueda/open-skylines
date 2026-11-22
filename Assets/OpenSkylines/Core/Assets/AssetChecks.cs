@@ -63,6 +63,9 @@ namespace OpenSkylines.Core.Assets
         /// <summary>A 12 m bus in a 3.5 m lane, with room to pull out.</summary>
         public const double MinAreaPerBusBay = 45;
 
+        /// <summary>Floor a tram depot gives each tram at least: a 30 m tram on its road at 4.5 m spacing, m².</summary>
+        public const double MinAreaPerTramBay = 135;
+
         public static bool HasErrors(IEnumerable<CheckResult> results) => results.Any(r => r.Severity == CheckSeverity.Error);
 
         /// <summary>
@@ -494,9 +497,9 @@ namespace OpenSkylines.Core.Assets
                 return;
             }
 
-            if (asset.ParkingSpaces < 0 || asset.ParkingLevels < 0 || asset.BusBays < 0 || asset.StopBays < 0)
+            if (asset.ParkingSpaces < 0 || asset.ParkingLevels < 0 || asset.BusBays < 0 || asset.StopBays < 0 || asset.TramBays < 0)
             {
-                add(CheckSeverity.Error, "transport", T("Parking spaces, levels, bus bays and stop bays cannot be negative."));
+                add(CheckSeverity.Error, "transport", T("Parking spaces, levels, bus bays, tram bays and stop bays cannot be negative."));
                 return;
             }
 
@@ -521,6 +524,11 @@ namespace OpenSkylines.Core.Assets
             if (asset.BusBays > 0 && plan / asset.BusBays < MinAreaPerBusBay)
             {
                 add(CheckSeverity.Warning, "transport", Translations.N(asset.BusBays, "{0} bus bay on {1} is too little room for a bus.", "{0} bus bays on {1} is {2} each; a bus needs at least {3}.", asset.BusBays, Area(plan), Area(plan / asset.BusBays), Area(MinAreaPerBusBay)));
+            }
+
+            if (asset.TramBays > 0 && plan / asset.TramBays < MinAreaPerTramBay)
+            {
+                add(CheckSeverity.Warning, "transport", Translations.N(asset.TramBays, "{0} tram bay on {1} is too little room for a tram.", "{0} tram bays on {1} is {2} each; a 30 m tram needs at least {3}.", asset.TramBays, Area(plan), Area(plan / asset.TramBays), Area(MinAreaPerTramBay)));
             }
         }
 

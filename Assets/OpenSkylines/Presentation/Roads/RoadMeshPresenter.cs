@@ -124,7 +124,7 @@ namespace OpenSkylines.Presentation.Roads
                 RoadSegment s = segments[i];
                 m_Builder.Clear();
                 float trimmedLength = math.max(0.01f, s.Length - s.StartTrim - s.EndTrim);
-                bool elevated = s.Vertical == RoadVerticalMode.ConstantSlopeElevated;
+                bool elevated = s.Vertical.Elevates();
                 CrossSection section = SegmentCrossSection.Read(em, entities[i]);
                 List<RoadBridgeSpan> bridges = elevated ? RoadNetworkEditor.BridgeSpans(em, entities[i]) : null;
                 m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, section, deck: elevated, piers: bridges == null || bridges.Count == 0);

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Transport;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Roads.Lanes
@@ -21,6 +22,19 @@ namespace OpenSkylines.Core.Roads.Lanes
         Motorway,
         /// <summary>Pedestrian street or path.</summary>
         Footway,
+        /// <summary>A national or regional through road (trunk road), state owned in the default rules.</summary>
+        Trunk,
+    }
+
+    /// <summary>Wires strung over a road. Part of the save format: append only.</summary>
+    [Flags]
+    public enum OverheadWires : byte
+    {
+        None = 0,
+        /// <summary>Twin trolley wires over the outer lanes, for trolleybuses (usually 600-750 V DC).</summary>
+        Trolleybus = 1 << 0,
+        /// <summary>A single contact wire over each tram track (usually 750 V DC).</summary>
+        TramCatenary = 1 << 1,
     }
 
     /// <summary>
@@ -88,6 +102,15 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// </summary>
         public readonly List<UndergroundModule> Modules = new List<UndergroundModule>();
 
+        /// <summary>Wires over the road for trolleybuses or trams.</summary>
+        public OverheadWires Overhead;
+
+        /// <summary>How the bays of every parking strip are laid out and reserved.</summary>
+        public KerbParking Kerb;
+
+        /// <summary>Gauge of its tram track in millimetres; 0 for standard gauge (1435 mm).</summary>
+        public int TrackGaugeMm;
+
         public CrossSection()
         {
         }
@@ -103,7 +126,7 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public CrossSection Clone()
         {
-            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes);
+            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes) { Overhead = Overhead, Kerb = Kerb, TrackGaugeMm = TrackGaugeMm };
             copy.Modules.AddRange(Modules);
             return copy;
         }
@@ -310,6 +333,16 @@ namespace OpenSkylines.Core.Roads.Lanes
                 problems.Add("the speed limit must be above zero");
             }
 
+            if ((Overhead & OverheadWires.TramCatenary) != 0 && !Has(LaneType.LightRail))
+            {
+                problems.Add("tram wires need tram track");
+            }
+
+            if ((Overhead & OverheadWires.Trolleybus) != 0 && !Has(LaneType.Driving) && !Has(LaneType.Bus))
+            {
+                problems.Add("trolleybus wires need a lane buses can use");
+            }
+
             return problems;
         }
 
@@ -347,6 +380,21 @@ namespace OpenSkylines.Core.Roads.Lanes
                     LaneDirection.Backward => "<",
                     _ => "",
                 });
+            }
+
+            if (Overhead != OverheadWires.None)
+            {
+                text.Append(" ^").Append(Overhead);
+            }
+
+            if (TrackGaugeMm != 0)
+            {
+                text.Append(" gauge ").Append(TrackGaugeMm).Append(" mm");
+            }
+
+            if (!Kerb.Equals(default(KerbParking)) && Has(LaneType.Parking))
+            {
+                text.Append(" P:").Append(Kerb);
             }
 
             return text.ToString();

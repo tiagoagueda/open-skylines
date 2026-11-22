@@ -29,12 +29,18 @@ namespace OpenSkylines.Core.Roads
     {
         public BridgeStyle Bridge;
 
-        /// <summary>Metres above the ground of a new node at the start, and at the end.</summary>
+        /// <summary>
+        /// Metres above the ground of a new node at the start, and at the end;
+        /// negative (below the ground) only for modes that tunnel.
+        /// </summary>
         public float StartElevation;
         public float EndElevation;
 
         /// <summary>Highest end the road tool offers, metres above the ground.</summary>
         public const float MaxElevation = 120f;
+
+        /// <summary>Deepest a new end may start below the ground, metres (tunnelling modes only).</summary>
+        public const float MaxDepth = 120f;
 
         public RoadShape(BridgeStyle bridge, float startElevation = 0f, float endElevation = 0f)
         {

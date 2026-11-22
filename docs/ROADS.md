@@ -61,15 +61,101 @@ upkeep cost per square metre.
 left-hand traffic (`CrossSection.Mirrored`, strip order reversed). Built in:
 local street (12 m, the original road), local street with parking, one-way
 street, collector, avenue, rural road, country lane, motorway, pedestrian
-street. Packages will register more (`RoadPresets.Register`).
+street, narrow street (9 m, setts, 30 km/h), serviced street (local street
+with water, sewer, storm drain, low voltage and fibre under it), wide street
+(2+2 with parking), tram street (collector with tram tracks and catenary),
+trolleybus avenue (bus lanes and overhead wires), trunk road (90 km/h, wide
+shoulders), expressway (dual, 100 km/h), gravel road and unpaved track.
+Packages will register more (`RoadPresets.Register`).
+
+Road classes, from smallest: footway, local, collector, arterial, rural,
+trunk, motorway. A ruleset road class names one with `game_class` (`trunk` for
+national roads). In normal play the state builds trunk roads and motorways;
+the municipality builds the rest (ownership is not enforced yet).
 
 **Composing** (`CrossSectionEdits`): every edit returns a new cross-section.
 Whole-road edits: `WithSidewalks`, `WithParking`, `WithBikeLanes`,
 `WithMedian`, `Narrow`, `SetSurface(type, surface)`, `WithSpeedLimit`,
 `WithModule(kind, on, rating)`. Single-lane edits, as A/B Street's lane
 editor: `AddLane`, `RemoveLane`, `SetLaneType`, `SetDirection`, `SetWidth`,
-`SetSurface(index, surface)`, `SetTurns`.
+`SetSurface(index, surface)`, `SetTurns`. Also `WithBusLanes(side, on)`
+(converts the kerbmost general lane when there are two or more that way,
+else adds one), `WithSidewalkWidth(m)`, `WithTramTracks(on)` (setts track in
+the middle, catenary added) and `WithOverhead(wires, on)`.
 
+**Supplements** (`RoadSupplements`) are the named extras the HUD and console
+toggle on any road: under the road water main (150 mm), gas main (110 mm),
+fibre, low voltage (400 V), medium voltage (15 kV), sewer (300 mm), storm drain
+(400 mm) and district heating (200 mm), at their own depth and offset; on it
+kerb parking, cycle lanes, bus lanes, wide (4.5 m) or narrow (1.5 m)
+pavements, trees, tram tracks and trolleybus wires. `RoadSupplements.Apply`,
+`Toggle`, `Has`, `Of(section)`.
+
+**Kerbside parking** (`CrossSection.Kerb`, `KerbParking` in Core/Transport)
+applies to every parking strip of a road: bays parallel (2.2 m strip, 5.5 m
+per car), angled at 45° (4.8 m strip, 3.5 m per car) or perpendicular (5 m
+strip, 2.5 m per car), and bays reserved per 100 m of kerb for disabled
+drivers (longer or wider bays), charging, loading (10 m parallel), taxis,
+police and ambulances. Reserved bays come first along each kerb (at least one
+when set; the least needed dropped first on a short kerb), general bays after;
+private cars only use general bays. `KerbParkingChoices` is the HUD and
+console's API.
+
+**Chargers** at charging bays (`ChargerKind`, `Chargers`): AC 7.4 kW (stays
+up to 12 h), AC 22 kW (4 h; cars draw 11 kW), DC 50 kW (1 h) and DC 150 kW
+(30 min), giving about 40, 60, 280 and 670 km of range an hour at 0.18 kWh/km.
+Each road's chargers are one power consumer on the road's own low-voltage
+cable (DC 150 kW needs medium voltage), drawing their average load, shed first;
+without the cable they have no power (`UtilityStatus.Chargers`,
+`ChargerPower`). While cars are simulated, the load is what the plugged-in
+cars draw now (`ChargingGrid`, refreshed at every solve); otherwise each
+charger's average over a day.
+
+### Electric cars
+
+Electric cars (`EvFleet`, `EvCar`, `EvBattery` in Core/Transport) keep their
+battery from one trip to the next, in whole watt-hours so every machine gets
+the same result. A car is drawn from the vehicle packs' battery cars (usable
+capacity and Wh/km from `primary_per_km` and `primary_range_km`; the base
+estate is 75.6 kWh at 180 Wh/km, 420 km). The share of private cars that are
+electric, and of those with a wallbox at home or a charger at work, come from
+the ruleset (`ev_share`, `home_charger_share`, `work_charger_share`).
+
+- **Driving** drains the battery by the route's length (`ParkingTraffic`).
+  Before a trip the driver checks the charge left after it (the crow-fly
+  distance times 1.3): under 50 % they plug in at a free, powered kerb charger
+  within 400 m of where they go instead of an ordinary bay; under 20 % they
+  walk up to 1 km from one. When nothing is free they park as usual and the
+  miss is counted (`EvStats.NoFreeCharger`, unmet demand).
+- **Too far for the battery**: the car stops at a charger on the way (within
+  reach of where it is, the one that adds least to the trip, DC preferred),
+  charges and carries on. With no charger in reach it drives anyway and runs
+  flat where the battery ends; a recovery truck takes it away after 90 minutes
+  and it comes back with 30 %.
+- **Dwell by charger**: a car at its destination stays for the errand, a stop
+  on the way until 80 % on DC or 90 % on AC (plus 5 minutes), never longer
+  than the bay allows (12 h, 4 h, 1 h, 30 min). AC charges at the car's draw
+  (7.4 or 11 kW) to full; DC at 50 or 120 kW to 80 %, half that to 90 %, a
+  quarter above.
+- **Home and work**: a car with a wallbox charges at 7.4 kW to 90 % for the
+  time it stood idle (at least 30 minutes); one with a charger at work charges
+  the same way during stays of 3 hours or more. In a city with no kerb chargers
+  at all, cars without a wallbox charge outside it after 8 hours idle.
+- **Fees and load**: kerb charging is paid per kWh (`charging_fee_per_kwh` on
+  AC, `fast_charging_fee_per_kwh` on DC) into `fee:charging`, not per hour.
+  While plugged in a car adds its draw to its parking lane's load
+  (`ChargingGrid`), which the next power solve puts on the road's cable. A
+  charger that loses power gives nothing to the cars plugged in.
+
+Households do not drive in traffic yet: the car trips are the stand-in random
+trips (`traffic trips`), a share of them electric, and the fleet is as large
+as the most electric cars out at once. When households drive, each one's car
+becomes an `EvCar` and the same rules apply. `parking ev` shows the figures.
+Electric cars are drawn as battery-car models. Not saved yet, like traffic.
+
+**Overhead wires** (`CrossSection.Overhead`, flags): trolleybus wires over
+driving or bus lanes, tram catenary over tram track. They are saved with the
+road and survive mirroring and reversing. Trams and trolleybuses do not run yet.
 **Commands**: `BuildRoadCommand(curve, section)` builds with a cross-section
 (null for the default preset); `SetCrossSectionCommand(point, section)` changes
 the road nearest a point in place. A wider road grades more ground through
@@ -94,7 +180,7 @@ roads may cross water; other roads may not.
 
 **Road ends in the air.** With a constant slope, a new road end that does not
 join an existing road stands `RoadTool.Elevation` metres above the ground
-(Page Up / Page Down in the road tool, Shift for 5 m; the height row of the
+([ and ] in the road tool, Shift for 5 m; the height row of the
 roads menu; `road height`), 0 to 120 m. Elevated roads are drawn in pieces
 from node to node, so this is how a bridge starts high over flat ground or
 water. Where elevated roads meet in the air the junction is drawn as a deck.
@@ -227,6 +313,31 @@ NativeArrays or blobs for jobs.
   integer milliseconds of movement time; `StageAt(junction, ms)` gives the
   current stage. Each junction has an offset so they do not switch together.
 
+### Junction settings
+
+The player can change what the game chose, per junction (`JunctionSettings`,
+`RoadJunctionSettings` on the node) and per road meeting it (`ArmSettings`,
+`JunctionArmSetting` buffer). Both are saved (`core.junctions`) and read by
+`LaneNetworkBuilder` through `NetworkInput.Node.Junction`; the default changes
+nothing.
+
+- **Control**: no control (give way to the right, or the ruleset's rule),
+  priority road, all-way stop, traffic lights, toll barrier, toll gantry
+  (`NetJunction.PlayerControl` marks a player's choice). Lights also work
+  between two roads, as a signalled crossing; tolls need exactly two.
+- **Priority road**: the major pair defaults to the biggest roads (or the
+  straightest pair); each road can be set to major, give way or stop.
+- **Signals**: green time per stage (5 to 120 s) and cycle offset, for green
+  waves.
+- **Crossings** per road: automatic, zebra (drivers give way), unmarked (no
+  priority) or none. A zebra on a straight road makes a node there.
+- **Tolls**: a price per vehicle, paid to the municipal budget (`fee:tolls`).
+  A barrier stops every vehicle (12 s by default); a gantry charges at full
+  speed. Route choice weighs each cent as 3 s.
+
+Commands: `SetJunctionCommand(point, settings, alongRoad)`,
+`SetJunctionArmCommand(point, towards, arm)`, `ResetJunctionCommand(point)`.
+
 Traffic side matters in two places only: presets are mirrored, and which turn
 is the easy, near-side one follows from the geometry. Lanes are matched by
 their position across the road, never by "left" or "right" words, so the same
@@ -259,13 +370,16 @@ code owns what the lanes, turns and rules are.
 
 ## Not yet
 
-- Composing the cross-section with pictograms in the HUD. The roads menu on
-  the toolbar picks the preset; lanes, parking, bikes and surfaces are still
-  changed with the `road` console command.
+- Editing single lanes with pictograms in the HUD. The roads menu picks the
+  preset and toggles supplements; single lanes and surfaces are still changed
+  with the `road` console command.
+- Charging for road building and supplements (only earthworks and viaducts
+  cost money now).
+- Trams and trolleybuses running on their tracks and wires.
 - Surfaces drawn in their own colours (the mesh has asphalt, pavement and
   markings only).
 - Presets as data in a `core.roads` package.
 - Roundabouts, turn lanes before junctions, tunnels.
 - Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
 - Vertical clearance under viaducts over water for shipping.
-- Player overrides of junction control and signal timings.
+- Roundabout control from the junction panel.
