@@ -270,9 +270,15 @@ Road shipments of the economy become vehicles (`Deliveries`,
 - Vehicles **queue** for a free bay; at the kerb, a vehicle that finds the
   loading zone taken double-parks instead (counted; blocking the lane comes
   with kerbside detail in traffic).
+- **Loading zones** are the kerb bays reserved for loading (`road bays loading
+  <per 100 m>`, or the loading pictogram). A kerbside delivery uses the nearest
+  zone within 80 m of the door, as many vehicles at once as the zone has bays,
+  shared by every shop around it; when they are all taken, it double-parks.
+  With no zone near, it stops at the shop's own frontage (one vehicle at a
+  time; the next one double-parks).
 - Goods are delivered when the last vehicle of the shipment is unloaded.
 
-`transit freight` shows the vehicles, bays, double-parking and queuing.
+`transit freight` shows the vehicles, bays, loading zones used (and deliveries with none near), double-parking and queuing.
 
 ## Next
 

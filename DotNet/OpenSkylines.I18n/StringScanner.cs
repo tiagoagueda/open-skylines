@@ -90,7 +90,7 @@ namespace OpenSkylines.I18n
         public static IEnumerable<string> GameSources(string root)
         {
             string folder = Path.Combine(root, "Assets", "OpenSkylines");
-            foreach (string file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories).OrderBy(f => f, StringComparer.Ordinal))
+            foreach (string file in Directory.EnumerateFiles(folder, "*.cs", SearchOption.AllDirectories).OrderBy(f => f.Replace('\\', '/'), StringComparer.Ordinal))
             {
                 string rel = file.Substring(folder.Length).Replace('\\', '/');
                 if (rel.StartsWith("/Tests/", StringComparison.Ordinal) || rel.StartsWith("/Editor/", StringComparison.Ordinal))
