@@ -95,6 +95,11 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             Parking.Rebuild(sim, carParks, rules);
+            TrafficFreightCarrier freight = World.GetExistingSystemManaged<TrafficSystem>()?.Freight;
+            if (freight != null && freight.Parking == null)
+            {
+                freight.Parking = () => Parking.Supply;
+            }
 
             var lines = new List<BusLineInput>();
             foreach ((Entity e, BusLine line) in TransportEditor.Lines(em))

@@ -61,7 +61,7 @@ closes. Commands are not case sensitive.
 | `bus remove` | Removes the depot or stop where the camera looks (lines that lose their depot, or all but one stop, close) | Simulation, through the command queue (`RemoveTransportFacilityCommand`) |
 | `transit [stats]` | How today's trips were made (walking, cycling, car, public transport), trips with no public transport journey, riders who gave up or were stranded, riders on their way, and the fares | Read only |
 | `transit yesterday` | The same for yesterday | Read only |
-| `transit freight` | Vans and lorries on the road, vehicles sent by size, loadings and unloadings at the kerb, in yards and at docks, vehicles that double-parked, time queuing for bays, and shipments delivered | Read only |
+| `transit freight` | Vans and lorries on the road, vehicles sent by size, loadings and unloadings at the kerb, in yards and at docks, kerbside ones at a loading zone and with none near, vehicles that double-parked, time queuing for bays, and shipments delivered | Read only |
 | `follow [vehicle\|citizen\|building\|stop]` | Follows something of that kind near the view, or stops; without an argument, says what the camera follows | This computer (camera) |
 | `view orbit\|chase\|eyes` | How the camera follows: around the target, behind it, or through its eyes | This computer (camera) |
 | `citizencam` | Looks through the eyes of a resident near the view; again for another one | This computer (camera) |
