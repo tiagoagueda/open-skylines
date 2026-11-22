@@ -77,8 +77,11 @@ namespace OpenSkylines.Tests
             // Round by the west: coming in from the east would need a U-turn at North to head for NorthEast.
             Assert.That(Uses(wet, network, GridNetwork.DrivingLane(network, Centre, West)), Is.True);
 
-            Route bus = pathfinder.Find(TravelMode.Bus, 13.9f, start, 10f, end, 50f);
-            Assert.That(Uses(bus, network, flooded), Is.True, "a bus still goes through 40 cm");
+            // 40 cm slows a bus so much that it prefers the dry way round, but it can still drive in when it must.
+            Assert.That(pathfinder.Find(TravelMode.Car, 13.9f, start, 10f, flooded, 50f), Is.Null, "no car drives into 40 cm");
+            Route bus = pathfinder.Find(TravelMode.Bus, 13.9f, start, 10f, flooded, 50f);
+            Assert.That(bus, Is.Not.Null, "a bus still goes through 40 cm");
+            Assert.That(Uses(bus, network, flooded), Is.True);
         }
 
         [TestCase(DetailMode.Everything)]
