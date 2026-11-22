@@ -20,6 +20,10 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Vehicles that found the kerbside loading zone taken and stood in the street.</summary>
         public int DoubleParked;
 
+        /// <summary>Kerbside loadings and unloadings at a painted loading zone (kerb bays reserved for loading), and those with none near.</summary>
+        public int AtLoadingZones;
+        public int NoLoadingZone;
+
         /// <summary>Seconds vehicles queued for a free bay, all together.</summary>
         public double BayWaitSeconds;
 
@@ -48,6 +52,9 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Docks at an external link (a border crossing, a port gate): many, with forklifts.</summary>
         public const int LinkDocks = 8;
 
+        /// <summary>Furthest a kerbside delivery walks its goods from a loading zone, in metres.</summary>
+        public const float LoadingZoneMetres = 80f;
+
         public static readonly AgentProfile Van = new() { Length = 6f, MaxSpeed = 25f, Accel = 1.2f, Decel = 2.5f, MinGap = 2f, Headway = 1.3f };
         public static readonly AgentProfile Articulated = new() { Length = 16.5f, MaxSpeed = 22.2f, Accel = 0.6f, Decel = 2f, MinGap = 3f, Headway = 1.8f };
 
@@ -74,6 +81,8 @@ namespace OpenSkylines.Simulation.Traffic
         readonly Dictionary<long, int> m_Remaining = new();
         readonly List<(ulong tick, long sequence, long id)> m_Arrivals = new();
         readonly Dictionary<long, BaySchedule> m_Bays = new();
+        readonly Dictionary<long, BaySchedule> m_Zones = new();
+        ParkingSupply m_ZonesOf;
         TrafficSim m_Bound;
         LaneLocator m_Locator;
         long m_Sequence;
@@ -88,6 +97,15 @@ namespace OpenSkylines.Simulation.Traffic
         public int TrucksOnTheRoad => m_InTransit.Count;
 
         public FreightStats Stats { get; } = new FreightStats();
+
+        /// <summary>
+        /// The kerb parking, whose loading bays (<see cref="BayUse.Loading"/>) serve
+        /// kerbside deliveries: a van or lorry uses the nearest loading zone within
+        /// <see cref="LoadingZoneMetres"/>, as many at once as it has bays, and
+        /// double-parks when they are all taken. With no zone near, it stops at the
+        /// shop's own frontage. Null (no parking yet) means every shop has its frontage.
+        /// </summary>
+        public Func<ParkingSupply> Parking { get; set; }
 
         public void Dispatch(in Shipment shipment)
         {
@@ -111,7 +129,7 @@ namespace OpenSkylines.Simulation.Traffic
                     var agents = new List<int>();
                     foreach (DeliveryLoad load in loads)
                     {
-                        ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), load, cargo, now);
+                        ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), shipment.From, load, cargo, now);
                         int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, loaded, ProfileOf(load.Vehicle));
                         if (agent < 0)
                         {
@@ -183,9 +201,14 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>Books a bay at a site for a vehicle arriving at <paramref name="arrive"/>; returns when it is loaded or unloaded.</summary>
-        ulong Handle(long site, DeliveryLoad load, CargoClass cargo, ulong arrive)
+        ulong Handle(long site, MapPoint at, DeliveryLoad load, CargoClass cargo, ulong arrive)
         {
             BaySchedule bays = BaysAt(site);
+            if (bays.Kind == BayKind.Kerbside)
+            {
+                bays = LoadingZoneAt(at) ?? bays;
+            }
+
             ulong ticks = (ulong)math.ceil(Deliveries.HandlingSeconds(load, cargo, bays.Kind) * SimConstants.TicksPerSecond);
             ulong done = bays.Book(arrive, ticks, out ulong waited, out bool doubleParked);
             Stats.Handled[(int)bays.Kind]++;
@@ -211,6 +234,38 @@ namespace OpenSkylines.Simulation.Traffic
 
             (BayKind kind, int count) = site >= 0 ? BaysOfFirm((int)site) : site > long.MinValue / 2 ? (BayKind.Dock, LinkDocks) : (BayKind.Kerbside, 1);
             m_Bays[site] = bays = new BaySchedule(kind, count);
+            return bays;
+        }
+
+        /// <summary>The bays of the nearest loading zone to a kerbside site, or null when there is none near (or no parking).</summary>
+        BaySchedule LoadingZoneAt(MapPoint at)
+        {
+            ParkingSupply supply = Parking?.Invoke();
+            if (supply == null)
+            {
+                return null;
+            }
+
+            if (supply != m_ZonesOf)
+            {
+                // The kerbs were rebuilt: zones may have moved, so their bookings start afresh.
+                m_Zones.Clear();
+                m_ZonesOf = supply;
+            }
+
+            ParkingPlace zone = supply.Nearest(at.X, at.Z, LoadingZoneMetres, p => p.Use == BayUse.Loading && p.Reachable && p.Capacity > 0);
+            if (zone == null)
+            {
+                Stats.NoLoadingZone++;
+                return null;
+            }
+
+            Stats.AtLoadingZones++;
+            if (!m_Zones.TryGetValue(zone.Key, out BaySchedule bays))
+            {
+                m_Zones[zone.Key] = bays = new BaySchedule(BayKind.Kerbside, zone.Capacity);
+            }
+
             return bays;
         }
 
@@ -297,7 +352,7 @@ namespace OpenSkylines.Simulation.Traffic
             if (m_InTransit.TryGetValue(agent.Id, out Vehicle v))
             {
                 m_InTransit.Remove(agent.Id);
-                ulong done = agent.Arrived ? Handle(SiteOf(v.ToFirm, v.LinkId, v.To), v.Load, v.Cargo, m_Bound.Tick) : m_Bound.Tick;
+                ulong done = agent.Arrived ? Handle(SiteOf(v.ToFirm, v.LinkId, v.To), v.To, v.Load, v.Cargo, m_Bound.Tick) : m_Bound.Tick;
                 m_Arrivals.Add((done, m_Sequence++, v.Shipment));
             }
         }
