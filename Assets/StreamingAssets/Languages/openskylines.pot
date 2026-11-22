@@ -2332,6 +2332,15 @@ msgid "City bus, 12 m"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Electric midibus, 8 m"
+msgstr ""
+
+#. name of the asset core.europe-vehicles/electric-minibus.
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
+msgid "Electric minibus"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
 msgid "Articulated bus, 18 m"
 msgstr ""
 
@@ -8785,11 +8794,6 @@ msgstr ""
 #. description of the asset core.europe-vehicles/electric-midibus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus/asset.toml
 msgid "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets."
-msgstr ""
-
-#. name of the asset core.europe-vehicles/electric-minibus.
-#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
-msgid "Electric minibus"
 msgstr ""
 
 #. description of the asset core.europe-vehicles/electric-minibus.
