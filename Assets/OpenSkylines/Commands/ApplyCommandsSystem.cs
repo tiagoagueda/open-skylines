@@ -43,8 +43,17 @@ namespace OpenSkylines.Commands
                     issued.Issuer = issuer;
                 }
 
-                string permission = CommandPermissions.For(command, EntityManager);
-                if (!GovernanceSession.Allows(issuer, permission))
+                string permission = null;
+                foreach (string needed in CommandPermissions.AllFor(command, EntityManager))
+                {
+                    if (!GovernanceSession.Allows(issuer, needed))
+                    {
+                        permission = needed;
+                        break;
+                    }
+                }
+
+                if (permission != null)
                 {
                     if (issuer == GovernanceSession.LocalPlayer)
                     {

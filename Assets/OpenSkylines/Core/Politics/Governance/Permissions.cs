@@ -20,6 +20,8 @@ namespace OpenSkylines.Core.Politics
     {
         // Building and planning the town.
         public const string RoadsBuild = "roads.build";
+        /// <summary>Junction control, signs, signals, crossings and tolls.</summary>
+        public const string RoadsTraffic = "roads.traffic";
         public const string RoadsDemolish = "roads.demolish";
         public const string TerrainShape = "terrain.shape";
         public const string PlanningZone = "planning.zone";
@@ -80,7 +82,7 @@ namespace OpenSkylines.Core.Politics
 
         static readonly string[] s_Builtin =
         {
-            RoadsBuild, RoadsDemolish, TerrainShape, PlanningZone, PlanningLandUsePlan, BuildingsPlace, BuildingsDemolish, PropsPlace,
+            RoadsBuild, RoadsTraffic, RoadsDemolish, TerrainShape, PlanningZone, PlanningLandUsePlan, BuildingsPlace, BuildingsDemolish, PropsPlace,
             UtilitiesBuild, UtilitiesRemove, UtilitiesOperator, ServicesBuild, ServicesLevel,
             TransportFacilities, TransportRemove, TransportLines,
             FinanceTaxes, FinanceFees, FinanceLoans, FinanceGrants, FinanceIncentives, FinanceBudget,
@@ -178,6 +180,7 @@ namespace OpenSkylines.Core.Politics
         static readonly (string prefix, string permission)[] s_Map =
         {
             ("road.bulldoze", Permissions.RoadsDemolish),
+            ("road.junction", Permissions.RoadsTraffic),
             ("road.", Permissions.RoadsBuild),
             ("terrain.", Permissions.TerrainShape),
             ("planning.landuse", Permissions.PlanningLandUsePlan),
