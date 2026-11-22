@@ -5,6 +5,9 @@ using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Utilities;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Underground;
 using OpenSkylines.Simulation.Utilities;
 using Unity.Collections;
 using Unity.Entities;
@@ -28,6 +31,7 @@ namespace OpenSkylines.Tests
             m_System = m_World.CreateSystemManaged<UtilitySystem>();
             UtilityRules.Current = null;
             UtilityStatus.Clear();
+            TunnelPower.Clear();
         }
 
         [TearDown]
@@ -78,6 +82,39 @@ namespace OpenSkylines.Tests
             Assert.That(s.Water, Is.EqualTo(WaterService.Ok));
             Assert.That(s.WaterPressureKpa, Is.InRange(400, 500), "50 m of head on flat ground, less a little friction");
             Assert.That(UtilityStatus.Power.Served, Is.GreaterThan(0));
+        }
+
+        /// <summary>Marks the road segment through <paramref name="p"/> as a tunnel drawing <paramref name="kw"/>.</summary>
+        Entity Tunnel(float3 p, float kw)
+        {
+            using EntityQuery q = Em.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<Entity> all = q.ToEntityArray(Allocator.Temp);
+            Entity best = Entity.Null;
+            float bestD = float.MaxValue;
+            foreach (Entity e in all)
+            {
+                float d = math.distance(Em.GetComponentData<RoadSegment>(e).Curve.Position(0.5f), p);
+                if (d < bestD) { bestD = d; best = e; }
+            }
+
+            Em.AddComponentData(best, new RoadTunnel { Method = Core.Underground.DigMethod.CutAndCover, LoadKw = kw, UpkeepPerYearCents = 1 });
+            return best;
+        }
+
+        [Test]
+        public void ATunnelDrawsItsLoadFromTheNetworkAndIsDarkWithoutIt()
+        {
+            Town();
+            Entity near = Tunnel(new float3(-50, 0, -100), 80f);
+            Apply(new BuildRoadCommand(Bezier3.Line(new float3(800, 0, 800), new float3(1000, 0, 800))));
+            Entity far = Tunnel(new float3(900, 0, 800), 80f);
+            m_System.SolveNow();
+
+            Assert.That(TunnelPower.Draws(near), Is.True);
+            Assert.That(TunnelPower.IsPowered(near), Is.True, "a low-voltage cable runs under it");
+            Assert.That(TunnelPower.IsPowered(far), Is.False, "no line within reach: dark");
+            Assert.That(TunnelPower.Dark, Is.EqualTo(1));
+            Assert.That(UtilityStatus.Power.Demand, Is.GreaterThanOrEqualTo(80_000), "its 80 kW count in the demand");
         }
 
         [Test]

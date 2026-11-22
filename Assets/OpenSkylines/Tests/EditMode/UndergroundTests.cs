@@ -143,6 +143,54 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ATunnelSplitForATollStaysATunnelAndSharesItsUpkeep()
+        {
+            OpenHill();
+            RoadNetworkEditor.BuildRoad(Em, ThroughTheHill, null, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game,
+                out _, out _, DigMethod.TunnelBoring, TunnelLayout.TwinBore);
+            using EntityQuery q = Em.CreateEntityQuery(typeof(RoadSegment), typeof(RoadTunnel));
+            Entity whole;
+            using (NativeArray<Entity> before = q.ToEntityArray(Allocator.Temp)) whole = before[0];
+            RoadTunnel was = Em.GetComponentData<RoadTunnel>(whole);
+            float3 middle = Em.GetComponentData<RoadSegment>(whole).Curve.Position(0.4f);
+
+            Assert.That(RoadNetworkEditor.NodeAt(Em, middle, 5f), Is.Not.EqualTo(Entity.Null));
+            using NativeArray<RoadTunnel> pieces = q.ToComponentDataArray<RoadTunnel>(Allocator.Temp);
+            Assert.That(pieces.Length, Is.EqualTo(2), "both pieces stay tunnelled");
+            Assert.That(pieces[0].Method, Is.EqualTo(DigMethod.TunnelBoring));
+            Assert.That(pieces[1].Layout, Is.EqualTo(TunnelLayout.TwinBore));
+            Assert.That(pieces[0].UpkeepPerYearCents + pieces[1].UpkeepPerYearCents, Is.EqualTo(was.UpkeepPerYearCents));
+            Assert.That(pieces[0].LoadKw + pieces[1].LoadKw, Is.EqualTo(was.LoadKw).Within(0.01f));
+            Assert.That(System.Math.Min(pieces[0].UpkeepPerYearCents, pieces[1].UpkeepPerYearCents), Is.GreaterThan(was.UpkeepPerYearCents / 4), "shared by length, not all on one piece");
+        }
+
+        [Test]
+        public void ATunnelCanCarryAnEnergyCorridor()
+        {
+            CrossSection road = RoadPresets.Get(RoadPresets.Default);
+            CrossSection energy = TunnelServicePresets.Apply(road, TunnelServices.Energy);
+            Assert.That(energy.Modules.Exists(m => m.Kind == UtilityKind.Power && m.Rating == TunnelServicePresets.HighVoltage), Is.True, "60 kV cable");
+            Assert.That(energy.Modules.Exists(m => m.Kind == UtilityKind.Power && m.Rating == 150), Is.True, "15 kV beside it");
+            Assert.That(energy.Modules.Exists(m => m.Kind == UtilityKind.Fibre), Is.True);
+            Assert.That(energy.Modules.Exists(m => m.Kind == UtilityKind.Heating), Is.True);
+            Assert.That(energy.Validate(), Is.Empty);
+
+            CrossSection utilities = TunnelServicePresets.Apply(road, TunnelServices.Utilities);
+            Assert.That(RoadSupplements.Has(utilities, RoadSupplement.WaterMain), Is.True);
+            Assert.That(RoadSupplements.Has(utilities, RoadSupplement.LowVoltage), Is.True);
+            Assert.That(RoadSupplements.Has(utilities, RoadSupplement.MediumVoltage), Is.True);
+            Assert.That(TunnelServicePresets.Apply(road, TunnelServices.AsTheRoad).Modules.Count, Is.EqualTo(road.Modules.Count));
+
+            // Built in tunnel mode, the lines run through the bore with the road.
+            OpenHill();
+            RoadNetworkEditor.BuildRoad(Em, ThroughTheHill, energy, RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.Game, out _, out _);
+            using EntityQuery q = Em.CreateEntityQuery(typeof(RoadSegment), typeof(RoadTunnel));
+            using NativeArray<Entity> tunnels = q.ToEntityArray(Allocator.Temp);
+            Assert.That(tunnels.Length, Is.GreaterThan(0));
+            Assert.That(SegmentCrossSection.Read(Em, tunnels[0]).Modules.Exists(m => m.Rating == TunnelServicePresets.HighVoltage), Is.True);
+        }
+
+        [Test]
         public void TwinBoresAreTwoEnvelopesSideBySide()
         {
             OpenHill();

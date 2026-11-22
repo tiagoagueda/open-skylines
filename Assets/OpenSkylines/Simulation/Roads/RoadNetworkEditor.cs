@@ -1033,12 +1033,19 @@ namespace OpenSkylines.Simulation.Roads
             RoadBuilt built = dated ? em.GetComponentData<RoadBuilt>(segment) : default;
 
             List<RoadBridgeSpan> bridges = ReadBridgeSpans(em, segment);
+            bool tunnelled = em.HasComponent<RoadTunnel>(segment);
+            RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(segment) : default;
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
             Entity leftSegment = CreateSegment(em, data.Start, node, left, section, data.Vertical);
             Entity rightSegment = CreateSegment(em, node, data.End, right, section, data.Vertical);
             SplitBridges(em, bridges, t, leftSegment, rightSegment);
+            if (tunnelled)
+            {
+                SplitTunnel(em, tunnel, left.Length(), right.Length(), leftSegment, rightSegment);
+            }
+
             foreach (Entity piece in new[] { leftSegment, rightSegment })
             {
                 // The pieces are as old as the road they came from.
@@ -1049,6 +1056,24 @@ namespace OpenSkylines.Simulation.Roads
             touched.Add(data.Start);
             touched.Add(data.End);
             return node;
+        }
+
+        /// <summary>
+        /// Both pieces of a split tunnelled segment stay tunnelled, dug the same
+        /// way; its upkeep and electric load are shared by length, adding up to
+        /// the whole.
+        /// </summary>
+        static void SplitTunnel(EntityManager em, RoadTunnel tunnel, float leftLength, float rightLength, Entity left, Entity right)
+        {
+            float total = leftLength + rightLength;
+            double share = total > 1e-3f ? leftLength / total : 0.5;
+            RoadTunnel a = tunnel, b = tunnel;
+            a.UpkeepPerYearCents = (long)math.round(tunnel.UpkeepPerYearCents * share);
+            b.UpkeepPerYearCents = tunnel.UpkeepPerYearCents - a.UpkeepPerYearCents;
+            a.LoadKw = (float)(tunnel.LoadKw * share);
+            b.LoadKw = tunnel.LoadKw - a.LoadKw;
+            em.AddComponentData(left, a);
+            em.AddComponentData(right, b);
         }
 
         static void RemoveSegment(EntityManager em, Entity segment, HashSet<Entity> touched, bool removeOrphanNodes)

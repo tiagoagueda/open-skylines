@@ -166,12 +166,17 @@ namespace OpenSkylines.UI
             }
 
             var methods = new Dictionary<DigMethod, int>();
-            float length = 0f;
+            float length = 0f, kw = 0f;
+            long upkeep = 0;
+            int dark = 0;
             foreach (Entity e in segments)
             {
                 RoadSegment s = em.GetComponentData<RoadSegment>(e);
                 length += s.Length;
                 RoadTunnel t = em.GetComponentData<RoadTunnel>(e);
+                kw += t.LoadKw;
+                upkeep += t.UpkeepPerYearCents;
+                if (!TunnelPower.IsPowered(e)) dark++;
                 methods.TryGetValue(t.Method, out int n);
                 methods[t.Method] = n + 1;
             }
@@ -183,7 +188,14 @@ namespace OpenSkylines.UI
             }
 
             parts.Sort(System.StringComparer.Ordinal);
-            return Translations.T("{0} tunnelled road segments, {1} of road.", segments.Length, DisplayUnits.Length(length)) + " " + string.Join(", ", parts) + ".";
+            string text = Translations.T("{0} tunnelled road segments, {1} of road.", segments.Length, DisplayUnits.Length(length)) + " " + string.Join(", ", parts) + ". "
+                + Translations.T("They draw {0} kW (lighting, fans, pumps, safety systems) and cost {1} a year to keep.", kw.ToString("0", CultureInfo.InvariantCulture), DisplayUnits.Money(upkeep / 100.0));
+            if (dark > 0)
+            {
+                text += " " + Translations.T("{0} without power: dark, fans and pumps stopped.", dark);
+            }
+
+            return text;
         }
 
         static string RulesText()

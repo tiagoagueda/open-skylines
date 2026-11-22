@@ -44,6 +44,7 @@ namespace OpenSkylines.Presentation.Underground
         uint m_BuiltVersion = uint.MaxValue;
         TerrainMap m_BuiltOn;
         uint m_BuiltTerrain;
+        uint m_BuiltPower = uint.MaxValue;
 
         /// <summary>Portals drawn at the last build.</summary>
         public int PortalCount { get; private set; }
@@ -85,10 +86,12 @@ namespace OpenSkylines.Presentation.Underground
             TerrainMap map = MapSession.Current;
             uint version = m_NetworkQuery.TryGetSingleton(out RoadNetwork network) ? network.Version : 0u;
             uint terrain = map?.DeltaRevision ?? 0u;
-            if (version == m_BuiltVersion && map == m_BuiltOn && terrain == m_BuiltTerrain)
+            if (version == m_BuiltVersion && map == m_BuiltOn && terrain == m_BuiltTerrain && TunnelPower.Version == m_BuiltPower)
             {
                 return;
             }
+
+            m_BuiltPower = TunnelPower.Version;
 
             m_BuiltVersion = version;
             m_BuiltOn = map;
@@ -137,6 +140,7 @@ namespace OpenSkylines.Presentation.Underground
                 : new RoadTunnel { Method = DigMethod.TunnelBoring, Layout = TunnelLayout.Auto };
             float3[] profile = RoadGrading.CurveProfile(s.Curve);
             bool[] tunnel = UndergroundTunnels.InTunnel(map, profile, roadClass);
+            bool lit = TunnelPower.IsPowered(e);   // without power, a tunnel is dark
             foreach ((int first, int last) in UndergroundTunnels.Runs(tunnel))
             {
                 float length = 0f;
@@ -154,7 +158,7 @@ namespace OpenSkylines.Presentation.Underground
                     AddPortal(profile[last], math.normalizesafe(profile[last - 1] - profile[last]), bores, map);
                 }
 
-                for (int k = first + 1; k <= last; k++)
+                for (int k = first + 1; k <= last && lit; k++)
                 {
                     AddLights(profile[k - 1], profile[k], bores);
                 }

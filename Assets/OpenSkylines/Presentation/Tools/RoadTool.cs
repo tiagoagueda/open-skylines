@@ -168,6 +168,16 @@ namespace OpenSkylines.Presentation.Tools
         /// </summary>
         public static TunnelLayout Layout { get; set; }
 
+        /// <summary>
+        /// The utility lines a tunnelled road carries besides its own (power,
+        /// fibre, water, gas, heating). Set by the roads menu and the
+        /// <c>road services</c> console command; used in tunnel mode only.
+        /// </summary>
+        public static TunnelServices Services { get; set; }
+
+        /// <summary>The cross-section new roads are built with: <see cref="Section"/>, with the tunnel's services in tunnel mode.</summary>
+        public static CrossSection BuildSection => Vertical.Tunnels() ? TunnelServicePresets.Apply(Section, Services) : Section;
+
         /// <summary>The next bore layout: as the rules suggest, one bore, twin bores.</summary>
         public static TunnelLayout NextLayout(TunnelLayout layout) => layout switch
         {
@@ -222,6 +232,8 @@ namespace OpenSkylines.Presentation.Tools
         uint m_PlannedVersion;
         float m_PlannedHalfWidth;
         DigMethod? m_PlannedDig;
+        TunnelLayout m_PlannedLayout;
+        TunnelServices m_PlannedServices;
         bool m_HasPreviewCurve;
         Entity m_HoverSegment;
         Entity m_HoverNode;
@@ -489,16 +501,18 @@ namespace OpenSkylines.Presentation.Tools
             // Planning grades a corridor, so only plan again when something changed.
             uint version = RoadNetworkEditor.GetVersion(em);
             RoadShape shape = Shape;
-            bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version && m_PlannedDig == Dig &&
+            bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version && m_PlannedDig == Dig && m_PlannedLayout == Layout && m_PlannedServices == Services &&
                         m_PlannedShape.Bridge == shape.Bridge && m_PlannedShape.StartElevation == shape.StartElevation &&
                         math.abs(m_PlannedHalfWidth - Section.HalfWidth) < 0.01f &&
                         math.distancesq(m_PlannedCurve.A, m_PreviewCurve.A) < 0.01f && math.distancesq(m_PlannedCurve.B, m_PreviewCurve.B) < 0.25f &&
                         math.distancesq(m_PlannedCurve.C, m_PreviewCurve.C) < 0.25f && math.distancesq(m_PlannedCurve.D, m_PreviewCurve.D) < 0.25f;
             if (!same)
             {
-                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, Dig, Layout, shape);
+                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, BuildSection, Vertical, GameSession.TerraformContext, Dig, Layout, shape);
                 m_PlannedShape = shape;
                 m_PlannedDig = Dig;
+                m_PlannedLayout = Layout;
+                m_PlannedServices = Services;
                 m_PlannedCurve = m_PreviewCurve;
                 m_PlannedMode = Vertical;
                 m_PlannedVersion = version;
@@ -532,7 +546,7 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Dig, Layout, Shape));
+                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, BuildSection, Vertical, Dig, Layout, Shape));
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -917,6 +931,14 @@ namespace OpenSkylines.Presentation.Tools
                 {
                     line += " " + Translations.T("Speed limit inside {0}.", DisplayUnits.Speed(plan.Tunnel.SpeedLimitKmh));
                 }
+
+                if (plan.Tunnel.LoadKw > 0.0)
+                {
+                    line += " " + Translations.T("Draws {0} kW from the power network: connect it within {1} of an end.",
+                        plan.Tunnel.LoadKw.ToString("0", System.Globalization.CultureInfo.InvariantCulture), DisplayUnits.Length(Simulation.Underground.TunnelPower.Reach));
+                }
+
+                line += " " + TunnelServicePresets.Name(Services) + ".";
 
                 if (plan.Tunnel.RelocateCost > 0.0)
                 {

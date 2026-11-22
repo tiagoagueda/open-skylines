@@ -11,6 +11,7 @@ using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Underground;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -69,7 +70,7 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>Water (or sewage) each plant or pump handled at the last solve, mL/s; sets its power draw at the next.</summary>
         readonly Dictionary<Entity, long> m_PlantFlow = new Dictionary<Entity, long>();
 
-        EntityQuery m_Points, m_Lines, m_Facilities, m_Consumers, m_Segments, m_Clock, m_Weather;
+        EntityQuery m_Points, m_Lines, m_Facilities, m_Consumers, m_Segments, m_Tunnels, m_Clock, m_Weather;
 
         protected override void OnCreate()
         {
@@ -80,6 +81,7 @@ namespace OpenSkylines.Simulation.Utilities
             m_Facilities = GetEntityQuery(typeof(UtilityFacility));
             m_Consumers = GetEntityQuery(typeof(UtilityConsumer), typeof(UtilityService));
             m_Segments = GetEntityQuery(typeof(RoadSegment), typeof(SegmentUndergroundModule));
+            m_Tunnels = GetEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<RoadTunnel>());
             RequireForUpdate(m_Clock);
         }
 
@@ -441,12 +443,44 @@ namespace OpenSkylines.Simulation.Utilities
                 tractionConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node, traction[i].watts, TractionPower.Priority, tag: traction[i].depot.Index);
             }
 
+            // Road tunnels: lighting, fans, pumps and safety systems, fed at either end or by the lines they carry.
+            var tunnels = new List<(Entity segment, int consumer)>();
+            using (NativeArray<Entity> tunnelEntities = m_Tunnels.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity segment in tunnelEntities)
+                {
+                    RoadTunnel how = em.GetComponentData<RoadTunnel>(segment);
+                    RoadSegment seg = em.GetComponentData<RoadSegment>(segment);
+                    if (how.LoadKw <= 0f)
+                    {
+                        continue;
+                    }
+
+                    int node = power.Attach(seg.Curve.A, TunnelPower.Reach, e => e.Rating <= PlantMaxRating);
+                    if (node < 0)
+                    {
+                        node = power.Attach(seg.Curve.D, TunnelPower.Reach, e => e.Rating <= PlantMaxRating);
+                    }
+
+                    long watts = math.max(1L, (long)math.round(how.LoadKw * 1000.0));
+                    tunnels.Add((segment, node < 0 ? -1 : power.Graph.AddConsumer(node, watts, TunnelPower.Priority, tag: segment.Index)));
+                }
+            }
+
             PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
             TractionPower.ClearPowered();
             for (int i = 0; i < traction.Count; i++)
             {
                 TractionPower.SetPowered(traction[i].depot, tractionConsumer[i] >= 0 && pr.Consumer[tractionConsumer[i]] == PowerService.On);
             }
+
+            var tunnelStates = new List<(Entity segment, bool on)>(tunnels.Count);
+            foreach ((Entity segment, int consumer) in tunnels)
+            {
+                tunnelStates.Add((segment, consumer >= 0 && pr.Consumer[consumer] == PowerService.On));
+            }
+
+            TunnelPower.SetAll(tunnelStates);
 
             bool Powered(Entity facility) => plantConsumer.TryGetValue(facility, out int ci) && ci >= 0 && pr.Consumer[ci] == PowerService.On;
 

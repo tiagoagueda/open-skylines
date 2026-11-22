@@ -298,6 +298,27 @@ namespace OpenSkylines.UI
                 DigOption("road.dig.blast", "Tunnels: drill and blast, for rock (M)", "pickaxe", Core.Underground.DigMethod.DrillAndBlast, 303);
                 DigOption("road.dig.immersed", "Tunnels: immersed tube, sunk into a trench in the river or sea bed (M)", "waves", Core.Underground.DigMethod.ImmersedTube, 304);
 
+                // What tunnels carry besides traffic: utility lines through the bore.
+                void ServicesOption(string id, [Localised] string name, TunnelServices services, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "tunnel-services", Order = order, Name = name, LucideIcon = TunnelServicePresets.Icon(services),
+                    IsSelected = () => RoadTool.Vertical == RoadVerticalMode.ConstantSlopeTunnel && RoadTool.Services == services,
+                    Select = () =>
+                    {
+                        RoadTool.SetVertical(RoadVerticalMode.ConstantSlopeTunnel);
+                        RoadTool.Services = services;
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                });
+                ServicesOption("road.tunnel.services.road", "Tunnels carry only the road's own lines", TunnelServices.AsTheRoad, 310);
+                ServicesOption("road.tunnel.services.own", "Tunnels carry their own supply: low voltage and fibre", TunnelServices.Own, 311);
+                ServicesOption("road.tunnel.services.utilities", "Tunnels carry utilities: medium and low voltage, fibre, water main", TunnelServices.Utilities, 312);
+                ServicesOption("road.tunnel.services.energy", "Tunnels carry energy: 60 kV and medium voltage, fibre, gas, district heating", TunnelServices.Energy, 313);
+                ServicesOption("road.tunnel.services.all", "Tunnels carry everything: 60 kV and medium voltage, fibre, water, gas, district heating", TunnelServices.All, 314);
+
                 // Supplements of the chosen road: what goes under it, then what is on it. Each a toggle.
                 void Supplement(RoadSupplement supplement, string row, int order) => HudRegistry.Register(new HudMenuOption
                 {

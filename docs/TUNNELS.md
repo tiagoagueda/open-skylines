@@ -91,7 +91,38 @@ state for trunk roads and motorways). Each segment of a tunnelled road keeps
 its share, by length, of the tunnel's yearly upkeep and electric load
 (`RoadTunnel.UpkeepPerYearCents`, `LoadKw`, saved in `core.tunnels` v2). The
 upkeep goes into the monthly road upkeep (`RoadUpkeepSystem`, booked to the
-road's owner). The electric load is not drawn from the power network yet.
+road's owner). When a road is split (a junction, toll or crossing on it),
+both pieces stay tunnelled and share the upkeep and load by length.
+
+## Power
+
+Open roads draw nothing; a tunnel draws all the time: lighting (the bright
+threshold zones at the portals, day and night inside), jet fans and shaft
+fans at their duty, drainage pumps and the safety systems. Each tunnelled
+segment is a consumer of the power network (`TunnelPower`), fed from a
+medium- or low-voltage line within 300 m of either end, or from the lines
+the tunnel carries itself. In a shortage tunnels are shed after homes, shops
+and traction, before water works. Without power a tunnel is dark: its lamps
+go out, and `tunnel` counts it. The road tool's hint says how many kW a
+tunnel will draw.
+
+## Services: utility lines through the tunnel
+
+Tunnels carry utility lines in cable troughs under the walkways and pipes in
+the invert. In tunnel mode the roads menu row and `road services` choose a
+preset; it adds lines to the road's own (`TunnelServicePresets`):
+
+| Preset | Lines |
+|---|---|
+| road | only the road's own lines |
+| own | low voltage and fibre: the tunnel's own supply and control network |
+| utilities | medium and low voltage, fibre, a water main |
+| energy | a 60 kV cable with 15 kV beside it, fibre, gas main, district heating |
+| all | 60 kV and 15 kV, fibre, water, gas, district heating |
+
+The lines are the road's utility modules, so they join the networks at the
+road's ends like any other road's, and a tunnel with `own` or `utilities`
+powers itself once its lines reach the grid.
 
 ## Saving and showing
 

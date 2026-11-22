@@ -174,7 +174,7 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// A second power line beside the first (low and medium voltage both under one
         /// road), half a metre further out. Rating 0 adds nothing.
         /// </summary>
-        static CrossSection WithExtraPower(this CrossSection section, ushort rating)
+        public static CrossSection WithExtraPower(this CrossSection section, ushort rating)
         {
             if (rating == 0)
             {

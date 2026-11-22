@@ -2215,6 +2215,26 @@ msgstr ""
 msgid "Compact roundabout"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/TunnelServices.cs
+msgid "Tunnel carries its own supply: low voltage and fibre"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/TunnelServices.cs
+msgid "Tunnel carries utilities: medium and low voltage, fibre, water main"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/TunnelServices.cs
+msgid "Tunnel carries energy: 60 kV and medium voltage, fibre, gas, district heating"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/TunnelServices.cs
+msgid "Tunnel carries everything: 60 kV and medium voltage, fibre, water, gas, district heating"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/TunnelServices.cs
+msgid "Tunnel carries only the road's own lines"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
 msgid "Pipes and cables"
 msgstr ""
@@ -3042,6 +3062,11 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
 msgid "Speed limit inside {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Draws {0} kW from the power network: connect it within {1} of an end."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -4447,6 +4472,10 @@ msgid "Bore layouts: auto, one, twin."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Tunnel services: road, own, utilities, energy, all."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Putting a toll where the camera looks."
 msgstr ""
 
@@ -4982,6 +5011,16 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
 #, csharp-format
 msgid "{0} tunnelled road segments, {1} of road."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "They draw {0} kW (lighting, fans, pumps, safety systems) and cost {1} a year to keep."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "{0} without power: dark, fans and pumps stopped."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
@@ -5790,6 +5829,26 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Tunnels: immersed tube, sunk into a trench in the river or sea bed (M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels carry only the road's own lines"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels carry their own supply: low voltage and fibre"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels carry utilities: medium and low voltage, fibre, water main"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels carry energy: 60 kV and medium voltage, fibre, gas, district heating"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnels carry everything: 60 kV and medium voltage, fibre, water, gas, district heating"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
