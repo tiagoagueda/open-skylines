@@ -158,7 +158,11 @@ namespace OpenSkylines.Core.Transit
             return s;
         }
 
-        /// <summary>Starts a new day when the calendar has moved on.</summary>
+        /// <summary>
+        /// Starts a new day when the calendar has moved on. The first roll only
+        /// sets the day: anything recorded before it (a fare charged before the
+        /// first tick) belongs to that day and is kept.
+        /// </summary>
         public void Roll(int day)
         {
             if (day == Day)
@@ -166,12 +170,14 @@ namespace OpenSkylines.Core.Transit
                 return;
             }
 
-            if (Day != int.MinValue)
+            if (Day == int.MinValue)
             {
-                m_Yesterday = new SortedDictionary<int, LineDayStats>(m_Today);
-                ModesYesterday = Modes;
+                Day = day;
+                return;
             }
 
+            m_Yesterday = new SortedDictionary<int, LineDayStats>(m_Today);
+            ModesYesterday = Modes;
             m_Today.Clear();
             Modes = new ModeSplit();
             Day = day;
