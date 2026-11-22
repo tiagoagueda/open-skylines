@@ -612,6 +612,106 @@ msgid "Passengers and cargo cannot be negative."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Vehicle figures (capacity, performance, energy, emissions, costs) cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Seats ({0}) and standing places ({1}) should add up to the passengers ({2})."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle with passengers needs doors and a boarding time per passenger."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle with cargo needs a cargo kind, such as \"general\" or \"container\"."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Acceleration over {0} m/s² or braking over {1} m/s² is beyond any real vehicle."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A powered vehicle needs an acceleration."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs service braking, and emergency braking at least as strong."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs an empty and a gross mass, the gross mass at least the empty one."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "A rail vehicle needs a track gauge between {0} and {1} mm, such as 1435 (standard) or 1000 (metre gauge)."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Only rail vehicles have a track gauge."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A road or rail vehicle needs its number of axles."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} t on each axle is over the {1} t European limit."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Road vehicles in Europe weigh at most {0} t."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A powered vehicle needs a primary energy source."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "A {0} vehicle cannot run on {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A single powertrain has no secondary source; a hybrid or dual-mode one needs a different secondary source."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs a price, a service life in years and km, and a mean distance between failures."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Residual value and yearly depreciation are percentages from 0 to 100."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Declining-balance depreciation needs a yearly percentage."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A vehicle needs to wear with age or distance."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Give how much {0} it uses per km."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Give its range on {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Energy from wires or a conductor rail has no range: leave it at 0."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Parking spaces, levels, bus bays and stop bays cannot be negative."
 msgstr ""
 
@@ -632,6 +732,52 @@ msgid "{0} bus bay on {1} is too little room for a bus."
 msgid_plural "{0} bus bays on {1} is {2} each; a bus needs at least {3}."
 msgstr[0] ""
 msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Only an asset placed by hand can be unique; buildings that grow on zoned land and vehicles cannot."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The latitude must be between -90 and 90 and the longitude between -180 and 180 degrees."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "The heading is in degrees clockwise from north, from 0 up to 360."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Vehicles move: they have no place in the real world to stand on."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "An asset with a real-world location stands for one real thing; make it unique so it is not placed twice."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Antenna height, ranges, powers and channel counts cannot be negative."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A transmitter gives at least one service: TV, radio or mobile, with its range."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "Every service needs a range in kilometres."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A transmitter needs the height of its antennas above the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "The antennas are set at {0}, above the top of the model ({1})."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "A range of {0} km is beyond the radio horizon ({1} km), even from a hilltop."
+msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Basement levels cannot be negative."
@@ -882,6 +1028,166 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
 msgid "The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/Excavation.cs
+msgid "raft"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/Excavation.cs
+msgid "piled"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/Excavation.cs
+msgid "shallow"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Alluvium"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Coastal marsh"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Dune sand"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Glacial till"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Clay vale"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Chalk"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Limestone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Sandstone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Marl basin"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Granite"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Schist"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Volcanic"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Coal measures"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Peat bog"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Salt basin"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Sand and gravel"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Brick clay"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Building stone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Coal"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Oil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Natural gas"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Metal ore"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Salt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
+msgid "Geothermal"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Made ground"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Topsoil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Peat"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Clay"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Silt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Sand"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Gravel"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Till"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Marl"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Mudstone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Tuff"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Basalt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+msgid "Rock salt"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Modding/ModManifestDraft.cs
@@ -1281,6 +1587,54 @@ msgstr ""
 msgid "Freeze {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Light rail"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Metro"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "Commuter rail"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "Main line"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "High-speed line"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "single track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "double track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "triple track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "quadruple track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "not electrified"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "overhead wire"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+msgid "third rail"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
 msgid "Local street"
 msgstr ""
@@ -1438,6 +1792,66 @@ msgstr ""
 msgid "Bus stop with a shelter"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "No route."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Too deep to dig from the surface."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Too little ground above for a boring machine."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Blasting needs rock all the way; this route runs through soil."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Too little rock above to blast safely."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Part of the route is above the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Cut and cover"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Tunnel boring machine"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
+msgid "Drill and blast"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/GroundModel.cs
+msgid "Soil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/GroundModel.cs
+msgid "Soft rock"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/GroundModel.cs
+msgid "Hard rock"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
+msgid "See through the ground"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
+msgid "Cut the ground away to a depth"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
+msgid "Above ground"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Low-voltage cable, 400 V"
 msgstr ""
@@ -1503,6 +1917,10 @@ msgid "Borehole well, 15 L/s"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Well field, 4 boreholes, 60 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Desalination plant, 100 L/s"
 msgstr ""
 
@@ -1516,6 +1934,34 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Pumping station, 150 L/s, 60 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Connection to the regional interceptor, 300 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wastewater treatment works, 50 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wastewater treatment works, 400 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Sewage lift station, 100 L/s, 15 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Storm outfall"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Stormwater retention basin, 20 000 m³"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Stormwater pumping station, 500 L/s, 8 m"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -1533,6 +1979,16 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 #, csharp-format
 msgid "Water main, {0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Sewer, {0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Storm drain, {0} mm"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
@@ -1824,6 +2280,14 @@ msgid "Click or drag along roads to lay a cable under them (Shift takes it out).
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay a sewer under them (Shift takes it out). Sewage runs downhill."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay a storm drain under them (Shift takes it out). Rain runs downhill."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "Click or drag along roads to lay a water main under them (Shift takes it out)."
 msgstr ""
 
@@ -1916,6 +2380,10 @@ msgid "Must stand by the sea."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Must stand by a river, lake or the sea."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Must stand by a river or lake."
 msgstr ""
 
@@ -1945,6 +2413,45 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "The rules do not allow a concession here."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Sewage backing up"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+#, csharp-format
+msgid "{0} buildings cannot get rid of their sewage."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Sewers are flowing again"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Streets flooding"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+#, csharp-format
+msgid "The drains cannot take the rain: {0} streets and {1} buildings flooded."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Untreated sewage released"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "The treatment works cannot treat everything that reaches them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+msgid "Wells out of use"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
+#, csharp-format
+msgid "{0} wells closed by polluted groundwater, {1} dry."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
@@ -2467,6 +2974,52 @@ msgstr ""
 msgid "Type help for the commands."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "Shows the ground under where the camera looks (or a map point): layers, water table, wells, deposits and foundations; lists the geology units; or repaints one in the scenario editor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "No map is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Unknown unit {0}. Try 'geology units'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "Geology can only be changed in the scenario editor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Painting {0} within {1} m of {2}, {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "{0} at {1}, {2}: ground {3} m above the sea, water table {4} m down, {5} ‰ of rain recharges it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+msgid "and below"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "A well 50 m deep: {0} m³ a day. Digging 0-10 m costs {1} % of the ordinary price."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "A 30 m building needs {0} foundations, {1} m deep."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Deposit: {0}, {1} to {2} m down, grade {3} ‰."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
 msgid "Shows the population, or one household; stub adds stand-in homes and jobs, settle moves households in."
 msgstr ""
@@ -2545,6 +3098,64 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
 #, csharp-format
 msgid "No household {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "Chooses the railway preset: kind (light, metro, commuter, heavy, hs), tracks (single, double, triple, quad), electrification (none, overhead, third), power (25kV, 15kV, 3kV DC, 1.5kV DC, 750V DC) and gauge (standard, iberian, dual), in any order. Without arguments, shows it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "No railway preset matches."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} presets"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "'{0}' is not a kind, number of tracks, electrification, power system, gauge or preset."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the municipality"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the metropolitan authority"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the state"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "private operators"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "dual gauge {0} + {1} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} mm gauge"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} m wide · {1} km/h · clearance {2} m · curves from {3} m · grades to {4} %"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+#, csharp-format
+msgid "{0} a km to build, {1} a km a year to run · built by: {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "Fenced, no level crossings."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -2905,7 +3516,19 @@ msgid "Shows water use, supply and buildings with water problems, from the last 
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
-msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power and water."
+msgid "Shows sewage collected, treated and spilled, and buildings whose sewage backs up or has nowhere to go, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows the rain now, what runs off into the drains, and flooded streets and buildings, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows the wells and how far pumping has lowered and sewage has polluted the groundwater; with a point, the water table and pollution there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power, water, sewers and storm drains."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
@@ -3607,6 +4230,14 @@ msgid "What may be built where. In a game the plan changes only through politics
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Geology"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Natural resources"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Traffic"
 msgstr ""
 
@@ -3620,14 +4251,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Arrives with zoning and buildings (M2)."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Geology"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Arrives with the subsurface layers (M3)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -4166,6 +4789,42 @@ msgid "Pumping station"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewage"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Storm drains"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewer"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewer under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Treatment works or interceptor connection"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Sewage lift station"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Storm drain"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Storm drain under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Outfall, retention basin or storm pump"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Remove a utility"
 msgstr ""
 
@@ -4178,6 +4837,10 @@ msgid "Homes and jobs (stand-in until zoning)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Groundwater"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Electricity: {0} used of {1} available; {2} of {3} buildings powered, {4} tripped, {5} shed, {6} not connected."
 msgstr ""
@@ -4185,6 +4848,16 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Water: {0} delivered of {1} asked, sources {2}; {3} of {4} buildings fine, {5} dry, {6} short, {7} low pressure, {8} high pressure, {9} not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Sewage: {0} collected of {1} let out; {2} treated, {3} spilled untreated (works capacity {4}); {5} of {6} buildings fine, {7} backing up, {8} on sewers leading nowhere, {9} not connected; {10} soaking into the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Storm drains: rain {0}; {1} running off, {2} not drained; {3} streets and {4} buildings flooded; {5} buildings drained, {6} not connected."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
@@ -4258,7 +4931,7 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
 #, csharp-format
-msgid "{0} buildings, {1} of them building sites; {2} homes and {3} jobs finished; {4} free plots."
+msgid "{0} buildings, {1} of them building sites and {5} coming down; {2} homes and {3} jobs finished; {4} free plots."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
@@ -4493,17 +5166,9 @@ msgstr ""
 msgid "Heavy rail"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Light rail"
-msgstr ""
-
 #. name of the asset core.europe-vehicles/tram.
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/tram/asset.toml
 msgid "Tram"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Metro"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -5294,6 +5959,566 @@ msgstr ""
 msgid "needs a newer version of the game"
 msgstr ""
 
+#. name of the asset core.europe-city/alpine-chalet.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/alpine-chalet/asset.toml
+msgid "Alpine chalet"
+msgstr ""
+
+#. description of the asset core.europe-city/alpine-chalet.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/alpine-chalet/asset.toml
+msgid "A timber house on a stone ground floor with wide eaves and balconies, as in the Alps from Savoy to Tyrol."
+msgstr ""
+
+#. name of the asset core.europe-city/business-park-offices.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/business-park-offices/asset.toml
+msgid "Business park offices"
+msgstr ""
+
+#. description of the asset core.europe-city/business-park-offices.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/business-park-offices/asset.toml
+msgid "A long four-storey office building with a glazed atrium, as on business parks at the edge of town."
+msgstr ""
+
+#. name of the asset core.europe-city/corner-cafe.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/corner-cafe/asset.toml
+msgid "Corner café"
+msgstr ""
+
+#. description of the asset core.europe-city/corner-cafe.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/corner-cafe/asset.toml
+msgid "A café with a terrace awning on the ground floor and a flat above."
+msgstr ""
+
+#. name of the asset core.europe-city/courtyard-block.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/courtyard-block/asset.toml
+msgid "Courtyard block"
+msgstr ""
+
+#. description of the asset core.europe-city/courtyard-block.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/courtyard-block/asset.toml
+msgid "A whole six-storey block of flats around a green courtyard, with shops on the corners, as in Barcelona, Berlin and Copenhagen."
+msgstr ""
+
+#. name of the asset core.europe-city/department-store.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/department-store/asset.toml
+msgid "Department store"
+msgstr ""
+
+#. description of the asset core.europe-city/department-store.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/department-store/asset.toml
+msgid "Five floors of shopping behind a stone front with display windows, and two levels of stock rooms and parking below."
+msgstr ""
+
+#. name of the asset core.europe-city/farmhouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/farmhouse/asset.toml
+msgid "Farmhouse"
+msgstr ""
+
+#. description of the asset core.europe-city/farmhouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/farmhouse/asset.toml
+msgid "A whitewashed farmhouse with a tiled roof, a yard wall and a barn wing, as across rural southern and central Europe."
+msgstr ""
+
+#. name of the asset core.europe-city/fire-station.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/fire-station/asset.toml
+msgid "Fire station"
+msgstr ""
+
+#. description of the asset core.europe-city/fire-station.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/fire-station/asset.toml
+msgid "A fire station with four engine bays, crew quarters and a drill tower."
+msgstr ""
+
+#. name of the asset core.europe-city/fountain.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/fountain/asset.toml
+msgid "Fountain"
+msgstr ""
+
+#. description of the asset core.europe-city/fountain.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/fountain/asset.toml
+msgid "A round stone fountain with a basin and a central column, for a square or a park."
+msgstr ""
+
+#. name of the asset core.europe-city/georgian-townhouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/georgian-townhouse/asset.toml
+msgid "Georgian townhouse"
+msgstr ""
+
+#. description of the asset core.europe-city/georgian-townhouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/georgian-townhouse/asset.toml
+msgid "A four-storey brick townhouse with tall sash windows and a fanlight door, as in Dublin, Bath and Edinburgh."
+msgstr ""
+
+#. name of the asset core.europe-city/glasshouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/glasshouse/asset.toml
+msgid "Glasshouse"
+msgstr ""
+
+#. description of the asset core.europe-city/glasshouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/glasshouse/asset.toml
+msgid "A Venlo-type glasshouse of sawtooth glass roofs for vegetables and flowers, as in the Netherlands and Almería."
+msgstr ""
+
+#. name of the asset core.europe-city/grain-silos.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/grain-silos/asset.toml
+msgid "Grain silos"
+msgstr ""
+
+#. description of the asset core.europe-city/grain-silos.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/grain-silos/asset.toml
+msgid "Four concrete silos with an elevator tower, at a feed mill or grain store."
+msgstr ""
+
+#. name of the asset core.europe-city/haussmann-block.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/haussmann-block/asset.toml
+msgid "Grand boulevard block"
+msgstr ""
+
+#. description of the asset core.europe-city/haussmann-block.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/haussmann-block/asset.toml
+msgid "A seven-storey stone apartment block with iron balconies and a mansard roof over shops, the boulevard building of Paris, Brussels and Madrid."
+msgstr ""
+
+#. name of the asset core.europe-city/health-centre.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/health-centre/asset.toml
+msgid "Health centre"
+msgstr ""
+
+#. description of the asset core.europe-city/health-centre.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/health-centre/asset.toml
+msgid "A local health centre with family doctors, nurses and a pharmacy."
+msgstr ""
+
+#. name of the asset core.europe-city/hedge.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/hedge/asset.toml
+msgid "Hedge"
+msgstr ""
+
+#. description of the asset core.europe-city/hedge.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/hedge/asset.toml
+msgid "A clipped hedge, 4 m long, to line a garden or a car park."
+msgstr ""
+
+#. name of the asset core.europe-city/hospital.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/hospital/asset.toml
+msgid "District hospital"
+msgstr ""
+
+#. description of the asset core.europe-city/hospital.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/hospital/asset.toml
+msgid "A seven-storey hospital of about 350 beds with a lower clinic wing, a helipad and an emergency entrance."
+msgstr ""
+
+#. name of the asset core.europe-city/hotel.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/hotel/asset.toml
+msgid "City hotel"
+msgstr ""
+
+#. description of the asset core.europe-city/hotel.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/hotel/asset.toml
+msgid "An eight-storey hotel of about 120 rooms with a glazed lobby and a canopy over the drop-off."
+msgstr ""
+
+#. name of the asset core.europe-city/kindergarten.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/kindergarten/asset.toml
+msgid "Kindergarten"
+msgstr ""
+
+#. description of the asset core.europe-city/kindergarten.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/kindergarten/asset.toml
+msgid "A single-storey nursery for about 80 children, with a garden and a sandpit."
+msgstr ""
+
+#. name of the asset core.europe-city/kiosk.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/kiosk/asset.toml
+msgid "Newspaper kiosk"
+msgstr ""
+
+#. description of the asset core.europe-city/kiosk.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/kiosk/asset.toml
+msgid "A small kiosk selling papers, tickets and snacks, a fixture of squares across Europe."
+msgstr ""
+
+#. name of the asset core.europe-city/logistics-warehouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/logistics-warehouse/asset.toml
+msgid "Logistics warehouse"
+msgstr ""
+
+#. description of the asset core.europe-city/logistics-warehouse.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/logistics-warehouse/asset.toml
+msgid "A large distribution shed with twelve loading docks along one side and a two-storey office at the corner."
+msgstr ""
+
+#. name of the asset core.europe-city/market-hall.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/market-hall/asset.toml
+msgid "Market hall"
+msgstr ""
+
+#. description of the asset core.europe-city/market-hall.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/market-hall/asset.toml
+msgid "A covered market of iron and glass over brick walls, with stalls inside, as in towns from Barcelona to Budapest."
+msgstr ""
+
+#. name of the asset core.europe-city/office-tower.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/office-tower/asset.toml
+msgid "Office tower"
+msgstr ""
+
+#. description of the asset core.europe-city/office-tower.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/office-tower/asset.toml
+msgid "A 23-storey glass office tower of about 1 400 workplaces, with three levels of parking below."
+msgstr ""
+
+#. name of the asset core.europe-city/office-villa.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/office-villa/asset.toml
+msgid "Small office building"
+msgstr ""
+
+#. description of the asset core.europe-city/office-villa.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/office-villa/asset.toml
+msgid "A three-storey office building in a garden, for a practice, an agency or a small firm."
+msgstr ""
+
+#. name of the asset core.europe-city/parish-church.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/parish-church/asset.toml
+msgid "Parish church"
+msgstr ""
+
+#. description of the asset core.europe-city/parish-church.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/parish-church/asset.toml
+msgid "A stone church with a nave of about 300 seats and a bell tower with a spire."
+msgstr ""
+
+#. name of the asset core.europe-city/petrol-station.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/petrol-station/asset.toml
+msgid "Petrol station"
+msgstr ""
+
+#. description of the asset core.europe-city/petrol-station.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/petrol-station/asset.toml
+msgid "Four pumps under a canopy and a small shop, with fuel tanks buried beneath the forecourt."
+msgstr ""
+
+#. name of the asset core.europe-city/picnic-table.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/picnic-table/asset.toml
+msgid "Picnic table"
+msgstr ""
+
+#. description of the asset core.europe-city/picnic-table.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/picnic-table/asset.toml
+msgid "A timber picnic table with fixed benches, seats six."
+msgstr ""
+
+#. name of the asset core.europe-city/planter.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/planter/asset.toml
+msgid "Street planter"
+msgstr ""
+
+#. description of the asset core.europe-city/planter.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/planter/asset.toml
+msgid "A concrete planter box with shrubs, used to green a square or calm traffic."
+msgstr ""
+
+#. name of the asset core.europe-city/playground.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/playground/asset.toml
+msgid "Playground"
+msgstr ""
+
+#. description of the asset core.europe-city/playground.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/playground/asset.toml
+msgid "A small playground with a swing, a slide and a climbing frame on safety surfacing."
+msgstr ""
+
+#. name of the asset core.europe-city/point-tower.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/point-tower/asset.toml
+msgid "Residential tower"
+msgstr ""
+
+#. description of the asset core.europe-city/point-tower.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/point-tower/asset.toml
+msgid "A sixteen-storey point block of flats around a lift core, a skyline marker of post-war estates."
+msgstr ""
+
+#. name of the asset core.europe-city/police-station.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/police-station/asset.toml
+msgid "Police station"
+msgstr ""
+
+#. description of the asset core.europe-city/police-station.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/police-station/asset.toml
+msgid "A three-storey police station with a public desk and a secure yard behind."
+msgstr ""
+
+#. name of the asset core.europe-city/polykatoikia.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/polykatoikia/asset.toml
+msgid "Mediterranean balcony block"
+msgstr ""
+
+#. description of the asset core.europe-city/polykatoikia.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/polykatoikia/asset.toml
+msgid "Six storeys of flats with deep balconies and awnings over a shop, the post-war block of Athens, Naples and Valencia."
+msgstr ""
+
+#. name of the asset core.europe-city/primary-school.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/primary-school/asset.toml
+msgid "Primary school"
+msgstr ""
+
+#. description of the asset core.europe-city/primary-school.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/primary-school/asset.toml
+msgid "A two-storey school of about 300 pupils with classrooms along a corridor, a hall and a playground."
+msgstr ""
+
+#. name of the asset core.europe-city/public-library.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/public-library/asset.toml
+msgid "Public library"
+msgstr ""
+
+#. description of the asset core.europe-city/public-library.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/public-library/asset.toml
+msgid "A modern two-storey library with a glass reading room on the street."
+msgstr ""
+
+#. name of the asset core.europe-city/rowhouses-brick.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/rowhouses-brick/asset.toml
+msgid "Brick row houses"
+msgstr ""
+
+#. description of the asset core.europe-city/rowhouses-brick.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/rowhouses-brick/asset.toml
+msgid "Six narrow post-war brick houses with big windows and front gardens, as in the Netherlands and Belgium."
+msgstr ""
+
+#. name of the asset core.europe-city/sawtooth-factory.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/sawtooth-factory/asset.toml
+msgid "Sawtooth-roofed factory"
+msgstr ""
+
+#. description of the asset core.europe-city/sawtooth-factory.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/sawtooth-factory/asset.toml
+msgid "A brick factory hall under north-light sawtooth roofs with a tall chimney, the classic industrial building of Europe."
+msgstr ""
+
+#. name of the asset core.europe-city/semi-detached-houses.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/semi-detached-houses/asset.toml
+msgid "Semi-detached houses"
+msgstr ""
+
+#. description of the asset core.europe-city/semi-detached-houses.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/semi-detached-houses/asset.toml
+msgid "Two family houses sharing a wall under one hipped roof, as in suburbs from Leeds to Lille."
+msgstr ""
+
+#. name of the asset core.europe-city/sports-hall.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/sports-hall/asset.toml
+msgid "Sports hall"
+msgstr ""
+
+#. description of the asset core.europe-city/sports-hall.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/sports-hall/asset.toml
+msgid "A sports hall for handball, basketball and volleyball with seats for about 500."
+msgstr ""
+
+#. name of the asset core.europe-city/statue.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/statue/asset.toml
+msgid "Statue on a plinth"
+msgstr ""
+
+#. description of the asset core.europe-city/statue.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/statue/asset.toml
+msgid "A bronze figure on a stone plinth, for the middle of a square."
+msgstr ""
+
+#. name of the asset core.europe-city/timber-apartments.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/timber-apartments/asset.toml
+msgid "Modern timber apartments"
+msgstr ""
+
+#. description of the asset core.europe-city/timber-apartments.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/timber-apartments/asset.toml
+msgid "Seven storeys of cross-laminated timber flats with larch cladding and recessed balconies, as now built from Oslo to Vienna."
+msgstr ""
+
+#. name of the asset core.europe-city/timber-barn.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/timber-barn/asset.toml
+msgid "Timber barn"
+msgstr ""
+
+#. description of the asset core.europe-city/timber-barn.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/timber-barn/asset.toml
+msgid "A large timber-clad barn for hay and machinery."
+msgstr ""
+
+#. name of the asset core.europe-city/town-hall.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/town-hall/asset.toml
+msgid "Town hall"
+msgstr ""
+
+#. description of the asset core.europe-city/town-hall.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/town-hall/asset.toml
+msgid "A three-storey town hall around a council chamber, with a clock tower over the entrance."
+msgstr ""
+
+#. name of the asset core.europe-city/traffic-signal.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/traffic-signal/asset.toml
+msgid "Traffic signal"
+msgstr ""
+
+#. description of the asset core.europe-city/traffic-signal.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/traffic-signal/asset.toml
+msgid "A three-aspect traffic light on a post with a push button for pedestrians."
+msgstr ""
+
+#. name of the asset core.europe-city/tree-lime.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-lime/asset.toml
+msgid "Lime tree"
+msgstr ""
+
+#. description of the asset core.europe-city/tree-lime.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-lime/asset.toml
+msgid "A tall, rounded lime (linden), the avenue and village-square tree of Central Europe. About 18 m."
+msgstr ""
+
+#. name of the asset core.europe-city/tree-oak.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-oak/asset.toml
+msgid "English oak"
+msgstr ""
+
+#. description of the asset core.europe-city/tree-oak.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-oak/asset.toml
+msgid "A broad oak of parks and fields across Europe. About 20 m."
+msgstr ""
+
+#. name of the asset core.europe-city/tree-olive.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-olive/asset.toml
+msgid "Olive tree"
+msgstr ""
+
+#. description of the asset core.europe-city/tree-olive.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-olive/asset.toml
+msgid "A gnarled olive tree of Mediterranean groves and squares. About 6 m."
+msgstr ""
+
+#. name of the asset core.europe-city/tree-palm.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-palm/asset.toml
+msgid "Canary Island date palm"
+msgstr ""
+
+#. description of the asset core.europe-city/tree-palm.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-palm/asset.toml
+msgid "A tall palm with a crown of fronds, planted along Mediterranean promenades. About 14 m."
+msgstr ""
+
+#. name of the asset core.europe-city/tree-poplar.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-poplar/asset.toml
+msgid "Lombardy poplar"
+msgstr ""
+
+#. description of the asset core.europe-city/tree-poplar.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-poplar/asset.toml
+msgid "A column-shaped poplar lining country roads and canals. About 25 m."
+msgstr ""
+
+#. name of the asset core.europe-city/workshop.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/workshop/asset.toml
+msgid "Workshop and garage"
+msgstr ""
+
+#. description of the asset core.europe-city/workshop.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/workshop/asset.toml
+msgid "A small brick workshop with one roller door: a car mechanic, a joiner or a print shop."
+msgstr ""
+
+#. name of the asset core.europe-construction/brick-pallets.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/brick-pallets/asset.toml
+msgid "Pallets of bricks"
+msgstr ""
+
+#. description of the asset core.europe-construction/brick-pallets.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/brick-pallets/asset.toml
+msgid "Four pallets of bricks and blocks ready for the bricklayers."
+msgstr ""
+
+#. name of the asset core.europe-construction/demolition-excavator.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/demolition-excavator/asset.toml
+msgid "Long-reach demolition excavator"
+msgstr ""
+
+#. description of the asset core.europe-construction/demolition-excavator.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/demolition-excavator/asset.toml
+msgid "A heavy excavator with a 20 m demolition arm and a crusher jaw, for taking buildings down floor by floor."
+msgstr ""
+
+#. name of the asset core.europe-construction/excavator.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/excavator/asset.toml
+msgid "Tracked excavator"
+msgstr ""
+
+#. description of the asset core.europe-construction/excavator.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/excavator/asset.toml
+msgid "A 20-tonne tracked excavator with its arm and bucket lowered."
+msgstr ""
+
+#. name of the asset core.europe-construction/mixer-lorry.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/mixer-lorry/asset.toml
+msgid "Concrete mixer lorry"
+msgstr ""
+
+#. description of the asset core.europe-construction/mixer-lorry.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/mixer-lorry/asset.toml
+msgid "A four-axle lorry with a 9 m³ mixer drum."
+msgstr ""
+
+#. name of the asset core.europe-construction/mobile-crane.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/mobile-crane/asset.toml
+msgid "Mobile crane"
+msgstr ""
+
+#. description of the asset core.europe-construction/mobile-crane.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/mobile-crane/asset.toml
+msgid "A four-axle all-terrain crane with its telescopic boom raised, for small buildings that need no tower crane."
+msgstr ""
+
+#. name of the asset core.europe-construction/rebar-stack.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/rebar-stack/asset.toml
+msgid "Rebar and formwork"
+msgstr ""
+
+#. description of the asset core.europe-construction/rebar-stack.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/rebar-stack/asset.toml
+msgid "Bundles of reinforcing bars on timber bearers, with stacked formwork panels."
+msgstr ""
+
+#. name of the asset core.europe-construction/site-cabin.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/site-cabin/asset.toml
+msgid "Site cabin"
+msgstr ""
+
+#. description of the asset core.europe-construction/site-cabin.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/site-cabin/asset.toml
+msgid "A steel site office and welfare cabin, 6 m long, on blocks."
+msgstr ""
+
+#. name of the asset core.europe-construction/site-toilet.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/site-toilet/asset.toml
+msgid "Portable toilet"
+msgstr ""
+
+#. description of the asset core.europe-construction/site-toilet.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/site-toilet/asset.toml
+msgid "A portable toilet cabin."
+msgstr ""
+
+#. name of the asset core.europe-construction/skip.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/skip/asset.toml
+msgid "Builders' skip"
+msgstr ""
+
+#. description of the asset core.europe-construction/skip.
+#: Assets/StreamingAssets/Packages/core.europe-construction/assets/skip/asset.toml
+msgid "An open 8 m³ skip for rubble and waste."
+msgstr ""
+
 #. name of the asset core.europe-starter/advertising-column.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/advertising-column/asset.toml
 msgid "Advertising column"
@@ -5769,6 +6994,26 @@ msgstr ""
 msgid "A four-axle mainline electric locomotive for passenger or freight trains."
 msgstr ""
 
+#. name of the asset core.europe-vehicles/electric-midibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus/asset.toml
+msgid "Electric midibus"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/electric-midibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus/asset.toml
+msgid "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/electric-minibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
+msgid "Electric minibus"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/electric-minibus.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
+msgid "A 7 m battery-electric minibus with a ramp, for low-demand lines to outlying neighbourhoods."
+msgstr ""
+
 #. name of the asset core.europe-vehicles/estate.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/estate/asset.toml
 msgid "Estate car"
@@ -5819,6 +7064,26 @@ msgstr ""
 msgid "A light twin-engine helicopter for air ambulance or police work."
 msgstr ""
 
+#. name of the asset core.europe-vehicles/heritage-streetcar.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-streetcar/asset.toml
+msgid "Heritage streetcar"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/heritage-streetcar.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-streetcar/asset.toml
+msgid "A 14 m single-car, double-ended streetcar on two bogies, the long avenue type, on standard-gauge track."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/heritage-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-tram/asset.toml
+msgid "Heritage tram"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/heritage-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-tram/asset.toml
+msgid "A 9 m single-car, two-axle tram with a trolley pole and open-feel wooden interior, on standard-gauge street track."
+msgstr ""
+
 #. name of the asset core.europe-vehicles/high-speed-coach.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-coach/asset.toml
 msgid "High-speed coach"
@@ -5837,6 +7102,16 @@ msgstr ""
 #. description of the asset core.europe-vehicles/high-speed-power-car.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/high-speed-power-car/asset.toml
 msgid "The streamlined leading car of a high-speed trainset, 320 km/h."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/hill-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hill-tram/asset.toml
+msgid "Hill tram"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/hill-tram.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/hill-tram/asset.toml
+msgid "A compact 8.4 m two-axle tram for steep, narrow old-town streets and tight curves, on metre-gauge track."
 msgstr ""
 
 #. name of the asset core.europe-vehicles/hopper-wagon.
@@ -5992,4 +7267,24 @@ msgstr ""
 #. description of the asset core.europe-vehicles/trolleybus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/trolleybus/asset.toml
 msgid "A 12 m electric bus fed by two poles from overhead wires."
+msgstr ""
+
+#. name of the asset core.landmarks-portugal/monsanto-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monsanto-telecom-tower/asset.toml
+msgid "Monsanto telecommunications tower"
+msgstr ""
+
+#. description of the asset core.landmarks-portugal/monsanto-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monsanto-telecom-tower/asset.toml
+msgid "The transmitter tower in Lisbon's Monsanto forest park: a concrete shaft with its equipment head, then steel sections for the FM and VHF antennas and the UHF sleeve on top. It broadcasts digital TV and radio to Greater Lisbon and carries mobile and microwave links."
+msgstr ""
+
+#. name of the asset core.landmarks-portugal/monte-da-virgem-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monte-da-virgem-telecom-tower/asset.toml
+msgid "Monte da Virgem telecommunications tower"
+msgstr ""
+
+#. description of the asset core.landmarks-portugal/monte-da-virgem-telecom-tower.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monte-da-virgem-telecom-tower/asset.toml
+msgid "The tallest structure in Portugal, on the Monte da Virgem hill in Gaia, across the Douro from Porto: a 126 m concrete shaft with a viewing room 104 m up, and a 51 m steel mast. It broadcasts digital TV and radio to the north of Portugal and carries mobile and microwave links."
 msgstr ""

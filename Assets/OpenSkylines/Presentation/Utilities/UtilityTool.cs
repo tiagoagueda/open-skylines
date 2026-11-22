@@ -18,9 +18,10 @@ using UnityEngine.InputSystem;
 namespace OpenSkylines.Presentation.Utilities
 {
     /// <summary>
-    /// Drawing the utilities: power lines and water mains (click to click,
-    /// chaining from the last end), facilities (click to place, R to turn),
-    /// cables and mains under roads (click or drag along roads), and removal.
+    /// Drawing the utilities: power lines, water mains, sewers and storm drains
+    /// (click to click, chaining from the last end), facilities (click to
+    /// place, R to turn), cables, mains, sewers and drains under roads (click
+    /// or drag along roads), and removal.
     /// Shows the matching overlay while it is on. Every change goes through a
     /// command; the preview uses the same snapping and checks as the build.
     ///
@@ -94,12 +95,37 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv" };
         public static readonly string[] Plants = { "power.solar", "power.waste_to_energy", "power.small_hydro" };
         public static readonly string[] Mains = { "water.pipe_100", "water.pipe_150", "water.pipe_200", "water.pipe_300", "water.pipe_400", "water.pipe_600", "water.pipe_800" };
-        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.well", "water.desalination" };
+        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.well", "water.wellfield", "water.desalination" };
         public static readonly string[] Storage = { "water.reservoir", "water.tower" };
         public static readonly string[] Pumps = { "water.pump" };
         public static readonly string[] Demand = { "demand.homes", "demand.shops", "demand.industry" };
         public static readonly ushort[] PowerModules = { 4, 150 };
         public static readonly ushort[] WaterModules = { 100, 150, 200, 300 };
+        public static readonly string[] Sewers = { "sewage.pipe_200", "sewage.pipe_300", "sewage.pipe_400", "sewage.pipe_600", "sewage.pipe_800", "sewage.pipe_1000" };
+        public static readonly string[] Treatment = { "sewage.treatment_small", "sewage.treatment_large", "sewage.connection" };
+        public static readonly string[] LiftStations = { "sewage.lift" };
+        public static readonly string[] StormDrains = { "storm.pipe_300", "storm.pipe_400", "storm.pipe_600", "storm.pipe_800", "storm.pipe_1000", "storm.pipe_1500" };
+        public static readonly string[] StormOutlets = { "storm.outfall", "storm.basin", "storm.pump" };
+        public static readonly ushort[] SewerModules = { 300, 200, 400, 600 };
+        public static readonly ushort[] StormModules = { 400, 300, 600, 800 };
+
+        /// <summary>The sizes a utility can be laid under roads in, first the usual one.</summary>
+        public static ushort[] ModuleSizes(UtilityKind kind) => kind switch
+        {
+            UtilityKind.Power => PowerModules,
+            UtilityKind.Sewage => SewerModules,
+            UtilityKind.Storm => StormModules,
+            _ => WaterModules,
+        };
+
+        /// <summary>The map mode that goes with a utility.</summary>
+        public static UtilityOverlay OverlayOf(UtilityKind kind) => kind switch
+        {
+            UtilityKind.Water => UtilityOverlay.Water,
+            UtilityKind.Sewage => UtilityOverlay.Sewage,
+            UtilityKind.Storm => UtilityOverlay.Storm,
+            _ => UtilityOverlay.Power,
+        };
 
         readonly System.Collections.Generic.Dictionary<object, int> m_Picked = new System.Collections.Generic.Dictionary<object, int>();
         object m_Family;
@@ -116,7 +142,7 @@ namespace OpenSkylines.Presentation.Utilities
 
         public void SelectModuleFamily(UtilityKind kind)
         {
-            ushort[] family = kind == UtilityKind.Power ? PowerModules : WaterModules;
+            ushort[] family = ModuleSizes(kind);
             m_Picked.TryGetValue(family, out int i);
             SelectModule(kind, family[i]);
             m_Family = family;
@@ -167,7 +193,13 @@ namespace OpenSkylines.Presentation.Utilities
             Enter(Mode.RoadModule, null, kind);
         }
 
-        public void SelectRemove() => Enter(Mode.Remove, null, UtilityView.Overlay == UtilityOverlay.Water ? UtilityKind.Water : UtilityKind.Power);
+        public void SelectRemove() => Enter(Mode.Remove, null, UtilityView.Overlay switch
+        {
+            UtilityOverlay.Water => UtilityKind.Water,
+            UtilityOverlay.Sewage => UtilityKind.Sewage,
+            UtilityOverlay.Storm => UtilityKind.Storm,
+            _ => UtilityKind.Power,
+        });
 
         public void Leave()
         {
@@ -193,7 +225,7 @@ namespace OpenSkylines.Presentation.Utilities
             m_Family = null;
             m_HasStart = false;
             LastMessage = null;
-            UtilityView.Overlay = kind == UtilityKind.Water ? UtilityOverlay.Water : UtilityOverlay.Power;
+            UtilityView.Overlay = OverlayOf(kind);
             ToolCoordinator.Activate(this);
         }
 
@@ -437,10 +469,13 @@ namespace OpenSkylines.Presentation.Utilities
                     what = Translations.T("Click to place. R turns it.") + " " + (UtilityCatalog.Facility(TypeId) is FacilityType f ? Translations.T(f.Name) : string.Empty);
                     break;
                 case Mode.RoadModule:
-                    what = (ModuleKind == UtilityKind.Power
-                        ? Translations.T("Click or drag along roads to lay a cable under them (Shift takes it out).")
-                        : Translations.T("Click or drag along roads to lay a water main under them (Shift takes it out)."))
-                        + " " + (ModuleKind == UtilityKind.Power ? UtilityCatalog.Voltage(ModuleRating) : LineName(UtilityCatalog.ForModule(ModuleKind, ModuleRating)));
+                    what = ModuleKind switch
+                    {
+                        UtilityKind.Power => Translations.T("Click or drag along roads to lay a cable under them (Shift takes it out)."),
+                        UtilityKind.Sewage => Translations.T("Click or drag along roads to lay a sewer under them (Shift takes it out). Sewage runs downhill."),
+                        UtilityKind.Storm => Translations.T("Click or drag along roads to lay a storm drain under them (Shift takes it out). Rain runs downhill."),
+                        _ => Translations.T("Click or drag along roads to lay a water main under them (Shift takes it out)."),
+                    } + " " + (ModuleKind == UtilityKind.Power ? UtilityCatalog.Voltage(ModuleRating) : LineName(UtilityCatalog.ForModule(ModuleKind, ModuleRating)));
                     break;
                 case Mode.Remove:
                     what = Translations.T("Click a utility facility or line to remove it.");

@@ -214,17 +214,18 @@ namespace OpenSkylines.UI
                     using EntityQuery query = em.CreateEntityQuery(typeof(Building));
                     using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
                     using NativeArray<Building> all = query.ToComponentDataArray<Building>(Allocator.Temp);
-                    int sites = 0, homes = 0, jobs = 0;
+                    int sites = 0, homes = 0, jobs = 0, demolitions = 0;
                     for (int i = 0; i < all.Length; i++)
                     {
                         if (em.HasComponent<UnderConstruction>(entities[i])) sites++;
+                        else if (em.HasComponent<UnderDemolition>(entities[i])) demolitions++;
                         else { homes += all[i].Homes; jobs += all[i].Jobs; }
                     }
 
                     PlotLayout layout = MapSession.HasMap ? PlotService.Get(em, MapSession.Current) : null;
                     int plots = layout?.Plots.Count ?? 0;
-                    return Translations.T("{0} buildings, {1} of them building sites; {2} homes and {3} jobs finished; {4} free plots.",
-                        all.Length, sites, homes, jobs, plots - PlotService.OccupiedCount);
+                    return Translations.T("{0} buildings, {1} of them building sites and {5} coming down; {2} homes and {3} jobs finished; {4} free plots.",
+                        all.Length, sites, homes, jobs, plots - PlotService.OccupiedCount, demolitions);
                 },
             });
         }

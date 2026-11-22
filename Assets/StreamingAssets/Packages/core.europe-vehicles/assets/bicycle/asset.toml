@@ -18,3 +18,50 @@ max_speed_kmh = 25.0
 passengers = 0
 cargo_t = 0.0
 role = "bicycle"
+seats = 0
+standing = 0
+wheelchair_spaces = 0
+crew = 1
+cargo_m3 = 0.0
+doors = 1
+boarding_s = 3.0
+step_free = true
+loading_min = 0.0
+max_units = 1
+
+[vehicle_performance]
+acceleration_ms2 = 1.0
+braking_ms2 = 1.5
+emergency_braking_ms2 = 4.0
+power_kw = 0.15
+empty_mass_t = 0.018
+gross_mass_t = 0.13
+axles = 2
+turning_radius_m = 2.0
+max_gradient_pct = 12.0
+
+[vehicle_energy]
+primary = "muscle"
+primary_per_km = 0.0
+primary_range_km = 0.0
+powertrain = "single"
+
+[vehicle_emissions]
+co2_g_per_km = 0.0
+nox_g_per_km = 0.0
+pm_mg_per_km = 0.0
+noise_db = 0.0
+
+[vehicle_costs]
+price_eur = 700.0
+life_years = 10.0
+life_km = 30000.0
+depreciation = "declining_balance"
+depreciation_pct_per_year = 20.0
+residual_pct = 5.0
+maintenance_eur_per_km = 0.02
+maintenance_eur_per_year = 60.0
+maintenance_growth_pct_per_year = 5.0
+mdbf_km = 4000.0
+wear_pct_per_year = 4.5
+wear_pct_per_100k_km = 150.0

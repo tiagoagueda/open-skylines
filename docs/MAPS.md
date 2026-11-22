@@ -110,12 +110,21 @@ OpenSkylines.exe -osrealmap 38.72,-9.14,40000,30000,Lisbon
 ```
 
 Land use is downloaded and seeded the same way (`-osimport-landuse` when
-importing from local files). Lisbon builds this way in about three minutes on
+importing from local files); the same file gives the geology hints
+(wetlands, dunes, quarries, see [GEOLOGY.md](GEOLOGY.md)). Lisbon builds this way in about three minutes on
 the first run; its land use alone is a 73 MB download, so very large maps
 will need the land-use query split into pieces. The
 in-game version (point at a place, draw the rectangle) comes with the main
 menu; the grid spacing (`-osimport-cell`, 8 m by default) will be a setting
 there.
+
+### Real landmarks
+
+Assets with a real-world `[location]` (the base game's Monsanto and Monte da
+Virgem towers, community landmarks) are placed by themselves when a new
+game starts on a map made from a real place that holds them, with the same
+projection as water and land use. See [ASSETS.md](ASSETS.md), "Landmarks,
+real-world location and broadcasting".
 
 ## Water
 
@@ -186,7 +195,8 @@ in the same tile pyramid, at a cell size that is a power-of-two multiple of
 the terrain's (`CategoryLayer`). The original cells come from the map; any
 change made in a scenario or a game is kept apart as sparse override tiles
 (`MapStorage.WriteLayerChanges`), so it saves on its own and the original can
-be restored. Subsurface geology will be another such layer.
+be restored. Subsurface geology is another such layer (`geology`, 64 m
+cells, see [GEOLOGY.md](GEOLOGY.md)).
 
 The first is the land-use plan (`LandUse`, 16 m cells): unplanned,
 residential, commercial, light and heavy industry, agricultural, natural,

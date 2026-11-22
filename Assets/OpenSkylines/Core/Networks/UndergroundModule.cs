@@ -18,8 +18,9 @@ namespace OpenSkylines.Core.Networks
         /// <summary>
         /// Size of the line. Water: inner pipe diameter in millimetres (100,
         /// 150, 200...). Power: line voltage in units of 100 V (4 = 400 V low
-        /// voltage, 150 = 15 kV medium voltage). Other kinds define theirs when
-        /// they arrive.
+        /// voltage, 150 = 15 kV medium voltage). Sewers and storm drains: inner
+        /// pipe diameter in millimetres (200, 300...). Other kinds define theirs
+        /// when they arrive.
         /// </summary>
         public ushort Rating;
 
@@ -77,6 +78,7 @@ namespace OpenSkylines.Core.Networks
             UtilityKind.Gas => 5.2f,        // beside water, apart from power
             UtilityKind.Heating => 2.5f,
             UtilityKind.Sewage => 0f,       // under the carriageway's centre
+            UtilityKind.Storm => -1.6f,     // beside the sewer, towards the left kerb's gullies
             _ => 0f,
         };
 
@@ -89,6 +91,7 @@ namespace OpenSkylines.Core.Networks
             UtilityKind.Gas => 0.8f,
             UtilityKind.Heating => 1.0f,
             UtilityKind.Sewage => 2.5f,     // deep, so house drains fall into it
+            UtilityKind.Storm => 1.6f,      // shallower than the sewer, deeper than the gullies
             _ => 1f,
         };
 
@@ -96,6 +99,7 @@ namespace OpenSkylines.Core.Networks
         public static float Clearance(UtilityKind kind) => kind switch
         {
             UtilityKind.Sewage => 0.8f,
+            UtilityKind.Storm => 0.8f,
             UtilityKind.Heating => 0.6f,
             UtilityKind.Water => 0.4f,
             UtilityKind.Gas => 0.4f,

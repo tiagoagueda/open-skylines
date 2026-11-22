@@ -25,7 +25,7 @@ namespace OpenSkylines.Commands
         public readonly float2[] Positions;
         public readonly float[] Yaws;
 
-        /// <summary>Copies placed; -1 when the asset is unknown, -2 when it cannot be placed by hand.</summary>
+        /// <summary>Copies placed; -1 when the asset is unknown, -2 when it cannot be placed by hand, -3 when it is unique and already on the map.</summary>
         public int Placed { get; private set; }
 
         /// <summary>Id of the first copy placed, 0 when none.</summary>
@@ -58,6 +58,8 @@ namespace OpenSkylines.Commands
             CatalogAsset asset = AssetCatalog.Current.Find(AssetId);
             if (asset == null) { Placed = -1; return; }
             if (!CanPlace(asset.Definition)) { Placed = -2; return; }
+            bool unique = asset.Definition.Unique;
+            if (unique && IsOnMap(entityManager, asset.Key)) { Placed = -3; return; }
 
             float2 min = new float2(float.MinValue), max = new float2(float.MaxValue);
             if (MapSession.HasMap)
@@ -73,7 +75,19 @@ namespace OpenSkylines.Commands
                 int id = PlacedAssets.Place(entityManager, asset.Key, p, Yaws[i]);
                 if (Placed == 0) FirstId = id;
                 Placed++;
+                if (unique) break; // a real landmark exists once
             }
+        }
+
+        /// <summary>Whether a copy of the asset already stands on the map.</summary>
+        public static bool IsOnMap(EntityManager entityManager, uint assetKey)
+        {
+            foreach (PlacedAsset placed in PlacedAssets.All(entityManager))
+            {
+                if (placed.AssetKey == assetKey) return true;
+            }
+
+            return false;
         }
     }
 

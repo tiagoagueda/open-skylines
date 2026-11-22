@@ -13,5 +13,7 @@ namespace OpenSkylines.Core.Networks
         Heating = 4,
         Fibre = 5,
         Gas = 6,
+        /// <summary>Rainwater from roofs and streets, in storm drains separate from the sewers.</summary>
+        Storm = 7,
     }
 }

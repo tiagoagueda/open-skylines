@@ -4,6 +4,7 @@ using OpenSkylines.Core.Terrain.Layers;
 using Unity.Mathematics;
 using PlanInfo = OpenSkylines.Core.Terrain.Layers.LandUsePlan;
 using ZoningInfo = OpenSkylines.Core.Zoning.ZoningMap;
+using GeologyGen = OpenSkylines.Core.Geology.GeologyGenerator;
 
 namespace OpenSkylines.Core.Terrain
 {
@@ -66,11 +67,19 @@ namespace OpenSkylines.Core.Terrain
         /// </summary>
         public CategoryLayer Layer(string name)
         {
-            if (!m_Layers.TryGetValue(name, out CategoryLayer layer) && (name == PlanInfo.LayerName || name == ZoningInfo.LayerName))
+            if (!m_Layers.TryGetValue(name, out CategoryLayer layer))
             {
-                int factor = name == PlanInfo.LayerName ? PlanInfo.CellFactor : ZoningInfo.CellFactor;
-                layer = new CategoryLayer(name, Definition, factor, new UniformCategorySource());
-                m_Layers[name] = layer;
+                if (name == GeologyLayer.LayerName)
+                {
+                    layer = new CategoryLayer(name, Definition, GeologyLayer.CellFactor, new GeneratedGeologySource(GeologyGenerator));
+                    m_Layers[name] = layer;
+                }
+                else if (name == PlanInfo.LayerName || name == ZoningInfo.LayerName)
+                {
+                    int factor = name == PlanInfo.LayerName ? PlanInfo.CellFactor : ZoningInfo.CellFactor;
+                    layer = new CategoryLayer(name, Definition, factor, new UniformCategorySource());
+                    m_Layers[name] = layer;
+                }
             }
 
             return layer;
@@ -80,6 +89,46 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>The player's zoning (see <see cref="ZoningInfo"/>). Every map has one; it starts empty.</summary>
         public CategoryLayer Zoning => Layer(ZoningInfo.LayerName);
+
+        /// <summary>
+        /// Geology units under the map (see <see cref="GeologyLayer"/>). Every
+        /// map has it: imported from real data, or generated from the seed and terrain.
+        /// </summary>
+        public CategoryLayer Geology => Layer(GeologyLayer.LayerName);
+
+        GeologyGen m_GeologyGenerator;
+
+        /// <summary>Invents geology for this map where it has none from real data.</summary>
+        public GeologyGen GeologyGenerator =>
+            m_GeologyGenerator ??= new GeologyGen(GeologyLayer.SeedFor(this), Definition.SeaLevel, (x, z) => BaseHeightAt(new float2(x, z)));
+
+        CategoryLayer m_Resources;
+
+        /// <summary>
+        /// The most valuable deposit under each geology cell, for the resources
+        /// map mode. Derived from the geology, never saved; rebuilt when the geology is repainted.
+        /// </summary>
+        public CategoryLayer Resources
+        {
+            get
+            {
+                if (m_Resources == null)
+                {
+                    m_Resources = GeologyLayer.ResourcesFor(this);
+                    Geology.Changed += _ => m_ResourcesStale = true;
+                }
+                else if (m_ResourcesStale)
+                {
+                    m_ResourcesStale = false;
+                    m_Resources.Dispose();
+                    m_Resources = GeologyLayer.ResourcesFor(this);
+                }
+
+                return m_Resources;
+            }
+        }
+
+        bool m_ResourcesStale;
 
         public IEnumerable<CategoryLayer> AllLayers => m_Layers.Values;
 
@@ -354,6 +403,8 @@ namespace OpenSkylines.Core.Terrain
             m_Source.Dispose();
             m_Water.Dispose();
             foreach (CategoryLayer layer in m_Layers.Values) layer.Dispose();
+            m_Resources?.Dispose();
+            m_Resources = null;
             m_Layers.Clear();
             m_Cache.Clear();
             m_WaterCache.Clear();

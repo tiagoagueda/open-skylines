@@ -24,7 +24,7 @@ namespace OpenSkylines.Editor
     ///     -osimport-size   40000,30000      width,length in metres
     ///     -osimport-cell   8                metres between samples (optional)
     ///     -osimport-osm    file.osm         OpenStreetMap water to carve in (optional; Overpass XML with geometry)
-    ///     -osimport-landuse file.osm        OpenStreetMap land use to seed the land-use plan (optional)
+    ///     -osimport-landuse file.osm        OpenStreetMap land use to seed the land-use plan and the geology hints (optional)
     ///     -osimport-tide   3.6              spring tide range in metres (optional; by default the
     ///                                       tide comes from the shipped EOT20 table for the nearest coast)
     /// </summary>

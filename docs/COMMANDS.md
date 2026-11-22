@@ -71,11 +71,19 @@ closes. Commands are not case sensitive.
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
 | `road [list \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| surface <lane> <surface> \| utility <kind> on\|off \| speed <km/h> \| slope [terrain\|adapt\|elevated] \| roundabout [compact\|single\|two-lane] [here]]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; `road slope` shows or sets how new roads meet the ground (follow the terrain, constant slope with the terrain adapted, constant slope elevated where high); `road roundabout` shows or picks the size the roundabout tool places, and with `here` places one where the camera looks (on the junction or road there, or on open ground); without arguments, shows the cross-section | This computer (the road tool); building goes through the command queue (`BuildRoundaboutCommand` for roundabouts) |
 | `lanes` | Counts lanes, turns, conflicts and junctions by control | Read only |
+| `rail [<kind> <tracks> <electrification> <system> <gauge> \| dual \| <preset>]` | Chooses the railway preset, one axis at a time and in any order: kind (`light`, `metro`, `commuter`, `heavy`, `hs`), tracks (`single`, `double`, `triple`, `quad`), electrification (`none`, `overhead`, `third`), power system (`25kV`, `15kV`, `3kV DC`, `1.5kV DC`, `750V DC`), gauge (`standard`, `iberian`, or millimetres) and `dual` for dual gauge (`single-gauge` to go back); or a preset id. Shows the preset: width, speed, clearance, tightest curve, steepest grade, cost a km and who builds it | This computer (the rail tool, when it comes) |
+| `rail list [words...]` | Lists the railway presets whose ids contain every word (`rail list heavy quad iberian`) | Read only |
 | `power` | Electricity used and available, and how many buildings are powered, tripped, shed or not connected, from the last check of the network | Read only |
 | `water` | Water delivered and asked for, and how many buildings are fine, dry, short, at low or high pressure, or not connected | Read only |
-| `utility operator` | Lists each utility layer (power generation to water distribution) with its owner and, for municipal layers, who runs it | Read only |
+| `sewage` | Sewage let out, collected, treated and spilled untreated, how many buildings are fine, backing up, on sewers leading nowhere or not connected, and what soaks into the ground | Read only |
+| `storm` | The rain now, what runs off roofs and roads, what the drains could not take, and how many streets and buildings are flooded | Read only |
+| `groundwater [<x> <z>]` | Without a point: how much groundwater pumping has lowered and sewage has polluted, and how many wells are low, polluted, closed or dry. With a map point (metres): the water table there, its change from natural, and its wastewater share | Read only |
+| `utility operator` | Lists each utility layer (power generation to storm drainage) with its owner and, for municipal layers, who runs it | Read only |
 | `utility operator <layer> direct\|concession` | Runs a municipal layer directly or hands it to a concessionaire, as the ruleset allows (layers as `utility operator` lists them, such as `power_low_voltage`) | Simulation, through the command queue (`SetUtilityOperatorCommand`) |
-| `utility demo` | Builds a small town at the map centre with cables and mains under its roads, a 15 kV feeder, a transformer, a bulk water connection, and blocks of homes and shops | Simulation, through the command queue |
+| `utility demo` | Builds a small town at the map centre with cables, mains, sewers and storm drains under its roads, a 15 kV feeder, a transformer, a bulk water connection, a connection to the regional sewage interceptor, a retention basin, and blocks of homes and shops | Simulation, through the command queue |
+| `geology [<x> <z>]` | What lies under where the camera looks (or a map point): the geology unit, each layer with its depth and hardness, the water table depth, how much rain recharges it, what a 50 m well yields, what digging the top 10 m costs, the foundations a 30 m building needs, and any deposits | Read only |
+| `geology units` | Lists the geology units with their layers, and the ids `geology paint` takes | Read only |
+| `geology paint <unit> <x> <z> [radius]` | Repaints the geology unit within a radius (200 m by default) of a map point; scenario editor only | Simulation, through the command queue (`PaintGeologyCommand`) |
 | `zones` | Lists the zone types of the ruleset in force with their height, floor area ratio, coverage and uses | Read only |
 | `zone <zone\|none> <x> <z> [radius]` | Paints a zone (or removes zoning) around a map point, where the land-use plan allows | Simulation, through the command queue (`PaintZoneCommand`) |
 | `build <x> <z>` | Starts a building on the free plot at a map point | Simulation, through the command queue (`PlaceBuildingCommand`) |
@@ -142,7 +150,7 @@ games stay deterministic and replay the same. Systems add commands with
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
 | 9 | Overhead power line tool (400 V, 15 kV or 60 kV with [ and ]); opens the electricity menu on the toolbar |
 | 0 | Water main tool (100 to 800 mm with [ and ]); opens the water menu on the toolbar |
-| [ and ] (utility tools) | Change the voltage, pipe size or facility type of the utility tool that is on |
+| [ and ] (utility tools) | Change the voltage, pipe size or facility type of the utility tool that is on (also sewer and storm drain sizes, treatment works, outfalls and basins) |
 | R (utility tools) | Turn the facility being placed by 15° |
 | Shift + click (cables and mains under roads) | Take the cable or main out of the road |
 | Click (parking and bus tools) | Place the car park, depot or stop shown; car parks and depots turn to face the nearest road, stops snap beside it |
@@ -197,6 +205,7 @@ Given to the game's executable, for scripted checks.
 | `-osrealmap lat,lon,width,length[,name]` | A real place, downloaded and built on first use; skips the menu |
 | `-osdemo` | Build a small demo town; skips the menu |
 | `-oszoningdemo` | With `-osdemo`: plan, zone and build up the demo town, some buildings still being built |
+| `-ossitedemo` | With `-osdemo`: the zoning demo, then every third building demolished and the sites moved on, to show every stage of building and demolition sites |
 | `-ospropdemo` | With `-osdemo`: rows of trees, street lamps, benches and bins beside a street of the demo town, and a traffic demo grid (3 by 3, 600 trips) 700 m west of the start point |
 | `-oscamera x,z,yaw,distance` | Start the camera there, relative to the start point |
 | `-oscameraat x,z,yaw,distance` | The same, in map coordinates |

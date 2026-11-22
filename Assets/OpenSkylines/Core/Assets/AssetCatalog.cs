@@ -56,6 +56,12 @@ namespace OpenSkylines.Core.Assets
 
         public IReadOnlyList<CatalogAsset> Vehicles { get; private set; } = Array.Empty<CatalogAsset>();
 
+        /// <summary>Landmarks the player can place by hand (at most once each when unique).</summary>
+        public IReadOnlyList<CatalogAsset> Landmarks { get; private set; } = Array.Empty<CatalogAsset>();
+
+        /// <summary>Assets with a real-world [location], for real maps to place by themselves.</summary>
+        public IReadOnlyList<CatalogAsset> Located { get; private set; } = Array.Empty<CatalogAsset>();
+
         public CatalogAsset Find(uint key) => key != 0 && m_ByKey.TryGetValue(key, out CatalogAsset a) ? a : null;
 
         public CatalogAsset Find(string fullId) => fullId != null && m_ById.TryGetValue(fullId, out CatalogAsset a) ? a : null;
@@ -131,7 +137,33 @@ namespace OpenSkylines.Core.Assets
             catalog.Growables = catalog.m_All.Where(a => AssetDefinition.IsGrowable(a.Definition.Type)).ToList();
             catalog.Props = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Prop).ToList();
             catalog.Vehicles = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Vehicle).ToList();
+            catalog.Landmarks = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Landmark).ToList();
+            catalog.Located = catalog.m_All.Where(a => a.Definition.Location != null && a.Definition.Location.IsValid && a.Definition.Type != BuildingType.Vehicle && !AssetDefinition.IsGrowable(a.Definition.Type)).ToList();
             return catalog;
+        }
+
+        /// <summary>Metres kept clear between a real-world asset and the edge of the map.</summary>
+        public const double LocatedMargin = 50;
+
+        /// <summary>
+        /// The real-world assets that stand on a geographic map centred on
+        /// (<paramref name="centreLatitude"/>, <paramref name="centreLongitude"/>),
+        /// with their map positions and headings, in catalog order. A new game
+        /// on a map made from a real place places them there by itself.
+        /// </summary>
+        public List<(CatalogAsset Asset, double X, double Z, double Heading)> LocatedOn(double centreLatitude, double centreLongitude, double width, double length)
+        {
+            var result = new List<(CatalogAsset, double, double, double)>();
+            foreach (CatalogAsset a in Located)
+            {
+                AssetLocation l = a.Definition.Location;
+                if (l.TryToMap(centreLatitude, centreLongitude, width, length, LocatedMargin, out double x, out double z))
+                {
+                    result.Add((a, x, z, l.Heading));
+                }
+            }
+
+            return result;
         }
 
         /// <summary>Puts a catalog in force for the running game.</summary>
