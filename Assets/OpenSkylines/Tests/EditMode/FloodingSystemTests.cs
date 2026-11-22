@@ -22,7 +22,7 @@ namespace OpenSkylines.Tests
     public class FloodedTrafficTests
     {
         // 3 by 3 grid, 100 m blocks. Node id = x * 3 + z, at (x * 100, 0, z * 100).
-        const int South = 3, Centre = 4, North = 5, East = 7, NorthEast = 8;
+        const int West = 1, South = 3, Centre = 4, North = 5, NorthEast = 8;
 
         static TrafficNetwork Grid() => GridNetwork.Build(new GridNetwork.Options { FourWayControl = IntersectionControl.Uncontrolled });
 
@@ -74,7 +74,8 @@ namespace OpenSkylines.Tests
             Route wet = pathfinder.Find(TravelMode.Car, 13.9f, start, 10f, end, 50f);
             Assert.That(wet, Is.Not.Null);
             Assert.That(Uses(wet, network, flooded), Is.False);
-            Assert.That(Uses(wet, network, GridNetwork.DrivingLane(network, Centre, East)), Is.True);
+            // Round by the west: coming in from the east would need a U-turn at North to head for NorthEast.
+            Assert.That(Uses(wet, network, GridNetwork.DrivingLane(network, Centre, West)), Is.True);
 
             Route bus = pathfinder.Find(TravelMode.Bus, 13.9f, start, 10f, end, 50f);
             Assert.That(Uses(bus, network, flooded), Is.True, "a bus still goes through 40 cm");
@@ -308,6 +309,8 @@ namespace OpenSkylines.Tests
             Assert.That(Em.GetComponentData<UtilityService>(place.Placed).Sewage, Is.EqualTo(DrainService.NoOutlet));
             SanitationField field = SanitationSession.Field;
             Assert.That(field.Level(-50, -50, Nuisance.SewageBackup), Is.GreaterThan(900));
+            // The utility system plugs the field into the markets on its frame update, which SolveNow skips.
+            CityMarkets.Hazards = SanitationSession.Hazards;
             HomeHazards here = CityMarkets.Hazards.At(new float3(-50, 0, -50));
             Assert.That(here.QualityPenalty, Is.GreaterThan(20));
             Assert.That(here.HealthPenalty, Is.GreaterThan(5));
