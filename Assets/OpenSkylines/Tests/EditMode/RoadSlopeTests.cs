@@ -216,7 +216,14 @@ namespace OpenSkylines.Tests
             Open(60f, -40f);
             Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out _, out _);
 
-            int created = Build(Bezier3.Line(new float3(0, 0, -300), new float3(0, 0, 300)), RoadVerticalMode.FollowTerrain, out _, out _);
+            // Between two piers, where the viaduct leaves room for it.
+            using EntityQuery q = Em.CreateEntityQuery(typeof(RoadSegment), typeof(RoadBridgeSpan));
+            using NativeArray<Entity> viaducts = q.ToEntityArray(Allocator.Temp);
+            DynamicBuffer<RoadBridgeSpan> spans = Em.GetBuffer<RoadBridgeSpan>(viaducts[0]);
+            RoadBridgeSpan middle = spans[spans.Length / 2];
+            float x = Em.GetComponentData<RoadSegment>(viaducts[0]).Curve.Position((middle.T0 + middle.T1) * 0.5f).x;
+
+            int created = Build(Bezier3.Line(new float3(x, 0, -300), new float3(x, 0, 300)), RoadVerticalMode.FollowTerrain, out _, out _);
             Assert.That(created, Is.EqualTo(1));
             Assert.That(Segments().Count, Is.EqualTo(2), "no junction up on the viaduct");
         }

@@ -35,6 +35,9 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Whether vehicles give way to pedestrians at uncontrolled crossings; the ruleset sets it.</summary>
         public bool PedestriansFirstAtCrossings { get; set; } = true;
 
+        /// <summary>Whether traffic entering a roundabout gives way to traffic on it (the usual rule); the ruleset sets it.</summary>
+        public bool RoundaboutEntriesGiveWay { get; set; } = true;
+
         /// <summary>Runs a demo network instead of the roads until <see cref="UseRoads"/>.</summary>
         public void StartDemo(TrafficSim demo)
         {
@@ -47,6 +50,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             DemoActive = false;
             Sim = null;
+            m_TollCentsBooked = 0;
             m_Lanes = null;
         }
 
@@ -80,6 +84,31 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             Sim?.Step(Tick);
+            BookTolls();
+        }
+
+        long m_TollCentsBooked;
+
+        // Tolls collected at the city's barriers and gantries go to the municipal budget as a fee.
+        void BookTolls()
+        {
+            if (Sim == null || DemoActive)
+            {
+                return;
+            }
+
+            long collected = Sim.Stats.TollCents;
+            if (collected < m_TollCentsBooked)
+            {
+                m_TollCentsBooked = 0; // a new simulation
+            }
+
+            long due = collected - m_TollCentsBooked;
+            if (due > 0)
+            {
+                EconomySession.Current?.Budget?.Receive("fee:tolls", due);
+                m_TollCentsBooked = collected;
+            }
         }
 
         // The lane network is replaced (never edited) after each road change, so a new reference means new roads.
@@ -95,10 +124,11 @@ namespace OpenSkylines.Simulation.Traffic
             if (lanes == null)
             {
                 Sim = null;
+                m_TollCentsBooked = 0;
                 return;
             }
 
-            TrafficNetwork network = TrafficNetworkAdapter.Build(lanes, Priority, PedestriansFirstAtCrossings).Network;
+            TrafficNetwork network = TrafficNetworkAdapter.Build(lanes, Priority, PedestriansFirstAtCrossings, RoundaboutEntriesGiveWay).Network;
             Sim = Sim == null ? new TrafficSim(network) : TrafficSim.Rebuild(Sim, network);
         }
 

@@ -17,6 +17,7 @@ the rules each country sets (elections, seats, what needs a vote) are in
 | `Commands/PoliticsCommands.cs` | Player actions, and `PoliticalGate` for decisions that need a vote |
 | `UI/Politics/PoliticsHud.cs` | The politics panel (toolbar button, key P) |
 | `Tests/EditMode/PoliticsModelTests.cs` | Model tests; run in Unity and with `dotnet test DotNet/OpenSkylines.Pure.sln` |
+| `Core/Politics/Governance` | The government hierarchy: offices, who appoints whom, what each office may do. See [GOVERNANCE.md](GOVERNANCE.md) |
 
 Everything is deterministic: integer arithmetic, and every random draw is
 a hash of the game seed and what it is about (`PoliticsRandom`), so the same
@@ -155,6 +156,10 @@ proposal is carried out from its `Effect` (tax rates are), so a system that
 puts its own command in `Payload` should also give an `Effect` or watch
 `Enacted` for the proposal's id. Change the layout? Bump
 `PoliticsWorld.SaveVersion` (the section's version) and read the old one.
+
+Who may act is decided by the government hierarchy
+([GOVERNANCE.md](GOVERNANCE.md)): the player's office follows who wins the
+election, and out of office the player keeps only politics.
 
 Not built yet: agreements with neighbouring municipalities, lobbying the
 state.

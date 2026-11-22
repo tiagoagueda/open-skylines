@@ -99,11 +99,12 @@ namespace OpenSkylines.Presentation.Transport
                     Polyline path = network.Lanes[place.KerbLane].Path;
                     for (int i = 0; i < place.Parked; i++)
                     {
-                        float d = math.min(place.KerbStart + (i + 0.5f) * ParkingSupply.KerbBayMetres, path.Length);
+                        float d = math.min(place.KerbStart + (i + 0.5f) * place.BayMetres, path.Length);
                         float3 p = path.PointAt(d);
                         float3 ahead = path.PointAt(math.min(d + 1f, path.Length)) - path.PointAt(math.max(d - 1f, 0f));
                         p.y = MapSession.GroundHeight(p.x, p.z) + 0.75f;
-                        var heading = Quaternion.LookRotation(new Vector3(ahead.x, 0f, ahead.z).normalized + new Vector3(0f, 0f, 1e-4f));
+                        var heading = Quaternion.LookRotation(new Vector3(ahead.x, 0f, ahead.z).normalized + new Vector3(0f, 0f, 1e-4f)) *
+                            Quaternion.Euler(0f, place.BayAngle, 0f);
                         m_Parked.Add(Matrix4x4.TRS(p, heading, size));
                     }
                 }

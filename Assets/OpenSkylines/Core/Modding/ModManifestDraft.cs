@@ -24,6 +24,7 @@ namespace OpenSkylines.Core.Modding
         public string Api = string.Empty;
         public ModKind Kind = ModKind.Assets;
         public List<string> Rulesets = new List<string>();
+        public List<string> Governance = new List<string>();
         /// <summary>Package id and version range, in the order written.</summary>
         public List<KeyValuePair<string, string>> Dependencies = new List<KeyValuePair<string, string>>();
         public List<KeyValuePair<string, string>> Conflicts = new List<KeyValuePair<string, string>>();
@@ -46,6 +47,7 @@ namespace OpenSkylines.Core.Modding
             Api = m.Api,
             Kind = m.Kind,
             Rulesets = m.Rulesets.ToList(),
+            Governance = m.Governance.ToList(),
             Dependencies = m.Dependencies.Select(d => new KeyValuePair<string, string>(d.Key, d.Value.Text)).OrderBy(d => d.Key, StringComparer.Ordinal).ToList(),
             Conflicts = m.Conflicts.Select(d => new KeyValuePair<string, string>(d.Key, d.Value.Text)).OrderBy(d => d.Key, StringComparer.Ordinal).ToList(),
         };
@@ -74,6 +76,7 @@ namespace OpenSkylines.Core.Modding
             if (!string.IsNullOrWhiteSpace(Api)) w.Set("api", Api.Trim());
             w.Set("kind", KindNames());
             if (Rulesets.Count > 0) w.Set("rulesets", Rulesets);
+            if (Governance.Count > 0) w.Set("governance", Governance);
 
             WriteTable(w, "dependencies", Dependencies);
             WriteTable(w, "conflicts", Conflicts);

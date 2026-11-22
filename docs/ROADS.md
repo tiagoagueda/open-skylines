@@ -61,15 +61,104 @@ upkeep cost per square metre.
 left-hand traffic (`CrossSection.Mirrored`, strip order reversed). Built in:
 local street (12 m, the original road), local street with parking, one-way
 street, collector, avenue, rural road, country lane, motorway, pedestrian
-street. Packages will register more (`RoadPresets.Register`).
+street, narrow street (9 m, setts, 30 km/h), serviced street (local street
+with water, sewer, storm drain, low voltage and fibre under it), wide street
+(2+2 with parking), tram street (collector with tram tracks and catenary),
+trolleybus avenue (bus lanes and overhead wires), trunk road (90 km/h, wide
+shoulders), expressway (dual, 100 km/h), gravel road, unpaved track,
+cycle track (3 m, two ways) and footpath (2.4 m, gravel).
+Packages will register more (`RoadPresets.Register`). To lay several roads,
+tracks, lines and rows of trees side by side along one path, see the parallel
+tool in [PARALLEL.md](PARALLEL.md).
+
+Road classes, from smallest: footway, local, collector, arterial, rural,
+trunk, motorway. A ruleset road class names one with `game_class` (`trunk` for
+national roads). In normal play the state builds trunk roads and motorways;
+the municipality builds the rest (ownership is not enforced yet).
 
 **Composing** (`CrossSectionEdits`): every edit returns a new cross-section.
 Whole-road edits: `WithSidewalks`, `WithParking`, `WithBikeLanes`,
 `WithMedian`, `Narrow`, `SetSurface(type, surface)`, `WithSpeedLimit`,
 `WithModule(kind, on, rating)`. Single-lane edits, as A/B Street's lane
 editor: `AddLane`, `RemoveLane`, `SetLaneType`, `SetDirection`, `SetWidth`,
-`SetSurface(index, surface)`, `SetTurns`.
+`SetSurface(index, surface)`, `SetTurns`. Also `WithBusLanes(side, on)`
+(converts the kerbmost general lane when there are two or more that way,
+else adds one), `WithSidewalkWidth(m)`, `WithTramTracks(on)` (setts track in
+the middle, catenary added) and `WithOverhead(wires, on)`.
 
+**Supplements** (`RoadSupplements`) are the named extras the HUD and console
+toggle on any road: under the road water main (150 mm), gas main (110 mm),
+fibre, low voltage (400 V), medium voltage (15 kV), sewer (300 mm), storm drain
+(400 mm) and district heating (200 mm), at their own depth and offset; on it
+kerb parking, cycle lanes, bus lanes, wide (4.5 m) or narrow (1.5 m)
+pavements, trees, tram tracks and trolleybus wires. `RoadSupplements.Apply`,
+`Toggle`, `Has`, `Of(section)`.
+
+**Kerbside parking** (`CrossSection.Kerb`, `KerbParking` in Core/Transport)
+applies to every parking strip of a road: bays parallel (2.2 m strip, 5.5 m
+per car), angled at 45° (4.8 m strip, 3.5 m per car) or perpendicular (5 m
+strip, 2.5 m per car), and bays reserved per 100 m of kerb for disabled
+drivers (longer or wider bays), charging, loading (10 m parallel), taxis,
+police and ambulances. Reserved bays come first along each kerb (at least one
+when set; the least needed dropped first on a short kerb), general bays after;
+private cars only use general bays. `KerbParkingChoices` is the HUD and
+console's API.
+
+**Chargers** at charging bays (`ChargerKind`, `Chargers`): AC 7.4 kW (stays
+up to 12 h), AC 22 kW (4 h; cars draw 11 kW), DC 50 kW (1 h) and DC 150 kW
+(30 min), giving about 40, 60, 280 and 670 km of range an hour at 0.18 kWh/km.
+Each road's chargers are one power consumer on the road's own low-voltage
+cable (DC 150 kW needs medium voltage), drawing their average load, shed first;
+without the cable they have no power (`UtilityStatus.Chargers`,
+`ChargerPower`). While cars are simulated, the load is what the plugged-in
+cars draw now (`ChargingGrid`, refreshed at every solve); otherwise each
+charger's average over a day.
+
+### Electric cars
+
+Electric cars (`EvFleet`, `EvCar`, `EvBattery` in Core/Transport) keep their
+battery from one trip to the next, in whole watt-hours so every machine gets
+the same result. A car is drawn from the vehicle packs' battery cars (usable
+capacity and Wh/km from `primary_per_km` and `primary_range_km`; the base
+estate is 75.6 kWh at 180 Wh/km, 420 km). The share of private cars that are
+electric, and of those with a wallbox at home or a charger at work, come from
+the ruleset (`ev_share`, `home_charger_share`, `work_charger_share`).
+
+- **Driving** drains the battery by the route's length (`ParkingTraffic`).
+  Before a trip the driver checks the charge left after it (the crow-fly
+  distance times 1.3): under 50 % they plug in at a free, powered kerb charger
+  within 400 m of where they go instead of an ordinary bay; under 20 % they
+  walk up to 1 km from one. When nothing is free they park as usual and the
+  miss is counted (`EvStats.NoFreeCharger`, unmet demand).
+- **Too far for the battery**: the car stops at a charger on the way (within
+  reach of where it is, the one that adds least to the trip, DC preferred),
+  charges and carries on. With no charger in reach it drives anyway and runs
+  flat where the battery ends; a recovery truck takes it away after 90 minutes
+  and it comes back with 30 %.
+- **Dwell by charger**: a car at its destination stays for the errand, a stop
+  on the way until 80 % on DC or 90 % on AC (plus 5 minutes), never longer
+  than the bay allows (12 h, 4 h, 1 h, 30 min). AC charges at the car's draw
+  (7.4 or 11 kW) to full; DC at 50 or 120 kW to 80 %, half that to 90 %, a
+  quarter above.
+- **Home and work**: a car with a wallbox charges at 7.4 kW to 90 % for the
+  time it stood idle (at least 30 minutes); one with a charger at work charges
+  the same way during stays of 3 hours or more. In a city with no kerb chargers
+  at all, cars without a wallbox charge outside it after 8 hours idle.
+- **Fees and load**: kerb charging is paid per kWh (`charging_fee_per_kwh` on
+  AC, `fast_charging_fee_per_kwh` on DC) into `fee:charging`, not per hour.
+  While plugged in a car adds its draw to its parking lane's load
+  (`ChargingGrid`), which the next power solve puts on the road's cable. A
+  charger that loses power gives nothing to the cars plugged in.
+
+Households do not drive in traffic yet: the car trips are the stand-in random
+trips (`traffic trips`), a share of them electric, and the fleet is as large
+as the most electric cars out at once. When households drive, each one's car
+becomes an `EvCar` and the same rules apply. `parking ev` shows the figures.
+Electric cars are drawn as battery-car models. Not saved yet, like traffic.
+
+**Overhead wires** (`CrossSection.Overhead`, flags): trolleybus wires over
+driving or bus lanes, tram catenary over tram track. They are saved with the
+road and survive mirroring and reversing. Trams and trolleybuses do not run yet.
 **Commands**: `BuildRoadCommand(curve, section)` builds with a cross-section
 (null for the default preset); `SetCrossSectionCommand(point, section)` changes
 the road nearest a point in place. A wider road grades more ground through
@@ -89,10 +178,15 @@ the roads menu on the toolbar (its third row) or the G key, or with `road slope`
 | Constant slope, elevated where high | The same even grade | Where the road is 6 m or more above the ground (`RoadEngineering.ViaductFrom`) it is on a viaduct and the ground under it is only cut, never filled; lower down it is graded as above |
 
 All earthworks are priced like terraforming (free in the scenario editor).
-Viaducts cost per square metre of deck, more the taller the piers
-(`RoadEngineering.ViaductCost`), and are paid as `construction:roads`. The
-deck is 1.5 m deep, with a pier every 30 m wherever there is room under it.
-Viaducts may cross water; other roads may not.
+Bridges are paid as `construction:roads` (see "Bridges" below). Elevated
+roads may cross water; other roads may not.
+
+**Road ends in the air.** With a constant slope, a new road end that does not
+join an existing road stands `RoadTool.Elevation` metres above the ground
+([ and ] in the road tool, Shift for 5 m; the height row of the
+roads menu; `road height`), 0 to 120 m. Elevated roads are drawn in pieces
+from node to node, so this is how a bridge starts high over flat ground or
+water. Where elevated roads meet in the air the junction is drawn as a deck.
 
 **Limits** come from the ruleset's road classes (see
 [RULESETS.md](RULESETS.md)): a class with `game_class = "local"` (or
@@ -115,6 +209,66 @@ tool draws the plan (viaducts and piers in violet, refused roads in red) and
 shows its grade and price; `BuildRoad` refuses any road whose plan is not
 valid, so the preview and the build always agree.
 
+## Bridges
+
+Elevated roads are carried on bridges designed from the road's profile by
+`BridgeDesigner` (Core/Roads/Bridges, plain .NET, tested without Unity):
+
+1. **Where.** A stretch is on structures where the road is 6 m or more above
+   the ground (`BridgeRules.ViaductFrom`), over water, or over something it
+   passes over; each bridge runs one profile step further at both ends, onto
+   its abutments.
+2. **What it passes over** (`BridgeObstacle`): water, from the map, with its
+   highest tide where the sea comes in; roads it crosses above (they keep their
+   class's `min_clearance`, no pier on them); buildings under the deck (their
+   roof plus 2.5 m, no pier on them). Water is classed by the width crossed
+   (`BridgeRules.Navigation`): under 25 m no boats, spanned without a pier in it
+   and 1 m of freeboard; 25 m and wider keeps a **navigation channel** free of
+   piers over its deepest part with headroom above the water: 5 m (canals,
+   small rivers), 9.1 m from 80 m (barges), 25 m from 300 m (coasters), 45 m
+   from 1 km (ships). Piers may stand in water outside the channel, each with
+   a foundation in the bed (EUR 900,000).
+3. **Piers.** Zones no pier may stand in (with a 2 m margin) become single
+   spans; the free stretches between them get evenly spaced piers, 30 m apart
+   low down and up to 70 m apart for tall piers. Spans under 12 m are folded
+   into their neighbours.
+4. **Type per span** (`BridgeType`), the cheapest that does it: viaduct (beams,
+   up to 50 m), girder (haunched box girder, up to 260 m), arch (up to 550 m,
+   only where the valley has room for the arch under the deck), cable-stayed
+   (up to 1,100 m), suspension (up to 2,000 m). Longer gaps are refused.
+5. **Chosen type** (`BridgeStyle`: the B key, the bridge row of the roads
+   menu, `road bridge`). Viaduct and girder apply to every span. Arch,
+   cable-stayed and suspension make one main span per bridge: an arch springs
+   from where the ground lies a sixth of its span under the deck (a tied arch
+   over the deck where there is no room under it); cable-stayed and
+   suspension take in neighbouring spans up to their preferred main span
+   (300 m, 600 m). A type that cannot span the gap is refused, with by how much.
+6. **Clearance.** The deck's underside (1.5 m for a viaduct; girders span/40
+   at mid-span and span/20 over their piers; 2.5 m cable-stayed; span/120,
+   3 to 8 m, suspension) must clear every obstacle; the plan says what it is
+   too low over and how much higher the road must be.
+7. **Price** per span: deck area times the type's price per square metre
+   (EUR 2,500 viaduct, 3,800 girder, 5,500 arch, 7,000 cable-stayed, 9,500
+   suspension; longer spans of the last four up to half as much again), plus
+   EUR 60 per square metre for each metre of pier height, plus water
+   foundations. Free in the scenario editor.
+
+The spans are kept on the segment (`RoadBridgeSpan`, curve parameters, saved
+since `core.roads` version 4), so piers stay put: splitting a road maps them
+onto both pieces, widening a road prices the extra deck on the same spans,
+and a new road may not pass under a bridge where one of its piers stands
+(`RoadPlan.Problem.Pier`). Elevated roads saved before version 4 get their
+bridges designed afresh when drawn.
+
+Drawn at true scale (`RoadMeshBuilder.AddBridges`): piers (two columns and a
+cap beam under decks wider than 18 m), abutments, haunched girders, deck
+arches with columns, tied arches with hangers and wind bracing, cable-stayed
+pylons with fans of stays on both sides, suspension towers with main cables
+sagging a tenth of the span, hangers every 10 m and back stays to anchorages.
+The road tool's preview draws the same structures.
+
+Rulesets can change all of it in a `bridges` table (see [RULESETS.md](RULESETS.md)).
+
 ## Junction shapes
 
 `IntersectionGeometry.Compute` follows osm2streets: each road is a centre line
@@ -125,6 +279,43 @@ deep as each road's half-width; no road loses more than 45 % of its length.
 The outline joins the trimmed ends and the kerb corners, counter-clockwise.
 The road editor stores the trims on `RoadSegment` and the outline in the node's
 `JunctionOutline` buffer.
+
+## Roundabouts
+
+A roundabout is a ring of one-way road segments round a central island, with
+a node wherever a road joins it, as OpenStreetMap and osm2streets model them
+(`junction=roundabout` ways). The ring's segments carry a cross-section whose
+preset id starts with `core.roundabout-` (`RoundaboutDesign.IsRing`); that is
+all the lane builder needs, so saves need nothing new.
+
+Sizes (`RoundaboutDesign.Spec`, after UK DMRB CD 116 and Portuguese practice;
+inscribed circle diameter is kerb to kerb across the ring):
+
+| Size | Across | Ring | Apron (setts) | Footway | Ring speed |
+| --- | --- | --- | --- | --- | --- |
+| Compact | 26 m | 1 lane, 5.5 m | 1.5 m | 2.5 m | 30 km/h |
+| Single-lane | 36 m | 1 lane, 6 m | 2 m | 2.5 m | 30 km/h |
+| Two-lane | 50 m | 2 lanes, 4.5 m | 1 m | 2.5 m | 40 km/h |
+
+Traffic goes round anticlockwise where it drives on the right and clockwise
+where it drives on the left, the footway always outside. Each ring segment
+spans at most a quarter turn (a cubic Bezier is then a circle to 0.03 %), so
+bend nodes are added between roads that join far apart.
+
+`RoadNetworkEditor.BuildRoundabout(point, size)` (the roundabout tool, O, and
+`BuildRoundaboutCommand`): the centre snaps to a junction within 12 m (which
+the roundabout replaces), or to the nearest point of a road within 8 m (which
+it splits), or stays on open ground (roads drawn to the ring later join it at
+a new node like any road). Every road that reaches the ring's centre line is
+cut there and joins the ring at a node; road inside the ring goes. The ring
+takes the class of the biggest road that joins it (never a motorway) and
+carries their utility lines round under the footway, and their trolleybus
+wires over it. Cut pieces keep their bridges and tunnels. `PlanRoundabout` works
+this out without changing anything, for the preview; it refuses a ring off
+the map or in water, on a bridge or over a tunnel, on tram track, crossing a road that would pass too
+close without joining, with two roads joining too close together (less than
+4 m of ring between their kerbs), or leaving a stub shorter than 8 m between
+the ring and a junction just outside it.
 
 ## The lane network
 
@@ -151,7 +342,8 @@ NativeArrays or blobs for jobs.
 - **Movements** (`NetMovement`): turns grouped by the road they come from and
   the road they go to (or one crossing), with a conflict bit mask per junction.
 - **Control** (`NetJunction.Control`, `NetArm.Rule`): none for bends and dead
-  ends; signals where three or more arms are arterials or motorways; priority
+  ends; roundabout on a ring node (the ring is major, the road joining it
+  yields); signals where three or more arms are arterials or motorways; priority
   for the bigger road where smaller ones join it (minor roads yield, or stop
   when the major road is 70 km/h or faster); uncontrolled between equals,
   where the ruleset's rule applies (priority to the right in Portugal).
@@ -161,6 +353,31 @@ NativeArrays or blobs for jobs.
   crossing needs time to walk across at 1.2 m/s), amber 3 s, all-red 2 s, in
   integer milliseconds of movement time; `StageAt(junction, ms)` gives the
   current stage. Each junction has an offset so they do not switch together.
+
+### Junction settings
+
+The player can change what the game chose, per junction (`JunctionSettings`,
+`RoadJunctionSettings` on the node) and per road meeting it (`ArmSettings`,
+`JunctionArmSetting` buffer). Both are saved (`core.junctions`) and read by
+`LaneNetworkBuilder` through `NetworkInput.Node.Junction`; the default changes
+nothing.
+
+- **Control**: no control (give way to the right, or the ruleset's rule),
+  priority road, all-way stop, traffic lights, toll barrier, toll gantry
+  (`NetJunction.PlayerControl` marks a player's choice). Lights also work
+  between two roads, as a signalled crossing; tolls need exactly two.
+- **Priority road**: the major pair defaults to the biggest roads (or the
+  straightest pair); each road can be set to major, give way or stop.
+- **Signals**: green time per stage (5 to 120 s) and cycle offset, for green
+  waves.
+- **Crossings** per road: automatic, zebra (drivers give way), unmarked (no
+  priority) or none. A zebra on a straight road makes a node there.
+- **Tolls**: a price per vehicle, paid to the municipal budget (`fee:tolls`).
+  A barrier stops every vehicle (12 s by default); a gantry charges at full
+  speed. Route choice weighs each cent as 3 s.
+
+Commands: `SetJunctionCommand(point, settings, alongRoad)`,
+`SetJunctionArmCommand(point, towards, arm)`, `ResetJunctionCommand(point)`.
 
 Traffic side matters in two places only: presets are mirrored, and which turn
 is the easy, near-side one follows from the geometry. Lanes are matched by
@@ -183,7 +400,8 @@ Traffic moves on its own `TrafficNetwork` (Core/Traffic).
 the lane network into one: one intersection per junction, one lane per strip
 something travels along (medians, verges, shared turn lanes and tram track are
 left out), the same turns and conflicts, stop signs on yielding approaches,
-and the signal stages converted to ticks. `Result.TrafficLane` and
+the roundabout entries as give-way lanes, and the signal stages converted to
+ticks. `Result.TrafficLane` and
 `Result.RoadLane` map lanes between the two, and each traffic lane's `RoadId`
 is the road lane's `Key`.
 
@@ -192,15 +410,83 @@ the road version changes, match vehicles to their lanes again by `NetLane.Key`.
 Movement code owns how vehicles move, queue, yield and follow signals; this
 code owns what the lanes, turns and rules are.
 
+## Costs and ownership
+
+Every road has an owner, from the ruleset's road classes (`owner` of the
+class that names the `game_class`): by default trunk roads, expressways and
+motorways are the state's and every other road the municipality's.
+
+| What | Who may | Paid by |
+| --- | --- | --- |
+| Build a road (`BuildRoadCommand`) | `roads.build`; a state road needs `state.roads` | Its owner |
+| Rebuild it (`SetCrossSectionCommand`, upgrade tool U) | `roads.build`; `state.roads` when it is, or becomes, a state road | The new owner |
+| Build a roundabout (`BuildRoundaboutCommand`) | `roads.build`; `state.roads` when it takes in, or becomes, a state road | The ring's owner, for the ring alone |
+| Remove it (`BulldozeRoadCommand`) | `roads.demolish`; `state.roads` for a state road | Its owner |
+
+In normal play only the central government holds `state.roads`, so the
+mayor cannot build, change or remove trunk roads and motorways (their
+pictograms are greyed, "the state's"); with the god-mode cheat the player
+holds the state's office too and may. The checks run on every command
+through the governance permissions (docs/GOVERNANCE.md).
+
+Prices (`Core/Roads/RoadCostRules.cs`, `RoadCosts.cs`), all from the
+ruleset's `road_costs` table (docs/RULESETS.md), in euros:
+
+- **Paving**: every strip's area times the road structure under it (per
+  class for strips that carry vehicles: €60/m² local to €110/m² motorway;
+  €25/m² under pavements, verges and medians) plus its surface (asphalt €45,
+  concrete €70, setts €120, calçada €90, gravel €12, earth €4, pavers €60).
+- **Street trees**: planted strips at €150/m² (a tree every 10 m).
+- **Pipes and cables** per metre: water main €450, gas €250, fibre €80,
+  low voltage €150, medium voltage €300, sewer €900, storm drain €800,
+  district heating €1 800.
+- **Tram track** €1 500 per metre of track, **wires** €600 per metre of tram
+  track and €400 per metre and direction of trolleybus wires.
+- **Charge points** at the kerb: €3 000 (AC 7.4 kW), €6 000 (AC 22 kW),
+  €35 000 (DC 50 kW), €90 000 (DC 150 kW).
+
+A 12 m local street comes to about €1 100 a metre, €3 400 with water,
+sewer, storm drain, low voltage and fibre; a motorway about €3 900 a metre
+before earthworks and viaducts, which are priced as before (terraforming,
+`RoadEngineering.ViaductCost`) and paid by the same owner.
+
+- **Building** is refused when the city cannot afford the road itself; the
+  road tool shows the full price and the yearly upkeep while drawing.
+- **Rebuilding** pays only for what grows (extra paving, added pipes, track,
+  wires, chargers), plus 15 % of the new paving when the lanes change;
+  nothing is paid back for what goes.
+- **Upkeep**: surfaces' yearly upkeep per m² times the class's wear (local
+  1.0, motorway 2.0), and 1 % a year of pipes and cables, 3 % of track and
+  wires, 4 % of trees, 8 % of chargers. `RoadUpkeepSystem` re-prices the
+  network when it changes and books the city's share monthly as
+  `upkeep:roads`.
+- **Demolition**: within a day of building, the full price comes back (a
+  mistake undone); afterwards removing a road costs 5 % of its price.
+  Segments remember when they were built (`RoadBuilt`, saved in core.roads
+  version 5); roads from older saves count as old.
+- Money: the city's roads go to `construction:roads` and `refund:roads` on
+  the municipal budget, earthworks to `construction:ground`. The state's
+  budget is not modelled: what it spends is totalled in
+  `GameSession.StateRoadSpent`.
+- The scenario editor builds and removes for free.
+- `road cost [metres]` in the console prices the chosen road item by item.
+
 ## Not yet
 
-- Composing the cross-section with pictograms in the HUD. The roads menu on
-  the toolbar picks the preset; lanes, parking, bikes and surfaces are still
-  changed with the `road` console command.
+- Editing single lanes with pictograms in the HUD. The roads menu picks the
+  preset and toggles supplements; single lanes and surfaces are still changed
+  with the `road` console command.
+- Trams and trolleybuses running on their tracks and wires.
 - Surfaces drawn in their own colours (the mesh has asphalt, pavement and
   markings only).
 - Presets as data in a `core.roads` package.
-- Roundabouts, turn lanes before junctions, tunnels.
+- Turn lanes before junctions, tunnels. Roundabouts: spiral lane markings
+  on two-lane rings, turbo roundabouts, signalised rings, and a drawn island
+  (the ground shows through for now).
 - Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
 - Vertical clearance under viaducts over water for shipping.
-- Player overrides of junction control and signal timings.
+- Roundabout control from the junction panel.
+- A state budget: the state's roads cost the city nothing and their money is
+  only totalled. The mayor cannot ask the state for a road yet (lobbying).
+- Junction settings and tolls on state roads are still the mayor's.
+- Upkeep of viaducts, and roads wearing with traffic.

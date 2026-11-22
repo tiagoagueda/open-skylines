@@ -6,6 +6,7 @@ using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Utilities;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -59,6 +60,7 @@ namespace OpenSkylines.Simulation.Transport
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
             Parking.Update(tick);
             Buses.TimeScale = TransitSampling.Factor(clock.CalendarMsPerTick, 1);
+            KeepTraction();
             Buses.Update(tick, clock.CalendarMs);
             KeepUpkeep();
             PayTransit();
@@ -108,6 +110,7 @@ namespace OpenSkylines.Simulation.Transport
 
                 var input = new BusLineInput
                 {
+                    Powered = TractionPower.IsPowered(line.Depot),
                     Number = line.Number,
                     Shape = (LineShape)line.Shape,
                     Timetable = line.MakeTimetable(),
@@ -128,6 +131,55 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             Buses.Rebuild(sim, lines, tick);
+        }
+
+        readonly Dictionary<int, Entity> m_LineDepot = new Dictionary<int, Entity>();
+        readonly Dictionary<Entity, (float3 at, long watts)> m_Traction = new Dictionary<Entity, (float3, long)>();
+        ulong m_NextTractionTick;
+
+        /// <summary>
+        /// Tells the utility system what each tram and trolleybus depot draws
+        /// for its lines' wires (every few seconds), and the lines whether their
+        /// depot's feed has power.
+        /// </summary>
+        void KeepTraction()
+        {
+            EntityManager em = EntityManager;
+            ulong tick = SystemAPI.GetSingleton<SimClock>().Tick;
+            if (tick >= m_NextTractionTick)
+            {
+                m_NextTractionTick = tick + (ulong)(5 * SimConstants.TicksPerSecond);
+                m_Traction.Clear();
+                m_LineDepot.Clear();
+                foreach ((Entity _, BusLine line) in TransportEditor.Lines(em))
+                {
+                    TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleTypeId);
+                    if (type == null || !type.UsesWire || !em.Exists(line.Depot) || !em.HasComponent<TransportFacility>(line.Depot))
+                    {
+                        continue;
+                    }
+
+                    m_LineDepot[line.Number] = line.Depot;
+                    BusService.Line running = Buses.LineByNumber(line.Number);
+                    int out_ = running == null || running.HeadwayNow <= 0 ? 0 : running.Runs.Count;
+                    long watts = Traction.LineWatts(type, out_);
+                    float3 at = em.GetComponentData<TransportFacility>(line.Depot).Position;
+                    m_Traction[line.Depot] = m_Traction.TryGetValue(line.Depot, out (float3 at, long watts) d) ? (at, d.watts + watts) : (at, watts);
+                }
+
+                var loads = new List<(Entity, float3, long)>();
+                foreach (KeyValuePair<Entity, (float3 at, long watts)> kv in m_Traction)
+                {
+                    loads.Add((kv.Key, kv.Value.at, kv.Value.watts));
+                }
+
+                TractionPower.SetLoads(loads);
+            }
+
+            foreach (KeyValuePair<int, Entity> kv in m_LineDepot)
+            {
+                Buses.SetPowered(kv.Key, TractionPower.IsPowered(kv.Value));
+            }
         }
 
         readonly List<(string line, long cents)> m_Income = new List<(string, long)>();

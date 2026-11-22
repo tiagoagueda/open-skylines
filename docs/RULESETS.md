@@ -13,6 +13,7 @@ The game ships three packages you can read as examples:
 | --- | --- |
 | `core.rules` | `core.rules/default`: the municipality runs every service and sets every tax |
 | `core.rules-portugal` | `core.rules-portugal/portugal`: Portuguese local government, with the laws named |
+| `core.rules-france` | `core.rules-france/france`: French communes, a first version (elections, votes, taxes, owners, hierarchy) |
 | `core.scenarios` | `core.scenarios/river-town`: a village that unlocks services as it grows |
 
 All three live in `Assets/StreamingAssets/Packages/`.
@@ -50,6 +51,7 @@ return {
   name = "Portugal",
   country = "PT",                  -- ISO code, or leave out for a generic ruleset
   description = "...",
+  governance = "portugal",         -- the government hierarchy (GOVERNANCE.md); default core.rules/generic
   elections = { ... },
   approvals = { ... },
   taxes = { ... },
@@ -126,8 +128,10 @@ approvals = {
 The kinds of decision the game asks about are `budget`, `tax_rate`,
 `fees`, `loan`, `land_use_plan_change`, `expropriation`,
 `contested_project`, `works`, `service_level`, `transit_line`,
-`sell_land`, `concession`, `annexation`, `merger` and
-`heritage_demolition`. A kind the ruleset leaves out is the mayor's alone.
+`sell_land`, `concession`, `annexation`, `merger`,
+`heritage_demolition`, and `office_appointment` and `office_dismissal`
+for offices of the hierarchy marked `appointment_vote` or
+`dismissal_vote` (see [GOVERNANCE.md](GOVERNANCE.md)). A kind the ruleset leaves out is the mayor's alone.
 Mods may add new kinds.
 
 ### Taxes
@@ -249,9 +253,10 @@ outfalls and retention basins), `waste`, `rail` (`heavy`, `commuter`, `high_spee
 `transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
 stops), `parking` (`off_street`: public car parks; `street`: kerbside
 parking). The player builds car parks when `parking.off_street` is the
-municipality's, and depots and stops when `transit.bus` is.
+municipality's, bus depots and stops when `transit.bus` is, and tram depots
+when `rail.tram` is.
 
-### Car parks, bus depots and stops
+### Car parks, depots and stops
 
 ```lua
 transport_facilities = {
@@ -259,15 +264,21 @@ transport_facilities = {
   parking_garage = { cost_per_space = 20000, upkeep_per_space = 400 },
   underground_parking = { cost_per_space = 30000, deeper_level_premium = 0.15, upkeep_per_space = 600 },
   bus_depot = { cost_per_bay = 200000, upkeep_per_bay = 6000 },
+  tram_depot = { cost_per_bay = 1500000, upkeep_per_bay = 25000 },
   bus_stop = { cost = 2000, upkeep = 150 },
   bus_shelter = { cost = 12000, upkeep = 600 },
   parking_fee_per_hour = 1.00,          -- municipal car parks
   street_parking_fee_per_hour = 0,      -- the kerbs
+  charging_fee_per_kwh = 0.35,          -- municipal kerb chargers, AC (7.4 and 22 kW)
+  fast_charging_fee_per_kwh = 0.55,     -- DC (50 and 150 kW)
+  ev_share = 0.10,                      -- private cars that are electric
+  home_charger_share = 0.60,            -- electric cars with a wallbox at home
+  work_charger_share = 0.25,            -- ... and a charger at work
 },
 ```
 
 Building costs are in euros (`cost_per_space` for each bay on a level,
-`cost_per_bay` for each bus a depot holds, `cost` for the whole thing);
+`cost_per_bay` for each bus or tram a depot holds, `cost` for the whole thing);
 `upkeep*` are euros a year, paid monthly. An underground car park pays
 `cost_per_space` for every bay of every level, each level below the first
 `deeper_level_premium` dearer than the one above (0.15: the second level costs
@@ -275,6 +286,50 @@ Building costs are in euros (`cost_per_space` for each bay on a level,
 keeps the game's defaults, which are the ones above. A car parked in a
 municipal car park, or on a kerb where `street_parking_fee_per_hour` is set,
 pays the charge for its stay into the municipal budget (`fee:parking`).
+An electric car that charges at a kerb charger pays for the energy it took,
+at `charging_fee_per_kwh` on AC or `fast_charging_fee_per_kwh` on DC, into
+`fee:charging`. `ev_share` is the share of private cars that are electric;
+`home_charger_share` and `work_charger_share` say how many of them charge at
+home or at work, so need the kerb chargers less (docs/ROADS.md, "Electric cars").
+
+### Roads: costs and owners
+
+Who owns each kind of road comes from the `owner` of the road classes in
+`traffic.road_classes` (the first class naming a `game_class` wins; kinds no
+class names keep the default: `trunk` and `motorway` the state's, the rest
+the municipality's). Only the owner builds, rebuilds and removes them, and
+pays: the player is the municipality, and the state only in god mode.
+
+What roads cost is the `road_costs` table, in euros (see docs/ROADS.md for
+what each price covers):
+
+```lua
+road_costs = {
+  -- Per road class (local, collector, arterial, rural, footway, trunk, motorway):
+  -- structure under strips that carry vehicles per m², and wear on surface upkeep.
+  classes = {
+    { class = "local", structure = 60, wear = 1.0 },
+    { class = "motorway", structure = 110, wear = 2.0 },
+  },
+  footway_structure = 25,              -- under pavements, verges, medians, per m²
+  surfaces = { asphalt = { cost = 45, upkeep = 1.2 }, setts = { cost = 120, upkeep = 1.0 } },   -- per m², upkeep a year
+  planting = 150,                      -- street trees, per m² of planted strip
+  lines = { water = 450, gas = 250, fibre = 80, low_voltage = 150, medium_voltage = 300, sewer = 900, storm = 800, heating = 1800 },   -- per metre
+  tram_track = 1500, tram_wire = 600,  -- per metre of track
+  trolleybus_wire = 400,               -- per metre and direction
+  chargers = { ac7 = 3000, ac22 = 6000, dc50 = 35000, dc150 = 90000 },   -- per charge point
+  upkeep = { trees = 0.04, utilities = 0.01, track = 0.03, wires = 0.03, chargers = 0.08 },   -- of the price, a year
+  demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
+  rework = 0.15,                       -- rebuilding with new lanes re-lays this share of the paving
+},
+```
+
+Every entry is optional and defaults to the values above (surfaces not
+listed: concrete 70/0.8, calçada 90/2.5, gravel 12/1.5, dirt 4/1.0, pavers
+60/1.0, grass 8/0.6; classes: collector 70/1.2, arterial 80/1.4, rural
+50/1.0, footway 25/0.5, trunk 85/1.6). Within `refund_days` of building a road
+gives back `refund` of its price when removed; later it gives back
+`later_refund` and removal costs `cost`.
 
 ### Public transport
 
@@ -360,6 +415,39 @@ everywhere; see `RailRules.Default`). Owners come from `networks.rail`.
 Running sides come from the game's setup (`traffic.sides` is where the
 new-game screen starts).
 
+### Tunnels
+
+```lua
+tunnels = {
+  road_max_grade = 0.05,                    -- steepest grade inside a road tunnel
+  road_max_length = 25000,                  -- metres
+  single_bore_two_way_max_length = 10000,   -- longer two-way roads need twin bores
+  single_bore_max_lanes_each_way = 1,       -- more lanes each way: twin bores
+  rail_twin_bore_from = 15000,              -- double-track lines this long get a bore per track
+  lighting_from = 100,                      -- lit inside from this length
+  mechanical_ventilation_from = 500, jet_fan_spacing = 120,
+  ventilation_shaft_from = 4000, ventilation_shaft_spacing = 3000,
+  emergency_exits_from = 500, emergency_exit_spacing = 500,
+  emergency_station_spacing = 150,
+  lay_by_from = 1500, lay_by_spacing = 1000,   -- two-way bores without a hard shoulder
+  immersed_tube_cover = 1.5,                -- metres of backfill over an immersed tube
+  subsea_rock_cover = 25,                   -- metres of rock over a tunnel blasted under water
+  exit_shaft_max_depth = 30,                -- deeper single bores get an escape gallery, not stairs
+  fit_out_per_metre = 4000, jet_fan_pair = 250000, shaft_head = 3000000, shaft_per_metre_deep = 30000,
+  cross_passage_per_metre = 60000, exit_shaft = 800000, exit_shaft_per_metre_deep = 20000,
+  escape_gallery_per_metre = 25000, lay_by = 1500000, portal = 2500000,
+  upkeep_per_metre = 150,                   -- euros a year per metre of bore, before energy
+  lighting_kw_per_metre = 0.05, threshold_zone_kw = 120, jet_fan_pair_kw = 60, shaft_fans_kw = 600,
+  ventilation_duty = 0.15,                  -- share of the time the fans run
+  one_way_speed_limit = 100, two_way_speed_limit = 80,   -- km/h inside
+  no_lane_changes = true,
+}
+```
+
+Money in euros, lengths in metres. Defaults follow the EU road tunnel
+directive (2004/54/EC) and the rail tunnel TSI; every key is optional. See
+[TUNNELS.md](TUNNELS.md) for what each one does.
+
 ### The road code
 
 ```lua
@@ -391,6 +479,35 @@ own kind of road the class governs (`local`, `collector`, `arterial`,
 "Heights and slopes"). The first class naming a kind wins; collectors and
 footways no class names take the local street's limits.
 
+### Bridges
+
+```lua
+bridges = {
+  viaduct_from = 6.0,        -- metres above the ground from which a road goes on a bridge
+  min_span = 12, viaduct_spacing = 30, pier_margin = 2.0,   -- metres
+  building_clearance = 2.5, freeboard = 1.0,                -- metres over roofs and still water
+  per_metre_high = 60,       -- EUR per square metre of deck for each metre of pier height
+  water_pier = 900000,       -- EUR per pier standing in water
+  types = {                  -- max_span and main_span in metres, cost_per_m2 in EUR
+    viaduct = { max_span = 50, cost_per_m2 = 2500 },
+    girder = { max_span = 260, main_span = 80, cost_per_m2 = 3800 },
+    arch = { max_span = 550, main_span = 150, cost_per_m2 = 5500 },
+    cable_stayed = { max_span = 1100, main_span = 300, cost_per_m2 = 7000 },
+    suspension = { max_span = 2000, main_span = 600, cost_per_m2 = 9500 },
+  },
+  navigation = {             -- by width of water crossed: headroom and a channel free of piers
+    { width = 25, clearance = 5.0, channel_share = 0.6, max_channel = 40 },
+    { width = 80, clearance = 9.1, channel_share = 0.5, max_channel = 80 },
+    { width = 300, clearance = 25, channel_share = 0.4, max_channel = 200 },
+    { width = 1000, clearance = 45, channel_share = 0.3, max_channel = 300 },
+  },
+}
+```
+
+Every key is optional; the values above are the defaults (`BridgeRules.Default`).
+`navigation` replaces the whole list when given. How bridges use them is in
+[ROADS.md](ROADS.md), "Bridges".
+
 ### Calendar hooks
 
 `on_new_day`, `on_new_month` and `on_new_year` get a `date` table
@@ -403,7 +520,8 @@ With the god-mode cheat (`Cheats.GodModeGovernment`, chosen when a game
 starts) the player also acts as the central government. Everything a
 ruleset gives to the `state` becomes the player's to build, demolish, buy
 and sell: national roads and motorways, heavy rail, the national grid,
-state health, police, courts and the rest. Decisions with `by = "state"`
+state health, police, courts and the rest (roads: `state.roads`, see
+"Roads: costs and owners"). Decisions with `by = "state"`
 become the player's alone. Local votes still apply, and intermunicipal and
 private assets are still negotiated or bought. Rulesets need nothing extra
 for this; the game reads it through `Rules.GodMode`, `PlayerBuilds`,

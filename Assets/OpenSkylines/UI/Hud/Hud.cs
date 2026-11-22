@@ -8,6 +8,7 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
@@ -176,6 +177,9 @@ namespace OpenSkylines.UI
                 Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
                 Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
                 Road("road.bulldoze", "Bulldoze", IconKind.Bulldoze, "3", RoadTool.Mode.Bulldoze);
+                Road("road.upgrade", "Upgrade a road to the chosen road", IconKind.RoadUpgrade, "U", RoadTool.Mode.Upgrade);
+                Road("road.junction", "Junctions: lights, priority, crossings, tolls", IconKind.Junction, "J", RoadTool.Mode.Junction);
+                Road("road.roundabout", "Roundabout", IconKind.Roundabout, "O", RoadTool.Mode.Roundabout);
                 HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
 
                 // The road the tool builds: a pictogram per preset, the name in the tooltip.
@@ -188,6 +192,8 @@ namespace OpenSkylines.UI
                         Id = "road.preset." + presetId, Group = "Roads", Row = "presets", Order = 100 + i,
                         Name = preset.Name ?? presetId, LucideIcon = RoadPresetIcon(preset),
                         IsSelected = () => RoadTool.Section.Id == presetId,
+                        // Trunk roads and motorways are the state's: greyed unless the player holds the state's office (god mode).
+                        Permission = () => RoadCosts.IsState(preset) ? Core.Politics.Permissions.StateRoads : null,
                         Select = () =>
                         {
                             CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
@@ -197,6 +203,21 @@ namespace OpenSkylines.UI
                         },
                     });
                 }
+
+                // Roundabout sizes, real dimensions in the tooltip.
+                void RoundaboutOption(string id, [Localised] string name, string icon, RoundaboutSize size, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "roundabout", Order = order, Name = name, LucideIcon = icon,
+                    IsSelected = () => RoadTool.RoundaboutSize == size,
+                    Select = () =>
+                    {
+                        RoadTool.RoundaboutSize = size;
+                        if (road.CurrentMode != RoadTool.Mode.Roundabout) road.SetMode(RoadTool.Mode.Roundabout);
+                    },
+                });
+                RoundaboutOption("road.roundabout.compact", "Compact roundabout, 26 m across, one lane", "circle-dot", RoundaboutSize.Compact, 310);
+                RoundaboutOption("road.roundabout.single", "Single-lane roundabout, 36 m across", "circle", RoundaboutSize.SingleLane, 311);
+                RoundaboutOption("road.roundabout.two-lane", "Two-lane roundabout, 50 m across", "target", RoundaboutSize.TwoLane, 312);
 
                 // How new roads meet the ground: a choice, not a tool, so it is a submenu row. G cycles it while drawing.
                 void Slope(string id, [Localised] string name, IconKind icon, RoadVerticalMode vertical, int order) => HudRegistry.Register(new HudMenuOption
@@ -215,6 +236,126 @@ namespace OpenSkylines.UI
                 Slope("road.slope.terrain", "Follow the terrain (G)", IconKind.RoadFollowTerrain, RoadVerticalMode.FollowTerrain, 200);
                 Slope("road.slope.adapt", "Constant slope, adapt the terrain (G)", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded, 201);
                 Slope("road.slope.elevated", "Constant slope, elevated where high (G)", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated, 202);
+                Slope("road.slope.tunnel", "Constant slope, elevated where high, tunnel where deep (G)", IconKind.RoadTunnel, RoadVerticalMode.ConstantSlopeTunnel, 203);
+
+                // Bridges of elevated roads: a pictogram per type. B cycles it while drawing.
+                void Bridge(string id, [Localised] string name, string icon, Core.Roads.Bridges.BridgeStyle style, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "bridge", Order = order, Name = name, LucideIcon = icon,
+                    IsSelected = () => RoadTool.Bridge == style,
+                    Select = () =>
+                    {
+                        RoadTool.Bridge = style;
+                        if (!RoadTool.Vertical.Elevates()) RoadTool.SetVertical(RoadVerticalMode.ConstantSlopeElevated);
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                });
+                Bridge("road.bridge.auto", "Bridge type chosen by span (B)", GameIcons.BridgeAuto, Core.Roads.Bridges.BridgeStyle.Auto, 250);
+                Bridge("road.bridge.viaduct", "Viaduct (B)", GameIcons.BridgeViaduct, Core.Roads.Bridges.BridgeStyle.Viaduct, 251);
+                Bridge("road.bridge.girder", "Girder bridge (B)", GameIcons.BridgeGirder, Core.Roads.Bridges.BridgeStyle.Girder, 252);
+                Bridge("road.bridge.arch", "Arch bridge (B)", GameIcons.BridgeArch, Core.Roads.Bridges.BridgeStyle.Arch, 253);
+                Bridge("road.bridge.cable", "Cable-stayed bridge (B)", GameIcons.BridgeCableStayed, Core.Roads.Bridges.BridgeStyle.CableStayed, 254);
+                Bridge("road.bridge.suspension", "Suspension bridge (B)", GameIcons.BridgeSuspension, Core.Roads.Bridges.BridgeStyle.Suspension, 255);
+
+                // Height of new road ends above the ground (constant slopes): [ and ] while drawing.
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.lower", Group = "Roads", Row = "height", Order = 260,
+                    Name = "Lower new road ends ([)", LucideIcon = "arrow-down-to-line", Select = () => RoadTool.Elevation -= 1f,
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.value", Group = "Roads", Row = "height", Order = 261,
+                    Name = "Height of new road ends above the ground (below it, negative, in tunnel mode)", LucideIcon = GameIcons.RoadHeight, Value = () => DisplayUnits.Length(RoadTool.Elevation),
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.raise", Group = "Roads", Row = "height", Order = 262,
+                    Name = "Raise new road ends (])", LucideIcon = "arrow-up-from-line", Select = () => RoadTool.Elevation += 1f,
+                });
+
+                // How tunnels are dug: shown with the tunnel slope only. M cycles it while drawing.
+                void DigOption(string id, [Localised] string name, string lucide, Core.Underground.DigMethod? dig, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "dig", Order = order, Name = name, LucideIcon = lucide,
+                    IsSelected = () => RoadTool.Vertical == RoadVerticalMode.ConstantSlopeTunnel && RoadTool.Dig == dig,
+                    Select = () =>
+                    {
+                        RoadTool.SetVertical(RoadVerticalMode.ConstantSlopeTunnel);
+                        RoadTool.Dig = dig;
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                });
+                DigOption("road.dig.auto", "Tunnels: the method the ground suggests (M)", "gem", null, 300);
+                DigOption("road.dig.cut", "Tunnels: cut and cover, cheap when shallow, closes the surface while it lasts (M)", "shovel", Core.Underground.DigMethod.CutAndCover, 301);
+                DigOption("road.dig.tbm", "Tunnels: tunnel boring machine, dear to set up, fast in soft ground (M)", "cog", Core.Underground.DigMethod.TunnelBoring, 302);
+                DigOption("road.dig.blast", "Tunnels: drill and blast, for rock (M)", "pickaxe", Core.Underground.DigMethod.DrillAndBlast, 303);
+                DigOption("road.dig.immersed", "Tunnels: immersed tube, sunk into a trench in the river or sea bed (M)", "waves", Core.Underground.DigMethod.ImmersedTube, 304);
+
+                // Supplements of the chosen road: what goes under it, then what is on it. Each a toggle.
+                void Supplement(RoadSupplement supplement, string row, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.supplement." + supplement, Group = "Roads", Row = row, Order = order,
+                    Name = RoadSupplements.Name(supplement), LucideIcon = RoadSupplements.Icon(supplement),
+                    IsSelected = () => RoadSupplements.Has(RoadTool.Section, supplement),
+                    Select = () =>
+                    {
+                        CrossSection next = RoadSupplements.Toggle(RoadTool.Section, supplement);
+                        if (next.Validate().Count == 0) RoadTool.Section = next;
+                        if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
+                    },
+                });
+                for (int i = 0; i < RoadSupplements.Utilities.Length; i++)
+                {
+                    Supplement(RoadSupplements.Utilities[i], "underground", 300 + i);
+                }
+
+                for (int i = 0; i < RoadSupplements.Street.Length; i++)
+                {
+                    Supplement(RoadSupplements.Street[i], "street", 400 + i);
+                }
+
+                // Kerbside parking: layout of the bays, bays reserved for special uses, chargers.
+                void Parking(string id, string row, int order, string name, string icon, System.Func<bool> selected, System.Func<CrossSection, CrossSection> apply, System.Func<string> value = null) =>
+                    HudRegistry.Register(new HudMenuOption
+                    {
+                        Id = id, Group = "Roads", Row = row, Order = order, Name = name, LucideIcon = icon, IsSelected = selected, Value = value,
+                        Select = () =>
+                        {
+                            CrossSection next = apply(RoadTool.Section);
+                            if (next.Validate().Count == 0) RoadTool.Section = next;
+                            if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
+                        },
+                    });
+                bool HasParking() => RoadTool.Section.Has(LaneType.Parking);
+                for (int i = 0; i < KerbParkingChoices.Layouts.Length; i++)
+                {
+                    ParkingLayout layout = KerbParkingChoices.Layouts[i];
+                    Parking("road.parking." + layout, "parking", 500 + i, KerbParkingChoices.LayoutName(layout), KerbParkingChoices.LayoutIcon(layout),
+                        () => HasParking() && RoadTool.Section.Kerb.Layout == layout, s => KerbParkingChoices.SetLayout(s, layout));
+                }
+
+                for (int i = 0; i < KerbParkingChoices.Uses.Length; i++)
+                {
+                    BayUse use = KerbParkingChoices.Uses[i];
+                    Parking("road.bays." + use, "parking", 510 + i, KerbParkingChoices.UseName(use), KerbParkingChoices.UseIcon(use),
+                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0, s => KerbParkingChoices.ToggleReserved(s, use),
+                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0 ? Translations.T("{0} per 100 m", RoadTool.Section.Kerb.PerHundred(use)) : null);
+                }
+
+                for (int i = 0; i < Chargers.All.Length; i++)
+                {
+                    ChargerKind charger = Chargers.All[i];
+                    Parking("road.charger." + charger, "chargers", 530 + i, KerbParkingChoices.ChargerName(charger), Chargers.Icon(charger),
+                        () => HasParking() && RoadTool.Section.Kerb.EvCharging > 0 && RoadTool.Section.Kerb.Charger == charger,
+                        s => KerbParkingChoices.SetCharger(s, charger));
+                }
             }
 
             if (m_TerraformTool != null)
@@ -328,6 +469,7 @@ namespace OpenSkylines.UI
 
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
+            UndergroundHud.Register();
 
             // Map modes from the player experience design, listed with the milestone that brings each.
             void Coming(string id, [Localised] string name, IconKind icon, [Localised] string coming) =>
@@ -355,6 +497,17 @@ namespace OpenSkylines.UI
                 case RoadPresets.CountryLane: return "fence";
                 case RoadPresets.Motorway: return "car";
                 case RoadPresets.PedestrianStreet: return "footprints";
+                case RoadPresets.NarrowStreet: return "brick-wall";
+                case RoadPresets.ServicedStreet: return "plug-zap";
+                case RoadPresets.WideStreet: return "unfold-horizontal";
+                case RoadPresets.TramStreet: return "tram-front";
+                case RoadPresets.TrolleybusAvenue: return "cable-car";
+                case RoadPresets.TrunkRoad: return "route";
+                case RoadPresets.Expressway: return "gauge";
+                case RoadPresets.GravelRoad: return "mountain";
+                case RoadPresets.DirtTrack: return "tractor";
+                case RoadPresets.CycleTrack: return "bike";
+                case RoadPresets.Footpath: return "signpost";
             }
 
             return preset.Class switch
@@ -365,6 +518,7 @@ namespace OpenSkylines.UI
                 RoadClass.Rural => "wheat",
                 RoadClass.Motorway => "car",
                 RoadClass.Footway => "footprints",
+                RoadClass.Trunk => "route",
                 _ => "route",
             };
         }
@@ -1050,13 +1204,20 @@ namespace OpenSkylines.UI
             bool Unlocked(string feature) => string.IsNullOrEmpty(feature) || world == null || !world.IsCreated ||
                                              RulesStateAccess.IsUnlocked(world.EntityManager, feature);
 
+            // Co-op roles: a tool outside the local player's offices stays visible, greyed.
+            bool Allowed(string toolId) => Core.Politics.GovernanceSession.LocalMay(Core.Politics.ToolPermissions.For(toolId));
+            string LockedTooltip(string name, string feature, string toolId) =>
+                !Unlocked(feature) ? Translations.T("{0} (locked by the scenario)", Translations.T(name))
+                : !Allowed(toolId) ? Translations.T("{0} (not your office's)", Translations.T(name))
+                : Translations.T(name);
+
             // Every registered tool, whether its button is on the toolbar, in a closed submenu or nowhere.
             string newlyActiveGroup = null;
             var activeGroups = new HashSet<string>();
             HudTool firstActive = null;
             foreach (HudTool tool in HudRegistry.Tools.ToList())
             {
-                if (!Unlocked(tool.Feature) && tool.IsActive())
+                if ((!Unlocked(tool.Feature) || !Allowed(tool.Id)) && tool.IsActive())
                 {
                     tool.Toggle();
                 }
@@ -1085,13 +1246,11 @@ namespace OpenSkylines.UI
 
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
-                bool unlocked = Unlocked(tool.Feature);
+                bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id);
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
                     button.EnableInClassList("os-locked", !unlocked);
-                    button.tooltip = unlocked
-                        ? Translations.T(tool.Name)
-                        : Translations.T("{0} (locked by the scenario)", Translations.T(tool.Name));
+                    button.tooltip = LockedTooltip(tool.Name, tool.Feature, tool.Id);
                 }
 
                 button.EnableInClassList("os-on", tool.IsActive());
@@ -1103,12 +1262,13 @@ namespace OpenSkylines.UI
                 icon.Kind = active?.Icon ?? menu.Icon;
                 button.EnableInClassList("os-on", active != null);
                 button.EnableInClassList("os-open", m_OpenMenu == menu.Group);
-                bool unlocked = HudRegistry.Tools.Any(t => t.Group == menu.Group && Unlocked(t.Feature));
+                List<HudTool> groupTools = HudRegistry.Tools.Where(t => t.Group == menu.Group).ToList();
+                bool unlocked = groupTools.Any(t => Unlocked(t.Feature) && Allowed(t.Id));
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
                     button.EnableInClassList("os-locked", !unlocked);
-                    button.tooltip = unlocked
-                        ? Translations.T(menu.Name)
+                    button.tooltip = unlocked || groupTools.Any(t => Unlocked(t.Feature))
+                        ? (unlocked ? Translations.T(menu.Name) : Translations.T("{0} (not your office's)", Translations.T(menu.Name)))
                         : Translations.T("{0} (locked by the scenario)", Translations.T(menu.Name));
                     if (!unlocked && m_OpenMenu == menu.Group) SetOpenMenu(null);
                 }
@@ -1116,13 +1276,15 @@ namespace OpenSkylines.UI
 
             foreach ((HudMenuOption option, VisualElement element, Label value) in m_OptionElements)
             {
-                bool unlocked = Unlocked(option.Feature);
+                string needs = option.Permission?.Invoke();
+                bool allowed = needs == null ? Allowed(option.Id) : Core.Politics.GovernanceSession.LocalMay(needs);
+                bool unlocked = Unlocked(option.Feature) && allowed;
                 if (element.ClassListContains("os-locked") == unlocked)
                 {
                     element.EnableInClassList("os-locked", !unlocked);
-                    element.tooltip = unlocked
-                        ? Translations.T(option.Name)
-                        : Translations.T("{0} (locked by the scenario)", Translations.T(option.Name));
+                    element.tooltip = !Unlocked(option.Feature) || allowed
+                        ? LockedTooltip(option.Name, option.Feature, option.Id)
+                        : Translations.T("{0} (the state's)", Translations.T(option.Name));
                 }
 
                 element.EnableInClassList("os-on", option.IsSelected != null && option.IsSelected());

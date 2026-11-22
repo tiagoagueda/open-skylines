@@ -172,7 +172,7 @@ namespace OpenSkylines.Tests
                 Assert.That(GameContent.StartGame(new[] { new ModRequest("core.rules") }, null, null, errors), Is.True, string.Join("; ", errors));
                 Assert.That(Rules.Current.FullId, Is.EqualTo(Rules.DefaultRulesetId));
                 Assert.That(Rules.ImposedByScenario, Is.False);
-                Assert.That(GameContent.Loaded.ToRecord().Serialise(), Is.EqualTo("core.rules 1.1.0\n"));
+                Assert.That(GameContent.Loaded.ToRecord().Serialise(), Is.EqualTo("core.rules 1.2.0\n"));
 
                 Assert.That(GameContent.StartGame(new[] { new ModRequest("core.rules") }, "core.rules/missing", null, errors), Is.False);
             }

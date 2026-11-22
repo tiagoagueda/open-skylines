@@ -24,6 +24,12 @@ namespace OpenSkylines.Core
         /// <summary>Money the city spent on road structures (viaducts) this session.</summary>
         public static double RoadStructureSpent;
 
+        /// <summary>Money the city spent on building and rebuilding its roads this session, less refunds (earthworks and viaducts apart).</summary>
+        public static double RoadSpent;
+
+        /// <summary>What the state spent on its roads (trunk roads, motorways) this session, built in god mode: not the city's money.</summary>
+        public static double StateRoadSpent;
+
         public static TerraformContext TerraformContext =>
             IsScenarioEditor ? TerraformContext.ScenarioEditor : TerraformContext.Game;
 
@@ -35,6 +41,8 @@ namespace OpenSkylines.Core
             UtilitySpent = 0;
             ConcessionSpent = 0;
             RoadStructureSpent = 0;
+            RoadSpent = 0;
+            StateRoadSpent = 0;
         }
     }
 }
