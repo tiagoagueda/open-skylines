@@ -62,6 +62,26 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Fixed cost per vehicle a year whether it runs or not: the price spread over its working life, yearly maintenance, insurance and inspection. Cents.</summary>
         public long CostPerYearCents;
 
+        /// <summary>Length over the bumpers, metres: the lane space it takes and the stop length it needs.</summary>
+        public float LengthMetres = 12f;
+
+        /// <summary>Top speed, km/h, and comfortable acceleration, m/s².</summary>
+        public float MaxSpeedKmh = 80f;
+        public float AccelerationMs2 = 1f;
+
+        /// <summary>What it runs on, and how far a full charge or tank takes it (0: not limited, as under wires).</summary>
+        public EnergySource Energy;
+        public float RangeKm;
+
+        /// <summary>Exhaust CO₂ per kilometre, grams (0 for electric vehicles).</summary>
+        public float Co2GramsPerKm;
+
+        /// <summary>Whether it runs on electricity, from a battery or wires.</summary>
+        public bool IsElectric => Energy == EnergySource.Battery || Energy == EnergySource.OverheadWire || Energy == EnergySource.ThirdRail;
+
+        /// <summary>Whether it carries its energy and must recharge or refuel (a battery bus does; a tram under wires does not).</summary>
+        public bool RangeLimited => RangeKm > 0 && !VehicleSpec.IsFromInfrastructure(Energy);
+
         /// <summary>Rail vehicles: the track gauge it runs on, millimetres; 0 for road vehicles.</summary>
         public int GaugeMm;
 
@@ -106,15 +126,18 @@ namespace OpenSkylines.Core.Transit
     }
 
     /// <summary>
-    /// The base game's transit vehicles, one for each model in
-    /// core.europe-vehicles that carries passengers on a line. Every number
-    /// comes from the model's vehicle spec (see docs/ASSETS.md, "Vehicles")
-    /// through <see cref="FromSpec"/>, the same way a modded vehicle's does; a
-    /// test keeps this table equal to the pack. On top of the spec: double
-    /// doors are two channels (a single door one), people get off in 60 % of
-    /// the time they take to get on (TCRP Report 165), comfort is every seat
-    /// and two thirds of the standing room, a driver costs €28 an hour with
-    /// overheads, and insurance and inspection €3 000 a year.
+    /// The transit vehicles lines can choose from. The base game's are one
+    /// for each model in core.europe-vehicles that carries passengers on a
+    /// line, kept here so the model works without packages (tests, tools);
+    /// every number comes from the model's asset (see docs/ASSETS.md,
+    /// "Vehicles") through <see cref="FromAsset"/>, the same way a modded
+    /// vehicle's does, and a test keeps this table equal to the pack. Vehicles
+    /// of other packages (mods) with a transit role join through
+    /// <see cref="Refresh"/>. On top of the spec: double doors are two channels
+    /// (a single door one), people get off in 60 % of the time they take to get
+    /// on (TCRP Report 165), comfort is every seat and two thirds of the
+    /// standing room, a driver costs €28 an hour with overheads, and insurance
+    /// and inspection €3 000 a year.
     /// </summary>
     public static class TransitVehicleCatalog
     {
@@ -123,32 +146,130 @@ namespace OpenSkylines.Core.Transit
         public const long CrewCentsPerHour = 2_800;
         public const long InsuranceCentsPerYear = 300_000;
 
-        public static readonly IReadOnlyList<TransitVehicleType> Types = new List<TransitVehicleType>
+        /// <summary>The longest id a line can store (a 32-byte fixed string).</summary>
+        public const int MaxIdBytes = 29;
+
+        /// <summary>The base game's, in the order lines offer them.</summary>
+        public static readonly IReadOnlyList<TransitVehicleType> BaseTypes = new List<TransitVehicleType>
         {
-            FromSpec("bus.city", Translations.Mark("City bus, 12 m"), TransitMode.Bus, "city-bus", Grade(Spec(30, 60, 3, 2.0, 280_000, 15, 0.35, 3_000, EnergySource.Diesel, 0.42), 15)),
-            FromSpec("bus.midi", Translations.Mark("Electric midibus, 8 m"), TransitMode.Bus, "electric-midibus", Grade(Spec(20, 35, 2, 2.5, 380_000, 12, 0.18, 2_500, EnergySource.Battery, 0.9), 16)),
-            FromSpec("bus.mini", Translations.Mark("Electric minibus"), TransitMode.Bus, "electric-minibus", Grade(Spec(14, 8, 1, 4.0, 150_000, 8, 0.1, 1_500, EnergySource.Battery, 0.35), 18)),
-            FromSpec("bus.articulated", Translations.Mark("Articulated bus, 18 m"), TransitMode.Bus, "articulated-bus", Grade(Spec(45, 95, 4, 2.0, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48), 14)),
-            FromSpec("trolleybus.standard", Translations.Mark("Trolleybus, 12 m"), TransitMode.Trolleybus, "trolleybus", Battery(Grade(Spec(30, 60, 3, 2.0, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8), 16), 2.0, 20)),
-            FromSpec("coach.standard", Translations.Mark("Coach, 13 m"), TransitMode.Coach, "coach", Grade(Spec(53, 0, 1, 4.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3), 18)),
-            FromSpec("tram.lowfloor", Translations.Mark("Low-floor tram, 30 m"), TransitMode.Tram, "tram", Rail(Spec(60, 140, 5, 1.5, 3_200_000, 30, 1.2, 25_000, EnergySource.OverheadWire, 3.5), 1435, 8)),
-            FromSpec("tram.heritage", Translations.Mark("Heritage tram, 9 m"), TransitMode.Tram, "heritage-tram", Rail(Spec(22, 28, 2, 3.5, 900_000, 60, 2.0, 30_000, EnergySource.OverheadWire, 1.5), 1435, 9)),
-            FromSpec("tram.hill", Translations.Mark("Hill tram, metre gauge, 9 m"), TransitMode.Tram, "hill-tram", Rail(Spec(20, 38, 2, 3.5, 950_000, 60, 2.2, 32_000, EnergySource.OverheadWire, 1.6), 1000, 13.5)),
-            FromSpec("tram.streetcar", Translations.Mark("Heritage streetcar, 14 m"), TransitMode.Tram, "heritage-streetcar", Rail(Spec(52, 40, 2, 3.0, 1_500_000, 60, 2.5, 40_000, EnergySource.OverheadWire, 2.2), 1435, 7)),
+            Base("bus.city", Translations.Mark("City bus, 12 m"), TransitMode.Bus, "city-bus", 12.05, 80, Grade(Spec(30, 60, 3, 2.0, 1.3, 280_000, 15, 0.35, 3_000, EnergySource.Diesel, 0.42, 500, 1_110), 15)),
+            Base("bus.midi", Translations.Mark("Electric midibus, 8 m"), TransitMode.Bus, "electric-midibus", 8.55, 70, Grade(Spec(20, 35, 2, 2.5, 1.3, 380_000, 12, 0.18, 2_500, EnergySource.Battery, 0.9, 250, 0), 16)),
+            Base("bus.mini", Translations.Mark("Electric minibus"), TransitMode.Bus, "electric-minibus", 7.02, 90, Grade(Spec(14, 8, 1, 4.0, 1.5, 150_000, 8, 0.1, 1_500, EnergySource.Battery, 0.35, 200, 0), 18)),
+            Base("bus.articulated", Translations.Mark("Articulated bus, 18 m"), TransitMode.Bus, "articulated-bus", 18.05, 80, Grade(Spec(45, 95, 4, 2.0, 1.2, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48, 550, 1_270), 14)),
+            Base("trolleybus.standard", Translations.Mark("Trolleybus, 12 m"), TransitMode.Trolleybus, "trolleybus", 12.05, 70, Battery(Grade(Spec(30, 60, 3, 2.0, 1.5, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8, 0, 0), 16), 2.0, 20)),
+            Base("coach.standard", Translations.Mark("Coach, 13 m"), TransitMode.Coach, "coach", 13.01, 100, Grade(Spec(53, 0, 1, 4.0, 1.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3, 1_500, 790), 18)),
+            Base("tram.lowfloor", Translations.Mark("Low-floor tram, 30 m"), TransitMode.Tram, "tram", 30.0, 70, Rail(Spec(60, 140, 5, 1.5, 1.3, 3_200_000, 30, 1.2, 25_000, EnergySource.OverheadWire, 3.5, 0, 0), 1435, 8)),
+            Base("tram.heritage", Translations.Mark("Heritage tram, 9 m"), TransitMode.Tram, "heritage-tram", 9.3, 40, Rail(Spec(22, 28, 2, 3.5, 1.0, 900_000, 60, 2.0, 30_000, EnergySource.OverheadWire, 1.5, 0, 0), 1435, 9)),
+            Base("tram.hill", Translations.Mark("Hill tram, metre gauge, 9 m"), TransitMode.Tram, "hill-tram", 8.7, 35, Rail(Spec(20, 38, 2, 3.5, 1.0, 950_000, 60, 2.2, 32_000, EnergySource.OverheadWire, 1.6, 0, 0), 1000, 13.5)),
+            Base("tram.streetcar", Translations.Mark("Heritage streetcar, 14 m"), TransitMode.Tram, "heritage-streetcar", 14.5, 50, Rail(Spec(52, 40, 2, 3.0, 1.0, 1_500_000, 60, 2.5, 40_000, EnergySource.OverheadWire, 2.2, 0, 0), 1435, 7)),
         };
 
-        public static TransitVehicleType Type(string id) => Types.FirstOrDefault(t => t.Id == id);
+        static List<TransitVehicleType> s_All = new List<TransitVehicleType>(BaseTypes);
+        static AssetCatalog s_RefreshedFor;
+
+        /// <summary>Every vehicle a line can choose: the base game's, then those of other packages.</summary>
+        public static IReadOnlyList<TransitVehicleType> Types => s_All;
+
+        public static TransitVehicleType Type(string id)
+        {
+            foreach (TransitVehicleType t in s_All)
+            {
+                if (t.Id == id) return t;
+            }
+
+            return null;
+        }
 
         /// <summary>The first vehicle type of a mode, the one a new line gets.</summary>
-        public static TransitVehicleType DefaultFor(TransitMode mode) => Types.FirstOrDefault(t => t.Mode == mode);
+        public static TransitVehicleType DefaultFor(TransitMode mode) => s_All.FirstOrDefault(t => t.Mode == mode);
 
-        static VehicleSpec Spec(int seats, int standing, int doors, double boarding, double price, double lifeYears, double maintKm, double maintYear, EnergySource energy, double perKm) =>
+        /// <summary>The vehicles a line of <paramref name="mode"/> may run, in catalog order.</summary>
+        public static List<TransitVehicleType> ChoicesFor(TransitMode mode) => s_All.Where(t => t.Mode == mode).ToList();
+
+        /// <summary>The transit mode of a vehicle role, or null when the role carries nobody on a line.</summary>
+        public static TransitMode? ModeOfRole(string role) => role switch
+        {
+            "bus" => TransitMode.Bus,
+            "trolleybus" => TransitMode.Trolleybus,
+            "coach" => TransitMode.Coach,
+            "tram" => TransitMode.Tram,
+            "metro" => TransitMode.Metro,
+            _ => null,
+        };
+
+        /// <summary>
+        /// Adds the passenger vehicles of the loaded packages that are not in
+        /// the base table (a mod's bus, a second tram), by role, in the
+        /// catalog's load order so every machine lists them alike. Their id is
+        /// the asset id, cut to fit a line's save. Called when the catalog
+        /// changes; cheap when it has not.
+        /// </summary>
+        public static void Refresh(AssetCatalog catalog)
+        {
+            if (catalog == s_RefreshedFor)
+            {
+                return;
+            }
+
+            s_RefreshedFor = catalog;
+            var all = new List<TransitVehicleType>(BaseTypes);
+            if (catalog != null)
+            {
+                var known = new HashSet<string>(BaseTypes.Select(t => t.AssetId));
+                var ids = new HashSet<string>(BaseTypes.Select(t => t.Id));
+                foreach (CatalogAsset a in catalog.Vehicles)
+                {
+                    TransitMode? mode = ModeOfRole(AssetCatalog.RoleOf(a.Definition));
+                    if (mode == null || a.Definition.Passengers <= 0 || known.Contains(a.FullId))
+                    {
+                        continue;
+                    }
+
+                    string id = CutToBytes(a.Definition.Id, MaxIdBytes);
+                    for (int n = 2; ids.Contains(id); n++)
+                    {
+                        string suffix = "~" + n;
+                        id = CutToBytes(a.Definition.Id, MaxIdBytes - suffix.Length) + suffix;
+                    }
+
+                    ids.Add(id);
+                    all.Add(FromAsset(id, a.Definition.Name, mode.Value, a.FullId, a.Definition));
+                }
+            }
+
+            s_All = all;
+        }
+
+        static string CutToBytes(string s, int bytes)
+        {
+            while (System.Text.Encoding.UTF8.GetByteCount(s) > bytes) s = s.Substring(0, s.Length - 1);
+            return s;
+        }
+
+        static TransitVehicleType Base(string id, string name, TransitMode mode, string assetId, double length, double kmh, VehicleSpec spec)
+        {
+            TransitVehicleType t = FromSpec(id, name, mode, assetId, spec);
+            t.LengthMetres = (float)length;
+            t.MaxSpeedKmh = (float)kmh;
+            return t;
+        }
+
+        static VehicleSpec Spec(int seats, int standing, int doors, double boarding, double accel, double price, double lifeYears, double maintKm, double maintYear, EnergySource energy, double perKm, double rangeKm, double co2) =>
             new VehicleSpec
             {
-                Seats = seats, Standing = standing, Doors = doors, BoardingSeconds = boarding, Crew = 1,
+                Seats = seats, Standing = standing, Doors = doors, BoardingSeconds = boarding, Crew = 1, AccelerationMs2 = accel,
                 PriceEuros = price, LifeYears = lifeYears, MaintenanceEurosPerKm = maintKm, MaintenanceEurosPerYear = maintYear,
-                Primary = energy, PrimaryPerKm = perKm,
+                Primary = energy, PrimaryPerKm = perKm, PrimaryRangeKm = rangeKm, Co2GramsPerKm = co2,
             };
+
+        /// <summary>A transit vehicle type from a vehicle asset: its spec, length and top speed.</summary>
+        public static TransitVehicleType FromAsset(string id, string name, TransitMode mode, string assetId, AssetDefinition asset)
+        {
+            TransitVehicleType t = FromSpec(id, name, mode, assetId, asset.Spec);
+            t.LengthMetres = (float)asset.DepthMetres;
+            t.MaxSpeedKmh = (float)asset.MaxSpeedKmh;
+            return t;
+        }
 
         static VehicleSpec Grade(VehicleSpec spec, double gradientPercent)
         {
@@ -199,6 +320,10 @@ namespace OpenSkylines.Core.Transit
                 CostPerKmCents = spec.MaintenanceCentsPerKm + energyPerKm,
                 CostPerHourCents = CrewCentsPerHour * Math.Max(1, spec.Crew),
                 CostPerYearCents = depreciation + spec.MaintenanceCentsPerYear + InsuranceCentsPerYear,
+                AccelerationMs2 = spec.AccelerationMs2 > 0 ? (float)spec.AccelerationMs2 : 1f,
+                Energy = spec.Primary,
+                RangeKm = (float)spec.PrimaryRangeKm,
+                Co2GramsPerKm = (float)spec.Co2GramsPerKm,
                 GaugeMm = rail ? (spec.GaugeMm > 0 ? spec.GaugeMm : Traction.StandardGaugeMm) : 0,
                 MaxGradientPermille = (int)Math.Round(spec.MaxGradientPercent * 10),
                 UsesWire = wire,

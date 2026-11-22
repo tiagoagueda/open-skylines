@@ -3362,7 +3362,7 @@ msgstr ""
 msgid "The depot has no room for that many buses."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "There is no such line."
 msgstr ""
 
@@ -3384,6 +3384,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "Headways run from 1 to 240 minutes."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A day's service ends by midnight."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
@@ -4687,7 +4691,7 @@ msgid "Parking: bays on the kerb and in car parks and how full they are, electri
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable, bus type or operator, or close it; bus lines shows supply and demand per line."
+msgid "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type, stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -4751,12 +4755,28 @@ msgid "Line {0} will be run by {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove."
+msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes>"
+msgid "Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes> | preset urban|frequent|suburban|rural | weekday|saturday|sunday <hh:mm-hh:mm/minutes>..."
 msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run the {1} timetable."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Periods must not overlap and must end by midnight."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0}: {1} service period on that day."
+msgid_plural "Line {0}: {1} service periods on that day."
+msgstr[0] ""
+msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
@@ -4772,6 +4792,45 @@ msgstr ""
 #, csharp-format
 msgid "Line {0} will run every {1} minutes at peak and {2} off-peak."
 msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus vehicles <line>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "There is no such line running."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0}: round {1:0.0} km"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} ({1}): {2} in service, fleet {3} · {4} places an hour at peak · {5} a year ({6} running, {7} fleet) · {8:0.0} t CO2"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "(range needs {0})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus stops <line> <stop #> <stop #>..., numbers from bus list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "'{0}' is not a number from bus list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will call at {1} stop."
+msgid_plural "Line {0} will call at {1} stops."
+msgstr[0] ""
+msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "No bus lines yet."
@@ -4878,11 +4937,6 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "Line {0}: {1} stops, {2} buses"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-#, csharp-format
-msgid "'{0}' is not a number from bus list."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -6130,6 +6184,288 @@ msgstr ""
 msgid "No crossing"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "New line: click a depot, then the stops in order, then Enter"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Close (B)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Lines and timetables"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "No lines yet. Build a depot and stops, then draw a line with the plus button."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "Line {0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "Line {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Loop: round and round its stops"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "There and back: out through the stops, back the same way"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "Run by: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Close this line"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Vehicle: what each needs and costs a year on this line's timetable"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "One vehicle fewer"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "Vehicles on the line: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "One vehicle more (from the depot's free bays)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "The timetable needs {0} in service at peak, and {1} so none runs out of charge in a day"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "The timetable needs {0} in service at peak; with fewer, vehicles come less often"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "{0} min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "One round with stops and rests: {0} km"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Timetable: how often vehicles leave, by time of day"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Stops, in order"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0} m"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid ""
+"{0}\n"
+"{1} seats, {2} places in all ({3} in comfort)\n"
+"Fleet {4} ({5} in service and spares) · {6} places an hour at peak\n"
+"A year: {7} ({8} running, {9} fleet costs) · {10} t CO₂\n"
+"Buying the fleet: {11} · {12} cents a place-km"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "A charge lasts {0} km: the line needs {1} vehicles so each charges overnight"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0}M"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0}k"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Frequent: every 5 minutes at peak, 8 between, 15 in the evening"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Urban (standard): every 8 minutes at peak, 12 between, 20 in the evening"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Suburban: every 15 minutes at peak, 30 otherwise, hourly on Sundays"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Rural: hourly on weekdays, every two hours on Saturdays, none on Sundays"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Monday to Friday"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Saturdays"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Sundays and public holidays"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0}: no service"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0}: every {1} min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Run from 7 to 20, hourly"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "No service on this day"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Start earlier"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Move this change earlier"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Run this period later (the next starts later)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "More often"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "A vehicle every {0} minutes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "No service in this period"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Less often (past two hours: none)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Split in two"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Join with the next period"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Same as Monday to Friday"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Run the weekday timetable at weekends too"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Show this stop"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Call here earlier"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Call here later"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Call next at the bus stop nearest the middle of the screen"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Stop calling here"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Yesterday"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Today so far"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Riders"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Load: passenger-km over place-km"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Average wait at the stop"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Left behind by a full vehicle"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Fares"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Costs: running, and a day's share of the fleet"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Fares cover this share of the costs"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Busiest hour"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "–"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0}: load {1}, {2} riders, highest load {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Load hour by hour"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Previous track"
 msgstr ""
@@ -6305,11 +6641,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
 msgid "Average commute"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
-#, csharp-format
-msgid "{0} min"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs

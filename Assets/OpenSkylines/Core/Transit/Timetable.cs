@@ -28,6 +28,22 @@ namespace OpenSkylines.Core.Transit
         ClockFace,
     }
 
+    /// <summary>Ready-made timetables a line can start from.</summary>
+    public enum TimetablePreset : byte
+    {
+        Urban,
+        Frequent,
+        Suburban,
+        Rural,
+    }
+
+    /// <summary>Which end of a service period an edit moves.</summary>
+    public enum TimetableEdge : byte
+    {
+        Before,
+        After,
+    }
+
     /// <summary>A stretch of the day with one headway.</summary>
     public struct ServicePeriod : IEquatable<ServicePeriod>
     {
@@ -202,6 +218,236 @@ namespace OpenSkylines.Core.Transit
             var t = new Timetable();
             t.SetAllDays(new[] { new ServicePeriod(6 * 60, 24 * 60, headwaySeconds) });
             return t;
+        }
+
+        /// <summary>
+        /// A frequent city line: every 5 minutes in the weekday peaks, 8
+        /// between them, 15 in the evening, from 5:30 to midnight;
+        /// every 8 to 15 minutes at weekends.
+        /// </summary>
+        public static Timetable Frequent()
+        {
+            var t = new Timetable();
+            t.SetPeriods(ServiceDay.Weekday, new[]
+            {
+                new ServicePeriod(5 * 60 + 30, 7 * 60, 10 * 60),
+                new ServicePeriod(7 * 60, 10 * 60, 5 * 60),
+                new ServicePeriod(10 * 60, 16 * 60, 8 * 60),
+                new ServicePeriod(16 * 60, 20 * 60, 5 * 60),
+                new ServicePeriod(20 * 60, 24 * 60, 15 * 60),
+            });
+            t.SetPeriods(ServiceDay.Saturday, new[]
+            {
+                new ServicePeriod(6 * 60, 10 * 60, 12 * 60),
+                new ServicePeriod(10 * 60, 20 * 60, 8 * 60),
+                new ServicePeriod(20 * 60, 24 * 60, 15 * 60),
+            });
+            t.SetPeriods(ServiceDay.Sunday, new[]
+            {
+                new ServicePeriod(7 * 60, 21 * 60, 12 * 60),
+                new ServicePeriod(21 * 60, 24 * 60, 15 * 60),
+            });
+            return t;
+        }
+
+        /// <summary>A suburban line: every 15 minutes in the weekday peaks, 30 otherwise, 6 to 23; hourly on Sundays.</summary>
+        public static Timetable Suburban()
+        {
+            var t = new Timetable();
+            t.SetPeriods(ServiceDay.Weekday, new[]
+            {
+                new ServicePeriod(6 * 60, 7 * 60, 30 * 60),
+                new ServicePeriod(7 * 60, 10 * 60, 15 * 60),
+                new ServicePeriod(10 * 60, 16 * 60, 30 * 60),
+                new ServicePeriod(16 * 60, 20 * 60, 15 * 60),
+                new ServicePeriod(20 * 60, 23 * 60, 30 * 60),
+            });
+            t.SetPeriods(ServiceDay.Saturday, new[] { new ServicePeriod(7 * 60, 22 * 60, 30 * 60) });
+            t.SetPeriods(ServiceDay.Sunday, new[] { new ServicePeriod(8 * 60, 21 * 60, 60 * 60) });
+            return t;
+        }
+
+        /// <summary>A rural or village line at published times: a bus an hour on weekdays from 7 to 20, every two hours on Saturdays, none on Sundays.</summary>
+        public static Timetable Rural()
+        {
+            var t = new Timetable { Kind = TimetableKind.ClockFace };
+            t.SetPeriods(ServiceDay.Weekday, new[] { new ServicePeriod(7 * 60, 20 * 60, 60 * 60) });
+            t.SetPeriods(ServiceDay.Saturday, new[] { new ServicePeriod(8 * 60, 18 * 60, 120 * 60) });
+            t.SetPeriods(ServiceDay.Sunday, Array.Empty<ServicePeriod>());
+            return t;
+        }
+
+        /// <summary>The presets the lines panel offers, by name.</summary>
+        public static Timetable Preset(TimetablePreset preset) => preset switch
+        {
+            TimetablePreset.Frequent => Frequent(),
+            TimetablePreset.Suburban => Suburban(),
+            TimetablePreset.Rural => Rural(),
+            _ => UrbanDefault(),
+        };
+
+        /// <summary>Headways a player steps through, seconds: the usual clock-face intervals.</summary>
+        public static readonly int[] HeadwaySteps =
+        {
+            2 * 60, 3 * 60, 4 * 60, 5 * 60, 6 * 60, 7 * 60 + 30, 8 * 60, 10 * 60, 12 * 60, 15 * 60, 20 * 60, 30 * 60, 40 * 60, 60 * 60, 90 * 60, 120 * 60,
+        };
+
+        /// <summary>The next headway step from <paramref name="seconds"/>: shorter (more often) or longer; 0 (no service) is past the longest.</summary>
+        public static int StepHeadway(int seconds, bool moreOften)
+        {
+            if (seconds <= 0)
+            {
+                return moreOften ? HeadwaySteps[HeadwaySteps.Length - 1] : 0;
+            }
+
+            if (moreOften)
+            {
+                for (int i = HeadwaySteps.Length - 1; i >= 0; i--)
+                {
+                    if (HeadwaySteps[i] < seconds) return HeadwaySteps[i];
+                }
+
+                return HeadwaySteps[0];
+            }
+
+            foreach (int step in HeadwaySteps)
+            {
+                if (step > seconds) return step;
+            }
+
+            return 0;
+        }
+
+        /// <summary>Changes one period's headway (0: no service then).</summary>
+        public void SetHeadway(ServiceDay day, int index, int headwaySeconds)
+        {
+            List<ServicePeriod> list = m_Periods[(int)day];
+            if (index < 0 || index >= list.Count || headwaySeconds < 0)
+            {
+                throw new ArgumentException("no such period");
+            }
+
+            ServicePeriod p = list[index];
+            p.HeadwaySeconds = headwaySeconds;
+            list[index] = p;
+        }
+
+        /// <summary>Splits a period of at least two hours in two at a whole hour near its middle; false when too short.</summary>
+        public bool Split(ServiceDay day, int index)
+        {
+            List<ServicePeriod> list = m_Periods[(int)day];
+            if (index < 0 || index >= list.Count)
+            {
+                return false;
+            }
+
+            ServicePeriod p = list[index];
+            int at = (p.StartMinute + p.EndMinute) / 2 / 60 * 60;
+            if (at <= p.StartMinute || at >= p.EndMinute)
+            {
+                at = (p.StartMinute + p.EndMinute) / 2;
+            }
+
+            if (at - p.StartMinute < 30 || p.EndMinute - at < 30)
+            {
+                return false;
+            }
+
+            list[index] = new ServicePeriod(p.StartMinute, at, p.HeadwaySeconds);
+            list.Insert(index + 1, new ServicePeriod(at, p.EndMinute, p.HeadwaySeconds));
+            return true;
+        }
+
+        /// <summary>Joins a period to the next one, keeping its own headway; false when it is the last or there is a gap between them.</summary>
+        public bool MergeWithNext(ServiceDay day, int index)
+        {
+            List<ServicePeriod> list = m_Periods[(int)day];
+            if (index < 0 || index + 1 >= list.Count || list[index].EndMinute != list[index + 1].StartMinute)
+            {
+                return false;
+            }
+
+            list[index] = new ServicePeriod(list[index].StartMinute, list[index + 1].EndMinute, list[index].HeadwaySeconds);
+            list.RemoveAt(index + 1);
+            return true;
+        }
+
+        /// <summary>
+        /// Moves the boundary between a period and the next by
+        /// <paramref name="minutes"/> (or the start of the first, or end of the last, with index -1 or Count-1 and <paramref name="edge"/>);
+        /// false when a period would become shorter than 30 minutes or leave the service day.
+        /// </summary>
+        public bool MoveBoundary(ServiceDay day, int index, int minutes, TimetableEdge edge = TimetableEdge.After)
+        {
+            List<ServicePeriod> list = m_Periods[(int)day];
+            if (index < 0 || index >= list.Count)
+            {
+                return false;
+            }
+
+            ServicePeriod p = list[index];
+            if (edge == TimetableEdge.Before)
+            {
+                int start = p.StartMinute + minutes;
+                bool joined = index > 0 && list[index - 1].EndMinute == p.StartMinute;
+                if (start < 0 || p.EndMinute - start < 30 || (index > 0 && (joined ? start - list[index - 1].StartMinute < 30 : start < list[index - 1].EndMinute)))
+                {
+                    return false;
+                }
+
+                if (joined)
+                {
+                    list[index - 1] = new ServicePeriod(list[index - 1].StartMinute, start, list[index - 1].HeadwaySeconds);
+                }
+
+                list[index] = new ServicePeriod(start, p.EndMinute, p.HeadwaySeconds);
+                return true;
+            }
+
+            int end = p.EndMinute + minutes;
+            bool next = index + 1 < list.Count && list[index + 1].StartMinute == p.EndMinute;
+            if (end > 24 * 60 || end - p.StartMinute < 30 || (index + 1 < list.Count && (next ? list[index + 1].EndMinute - end < 30 : end > list[index + 1].StartMinute)))
+            {
+                return false;
+            }
+
+            if (next)
+            {
+                list[index + 1] = new ServicePeriod(end, list[index + 1].EndMinute, list[index + 1].HeadwaySeconds);
+            }
+
+            list[index] = new ServicePeriod(p.StartMinute, end, p.HeadwaySeconds);
+            return true;
+        }
+
+        /// <summary>Copies one day's periods to another.</summary>
+        public void CopyDay(ServiceDay from, ServiceDay to) => m_Periods[(int)to] = new List<ServicePeriod>(m_Periods[(int)from]);
+
+        /// <summary>Whether two timetables give the same service.</summary>
+        public bool SameAs(Timetable other)
+        {
+            if (other == null || other.Kind != Kind)
+            {
+                return false;
+            }
+
+            for (int d = 0; d < 3; d++)
+            {
+                if (m_Periods[d].Count != other.m_Periods[d].Count)
+                {
+                    return false;
+                }
+
+                for (int i = 0; i < m_Periods[d].Count; i++)
+                {
+                    if (!m_Periods[d][i].Equals(other.m_Periods[d][i]))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         /// <summary>Monday to Friday are weekdays; day 0 (1 January 1970) was a Thursday.</summary>

@@ -10,13 +10,14 @@ namespace OpenSkylines.Simulation.Transport
     /// on the road are traffic, which is not saved yet: after loading, car
     /// parks start empty and buses leave their depots again, without riders.
     /// Version 2 adds each line's shape, bus type, operator and timetable
-    /// (version 1 lines load as loops of city buses on the standard timetable).
+    /// (version 1 lines load as loops of city buses on the standard timetable);
+    /// version 3 each line's own timetable, period by period.
     /// </summary>
     [SaveSection]
     public sealed class TransportSaveSection : SaveSection
     {
         public override string Id => "transport.facilities";
-        public override int Version => 2;
+        public override int Version => 3;
 
         /// <summary>After the roads and utilities they stand beside.</summary>
         public override int Order => 160;
@@ -61,6 +62,24 @@ namespace OpenSkylines.Simulation.Transport
                 w.Out.Write(line.Operator.ToString());
                 w.Out.Write(line.PeakMinutes);
                 w.Out.Write(line.OffPeakMinutes);
+                if (em.HasBuffer<BusLinePeriod>(e))
+                {
+                    DynamicBuffer<BusLinePeriod> periods = em.GetBuffer<BusLinePeriod>(e, true);
+                    w.Out.Write(periods.Length);
+                    foreach (BusLinePeriod p in periods)
+                    {
+                        w.Out.Write(p.Day);
+                        w.Out.Write(p.ClockFace);
+                        w.Out.Write(p.StartMinute);
+                        w.Out.Write(p.EndMinute);
+                        w.Out.Write(p.HeadwaySeconds);
+                    }
+                }
+                else
+                {
+                    w.Out.Write(0);
+                }
+
                 DynamicBuffer<BusLineStop> stops = em.GetBuffer<BusLineStop>(e, true);
                 w.Out.Write(stops.Length);
                 foreach (BusLineStop s in stops)
@@ -109,6 +128,26 @@ namespace OpenSkylines.Simulation.Transport
                 }
 
                 em.AddComponentData(e, line);
+                if (r.Version >= 3)
+                {
+                    int periodCount = r.In.ReadInt32();
+                    if (periodCount > 0)
+                    {
+                        DynamicBuffer<BusLinePeriod> periods = em.AddBuffer<BusLinePeriod>(e);
+                        for (int p = 0; p < periodCount; p++)
+                        {
+                            periods.Add(new BusLinePeriod
+                            {
+                                Day = r.In.ReadByte(),
+                                ClockFace = r.In.ReadBoolean(),
+                                StartMinute = r.In.ReadUInt16(),
+                                EndMinute = r.In.ReadUInt16(),
+                                HeadwaySeconds = r.In.ReadInt32(),
+                            });
+                        }
+                    }
+                }
+
                 int count = r.In.ReadInt32();
                 DynamicBuffer<BusLineStop> stops = em.AddBuffer<BusLineStop>(e);
                 for (int s = 0; s < count; s++)
