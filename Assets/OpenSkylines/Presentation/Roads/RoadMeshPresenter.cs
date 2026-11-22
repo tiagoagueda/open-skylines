@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Simulation.Roads;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -122,8 +124,22 @@ namespace OpenSkylines.Presentation.Roads
                 RoadSegment s = segments[i];
                 m_Builder.Clear();
                 float trimmedLength = math.max(0.01f, s.Length - s.StartTrim - s.EndTrim);
-                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, SegmentCrossSection.Read(em, entities[i]),
-                    deck: s.Vertical.Elevates());
+                bool elevated = s.Vertical.Elevates();
+                CrossSection section = SegmentCrossSection.Read(em, entities[i]);
+                List<RoadBridgeSpan> bridges = elevated ? RoadNetworkEditor.BridgeSpans(em, entities[i]) : null;
+                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, section, deck: elevated, piers: bridges == null || bridges.Count == 0);
+                if (bridges != null && bridges.Count > 0)
+                {
+                    var path = new BridgePath(RoadGrading.CurveProfile(s.Curve));
+                    var spans = new List<BridgeSpan>(bridges.Count);
+                    foreach (RoadBridgeSpan b in bridges)
+                    {
+                        spans.Add(new BridgeSpan(path.AlongAt(b.T0), path.AlongAt(b.T1), b.Type, b.Above != 0));
+                    }
+
+                    m_Builder.AddBridges(path, spans, section.HalfWidth);
+                }
+
                 m_Builder.ToMesh(view.Mesh);
                 view.Revision = math.max(1u, s.Revision);
             }
@@ -175,7 +191,10 @@ namespace OpenSkylines.Presentation.Roads
                 }
 
                 m_Builder.Clear();
-                m_Builder.AddJunction(nodes[i].Position, m_Arms);
+                // Where elevated roads meet in the air, the junction is a deck at the node's height.
+                float3 at = nodes[i].Position;
+                bool inTheAir = at.y - MapSession.GroundHeight(at.x, at.z) >= 2f;
+                m_Builder.AddJunction(at, m_Arms, deck: inTheAir);
                 m_Builder.ToMesh(view.Mesh);
                 view.Revision = math.max(1u, nodes[i].Revision);
             }

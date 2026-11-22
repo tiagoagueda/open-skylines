@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Setup;
@@ -20,7 +21,7 @@ namespace OpenSkylines.Simulation.Roads
     /// queries (FindNode, FindSegment) are also used by the road tool for its
     /// preview, so the preview snaps exactly like the real build.
     /// </summary>
-    public static class RoadNetworkEditor
+    public static partial class RoadNetworkEditor
     {
         public static Entity GetOrCreateNetwork(EntityManager em)
         {
@@ -39,6 +40,29 @@ namespace OpenSkylines.Simulation.Roads
         {
             using var query = em.CreateEntityQuery(typeof(RoadNetwork));
             return query.TryGetSingleton(out RoadNetwork network) ? network.Version : 0u;
+        }
+
+        static float s_EndpointSnap = RoadSpec.SnapRadius;
+
+        /// <summary>
+        /// Runs <paramref name="build"/> (a <see cref="BuildRoad(EntityManager, Bezier3, CrossSection, RoadVerticalMode, TerraformContext, out TerraformResult, out RoadGrading.StructureResult)"/>
+        /// or <see cref="Plan(EntityManager, Bezier3, CrossSection, RoadVerticalMode, TerraformContext)"/>) with the
+        /// ends joining existing roads within <paramref name="radius"/> metres instead of
+        /// <see cref="RoadSpec.SnapRadius"/>: roads laid side by side closer than that
+        /// must not join each other at their ends.
+        /// </summary>
+        public static T WithEndpointSnap<T>(float radius, System.Func<T> build)
+        {
+            float old = s_EndpointSnap;
+            s_EndpointSnap = math.max(0.01f, radius);
+            try
+            {
+                return build();
+            }
+            finally
+            {
+                s_EndpointSnap = old;
+            }
         }
 
         // ---------------------------------------------------------------- queries
@@ -206,9 +230,9 @@ namespace OpenSkylines.Simulation.Roads
         /// both use it, so the preview never promises what the build refuses.
         /// </summary>
         public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
-            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto)
+            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
         {
-            RoadPlan plan = Plan(em, curve, section, mode, context, estimate: true, dig, layout);
+            RoadPlan plan = Plan(em, curve, section, mode, context, estimate: true, dig, layout, shape);
             section ??= DefaultCrossSection();
             plan.StateRoad = RoadCosts.IsState(section);
             if (plan.Valid && context != TerraformContext.ScenarioEditor)
@@ -223,9 +247,9 @@ namespace OpenSkylines.Simulation.Roads
         }
 
         static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context, bool estimate,
-            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto)
+            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
         {
-            var plan = new RoadPlan { Mode = mode, Dig = dig, Layout = layout };
+            var plan = new RoadPlan { Mode = mode, Dig = dig, Layout = layout, Shape = shape };
             section ??= DefaultCrossSection();
             plan.MaxGrade = RoadEngineering.MaxGrade(section.Class);
             if (section.Validate().Count > 0)
@@ -254,8 +278,10 @@ namespace OpenSkylines.Simulation.Roads
                 return plan;
             }
 
-            Entity startNode = PeekEndpoint(em, curve.A, out float3 start);
-            Entity endNode = PeekEndpoint(em, curve.D, out float3 end);
+            Entity startNode = PeekEndpoint(em, curve.A, out float3 start, out bool startFree);
+            Entity endNode = PeekEndpoint(em, curve.D, out float3 end, out bool endFree);
+            if (startFree) start.y += EndElevation(mode, shape.StartElevation);
+            if (endFree) end.y += EndElevation(mode, shape.EndElevation);
             var exempt = new HashSet<int>();
             if (mode.Tunnels())
             {
@@ -286,6 +312,12 @@ namespace OpenSkylines.Simulation.Roads
                         break;
                     case CrossingKind.Separate:
                         plan.GradeSeparations++;
+                        if (plan.Valid && PierBlocks(em, crossing.segment, crossing.tOnSegment, crossing.tOnRoad, crossing.point,
+                                start.y, end.y, mode, section.HalfWidth))
+                        {
+                            plan.Issue = RoadPlan.Problem.Pier;
+                        }
+
                         break;
                     default:
                         plan.Issue = RoadPlan.Problem.CrossingHeight;
@@ -306,8 +338,8 @@ namespace OpenSkylines.Simulation.Roads
 
                 Bezier3 piece = curve.Sub(stops[i - 1].t, stops[i].t);
                 float3[] profile = PieceProfile(map, piece, stops[i - 1].height, stops[i].height, mode, plan.MaxGrade);
-                bool[] structure = map != null && mode.Elevates()
-                    ? RoadGrading.OnStructure(map, profile)
+                bool[] structure = map != null && Bridged(mode)
+                    ? PlanBridges(em, map, piece, profile, section, plan)
                     : new bool[profile.Length];
                 bool[] tunnel = tunnels ? UndergroundTunnels.InTunnel(map, profile, section.Class) : new bool[profile.Length];
                 if (tunnels)
@@ -347,7 +379,9 @@ namespace OpenSkylines.Simulation.Roads
                     mode == RoadVerticalMode.FollowTerrain ? null : structure, tunnel, section.HalfWidth, context, apply: false);
                 plan.Earthworks.Volume += earth.Volume;
                 plan.Earthworks.Cost += earth.Cost;
-                plan.Structures += RoadGrading.Structures(map, profile, structure, section.HalfWidth * 2f, context);
+                plan.Structures += Bridged(mode)
+                    ? Priced(plan.Bridges[plan.Bridges.Count - 1], context)
+                    : RoadGrading.Structures(map, profile, structure, section.HalfWidth * 2f, context);
             }
 
             if (mode == RoadVerticalMode.FollowTerrain && plan.Profile.Count > 1)
@@ -451,28 +485,33 @@ namespace OpenSkylines.Simulation.Roads
             return CrossingKind.Junction;
         }
 
-        /// <summary>Where a road end would attach, without changing anything: the node it joins (or null) and the point with its height.</summary>
-        static Entity PeekEndpoint(EntityManager em, float3 p, out float3 position)
+        /// <summary>
+        /// Where a road end would attach, without changing anything: the node it
+        /// joins (or null) and the point with its height; <paramref name="free"/>
+        /// when it would be a new node standing on its own (not on another road).
+        /// </summary>
+        static Entity PeekEndpoint(EntityManager em, float3 p, out float3 position, out bool free)
         {
-            Entity node = FindNode(em, p, RoadSpec.SnapRadius);
+            free = false;
+            Entity node = FindNode(em, p, s_EndpointSnap);
             if (node != Entity.Null)
             {
                 position = Position(em, node);
                 return node;
             }
 
-            Entity segment = FindSegment(em, p, RoadSpec.SnapRadius, out float t);
+            Entity segment = FindSegment(em, p, s_EndpointSnap, out float t);
             if (segment != Entity.Null)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
                 float along = t * data.Length;
-                if (along < RoadSpec.SnapRadius)
+                if (along < s_EndpointSnap)
                 {
                     position = Position(em, data.Start);
                     return data.Start;
                 }
 
-                if (data.Length - along < RoadSpec.SnapRadius)
+                if (data.Length - along < s_EndpointSnap)
                 {
                     position = Position(em, data.End);
                     return data.End;
@@ -483,6 +522,7 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             position = OnGround(p);
+            free = true;
             return Entity.Null;
         }
 
@@ -510,13 +550,13 @@ namespace OpenSkylines.Simulation.Roads
         /// </summary>
         public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
             out TerraformResult grading, out RoadGrading.StructureResult structures, DigMethod? dig = null,
-            TunnelLayout layout = TunnelLayout.Auto, List<Entity> createdSegments = null)
+            TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default, List<Entity> createdSegments = null)
         {
             grading = default;
             structures = default;
             section ??= DefaultCrossSection();
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
-            RoadPlan checkedPlan = Plan(em, curve, section, mode, context, estimate: false, dig, layout);
+            RoadPlan checkedPlan = Plan(em, curve, section, mode, context, estimate: false, dig, layout, shape);
             if (!checkedPlan.Valid)
             {
                 return 0;
@@ -536,8 +576,8 @@ namespace OpenSkylines.Simulation.Roads
             GetOrCreateNetwork(em);
             var touched = new HashSet<Entity>();
 
-            Entity startNode = ResolveEndpoint(em, curve.A, touched);
-            Entity endNode = ResolveEndpoint(em, curve.D, touched);
+            Entity startNode = ResolveEndpoint(em, curve.A, touched, EndElevation(mode, shape.StartElevation));
+            Entity endNode = ResolveEndpoint(em, curve.D, touched, EndElevation(mode, shape.EndElevation));
             if (startNode == endNode)
             {
                 Commit(em, touched);
@@ -595,7 +635,7 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     em.AddComponentData(segment, new RoadTunnel { Method = checkedPlan.Tunnel.Method ?? DigMethod.TunnelBoring, Layout = layout });
                 }
-                GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures);
+                GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures, shape.Bridge, newRoad: true);
 
                 touched.Add(n0);
                 touched.Add(n1);
@@ -646,7 +686,7 @@ namespace OpenSkylines.Simulation.Roads
         /// <paramref name="structureWidth"/> metres of viaduct deck where it is elevated.
         /// </summary>
         static void GradeSegment(EntityManager em, Entity segment, float halfWidth, float structureWidth, TerraformContext context,
-            ref TerraformResult grading, ref RoadGrading.StructureResult structures)
+            ref TerraformResult grading, ref RoadGrading.StructureResult structures, BridgeStyle bridge = BridgeStyle.Auto, bool newRoad = false)
         {
             RoadSegment data = em.GetComponentData<RoadSegment>(segment);
             if (data.Vertical != RoadVerticalMode.FollowTerrain)
@@ -677,10 +717,15 @@ namespace OpenSkylines.Simulation.Roads
             else
             {
                 float3[] profile = RoadGrading.CurveProfile(data.Curve);
-                bool[] structure = data.Vertical.Elevates() ? RoadGrading.OnStructure(map, profile) : null;
-                if (structure != null)
+                bool[] structure = null;
+                if (Bridged(data.Vertical))
                 {
-                    structures += RoadGrading.Structures(map, profile, structure, structureWidth, context);
+                    // A new road gets its bridges designed and kept; a widened one keeps its piers and pays for the extra deck.
+                    RoadGrading.StructureResult price;
+                    structure = newRoad
+                        ? BuildBridges(em, segment, map, profile, halfWidth, bridge, context, out price)
+                        : WidenBridges(em, segment, map, profile, structureWidth, context, out price);
+                    structures += price;
                 }
 
                 bool[] tunnel = data.Vertical.Tunnels()
@@ -811,25 +856,25 @@ namespace OpenSkylines.Simulation.Roads
 
         static float3 Position(EntityManager em, Entity node) => em.GetComponentData<RoadNode>(node).Position;
 
-        static Entity ResolveEndpoint(EntityManager em, float3 p, HashSet<Entity> touched)
+        static Entity ResolveEndpoint(EntityManager em, float3 p, HashSet<Entity> touched, float elevation = 0f)
         {
-            Entity node = FindNode(em, p, RoadSpec.SnapRadius);
+            Entity node = FindNode(em, p, s_EndpointSnap);
             if (node != Entity.Null)
             {
                 return node;
             }
 
-            Entity segment = FindSegment(em, p, RoadSpec.SnapRadius, out float t);
+            Entity segment = FindSegment(em, p, s_EndpointSnap, out float t);
             if (segment != Entity.Null)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
                 float along = t * data.Length;
-                if (along < RoadSpec.SnapRadius)
+                if (along < s_EndpointSnap)
                 {
                     return data.Start;
                 }
 
-                if (data.Length - along < RoadSpec.SnapRadius)
+                if (data.Length - along < s_EndpointSnap)
                 {
                     return data.End;
                 }
@@ -837,7 +882,7 @@ namespace OpenSkylines.Simulation.Roads
                 return SplitSegment(em, segment, t, touched);
             }
 
-            node = CreateNode(em, OnGround(p));
+            node = CreateNode(em, OnGround(p) + new float3(0f, elevation, 0f));
             touched.Add(node);
             return node;
         }
@@ -979,9 +1024,14 @@ namespace OpenSkylines.Simulation.Roads
             bool dated = em.HasComponent<RoadBuilt>(segment);
             RoadBuilt built = dated ? em.GetComponentData<RoadBuilt>(segment) : default;
 
+            List<RoadBridgeSpan> bridges = ReadBridgeSpans(em, segment);
+
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
-            foreach (Entity piece in new[] { CreateSegment(em, data.Start, node, left, section, data.Vertical), CreateSegment(em, node, data.End, right, section, data.Vertical) })
+            Entity leftSegment = CreateSegment(em, data.Start, node, left, section, data.Vertical);
+            Entity rightSegment = CreateSegment(em, node, data.End, right, section, data.Vertical);
+            SplitBridges(em, bridges, t, leftSegment, rightSegment);
+            foreach (Entity piece in new[] { leftSegment, rightSegment })
             {
                 // The pieces are as old as the road they came from.
                 if (dated) em.SetComponentData(piece, built);

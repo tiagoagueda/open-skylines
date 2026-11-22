@@ -42,13 +42,16 @@ namespace OpenSkylines.Commands
         /// <summary>How its tunnels' bores are laid out: as the rules suggest, one bore, or one per direction.</summary>
         public readonly TunnelLayout Layout;
 
+        /// <summary>The bridge type asked for, and how high new ends stand above the ground.</summary>
+        public readonly RoadShape Shape;
+
         /// <summary>Segments the road was split into when applied; 0 if it was rejected.</summary>
         public int SegmentsCreated { get; private set; }
 
         /// <summary>Earth moved to grade the road, and its price.</summary>
         public TerraformResult Grading { get; private set; }
 
-        /// <summary>Viaduct built for the road, and its price.</summary>
+        /// <summary>Bridges built for the road, and their price.</summary>
         public RoadGrading.StructureResult Structures { get; private set; }
 
         /// <summary>What the road itself cost its owner (paving and supplements), in cents.</summary>
@@ -68,7 +71,8 @@ namespace OpenSkylines.Commands
         }
 
         public BuildRoadCommand(Bezier3 curve, TerraformContext context, CrossSection section = null,
-            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto)
+            RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto,
+            RoadShape shape = default)
         {
             Curve = curve;
             Context = context;
@@ -76,11 +80,12 @@ namespace OpenSkylines.Commands
             Vertical = vertical;
             Dig = dig;
             Layout = layout;
+            Shape = shape;
         }
 
         public BuildRoadCommand(Bezier3 curve, CrossSection section, RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain, DigMethod? dig = null,
-            TunnelLayout layout = TunnelLayout.Auto)
-            : this(curve, GameSession.TerraformContext, section, vertical, dig, layout)
+            TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
+            : this(curve, GameSession.TerraformContext, section, vertical, dig, layout, shape)
         {
         }
 
@@ -107,7 +112,7 @@ namespace OpenSkylines.Commands
 
             var created = new List<Entity>();
             SegmentsCreated = RoadNetworkEditor.BuildRoad(entityManager, Curve, Section, Vertical, Context,
-                out TerraformResult grading, out RoadGrading.StructureResult structures, Dig, Layout, created);
+                out TerraformResult grading, out RoadGrading.StructureResult structures, Dig, Layout, Shape, created);
             Grading = grading;
             Structures = structures;
             if (!free)

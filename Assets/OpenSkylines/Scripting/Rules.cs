@@ -81,6 +81,7 @@ namespace OpenSkylines.Scripting
             Core.Transit.TransitRules.Current = ruleset?.Transit;
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
+            Core.Roads.Bridges.BridgeRules.Current = ruleset?.Bridges;
         }
 
         /// <summary>

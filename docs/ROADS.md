@@ -65,8 +65,11 @@ street, narrow street (9 m, setts, 30 km/h), serviced street (local street
 with water, sewer, storm drain, low voltage and fibre under it), wide street
 (2+2 with parking), tram street (collector with tram tracks and catenary),
 trolleybus avenue (bus lanes and overhead wires), trunk road (90 km/h, wide
-shoulders), expressway (dual, 100 km/h), gravel road and unpaved track.
-Packages will register more (`RoadPresets.Register`).
+shoulders), expressway (dual, 100 km/h), gravel road, unpaved track,
+cycle track (3 m, two ways) and footpath (2.4 m, gravel).
+Packages will register more (`RoadPresets.Register`). To lay several roads,
+tracks, lines and rows of trees side by side along one path, see the parallel
+tool in [PARALLEL.md](PARALLEL.md).
 
 Road classes, from smallest: footway, local, collector, arterial, rural,
 trunk, motorway. A ruleset road class names one with `game_class` (`trunk` for
@@ -175,10 +178,15 @@ the roads menu on the toolbar (its third row) or the G key, or with `road slope`
 | Constant slope, elevated where high | The same even grade | Where the road is 6 m or more above the ground (`RoadEngineering.ViaductFrom`) it is on a viaduct and the ground under it is only cut, never filled; lower down it is graded as above |
 
 All earthworks are priced like terraforming (free in the scenario editor).
-Viaducts cost per square metre of deck, more the taller the piers
-(`RoadEngineering.ViaductCost`), and are paid as `construction:roads`. The
-deck is 1.5 m deep, with a pier every 30 m wherever there is room under it.
-Viaducts may cross water; other roads may not.
+Bridges are paid as `construction:roads` (see "Bridges" below). Elevated
+roads may cross water; other roads may not.
+
+**Road ends in the air.** With a constant slope, a new road end that does not
+join an existing road stands `RoadTool.Elevation` metres above the ground
+([ and ] in the road tool, Shift for 5 m; the height row of the
+roads menu; `road height`), 0 to 120 m. Elevated roads are drawn in pieces
+from node to node, so this is how a bridge starts high over flat ground or
+water. Where elevated roads meet in the air the junction is drawn as a deck.
 
 **Limits** come from the ruleset's road classes (see
 [RULESETS.md](RULESETS.md)): a class with `game_class = "local"` (or
@@ -200,6 +208,66 @@ and viaduct estimate, the crossings and why a road would be refused. The road
 tool draws the plan (viaducts and piers in violet, refused roads in red) and
 shows its grade and price; `BuildRoad` refuses any road whose plan is not
 valid, so the preview and the build always agree.
+
+## Bridges
+
+Elevated roads are carried on bridges designed from the road's profile by
+`BridgeDesigner` (Core/Roads/Bridges, plain .NET, tested without Unity):
+
+1. **Where.** A stretch is on structures where the road is 6 m or more above
+   the ground (`BridgeRules.ViaductFrom`), over water, or over something it
+   passes over; each bridge runs one profile step further at both ends, onto
+   its abutments.
+2. **What it passes over** (`BridgeObstacle`): water, from the map, with its
+   highest tide where the sea comes in; roads it crosses above (they keep their
+   class's `min_clearance`, no pier on them); buildings under the deck (their
+   roof plus 2.5 m, no pier on them). Water is classed by the width crossed
+   (`BridgeRules.Navigation`): under 25 m no boats, spanned without a pier in it
+   and 1 m of freeboard; 25 m and wider keeps a **navigation channel** free of
+   piers over its deepest part with headroom above the water: 5 m (canals,
+   small rivers), 9.1 m from 80 m (barges), 25 m from 300 m (coasters), 45 m
+   from 1 km (ships). Piers may stand in water outside the channel, each with
+   a foundation in the bed (EUR 900,000).
+3. **Piers.** Zones no pier may stand in (with a 2 m margin) become single
+   spans; the free stretches between them get evenly spaced piers, 30 m apart
+   low down and up to 70 m apart for tall piers. Spans under 12 m are folded
+   into their neighbours.
+4. **Type per span** (`BridgeType`), the cheapest that does it: viaduct (beams,
+   up to 50 m), girder (haunched box girder, up to 260 m), arch (up to 550 m,
+   only where the valley has room for the arch under the deck), cable-stayed
+   (up to 1,100 m), suspension (up to 2,000 m). Longer gaps are refused.
+5. **Chosen type** (`BridgeStyle`: the B key, the bridge row of the roads
+   menu, `road bridge`). Viaduct and girder apply to every span. Arch,
+   cable-stayed and suspension make one main span per bridge: an arch springs
+   from where the ground lies a sixth of its span under the deck (a tied arch
+   over the deck where there is no room under it); cable-stayed and
+   suspension take in neighbouring spans up to their preferred main span
+   (300 m, 600 m). A type that cannot span the gap is refused, with by how much.
+6. **Clearance.** The deck's underside (1.5 m for a viaduct; girders span/40
+   at mid-span and span/20 over their piers; 2.5 m cable-stayed; span/120,
+   3 to 8 m, suspension) must clear every obstacle; the plan says what it is
+   too low over and how much higher the road must be.
+7. **Price** per span: deck area times the type's price per square metre
+   (EUR 2,500 viaduct, 3,800 girder, 5,500 arch, 7,000 cable-stayed, 9,500
+   suspension; longer spans of the last four up to half as much again), plus
+   EUR 60 per square metre for each metre of pier height, plus water
+   foundations. Free in the scenario editor.
+
+The spans are kept on the segment (`RoadBridgeSpan`, curve parameters, saved
+since `core.roads` version 4), so piers stay put: splitting a road maps them
+onto both pieces, widening a road prices the extra deck on the same spans,
+and a new road may not pass under a bridge where one of its piers stands
+(`RoadPlan.Problem.Pier`). Elevated roads saved before version 4 get their
+bridges designed afresh when drawn.
+
+Drawn at true scale (`RoadMeshBuilder.AddBridges`): piers (two columns and a
+cap beam under decks wider than 18 m), abutments, haunched girders, deck
+arches with columns, tied arches with hangers and wind bracing, cable-stayed
+pylons with fans of stays on both sides, suspension towers with main cables
+sagging a tenth of the span, hangers every 10 m and back stays to anchorages.
+The road tool's preview draws the same structures.
+
+Rulesets can change all of it in a `bridges` table (see [RULESETS.md](RULESETS.md)).
 
 ## Junction shapes
 
@@ -355,7 +423,7 @@ before earthworks and viaducts, which are priced as before (terraforming,
 - **Demolition**: within a day of building, the full price comes back (a
   mistake undone); afterwards removing a road costs 5 % of its price.
   Segments remember when they were built (`RoadBuilt`, saved in core.roads
-  version 4); roads from older saves count as old.
+  version 5); roads from older saves count as old.
 - Money: the city's roads go to `construction:roads` and `refund:roads` on
   the municipal budget, earthworks to `construction:ground`. The state's
   budget is not modelled: what it spends is totalled in

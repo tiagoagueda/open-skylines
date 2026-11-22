@@ -222,6 +222,45 @@ namespace OpenSkylines.UI
                 Slope("road.slope.elevated", "Constant slope, elevated where high (G)", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated, 202);
                 Slope("road.slope.tunnel", "Constant slope, elevated where high, tunnel where deep (G)", IconKind.RoadTunnel, RoadVerticalMode.ConstantSlopeTunnel, 203);
 
+                // Bridges of elevated roads: a pictogram per type. B cycles it while drawing.
+                void Bridge(string id, [Localised] string name, string icon, Core.Roads.Bridges.BridgeStyle style, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "bridge", Order = order, Name = name, LucideIcon = icon,
+                    IsSelected = () => RoadTool.Bridge == style,
+                    Select = () =>
+                    {
+                        RoadTool.Bridge = style;
+                        if (!RoadTool.Vertical.Elevates()) RoadTool.SetVertical(RoadVerticalMode.ConstantSlopeElevated);
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                });
+                Bridge("road.bridge.auto", "Bridge type chosen by span (B)", GameIcons.BridgeAuto, Core.Roads.Bridges.BridgeStyle.Auto, 250);
+                Bridge("road.bridge.viaduct", "Viaduct (B)", GameIcons.BridgeViaduct, Core.Roads.Bridges.BridgeStyle.Viaduct, 251);
+                Bridge("road.bridge.girder", "Girder bridge (B)", GameIcons.BridgeGirder, Core.Roads.Bridges.BridgeStyle.Girder, 252);
+                Bridge("road.bridge.arch", "Arch bridge (B)", GameIcons.BridgeArch, Core.Roads.Bridges.BridgeStyle.Arch, 253);
+                Bridge("road.bridge.cable", "Cable-stayed bridge (B)", GameIcons.BridgeCableStayed, Core.Roads.Bridges.BridgeStyle.CableStayed, 254);
+                Bridge("road.bridge.suspension", "Suspension bridge (B)", GameIcons.BridgeSuspension, Core.Roads.Bridges.BridgeStyle.Suspension, 255);
+
+                // Height of new road ends above the ground (constant slopes): [ and ] while drawing.
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.lower", Group = "Roads", Row = "height", Order = 260,
+                    Name = "Lower new road ends ([)", LucideIcon = "arrow-down-to-line", Select = () => RoadTool.Elevation -= 1f,
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.value", Group = "Roads", Row = "height", Order = 261,
+                    Name = "Height of new road ends above the ground (below it, negative, in tunnel mode)", LucideIcon = GameIcons.RoadHeight, Value = () => DisplayUnits.Length(RoadTool.Elevation),
+                });
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.height.raise", Group = "Roads", Row = "height", Order = 262,
+                    Name = "Raise new road ends (])", LucideIcon = "arrow-up-from-line", Select = () => RoadTool.Elevation += 1f,
+                });
+
                 // How tunnels are dug: shown with the tunnel slope only. M cycles it while drawing.
                 void DigOption(string id, [Localised] string name, string lucide, Core.Underground.DigMethod? dig, int order) => HudRegistry.Register(new HudMenuOption
                 {
@@ -451,6 +490,8 @@ namespace OpenSkylines.UI
                 case RoadPresets.Expressway: return "gauge";
                 case RoadPresets.GravelRoad: return "mountain";
                 case RoadPresets.DirtTrack: return "tractor";
+                case RoadPresets.CycleTrack: return "bike";
+                case RoadPresets.Footpath: return "signpost";
             }
 
             return preset.Class switch

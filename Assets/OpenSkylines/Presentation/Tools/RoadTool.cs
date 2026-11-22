@@ -2,6 +2,7 @@ using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Underground;
@@ -21,7 +22,9 @@ namespace OpenSkylines.Presentation.Tools
     /// simulation will, and hands the result to the simulation as a command.
     ///
     /// Keys: 1 straight road, 2 curved road, 3 bulldoze, Esc or right click to
-    /// cancel the current road (a second press leaves the tool).
+    /// cancel the current road (a second press leaves the tool). While drawing:
+    /// G slope mode, B bridge type, [ and ] the height of new road
+    /// ends above the ground (Shift for 5 m steps).
     ///
     /// The IMGUI toolbar is a stand-in until the UI Toolkit game UI exists.
     /// </summary>
@@ -104,6 +107,39 @@ namespace OpenSkylines.Presentation.Tools
         };
 
         /// <summary>
+        /// The bridge type new elevated roads are built with; Auto picks the
+        /// cheapest that does each span. Set by the roads menu, the B key and the
+        /// <c>road bridge</c> console command.
+        /// </summary>
+        public static BridgeStyle Bridge { get; set; }
+
+        /// <summary>The next bridge type, for the B key.</summary>
+        public static BridgeStyle NextBridge(BridgeStyle style) =>
+            style == BridgeStyle.Suspension ? BridgeStyle.Auto : style + 1;
+
+        /// <summary>
+        /// How high above the ground new road ends stand where they do not join a
+        /// road, in metres (constant slopes only); below the ground (negative)
+        /// when tunnelling, down to <see cref="RoadShape.MaxDepth"/>, so a road
+        /// can start or end underground, e.g. low on the shore of a river it
+        /// tunnels under. Set by [ and ] while drawing, the roads menu and the
+        /// <c>road height</c> console command.
+        /// </summary>
+        public static float Elevation
+        {
+            get => Vertical.Tunnels() ? s_Elevation : math.max(0f, s_Elevation);
+            set => s_Elevation = math.clamp(math.round(value), Vertical.Tunnels() ? -RoadShape.MaxDepth : 0f, RoadShape.MaxElevation);
+        }
+
+        /// <summary>Where new road ends stand, in words: so far above or below the ground.</summary>
+        public static string ElevationText() => Elevation < 0f
+            ? Translations.T("New road ends {0} below the ground.", DisplayUnits.Length(-Elevation))
+            : Translations.T("New road ends {0} above the ground.", DisplayUnits.Length(Elevation));
+
+        static float s_Elevation;
+
+        /// <summary>What new roads are built with besides their curve, slope and cross-section.</summary>
+        public static RoadShape Shape => new RoadShape(Bridge, Elevation, Elevation);
         /// How tunnels of new roads are dug, or null for the method the ground
         /// suggests. Set by the roads menu, the M key while drawing a tunnelled
         /// road and the <c>road dig</c> console command.
@@ -152,6 +188,8 @@ namespace OpenSkylines.Presentation.Tools
             s_Section = null;
             Vertical = RoadVerticalMode.FollowTerrain;
             VerticalChanged = null;
+            Bridge = BridgeStyle.Auto;
+            s_Elevation = 0f;
             Dig = null;
             Picked = default;
             PickChanged = null;
@@ -173,6 +211,7 @@ namespace OpenSkylines.Presentation.Tools
         RoadPlan m_Plan;
         Bezier3 m_PlannedCurve;
         RoadVerticalMode m_PlannedMode;
+        RoadShape m_PlannedShape;
         uint m_PlannedVersion;
         float m_PlannedHalfWidth;
         DigMethod? m_PlannedDig;
@@ -253,14 +292,26 @@ namespace OpenSkylines.Presentation.Tools
             if (plain && keyboard.digit1Key.wasPressedThisFrame) SetMode(Mode.StraightRoad);
             if (plain && keyboard.digit2Key.wasPressedThisFrame) SetMode(Mode.CurvedRoad);
             if (plain && keyboard.digit3Key.wasPressedThisFrame) SetMode(Mode.Bulldoze);
+            bool drawing = m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad;
             if (plain && keyboard.uKey.wasPressedThisFrame) SetMode(m_Mode == Mode.Upgrade ? Mode.None : Mode.Upgrade);
             if (plain && keyboard.jKey.wasPressedThisFrame) SetMode(m_Mode == Mode.Junction ? Mode.None : Mode.Junction);
-            if (plain && keyboard.gKey.wasPressedThisFrame && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
+            if (plain && keyboard.gKey.wasPressedThisFrame && drawing)
             {
                 SetVertical(NextVertical(Vertical));
             }
 
-            if (keyboard.mKey.wasPressedThisFrame && Vertical.Tunnels() && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad))
+            if (plain && keyboard.bKey.wasPressedThisFrame && drawing)
+            {
+                Bridge = NextBridge(Bridge);
+            }
+
+            if (drawing && (keyboard.rightBracketKey.wasPressedThisFrame || keyboard.leftBracketKey.wasPressedThisFrame))
+            {
+                float step = keyboard.shiftKey.isPressed ? 5f : 1f;
+                Elevation += keyboard.rightBracketKey.wasPressedThisFrame ? step : -step;
+            }
+
+            if (keyboard.mKey.wasPressedThisFrame && Vertical.Tunnels() && drawing)
             {
                 if (plain)
                 {
@@ -399,13 +450,16 @@ namespace OpenSkylines.Presentation.Tools
 
             // Planning grades a corridor, so only plan again when something changed.
             uint version = RoadNetworkEditor.GetVersion(em);
+            RoadShape shape = Shape;
             bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version && m_PlannedDig == Dig &&
+                        m_PlannedShape.Bridge == shape.Bridge && m_PlannedShape.StartElevation == shape.StartElevation &&
                         math.abs(m_PlannedHalfWidth - Section.HalfWidth) < 0.01f &&
                         math.distancesq(m_PlannedCurve.A, m_PreviewCurve.A) < 0.01f && math.distancesq(m_PlannedCurve.B, m_PreviewCurve.B) < 0.25f &&
                         math.distancesq(m_PlannedCurve.C, m_PreviewCurve.C) < 0.25f && math.distancesq(m_PlannedCurve.D, m_PreviewCurve.D) < 0.25f;
             if (!same)
             {
-                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, Dig, Layout);
+                m_Plan = RoadNetworkEditor.Plan(em, m_PreviewCurve, Section, Vertical, GameSession.TerraformContext, Dig, Layout, shape);
+                m_PlannedShape = shape;
                 m_PlannedDig = Dig;
                 m_PlannedCurve = m_PreviewCurve;
                 m_PlannedMode = Vertical;
@@ -440,7 +494,7 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Dig, Layout));
+                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, Section, Vertical, Dig, Layout, Shape));
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -490,8 +544,20 @@ namespace OpenSkylines.Presentation.Tools
             }
             else if (m_HasPreviewCurve && m_Plan != null && m_Plan.Profile.Count > 1 && Vertical != RoadVerticalMode.FollowTerrain)
             {
-                // Constant slope: the road at its planned heights, viaducts and piers in their own colour.
-                m_Builder.AddProfileStrip(m_Plan.Profile, m_Plan.OnStructure, m_Plan.PieceStarts, Section.HalfWidth, PreviewY);
+                // Constant slope: the road at its planned heights, bridges with their piers, pylons and cables in their own colour.
+                bool bridges = m_Plan.Bridges.Count > 0;
+                m_Builder.AddProfileStrip(m_Plan.Profile, m_Plan.OnStructure, m_Plan.PieceStarts, Section.HalfWidth, PreviewY, piers: !bridges);
+                for (int piece = 0; piece < m_Plan.Bridges.Count && piece < m_Plan.PieceStarts.Count; piece++)
+                {
+                    int from = m_Plan.PieceStarts[piece];
+                    int to = piece + 1 < m_Plan.PieceStarts.Count ? m_Plan.PieceStarts[piece + 1] : m_Plan.Profile.Count;
+                    var points = new float3[to - from];
+                    m_Plan.Profile.CopyTo(from, points, 0, points.Length);
+                    var spans = new System.Collections.Generic.List<BridgeSpan>();
+                    foreach (BridgeStructure structure in m_Plan.Bridges[piece].Structures) spans.AddRange(structure.Spans);
+                    m_Builder.AddBridges(new BridgePath(points), spans, Section.HalfWidth, RoadMeshBuilder.MarkingSubMesh, RoadMeshBuilder.MarkingSubMesh);
+                }
+
                 material = m_PreviewValid ? m_ValidMaterial : m_InvalidMaterial;
                 structures = true;
             }
@@ -617,6 +683,45 @@ namespace OpenSkylines.Presentation.Tools
             }
         }
 
+        /// <summary>The bridge choice's name, translated.</summary>
+        public static string BridgeName(BridgeStyle style) => style switch
+        {
+            BridgeStyle.Viaduct => Translations.T("Viaduct bridges"),
+            BridgeStyle.Girder => Translations.T("Girder bridges"),
+            BridgeStyle.Arch => Translations.T("Arch bridges"),
+            BridgeStyle.CableStayed => Translations.T("Cable-stayed bridges"),
+            BridgeStyle.Suspension => Translations.T("Suspension bridges"),
+            _ => Translations.T("Bridge type chosen by span"),
+        };
+
+        /// <summary>A bridge type's name, translated.</summary>
+        public static string BridgeTypeName(BridgeType type) => type switch
+        {
+            BridgeType.Girder => Translations.T("Girder"),
+            BridgeType.Arch => Translations.T("Arch"),
+            BridgeType.CableStayed => Translations.T("Cable-stayed"),
+            BridgeType.Suspension => Translations.T("Suspension"),
+            _ => Translations.T("Viaduct"),
+        };
+
+        static string BridgeProblem(BridgeIssue issue) => issue.Kind switch
+        {
+            BridgeIssueKind.LowClearance => Translations.T("Too low over {0}: raise the road {1}.", ObstacleName(issue.Over), DisplayUnits.Length(issue.Short)),
+            BridgeIssueKind.StyleCannotSpan => Translations.T("A {0} bridge cannot span this gap: {1} too long (B to change).",
+                BridgeTypeName(issue.Type).ToLowerInvariant(), DisplayUnits.Length(issue.Short)),
+            _ => Translations.T("No bridge spans this gap: {0} too long.", DisplayUnits.Length(issue.Short)),
+        };
+
+        static string ObstacleName(ObstacleKind kind) => kind switch
+        {
+            ObstacleKind.Channel => Translations.T("the shipping channel"),
+            ObstacleKind.Water => Translations.T("the water"),
+            ObstacleKind.Road => Translations.T("a road"),
+            ObstacleKind.Rail => Translations.T("a railway"),
+            ObstacleKind.Building => Translations.T("a building"),
+            _ => Translations.T("a structure"),
+        };
+
         /// <summary>The vertical mode's name, translated.</summary>
         public static string VerticalName(RoadVerticalMode mode) => mode switch
         {
@@ -633,6 +738,16 @@ namespace OpenSkylines.Presentation.Tools
         string PlanLine()
         {
             string mode = Translations.T("{0} (G to change).", VerticalName(Vertical));
+            if (Vertical != RoadVerticalMode.FollowTerrain)
+            {
+                mode += " " + ElevationText() + " " + Translations.T("([ and ] to change; below the ground in tunnel mode).");
+            }
+
+            if (Vertical.Elevates())
+            {
+                mode += " " + Translations.T("{0} (B to change).", BridgeName(Bridge));
+            }
+
             RoadPlan plan = m_Plan;
             if (plan == null || m_PointCount == 0 || !m_HasPreviewCurve)
             {
@@ -653,7 +768,11 @@ namespace OpenSkylines.Presentation.Tools
 
             if (plan.Structures.Length > 0.0)
             {
-                line += " " + Translations.T("Viaduct {0}.", DisplayUnits.Length(plan.Structures.Length));
+                BridgeSpan main = plan.MainSpan;
+                line += main.Length > 0f
+                    ? " " + Translations.T("Bridge {0}, longest span {1} ({2}).", DisplayUnits.Length((float)plan.Structures.Length),
+                        DisplayUnits.Length(main.Length), BridgeTypeName(main.Type).ToLowerInvariant())
+                    : " " + Translations.T("Viaduct {0}.", DisplayUnits.Length((float)plan.Structures.Length));
             }
 
             if (plan.Tunnel.Length > 0.0)
@@ -737,6 +856,8 @@ namespace OpenSkylines.Presentation.Tools
                 DisplayUnits.Permille((int)math.round(plan.Grade * 1000f)), DisplayUnits.Permille((int)math.round(plan.MaxGrade * 1000f))),
             RoadPlan.Problem.Water => Translations.T("Cannot run through water here."),
             RoadPlan.Problem.CrossingHeight => Translations.T("Crosses a road at a height where it can neither join nor clear it."),
+            RoadPlan.Problem.Bridge => BridgeProblem(plan.BridgeIssue),
+            RoadPlan.Problem.Pier => Translations.T("A bridge's pier stands in the way."),
             RoadPlan.Problem.OutsideMap => Translations.T("Leaves the map."),
             RoadPlan.Problem.BadCrossSection => Translations.T("The road's cross-section is not valid."),
             RoadPlan.Problem.Tunnel => Translations.T(plan.Tunnel.Problem)

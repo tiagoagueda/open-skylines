@@ -5,6 +5,7 @@ using OpenSkylines.Commands;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Transport;
@@ -29,8 +30,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin]]",
-                Help = "Chooses and composes the cross-section the road tool builds, and how it meets the ground (slope). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
+                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | bridge [auto|viaduct|girder|arch|cable|suspension] | height [<m>] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin]]",
+                Help = "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand. cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
             });
 
@@ -111,6 +112,16 @@ namespace OpenSkylines.UI
                 }
 
                 return Cost(RoadTool.Section, Mathf.Max(1f, metres));
+            }
+
+            if (word == "bridge")
+            {
+                return Bridge(args.Length > 1 ? args[1].ToLowerInvariant() : null);
+            }
+
+            if (word == "height")
+            {
+                return Height(args.Length > 1 ? args[1] : null);
             }
 
             if (word == "bores")
@@ -240,6 +251,46 @@ namespace OpenSkylines.UI
 
             RoadTool.SetVertical(mode.Value);
             return RoadTool.VerticalName(mode.Value);
+        }
+
+        /// <summary>Shows or sets the bridge type the road tool's elevated roads are built with.</summary>
+        static string Bridge(string word)
+        {
+            BridgeStyle? style = word switch
+            {
+                null => RoadTool.Bridge,
+                "auto" => BridgeStyle.Auto,
+                "viaduct" or "beam" => BridgeStyle.Viaduct,
+                "girder" or "box" => BridgeStyle.Girder,
+                "arch" => BridgeStyle.Arch,
+                "cable" or "cable-stayed" or "stayed" => BridgeStyle.CableStayed,
+                "suspension" => BridgeStyle.Suspension,
+                _ => null,
+            };
+
+            if (style == null)
+            {
+                return Translations.T("Bridges: auto, viaduct, girder, arch, cable, suspension.");
+            }
+
+            RoadTool.Bridge = style.Value;
+            return RoadTool.BridgeName(style.Value);
+        }
+
+        /// <summary>Shows or sets how high above the ground new road ends stand (constant slopes only).</summary>
+        static string Height(string word)
+        {
+            if (word != null)
+            {
+                if (!float.TryParse(word, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float metres))
+                {
+                    return Translations.T("Height in metres above the ground, 0 to {0}; in tunnel mode down to -{1}, below the ground.", RoadShape.MaxElevation, RoadShape.MaxDepth);
+                }
+
+                RoadTool.Elevation = metres;
+            }
+
+            return RoadTool.ElevationText();
         }
 
         /// <summary>Shows or sets how the road tool's tunnels are dug.</summary>
