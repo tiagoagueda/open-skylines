@@ -123,8 +123,10 @@ short text beside its pictogram. Roads and terraforming are folded this way:
 roads offer straight, curved and bulldoze, then a pictogram per road preset
 (`Hud.RoadPresetIcon`, by preset id or road class), then the three vertical
 modes; terraforming offers its
-five tools, then smaller brush, brush size and larger brush. Electricity
-and water (`UtilityHud`) are folded too, one menu each with their families.
+five tools, then smaller brush, brush size and larger brush. Electricity,
+water, sewage and storm drains (`UtilityHud`) are folded too, one menu each
+with their families and the remove tool; their map modes, with groundwater,
+are in the overlay list.
 Parking and buses (`TransportHud`) are two more menus: surface, multi-storey
 and underground car parks; and bus depot, stop, stop with a shelter, bus line;
 each with the remove tool.

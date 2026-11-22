@@ -90,6 +90,9 @@ namespace OpenSkylines.Core.Utilities
             UtilityLayer.PowerLowVoltage => ("power", "low"),
             UtilityLayer.WaterSources => ("water", "sources"),
             UtilityLayer.WaterBulk => ("water", "bulk"),
+            UtilityLayer.SewageCollection => ("sewage", "collection"),
+            UtilityLayer.SewageTreatment => ("sewage", "treatment"),
+            UtilityLayer.StormDrainage => ("sewage", "storm"),
             _ => ("water", "distribution"),
         };
 

@@ -151,6 +151,7 @@ boarding_s = 2.0       # seconds per passenger per door, boarding or alighting
 step_free = true       # low floor or level boarding
 loading_min = 0.0      # minutes to load or unload a full cargo
 max_units = 1          # rail: most cars of this kind in one train
+gauge_mm = 1435        # rail only: track gauge it runs on (1435 standard, 1000 metre); default 1435
 
 [vehicle_performance]
 acceleration_ms2 = 1.3       # from standstill at full load; 0 when hauled
@@ -215,7 +216,9 @@ The same keys serve every mode:
   train (a locomotive with its train, a power car with its trainset); hauled
   coaches and wagons have `power_kw = 0`, no acceleration and
   `primary = "none"`, but brakes of their own. `turning_radius_m` is the
-  tightest curve it can take; `max_units` how many run coupled.
+  tightest curve it can take; `max_units` how many run coupled;
+  `gauge_mm` the track gauge (a metre-gauge tram only runs on metre-gauge
+  track, see the rail presets).
 - **Water.** Acceleration and braking are tiny (a ferry's crash stop is
   about 0.1 m/s²); `turning_radius_m` is the turning circle; no axles.
 - **Air.** Acceleration is on the take-off run and braking on the landing
@@ -291,6 +294,74 @@ The `transport` check warns when a car park gives a car less than 20 m² of
 floor (a 2.5 x 5 m bay and its share of the aisle) or a depot gives a bus less
 than 45 m². What the game does with them is in
 [design/TRAFFIC.md](design/TRAFFIC.md) ("Parking" and "Buses").
+
+### Landmarks, real-world location and broadcasting
+
+Three optional tables, for any asset placed by hand (not vehicles, not
+buildings that grow on zoned land):
+
+```toml
+[landmark]
+unique = true            # at most one on a map
+real_name = "Torre de Telecomunicações de Monsanto"   # its own name, untranslated
+
+[location]
+latitude = 38.7272065    # WGS 84 degrees, north positive
+longitude = -9.1890835   # WGS 84 degrees, east positive
+heading_deg = 0.0        # optional: where the model's front (+Z) faces, clockwise from north (default north)
+elevation_m = 187.0      # optional: ground above sea level there, for reference only
+osm = "node/1165292664"  # optional: the OpenStreetMap object it stands for
+
+[broadcast]
+antenna_height_m = 116.0 # highest transmitting antenna above the ground (default: the model's height)
+tv_range_km = 60.0       # each service: a range, and optionally its power and how much it carries
+tv_erp_kw = 0.0          # effective radiated power per channel, kW (0: not given)
+tv_channels = 1          # TV multiplexes
+radio_range_km = 70.0
+radio_erp_kw = 0.0
+radio_stations = 10      # FM and DAB stations
+mobile_range_km = 6.0
+mobile_erp_kw = 0.0
+mobile_operators = 3     # operators sharing the site
+```
+
+**Unique.** A real building exists once. `PlaceAssetsCommand` refuses a
+unique asset that already stands on the map (`Placed = -3`) and places only
+the first copy of a row. Removing it with the props tool frees it to be
+placed again, anywhere. The props menu lists landmarks after the street
+furniture.
+
+**Real-world location.** When a new game starts on a map made from a real
+place (`MapDefinition.IsGeographic`), every asset whose location lies on the
+map, at least 50 m from its edge, is placed there by itself, turned to its
+heading (`GameFlow.PlaceRealWorldAssets`, `AssetCatalog.LocatedOn`). The
+position uses the map importer's own projection (local equirectangular:
+north from latitude at 111 320 m a degree, east from longitude scaled by
+the cosine of the point's latitude, `AssetLocation.ToMap`), so a landmark
+lands among the terrain, water and land use that surround it in reality; a
+test keeps the two in step. It stands on the map's terrain, not on
+`elevation_m`. Generated maps and loaded saves place nothing: a save keeps
+what the player left standing. Any community asset can carry a location (a
+real bridge, a real church); one with a location should be unique (the
+`location` check warns otherwise).
+
+**Broadcasting.** Transmitters (TV and radio towers, mobile masts) describe
+the services they give. The simulation does not draw coverage yet (mobile
+coverage is on the adopted genre list, see [ROADMAP.md](ROADMAP.md)); the
+figures are there for when it does. `BroadcastSpec.EffectiveRangeKm` is the
+designed range cut to the radio horizon, 4.12 (√h1 + √h2) km with the
+antenna height plus how far the site stands above the land around it as h1
+and the receiver as h2 (a 10 m rooftop aerial for TV and radio, a 1.5 m
+handset for mobile); `Covers(kind, distance)` answers for one point. Ranges
+are design values for open ground: terrain shadows, buildings and power
+come later.
+
+The `landmark`, `location` and `broadcast` checks: a growable building or
+vehicle cannot be unique; latitude and longitude must be on Earth and the
+heading from 0 to 360; vehicles have no location; a transmitter needs an
+antenna height and at least one service with a range, none negative; a
+warning when the antennas sit above the top of the model or a range is
+beyond the radio horizon even from a 500 m hill.
 
 ## In the game
 
@@ -371,6 +442,9 @@ to pack with errors, and the game can run it when loading packages.
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
 | `transport` | Negative spaces, levels or bays, or parking spaces on no level | Under 20 m² of floor a parking space, or under 45 m² a bus bay |
+| `landmark` | A unique growable building or vehicle | |
+| `location` | Latitude or longitude off the Earth, a heading outside 0 to 360, or a vehicle with a location | A location on an asset that is not unique |
+| `broadcast` | Negative figures, no antenna height, no service, or a service with no range | Antennas above the model's top, or a range beyond the radio horizon from a 500 m hill |
 | `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers, cargo or other figures | |
 | `vehicle-capacity`, `vehicle-performance`, `vehicle-energy`, `vehicle-costs` | Implausible or inconsistent vehicle figures (see "Vehicles" above); a source the mode cannot use or a hybrid without a second source is an error | |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
@@ -415,10 +489,14 @@ template, so they are translated like the rest of the game.
 
 ## The base game's vehicles
 
-`core.europe-vehicles` holds 33 generic European vehicles, none copying a
+`core.europe-vehicles` holds 38 generic European vehicles, none copying a
 real make: hatchback, saloon, estate, taxi, police car, panel van, rigid and
-articulated lorries, city, articulated and trolley buses, coach, fire engine,
-ambulance, refuse lorry, bicycle and motorcycle; tram, metro car, commuter
+articulated lorries, city, articulated and trolley buses, a battery-electric
+midibus (8.5 m) and minibus (7 m) for low-demand lines and outlying
+neighbourhoods, coach, fire engine, ambulance, refuse lorry, bicycle and
+motorcycle; the long modern tram and three single-car heritage-style trams
+(a two-axle heritage tram, a compact metre-gauge hill tram for steep, tight
+old-town streets, and a 14 m double-ended streetcar on two bogies), metro car, commuter
 train car, high-speed power car and coach, electric locomotive, container,
 tank and hopper wagons; ro-pax ferry, container feeder ship and fishing
 trawler; narrow-body airliner, regional turboprop, helicopter and hot-air
@@ -440,6 +518,197 @@ python3 Tools/assets/europe_vehicles.py [--list]
 
 `EuropeVehiclesPackTests` checks them the same way as the starter assets and
 spot-checks real dimensions.
+
+## The base game's city assets
+
+`core.europe-city` widens the choice for every zone, so streets do not
+repeat, and adds the first public service buildings. 47 assets, again from
+across Europe and none a copy of a real building:
+
+- **Homes:** semi-detached houses, Alpine chalet, Dutch and Belgian brick
+  row houses, Georgian townhouse, Mediterranean balcony block
+  (polykatoikia), post-war residential tower (16 storeys), modern timber
+  apartments, grand boulevard block with a mansard, and a whole courtyard
+  block of 96 flats.
+- **Shops:** corner café, newspaper kiosk, petrol station (tanks below the
+  forecourt), market hall, department store, city hotel.
+- **Offices:** small office building, business park offices, a 23-storey
+  office tower.
+- **Industry and farming:** workshop, logistics warehouse, sawtooth-roofed
+  factory with a chimney, grain silos, farmhouse, timber barn, glasshouse.
+- **Services** (type `service`, placed by the services that will use them):
+  primary school, kindergarten, health centre, district hospital, fire
+  station, police station, town hall, public library, sports hall; and a
+  parish church (`landmark`).
+- **Street and park:** fountain, playground, picnic table, planter, traffic
+  signal, statue, hedge; trees: English oak, lime, olive, Canary Island date
+  palm, Lombardy poplar.
+
+Each built-up zone has small and large models (from a kiosk or a workshop
+to a courtyard block or a warehouse), so a plot of any size finds one.
+
+`core.europe-construction` is the **site kit**: site cabin, portable
+toilet, skip, tracked excavator, long-reach demolition excavator, concrete
+mixer lorry, pallets of bricks, rebar and formwork, mobile crane. They are
+ordinary `prop` assets (they can be placed by hand too); the game draws them
+on building and demolition sites, below. `SiteStages.KitAssets` names the
+ones it uses and a test keeps the package in step.
+
+Both packs come from one script:
+
+```
+python3 Tools/assets/europe_city.py [--list]
+```
+
+`EuropeCityPackTests` checks them like the starter assets: every asset
+passes every check with no warning, buildings from 20 m² have a basement,
+real sizes are spot-checked, and each package packs and reads back.
+
+## The base game's landmarks
+
+`core.landmarks-portugal` holds the first unique landmarks, each at its
+real place. They are drawn by a script like the other base-game assets,
+stylised and true to scale, from published measurements; what the sources
+do not give (shaft diameters, the shape of the equipment head) is drawn in
+the same style. Their description in the script lists the sources.
+
+| Asset | Real structure | Height | Where |
+| --- | --- | --- | --- |
+| `monsanto-telecom-tower` | Torre de Telecomunicações de Monsanto, Lisbon (Altice) | 120 m: a 62 m concrete shaft and equipment head, a 14 m FM section added later, a 20 m triangular VHF tower, and a mast with the 1.65 m UHF sleeve. Designed in 1993 at 106 m | 38.7272065, −9.1890835; ground about 187 m above sea level |
+| `monte-da-virgem-telecom-tower` | Torre de Telecomunicações do Monte da Virgem, Vila Nova de Gaia (Altice), the tallest structure in Portugal | 177 m: a 126 m concrete shaft with a viewing room 104 m up, and a 51 m steel mast. Built 1993 to 1995 | 41.11326, −8.59838; ground about 208 m |
+
+The two look alike apart from their height, so one generator
+(`transmitter_tower`) draws both from each tower's measurements: the
+transmitter hall at the foot, the tapering concrete shaft, the equipment
+head with its platforms and microwave link dishes, the steel lattice
+sections with their FM and VHF panels, and the UHF sleeve in aviation red
+and white with its light and lightning rod. The 177 m often quoted for
+Monsanto is Monte da Virgem's height.
+
+Both broadcast digital TV (one national multiplex), FM radio and mobile;
+the ranges (Monsanto 60 km TV, 70 km radio; Monte da Virgem 80 km and
+90 km; 6 km mobile) are game-design values for open ground, cut to the
+radio horizon by the game. Transmitter powers are left out until a
+reliable public source gives them.
+
+The structures still to build, 100 of them from across Europe, are listed
+in [LANDMARKS.md](LANDMARKS.md).
+
+```
+python3 Tools/assets/landmarks_portugal.py [--list]
+```
+
+`LandmarksPackTests` checks the pack (every check without a warning, the
+heights, the positions, a real map of Lisbon placing Monsanto but not Gaia's
+tower, packing) and the landmark, location and broadcast tables themselves.
+
+## Building and demolition sites
+
+Construction is placed instantly and takes realistic time (the ruleset's
+`construction` days); demolition is ordered instantly and takes realistic
+time too (its `demolition_*` days, see [RULESETS.md](RULESETS.md)). What a
+site looks like is a pure function of its progress,
+`Core/Zoning/SiteStages.cs`, so every machine draws the same site for the
+same calendar time and the view keeps no state. It is redrawn once a
+calendar day while there are sites.
+
+**Building**, in phases whose length follows the building (digging grows
+with basements, the frame and envelope with storeys):
+
+| Phase | What shows |
+| --- | --- |
+| Set-up | Hoarding round the plot, site cabins and toilet, materials arriving |
+| Excavation | Bare ground, an excavator, a spoil heap growing with the pit, a skip |
+| Foundations | The slab cast back to front, a mixer lorry; the tower crane goes up |
+| Structure | The concrete frame rises a storey at a time (slabs, columns, a core a storey ahead) inside scaffolding; a tower crane from four storeys or 12 m, a mobile crane below that |
+| Envelope | The finished building (its model, or the generated one) appears inside the scaffolding |
+| Finishing | Scaffolding and crane gone; fit-out and landscaping behind the hoarding |
+
+**Demolition:**
+
+| Phase | What shows |
+| --- | --- |
+| Strip-out | The building behind hoarding, wrapped in scaffolding and debris netting |
+| Take-down | The frame comes down from the top a storey at a time, a long-reach demolition excavator works, the rubble heap grows |
+| Clearance | Rubble carted away, basements broken out and the pit filled; then the plot is free |
+
+A site abandoned part-built is demolished from what stands (only cleared
+if nothing rose yet) in the share of the time its progress calls for.
+
+Tower cranes are the only moving part: the jib slews back and forth, the
+trolley runs along it and the hook rises and falls. That motion is
+presentation only (frame time, no effect on the city). Hoarding,
+scaffolding, netting, frame and rubble are part of the building chunk
+meshes; cabins and plant are the kit models above, instanced, and simply
+missing if `core.europe-construction` is not loaded.
+
+Code: `Core/Zoning/SiteStages.cs` (phases, what each shows, demolition
+days), `UnderDemolition` in `Core/Zoning/Building.cs`,
+`BuildingPlacement.Demolish` and `ConstructionSystem` in
+`Simulation/Zoning/ZoningSystems.cs`, and `BuildingPresenter` /
+`BuildingMeshBuilder.AddSite` in `Presentation/Buildings`. Tests:
+`SiteStagesTests` (plain .NET) and `ZoningTests`.
+
+## Asset animations
+
+Assets will animate in three kinds. Only the first exists; the other two
+are designed here so that the asset format, the simulation and the view
+leave room for them. All three follow the same rules: driven by
+simulation state (never by chance in the view), so every player sees the
+same city; cheap enough for thousands of buildings (state changes rebuild a
+mesh or swap a material, per-frame motion only for a few nearby objects);
+and optional for asset makers, with a generic fallback the game draws for
+any asset.
+
+**Lifecycle** (built, above): building and demolition sites. A community
+asset gets them for free; later an asset may ship its own site stages
+(for example a timber frame instead of concrete).
+
+**Living** (planned): what an asset does while it is in use.
+
+- Chimney smoke and steam (industry, heating plants), heat shimmer.
+- Turning parts: fans, wind turbines, port and site cranes, a water wheel.
+- Doors and roller shutters opening with opening hours, barriers at car
+  parks, level crossings.
+- Lit windows and signs by time of day and occupancy, from the
+  simulation's hours (see [SKY.md](SKY.md)).
+- Flags and awnings in the wind, trees swaying, fountains running,
+  following the weather.
+- Seasonal looks: leaves turning and falling, snow on roofs (with the
+  weather's snow cover).
+
+**Degradation** (planned): what happens to an asset.
+
+- **Fire:** smoke and flames while a fire burns (from the fire service and
+  disaster systems), then scorch marks, and a burnt-out shell if it is
+  lost; repair or demolition removes them.
+- **Flood:** the water line on walls while flooded, then stains and mud
+  until cleaned (from the water and disaster systems).
+- **Ageing and weathering:** dirt, faded paint, moss, patina on copper,
+  rust on steel, growing slowly with the building's age and upkeep;
+  renovation resets it.
+- **Neglect and abandonment:** boarded windows, graffiti, broken glass,
+  an overgrown garden and finally a derelict shell, from vacancy, the
+  housing market and upkeep.
+
+How assets will declare them, so the format can grow without breaking
+packages (not read by the game yet; planned keys):
+
+```toml
+[animation]
+living = ["smoke:chimney", "lights:windows"]   # generic effects at named points
+degradation = ["fire", "flood", "ageing"]       # which generic states it shows (default: all)
+
+[animation.points]
+chimney = [4.0, 34.6, -14.0]                    # model-space anchor points, metres
+```
+
+A model may also carry glTF animations or extra meshes named after a
+state (`state:burnt`, `state:derelict`) for makers who want their own; the
+game would use the generic effect where an asset has none. The simulation
+side needs per-building state that does not exist yet: a fire or flood
+record, an age and condition value, and vacancy. Those come with the fire
+service, disasters, upkeep and the housing market on the roadmap.
 
 ## The manifest and achievements
 
@@ -480,7 +749,13 @@ achievement that allows asset mods.
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
 | `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check and have plausible figures |
 | `Tests/EditMode/VehicleSpecTests.cs` | Vehicle tables, defaults, checks and the ageing arithmetic |
-| `Tools/assets/` | The generators of `core.europe-starter` and `core.europe-vehicles` |
+| `Tests/EditMode/EuropeCityPackTests.cs` | The city assets and the site kit pass every check |
+| `Core/Zoning/SiteStages.cs` | The stages of building and demolition sites |
+| `Tests/EditMode/SiteStagesTests.cs` | Site stages and demolition days (plain .NET) |
+| `Core/Assets/AssetLandmark.cs` | `AssetLocation` (real-world position, projection onto a map) and `BroadcastSpec` (TV, radio and mobile services, radio horizon) |
+| `UI/GameFlow.cs` | `PlaceRealWorldAssets`: a new game on a real map places the landmarks that stand on it |
+| `Tests/EditMode/LandmarksPackTests.cs` | The Portuguese landmarks, unique placement data, locations, coverage and their checks |
+| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city`, `core.europe-construction` and `core.landmarks-portugal` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
 shader graphs are added to the always-included shaders for the asset

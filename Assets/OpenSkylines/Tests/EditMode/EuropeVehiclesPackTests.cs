@@ -99,6 +99,12 @@ namespace OpenSkylines.Tests
             Assert.That(v["city-bus"].DepthMetres, Is.InRange(11.5, 12.5));
             Assert.That(v["bicycle"].DepthMetres, Is.InRange(1.6, 1.9));
             Assert.That(v["tram"].DepthMetres, Is.InRange(25, 45));
+            Assert.That(v["heritage-tram"].DepthMetres, Is.InRange(8, 10), "a single two-axle car");
+            Assert.That(v["hill-tram"].WidthMetres, Is.LessThan(v["heritage-tram"].WidthMetres), "narrow streets");
+            Assert.That(v["heritage-streetcar"].DepthMetres, Is.InRange(13, 15.5));
+            Assert.That(v["electric-midibus"].DepthMetres, Is.InRange(8, 9.5));
+            Assert.That(v["electric-minibus"].DepthMetres, Is.InRange(6, 7.5));
+            Assert.That(v["electric-minibus"].HeightMetres, Is.LessThanOrEqualTo(3.0));
             Assert.That(v["high-speed-coach"].WidthMetres, Is.LessThan(3.2), "within the European loading gauge");
             Assert.That(v["narrow-body-airliner"].WidthMetres, Is.InRange(33, 36), "wingspan");
             Assert.That(v["narrow-body-airliner"].HeightMetres, Is.InRange(11, 12.5));
@@ -143,6 +149,33 @@ namespace OpenSkylines.Tests
             Assert.That(v["tram"].Spec.LifeYears, Is.GreaterThan(v["city-bus"].Spec.LifeYears), "trams outlive buses");
             Assert.That(v["city-bus"].Spec.Doors, Is.GreaterThanOrEqualTo(2));
             Assert.That(v["city-bus"].Spec.StepFree, Is.True);
+
+            // Small trams: single cars, on standard or metre gauge, climbing what long trams cannot.
+            foreach (string id in new[] { "heritage-tram", "hill-tram", "heritage-streetcar" })
+            {
+                Assert.That(v[id].Role, Is.EqualTo("tram"), id);
+                Assert.That(v[id].Passengers, Is.LessThan(v["tram"].Passengers), id);
+                Assert.That(v[id].Spec.Primary, Is.EqualTo(EnergySource.OverheadWire), id);
+            }
+
+            Assert.That(v["tram"].Spec.GaugeMm, Is.EqualTo(1435));
+            Assert.That(v["hill-tram"].Spec.GaugeMm, Is.EqualTo(1000), "metre gauge");
+            Assert.That(v["hill-tram"].Spec.MaxGradientPercent, Is.GreaterThan(v["tram"].Spec.MaxGradientPercent));
+            Assert.That(v["hill-tram"].Spec.TurningRadiusMetres, Is.LessThan(v["tram"].Spec.TurningRadiusMetres));
+            Assert.That(v.Values.Where(a => a.Mode != VehicleMode.Rail).All(a => a.Spec.GaugeMm == 0), Is.True);
+
+            // Small buses for quiet lines: battery-electric, assigned to lines like any bus.
+            foreach (string id in new[] { "electric-midibus", "electric-minibus" })
+            {
+                Assert.That(v[id].Role, Is.EqualTo("bus"), id);
+                Assert.That(v[id].Spec.Primary, Is.EqualTo(EnergySource.Battery), id);
+                Assert.That(v[id].Spec.Co2GramsPerKm, Is.Zero, id);
+                Assert.That(v[id].Spec.StepFree, Is.True, id);
+                Assert.That(v[id].Passengers, Is.LessThan(v["city-bus"].Passengers), id);
+            }
+
+            Assert.That(v["electric-minibus"].Spec.PriceEuros, Is.LessThan(v["electric-midibus"].Spec.PriceEuros));
+            Assert.That(v["electric-midibus"].Spec.PrimaryRangeKm, Is.GreaterThanOrEqualTo(200), "a day's service on one charge");
         }
 
         [Test]

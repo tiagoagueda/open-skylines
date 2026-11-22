@@ -212,7 +212,11 @@ in 100 % and the maximums must reach it. Parking keys: `per_home`,
 `per_100m2_housing`, `per_100m2_shops`, `per_100m2_offices`,
 `per_100m2_industry`. How long building takes is ruleset-wide:
 `construction = { base_days = 120, days_per_basement_level = 25,
-days_per_floor = 30, days_per_100m2 = 1 }`. See
+days_per_floor = 30, days_per_100m2 = 1 }`. Demolition has its own rates in
+the same table: `demolition_base_days = 7, demolition_days_per_floor = 4,
+demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3`
+(a house two to three weeks, a six-storey block about two months, a tower
+half a year). See
 [design/LAND.md](design/LAND.md) for how the game uses them.
 
 ### Services and networks
@@ -239,8 +243,9 @@ game uses: `police`, `fire`, `health`, `education_primary`,
 `education_secondary`, `higher_education`, `garbage`, `parks`,
 `deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
 `prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
-`medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`,
-`collection`), `waste`, `rail` (`heavy`, `commuter`, `high_speed`, `metro`, `light_rail`, `tram`),
+`medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`:
+works and interceptors, `collection`: street sewers and lift stations, `storm`: storm drains,
+outfalls and retention basins), `waste`, `rail` (`heavy`, `commuter`, `high_speed`, `metro`, `light_rail`, `tram`),
 `transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
 stops), `parking` (`off_street`: public car parks; `street`: kerbside
 parking). The player builds car parks when `parking.off_street` is the
@@ -509,6 +514,8 @@ is wrong.
 | `unemployment_rate` | fraction | Unemployed as a share of the labour force |
 | `power_supplied` | fraction | Share of electricity demand met |
 | `water_supplied` | fraction | Share of drinking water demand met |
+| `sewage_collected` | fraction | Share of wastewater the sewers carry away |
+| `sewage_treated` | fraction | Share of collected sewage treated rather than spilled |
 
 A statistic no system provides yet reads 0, and `game.has_stat` says
 false. Naming a statistic that does not exist is an error, so typos show
