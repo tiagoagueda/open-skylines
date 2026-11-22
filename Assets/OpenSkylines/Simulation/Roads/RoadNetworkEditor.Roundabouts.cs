@@ -4,6 +4,7 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Simulation.Underground;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -99,6 +100,9 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     RoadSegment data = segments[i];
                     float half = SegmentCrossSection.HalfWidth(em, entities[i]);
+                    RoadClass roadClass = em.HasComponent<RoadCrossSectionInfo>(entities[i])
+                        ? em.GetComponentData<RoadCrossSectionInfo>(entities[i]).Class
+                        : RoadClass.Local;
                     float reach = outer + half + 1f;
                     float4 bounds = data.Curve.BoundsXZ();
                     if (c.x < bounds.x - reach || c.x > bounds.z + reach || c.z < bounds.y - reach || c.z > bounds.w + reach)
@@ -121,11 +125,15 @@ namespace OpenSkylines.Simulation.Roads
                             cut.Crossings.Add(Bisect(data.Curve, (k - 1) / (float)steps, t, c, rc));
                         }
 
-                        if (f < 0f && data.Vertical == RoadVerticalMode.ConstantSlopeElevated && MapSession.HasMap &&
-                            data.OnStructureAt(t, MapSession.Current.HeightAt(data.Curve.Position(t).xz)))
+                        if (f < 0f && data.Vertical.Elevates() && MapSession.HasMap)
                         {
-                            plan.Issue = RoundaboutPlan.Problem.OnStructure;
-                            return plan;
+                            // The ring is on the ground: it can't cut a road on a bridge over it or in a tunnel under it.
+                            float ground = MapSession.Current.HeightAt(data.Curve.Position(t).xz);
+                            if (data.OnStructureAt(t, ground) || data.InTunnelAt(t, ground, roadClass))
+                            {
+                                plan.Issue = RoundaboutPlan.Problem.OnStructure;
+                                return plan;
+                            }
                         }
 
                         previous = f;
@@ -143,6 +151,12 @@ namespace OpenSkylines.Simulation.Roads
                     }
 
                     cut.Section = SegmentCrossSection.Read(em, entities[i]);
+                    if (cut.Section.Has(LaneType.LightRail))
+                    {
+                        plan.Issue = RoundaboutPlan.Problem.TramTrack;
+                        return plan;
+                    }
+
                     cuts.Add(cut);
                 }
             }
@@ -240,6 +254,7 @@ namespace OpenSkylines.Simulation.Roads
             // The ring takes the class of the biggest road that joins it (but is never a motorway) and carries their utility lines.
             RoadClass ringClass = RoadClass.Local;
             var modules = new List<UndergroundModule>();
+            var overhead = OverheadWires.None;
             foreach (RoundaboutCut cut in cuts)
             {
                 if (cut.Crossings.Count == 0)
@@ -249,9 +264,11 @@ namespace OpenSkylines.Simulation.Roads
 
                 ringClass = Bigger(ringClass, cut.Section.Class);
                 modules.AddRange(cut.Section.Modules);
+                overhead |= cut.Section.Overhead & OverheadWires.Trolleybus;
             }
 
             CrossSection ring = RoundaboutDesign.RingSection(size, side, ringClass, modules);
+            ring.Overhead = overhead; // trolleybuses follow the wire round the ring
 
             // One node per arm, plus bends so no ring segment is more than a quarter turn.
             List<float> angles = RoundaboutDesign.RingNodeAngles(plan.ArmAngles, anticlockwise);
@@ -281,6 +298,9 @@ namespace OpenSkylines.Simulation.Roads
             // The roads, cut back to the ring. New pieces first, so their outer nodes are kept.
             foreach (RoundaboutCut cut in cuts)
             {
+                List<RoadBridgeSpan> bridges = ReadBridgeSpans(em, cut.Segment);
+                bool tunnelled = em.HasComponent<RoadTunnel>(cut.Segment);
+                RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(cut.Segment) : default;
                 foreach ((float t0, float t1) in OutsidePieces(cut))
                 {
                     Entity start = t0 <= 0f ? cut.Data.Start : armNode[cut.Arms[cut.Crossings.IndexOf(t0)]];
@@ -291,7 +311,13 @@ namespace OpenSkylines.Simulation.Roads
                     }
 
                     Bezier3 piece = cut.Data.Curve.Sub(t0, t1).WithEnds(Position(em, start), Position(em, end));
-                    CreateSegment(em, start, end, piece, cut.Section, cut.Data.Vertical);
+                    Entity kept = CreateSegment(em, start, end, piece, cut.Section, cut.Data.Vertical);
+                    CopyBridges(em, bridges, t0, t1, kept);
+                    if (tunnelled)
+                    {
+                        em.AddComponentData(kept, tunnel);
+                    }
+
                     touched.Add(start);
                     touched.Add(end);
                 }
@@ -340,6 +366,25 @@ namespace OpenSkylines.Simulation.Roads
             }
         }
 
+        /// <summary>Gives the piece of a cut road between t0 and t1 the parts of its bridges that fall on it.</summary>
+        static void CopyBridges(EntityManager em, List<RoadBridgeSpan> spans, float t0, float t1, Entity piece)
+        {
+            if (spans == null)
+            {
+                return;
+            }
+
+            DynamicBuffer<RoadBridgeSpan> kept = em.AddBuffer<RoadBridgeSpan>(piece);
+            foreach (RoadBridgeSpan s in spans)
+            {
+                float from = math.max(s.T0, t0), to = math.min(s.T1, t1);
+                if (to > from + 1e-5f)
+                {
+                    kept.Add(new RoadBridgeSpan { T0 = (from - t0) / (t1 - t0), T1 = (to - t0) / (t1 - t0), Type = s.Type, Above = s.Above });
+                }
+            }
+        }
+
         /// <summary>Distance of the curve at t from the ring's centre line on XZ (negative inside).</summary>
         static float Radial(in Bezier3 curve, float t, float3 centre, float radius) =>
             math.sqrt(Bezier3.DistanceSqXZ(curve.Position(t), centre)) - radius;
@@ -367,6 +412,7 @@ namespace OpenSkylines.Simulation.Roads
         {
             static int Rank(RoadClass r) => r switch
             {
+                RoadClass.Trunk => 4,
                 RoadClass.Motorway => 3,
                 RoadClass.Arterial => 3,
                 RoadClass.Collector => 2,

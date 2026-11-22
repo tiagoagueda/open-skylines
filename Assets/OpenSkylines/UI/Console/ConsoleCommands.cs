@@ -91,6 +91,7 @@ namespace OpenSkylines.UI
         static void RegisterBuiltIns()
         {
             RoadConsoleCommands.Register();
+            ParallelConsoleCommands.Register();
             RailConsoleCommands.Register();
             ZoningConsole.Register();
             AssetConsole.Register();
@@ -268,6 +269,8 @@ namespace OpenSkylines.UI
             AudioConsole.Register();
             TrafficConsoleCommands.Register();
             TransportConsoleCommands.Register();
+            UndergroundConsoleCommands.Register();
+            TunnelConsoleCommands.Register();
             // follow, view, citizencam, photo, screenshot, bookmark, camera.
             CameraCommands.Register();
             UtilityConsole.Register();

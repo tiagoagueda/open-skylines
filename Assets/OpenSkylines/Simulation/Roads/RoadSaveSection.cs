@@ -17,12 +17,15 @@ namespace OpenSkylines.Simulation.Roads
     /// lanes) and each node's junction outline. Version 1 roads load as the
     /// default local street. Version 3 adds each segment's vertical mode (follow
     /// the terrain, constant slope graded or elevated); older roads follow the terrain.
+    /// Version 4 adds each segment's bridge spans (curve parameters, type, arch
+    /// over the deck); elevated roads saved before get their bridges designed
+    /// afresh when drawn.
     /// </summary>
     [SaveSection]
     public sealed class RoadSaveSection : SaveSection
     {
         public override string Id => "core.roads";
-        public override int Version => 3;
+        public override int Version => 4;
         public override int Order => 100;
 
         public override ComponentType[] OwnedComponents => new[]
@@ -115,6 +118,23 @@ namespace OpenSkylines.Simulation.Roads
                 }
 
                 w.Out.Write((byte)s.Vertical);
+
+                if (em.HasBuffer<RoadBridgeSpan>(segment))
+                {
+                    DynamicBuffer<RoadBridgeSpan> spans = em.GetBuffer<RoadBridgeSpan>(segment, isReadOnly: true);
+                    w.Out.Write(spans.Length);
+                    foreach (RoadBridgeSpan span in spans)
+                    {
+                        w.Out.Write(span.T0);
+                        w.Out.Write(span.T1);
+                        w.Out.Write((byte)span.Type);
+                        w.Out.Write(span.Above);
+                    }
+                }
+                else
+                {
+                    w.Out.Write(-1);
+                }
             }
         }
 
@@ -214,6 +234,25 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     data.Vertical = (RoadVerticalMode)r.In.ReadByte();
                     em.SetComponentData(segment, data);
+                }
+
+                if (r.Version >= 4)
+                {
+                    int spans = r.In.ReadInt32();
+                    if (spans >= 0)
+                    {
+                        DynamicBuffer<RoadBridgeSpan> buffer = em.AddBuffer<RoadBridgeSpan>(segment);
+                        for (int k = 0; k < spans; k++)
+                        {
+                            buffer.Add(new RoadBridgeSpan
+                            {
+                                T0 = r.In.ReadSingle(),
+                                T1 = r.In.ReadSingle(),
+                                Type = (Core.Roads.Bridges.BridgeType)r.In.ReadByte(),
+                                Above = r.In.ReadByte(),
+                            });
+                        }
+                    }
                 }
             }
         }

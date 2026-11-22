@@ -32,11 +32,17 @@ namespace OpenSkylines.Core.Roads.Lanes
 
             /// <summary>Junction outline from the road editor, counter-clockwise; null to compute it here.</summary>
             public List<float2> Outline;
+
+            /// <summary>What the player set at this junction; null for the game's own choices.</summary>
+            public JunctionInput Junction;
         }
 
         public readonly List<Segment> Segments = new List<Segment>();
         public readonly List<Node> Nodes = new List<Node>();
         public TrafficSide Side = TrafficSide.Right;
+
+        /// <summary>The track trams keep to on a road with track both ways; normally the road's side.</summary>
+        public TrafficSide TramSide = TrafficSide.Right;
 
         /// <summary>The <c>RoadNetwork.Version</c> this input was read from.</summary>
         public uint RoadVersion;

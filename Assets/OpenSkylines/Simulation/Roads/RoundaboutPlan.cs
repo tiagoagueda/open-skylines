@@ -24,7 +24,7 @@ namespace OpenSkylines.Simulation.Roads
             /// <summary>Part of the ring would be in water.</summary>
             Water,
 
-            /// <summary>A road on a viaduct passes through the place.</summary>
+            /// <summary>A road on a bridge or in a tunnel passes through the place.</summary>
             OnStructure,
 
             /// <summary>A road passes so close to the ring that they would overlap without meeting.</summary>
@@ -35,6 +35,9 @@ namespace OpenSkylines.Simulation.Roads
 
             /// <summary>A junction just outside the ring would leave a stub of road too short to keep.</summary>
             JunctionTooClose,
+
+            /// <summary>A road with tram track reaches the ring, which has none to carry it on.</summary>
+            TramTrack,
         }
 
         public Problem Issue;

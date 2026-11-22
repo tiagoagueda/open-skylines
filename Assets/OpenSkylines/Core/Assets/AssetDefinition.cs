@@ -135,9 +135,11 @@ namespace OpenSkylines.Core.Assets
         public int BusBays;
         /// <summary>Bus stops: buses that can stop at once.</summary>
         public int StopBays;
+        /// <summary>Tram depots: trams it holds overnight.</summary>
+        public int TramBays;
 
         /// <summary>True when the asset has a [transport] table: a car park, a depot or a stop.</summary>
-        public bool HasTransport => ParkingSpaces != 0 || ParkingLevels != 0 || BusBays != 0 || StopBays != 0;
+        public bool HasTransport => ParkingSpaces != 0 || ParkingLevels != 0 || BusBays != 0 || StopBays != 0 || TramBays != 0;
 
         /// <summary>
         /// Vehicles only: what the vehicle is for (<see cref="VehicleRoles"/>): traffic
@@ -329,6 +331,7 @@ namespace OpenSkylines.Core.Assets
                 if (ParkingSpaces != 0) w.Set("parking_spaces", ParkingSpaces);
                 if (ParkingLevels != 0) w.Set("parking_levels", ParkingLevels);
                 if (BusBays != 0) w.Set("bus_bays", BusBays);
+                if (TramBays != 0) w.Set("tram_bays", TramBays);
                 if (StopBays != 0) w.Set("stop_bays", StopBays);
             }
 
@@ -461,6 +464,7 @@ namespace OpenSkylines.Core.Assets
             a.ParkingLevels = (int)Num(a.Id, transport, "parking_levels", a.ParkingSpaces > 0 ? 1 : 0);
             a.BusBays = (int)Num(a.Id, transport, "bus_bays", 0);
             a.StopBays = (int)Num(a.Id, transport, "stop_bays", 0);
+            a.TramBays = (int)Num(a.Id, transport, "tram_bays", 0);
 
             Dictionary<string, object> landmark = Table(a.Id, t, "landmark");
             if (landmark.TryGetValue("unique", out object unique))

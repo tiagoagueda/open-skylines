@@ -10,6 +10,7 @@ using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Underground;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -111,6 +112,7 @@ namespace OpenSkylines.Tests
         {
             m_World.Dispose();
             GameSetup.Current = m_Setup;
+            MapSession.Close();
         }
 
         int Count<T>()
@@ -228,6 +230,82 @@ namespace OpenSkylines.Tests
             Assert.That(plan.Issue, Is.EqualTo(RoundaboutPlan.Problem.JunctionTooClose));
         }
 
+        /// <summary>Flat ground at 20 m with a 40 m hill at the origin.</summary>
+        sealed class Hill : IHeightSource
+        {
+            public void FillTile(in MapDefinition map, TileKey key, float[] heights)
+            {
+                int step = 1 << key.Level;
+                for (int j = 0; j < HeightTile.Size; j++)
+                for (int i = 0; i < HeightTile.Size; i++)
+                {
+                    int gi = math.min(((key.X << HeightTile.Shift) + i) * step, map.SamplesX - 1);
+                    int gj = math.min(((key.Z << HeightTile.Shift) + j) * step, map.SamplesZ - 1);
+                    float2 p = map.Min + new float2(gi, gj) * map.CellSize;
+                    heights[(j << HeightTile.Shift) + i] = 20f + 40f * math.exp(-math.lengthsq(p) / (120f * 120f));
+                }
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        void TunnelThroughAHill()
+        {
+            MapSession.Open(new TerrainMap(MapDefinition.Create(2048f, 2048f, 8f), new Hill()), "Hill");
+            Assert.That(RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0)), null,
+                RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.ScenarioEditor, out _, out _), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ATunnelUnderTheRingIsNotCut()
+        {
+            TunnelThroughAHill();
+            uint version = RoadNetworkEditor.GetVersion(Em);
+            Assert.That(Build(float3.zero, RoundaboutSize.SingleLane, out RoundaboutPlan plan), Is.False);
+            Assert.That(plan.Issue, Is.EqualTo(RoundaboutPlan.Problem.OnStructure));
+            Assert.That(RoadNetworkEditor.GetVersion(Em), Is.EqualTo(version));
+        }
+
+        [Test]
+        public void ARingOnATunnelsApproachKeepsHowTheTunnelWasBuilt()
+        {
+            TunnelThroughAHill();
+            Assert.That(Build(new float3(-350, 0, 0), RoundaboutSize.SingleLane, out _), Is.True);
+            var roads = Segments().Where(s => !RoundaboutDesign.IsRing(s.section)).ToList();
+            Assert.That(roads.Count, Is.EqualTo(2));
+            foreach (var (entity, _, _) in roads)
+            {
+                Assert.That(Em.HasComponent<RoadTunnel>(entity), "the cut pieces keep the tunnel's method and layout");
+            }
+        }
+
+        [Test]
+        public void TramTrackIsRefused()
+        {
+            CrossSection section = RoadPresets.Get(RoadPresets.LocalStreet);
+            section.Lanes.Add(new LaneSpec(LaneType.LightRail, LaneDirection.Forward));
+            Assert.That(RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(-150, 0, 0), new float3(150, 0, 0)), section,
+                TerraformContext.ScenarioEditor, out _), Is.EqualTo(1));
+            Assert.That(Build(float3.zero, RoundaboutSize.SingleLane, out RoundaboutPlan plan), Is.False);
+            Assert.That(plan.Issue, Is.EqualTo(RoundaboutPlan.Problem.TramTrack));
+        }
+
+        [Test]
+        public void TrolleybusWiresGoRoundTheRing()
+        {
+            CrossSection section = RoadPresets.Get(RoadPresets.LocalStreet);
+            section.Overhead = OverheadWires.Trolleybus;
+            Assert.That(RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(-150, 0, 0), new float3(150, 0, 0)), section,
+                TerraformContext.ScenarioEditor, out _), Is.EqualTo(1));
+            Assert.That(Build(float3.zero, RoundaboutSize.SingleLane, out _), Is.True);
+            foreach (var (_, _, ring) in Segments().Where(s => RoundaboutDesign.IsRing(s.section)))
+            {
+                Assert.That(ring.Overhead, Is.EqualTo(OverheadWires.Trolleybus));
+            }
+        }
+
         [Test]
         public void LeftHandTrafficGoesRoundClockwise()
         {
@@ -276,7 +354,7 @@ namespace OpenSkylines.Tests
             Assert.That(nodes.Count, Is.EqualTo(4));
             foreach (Intersection node in nodes)
             {
-                Assert.That(node.GiveWayLanes.Count, Is.EqualTo(1), "the one lane coming in from the road");
+                Assert.That(node.YieldLanes.Count, Is.EqualTo(1), "the one lane coming in from the road");
 
                 // No turn from the ring onto the ring back the way it came: it is one-way.
                 foreach (int lane in traffic.IncomingLanes(node.Id))

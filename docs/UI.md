@@ -128,7 +128,8 @@ water, sewage and storm drains (`UtilityHud`) are folded too, one menu each
 with their families and the remove tool; their map modes, with groundwater,
 are in the overlay list.
 Parking and buses (`TransportHud`) are two more menus: surface, multi-storey
-and underground car parks; and bus depot, stop, stop with a shelter, bus line;
+and underground car parks; and bus depot, stop, stop with a shelter, tram
+depot (pictogram: tram front), bus line;
 each with the remove tool.
 
 A system with a panel of its own (politics, budgets, advisors) registers it

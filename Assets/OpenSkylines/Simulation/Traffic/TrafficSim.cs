@@ -34,6 +34,10 @@ namespace OpenSkylines.Simulation.Traffic
         public int EditRemovals;
         public int GridlocksFound;
         public double TripSeconds;
+
+        /// <summary>Vehicles that went through a toll barrier or gantry, and what they paid in cents.</summary>
+        public int TollsPaid;
+        public long TollCents;
     }
 
     /// <summary>
@@ -171,7 +175,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Stats.TripsAdded++;
             profile ??= AgentProfile.For(mode);
-            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist);
+            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist, null, profile.LaneFilter);
             if (route == null)
             {
                 Stats.NoRoute++;
@@ -382,7 +386,7 @@ namespace OpenSkylines.Simulation.Traffic
                 Route route = null;
                 if (Map(laneId, along, out int startLane, out float startDist) && Map(previous.EndLane, previous.EndDistance, out int endLane, out float endDist))
                 {
-                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist);
+                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, previous.Profile.LaneFilter);
                     agent.EndLane = endLane;
                     agent.EndDistance = endDist;
                 }
@@ -1079,6 +1083,13 @@ namespace OpenSkylines.Simulation.Traffic
             m_TurnUsers[turn.Id]++;
             if (agent.IsVehicle)
             {
+                int toll = m_Network.Intersections[turn.Intersection].TollCents;
+                if (toll > 0)
+                {
+                    Stats.TollCents += toll;
+                    Stats.TollsPaid++;
+                }
+
                 m_Reserved[turn.ToLane] += agent.Profile.Footprint;
             }
 
@@ -1125,12 +1136,14 @@ namespace OpenSkylines.Simulation.Traffic
                 case IntersectionControl.StopSign:
                 {
                     bool mustStop = !walking && node.MustStop(turn.FromLane);
-                    if (mustStop && (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)StopTicks))
+                    int stopTicks = node.StopTicks > 0 ? node.StopTicks : StopTicks;
+                    if (mustStop && (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)stopTicks))
                     {
                         return WaitReason.StopSign;
                     }
 
-                    if (mustStop && YieldsTo(agent, turn, waiting, other => !other.IsVehicle || !node.MustStop(m_Network.Turns[other.RequestedTurn].FromLane)))
+                    bool givesWay = mustStop || !walking && node.MustYield(turn.FromLane);
+                    if (givesWay && YieldsTo(agent, turn, waiting, other => !other.IsVehicle || HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1151,8 +1164,8 @@ namespace OpenSkylines.Simulation.Traffic
                     }
 
                     // Entries give way to traffic on the ring: waiting at the node, or about to reach it.
-                    if (node.MustGiveWay(turn.FromLane) &&
-                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !node.MustGiveWay(m_Network.Turns[other.RequestedTurn].FromLane)) ||
+                    if (node.MustYield(turn.FromLane) &&
+                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
                          RingTrafficComing(node, turn)))
                     {
                         return WaitReason.GiveWay;
@@ -1195,6 +1208,9 @@ namespace OpenSkylines.Simulation.Traffic
             agent.BlockedLane = -1;
             return WaitReason.None;
         }
+
+        /// <summary>Whether a lane is on the major road of a priority junction (neither stop nor yield sign).</summary>
+        static bool HasPriority(Intersection node, int lane) => !node.MustStop(lane) && !node.MustYield(lane);
 
         /// <summary>Whether another waiting agent with a conflicting turn, matching <paramref name="hasPriority"/>, goes first.</summary>
         bool YieldsTo(TrafficAgent agent, Turn turn, List<int> waiting, Func<TrafficAgent, bool> hasPriority)
@@ -1248,7 +1264,7 @@ namespace OpenSkylines.Simulation.Traffic
             foreach (int id in node.Turns)
             {
                 Turn ringTurn = m_Network.Turns[id];
-                if (node.MustGiveWay(ringTurn.FromLane) || !turn.ConflictsWith(ringTurn.Id))
+                if (node.MustYield(ringTurn.FromLane) || !turn.ConflictsWith(ringTurn.Id))
                 {
                     continue;
                 }
@@ -1461,7 +1477,7 @@ namespace OpenSkylines.Simulation.Traffic
                 int lane = agent.CurrentStep.Traversable;
                 float distance = CurrentDistance(agent);
                 Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance,
-                    new[] { agent.RequestedTurn });
+                    new[] { agent.RequestedTurn }, agent.Profile.LaneFilter);
                 if (route == null || route.Steps.Count < 2)
                 {
                     continue;
