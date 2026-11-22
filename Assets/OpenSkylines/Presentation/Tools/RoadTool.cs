@@ -119,14 +119,22 @@ namespace OpenSkylines.Presentation.Tools
 
         /// <summary>
         /// How high above the ground new road ends stand where they do not join a
-        /// road, in metres (constant slopes only). Set by [ and ] while drawing, the
-        /// roads menu and the <c>road height</c> console command.
+        /// road, in metres (constant slopes only); below the ground (negative)
+        /// when tunnelling, down to <see cref="RoadShape.MaxDepth"/>, so a road
+        /// can start or end underground, e.g. low on the shore of a river it
+        /// tunnels under. Set by [ and ] while drawing, the roads menu and the
+        /// <c>road height</c> console command.
         /// </summary>
         public static float Elevation
         {
-            get => s_Elevation;
-            set => s_Elevation = math.clamp(math.round(value), 0f, RoadShape.MaxElevation);
+            get => Vertical.Tunnels() ? s_Elevation : math.max(0f, s_Elevation);
+            set => s_Elevation = math.clamp(math.round(value), Vertical.Tunnels() ? -RoadShape.MaxDepth : 0f, RoadShape.MaxElevation);
         }
+
+        /// <summary>Where new road ends stand, in words: so far above or below the ground.</summary>
+        public static string ElevationText() => Elevation < 0f
+            ? Translations.T("New road ends {0} below the ground.", DisplayUnits.Length(-Elevation))
+            : Translations.T("New road ends {0} above the ground.", DisplayUnits.Length(Elevation));
 
         static float s_Elevation;
 
@@ -732,7 +740,7 @@ namespace OpenSkylines.Presentation.Tools
             string mode = Translations.T("{0} (G to change).", VerticalName(Vertical));
             if (Vertical != RoadVerticalMode.FollowTerrain)
             {
-                mode += " " + Translations.T("New ends {0} above the ground ([ and ] to change).", DisplayUnits.Length(Elevation));
+                mode += " " + ElevationText() + " " + Translations.T("([ and ] to change; below the ground in tunnel mode).");
             }
 
             if (Vertical.Elevates())

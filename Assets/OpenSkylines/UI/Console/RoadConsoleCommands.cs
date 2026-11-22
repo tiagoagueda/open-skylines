@@ -247,13 +247,13 @@ namespace OpenSkylines.UI
             {
                 if (!float.TryParse(word, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float metres))
                 {
-                    return Translations.T("Height in metres above the ground, 0 to {0}.", RoadShape.MaxElevation);
+                    return Translations.T("Height in metres above the ground, 0 to {0}; in tunnel mode down to -{1}, below the ground.", RoadShape.MaxElevation, RoadShape.MaxDepth);
                 }
 
                 RoadTool.Elevation = metres;
             }
 
-            return Translations.T("New road ends {0} above the ground.", DisplayUnits.Length(RoadTool.Elevation));
+            return RoadTool.ElevationText();
         }
 
         /// <summary>Shows or sets how the road tool's tunnels are dug.</summary>
