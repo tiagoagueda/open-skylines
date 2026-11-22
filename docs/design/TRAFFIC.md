@@ -144,9 +144,12 @@ room. Requests are served in the order they were made, then by agent id.
   for a long time, as it does in real life. Vehicles give way to pedestrians
   waiting at the crossings on the arms where the ruleset says so. Rulesets with
   `roundabout_priority = "entering"` (old French circles) turn this round: the
-  ring gives way to entries, whatever the junction priority rule, and stops
-  after 4 s of waiting, or a full circle would lock solid behind an entry with
-  no room to go. Routes add 2 s for each give-way.
+  ring gives way to entries, whatever the junction priority rule. Such circles
+  fill up and lock solid, so an entry never takes the ring's last room for a
+  car, an entry that has waited a minute longer than another gets the next
+  room, and the ring doesn't wait for an entry with no room, nor for any
+  longer than 4 s. They still carry less than the usual rule. Routes add 2 s
+  for each give-way.
 
 **The ruleset's rules.** `Rules.Activate` puts the three priority rules
 (`junction_priority`, `roundabout_priority`,

@@ -80,6 +80,9 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>A vehicle moving slower than this counts as moving at it when judging a gap.</summary>
         const float MinGapSpeed = 2f;
 
+        /// <summary>Roundabouts where entering traffic goes first: an entry waiting this much longer than another gets the next room on the ring.</summary>
+        static readonly int EntryTurnTicks = 60 * SimConstants.TicksPerSecond;
+
         /// <summary>A cycle of full lanes, each front vehicle waiting this long for room, is a gridlock.</summary>
         public static readonly int GridlockTicks = 20 * SimConstants.TicksPerSecond;
 
@@ -1166,11 +1169,12 @@ namespace OpenSkylines.Simulation.Traffic
                     }
 
                     // Entries give way to the ring (or, where entering traffic goes first, the ring to entries):
-                    // to traffic waiting at the node, or about to reach it. A ring that gives way would lock
-                    // solid behind an entry with no room to go, so it stops giving way after a while.
+                    // to traffic waiting at the node, or about to reach it. A ring that gives way doesn't wait
+                    // for an entry that has no room to go, nor for any for longer than a while.
                     bool patienceOver = node.RingGivesWay && Tick - agent.RequestTick > (ulong)GiveWayPatienceTicks;
                     if (node.MustYield(turn.FromLane) && !patienceOver &&
-                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
+                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !(node.RingGivesWay && other.Waiting == WaitReason.NoRoom) &&
+                             !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
                          PriorityTrafficComing(node, turn)))
                     {
                         return WaitReason.GiveWay;
@@ -1208,10 +1212,70 @@ namespace OpenSkylines.Simulation.Traffic
                     agent.BlockedLane = turn.ToLane;
                     return WaitReason.NoRoom;
                 }
+
+                if (node.RingGivesWay && !node.MustYield(turn.FromLane) && IsRingThatGivesWay(turn.ToLane) &&
+                    !MayTakeRoomOnTheRing(agent, turn.ToLane))
+                {
+                    agent.BlockedLane = -1; // waiting for the ring, not part of a cycle of full lanes
+                    return WaitReason.NoRoom;
+                }
             }
 
             agent.BlockedLane = -1;
             return WaitReason.None;
+        }
+
+        /// <summary>Whether a lane is part of a roundabout's ring that gives way to entering traffic.</summary>
+        bool IsRingThatGivesWay(int lane)
+        {
+            Intersection end = m_Network.Intersections[m_Network.Lanes[lane].To];
+            return end.RingGivesWay && end.MustYield(lane);
+        }
+
+        /// <summary>
+        /// Where entering traffic goes first, a ring would fill to the last place and lock
+        /// solid: nobody on it could move up. An entry therefore leaves room for one car
+        /// somewhere on the ring ("bubble" flow control), counting itself on
+        /// <paramref name="lane"/>, the ring lane it enters. And it leaves the room to an
+        /// entry that has waited <see cref="EntryTurnTicks"/> longer, or the entry just
+        /// after a busy exit would take every place and starve the others.
+        /// </summary>
+        bool MayTakeRoomOnTheRing(TrafficAgent agent, int lane)
+        {
+            float spare = AgentProfile.Car.Footprint;
+            bool roomLeft = false;
+            var ring = new List<int> { lane };
+            for (int i = 0; i < ring.Count; i++)
+            {
+                int at = ring[i];
+                float taken = m_Reserved[at] + (at == lane ? agent.Profile.Footprint : 0f);
+                roomLeft |= m_Network.Lanes[at].Length - taken >= spare;
+
+                int end = m_Network.Lanes[at].To;
+                foreach (int id in m_Waiting[end])
+                {
+                    TrafficAgent other = m_Agents[id];
+                    if (other.Waiting == WaitReason.NoRoom && other.IsVehicle && other.RequestTick + (ulong)EntryTurnTicks < agent.RequestTick)
+                    {
+                        Turn wanted = m_Network.Turns[other.RequestedTurn];
+                        if (!m_Network.Intersections[end].MustYield(wanted.FromLane) && IsRingThatGivesWay(wanted.ToLane))
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                foreach (int id in m_Network.Intersections[m_Network.Lanes[at].To].Turns)
+                {
+                    Turn onward = m_Network.Turns[id];
+                    if (onward.FromLane == at && !ring.Contains(onward.ToLane) && IsRingThatGivesWay(onward.ToLane))
+                    {
+                        ring.Add(onward.ToLane);
+                    }
+                }
+            }
+
+            return roomLeft;
         }
 
         /// <summary>Whether a lane is on the major road of a priority junction (neither stop nor yield sign).</summary>
@@ -1276,6 +1340,12 @@ namespace OpenSkylines.Simulation.Traffic
 
                 int lane = ringTurn.FromLane;
                 float laneLength = m_Network.Lanes[lane].Length;
+                List<int> queue = m_Queues[m_Network.LaneTraversable(lane)];
+                if (node.RingGivesWay && queue.Count > 0 && m_Agents[queue[0]].Waiting == WaitReason.NoRoom)
+                {
+                    continue; // an entry with no room can't go, nor can anyone behind it
+                }
+
                 if (ApproachingWithin(m_Network.LaneTraversable(lane), laneLength, 0f, ringTurn.Id))
                 {
                     return true;
