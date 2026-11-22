@@ -657,6 +657,7 @@ namespace OpenSkylines.Simulation.Transport
 
             if (vehicleType != null)
             {
+                TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
                 TransitVehicleType type = TransitVehicleCatalog.Type(vehicleType);
                 if (type == null)
                 {
@@ -700,9 +701,115 @@ namespace OpenSkylines.Simulation.Transport
 
                 line.PeakMinutes = (ushort)peak;
                 line.OffPeakMinutes = (ushort)off;
+
+                // Peak and off-peak minutes replace a timetable set period by period.
+                if (em.HasBuffer<BusLinePeriod>(e))
+                {
+                    em.GetBuffer<BusLinePeriod>(e).Clear();
+                }
             }
 
             em.SetComponentData(e, line);
+            Bump(em);
+            return null;
+        }
+
+        /// <summary>A line's timetable: its own periods, else the peak and off-peak minutes, else the standard one.</summary>
+        public static Timetable TimetableOf(EntityManager em, Entity e, BusLine line)
+        {
+            if (em.HasBuffer<BusLinePeriod>(e))
+            {
+                Timetable own = BusLinePeriod.ToTimetable(em.GetBuffer<BusLinePeriod>(e, true));
+                if (own != null)
+                {
+                    return own;
+                }
+            }
+
+            return line.MakeTimetable();
+        }
+
+        /// <summary>
+        /// Gives a line its own timetable, period by period (null: back to the
+        /// standard one). Returns null, or why not.
+        /// </summary>
+        public static string SetLineTimetable(EntityManager em, int number, Timetable timetable)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return Translations.Mark("There is no such line.");
+            }
+
+            if (timetable != null)
+            {
+                for (int d = 0; d < 3; d++)
+                {
+                    foreach (ServicePeriod p in timetable.Periods((ServiceDay)d))
+                    {
+                        if (p.HeadwaySeconds != 0 && (p.HeadwaySeconds < 60 || p.HeadwaySeconds > 240 * 60))
+                        {
+                            return Translations.Mark("Headways run from 1 to 240 minutes.");
+                        }
+
+                        if (p.EndMinute > 24 * 60)
+                        {
+                            return Translations.Mark("A day's service ends by midnight.");
+                        }
+                    }
+                }
+            }
+
+            DynamicBuffer<BusLinePeriod> periods = em.HasBuffer<BusLinePeriod>(e) ? em.GetBuffer<BusLinePeriod>(e) : em.AddBuffer<BusLinePeriod>(e);
+            BusLinePeriod.Write(periods, timetable);
+            BusLine line = em.GetComponentData<BusLine>(e);
+            line.PeakMinutes = 0;
+            line.OffPeakMinutes = 0;
+            em.SetComponentData(e, line);
+            Bump(em);
+            return null;
+        }
+
+        /// <summary>
+        /// Gives a line a new list of stops (each found within
+        /// <paramref name="radius"/> of its point), in order: to add, drop or
+        /// reorder stops. Returns null, or why not.
+        /// </summary>
+        public static string SetLineStops(EntityManager em, int number, IReadOnlyList<float3> stopPoints, float radius)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return Translations.Mark("There is no such line.");
+            }
+
+            var stops = new List<Entity>();
+            foreach (float3 p in stopPoints)
+            {
+                Entity stop = FindFacility(em, p, radius, t => t.Kind == TransportFacilityKind.BusStop);
+                if (stop == Entity.Null)
+                {
+                    return Translations.Mark("Every point of a line must be a bus stop.");
+                }
+
+                if (stops.Count == 0 || stops[stops.Count - 1] != stop)
+                {
+                    stops.Add(stop);
+                }
+            }
+
+            if (stops.Count < 2)
+            {
+                return Translations.Mark("A line needs at least two stops.");
+            }
+
+            DynamicBuffer<BusLineStop> buffer = em.GetBuffer<BusLineStop>(e);
+            buffer.Clear();
+            foreach (Entity stop in stops)
+            {
+                buffer.Add(new BusLineStop { Stop = stop });
+            }
+
             Bump(em);
             return null;
         }

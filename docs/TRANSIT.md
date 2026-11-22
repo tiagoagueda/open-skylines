@@ -30,6 +30,77 @@ Code: `Core/Transit` (plain .NET, tested by `dotnet test DotNet/OpenSkylines.Pur
 | Operator | `TransitOperator` | Municipal company, concession (gross or net cost), or authority |
 | Fares | `FareRules` | Flat, distance or free; integrated tickets, monthly passes, concessions by age and study |
 
+## Choosing a line's vehicle
+
+Each line picks one vehicle type from the vehicles of its mode
+(`TransitVehicleCatalog.ChoicesFor`). Buses: the 12 m city bus, the 18 m
+articulated bus, the electric midibus (`bus.midi`) and minibus
+(`bus.mini`, for quiet lines and narrow streets); trolleybuses and the four
+trams for their lines. Vehicles of other packages join by their role
+(`bus`, `trolleybus`, `coach`, `tram`, `metro`) when the asset catalog
+loads (`TransitVehicleCatalog.Refresh`), with the asset id as their id.
+
+What the choice changes, all from the vehicle's asset:
+
+- **Capacity and comfort**: seats and standing room; crowding above the
+  comfort load slows boarding.
+- **Stops**: door channels and boarding seconds set the dwell, so a
+  one-door minibus stands longer per passenger than a three-door bus, and
+  the round takes longer.
+- **Traffic**: the buses take the vehicle's length in the lane and its
+  acceleration (`BusService.ProfileOf`), and are drawn as its model. Buses
+  out on the road when the vehicle changes finish their leg as they were.
+- **Money**: running cost per km (energy at fleet prices, maintenance) and
+  per hour (the driver), and the fixed yearly cost per vehicle (the price
+  over its life, yearly maintenance, insurance), which the municipality
+  pays monthly for its own company's fleet with spares.
+- **Range**: a battery bus does its range on a charge (overnight at the
+  depot). Not enforced on the road yet; the fleet estimate counts the
+  vehicles a line needs so none runs out in a day.
+
+`FleetEstimate` (Core/Transit/LineEconomics.cs) works out, for a line's
+round (`LineGeometry`, from the legs the buses learnt, or from the stops
+before any has run) and timetable, what each vehicle would take: the round
+with its dwells and rests, vehicles at the busiest headway, vehicles the
+range needs (a weekday's kilometres over 85 % of a charge), the fleet with
+one spare in ten, comfortable places an hour at peak, a year's running and
+fixed costs (251 weekdays, 52 Saturdays, 62 Sundays and holidays), what
+buying the fleet costs, CO₂, and the cost per place-km. The lines panel
+shows one card per vehicle; `bus vehicles <line>` lists them.
+
+## Timetables by time of day
+
+A line's timetable is a list of service periods (from, to, headway) for
+weekdays, Saturdays and Sundays/holidays, saved with the line
+(`BusLinePeriod`, save version 3). Lines from older saves, or set with
+`bus timetable ... every|peak`, keep the peak and off-peak minutes until
+given periods. Presets: frequent, urban (the standard), suburban, rural
+(`Timetable.Preset`). Edits (`Timetable.SetHeadway`, `Split`,
+`MergeWithNext`, `MoveBoundary`, `CopyDay`) keep periods at least 30
+minutes long, inside the day and not overlapping; headways step through
+the usual clock-face intervals (2, 3, 4, 5, 6, 7½, 8, 10, 12, 15, 20, 30,
+40, 60, 90 and 120 minutes, then none).
+
+## The lines panel
+
+`UI/Hud/LinesPanel.cs`, on B or from the buses menu. Pictograms first,
+names and explanations in tooltips; it reads the lines and the running
+service and acts only through commands:
+
+| Part | Pictograms |
+| --- | --- |
+| Lines | A chip per line in its colour, with its mode; plus starts the line tool |
+| Line | Number badge; loop or there and back; operator (municipal company, gross or net concession); close |
+| Vehicle | A card per vehicle of the line's mode: length, electric, places, fleet needed, yearly cost, CO₂ (tonnes a year), and a battery figure when the range needs more vehicles. The chosen one is lit |
+| Buses | Fewer, the number running, more; what the timetable needs at peak (a warning when fewer run); the round in minutes |
+| Timetable | Presets; weekday, Saturday and Sunday; the day as 24 hours shaded by frequency; per period: earlier or later, more or less often, split, join; same as weekdays; no service |
+| Stops | In order, with the distance to the next: show it, call earlier or later, call next at the bus stop nearest the middle of the screen, stop calling there |
+| Yesterday (or today so far) | Riders, load, average wait, left behind, fares, costs, the share fares cover (amber under 25 %), busiest hour, and the load hour by hour (amber where vehicles ran crowded) |
+
+Commands: `SetBusLineServiceCommand` (vehicle, shape, operator),
+`SetBusLineBusesCommand`, `SetBusLineTimetableCommand`,
+`SetBusLineStopsCommand`, `RemoveBusLineCommand`.
+
 ## Running a line (buses)
 
 Each bus leaves its depot for the first terminus and serves the round:
@@ -205,9 +276,10 @@ Road shipments of the economy become vehicles (`Deliveries`,
 
 ## Next
 
-- The bus line tool: shape, timetable, vehicle and operator in the panel;
-  line colours and stop pictograms on the map; a line info panel with the
-  hourly charts.
+- Line colours and stop pictograms on the map; picking a line on the map
+  opens it in the lines panel.
+- Battery range on the road for battery buses: charging at termini or a
+  mid-day return to the depot; mixed fleets on one line.
 - Wires drawn over the roads and a switch for the trolleybus poles at the
   end of the wires; tram stops on islands in the middle of the road; tram
   loops and crossovers at termini (today a tram turns like a bus).

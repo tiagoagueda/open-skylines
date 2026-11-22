@@ -78,6 +78,8 @@ namespace OpenSkylines.Commands
             { typeof(SetBusLineBusesCommand), Permissions.TransportLines },
             { typeof(RemoveBusLineCommand), Permissions.TransportLines },
             { typeof(SetBusLineServiceCommand), Permissions.TransportLines },
+            { typeof(SetBusLineTimetableCommand), Permissions.TransportLines },
+            { typeof(SetBusLineStopsCommand), Permissions.TransportLines },
 
             // Money.
             { typeof(SetTaxRateCommand), Permissions.FinanceTaxes },

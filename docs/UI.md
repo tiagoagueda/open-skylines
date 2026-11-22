@@ -132,6 +132,11 @@ and underground car parks; and bus depot, stop, stop with a shelter, tram
 depot (pictogram: tram front), bus line;
 each with the remove tool.
 
+The lines and timetables panel (`LinesPanel`, B, also in the buses menu)
+is one: every public transport line, its vehicle with what each choice
+would need and cost, its timetable period by period, its stops and its
+figures (see [TRANSIT.md](TRANSIT.md), "The lines panel").
+
 A system with a panel of its own (politics, budgets, advisors) registers it
 with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:
 the HUD hosts it in its layer, so it blocks the tools under it, and the

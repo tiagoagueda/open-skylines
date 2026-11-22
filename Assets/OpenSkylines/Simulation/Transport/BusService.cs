@@ -516,6 +516,11 @@ namespace OpenSkylines.Simulation.Transport
                 profile.MaxSpeed = math.min(profile.MaxSpeed, (float)(model.MaxSpeedKmh / 3.6));
             }
 
+            if (type.AccelerationMs2 > 0f)
+            {
+                profile.Accel = math.min(type.AccelerationMs2, 1.5f);
+            }
+
             if (type.Mode == TransitMode.Tram)
             {
                 profile.LaneFilter = lane => lane.Wired && Traction.GaugeFits(type.GaugeMm, lane.GaugeMm) && Traction.Climbs(type, lane.GradePermille);
