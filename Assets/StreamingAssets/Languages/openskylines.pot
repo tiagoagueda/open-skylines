@@ -1778,6 +1778,62 @@ msgstr ""
 msgid "Trolleybus wires"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Angled parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Perpendicular parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Parallel parking"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Bays for disabled drivers"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Charging bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Loading bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Taxi rank"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Police bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Ambulance bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Parking bays"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "AC charger, 22 kW: a few hours"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "DC charger, 50 kW: under an hour"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "DC charger, 150 kW: a short stop, needs medium voltage"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "AC charger, 7.4 kW: long stays"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -3556,7 +3612,7 @@ msgid "Use: traffic trips, traffic demo, traffic detail view, traffic stats or t
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Parking: bays on the kerb and in car parks and how full they are, the car parks, placing one where the camera looks, or removing it."
+msgid "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -3568,7 +3624,7 @@ msgid "Public transport and deliveries: how today's trips were made, riders, far
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: parking stats, parking list, parking place surface|garage|underground [levels] or parking remove."
+msgid "Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels] or parking remove."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -3776,6 +3832,11 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "Kerb: {0} of {1} bays taken · car parks: {2} of {3} · {4} cars on their way to a bay · {5} parked so far, {6} found no bay near, {7} lost their bay · charges {8}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} electric cars, {1} % charged on average · {2} plugged in at {3} kerb chargers ({4} kW now) · {5} charged at their destination, {6} stopped on the way, {7} found no free charger, {8} ran flat · kerb {9} kWh, home {10} kWh, work {11} kWh · charging fees {12}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -4443,6 +4504,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Constant slope, elevated where high (G)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} per 100 m"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs

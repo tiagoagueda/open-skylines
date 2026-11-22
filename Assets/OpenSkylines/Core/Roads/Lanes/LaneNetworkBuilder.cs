@@ -85,6 +85,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Surface = spec.Surface,
                         Allowed = spec.Type.Allowed(),
                         Turns = spec.Turns,
+                        Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
                         Overhead = seg.Section.Overhead,
                         GaugeMm = spec.Type == LaneType.LightRail ? seg.Section.TrackGaugeMm : 0,
                         Curve = curve,

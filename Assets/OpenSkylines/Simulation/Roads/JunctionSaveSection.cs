@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Transport;
 using Unity.Entities;
 
 namespace OpenSkylines.Simulation.Roads
@@ -9,14 +10,15 @@ namespace OpenSkylines.Simulation.Roads
     /// <summary>
     /// What the player set on roads beyond their shape and lanes: junction control,
     /// right of way, crossings, signal timings and tolls per node, and the wires
-    /// over each segment and the gauge of its tram track (version 2). Kept apart from core.roads so each can change on its own;
+    /// over each segment, the gauge of its tram track (version 2) and the layout
+    /// and reserved bays of its kerb parking (version 3). Kept apart from core.roads so each can change on its own;
     /// read after it, since it refers to its nodes and segments.
     /// </summary>
     [SaveSection]
     public sealed class JunctionSaveSection : SaveSection
     {
         public override string Id => "core.junctions";
-        public override int Version => 2;
+        public override int Version => 3;
         public override int Order => 101;
 
         public override void Write(SaveWriter w)
@@ -71,7 +73,7 @@ namespace OpenSkylines.Simulation.Roads
                 if (em.HasComponent<RoadCrossSectionInfo>(segment))
                 {
                     RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
-                    if (info.Overhead != OverheadWires.None || info.TrackGaugeMm != 0)
+                    if (info.Overhead != OverheadWires.None || info.TrackGaugeMm != 0 || !info.Kerb.Equals(default(KerbParking)))
                     {
                         wired.Add(segment);
                     }
@@ -85,6 +87,14 @@ namespace OpenSkylines.Simulation.Roads
                 RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
                 w.Out.Write((byte)info.Overhead);
                 w.Out.Write(info.TrackGaugeMm);
+                w.Out.Write((byte)info.Kerb.Layout);
+                w.Out.Write(info.Kerb.Disabled);
+                w.Out.Write(info.Kerb.EvCharging);
+                w.Out.Write(info.Kerb.Loading);
+                w.Out.Write(info.Kerb.Taxi);
+                w.Out.Write(info.Kerb.Police);
+                w.Out.Write(info.Kerb.Ambulance);
+                w.Out.Write((byte)info.Kerb.Charger);
             }
         }
 
@@ -134,10 +144,27 @@ namespace OpenSkylines.Simulation.Roads
                 Entity segment = r.ReadEntity();
                 var wires = (OverheadWires)r.In.ReadByte();
                 ushort gauge = r.Version >= 2 ? r.In.ReadUInt16() : (ushort)0;
+                KerbParking kerb = default;
+                if (r.Version >= 3)
+                {
+                    kerb = new KerbParking
+                    {
+                        Layout = (ParkingLayout)r.In.ReadByte(),
+                        Disabled = r.In.ReadByte(),
+                        EvCharging = r.In.ReadByte(),
+                        Loading = r.In.ReadByte(),
+                        Taxi = r.In.ReadByte(),
+                        Police = r.In.ReadByte(),
+                        Ambulance = r.In.ReadByte(),
+                        Charger = (ChargerKind)r.In.ReadByte(),
+                    };
+                }
+
                 if (em.HasComponent<RoadCrossSectionInfo>(segment))
                 {
                     RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
                     info.Overhead = wires;
+                    info.Kerb = kerb;
                     info.TrackGaugeMm = gauge;
                     em.SetComponentData(segment, info);
                 }

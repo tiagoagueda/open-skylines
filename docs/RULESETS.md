@@ -265,6 +265,11 @@ transport_facilities = {
   bus_shelter = { cost = 12000, upkeep = 600 },
   parking_fee_per_hour = 1.00,          -- municipal car parks
   street_parking_fee_per_hour = 0,      -- the kerbs
+  charging_fee_per_kwh = 0.35,          -- municipal kerb chargers, AC (7.4 and 22 kW)
+  fast_charging_fee_per_kwh = 0.55,     -- DC (50 and 150 kW)
+  ev_share = 0.10,                      -- private cars that are electric
+  home_charger_share = 0.60,            -- electric cars with a wallbox at home
+  work_charger_share = 0.25,            -- ... and a charger at work
 },
 ```
 
@@ -277,6 +282,11 @@ Building costs are in euros (`cost_per_space` for each bay on a level,
 keeps the game's defaults, which are the ones above. A car parked in a
 municipal car park, or on a kerb where `street_parking_fee_per_hour` is set,
 pays the charge for its stay into the municipal budget (`fee:parking`).
+An electric car that charges at a kerb charger pays for the energy it took,
+at `charging_fee_per_kwh` on AC or `fast_charging_fee_per_kwh` on DC, into
+`fee:charging`. `ev_share` is the share of private cars that are electric;
+`home_charger_share` and `work_charger_share` say how many of them charge at
+home or at work, so need the kerb chargers less (docs/ROADS.md, "Electric cars").
 
 ### Public transport
 

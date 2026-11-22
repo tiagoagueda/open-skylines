@@ -27,6 +27,9 @@ namespace OpenSkylines.Core.Roads
         /// <summary>Wires over the road for trolleybuses or trams (saved by the core.junctions section).</summary>
         public OverheadWires Overhead;
 
+        /// <summary>Layout and reserved bays of the parking strips (saved by the core.junctions section).</summary>
+        public OpenSkylines.Core.Transport.KerbParking Kerb;
+
         /// <summary>Gauge of its tram track, millimetres; 0 for standard gauge (saved by the core.junctions section).</summary>
         public ushort TrackGaugeMm;
     }
@@ -63,6 +66,7 @@ namespace OpenSkylines.Core.Roads
                 Class = info.Class,
                 SpeedLimit = info.SpeedLimit,
                 Overhead = info.Overhead,
+                Kerb = info.Kerb,
                 TrackGaugeMm = info.TrackGaugeMm,
             };
 
@@ -102,6 +106,7 @@ namespace OpenSkylines.Core.Roads
                 SpeedLimit = section.SpeedLimit,
                 HalfWidth = section.HalfWidth,
                 Overhead = section.Overhead,
+                Kerb = section.Kerb,
                 TrackGaugeMm = (ushort)System.Math.Max(0, System.Math.Min(ushort.MaxValue, section.TrackGaugeMm)),
             };
 

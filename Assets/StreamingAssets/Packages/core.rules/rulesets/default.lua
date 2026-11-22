@@ -232,6 +232,11 @@ return {
     bus_shelter = { cost = 12000, upkeep = 600 },
     parking_fee_per_hour = 1.00,
     street_parking_fee_per_hour = 0,
+    charging_fee_per_kwh = 0.35,        -- municipal kerb chargers, AC (7.4 and 22 kW)
+    fast_charging_fee_per_kwh = 0.55,   -- DC (50 and 150 kW)
+    ev_share = 0.10,                    -- private cars that are electric
+    home_charger_share = 0.60,       -- electric cars with a wallbox at home
+    work_charger_share = 0.25,       -- ... and a charger at work
   },
 
   -- Road code ---------------------------------------------------------------

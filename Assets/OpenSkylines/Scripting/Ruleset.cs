@@ -596,7 +596,10 @@ namespace OpenSkylines.Scripting
             }
 
             const long MaxCents = 100_000_000_000;   // €1 000 million
-            var known = new HashSet<string>(rules.CostKeys, StringComparer.Ordinal) { "parking_fee_per_hour", "street_parking_fee_per_hour" };
+            var known = new HashSet<string>(rules.CostKeys, StringComparer.Ordinal) {
+                "parking_fee_per_hour", "street_parking_fee_per_hour", "charging_fee_per_kwh", "fast_charging_fee_per_kwh",
+                "ev_share", "home_charger_share", "work_charger_share",
+            };
             foreach ((string key, LuaValue value) in t.Entries())
             {
                 if (!known.Contains(key))
@@ -604,7 +607,7 @@ namespace OpenSkylines.Scripting
                     throw t.Error($"unknown entry '{key}' (expected {string.Join(", ", known.OrderBy(k => k, StringComparer.Ordinal))})");
                 }
 
-                if (key.EndsWith("_per_hour", StringComparison.Ordinal))
+                if (key.EndsWith("_per_hour", StringComparison.Ordinal) || key.EndsWith("_per_kwh", StringComparison.Ordinal) || key.EndsWith("_share", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -625,6 +628,11 @@ namespace OpenSkylines.Scripting
 
             rules.ParkingFeePerHourCents = t.Fixed("parking_fee_per_hour", 100, rules.ParkingFeePerHourCents, 0, 100_000);
             rules.StreetParkingFeePerHourCents = t.Fixed("street_parking_fee_per_hour", 100, rules.StreetParkingFeePerHourCents, 0, 100_000);
+            rules.AcChargingFeePerKwhCents = t.Fixed("charging_fee_per_kwh", 100, rules.AcChargingFeePerKwhCents, 0, 10_000);
+            rules.DcChargingFeePerKwhCents = t.Fixed("fast_charging_fee_per_kwh", 100, rules.DcChargingFeePerKwhCents, 0, 10_000);
+            rules.EvSharePercent = (int)t.Fixed("ev_share", 100, rules.EvSharePercent, 0, 100);
+            rules.HomeChargerPercent = (int)t.Fixed("home_charger_share", 100, rules.HomeChargerPercent, 0, 100);
+            rules.WorkChargerPercent = (int)t.Fixed("work_charger_share", 100, rules.WorkChargerPercent, 0, 100);
             return rules;
         }
 
