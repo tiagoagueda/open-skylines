@@ -230,8 +230,21 @@ namespace OpenSkylines.Simulation.Roads
         /// both use it, so the preview never promises what the build refuses.
         /// </summary>
         public static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
-            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default) =>
-            Plan(em, curve, section, mode, context, estimate: true, dig, layout, shape);
+            DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
+        {
+            RoadPlan plan = Plan(em, curve, section, mode, context, estimate: true, dig, layout, shape);
+            section ??= DefaultCrossSection();
+            plan.StateRoad = RoadCosts.IsState(section);
+            if (plan.Valid && context != TerraformContext.ScenarioEditor)
+            {
+                Bezier3 flat = curve;
+                flat.A.y = flat.B.y = flat.C.y = flat.D.y = 0f;
+                plan.Construction = RoadCosts.Build(section, flat.Length());
+                plan.UpkeepPerYearCents = RoadCosts.UpkeepPerYear(section, flat.Length()).Total;
+            }
+
+            return plan;
+        }
 
         static RoadPlan Plan(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context, bool estimate,
             DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
@@ -537,7 +550,7 @@ namespace OpenSkylines.Simulation.Roads
         /// </summary>
         public static int BuildRoad(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, TerraformContext context,
             out TerraformResult grading, out RoadGrading.StructureResult structures, DigMethod? dig = null,
-            TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
+            TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default, List<Entity> createdSegments = null)
         {
             grading = default;
             structures = default;
@@ -617,6 +630,7 @@ namespace OpenSkylines.Simulation.Roads
                 }
 
                 Entity segment = CreateSegment(em, n0, n1, piece, section, mode);
+                createdSegments?.Add(segment);
                 if (mode.Tunnels() && checkedPlan.Tunnel.Length > 0.0)
                 {
                     em.AddComponentData(segment, new RoadTunnel { Method = checkedPlan.Tunnel.Method ?? DigMethod.TunnelBoring, Layout = layout });
@@ -976,9 +990,28 @@ namespace OpenSkylines.Simulation.Roads
                 Vertical = vertical,
             });
             SegmentCrossSection.Write(em, segment, section);
+            if (TryNow(em, out long now))
+            {
+                em.AddComponentData(segment, new RoadBuilt { CalendarMs = now });
+            }
+
             em.GetBuffer<NodeSegment>(start).Add(new NodeSegment { Segment = segment });
             em.GetBuffer<NodeSegment>(end).Add(new NodeSegment { Segment = segment });
             return segment;
+        }
+
+        /// <summary>The calendar time now, when the world has a clock.</summary>
+        static bool TryNow(EntityManager em, out long calendarMs)
+        {
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            if (q.CalculateEntityCount() == 1)
+            {
+                calendarMs = q.GetSingleton<SimClock>().CalendarMs;
+                return true;
+            }
+
+            calendarMs = 0;
+            return false;
         }
 
         /// <summary>Splits a segment at t with a new node; returns the node.</summary>
@@ -988,6 +1021,8 @@ namespace OpenSkylines.Simulation.Roads
             data.Curve.Split(t, out Bezier3 left, out Bezier3 right);
             // Both pieces keep the road's lanes and utility lines; splits keep its direction.
             CrossSection section = SegmentCrossSection.Read(em, segment);
+            bool dated = em.HasComponent<RoadBuilt>(segment);
+            RoadBuilt built = dated ? em.GetComponentData<RoadBuilt>(segment) : default;
 
             List<RoadBridgeSpan> bridges = ReadBridgeSpans(em, segment);
 
@@ -996,6 +1031,12 @@ namespace OpenSkylines.Simulation.Roads
             Entity leftSegment = CreateSegment(em, data.Start, node, left, section, data.Vertical);
             Entity rightSegment = CreateSegment(em, node, data.End, right, section, data.Vertical);
             SplitBridges(em, bridges, t, leftSegment, rightSegment);
+            foreach (Entity piece in new[] { leftSegment, rightSegment })
+            {
+                // The pieces are as old as the road they came from.
+                if (dated) em.SetComponentData(piece, built);
+                else if (em.HasComponent<RoadBuilt>(piece)) em.RemoveComponent<RoadBuilt>(piece);
+            }
             touched.Add(node);
             touched.Add(data.Start);
             touched.Add(data.End);

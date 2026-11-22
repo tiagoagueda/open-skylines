@@ -3,10 +3,12 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Networks.Parallel;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Underground;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Roads;
@@ -25,8 +27,11 @@ namespace OpenSkylines.Commands
     /// All or nothing: if any strand cannot be built, nothing is.
     /// Rail strands wait for the rail network: they are counted, not built.
     /// </summary>
-    public sealed class BuildParallelCommand : ISimCommand
+    public sealed class BuildParallelCommand : ISimCommand, IIssuedCommand
     {
+        /// <summary>Who asked: road strands of the state's roads are only built for the state's office.</summary>
+        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly PlanarCubic[] Guide;
         public readonly ParallelTemplate Template;
         public readonly RoadVerticalMode Vertical;
@@ -198,16 +203,35 @@ namespace OpenSkylines.Commands
         void BuildRoadStrand(EntityManager em, StrandPlan p, ref TerraformResult grading)
         {
             CrossSection section = ParallelStrandCatalog.Road(p.Strand.Preset);
+            TransportOwner owner = RoadCosts.OwnerOf(section);
+            if (RoadCosts.IsState(section) && !GovernanceSession.Allows(Issuer, Permissions.StateRoads))
+            {
+                return;
+            }
+
             foreach (PlanarCubic piece in p.Path)
             {
                 Bezier3 curve = ToBezier(piece);
                 TerraformResult g = default;
                 RoadGrading.StructureResult s = default;
+                var created = new List<Entity>();
                 RoadSegments += RoadNetworkEditor.WithEndpointSnap((float)p.SnapRadius,
-                    () => RoadNetworkEditor.BuildRoad(em, curve, section, Vertical, Context, out g, out s, Dig, Layout, Shape));
+                    () => RoadNetworkEditor.BuildRoad(em, curve, section, Vertical, Context, out g, out s, Dig, Layout, Shape, created));
                 grading = new TerraformResult { Volume = grading.Volume + g.Volume, Cost = grading.Cost + g.Cost };
-                GameSession.TerraformSpent += g.Cost;
-                RoadStructureCharges.Pay(s.Cost);
+                if (Context != TerraformContext.ScenarioEditor)
+                {
+                    // The road itself, paid by its owner like a road drawn on its own.
+                    long cents = 0;
+                    foreach (Entity segment in created)
+                    {
+                        cents += RoadCosts.Build(section, em.GetComponentData<RoadSegment>(segment).Length).Total;
+                    }
+
+                    RoadCharges.Pay(owner, cents);
+                }
+
+                RoadCharges.PayGrading(owner, g.Cost);
+                RoadCharges.PayStructures(owner, s.Cost);
             }
         }
 

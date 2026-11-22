@@ -76,6 +76,7 @@ namespace OpenSkylines.Scripting
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
             Core.Rail.RailRules.Current = ruleset == null ? null : RailRulesOf(ruleset);
+            Core.Roads.RoadCostRules.Current = ruleset == null ? null : RoadCostRulesOf(ruleset);
             Core.Underground.TunnelRules.Current = ruleset?.Tunnels?.Clone();
             Core.Transit.TransitRules.Current = ruleset?.Transit;
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
@@ -93,6 +94,35 @@ namespace OpenSkylines.Scripting
             RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
             return rule == null ? ((float, float)?)null : (rule.MaxGradeBp / 10_000f, rule.MinClearanceCm / 100f);
         };
+
+        /// <summary>
+        /// Road prices from the ruleset's <c>road_costs</c> table, owners from
+        /// its road classes that name a <c>game_class</c> (the first class naming
+        /// a kind wins; kinds no class names keep the default: trunk roads and
+        /// motorways the state's, the rest the municipality's).
+        /// </summary>
+        public static Core.Roads.RoadCostRules RoadCostRulesOf(Ruleset ruleset)
+        {
+            Core.Roads.RoadCostRules rules = (ruleset.RoadCosts ?? Core.Roads.RoadCostRules.Default()).Clone();
+            foreach (Core.Roads.Lanes.RoadClass c in (Core.Roads.Lanes.RoadClass[])Enum.GetValues(typeof(Core.Roads.Lanes.RoadClass)))
+            {
+                string wanted = c.ToString();
+                RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(r => string.Equals(r.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
+                if (rule != null)
+                {
+                    rules.Owners[(int)c] = rule.Owner switch
+                    {
+                        GovernmentLevel.Municipality => Core.Transport.TransportOwner.Municipal,
+                        GovernmentLevel.Shared => Core.Transport.TransportOwner.Municipal,
+                        GovernmentLevel.Intermunicipal => Core.Transport.TransportOwner.Regional,
+                        GovernmentLevel.State => Core.Transport.TransportOwner.State,
+                        _ => Core.Transport.TransportOwner.Private,
+                    };
+                }
+            }
+
+            return rules;
+        }
 
         /// <summary>The utility ownership a ruleset's <c>networks</c> table gives.</summary>
         public static Core.Utilities.UtilityRules UtilityRulesOf(Ruleset ruleset) =>
@@ -164,6 +194,7 @@ namespace OpenSkylines.Scripting
             Core.Utilities.UtilityRules.Current = null;
             Core.Transport.TransportRules.Current = null;
             Core.Rail.RailRules.Current = null;
+            Core.Roads.RoadCostRules.Current = null;
             Core.Underground.TunnelRules.Current = null;
             Core.Transit.TransitRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();

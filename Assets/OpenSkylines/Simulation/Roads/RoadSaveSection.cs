@@ -19,13 +19,14 @@ namespace OpenSkylines.Simulation.Roads
     /// the terrain, constant slope graded or elevated); older roads follow the terrain.
     /// Version 4 adds each segment's bridge spans (curve parameters, type, arch
     /// over the deck); elevated roads saved before get their bridges designed
-    /// afresh when drawn.
+    /// afresh when drawn. Version 5 adds when each segment was built (-1
+    /// unknown), for demolition refunds.
     /// </summary>
     [SaveSection]
     public sealed class RoadSaveSection : SaveSection
     {
         public override string Id => "core.roads";
-        public override int Version => 4;
+        public override int Version => 5;
         public override int Order => 100;
 
         public override ComponentType[] OwnedComponents => new[]
@@ -135,6 +136,8 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     w.Out.Write(-1);
                 }
+
+                w.Out.Write(em.HasComponent<RoadBuilt>(segment) ? em.GetComponentData<RoadBuilt>(segment).CalendarMs : -1L);
             }
         }
 
@@ -252,6 +255,15 @@ namespace OpenSkylines.Simulation.Roads
                                 Above = r.In.ReadByte(),
                             });
                         }
+                    }
+                }
+
+                if (r.Version >= 5)
+                {
+                    long built = r.In.ReadInt64();
+                    if (built >= 0)
+                    {
+                        em.AddComponentData(segment, new RoadBuilt { CalendarMs = built });
                     }
                 }
             }

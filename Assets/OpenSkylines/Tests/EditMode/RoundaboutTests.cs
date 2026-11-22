@@ -10,6 +10,7 @@ using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Traffic;
+using OpenSkylines.Simulation;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Traffic;
 using OpenSkylines.Simulation.Underground;
@@ -288,6 +289,54 @@ namespace OpenSkylines.Tests
         {
             Assert.That(CommandPermissions.For(new BuildRoundaboutCommand(float3.zero, RoundaboutSize.Compact, TerraformContext.ScenarioEditor)),
                 Is.EqualTo(Permissions.RoadsBuild));
+        }
+
+        [Test]
+        public void TakingInAStateRoadNeedsTheState()
+        {
+            var command = new BuildRoundaboutCommand(float3.zero, RoundaboutSize.SingleLane, TerraformContext.ScenarioEditor);
+            Assert.That(CommandPermissions.For(command, Em), Is.EqualTo(Permissions.RoadsBuild));
+            RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(-150, 0, 0), new float3(150, 0, 0)),
+                RoadPresets.Get(RoadPresets.Motorway), TerraformContext.ScenarioEditor, out _);
+            Assert.That(CommandPermissions.For(command, Em), Is.EqualTo(Permissions.StateRoads));
+        }
+
+        [Test]
+        public void TheRingIsChargedLikeRoad()
+        {
+            Crossroads();
+            double before = GameSession.RoadSpent, ground = GameSession.TerraformSpent;
+            try
+            {
+                var command = new BuildRoundaboutCommand(float3.zero, RoundaboutSize.SingleLane, TerraformContext.Game);
+                command.Apply(Em, 0);
+                Assert.That(command.Built, Is.True, command.Reason);
+                Assert.That(command.CostCents, Is.GreaterThan(0));
+                Assert.That(GameSession.RoadSpent - before, Is.EqualTo(command.CostCents / 100.0).Within(0.01));
+            }
+            finally
+            {
+                GameSession.RoadSpent = before;
+                GameSession.TerraformSpent = ground;
+            }
+        }
+
+        [Test]
+        public void CutRoadsKeepTheirAge()
+        {
+            Entity clock = Em.CreateEntity(typeof(SimClock));
+            SimClock time = Em.GetComponentData<SimClock>(clock);
+            time.CalendarMs = 1000;
+            Em.SetComponentData(clock, time);
+            Crossroads();
+            time.CalendarMs = 9_000_000;
+            Em.SetComponentData(clock, time);
+            Assert.That(Build(float3.zero, RoundaboutSize.SingleLane, out _), Is.True);
+            foreach (var (entity, _, section) in Segments())
+            {
+                Assert.That(Em.GetComponentData<RoadBuilt>(entity).CalendarMs,
+                    Is.EqualTo(RoundaboutDesign.IsRing(section) ? 9_000_000L : 1000L));
+            }
         }
 
         [Test]

@@ -766,7 +766,21 @@ namespace OpenSkylines.Presentation.Tools
                 : plan.Road != Entity.Null
                     ? Translations.T("Click to put a roundabout on this road.")
                     : Translations.T("Click to place a roundabout; draw roads to it later.");
-            return where + "\n" + what + " " + Translations.T("{0} roads join it.", plan.ArmAngles.Count);
+            string line = where + "\n" + what + " " + Translations.T("{0} roads join it.", plan.ArmAngles.Count);
+            if (GameSession.TerraformContext != TerraformContext.ScenarioEditor)
+            {
+                line += " " + Translations.T("Costs {0}.", DisplayUnits.Money(plan.Construction.Total / 100.0));
+                line += " " + Translations.T("Upkeep {0} a year.", DisplayUnits.Money(plan.UpkeepPerYearCents / 100.0));
+            }
+
+            if (plan.StateRoad)
+            {
+                line += " " + (Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateRoads)
+                    ? Translations.T("A state road: the state pays.")
+                    : Translations.T("A state road: only the state builds it."));
+            }
+
+            return line;
         }
 
         static string RoundaboutProblem(RoundaboutPlan.Problem problem) => problem switch
@@ -918,6 +932,18 @@ namespace OpenSkylines.Presentation.Tools
             if (plan.TotalCost > 0.0)
             {
                 line += " " + Translations.T("Costs {0}.", DisplayUnits.Money(plan.TotalCost));
+            }
+
+            if (plan.UpkeepPerYearCents > 0)
+            {
+                line += " " + Translations.T("Upkeep {0} a year.", DisplayUnits.Money(plan.UpkeepPerYearCents / 100.0));
+            }
+
+            if (plan.StateRoad)
+            {
+                line += " " + (Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateRoads)
+                    ? Translations.T("A state road: the state pays.")
+                    : Translations.T("A state road: only the state builds it."));
             }
 
             return line;

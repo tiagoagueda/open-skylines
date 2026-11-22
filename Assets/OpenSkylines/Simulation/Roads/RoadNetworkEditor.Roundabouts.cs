@@ -221,6 +221,31 @@ namespace OpenSkylines.Simulation.Roads
                 }
             }
 
+            // The ring takes the class of the biggest road that joins it (but is never a motorway) and carries their utility lines.
+            RoadClass ringClass = RoadClass.Local;
+            var modules = new List<UndergroundModule>();
+            var overhead = OverheadWires.None;
+            foreach (RoundaboutCut cut in cuts)
+            {
+                plan.StateRoad |= RoadCosts.IsState(cut.Section);
+                if (cut.Crossings.Count == 0)
+                {
+                    continue;
+                }
+
+                ringClass = Bigger(ringClass, cut.Section.Class);
+                modules.AddRange(cut.Section.Modules);
+                overhead |= cut.Section.Overhead & OverheadWires.Trolleybus;
+            }
+
+            CrossSection ring = RoundaboutDesign.RingSection(size, GameSetup.Current.TrafficSides.Road, ringClass, modules);
+            ring.Overhead = overhead; // trolleybuses follow the wire round the ring
+
+            plan.Ring = ring;
+            plan.StateRoad |= RoadCosts.IsState(ring);
+            float round = 2f * math.PI * rc;
+            plan.Construction = RoadCosts.Build(ring, round);
+            plan.UpkeepPerYearCents = RoadCosts.UpkeepPerYear(ring, round).Total;
             return plan;
         }
 
@@ -251,24 +276,7 @@ namespace OpenSkylines.Simulation.Roads
             float3 c = plan.Centre;
             var touched = new HashSet<Entity>();
 
-            // The ring takes the class of the biggest road that joins it (but is never a motorway) and carries their utility lines.
-            RoadClass ringClass = RoadClass.Local;
-            var modules = new List<UndergroundModule>();
-            var overhead = OverheadWires.None;
-            foreach (RoundaboutCut cut in cuts)
-            {
-                if (cut.Crossings.Count == 0)
-                {
-                    continue;
-                }
-
-                ringClass = Bigger(ringClass, cut.Section.Class);
-                modules.AddRange(cut.Section.Modules);
-                overhead |= cut.Section.Overhead & OverheadWires.Trolleybus;
-            }
-
-            CrossSection ring = RoundaboutDesign.RingSection(size, side, ringClass, modules);
-            ring.Overhead = overhead; // trolleybuses follow the wire round the ring
+            CrossSection ring = plan.Ring;
 
             // One node per arm, plus bends so no ring segment is more than a quarter turn.
             List<float> angles = RoundaboutDesign.RingNodeAngles(plan.ArmAngles, anticlockwise);
@@ -299,6 +307,8 @@ namespace OpenSkylines.Simulation.Roads
             foreach (RoundaboutCut cut in cuts)
             {
                 List<RoadBridgeSpan> bridges = ReadBridgeSpans(em, cut.Segment);
+                bool dated = em.HasComponent<RoadBuilt>(cut.Segment);
+                RoadBuilt built = dated ? em.GetComponentData<RoadBuilt>(cut.Segment) : default;
                 bool tunnelled = em.HasComponent<RoadTunnel>(cut.Segment);
                 RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(cut.Segment) : default;
                 foreach ((float t0, float t1) in OutsidePieces(cut))
@@ -313,6 +323,10 @@ namespace OpenSkylines.Simulation.Roads
                     Bezier3 piece = cut.Data.Curve.Sub(t0, t1).WithEnds(Position(em, start), Position(em, end));
                     Entity kept = CreateSegment(em, start, end, piece, cut.Section, cut.Data.Vertical);
                     CopyBridges(em, bridges, t0, t1, kept);
+
+                    // As old as the road it came from, or cutting a road would renew its demolition refund.
+                    if (dated) em.SetComponentData(kept, built);
+                    else if (em.HasComponent<RoadBuilt>(kept)) em.RemoveComponent<RoadBuilt>(kept);
                     if (tunnelled)
                     {
                         em.AddComponentData(kept, tunnel);

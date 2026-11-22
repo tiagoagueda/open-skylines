@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -58,5 +59,17 @@ namespace OpenSkylines.Simulation.Roads
 
         /// <summary>Segments the roundabout cuts or removes.</summary>
         public int RoadsTaken;
+
+        /// <summary>The ring's cross-section; null when the plan is not valid.</summary>
+        public CrossSection Ring;
+
+        /// <summary>What the ring itself costs, earthworks apart (the scenario editor charges nothing).</summary>
+        public RoadCostEstimate Construction = new RoadCostEstimate();
+
+        /// <summary>What keeping the ring would cost its owner a year, in cents.</summary>
+        public long UpkeepPerYearCents;
+
+        /// <summary>A state road is taken in, or the ring would be one: only the state may build it.</summary>
+        public bool StateRoad;
     }
 }

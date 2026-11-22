@@ -292,6 +292,45 @@ at `charging_fee_per_kwh` on AC or `fast_charging_fee_per_kwh` on DC, into
 `home_charger_share` and `work_charger_share` say how many of them charge at
 home or at work, so need the kerb chargers less (docs/ROADS.md, "Electric cars").
 
+### Roads: costs and owners
+
+Who owns each kind of road comes from the `owner` of the road classes in
+`traffic.road_classes` (the first class naming a `game_class` wins; kinds no
+class names keep the default: `trunk` and `motorway` the state's, the rest
+the municipality's). Only the owner builds, rebuilds and removes them, and
+pays: the player is the municipality, and the state only in god mode.
+
+What roads cost is the `road_costs` table, in euros (see docs/ROADS.md for
+what each price covers):
+
+```lua
+road_costs = {
+  -- Per road class (local, collector, arterial, rural, footway, trunk, motorway):
+  -- structure under strips that carry vehicles per m², and wear on surface upkeep.
+  classes = {
+    { class = "local", structure = 60, wear = 1.0 },
+    { class = "motorway", structure = 110, wear = 2.0 },
+  },
+  footway_structure = 25,              -- under pavements, verges, medians, per m²
+  surfaces = { asphalt = { cost = 45, upkeep = 1.2 }, setts = { cost = 120, upkeep = 1.0 } },   -- per m², upkeep a year
+  planting = 150,                      -- street trees, per m² of planted strip
+  lines = { water = 450, gas = 250, fibre = 80, low_voltage = 150, medium_voltage = 300, sewer = 900, storm = 800, heating = 1800 },   -- per metre
+  tram_track = 1500, tram_wire = 600,  -- per metre of track
+  trolleybus_wire = 400,               -- per metre and direction
+  chargers = { ac7 = 3000, ac22 = 6000, dc50 = 35000, dc150 = 90000 },   -- per charge point
+  upkeep = { trees = 0.04, utilities = 0.01, track = 0.03, wires = 0.03, chargers = 0.08 },   -- of the price, a year
+  demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
+  rework = 0.15,                       -- rebuilding with new lanes re-lays this share of the paving
+},
+```
+
+Every entry is optional and defaults to the values above (surfaces not
+listed: concrete 70/0.8, calçada 90/2.5, gravel 12/1.5, dirt 4/1.0, pavers
+60/1.0, grass 8/0.6; classes: collector 70/1.2, arterial 80/1.4, rural
+50/1.0, footway 25/0.5, trunk 85/1.6). Within `refund_days` of building a road
+gives back `refund` of its price when removed; later it gives back
+`later_refund` and removal costs `cost`.
+
 ### Public transport
 
 ```lua
@@ -481,7 +520,8 @@ With the god-mode cheat (`Cheats.GodModeGovernment`, chosen when a game
 starts) the player also acts as the central government. Everything a
 ruleset gives to the `state` becomes the player's to build, demolish, buy
 and sell: national roads and motorways, heavy rail, the national grid,
-state health, police, courts and the rest. Decisions with `by = "state"`
+state health, police, courts and the rest (roads: `state.roads`, see
+"Roads: costs and owners"). Decisions with `by = "state"`
 become the player's alone. Local votes still apply, and intermunicipal and
 private assets are still negotiated or bought. Rulesets need nothing extra
 for this; the game reads it through `Rules.GodMode`, `PlayerBuilds`,

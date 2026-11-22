@@ -483,6 +483,18 @@ msgstr ""
 msgid "A motion cannot be tabled now"
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
+msgid "The city cannot afford this road."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
+msgid "The city cannot afford to rebuild this road."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
+msgid "The city cannot afford this roundabout."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/RulesCommands.cs
 #, csharp-format
 msgid "Unlocked: {0}"
@@ -2119,7 +2131,7 @@ msgstr ""
 msgid "Narrow pavements"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
 msgid "Street trees"
 msgstr ""
 
@@ -2197,6 +2209,26 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
 msgid "Compact roundabout"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
+msgid "Pipes and cables"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
+msgid "Tram track"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
+msgid "Overhead wires"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
+msgid "Charge points"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
+msgid "Paving"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
@@ -2791,6 +2823,24 @@ msgid "{0} roads join it."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Costs {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Upkeep {0} a year."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A state road: the state pays."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A state road: only the state builds it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Leaves the map."
 msgstr ""
 
@@ -2989,11 +3039,6 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
 msgid "Passes over or under {0} roads."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-#, csharp-format
-msgid "Costs {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -3226,6 +3271,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "[ and ] change the size or type."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Roads/RoadUpkeepSystem.cs
+msgid "Roads and streets"
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -4318,7 +4367,7 @@ msgid "Fenced, no level crossings."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand; roundabout picks the roundabout size, or places one where the camera looks (here). Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it."
+msgid "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand; roundabout picks the roundabout size, or places one where the camera looks (here). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -4327,6 +4376,28 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Counts the lanes, turns and junctions of the lane network, by how junctions are controlled."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "{0} of {1}: {2} to build, {3} a year to keep."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "The state's road: only the central government (god mode) builds, changes or removes it, and pays for it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "The municipality's road."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "Network: the city's {0}, {1} a year; the state's and others' {2}, {3} a year."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Usage: road cost [metres]"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -5916,6 +5987,11 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 #, csharp-format
 msgid "{0} (not your office's)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} (the state's)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs

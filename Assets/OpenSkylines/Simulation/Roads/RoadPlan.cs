@@ -121,6 +121,15 @@ namespace OpenSkylines.Simulation.Roads
         }
 
         /// <summary>Everything it costs in the context it was planned in.</summary>
-        public double TotalCost => Earthworks.Cost + Structures.Cost + Tunnel.Cost;
+        /// <summary>The road itself: paving, trees, pipes and cables, track, wires, chargers (preview only; nothing in the scenario editor).</summary>
+        public RoadCostEstimate Construction = new RoadCostEstimate();
+
+        /// <summary>What keeping the road would cost its owner a year, in cents.</summary>
+        public long UpkeepPerYearCents;
+
+        /// <summary>Roads of this kind are the state's: the municipality cannot build them, and the state pays.</summary>
+        public bool StateRoad;
+
+        public double TotalCost => Earthworks.Cost + Structures.Cost + Tunnel.Cost + Construction.Total / 100.0;
     }
 }

@@ -410,13 +410,72 @@ the road version changes, match vehicles to their lanes again by `NetLane.Key`.
 Movement code owns how vehicles move, queue, yield and follow signals; this
 code owns what the lanes, turns and rules are.
 
+## Costs and ownership
+
+Every road has an owner, from the ruleset's road classes (`owner` of the
+class that names the `game_class`): by default trunk roads, expressways and
+motorways are the state's and every other road the municipality's.
+
+| What | Who may | Paid by |
+| --- | --- | --- |
+| Build a road (`BuildRoadCommand`) | `roads.build`; a state road needs `state.roads` | Its owner |
+| Rebuild it (`SetCrossSectionCommand`, upgrade tool U) | `roads.build`; `state.roads` when it is, or becomes, a state road | The new owner |
+| Build a roundabout (`BuildRoundaboutCommand`) | `roads.build`; `state.roads` when it takes in, or becomes, a state road | The ring's owner, for the ring alone |
+| Remove it (`BulldozeRoadCommand`) | `roads.demolish`; `state.roads` for a state road | Its owner |
+
+In normal play only the central government holds `state.roads`, so the
+mayor cannot build, change or remove trunk roads and motorways (their
+pictograms are greyed, "the state's"); with the god-mode cheat the player
+holds the state's office too and may. The checks run on every command
+through the governance permissions (docs/GOVERNANCE.md).
+
+Prices (`Core/Roads/RoadCostRules.cs`, `RoadCosts.cs`), all from the
+ruleset's `road_costs` table (docs/RULESETS.md), in euros:
+
+- **Paving**: every strip's area times the road structure under it (per
+  class for strips that carry vehicles: €60/m² local to €110/m² motorway;
+  €25/m² under pavements, verges and medians) plus its surface (asphalt €45,
+  concrete €70, setts €120, calçada €90, gravel €12, earth €4, pavers €60).
+- **Street trees**: planted strips at €150/m² (a tree every 10 m).
+- **Pipes and cables** per metre: water main €450, gas €250, fibre €80,
+  low voltage €150, medium voltage €300, sewer €900, storm drain €800,
+  district heating €1 800.
+- **Tram track** €1 500 per metre of track, **wires** €600 per metre of tram
+  track and €400 per metre and direction of trolleybus wires.
+- **Charge points** at the kerb: €3 000 (AC 7.4 kW), €6 000 (AC 22 kW),
+  €35 000 (DC 50 kW), €90 000 (DC 150 kW).
+
+A 12 m local street comes to about €1 100 a metre, €3 400 with water,
+sewer, storm drain, low voltage and fibre; a motorway about €3 900 a metre
+before earthworks and viaducts, which are priced as before (terraforming,
+`RoadEngineering.ViaductCost`) and paid by the same owner.
+
+- **Building** is refused when the city cannot afford the road itself; the
+  road tool shows the full price and the yearly upkeep while drawing.
+- **Rebuilding** pays only for what grows (extra paving, added pipes, track,
+  wires, chargers), plus 15 % of the new paving when the lanes change;
+  nothing is paid back for what goes.
+- **Upkeep**: surfaces' yearly upkeep per m² times the class's wear (local
+  1.0, motorway 2.0), and 1 % a year of pipes and cables, 3 % of track and
+  wires, 4 % of trees, 8 % of chargers. `RoadUpkeepSystem` re-prices the
+  network when it changes and books the city's share monthly as
+  `upkeep:roads`.
+- **Demolition**: within a day of building, the full price comes back (a
+  mistake undone); afterwards removing a road costs 5 % of its price.
+  Segments remember when they were built (`RoadBuilt`, saved in core.roads
+  version 5); roads from older saves count as old.
+- Money: the city's roads go to `construction:roads` and `refund:roads` on
+  the municipal budget, earthworks to `construction:ground`. The state's
+  budget is not modelled: what it spends is totalled in
+  `GameSession.StateRoadSpent`.
+- The scenario editor builds and removes for free.
+- `road cost [metres]` in the console prices the chosen road item by item.
+
 ## Not yet
 
 - Editing single lanes with pictograms in the HUD. The roads menu picks the
   preset and toggles supplements; single lanes and surfaces are still changed
   with the `road` console command.
-- Charging for road building and supplements (only earthworks and viaducts
-  cost money now).
 - Trams and trolleybuses running on their tracks and wires.
 - Surfaces drawn in their own colours (the mesh has asphalt, pavement and
   markings only).
@@ -427,3 +486,7 @@ code owns what the lanes, turns and rules are.
 - Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
 - Vertical clearance under viaducts over water for shipping.
 - Roundabout control from the junction panel.
+- A state budget: the state's roads cost the city nothing and their money is
+  only totalled. The mayor cannot ask the state for a road yet (lobbying).
+- Junction settings and tolls on state roads are still the mayor's.
+- Upkeep of viaducts, and roads wearing with traffic.

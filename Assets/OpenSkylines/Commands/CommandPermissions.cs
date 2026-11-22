@@ -11,6 +11,16 @@ namespace OpenSkylines.Commands
         string Permission { get; }
     }
 
+    /// <summary>
+    /// A command whose permission depends on what it acts on (changing or
+    /// removing a state road needs the state's permission, a municipal one the
+    /// municipality's). Asked just before it applies.
+    /// </summary>
+    public interface IWorldGovernedCommand
+    {
+        string PermissionIn(Unity.Entities.EntityManager em);
+    }
+
     /// <summary>A command that needs to know who issued it (appointments, dismissals).</summary>
     public interface IIssuedCommand
     {
@@ -83,6 +93,10 @@ namespace OpenSkylines.Commands
             { typeof(SetCalendarPaceCommand), Permissions.GamePace },
             { typeof(SetWeatherCommand), Permissions.GameWeather },
         };
+
+        /// <summary>The permission <paramref name="command"/> needs in the world as it is now, or null for none.</summary>
+        public static string For(ISimCommand command, Unity.Entities.EntityManager em) =>
+            command is IWorldGovernedCommand world ? world.PermissionIn(em) : For(command);
 
         /// <summary>The permission <paramref name="command"/> needs, or null for none.</summary>
         public static string For(ISimCommand command)
