@@ -140,7 +140,7 @@ namespace OpenSkylines.UI
             }
 
             Keyboard k = Keyboard.current;
-            if (k != null && !ToolCoordinator.TextInputActive && !GameConsole.OwnsKeyboard && k.bKey.wasPressedThisFrame)
+            if (k != null && !ToolCoordinator.TextInputActive && !GameConsole.OwnsKeyboard && !RoadTool.DrawingRoad && k.bKey.wasPressedThisFrame)
             {
                 SetOpen(!m_Open);
             }

@@ -224,7 +224,7 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | U | Underground view: see through the ground, then cut it away to a depth, then back to normal (also the underground menu on the toolbar, and the overlays) |
 | I, K (underground view) | Cut the ground away less deep or deeper (0 to 100 m below the surface, in steps); hover anything below ground to see what it is, how deep and in what ground |
 | H | Show or hide the population panel (also a click on the residents count) |
-| B | Show or hide the lines and timetables panel (also in the buses menu; while drawing a road B changes the bridge type instead): pick a line by its coloured number; its vehicle, buses, shape, operator, timetable, stops and yesterday's figures |
+| B | Show or hide the lines and timetables panel (also in the buses menu; while the road tool draws roads, B only changes the bridge type and leaves this panel alone): pick a line by its coloured number; its vehicle, buses, shape, operator, timetable, stops and yesterday's figures |
 
 ### Photo mode
 
