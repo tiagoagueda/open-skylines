@@ -81,7 +81,10 @@ namespace OpenSkylines.Editor
             script.AppendLine("link /nologo /SUBSYSTEM:WINDOWS /MANIFEST:NO /OUT:Player.exe ShortcutLaunchFix.obj UnityMain.obj UnityPlayer.lib || exit /b 1");
             File.WriteAllText(Path.Combine(workFolder, "build.cmd"), script.ToString());
 
-            var start = new ProcessStartInfo("cmd.exe", "/c build.cmd")
+            // By full path: cmd does not look in the working folder when
+            // NoDefaultCurrentDirectoryInExePath is set.
+            string command = Path.Combine(workFolder, "build.cmd");
+            var start = new ProcessStartInfo("cmd.exe", $"/d /s /c \"\"{command}\"\"")
             {
                 WorkingDirectory = workFolder,
                 UseShellExecute = false,
