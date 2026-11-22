@@ -14,7 +14,7 @@ namespace OpenSkylines.Simulation.Underground
     public sealed class TunnelSaveSection : SaveSection
     {
         public override string Id => "core.tunnels";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 105;
 
         public override void Write(SaveWriter w)
@@ -27,6 +27,8 @@ namespace OpenSkylines.Simulation.Underground
                 w.WriteEntity(segment);
                 w.Out.Write((byte)t.Method);
                 w.Out.Write((byte)t.Layout);
+                w.Out.Write(t.UpkeepPerYearCents);
+                w.Out.Write(t.LoadKw);
             }
         }
 
@@ -37,6 +39,12 @@ namespace OpenSkylines.Simulation.Underground
             {
                 Entity segment = r.ReadEntity();
                 var t = new RoadTunnel { Method = (DigMethod)r.In.ReadByte(), Layout = (TunnelLayout)r.In.ReadByte() };
+                if (r.Version >= 2)
+                {
+                    t.UpkeepPerYearCents = r.In.ReadInt64();
+                    t.LoadKw = r.In.ReadSingle();
+                }
+
                 if (segment != Entity.Null && r.EntityManager.Exists(segment))
                 {
                     r.EntityManager.AddComponentData(segment, t);

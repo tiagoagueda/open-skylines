@@ -121,6 +121,15 @@ namespace OpenSkylines.Tests
             Assert.That(how.Layout, Is.EqualTo(TunnelLayout.SingleBore));
             Assert.That(SegmentCrossSection.Read(Em, tunnels[0]).SpeedLimit, Is.EqualTo(TunnelRules.Current.TwoWaySpeedLimitKmh / 3.6f).Within(0.01f));
 
+            // Its upkeep rides on the segment and goes into the roads' upkeep.
+            Assert.That(how.UpkeepPerYearCents, Is.EqualTo((long)System.Math.Round(plan.Tunnel.UpkeepPerYear * 100.0)).Within(100));
+            Assert.That(how.UpkeepPerYearCents, Is.GreaterThan(0));
+            Assert.That(how.LoadKw, Is.GreaterThan(0f));
+            using EntityQuery roads = Em.CreateEntityQuery(typeof(RoadSegment));
+            long plain = RoadCosts.UpkeepPerYear(SegmentCrossSection.Read(Em, tunnels[0]), Em.GetComponentData<RoadSegment>(tunnels[0]).Length).Total;
+            RoadTotals totals = RoadUpkeepSystem.Measure(Em, roads);
+            Assert.That(totals.MunicipalUpkeepPerYearCents + totals.OtherUpkeepPerYearCents, Is.EqualTo(plain + how.UpkeepPerYearCents));
+
             // Saved and loaded with the roads.
             var sections = new Core.Saving.SaveSection[] { new RoadSaveSection(), new TunnelSaveSection() };
             List<Core.Saving.SaveChunk> chunks = Core.Saving.WorldSaver.Capture(Em, sections, new List<string>());
@@ -130,6 +139,7 @@ namespace OpenSkylines.Tests
             using NativeArray<RoadTunnel> after = loaded.ToComponentDataArray<RoadTunnel>(Allocator.Temp);
             Assert.That(after.Length, Is.EqualTo(1));
             Assert.That(after[0].Layout, Is.EqualTo(TunnelLayout.SingleBore));
+            Assert.That(after[0].UpkeepPerYearCents, Is.EqualTo(how.UpkeepPerYearCents));
         }
 
         [Test]
