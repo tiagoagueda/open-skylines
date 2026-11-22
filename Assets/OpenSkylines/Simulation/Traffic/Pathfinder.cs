@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Traffic;
@@ -63,6 +64,7 @@ namespace OpenSkylines.Simulation.Traffic
         readonly bool[] m_Closed;
         readonly MinHeap<float, int> m_Open = new();
         int m_Search;
+        Func<Lane, bool> m_LaneOk;
 
         public Pathfinder(TrafficNetwork network)
         {
@@ -83,9 +85,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// The quickest route for <paramref name="mode"/> from <paramref name="startDist"/>
         /// metres along <paramref name="startLane"/> to <paramref name="endDist"/> metres
         /// along <paramref name="endLane"/> (both from the lane's start), or null.
+        /// <paramref name="laneOk"/>, when given, narrows the lanes it may use
+        /// further: under the wire, track of the right gauge, slopes it climbs.
         /// </summary>
         public Route Find(TravelMode mode, float speed, int startLane, float startDist, int endLane, float endDist,
-            ICollection<int> bannedTurns = null)
+            ICollection<int> bannedTurns = null, Func<Lane, bool> laneOk = null)
         {
             Lane start = m_Network.Lanes[startLane];
             Lane end = m_Network.Lanes[endLane];
@@ -93,6 +97,13 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 return null;
             }
+
+            if (laneOk != null && (!laneOk(start) || !laneOk(end)))
+            {
+                return null;
+            }
+
+            m_LaneOk = laneOk;
 
             m_Search++;
             m_Open.Clear();
@@ -235,6 +246,11 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 if (!walking && !nextForward)
+                {
+                    continue;
+                }
+
+                if (m_LaneOk != null && !m_LaneOk(m_Network.Lanes[nextLane]))
                 {
                     continue;
                 }

@@ -96,6 +96,7 @@ namespace OpenSkylines.Simulation.Roads
             var input = new NetworkInput
             {
                 Side = GameSetup.Current.TrafficSides.Road,
+                TramSide = GameSetup.Current.TrafficSides.Tram,
                 RoadVersion = RoadNetworkEditor.GetVersion(em),
             };
 

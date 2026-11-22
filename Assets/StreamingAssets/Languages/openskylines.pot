@@ -712,7 +712,7 @@ msgid "Energy from wires or a conductor rail has no range: leave it at 0."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
-msgid "Parking spaces, levels, bus bays and stop bays cannot be negative."
+msgid "Parking spaces, levels, bus bays, tram bays and stop bays cannot be negative."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
@@ -730,6 +730,13 @@ msgstr[1] ""
 #, csharp-format
 msgid "{0} bus bay on {1} is too little room for a bus."
 msgid_plural "{0} bus bays on {1} is {2} each; a bus needs at least {3}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "{0} tram bay on {1} is too little room for a tram."
+msgid_plural "{0} tram bays on {1} is {2} each; a 30 m tram needs at least {3}."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -1911,6 +1918,46 @@ msgctxt "unit"
 msgid "{0}%"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transit/TransitRules.cs
+msgid "Municipal transport company"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitRules.cs
+msgid "Concessionaire"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "City bus, 12 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Articulated bus, 18 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Trolleybus, 12 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Coach, 13 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Low-floor tram, 30 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Heritage tram, 9 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Hill tram, metre gauge, 9 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Heritage streetcar, 14 m"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
 msgid "Surface car park, 24 spaces"
 msgstr ""
@@ -1934,6 +1981,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Bus stop with a shelter"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Tram depot, 12 trams"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
@@ -2458,11 +2509,19 @@ msgid "The entrance must face a road."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
-msgid "A line starts from a bus depot."
+msgid "A tram depot's gate must face a street with tram track."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A line starts from a bus or tram depot."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "Every point of a line must be a bus stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A tram stops only beside tram track."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -2477,8 +2536,32 @@ msgstr ""
 msgid "There is no such line."
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "There is no such vehicle."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A tram depot's lines run trams."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Buses only: that vehicle cannot run on a bus line."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "There is no such operator for municipal lines."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Headways run from 1 to 240 minutes."
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "Car parks, bus depots and stops"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "Buses: leasing and insurance"
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -3533,7 +3616,11 @@ msgid "Parking: bays on the kerb and in car parks and how full they are, electri
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses or close it."
+msgid "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable, bus type or operator, or close it; bus lines shows supply and demand per line."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Public transport and deliveries: how today's trips were made, riders, fares and costs, and vans and lorries at loading bays."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -3559,7 +3646,119 @@ msgid "Closing line {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus stats, bus list, bus place depot|stop|shelter, bus line <depot #> <stop #>..., bus buses <line> <n>, bus close <line> or bus remove."
+msgid "Use: bus shape <line> loop|twoway"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run round its stops."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run out through its stops and back."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Use: bus vehicle <line> <type>, one of: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Use: bus operator <line> <operator>, one of: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will be run by {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes>"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run the standard timetable."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run every {1} minutes."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run every {1} minutes at peak and {2} off-peak."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No bus lines yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} ({1}, {2}): {3} buses, {4} needed at peak · every {5} min now · round {6} min"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "loop"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "there and back"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} riders ({1} simulated) · load {2}, peak {3} of {4} · {5} left behind · wait {6} min · busiest hour {7}:00 · {8} waiting now · fares {9}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0}: {1:0} bus-km, running cost {2}, fares cover {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No public transport yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} trips: walking {1}, cycling {2}, car {3}, public transport {4}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} trips found no public transport journey · {1} riders gave up or were stranded · {2} riding now"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Fares: single {0}, monthly pass {1}, {2} minutes to change"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No deliveries yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · handled at the kerb {4}, in yards {5}, at docks {6} · {7} double-parked · {8:0} min queuing for bays · {9} delivered, {10} by estimate"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: transit, transit yesterday or transit freight."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -3611,10 +3810,6 @@ msgid "Line {0}: {1} stops, {2} buses"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "No bus lines yet."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "'{0}' is not a number from bus list."
 msgstr ""
@@ -3650,7 +3845,12 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
-msgid "{0} lines, {1} buses on the road · {2} stop calls · {3} legs without a route · {4} buses lost on the way"
+msgid "{0} lines, {1} buses on the road with {2} riders · {3} stop calls · {4} riders arrived, {5} gave up or stranded · {6} legs without a route · {7} buses lost on the way"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} tram and trolleybus lines, {1} without power on the wires · {2} departures held for want of power or battery · {3} trolleybus legs on the battery"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -4941,6 +5141,11 @@ msgstr ""
 #. name of the asset core.europe-starter/bus-depot.
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-depot/asset.toml
 msgid "Bus depot"
+msgstr ""
+
+#. name of the asset core.europe-starter/tram-depot.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/tram-depot/asset.toml
+msgid "Tram depot"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
@@ -7020,6 +7225,11 @@ msgstr ""
 #. description of the asset core.europe-starter/terraced-houses.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/terraced-houses/asset.toml
 msgid "A row of four brick terraced houses with bay windows and chimneys, as across Britain and Ireland."
+msgstr ""
+
+#. description of the asset core.europe-starter/tram-depot.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/tram-depot/asset.toml
+msgid "A depot for twelve trams: a six-road shed two trams deep, a workshop road with a pit and a lifting bay, the traction substation that feeds the lines' wires, and the crew building, with the track fan and its wires at the gate."
 msgstr ""
 
 #. name of the asset core.europe-starter/tree-birch.

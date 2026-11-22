@@ -5,7 +5,9 @@ using OpenSkylines.Commands;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
+using OpenSkylines.Simulation.Traffic;
 using OpenSkylines.Simulation.Transport;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -29,9 +31,17 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "bus",
-                Usage = "[stats] | list | place depot|stop|shelter | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | close <line> | remove",
-                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses or close it.",
+                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min> | vehicle <line> <type> | operator <line> <operator> | close <line> | remove",
+                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable, bus type or operator, or close it; bus lines shows supply and demand per line.",
                 Run = Bus,
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "transit",
+                Usage = "[stats] | yesterday | freight",
+                Help = "Public transport and deliveries: how today's trips were made, riders, fares and costs, and vans and lorries at loading bays.",
+                Run = Transit,
             });
         }
 
@@ -73,7 +83,10 @@ namespace OpenSkylines.UI
                 case "list":
                     return List(t => !t.IsParking) + "\n" + Lines();
                 case "place":
-                    return Place("bus." + (args.Length > 1 ? args[1].ToLowerInvariant() : "stop"), 0);
+                {
+                    string what = args.Length > 1 ? args[1].ToLowerInvariant() : "stop";
+                    return Place(what == "tram" || what == "tram-depot" ? "tram.depot" : "bus." + what, 0);
+                }
                 case "line":
                     return NewLine(args);
                 case "buses":
@@ -98,10 +111,194 @@ namespace OpenSkylines.UI
                     return Translations.T("Closing line {0}.", line);
                 }
 
+                case "lines":
+                    return LineStats(args.Length > 1 && args[1].ToLowerInvariant() == "yesterday");
+                case "shape":
+                {
+                    if (args.Length < 3 || !int.TryParse(args[1], out int line) || (args[2].ToLowerInvariant() != "loop" && args[2].ToLowerInvariant() != "twoway"))
+                    {
+                        return Translations.T("Use: bus shape <line> loop|twoway");
+                    }
+
+                    LineShape shape = args[2].ToLowerInvariant() == "loop" ? LineShape.Loop : LineShape.TwoWay;
+                    CommandQueue.Enqueue(new SetBusLineServiceCommand(line, shape: shape));
+                    return shape == LineShape.Loop
+                        ? Translations.T("Line {0} will run round its stops.", line)
+                        : Translations.T("Line {0} will run out through its stops and back.", line);
+                }
+
+                case "timetable":
+                    return SetTimetable(args);
+                case "vehicle":
+                {
+                    if (args.Length < 3 || !int.TryParse(args[1], out int line))
+                    {
+                        return Translations.T("Use: bus vehicle <line> <type>, one of: {0}", VehicleTypes());
+                    }
+
+                    CommandQueue.Enqueue(new SetBusLineServiceCommand(line, vehicleType: args[2]));
+                    return Translations.T("Line {0} will run {1}.", line, args[2]);
+                }
+
+                case "operator":
+                {
+                    if (args.Length < 3 || !int.TryParse(args[1], out int line))
+                    {
+                        return Translations.T("Use: bus operator <line> <operator>, one of: {0}", Operators());
+                    }
+
+                    CommandQueue.Enqueue(new SetBusLineServiceCommand(line, operatorId: args[2]));
+                    return Translations.T("Line {0} will be run by {1}.", line, args[2]);
+                }
+
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: bus stats, bus list, bus place depot|stop|shelter, bus line <depot #> <stop #>..., bus buses <line> <n>, bus close <line> or bus remove.");
+                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove.");
+            }
+        }
+
+        static string SetTimetable(string[] args)
+        {
+            string usage = Translations.T("Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes>");
+            if (args.Length < 3 || !int.TryParse(args[1], out int line))
+            {
+                return usage;
+            }
+
+            string kind = args[2].ToLowerInvariant();
+            if (kind == "standard")
+            {
+                CommandQueue.Enqueue(new SetBusLineServiceCommand(line, peakMinutes: 0, offPeakMinutes: 0));
+                return Translations.T("Line {0} will run the standard timetable.", line);
+            }
+
+            if (kind == "every" && args.Length > 3 && int.TryParse(args[3], out int every) && every > 0)
+            {
+                CommandQueue.Enqueue(new SetBusLineServiceCommand(line, peakMinutes: every, offPeakMinutes: every));
+                return Translations.T("Line {0} will run every {1} minutes.", line, every);
+            }
+
+            if (kind == "peak" && args.Length > 5 && int.TryParse(args[3], out int peak) && args[4].ToLowerInvariant() == "offpeak" && int.TryParse(args[5], out int off) && peak > 0 && off > 0)
+            {
+                CommandQueue.Enqueue(new SetBusLineServiceCommand(line, peakMinutes: peak, offPeakMinutes: off));
+                return Translations.T("Line {0} will run every {1} minutes at peak and {2} off-peak.", line, peak, off);
+            }
+
+            return usage;
+        }
+
+        static string VehicleTypes()
+        {
+            var ids = new List<string>();
+            foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
+            {
+                if (TransitModes.GuidewayOf(t.Mode) == Guideway.Road || t.Mode == TransitMode.Tram)
+                {
+                    ids.Add(t.Id);
+                }
+            }
+
+            return string.Join(", ", ids);
+        }
+
+        static string Operators()
+        {
+            var ids = new List<string>();
+            foreach (TransitOperator o in TransitRules.Current.Operators)
+            {
+                if (o.Kind != OperatorKind.Authority)
+                {
+                    ids.Add(o.Id);
+                }
+            }
+
+            return string.Join(", ", ids);
+        }
+
+        static string Percent(int bp) => (bp / 100.0).ToString("0", CultureInfo.CurrentCulture) + " %";
+
+        static string LineStats(bool yesterday)
+        {
+            BusService buses = TransportSystem.Of(World)?.Buses;
+            if (buses == null || buses.Lines.Count == 0)
+            {
+                return Translations.T("No bus lines yet.");
+            }
+
+            var sb = new StringBuilder();
+            IReadOnlyDictionary<int, LineDayStats> book = yesterday ? buses.Book.Yesterday : buses.Book.Today;
+            int scale = buses.Book.TripsPerRider;
+            foreach (BusService.Line line in buses.Lines)
+            {
+                book.TryGetValue(line.Number, out LineDayStats st);
+                st ??= new LineDayStats();
+                ServicePlan plan = line.Plan;
+                int needed = plan.VehiclesFor(line.Def.Timetable.PeakHeadwaySeconds);
+                sb.Append(Translations.T("Line {0} ({1}, {2}): {3} buses, {4} needed at peak · every {5} min now · round {6} min",
+                    line.Number, line.Def.Shape == LineShape.Loop ? Translations.T("loop") : Translations.T("there and back"), Translations.T(line.Type.Name),
+                    line.Runs.Count, needed, line.HeadwayNow > 0 ? (line.HeadwayNow / 60.0).ToString("0.#", CultureInfo.CurrentCulture) : "-",
+                    (plan.CycleSeconds / 60.0).ToString("0", CultureInfo.CurrentCulture))).Append('\n');
+                sb.Append("   ").Append(Translations.T("{0} riders ({1} simulated) · load {2}, peak {3} of {4} · {5} left behind · wait {6} min · busiest hour {7}:00 · {8} waiting now · fares {9}",
+                    st.TotalBoardings * scale, st.TotalBoardings, Percent(st.LoadFactorBp), MaxOf(st.MaxLoad), line.Type.Capacity, st.TotalDenied,
+                    (st.AverageWaitSeconds / 60.0).ToString("0.#", CultureInfo.CurrentCulture), st.PeakHour < 0 ? 0 : st.PeakHour,
+                    buses.Queues.WaitingFor(line.Number), MunicipalBudget.Money(st.FaresCents))).Append('\n');
+                LineAccounts a = TransitAccounting.Settle(line.Operator, line.Type, new LineMonth { VehicleKm = st.VehicleKm, VehicleHours = st.VehicleHours, FaresCents = st.FaresCents });
+                sb.Append("   ").Append(Translations.T("{0}: {1:0} bus-km, running cost {2}, fares cover {3}",
+                    Translations.T(line.Operator.Name), st.VehicleKm, MunicipalBudget.Money(a.OperatorCostCents), Percent(a.FareboxRatioBp(st.FaresCents)))).Append('\n');
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+
+        static int MaxOf(int[] values)
+        {
+            int m = 0;
+            foreach (int v in values) m = System.Math.Max(m, v);
+            return m;
+        }
+
+        static string Transit(string[] args)
+        {
+            string verb = args.Length > 0 ? args[0].ToLowerInvariant() : "stats";
+            switch (verb)
+            {
+                case "stats":
+                case "yesterday":
+                {
+                    BusService buses = TransportSystem.Of(World)?.Buses;
+                    if (buses == null)
+                    {
+                        return Translations.T("No public transport yet.");
+                    }
+
+                    ModeSplit m = verb == "yesterday" ? buses.Book.ModesYesterday : buses.Book.Modes;
+                    var sb = new StringBuilder();
+                    sb.Append(Translations.T("{0} trips: walking {1}, cycling {2}, car {3}, public transport {4}",
+                        m.Total, Percent(m.ShareBp(TripMode.Walk)), Percent(m.ShareBp(TripMode.Bike)), Percent(m.ShareBp(TripMode.Car)), Percent(m.ShareBp(TripMode.PublicTransport)))).Append('\n');
+                    sb.Append(Translations.T("{0} trips found no public transport journey · {1} riders gave up or were stranded · {2} riding now",
+                        m.NoTransitJourney, m.GaveUp, World.GetExistingSystemManaged<TransitDemandSystem>()?.Riding ?? 0)).Append('\n');
+                    FareRules f = TransitRules.Current.Fares;
+                    sb.Append(Translations.T("Fares: single {0}, monthly pass {1}, {2} minutes to change", MunicipalBudget.Money(f.SingleFor(0)), MunicipalBudget.Money(f.MonthlyPassCents), f.TransferMinutes));
+                    return sb.ToString();
+                }
+
+                case "freight":
+                {
+                    TrafficFreightCarrier carrier = World.GetExistingSystemManaged<TrafficSystem>()?.Freight;
+                    if (carrier == null)
+                    {
+                        return Translations.T("No deliveries yet.");
+                    }
+
+                    FreightStats st = carrier.Stats;
+                    return Translations.T("{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · handled at the kerb {4}, in yards {5}, at docks {6} · {7} double-parked · {8:0} min queuing for bays · {9} delivered, {10} by estimate",
+                        carrier.TrucksOnTheRoad, st.Vehicles[0], st.Vehicles[1], st.Vehicles[2], st.Handled[0], st.Handled[1], st.Handled[2], st.DoubleParked,
+                        st.BayWaitSeconds / 60.0, st.Delivered, st.Estimated);
+                }
+
+                default:
+                    return Translations.T("Use: transit, transit yesterday or transit freight.");
             }
         }
 
@@ -268,8 +465,31 @@ namespace OpenSkylines.UI
             }
 
             BusStats st = buses.Stats;
-            return Translations.T("{0} lines, {1} buses on the road · {2} stop calls · {3} legs without a route · {4} buses lost on the way",
-                buses.Routes.Count, buses.Running, st.StopCalls, st.NoRoute, st.Lost);
+            int riding = 0;
+            foreach (BusService.Line line in buses.Lines)
+            {
+                riding += line.OnBoard;
+            }
+
+            string text = Translations.T("{0} lines, {1} buses on the road with {2} riders · {3} stop calls · {4} riders arrived, {5} gave up or stranded · {6} legs without a route · {7} buses lost on the way",
+                buses.Lines.Count, buses.Running, riding, st.StopCalls, st.RidersArrived, st.RidersStranded, st.NoRoute, st.Lost);
+            int electric = 0, unpowered = 0;
+            foreach (BusService.Line line in buses.Lines)
+            {
+                if (line.Type.UsesWire)
+                {
+                    electric++;
+                    if (!line.Powered) unpowered++;
+                }
+            }
+
+            if (electric > 0)
+            {
+                text += "\n" + Translations.T("{0} tram and trolleybus lines, {1} without power on the wires · {2} departures held for want of power or battery · {3} trolleybus legs on the battery",
+                    electric, unpowered, st.NoPower, st.BatteryLegs);
+            }
+
+            return text;
         }
 
         /// <summary>Where the camera looks, on the terrain (on sea level without a map).</summary>

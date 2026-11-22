@@ -29,6 +29,9 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Layout and reserved bays of the parking strips (saved by the core.junctions section).</summary>
         public OpenSkylines.Core.Transport.KerbParking Kerb;
+
+        /// <summary>Gauge of its tram track, millimetres; 0 for standard gauge (saved by the core.junctions section).</summary>
+        public ushort TrackGaugeMm;
     }
 
     /// <summary>One strip of a segment's cross-section, left to right looking from Start to End.</summary>
@@ -64,6 +67,7 @@ namespace OpenSkylines.Core.Roads
                 SpeedLimit = info.SpeedLimit,
                 Overhead = info.Overhead,
                 Kerb = info.Kerb,
+                TrackGaugeMm = info.TrackGaugeMm,
             };
 
             DynamicBuffer<SegmentLane> lanes = em.GetBuffer<SegmentLane>(segment, isReadOnly: true);
@@ -103,6 +107,7 @@ namespace OpenSkylines.Core.Roads
                 HalfWidth = section.HalfWidth,
                 Overhead = section.Overhead,
                 Kerb = section.Kerb,
+                TrackGaugeMm = (ushort)System.Math.Max(0, System.Math.Min(ushort.MaxValue, section.TrackGaugeMm)),
             };
 
             if (em.HasComponent<RoadCrossSectionInfo>(segment))

@@ -108,6 +108,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>How the bays of every parking strip are laid out and reserved.</summary>
         public KerbParking Kerb;
 
+        /// <summary>Gauge of its tram track in millimetres; 0 for standard gauge (1435 mm).</summary>
+        public int TrackGaugeMm;
+
         public CrossSection()
         {
         }
@@ -123,7 +126,7 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public CrossSection Clone()
         {
-            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes) { Overhead = Overhead, Kerb = Kerb };
+            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes) { Overhead = Overhead, Kerb = Kerb, TrackGaugeMm = TrackGaugeMm };
             copy.Modules.AddRange(Modules);
             return copy;
         }
@@ -382,6 +385,11 @@ namespace OpenSkylines.Core.Roads.Lanes
             if (Overhead != OverheadWires.None)
             {
                 text.Append(" ^").Append(Overhead);
+            }
+
+            if (TrackGaugeMm != 0)
+            {
+                text.Append(" gauge ").Append(TrackGaugeMm).Append(" mm");
             }
 
             if (!Kerb.Equals(default(KerbParking)) && Has(LaneType.Parking))

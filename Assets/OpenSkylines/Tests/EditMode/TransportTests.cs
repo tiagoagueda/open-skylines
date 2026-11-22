@@ -6,6 +6,7 @@ using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Traffic;
+using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Traffic;
@@ -405,16 +406,24 @@ namespace OpenSkylines.Tests
             return Lanes.TrafficNetworkAdapter.Build(Lanes.LaneNetworkBuilder.Build(input)).Network;
         }
 
+        // Noon on Wednesday 14 April 2027.
+        static readonly long Noon = GameCalendar.ToMilliseconds(2027, 4, 14, 12);
+
+        static BusLineInput AvenueLine(LineShape shape, Timetable timetable, int buses)
+        {
+            var line = new BusLineInput { Number = 1, Shape = shape, Timetable = timetable, Depot = (1, new float2(-280, 20)), Buses = buses };
+            line.Stops.AddRange(new List<(long, float2)> { (2, new float2(-200, 12)), (3, new float2(200, 12)), (4, new float2(200, -12)), (5, new float2(-200, -12)) });
+            return line;
+        }
+
         [Test]
         public void BusesLeaveTheDepotAndCallAtEveryStopInTurn()
         {
             var sim = new TrafficSim(Avenue());
             var buses = new BusService();
-            var stops = new List<(long, float2)> { (2, new float2(-200, 12)), (3, new float2(200, 12)), (4, new float2(200, -12)), (5, new float2(-200, -12)) };
-            var lines = new List<(int, (long, float2), List<(long, float2)>, int)> { (1, (1, new float2(-280, 20)), stops, 2) };
-            buses.Rebuild(sim, lines, 0);
-            Assert.That(buses.Routes.Count, Is.EqualTo(1));
-            foreach (BusService.Point p in buses.Routes[0].Stops)
+            buses.Rebuild(sim, new[] { AvenueLine(LineShape.Loop, Timetable.Every(60), 2) }, 0);
+            Assert.That(buses.Lines.Count, Is.EqualTo(1));
+            foreach (BusService.Point p in buses.Lines[0].Round)
             {
                 Assert.That(p.Reachable, Is.True);
             }
@@ -423,7 +432,7 @@ namespace OpenSkylines.Tests
             for (int i = 0; i < 15 * 60 * SimConstants.TicksPerSecond; i++)
             {
                 sim.Step(++tick);
-                buses.Update(tick);
+                buses.Update(tick, Noon);
                 foreach (int id in sim.Active)
                 {
                     Assert.That(sim.Agents[id].Mode, Is.EqualTo(TravelMode.Bus));
@@ -433,7 +442,71 @@ namespace OpenSkylines.Tests
             Assert.That(buses.Stats.StopCalls, Is.GreaterThanOrEqualTo(8), "two buses each go round four stops at least once in 15 minutes");
             Assert.That(buses.Stats.NoRoute, Is.EqualTo(0));
             Assert.That(buses.Stats.Lost, Is.EqualTo(0));
-            Assert.That(BusService.Headway(buses.Routes[0], 2), Is.GreaterThan(0UL));
+            Assert.That(buses.Lines[0].HeadwayNow, Is.GreaterThanOrEqualTo(60), "never closer than two buses can run");
+            Assert.That(buses.Book.Line(1).Departures[12], Is.GreaterThan(0), "departures from the terminus counted at noon");
+        }
+
+        [Test]
+        public void RidersWaitBoardRideAndArriveWithFaresAndCosts()
+        {
+            var sim = new TrafficSim(Avenue());
+            var buses = new BusService { TimeScale = 24 };
+            buses.Rebuild(sim, new[] { AvenueLine(LineShape.TwoWay, Timetable.Every(120), 2) }, 0);
+            Assert.That(buses.Lines[0].Round.Count, Is.EqualTo(6), "out through four stops and back, each terminus once");
+            Assert.That(buses.Lines[0].Termini, Is.EqualTo(new[] { 0, 3 }));
+            Assert.That(buses.Graph.Lines.Count, Is.EqualTo(1));
+
+            for (int i = 0; i < 30; i++)
+            {
+                var rider = new Rider { TripId = (ulong)i };
+                rider.Legs.Add(new TransitLeg(1, 1, 3));
+                Assert.That(buses.AddRider(rider, 0), Is.True);
+            }
+
+            buses.ChargeFare(1, 30 * 180);
+            ulong tick = 0;
+            var finished = new List<(Rider rider, bool arrived, ulong tick)>();
+            for (int i = 0; i < 20 * 60 * SimConstants.TicksPerSecond && finished.Count < 30; i++)
+            {
+                sim.Step(++tick);
+                buses.Update(tick, Noon);
+                finished.AddRange(buses.TakeFinished());
+            }
+
+            Assert.That(finished.Count, Is.EqualTo(30));
+            Assert.That(finished.TrueForAll(f => f.arrived), Is.True);
+            LineDayStats st = buses.Book.Line(1);
+            Assert.That(st.TotalBoardings, Is.EqualTo(30));
+            Assert.That(st.Alightings[12], Is.EqualTo(30));
+            Assert.That(st.MaxLoad[12], Is.EqualTo(30));
+            Assert.That(st.FaresCents, Is.EqualTo(30 * 180));
+            Assert.That(st.VehicleKm, Is.GreaterThan(0));
+
+            var income = new List<(string, long)>();
+            var costs = new List<(string, long)>();
+            buses.TakeMoney(income, costs);
+            Assert.That(income, Is.EqualTo(new[] { (BusService.FareIncomeLine, 30L * 180) }), "the municipal company's fares go to the budget");
+            Assert.That(costs.Count, Is.GreaterThan(0));
+            Assert.That(costs.TrueForAll(c => c.Item1 == BusService.OperatingCostLine), Is.True);
+        }
+
+        [Test]
+        public void NobodyLeavesTheTerminusWhenTheLineIsNotRunning()
+        {
+            var sim = new TrafficSim(Avenue());
+            var buses = new BusService();
+            buses.Rebuild(sim, new[] { AvenueLine(LineShape.Loop, Timetable.UrbanDefault(), 2) }, 0);
+            long threeAm = GameCalendar.ToMilliseconds(2027, 4, 14, 3);
+            ulong tick = 0;
+            for (int i = 0; i < 10 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                sim.Step(++tick);
+                buses.Update(tick, threeAm);
+            }
+
+            Assert.That(buses.Lines[0].HeadwayNow, Is.EqualTo(0));
+            Assert.That(buses.Book.Line(1).Departures[3], Is.EqualTo(0), "the buses wait at the first stop until six");
+            Assert.That(buses.Stats.StopCalls, Is.EqualTo(2), "each bus came from the depot to the terminus, no further");
         }
     }
 
@@ -614,7 +687,7 @@ namespace OpenSkylines.Tests
             Tick();
             Assert.That(transport.Parking.Supply.CapacityOf(ParkingPlaceKind.CarPark), Is.EqualTo(24));
             Assert.That(transport.Parking.Supply.CapacityOf(ParkingPlaceKind.Kerb), Is.GreaterThan(150));
-            Assert.That(transport.Buses.Routes.Count, Is.EqualTo(1));
+            Assert.That(transport.Buses.Lines.Count, Is.EqualTo(1));
 
             var trips = new AddRandomTripsCommand(100);
             trips.Apply(Em, 1);

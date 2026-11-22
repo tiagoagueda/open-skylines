@@ -41,6 +41,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         public readonly List<Node> Nodes = new List<Node>();
         public TrafficSide Side = TrafficSide.Right;
 
+        /// <summary>The track trams keep to on a road with track both ways; normally the road's side.</summary>
+        public TrafficSide TramSide = TrafficSide.Right;
+
         /// <summary>The <c>RoadNetwork.Version</c> this input was read from.</summary>
         public uint RoadVersion;
 

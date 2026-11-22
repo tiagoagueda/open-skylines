@@ -53,6 +53,12 @@ namespace OpenSkylines.Core.People
         public byte CarAvailable;
 
         /// <summary>
+        /// How the trip is made, once mode choice has decided (see
+        /// TransitDemandSystem); None leaves it to traffic or the stand-in.
+        /// </summary>
+        public TravelMode Mode;
+
+        /// <summary>
         /// How many real trips this one stands for. 1 at the default pace;
         /// at faster paces only a sample is driven (see the roadmap Decisions)
         /// and each counts for several in statistics.
@@ -124,6 +130,15 @@ namespace OpenSkylines.Core.People
         /// <summary>Seconds of a typical door-to-door trip at the given straight-line distance.</summary>
         public static int EstimateTravelSeconds(float metres, bool car) =>
             300 + (int)(metres * 1.3f / (car ? 8.3f : metres < 1500f ? 1.3f : 5f));
+
+        /// <summary>Seconds of a typical trip by a chosen mode: walking at 1.3 m/s and cycling at 15 km/h on streets 1.3 and 1.2 times the straight line.</summary>
+        public static int EstimateTravelSeconds(float metres, TravelMode mode) => mode switch
+        {
+            TravelMode.Walk => (int)(metres * 1.3f / 1.3f),
+            TravelMode.Bike => 120 + (int)(metres * 1.2f / 4.2f),
+            TravelMode.Car => EstimateTravelSeconds(metres, true),
+            _ => EstimateTravelSeconds(metres, false),
+        };
 
         /// <summary>Monday = 0 ... Sunday = 6. Day 0 (1 January 1970) was a Thursday.</summary>
         public static int DayOfWeek(int day) => (int)(((long)day + 3) % 7 + 7) % 7;

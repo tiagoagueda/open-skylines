@@ -164,7 +164,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Stats.TripsAdded++;
             profile ??= AgentProfile.For(mode);
-            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist);
+            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist, null, profile.LaneFilter);
             if (route == null)
             {
                 Stats.NoRoute++;
@@ -375,7 +375,7 @@ namespace OpenSkylines.Simulation.Traffic
                 Route route = null;
                 if (Map(laneId, along, out int startLane, out float startDist) && Map(previous.EndLane, previous.EndDistance, out int endLane, out float endDist))
                 {
-                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist);
+                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, previous.Profile.LaneFilter);
                     agent.EndLane = endLane;
                     agent.EndDistance = endDist;
                 }
@@ -1332,7 +1332,7 @@ namespace OpenSkylines.Simulation.Traffic
                 int lane = agent.CurrentStep.Traversable;
                 float distance = CurrentDistance(agent);
                 Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance,
-                    new[] { agent.RequestedTurn });
+                    new[] { agent.RequestedTurn }, agent.Profile.LaneFilter);
                 if (route == null || route.Steps.Count < 2)
                 {
                     continue;

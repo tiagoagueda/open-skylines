@@ -112,7 +112,7 @@ namespace OpenSkylines.Tests
             Assert.That(rail.Kind(Core.Rail.RailKind.Metro).ThirdRailSystem, Is.EqualTo(Core.Rail.PowerSystem.Dc750V));
             Assert.That(rail.DualGauges, Is.EqualTo(new[] { (1668, 1435) }));
             Assert.That(rail.GaugesOf(Core.Rail.RailKind.Heavy), Does.Contain(1000), "the Linha do Vouga");
-            Assert.That(rail.GaugesOf(Core.Rail.RailKind.HighSpeed), Does.Not.Contain(1000));
+            Assert.That(rail.GaugesOf(Core.Rail.RailKind.HighSpeed), Has.No.Member(1000));
             Assert.That(rail.OwnerOf(Core.Rail.RailKind.HighSpeed), Is.EqualTo(Core.Transport.TransportOwner.State));
             Assert.That(rail.OwnerOf(Core.Rail.RailKind.Metro), Is.EqualTo(Core.Transport.TransportOwner.State));
             Assert.That(Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Heavy, 2, Core.Rail.Electrification.Overhead, rail),

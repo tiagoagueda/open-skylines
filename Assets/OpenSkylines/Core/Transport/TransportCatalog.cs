@@ -15,8 +15,10 @@ namespace OpenSkylines.Core.Transport
         UndergroundParking,
         /// <summary>Where buses are kept, cleaned and repaired, and where their runs start and end.</summary>
         BusDepot,
-        /// <summary>A place on a road where buses stop, with or without a shelter.</summary>
+        /// <summary>A place on a road where buses stop, with or without a shelter. Trams call at one beside their track.</summary>
         BusStop,
+        /// <summary>Where trams are kept and repaired, on tram track; it feeds its lines' wires (a traction substation).</summary>
+        TramDepot,
     }
 
     /// <summary>A kind of car park, depot or stop the player places.</summary>
@@ -54,8 +56,17 @@ namespace OpenSkylines.Core.Transport
         public int BusBays;
         public int StopBays;
 
+        /// <summary>Trams a tram depot holds.</summary>
+        public int TramBays;
+
         /// <summary>People working there.</summary>
         public int Jobs;
+
+        /// <summary>Where a line's vehicles are kept and its runs start: a bus or a tram depot.</summary>
+        public bool IsDepot => Kind == TransportFacilityKind.BusDepot || Kind == TransportFacilityKind.TramDepot;
+
+        /// <summary>Vehicles of lines it holds: buses (and trolleybuses) or trams.</summary>
+        public int LineBays => BusBays + TramBays;
 
         public bool IsParking => Kind == TransportFacilityKind.SurfaceParking || Kind == TransportFacilityKind.ParkingGarage || Kind == TransportFacilityKind.UndergroundParking;
         public bool IsUnderground => Kind == TransportFacilityKind.UndergroundParking;
@@ -116,6 +127,11 @@ namespace OpenSkylines.Core.Transport
             {
                 Id = "bus.shelter", CostKey = "bus_shelter", Name = Translations.Mark("Bus stop with a shelter"), Kind = TransportFacilityKind.BusStop,
                 AssetId = StarterPack + "/bus-shelter", Width = 4.2f, Depth = 1.65f, StopBays = 1,
+            },
+            new TransportFacilityType
+            {
+                Id = "tram.depot", CostKey = "tram_depot", Name = Translations.Mark("Tram depot, 12 trams"), Kind = TransportFacilityKind.TramDepot,
+                AssetId = StarterPack + "/tram-depot", Width = 44.06f, Depth = 76f, TramBays = 12, Jobs = 90,
             },
         };
 
