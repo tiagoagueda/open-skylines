@@ -275,13 +275,22 @@ namespace OpenSkylines.Tests
         public void ARingOnATunnelsApproachKeepsHowTheTunnelWasBuilt()
         {
             TunnelThroughAHill();
+            RoadTunnel whole = Em.GetComponentData<RoadTunnel>(Segments().Single().entity);
+            Assert.That(whole.UpkeepPerYearCents, Is.GreaterThan(0));
             Assert.That(Build(new float3(-350, 0, 0), RoundaboutSize.SingleLane, out _), Is.True);
             var roads = Segments().Where(s => !RoundaboutDesign.IsRing(s.section)).ToList();
             Assert.That(roads.Count, Is.EqualTo(2));
+            long upkeep = 0;
+            float load = 0f;
             foreach (var (entity, _, _) in roads)
             {
                 Assert.That(Em.HasComponent<RoadTunnel>(entity), "the cut pieces keep the tunnel's method and layout");
+                upkeep += Em.GetComponentData<RoadTunnel>(entity).UpkeepPerYearCents;
+                load += Em.GetComponentData<RoadTunnel>(entity).LoadKw;
             }
+
+            Assert.That(upkeep, Is.EqualTo(whole.UpkeepPerYearCents), "the tunnel's upkeep is shared, not charged twice");
+            Assert.That(load, Is.EqualTo(whole.LoadKw).Within(0.01f));
         }
 
         [Test]
@@ -421,9 +430,19 @@ namespace OpenSkylines.Tests
                 }
             }
 
-            // The old rule: the ring gives way to entries, so the nodes are left to the priority rule.
-            TrafficNetwork old = TrafficNetworkAdapter.Build(lanes, roundaboutEntriesGiveWay: false).Network;
-            Assert.That(old.Intersections.Count(i => i.Control == TrafficControl.Roundabout), Is.EqualTo(0));
+            // The old rule: the same nodes, with the ring's lane giving way instead, whatever the junction rule.
+            foreach (PriorityRule junctionRule in new[] { PriorityRule.YieldToRight, PriorityRule.YieldToLeft, PriorityRule.FirstCome })
+            {
+                TrafficNetwork old = TrafficNetworkAdapter.Build(lanes, junctionRule, roundaboutEntriesGiveWay: false).Network;
+                var reversed = old.Intersections.Where(i => i.Control == TrafficControl.Roundabout).ToList();
+                Assert.That(reversed.Count, Is.EqualTo(4));
+                foreach (Intersection node in reversed)
+                {
+                    Assert.That(node.RingGivesWay);
+                    Assert.That(node.YieldLanes.Count, Is.EqualTo(1));
+                    Assert.That(old.Lanes[node.YieldLanes.First()].SpeedLimit, Is.LessThan(9f), "the ring's lane, at 30 km/h");
+                }
+            }
         }
 
         [Test]

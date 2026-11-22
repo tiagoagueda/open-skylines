@@ -18,6 +18,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BridgeDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DrainageModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\FloodingModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EconomyModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeCityPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeStarterPackTests.cs" />

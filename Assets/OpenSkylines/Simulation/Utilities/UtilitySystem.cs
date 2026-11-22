@@ -5,6 +5,7 @@ using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.People;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Terrain;
@@ -88,6 +89,13 @@ namespace OpenSkylines.Simulation.Utilities
         protected override void OnUpdate()
         {
             SimClock clock = m_Clock.GetSingleton<SimClock>();
+
+            // Households read sewage and flood hazards through the people markets, which forget them on every new game.
+            if (CityMarkets.Hazards != SanitationSession.Hazards)
+            {
+                CityMarkets.Hazards = SanitationSession.Hazards;
+            }
+
             Entity networks = UtilityEditor.GetOrCreateNetworks(EntityManager);
             uint version = EntityManager.GetComponentData<UtilityNetworks>(networks).Version;
             uint roadVersion = RoadNetworkEditor.GetVersion(EntityManager);
@@ -107,6 +115,9 @@ namespace OpenSkylines.Simulation.Utilities
             Solve(clock, networks);
             m_NextSolveMs = (GameCalendar.FloorDiv(clock.CalendarMs, SolveIntervalMs) + 1) * SolveIntervalMs;
         }
+
+        /// <summary>For tests: the weather every solve sees instead of the sky's, or null.</summary>
+        public WeatherSample? TestWeather { get; set; }
 
         /// <summary>For tests and the console: solve now, whatever the clock says.</summary>
         public void SolveNow()
@@ -604,6 +615,17 @@ namespace OpenSkylines.Simulation.Utilities
 
             StepGroundwater(groundwater, elapsedMs, weather, pumping, drainage);
 
+            // Water left standing on the streets, and what sewage and floods do to the places around them.
+            Dictionary<Entity, long> streetDepths = StepStreetWater(drainage, elapsedMs);
+            var onMains = new bool[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                onMains[i] = waterConsumer[i] >= 0;
+            }
+
+            SanitationSession.Field.Step(SanitationNow(drainage, consumers, onMains, streetDepths, facilities, groundwater), elapsedMs / 1000);
+            StreetWater.Set(streetDepths);
+
             // ---- write back: consumers
             int tripped = 0, shed = 0, dry = 0, low = 0, high = 0, shortWater = 0;
             var powerTotals = new UtilityTotals { Demand = pr.TotalDemand, Served = pr.TotalServed, Capacity = pr.TotalCapacity, Consumers = consumers.Length };
@@ -769,6 +791,13 @@ namespace OpenSkylines.Simulation.Utilities
         /// </summary>
         void Weather(in SimClock clock, out WeatherSample weather, out int solarPermille)
         {
+            if (TestWeather.HasValue)
+            {
+                weather = TestWeather.Value;
+                solarPermille = 0;
+                return;
+            }
+
             if (m_Weather.TryGetSingleton(out WeatherNow w))
             {
                 float rain = w.State.PrecipitationKind == PrecipitationKind.Snow ? 0f : w.State.PrecipitationRate;

@@ -45,6 +45,7 @@ namespace OpenSkylines.Tests
             m_World.Dispose();
             GroundwaterSession.Override(null);
             GroundwaterSession.Reset();
+            SanitationSession.Reset();   // street water is keyed by entity: leave none for the next test's world
         }
 
         void Apply(ISimCommand command) => command.Apply(Em, 0);

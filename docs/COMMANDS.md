@@ -61,7 +61,7 @@ closes. Commands are not case sensitive.
 | `bus remove` | Removes the depot or stop where the camera looks (lines that lose their depot, or all but one stop, close) | Simulation, through the command queue (`RemoveTransportFacilityCommand`) |
 | `transit [stats]` | How today's trips were made (walking, cycling, car, public transport), trips with no public transport journey, riders who gave up or were stranded, riders on their way, and the fares | Read only |
 | `transit yesterday` | The same for yesterday | Read only |
-| `transit freight` | Vans and lorries on the road, vehicles sent by size, loadings and unloadings at the kerb, in yards and at docks, vehicles that double-parked, time queuing for bays, and shipments delivered | Read only |
+| `transit freight` | Vans and lorries on the road, vehicles sent by size, loadings and unloadings at the kerb, in yards and at docks, kerbside ones at a loading zone and with none near, vehicles that double-parked, time queuing for bays, and shipments delivered | Read only |
 | `follow [vehicle\|citizen\|building\|stop]` | Follows something of that kind near the view, or stops; without an argument, says what the camera follows | This computer (camera) |
 | `view orbit\|chase\|eyes` | How the camera follows: around the target, behind it, or through its eyes | This computer (camera) |
 | `citizencam` | Looks through the eyes of a resident near the view; again for another one | This computer (camera) |
@@ -97,7 +97,9 @@ closes. Commands are not case sensitive.
 | `power` | Electricity used and available, and how many buildings are powered, tripped, shed or not connected, from the last check of the network | Read only |
 | `water` | Water delivered and asked for, and how many buildings are fine, dry, short, at low or high pressure, or not connected | Read only |
 | `sewage` | Sewage let out, collected, treated and spilled untreated, how many buildings are fine, backing up, on sewers leading nowhere or not connected, and what soaks into the ground | Read only |
-| `storm` | The rain now, what runs off roofs and roads, what the drains could not take, and how many streets and buildings are flooded | Read only |
+| `storm` | The rain now, what runs off roofs and roads, what the drains could not take, how many streets have water on them (and how many of those are closed to cars), and how many buildings are flooded | Read only |
+| `flood` | The streets with water standing on them, deepest first, with the depth and who can still use each (everyone slowly, no bicycles, buses and cars, buses only, nobody); and how many trips went round flooded streets or gave up | Read only |
+| `sanitation [<x> <z>]` | Without a point: how many 64 m areas sewage backing up, cesspits, untreated spills, floods and dirty wells have hit lately, and the lowest land value they leave. With a map point (metres): each level there and what it costs homes in quality of life, health and land value | Read only |
 | `groundwater [<x> <z>]` | Without a point: how much groundwater pumping has lowered and sewage has polluted, and how many wells are low, polluted, closed or dry. With a map point (metres): the water table there, its change from natural, and its wastewater share | Read only |
 | `utility operator` | Lists each utility layer (power generation to storm drainage) with its owner and, for municipal layers, who runs it | Read only |
 | `utility operator <layer> direct\|concession` | Runs a municipal layer directly or hands it to a concessionaire, as the ruleset allows (layers as `utility operator` lists them, such as `power_low_voltage`) | Simulation, through the command queue (`SetUtilityOperatorCommand`) |
@@ -222,7 +224,7 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | U | Underground view: see through the ground, then cut it away to a depth, then back to normal (also the underground menu on the toolbar, and the overlays) |
 | I, K (underground view) | Cut the ground away less deep or deeper (0 to 100 m below the surface, in steps); hover anything below ground to see what it is, how deep and in what ground |
 | H | Show or hide the population panel (also a click on the residents count) |
-| B | Show or hide the lines and timetables panel (also in the buses menu; while drawing a road B changes the bridge type instead): pick a line by its coloured number; its vehicle, buses, shape, operator, timetable, stops and yesterday's figures |
+| B | Show or hide the lines and timetables panel (also in the buses menu; while the road tool draws roads, B only changes the bridge type and leaves this panel alone): pick a line by its coloured number; its vehicle, buses, shape, operator, timetable, stops and yesterday's figures |
 
 ### Photo mode
 

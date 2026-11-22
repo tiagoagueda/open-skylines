@@ -128,9 +128,12 @@ namespace OpenSkylines.Simulation.Utilities
         public static long StormRunoff;
         public static long StormBackedUp;
 
-        /// <summary>Buildings and road segments flooded by rain the drains cannot take.</summary>
+        /// <summary>Buildings flooded by rain the drains cannot take, and road segments with water standing on them (at least <see cref="StreetFlooding.DampMm"/>).</summary>
         public static int FloodedBuildings;
         public static readonly HashSet<Entity> FloodedSegments = new HashSet<Entity>();
+
+        /// <summary>Road segments under so much water that cars cannot use them (see <see cref="StreetWater"/>).</summary>
+        public static int ClosedSegments;
 
         public static int WellsLow;
         public static int WellsPolluted;
@@ -162,6 +165,7 @@ namespace OpenSkylines.Simulation.Utilities
             SewageTreated = SewageOverflow = SewageLeaking = StormRunoff = StormBackedUp = 0;
             WellsLow = WellsPolluted = WellsClosed = WellsDry = 0;
             FloodedSegments.Clear();
+            ClosedSegments = 0;
             Tripped = Shed = Dry = LowPressure = HighPressure = Short = 0;
             Weather = default;
             SolarPermille = RiverPermille = 0;

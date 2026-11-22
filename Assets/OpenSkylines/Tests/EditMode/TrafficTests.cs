@@ -3,6 +3,7 @@ using NUnit.Framework;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Traffic;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Traffic;
 using Unity.Mathematics;
 
@@ -608,6 +609,47 @@ namespace OpenSkylines.Tests
             Assert.That(delivered, Is.EqualTo(new[] { 42L }));
             Assert.That(tick, Is.GreaterThan((ulong)(20 * SimConstants.TicksPerSecond)), "a truck takes time to drive 300 m");
             Assert.That(carrier.TrucksOnTheRoad, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void KerbsideDeliveriesUseLoadingZonesAndDoubleParkWhenTheyAreFull()
+        {
+            // Three vans for a shop at the far corner, sent together: one loading bay there takes
+            // one van at a time, three take all three. The sender has no zone, so at its frontage
+            // the second and third van double-park while the first loads.
+            FreightStats one = DeliverToALoadingZone(1);
+            Assert.That(one.AtLoadingZones, Is.EqualTo(3));
+            Assert.That(one.NoLoadingZone, Is.EqualTo(3));
+            Assert.That(one.DoubleParked, Is.EqualTo(4));
+
+            FreightStats three = DeliverToALoadingZone(3);
+            Assert.That(three.AtLoadingZones, Is.EqualTo(3));
+            Assert.That(three.DoubleParked, Is.EqualTo(2), "only at the sender's frontage");
+        }
+
+        static FreightStats DeliverToALoadingZone(int bays)
+        {
+            TrafficSim sim = new TrafficSim(Grid());
+            ulong tick = 0;
+            var supply = new ParkingSupply();
+            ParkingPlace zone = supply.Add(ParkingPlaceKind.Kerb, ParkingSupply.KerbKey(1, 0), 190, 150, bays);
+            zone.Use = BayUse.Loading;
+            zone.DriveLane = 0;
+            var carrier = new TrafficFreightCarrier(() => sim, () => tick) { Parking = () => supply };
+            for (int i = 1; i <= 3; i++)
+            {
+                carrier.Dispatch(new Shipment { Id = i, FromFirm = -1, ToFirm = -1, LinkId = -1, MassKg = 500, From = new MapPoint(3, 50), To = new MapPoint(197, 150), Mode = TransportMode.Road });
+            }
+
+            var delivered = new List<long>();
+            while (tick < 60 * 60 * SimConstants.TicksPerSecond && delivered.Count < 3)
+            {
+                sim.Step(++tick);
+                carrier.CollectDelivered(0, delivered);
+            }
+
+            Assert.That(delivered.Count, Is.EqualTo(3));
+            return carrier.Stats;
         }
 
         [Test]

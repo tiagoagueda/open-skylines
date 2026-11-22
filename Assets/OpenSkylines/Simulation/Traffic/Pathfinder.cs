@@ -45,6 +45,8 @@ namespace OpenSkylines.Simulation.Traffic
     /// A* over the lane graph: states are lanes (and, for pedestrians, the way
     /// they walk along them), edges are turns, costs are free-flow travel times
     /// plus small penalties for turning left, U-turns and controlled junctions.
+    /// Water on a street slows it, and closes it to whoever cannot wade that
+    /// deep (<see cref="TrafficNetwork.IsFloodedFor"/>).
     /// Ties are broken by state number, so the same query always gives the same
     /// route. A hierarchical layer for 200 km maps comes later.
     /// </summary>
@@ -121,7 +123,7 @@ namespace OpenSkylines.Simulation.Traffic
             for (int d = 0; d < (walking ? 2 : 1); d++)
             {
                 bool forward = d == 0;
-                float v = LaneSpeed(start, speed);
+                float v = LaneSpeed(start, speed, mode);
                 float offset = forward ? startDist : start.Length - startDist;
                 if (startLane == endLane)
                 {
@@ -155,7 +157,7 @@ namespace OpenSkylines.Simulation.Traffic
                 int laneId = state >> 1;
                 bool forward = (state & 1) == 0;
                 Lane lane = m_Network.Lanes[laneId];
-                float v = LaneSpeed(lane, speed);
+                float v = LaneSpeed(lane, speed, mode);
                 float g = m_Cost[state];
                 if (laneId == endLane)
                 {
@@ -216,6 +218,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Lane lane = m_Network.Lanes[laneId];
             bool walking = mode == TravelMode.Walk;
+            bool wet = m_Network.WetLanes > 0;
             IReadOnlyList<int> turns = forward ? lane.TurnsAtEnd : lane.TurnsAtStart;
             for (int i = 0; i < turns.Count; i++)
             {
@@ -252,6 +255,12 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 if (m_LaneOk != null && !m_LaneOk(m_Network.Lanes[nextLane]))
+                {
+                    continue;
+                }
+
+                // Streets under too much water for this mode are closed; the agent's own street is not (it is already on it).
+                if (wet && m_Network.IsFloodedFor(nextLane, mode))
                 {
                     continue;
                 }
@@ -311,6 +320,7 @@ namespace OpenSkylines.Simulation.Traffic
             return penalty;
         }
 
-        static float LaneSpeed(Lane lane, float speed) => math.max(0.1f, math.min(speed, lane.SpeedLimit));
+        float LaneSpeed(Lane lane, float speed, TravelMode mode) =>
+            math.max(0.1f, math.min(speed, m_Network.WetLanes > 0 ? m_Network.SpeedLimitOf(lane.Id, mode) : lane.SpeedLimit));
     }
 }

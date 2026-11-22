@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Utilities;
 using Unity.Mathematics;
 
 // Lane model, turn movements and intersection control follow the mechanics of
@@ -62,9 +63,10 @@ namespace OpenSkylines.Core.Traffic
         Signal,
 
         /// <summary>
-        /// A node on a roundabout: lanes listed as give-way lanes (the entries) let
-        /// traffic on the ring go first, including traffic about to reach the node,
-        /// and go without stopping when there is a gap.
+        /// A node on a roundabout: lanes listed as give-way lanes (the entries, or the
+        /// ring where the rules put entering traffic first) let the others go first,
+        /// including traffic about to reach the node, and go without stopping when
+        /// there is a gap.
         /// </summary>
         Roundabout,
     }
@@ -200,6 +202,12 @@ namespace OpenSkylines.Core.Traffic
         public float Length => Path.Length;
         public bool IsWalking => Kind == TurnKind.Crosswalk || Kind == TurnKind.SidewalkCorner;
 
+        /// <summary>
+        /// For a <see cref="TurnKind.Crosswalk"/>: a zebra. False for a crossing without
+        /// markings, where people may cross but have no priority.
+        /// </summary>
+        public bool Marked { get; internal set; }
+
         /// <summary>Turns at the same intersection that may not be used at the same time as this one.</summary>
         public IReadOnlyCollection<int> Conflicts => ConflictSet;
 
@@ -233,6 +241,12 @@ namespace OpenSkylines.Core.Traffic
         public IReadOnlyCollection<int> YieldLanes => YieldLaneSet;
 
         public bool MustYield(int lane) => YieldLaneSet.Contains(lane);
+
+        /// <summary>
+        /// For <see cref="IntersectionControl.Roundabout"/>: true where entering traffic
+        /// goes first, so the ring's lanes are the <see cref="YieldLanes"/>.
+        /// </summary>
+        public bool RingGivesWay { get; internal set; }
 
         /// <summary>How long a vehicle stands at a stop line here, in ticks; 0 for the usual full stop. Toll booths stop longer.</summary>
         public int StopTicks { get; internal set; }
@@ -285,6 +299,73 @@ namespace OpenSkylines.Core.Traffic
 
         public float SpeedLimitOf(int traversable) =>
             traversable < LaneList.Count ? LaneList[traversable].SpeedLimit : TurnList[traversable - LaneList.Count].SpeedLimit;
+
+        // ------------------------------------------------------------ water on the streets
+
+        int[] m_WaterMm;
+
+        /// <summary>Lanes with water on them now.</summary>
+        public int WetLanes { get; private set; }
+
+        /// <summary>Changes whenever the water on any lane changes, so traffic knows to look again.</summary>
+        public uint WaterRevision { get; private set; }
+
+        /// <summary>Millimetres of water standing on a lane (0 when dry).</summary>
+        public int WaterOn(int lane) => m_WaterMm == null ? 0 : m_WaterMm[lane];
+
+        /// <summary>
+        /// Sets the water standing on a lane (from the storm drains, see
+        /// <see cref="StreetFlooding"/>). Unlike the lanes themselves this
+        /// changes on a built network, with the weather; turns stay dry.
+        /// </summary>
+        public void SetWater(int lane, int depthMm)
+        {
+            depthMm = Math.Max(0, depthMm);
+            if (m_WaterMm == null)
+            {
+                if (depthMm == 0)
+                {
+                    return;
+                }
+
+                m_WaterMm = new int[LaneList.Count];
+            }
+
+            int before = m_WaterMm[lane];
+            if (before == depthMm)
+            {
+                return;
+            }
+
+            WetLanes += (depthMm > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
+            m_WaterMm[lane] = depthMm;
+            WaterRevision++;
+        }
+
+        /// <summary>Who wades, for a travel mode (lorries count as cars for now).</summary>
+        public static Wader WaderOf(TravelMode mode) => mode switch
+        {
+            TravelMode.Walk => Wader.Walk,
+            TravelMode.Bike => Wader.Bike,
+            TravelMode.Bus => Wader.Bus,
+            _ => Wader.Car,
+        };
+
+        /// <summary>Whether water closes a lane to <paramref name="mode"/>.</summary>
+        public bool IsFloodedFor(int lane, TravelMode mode) =>
+            m_WaterMm != null && m_WaterMm[lane] > 0 && !StreetFlooding.Passable(WaderOf(mode), m_WaterMm[lane]);
+
+        /// <summary>The speed limit of a lane or turn for <paramref name="mode"/>, lowered by any water on it.</summary>
+        public float SpeedLimitOf(int traversable, TravelMode mode)
+        {
+            float limit = SpeedLimitOf(traversable);
+            if (m_WaterMm == null || traversable >= LaneList.Count || m_WaterMm[traversable] == 0)
+            {
+                return limit;
+            }
+
+            return Math.Min(limit, StreetFlooding.SpeedCap(WaderOf(mode), m_WaterMm[traversable]));
+        }
 
         /// <summary>
         /// Puts signals at an intersection. Intersection control is a setting the
@@ -369,16 +450,20 @@ namespace OpenSkylines.Core.Traffic
             }
         }
 
-        /// <summary>A roundabout node: the given incoming lanes (the entries) give way to the others (the ring).</summary>
-        public void SetRoundabout(int intersection, IEnumerable<int> entryLanes)
+        /// <summary>
+        /// A roundabout node: the given incoming lanes give way to the others. They are
+        /// the entries, or the ring's lanes when <paramref name="ringGivesWay"/>.
+        /// </summary>
+        public void SetRoundabout(int intersection, IEnumerable<int> giveWayLanes, bool ringGivesWay = false)
         {
             Intersection i = IntersectionList[intersection];
             i.Control = IntersectionControl.Roundabout;
+            i.RingGivesWay = ringGivesWay;
             i.Signals = null;
             i.StopLaneSet.Clear();
             i.YieldLaneSet.Clear();
             i.StopTicks = 0;
-            foreach (int lane in entryLanes)
+            foreach (int lane in giveWayLanes)
             {
                 CheckIncoming(intersection, lane);
                 i.YieldLaneSet.Add(lane);
@@ -526,7 +611,7 @@ namespace OpenSkylines.Core.Traffic
         /// A walking turn between the ends of two sidewalks at <paramref name="intersection"/>:
         /// a corner, or a crosswalk over a road. Walkable both ways.
         /// </summary>
-        public int AddWalkingTurn(int intersection, int fromLane, int toLane, TurnKind kind, Polyline path = null)
+        public int AddWalkingTurn(int intersection, int fromLane, int toLane, TurnKind kind, Polyline path = null, bool marked = true)
         {
             if (kind != TurnKind.Crosswalk && kind != TurnKind.SidewalkCorner)
             {
@@ -540,7 +625,9 @@ namespace OpenSkylines.Core.Traffic
             float3 a = fromEnd ? from.Path.End : from.Path.Start;
             float3 b = toStart ? to.Path.Start : to.Path.End;
             path ??= new Polyline(a, b);
-            return AddTurnRaw(intersection, kind, fromLane, fromEnd, toLane, toStart, path, WalkSpeedLimit);
+            int turn = AddTurnRaw(intersection, kind, fromLane, fromEnd, toLane, toStart, path, WalkSpeedLimit);
+            m_Network.TurnList[turn].Marked = kind == TurnKind.Crosswalk && marked;
+            return turn;
         }
 
         /// <summary>Finishes the network: works out conflicting turns. The builder can't be used afterwards.</summary>

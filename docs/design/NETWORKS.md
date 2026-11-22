@@ -332,3 +332,50 @@ stations straight to their outlet; basins empty at a fixed rate to
 nowhere in particular; pollution into rivers and the sea is only counted.
 Repainting the geology in the scenario editor (`PaintGeologyCommand`)
 calls `GroundwaterSession.GeologyChanged()` to re-read the natural table.
+
+### Floods and sewage reaching traffic and people (21 November 2026)
+
+Code: `Core/Utilities/StreetFlooding.cs` and `Sanitation.cs` (pure C#,
+tested in `FloodingModelTests`), `Simulation/Utilities/StreetWater.cs`
+and `SanitationSaveSection.cs`, water on lanes in `TrafficNetwork`
+(`SetWater`, `IsFloodedFor`, `SpeedLimitOf(lane, mode)`); Unity tests in
+`FloodingSystemTests`. Console: `flood`, `sanitation`.
+
+- **Water on the streets.** Every solve, the rain a street's drains (or,
+  with none, its gutters at 5 mm/h) could not take stands on it. Flat
+  streets (grade under 1 %) gather 2.5 times that from the land around
+  them, steep ones (over 4 %) keep 30 %; at most 80 cm. With no excess
+  the water goes down 40 mm/h where drains have room, 6 mm/h where there
+  are none. A street counts as flooded from 2 cm (the storm map mode and
+  the "Streets flooding" notice). Depths are saved.
+- **Traffic.** From 2 cm everyone slows: cars to 30 km/h, then 20 km/h
+  past 10 cm and 10 km/h past 15 cm; buses 20 then 8 km/h; bicycles and
+  pedestrians to a walk. A street closes to cars at 30 cm (a car floats),
+  bicycles at 15 cm, pedestrians at 25 cm and buses at 45 cm; lorries
+  count as cars for now. The pathfinder never routes into a closed lane.
+  An agent already on its way finds out at the end of its lane, before
+  asking for the next turn: it reroutes from there (`FloodReroutes`), or
+  gives the trip up when no way is left (`FloodRemovals`). Turns inside
+  junctions stay dry. A "Streets closed by floods" notice comes and goes.
+- **Sanitation field.** Cells of 64 m keep five levels (0 to 1000):
+  sewage backing up or with no outlet (share of the homes and jobs in the
+  cell), cesspits (wastewater soaking in; 100 L/s in a cell is the worst,
+  about 35 unsewered homes), untreated spills (share a works spills,
+  felt 400 m round it), floods (water on the street, 30 cm the worst, or
+  the share of buildings with rain getting in) and dirty wells (buildings
+  off the mains, which drink from their own well, on groundwater past the
+  0.2 % limit). Levels rise within hours (cesspits and wells over a week)
+  and fade over days to a month: people remember a flood. Saved.
+- **What it costs.** Households read it once a month through
+  `CityMarkets.Hazards`: at the worst level, backed-up sewage takes 30
+  quality-of-life points and 12 health points off what people drift
+  towards, cesspits 8 and 4, spills 12 and 4, floods 20 and 3, dirty wells
+  10 and 15. Quality of life feeds satisfaction (and so who leaves and who
+  comes); health feeds mortality. Business premises' rents and assessed
+  values drop by up to 20 % (backups), 8 % (cesspits), 12 % (spills), 25 %
+  (floods) and 6 % (wells), to no less than 40 %, until a real land value
+  model takes this over; the stub housing market has no such hook yet.
+
+Still open: roof water from flooded buildings does not run onto the street,
+water does not flow between neighbouring streets, junctions never flood,
+lorries wade like cars, and flood damage to buildings is not charged.

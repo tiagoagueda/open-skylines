@@ -310,7 +310,8 @@ a new node like any road). Every road that reaches the ring's centre line is
 cut there and joins the ring at a node; road inside the ring goes. The ring
 takes the class of the biggest road that joins it (never a motorway) and
 carries their utility lines round under the footway, and their trolleybus
-wires over it. Cut pieces keep their bridges and tunnels. `PlanRoundabout` works
+wires over it. Cut pieces keep their bridges and tunnels,
+sharing a tunnel's upkeep and load by length. `PlanRoundabout` works
 this out without changing anything, for the preview; it refuses a ring off
 the map or in water, on a bridge or over a tunnel, on tram track, crossing a road that would pass too
 close without joining, with two roads joining too close together (less than
@@ -370,8 +371,8 @@ nothing.
   straightest pair); each road can be set to major, give way or stop.
 - **Signals**: green time per stage (5 to 120 s) and cycle offset, for green
   waves.
-- **Crossings** per road: automatic, zebra (drivers give way), unmarked (no
-  priority) or none. A zebra on a straight road makes a node there.
+- **Crossings** per road: automatic, zebra (drivers give way, on a priority
+  road too), unmarked (no priority: people wait for a gap) or none. A zebra on a straight road makes a node there.
 - **Tolls**: a price per vehicle, paid to the municipal budget (`fee:tolls`).
   A barrier stops every vehicle (12 s by default); a gantry charges at full
   speed. Route choice weighs each cent as 3 s.

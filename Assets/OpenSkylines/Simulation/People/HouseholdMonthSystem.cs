@@ -3,6 +3,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.People;
+using OpenSkylines.Core.Utilities;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -73,7 +74,8 @@ namespace OpenSkylines.Simulation.People
 
                     Jobs(ref h, members, ref random, today);
                     HouseholdOps.UsePlaces(ref h, members);
-                    Health(members, CityMarkets.Life.HealthcareAccess(h.HomePosition), ref random, today);
+                    HomeHazards hazards = CityMarkets.Hazards.At(h.HomePosition);
+                    Health(members, CityMarkets.Life.HealthcareAccess(h.HomePosition), hazards.HealthPenalty, ref random, today);
 
                     // Money.
                     NativeArray<Person> array = members.AsNativeArray();
@@ -93,7 +95,8 @@ namespace OpenSkylines.Simulation.People
 
                     h.IncomeThisMonthCents = 0;
 
-                    int quality = CityMarkets.Life.QualityOfLife(h.HomePosition);
+                    // Sewage backing up, cesspits, spills and floods spoil the place (see SanitationField).
+                    int quality = math.clamp(CityMarkets.Life.QualityOfLife(h.HomePosition) - hazards.QualityPenalty, 0, 100);
                     qualitySum += quality;
                     qualityCount++;
                     h.Satisfaction = (byte)HouseholdRules.Satisfaction(array, h, today, quality, CityMarkets.Life.ReligiousServiceNear(h.HomePosition));
@@ -174,13 +177,17 @@ namespace OpenSkylines.Simulation.People
             HouseholdOps.FindJobs(ref h, members, today);
         }
 
-        /// <summary>Health drifts towards what is normal for the age, better with good healthcare.</summary>
-        static void Health(DynamicBuffer<Person> members, int healthcare, ref Random random, int today)
+        /// <summary>
+        /// Health drifts towards what is normal for the age, better with good
+        /// healthcare, worse where sewage, dirty wells or floods spread disease
+        /// (<paramref name="hazardPenalty"/>).
+        /// </summary>
+        static void Health(DynamicBuffer<Person> members, int healthcare, int hazardPenalty, ref Random random, int today)
         {
             for (int i = 0; i < members.Length; i++)
             {
                 Person p = members[i];
-                int target = math.clamp(Demography.ExpectedHealth(Demography.AgeOn(p.BirthDay, today)) + (healthcare - 50) / 5, 1, 100);
+                int target = math.clamp(Demography.ExpectedHealth(Demography.AgeOn(p.BirthDay, today)) + (healthcare - 50) / 5 - hazardPenalty, 1, 100);
                 if (p.Health < target && random.NextInt(0, 3) == 0) p.Health++;
                 else if (p.Health > target && random.NextInt(0, 3) == 0) p.Health--;
                 members[i] = p;

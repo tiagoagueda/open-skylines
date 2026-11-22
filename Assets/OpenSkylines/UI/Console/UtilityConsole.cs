@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using System.Text;
 using OpenSkylines.Commands;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Utilities;
@@ -45,6 +46,21 @@ namespace OpenSkylines.UI
 
             ConsoleCommands.Register(new ConsoleCommand
             {
+                Name = "flood",
+                Help = "Lists the streets with water standing on them, deepest first, and who can still use each; and how many trips went round flooded streets or gave up.",
+                Run = _ => Flood(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "sanitation",
+                Usage = "[<x> <z>]",
+                Help = "Shows how sewage backing up, cesspits, untreated spills, floods and dirty wells have been treating the town lately, and what that costs homes in happiness, health and land value; with a point, the levels there.",
+                Run = Sanitation,
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
                 Name = "groundwater",
                 Usage = "[<x> <z>]",
                 Help = "Shows the wells and how far pumping has lowered and sewage has polluted the groundwater; with a point, the water table and pollution there.",
@@ -76,6 +92,91 @@ namespace OpenSkylines.UI
                 default:
                     return $"Unknown: {args[0]}. Try 'utility operator' or 'utility demo'.";
             }
+        }
+
+        static string Flood()
+        {
+            var streets = StreetWater.DepthsUm
+                .Select(kv => (segment: kv.Key, mm: (int)(kv.Value / 1000)))
+                .Where(x => x.mm >= StreetFlooding.DampMm)
+                .OrderByDescending(x => x.mm).ThenBy(x => x.segment.Index)
+                .ToList();
+            var text = new StringBuilder();
+            text.Append(streets.Count == 0
+                ? Translations.T("No streets under water.")
+                : Translations.T("{0} streets under water, {1} closed to cars:", streets.Count, UtilityStatus.ClosedSegments));
+            foreach ((Entity segment, int mm) in streets.Take(12))
+            {
+                string who = !StreetFlooding.Passable(Wader.Bus, mm) ? Translations.T("closed to everyone")
+                    : !StreetFlooding.Passable(Wader.Car, mm) ? Translations.T("buses only")
+                    : !StreetFlooding.Passable(Wader.Walk, mm) ? Translations.T("buses and cars, slowly")
+                    : !StreetFlooding.Passable(Wader.Bike, mm) ? Translations.T("no bicycles, everyone else slowly")
+                    : Translations.T("everyone, slowly");
+                text.Append('\n').Append(Translations.T("  road {0}: {1}, {2}", segment.Index, UtilityHud.WaterDepth(mm), who));
+            }
+
+            if (streets.Count > 12)
+            {
+                text.Append('\n').Append(Translations.T("  and {0} more", streets.Count - 12));
+            }
+
+            Simulation.Traffic.TrafficSim sim = Simulation.Traffic.TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
+            if (sim != null)
+            {
+                text.Append('\n').Append(Translations.T("Traffic: {0} trips went round flooded streets, {1} gave up.", sim.Stats.FloodReroutes, sim.Stats.FloodRemovals));
+            }
+
+            return text.ToString();
+        }
+
+        static string Sanitation(string[] args)
+        {
+            SanitationField field = SanitationSession.Field;
+            string[] names =
+            {
+                Translations.T("sewage backing up"), Translations.T("cesspits"), Translations.T("untreated spills"),
+                Translations.T("floods"), Translations.T("dirty wells"),
+            };
+
+            if (args.Length >= 2)
+            {
+                if (!float.TryParse(args[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float x)
+                    || !float.TryParse(args[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float z))
+                {
+                    return "Usage: sanitation [<x> <z>] (metres)";
+                }
+
+                var at = new StringBuilder();
+                for (int n = 0; n < SanitationField.NuisanceCount; n++)
+                {
+                    at.Append(n == 0 ? "" : ", ").Append(names[n]).Append(' ').Append(field.Level(x, z, (Nuisance)n) / 10).Append('%');
+                }
+
+                HomeHazards h = field.HazardsAt(x, z);
+                return Translations.T("Here: {0}. Homes lose {1} points of quality of life and {2} of health; land is worth {3}% of a clean, dry place.",
+                    at, h.QualityPenalty, h.HealthPenalty, h.LandValuePermille / 10);
+            }
+
+            var cells = new int[SanitationField.NuisanceCount];
+            int worstValue = 1000;
+            foreach (var kv in field.Cells)
+            {
+                for (int n = 0; n < SanitationField.NuisanceCount; n++)
+                {
+                    if (kv.Value[n] >= 100) cells[n]++;
+                }
+
+                worstValue = Math.Min(worstValue, SanitationField.HazardsOf(kv.Value).LandValuePermille);
+            }
+
+            var text = new StringBuilder(Translations.T("Areas of {0} m hit lately:", SanitationField.CellSizeM));
+            for (int n = 0; n < SanitationField.NuisanceCount; n++)
+            {
+                text.Append(n == 0 ? " " : ", ").Append(names[n]).Append(' ').Append(cells[n]);
+            }
+
+            text.Append(". ").Append(Translations.T("Lowest land value {0}% of clean and dry.", worstValue / 10));
+            return text.ToString();
         }
 
         static string Groundwater(string[] args)
