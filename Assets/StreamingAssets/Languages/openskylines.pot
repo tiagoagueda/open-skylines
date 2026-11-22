@@ -1768,6 +1768,15 @@ msgid "City bus, 12 m"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Electric midibus, 8 m"
+msgstr ""
+
+#. name of the asset core.europe-vehicles/electric-minibus.
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
+msgid "Electric minibus"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
 msgid "Articulated bus, 18 m"
 msgstr ""
 
@@ -1777,6 +1786,20 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
 msgid "Coach, 13 m"
+msgstr ""
+
+#. name of the asset core.europe-vehicles/heritage-tram.
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-tram/asset.toml
+msgid "Heritage tram"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Hill tram, metre gauge"
+msgstr ""
+
+#. name of the asset core.europe-vehicles/heritage-streetcar.
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-streetcar/asset.toml
+msgid "Heritage streetcar"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
@@ -7082,11 +7105,6 @@ msgstr ""
 msgid "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets."
 msgstr ""
 
-#. name of the asset core.europe-vehicles/electric-minibus.
-#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
-msgid "Electric minibus"
-msgstr ""
-
 #. description of the asset core.europe-vehicles/electric-minibus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
 msgid "A 7 m battery-electric minibus with a ramp, for low-demand lines to outlying neighbourhoods."
@@ -7142,19 +7160,9 @@ msgstr ""
 msgid "A light twin-engine helicopter for air ambulance or police work."
 msgstr ""
 
-#. name of the asset core.europe-vehicles/heritage-streetcar.
-#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-streetcar/asset.toml
-msgid "Heritage streetcar"
-msgstr ""
-
 #. description of the asset core.europe-vehicles/heritage-streetcar.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-streetcar/asset.toml
 msgid "A 14 m single-car, double-ended streetcar on two bogies, the long avenue type, on standard-gauge track."
-msgstr ""
-
-#. name of the asset core.europe-vehicles/heritage-tram.
-#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/heritage-tram/asset.toml
-msgid "Heritage tram"
 msgstr ""
 
 #. description of the asset core.europe-vehicles/heritage-tram.

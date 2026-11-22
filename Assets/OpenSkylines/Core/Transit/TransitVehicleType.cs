@@ -108,9 +108,14 @@ namespace OpenSkylines.Core.Transit
         public static readonly IReadOnlyList<TransitVehicleType> Types = new List<TransitVehicleType>
         {
             FromSpec("bus.city", Translations.Mark("City bus, 12 m"), TransitMode.Bus, "city-bus", Spec(30, 60, 3, 2.0, 280_000, 15, 0.35, 3_000, EnergySource.Diesel, 0.42)),
+            FromSpec("bus.midi", Translations.Mark("Electric midibus, 8 m"), TransitMode.Bus, "electric-midibus", Spec(20, 35, 2, 2.5, 380_000, 12, 0.18, 2_500, EnergySource.Battery, 0.9)),
+            FromSpec("bus.mini", Translations.Mark("Electric minibus"), TransitMode.Bus, "electric-minibus", Spec(14, 8, 1, 4.0, 150_000, 8, 0.1, 1_500, EnergySource.Battery, 0.35)),
             FromSpec("bus.articulated", Translations.Mark("Articulated bus, 18 m"), TransitMode.Bus, "articulated-bus", Spec(45, 95, 4, 2.0, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48)),
             FromSpec("trolleybus.standard", Translations.Mark("Trolleybus, 12 m"), TransitMode.Trolleybus, "trolleybus", Spec(30, 60, 3, 2.0, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8)),
             FromSpec("coach.standard", Translations.Mark("Coach, 13 m"), TransitMode.Coach, "coach", Spec(53, 0, 1, 4.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3)),
+            FromSpec("tram.heritage", Translations.Mark("Heritage tram"), TransitMode.Tram, "heritage-tram", Spec(22, 28, 2, 3.5, 900_000, 60, 2.0, 30_000, EnergySource.OverheadWire, 1.5)),
+            FromSpec("tram.hill", Translations.Mark("Hill tram, metre gauge"), TransitMode.Tram, "hill-tram", Spec(20, 38, 2, 3.5, 950_000, 60, 2.2, 32_000, EnergySource.OverheadWire, 1.6)),
+            FromSpec("tram.streetcar", Translations.Mark("Heritage streetcar"), TransitMode.Tram, "heritage-streetcar", Spec(52, 40, 2, 3.0, 1_500_000, 60, 2.5, 40_000, EnergySource.OverheadWire, 2.2)),
             FromSpec("tram.lowfloor", Translations.Mark("Low-floor tram, 30 m"), TransitMode.Tram, "tram", Spec(60, 140, 5, 1.5, 3_200_000, 30, 1.2, 25_000, EnergySource.OverheadWire, 3.5)),
         };
 
