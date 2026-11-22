@@ -22,9 +22,12 @@ All of it works locally today; only the Forgejo side waits.
 
 ## Running it locally
 
-**Plain .NET tests** (needs the .NET 8 SDK, nothing else):
+**Plain .NET tests** (needs the .NET 8 SDK and the Git LFS files: the
+governance script tests load `Assets/ThirdParty/LuaCSharp/Lua.dll`, the
+asset pack tests read the packs' models):
 
 ```
+git lfs pull
 dotnet test DotNet/OpenSkylines.Pure.sln
 ```
 

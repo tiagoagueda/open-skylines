@@ -147,10 +147,13 @@ namespace OpenSkylines.Core.Transit
         }
 
         /// <summary>One estimate for each vehicle a line of the mode may choose, in catalog order.</summary>
-        public static List<FleetEstimate> Compare(in LineGeometry line, Timetable timetable)
+        public static List<FleetEstimate> Compare(in LineGeometry line, Timetable timetable) => Compare(line, timetable, TransitVehicleCatalog.ChoicesFor(line.Mode));
+
+        /// <summary>One estimate for each of <paramref name="types"/>, in order (a bus depot's line may also run trolleybuses or coaches).</summary>
+        public static List<FleetEstimate> Compare(in LineGeometry line, Timetable timetable, IEnumerable<TransitVehicleType> types)
         {
             var list = new List<FleetEstimate>();
-            foreach (TransitVehicleType t in TransitVehicleCatalog.ChoicesFor(line.Mode))
+            foreach (TransitVehicleType t in types)
             {
                 list.Add(For(t, line, timetable));
             }

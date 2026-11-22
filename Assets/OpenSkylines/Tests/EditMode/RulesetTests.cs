@@ -112,7 +112,7 @@ namespace OpenSkylines.Tests
             Assert.That(rail.Kind(Core.Rail.RailKind.Metro).ThirdRailSystem, Is.EqualTo(Core.Rail.PowerSystem.Dc750V));
             Assert.That(rail.DualGauges, Is.EqualTo(new[] { (1668, 1435) }));
             Assert.That(rail.GaugesOf(Core.Rail.RailKind.Heavy), Does.Contain(1000), "the Linha do Vouga");
-            Assert.That(rail.GaugesOf(Core.Rail.RailKind.HighSpeed), Does.Not.Contain(1000));
+            Assert.That(rail.GaugesOf(Core.Rail.RailKind.HighSpeed), Has.No.Member(1000));
             Assert.That(rail.OwnerOf(Core.Rail.RailKind.HighSpeed), Is.EqualTo(Core.Transport.TransportOwner.State));
             Assert.That(rail.OwnerOf(Core.Rail.RailKind.Metro), Is.EqualTo(Core.Transport.TransportOwner.State));
             Assert.That(Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Heavy, 2, Core.Rail.Electrification.Overhead, rail),
@@ -124,6 +124,22 @@ namespace OpenSkylines.Tests
             Assert.That(europe.Kind(Core.Rail.RailKind.Heavy).OverheadSystems.Length, Is.EqualTo(4));
             Assert.That(europe.OwnerOf(Core.Rail.RailKind.Commuter), Is.EqualTo(Core.Transport.TransportOwner.State));
             Assert.That(europe.OwnerOf(Core.Rail.RailKind.LightRail), Is.EqualTo(Core.Transport.TransportOwner.Municipal));
+        }
+
+        [Test]
+        public void RulesetsSetChargingTariffsAndElectricCarShares()
+        {
+            using Ruleset pt = LoadShipped("core.rules-portugal");
+            Assert.That(pt.TransportFacilities.AcChargingFeePerKwhCents, Is.EqualTo(30));
+            Assert.That(pt.TransportFacilities.DcChargingFeePerKwhCents, Is.EqualTo(50));
+            Assert.That(pt.TransportFacilities.EvSharePercent, Is.EqualTo(6));
+
+            using Ruleset def = LoadShipped("core.rules");
+            Assert.That(def.TransportFacilities.AcChargingFeePerKwhCents, Is.EqualTo(35));
+            Assert.That(def.TransportFacilities.DcChargingFeePerKwhCents, Is.EqualTo(55));
+            Assert.That(def.TransportFacilities.EvSharePercent, Is.EqualTo(10));
+            Assert.That(def.TransportFacilities.HomeChargerPercent, Is.EqualTo(60));
+            Assert.That(def.TransportFacilities.WorkChargerPercent, Is.EqualTo(25));
         }
 
         [Test]

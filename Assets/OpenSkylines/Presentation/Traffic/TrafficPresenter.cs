@@ -38,6 +38,8 @@ namespace OpenSkylines.Presentation.Traffic
         Mesh m_Cube;
         readonly Dictionary<AgentProfile, CatalogAsset[]> m_Models = new();
         int m_ModelsFor = -1;
+        CatalogAsset[] m_Electric;
+        Simulation.Transport.ParkingTraffic m_Parking;
         TrafficNetwork m_MeshNetwork;
         Mesh m_LaneMesh;
         Mesh m_SidewalkMesh;
@@ -62,6 +64,8 @@ namespace OpenSkylines.Presentation.Traffic
             {
                 return;
             }
+
+            m_Parking = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Simulation.Transport.TransportSystem>()?.Parking;
 
             // The player's roads draw themselves; only the demo grid needs its lanes drawn.
             if (system.DemoActive)
@@ -116,12 +120,30 @@ namespace OpenSkylines.Presentation.Traffic
             if (m_ModelsFor != AssetCatalog.Generation)
             {
                 m_Models.Clear();
+                m_Electric = null;
                 m_ModelsFor = AssetCatalog.Generation;
+            }
+
+            if (agent.Profile.AssetKey != null && AssetCatalog.Current.Find(agent.Profile.AssetKey) is CatalogAsset exact)
+            {
+                float3 f = math.normalizesafe(new float3(direction.x, 0f, direction.z), new float3(0f, 0f, 1f));
+                float3 c = front - f * (float)(exact.Definition.DepthMetres * 0.5);
+                return AssetModels.Draw(exact.Key, new Vector3(c.x, front.y, c.z), AssetModels.YawOf(f.xz));
             }
 
             if (!m_Models.TryGetValue(agent.Profile, out CatalogAsset[] models))
             {
                 m_Models[agent.Profile] = models = ModelsFor(agent.Profile);
+            }
+
+            // Electric cars on their battery (see ParkingTraffic) are drawn as battery cars.
+            if (agent.Profile == AgentProfile.Car && m_Parking != null && m_Parking.IsElectric(agent.Id))
+            {
+                m_Electric ??= System.Array.FindAll(models, m => m.Definition.Spec != null && m.Definition.Spec.Primary == EnergySource.Battery);
+                if (m_Electric.Length > 0)
+                {
+                    models = m_Electric;
+                }
             }
 
             if (models.Length == 0) return false;
@@ -134,8 +156,7 @@ namespace OpenSkylines.Presentation.Traffic
 
         /// <summary>
         /// What a traffic agent is, as vehicle roles: buses, lorries and vans for freight,
-        /// bicycles, private cars, or the role its profile names (a line's coach).
-        /// Taxis wait for their own service.
+        /// bicycles, private cars. Trams and trolleybuses carry their role (or their exact model) in the profile their line gives them.
         /// </summary>
         public static string[] RoleFor(AgentProfile profile) =>
             profile.Role != null ? new[] { profile.Role }
@@ -144,15 +165,9 @@ namespace OpenSkylines.Presentation.Traffic
             : profile == AgentProfile.Bike ? new[] { "bicycle" }
             : new[] { "car" };
 
-        /// <summary>The model a line's vehicle chose; otherwise road vehicles of the agent's roles that fit the lane space it takes (its length, with a little slack), in catalog order.</summary>
+        /// <summary>Road vehicles of the agent's roles that fit the lane space it takes (its length, with a little slack), in catalog order.</summary>
         public static CatalogAsset[] ModelsFor(AgentProfile profile)
         {
-            // A line's bus is the model the line chose.
-            if (profile.Model != null && AssetCatalog.Current.Find(profile.Model) is CatalogAsset own)
-            {
-                return new[] { own };
-            }
-
             float longest = profile.Length * 1.1f + 0.5f;
             var result = new List<CatalogAsset>();
             foreach (string role in RoleFor(profile))

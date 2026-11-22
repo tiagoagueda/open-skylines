@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Core.Transit;
@@ -26,6 +27,12 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>Riders who reached their last stop, and riders who gave up or were stranded.</summary>
         public int RidersArrived;
         public int RidersStranded;
+
+        /// <summary>Times a tram or trolleybus could not set off: no power on the wires, or not enough battery to reach the wires again.</summary>
+        public int NoPower;
+
+        /// <summary>Legs a trolleybus ran partly off the wire, on its battery.</summary>
+        public int BatteryLegs;
     }
 
     /// <summary>A line as the game hands it to the buses.</summary>
@@ -39,6 +46,9 @@ namespace OpenSkylines.Simulation.Transport
         public (long key, float2 gate) Depot;
         public readonly List<(long key, float2 at)> Stops = new List<(long, float2)>();
         public int Buses;
+
+        /// <summary>Whether the depot's feed has power, so the line's wires are live (trams and trolleybuses).</summary>
+        public bool Powered = true;
     }
 
     /// <summary>
@@ -96,6 +106,9 @@ namespace OpenSkylines.Simulation.Transport
 
         public sealed class Run
         {
+            /// <summary>A trolleybus's traction battery (full at the depot).</summary>
+            public TrolleyBattery Battery;
+
             /// <summary>The bus on the road, or -1 while it waits at a stop or the depot.</summary>
             public int Agent = -1;
 
@@ -129,8 +142,20 @@ namespace OpenSkylines.Simulation.Transport
             public TransitLine Def;
             public TransitVehicleType Type;
 
-            /// <summary>How its buses drive and look in traffic: the vehicle type's length, acceleration and model.</summary>
-            public AgentProfile Profile = AgentProfile.Bus;
+            /// <summary>The line's mode, from its vehicle: bus, trolleybus or tram.</summary>
+            public TransitMode Mode => Type.Mode;
+
+            /// <summary>How its vehicles move in traffic: on tram track or on roads.</summary>
+            public TravelMode Travel;
+
+            /// <summary>Its vehicles in traffic, keeping to what they can use (track of their gauge, wires); trolleybuses also have <see cref="OffWire"/>.</summary>
+            public AgentProfile Profile;
+
+            /// <summary>A trolleybus on its battery: any lane buses use.</summary>
+            public AgentProfile OffWire;
+
+            /// <summary>Whether the depot's feed has power (always for diesel buses).</summary>
+            public bool Powered = true;
             public TransitOperator Operator;
             public Point Depot;
 
@@ -301,6 +326,7 @@ namespace OpenSkylines.Simulation.Transport
                 foreach (BusLineInput input in inputs)
                 {
                     Line line = Build(locator, input);
+                    line.Powered = input.Powered || !line.Type.UsesWire;
                     old.TryGetValue(input.Number, out Line before);
                     bool same = before != null && SameRound(before, line);
                     if (same)
@@ -319,7 +345,7 @@ namespace OpenSkylines.Simulation.Transport
 
                     for (int i = 0; i < input.Buses; i++)
                     {
-                        Run run = same && i < before.Runs.Count ? before.Runs[i] : new Run { ReadyTick = tick + (ulong)(i * 10 * SimConstants.TicksPerSecond) };
+                        Run run = same && i < before.Runs.Count ? before.Runs[i] : new Run { ReadyTick = tick + (ulong)(i * 10 * SimConstants.TicksPerSecond), Battery = TrolleyBattery.Full(line.Type) };
 
                         // Lane numbers belong to the old network: find the stops' lanes again.
                         run.Lane = -1;
@@ -384,7 +410,7 @@ namespace OpenSkylines.Simulation.Transport
 
         static bool SameRound(Line a, Line b)
         {
-            if (a.Round.Count != b.Round.Count)
+            if (a.Round.Count != b.Round.Count || a.Type != b.Type)
             {
                 return false;
             }
@@ -406,7 +432,7 @@ namespace OpenSkylines.Simulation.Transport
             {
                 Id = input.Number,
                 Label = input.Number.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                Mode = TransitMode.Bus,
+                Mode = (TransitVehicleCatalog.Type(input.VehicleType) ?? TransitVehicleCatalog.DefaultFor(TransitMode.Bus)).Mode,
                 Shape = input.Shape,
                 VehicleType = input.VehicleType,
                 Operator = input.Operator,
@@ -427,16 +453,17 @@ namespace OpenSkylines.Simulation.Transport
                 Number = input.Number,
                 Def = def,
                 Type = type,
-                Profile = ProfileOf(type),
-                Operator = TransitRules.Current.Operator(input.Operator) ?? TransitRules.Current.DefaultOperatorFor(TransitMode.Bus),
-                Depot = Locate(locator, input.Depot.key, input.Depot.gate, DepotReach),
+                Travel = type.Mode == TransitMode.Tram ? TravelMode.Tram : TravelMode.Bus,
+                Operator = TransitRules.Current.Operator(input.Operator) ?? TransitRules.Current.DefaultOperatorFor(type.Mode),
                 Termini = def.TerminusIndices(),
             };
+            MakeProfiles(line);
+            line.Depot = Locate(locator, line, input.Depot.key, input.Depot.gate, DepotReach);
 
             List<long> round = def.RoundStops();
             foreach (long key in round)
             {
-                line.Round.Add(Locate(locator, key, positions[key], StopReach));
+                line.Round.Add(Locate(locator, line, key, positions[key], StopReach));
             }
 
             float dwell = DwellModel.PlannedSeconds(type);
@@ -448,40 +475,6 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             return line;
-        }
-
-        static readonly Dictionary<TransitVehicleType, AgentProfile> s_Profiles = new Dictionary<TransitVehicleType, AgentProfile>();
-
-        /// <summary>
-        /// The traffic profile of a vehicle type: the shared bus profile with
-        /// the type's length, acceleration and model (one object per type, so
-        /// presentation can group them). Top speed stays the town bus speed.
-        /// </summary>
-        public static AgentProfile ProfileOf(TransitVehicleType type)
-        {
-            if (type == null)
-            {
-                return AgentProfile.Bus;
-            }
-
-            if (!s_Profiles.TryGetValue(type, out AgentProfile p))
-            {
-                AgentProfile bus = AgentProfile.Bus;
-                p = new AgentProfile
-                {
-                    Length = type.LengthMetres > 0 ? type.LengthMetres : bus.Length,
-                    MaxSpeed = math.min(bus.MaxSpeed, type.MaxSpeedKmh > 0 ? type.MaxSpeedKmh / 3.6f : bus.MaxSpeed),
-                    Accel = type.AccelerationMs2 > 0 ? math.min(type.AccelerationMs2, 1.5f) : bus.Accel,
-                    Decel = bus.Decel,
-                    MinGap = bus.MinGap,
-                    Headway = bus.Headway,
-                    Model = type.AssetId,
-                    Role = type.Mode == TransitMode.Trolleybus ? "trolleybus" : type.Mode == TransitMode.Coach ? "coach" : "bus",
-                };
-                s_Profiles[type] = p;
-            }
-
-            return p;
         }
 
         void BuildGraph()
@@ -500,14 +493,66 @@ namespace OpenSkylines.Simulation.Transport
             Graph = g;
         }
 
-        static Point Locate(LaneLocator locator, long key, float2 at, float reach)
+        /// <summary>
+        /// The agent profiles of a line's vehicles: the model and its length,
+        /// and the lanes it keeps to. A tram keeps to wired track of its gauge
+        /// on slopes it climbs; a trolleybus to the wires, or, with a battery,
+        /// anywhere buses go (<see cref="Line.OffWire"/>) as long as the battery lasts.
+        /// </summary>
+        static void MakeProfiles(Line line)
+        {
+            TransitVehicleType type = line.Type;
+            AgentProfile profile = (type.Mode == TransitMode.Tram ? AgentProfile.Tram : AgentProfile.Bus).Clone();
+            profile.AssetKey = type.AssetId;
+            profile.Role = type.Mode == TransitMode.Tram ? "tram" : type.Mode == TransitMode.Trolleybus ? "trolleybus" : "bus";
+            AssetDefinition model = AssetCatalog.Current?.Find(type.AssetId)?.Definition;
+            if (model != null && model.DepthMetres > 1.0)
+            {
+                profile.Length = (float)model.DepthMetres;
+            }
+
+            if (model != null && model.MaxSpeedKmh > 1.0)
+            {
+                profile.MaxSpeed = math.min(profile.MaxSpeed, (float)(model.MaxSpeedKmh / 3.6));
+            }
+
+            if (type.AccelerationMs2 > 0f)
+            {
+                profile.Accel = math.min(type.AccelerationMs2, 1.5f);
+            }
+
+            if (type.Mode == TransitMode.Tram)
+            {
+                profile.LaneFilter = lane => lane.Wired && Traction.GaugeFits(type.GaugeMm, lane.GaugeMm) && Traction.Climbs(type, lane.GradePermille);
+            }
+            else if (type.UsesWire)
+            {
+                profile.LaneFilter = lane => lane.Wired;
+                if (type.BatteryRangeMetres > 0)
+                {
+                    line.OffWire = profile.Clone();
+                    line.OffWire.LaneFilter = null;
+                }
+            }
+
+            line.Profile = profile;
+        }
+
+        /// <summary>Whether a lane is one the line's vehicles can stop on: track of their gauge for trams; for road vehicles, any lane buses use (a trolleybus may stop off the wire on its battery).</summary>
+        static bool CanStopOn(Line line, Lane lane) =>
+            line.Mode != TransitMode.Tram || line.Profile.LaneFilter(lane);
+
+        static Point Locate(LaneLocator locator, Line line, long key, float2 at, float reach)
         {
             var p = new Point { Key = key, Position = at, Lane = -1, Candidates = new List<(int, float)>() };
-            List<(int lane, float along, float away)> near = locator.Nearby(at, TravelMode.Bus, reach);
+            List<(int lane, float along, float away)> near = locator.Nearby(at, line.Travel, reach);
             near.Sort((a, b) => a.away != b.away ? a.away.CompareTo(b.away) : a.lane.CompareTo(b.lane));
             for (int i = 0; i < near.Count && p.Candidates.Count < 4; i++)
             {
-                p.Candidates.Add((near[i].lane, near[i].along));
+                if (CanStopOn(line, locator.Network.Lanes[near[i].lane]))
+                {
+                    p.Candidates.Add((near[i].lane, near[i].along));
+                }
             }
 
             if (p.Candidates.Count > 0)
@@ -519,24 +564,134 @@ namespace OpenSkylines.Simulation.Transport
             return p;
         }
 
-        /// <summary>Adds the bus trip to whichever lane at the next stop it reaches soonest (the near side of the street, usually). -1 when none.</summary>
-        int AddLeg(AgentProfile profile, int fromLane, float fromDistance, Point to, ulong tick, out int endLane, out float endDistance)
+        /// <summary>
+        /// Adds the vehicle's trip to whichever lane at the next stop it reaches
+        /// soonest (the near side of the street, usually). -1 when none. A
+        /// trolleybus keeps to the wires; with no way under them (or the wires
+        /// dead) it goes on its battery if the charge lasts the way.
+        /// </summary>
+        int AddLeg(Line line, Run run, int fromLane, float fromDistance, Point to, ulong tick, out int endLane, out float endDistance)
         {
             endLane = -1;
             endDistance = 0f;
-            float best = float.PositiveInfinity;
+            if (line.Type.UsesWire && !line.Powered && line.OffWire == null)
+            {
+                Stats.NoPower++;
+                return -1;
+            }
+
+            if (line.Powered)
+            {
+                Route wired = Best(line.Travel, line.Profile, fromLane, fromDistance, to, out endLane, out endDistance);
+                if (wired != null)
+                {
+                    if (line.Type.UsesWire)
+                    {
+                        run.Battery.Run((int)math.round(RouteMetres(wired)), wired: true);
+                    }
+
+                    return m_Sim.AddTrip(line.Travel, fromLane, fromDistance, endLane, endDistance, tick, line.Profile);
+                }
+            }
+
+            if (line.OffWire == null)
+            {
+                return -1;
+            }
+
+            Route free = Best(line.Travel, line.OffWire, fromLane, fromDistance, to, out endLane, out endDistance);
+            if (free == null)
+            {
+                return -1;
+            }
+
+            List<(int metres, bool wired)> stretches = Stretches(free, line.Powered);
+            if (!run.Battery.CanRun(stretches))
+            {
+                Stats.NoPower++;
+                endLane = -1;
+                return -1;
+            }
+
+            foreach ((int metres, bool wired) in stretches)
+            {
+                run.Battery.Run(metres, wired);
+            }
+
+            Stats.BatteryLegs++;
+            return m_Sim.AddTrip(line.Travel, fromLane, fromDistance, endLane, endDistance, tick, line.OffWire);
+        }
+
+        Route Best(TravelMode travel, AgentProfile profile, int fromLane, float fromDistance, Point to, out int endLane, out float endDistance)
+        {
+            endLane = -1;
+            endDistance = 0f;
+            Route best = null;
             foreach ((int lane, float along) in to.Candidates)
             {
-                Route route = m_Sim.Pathfinder.Find(TravelMode.Bus, profile.MaxSpeed, fromLane, fromDistance, lane, along);
-                if (route != null && route.Seconds < best)
+                Route route = m_Sim.Pathfinder.Find(travel, profile.MaxSpeed, fromLane, fromDistance, lane, along, null, profile.LaneFilter);
+                if (route != null && (best == null || route.Seconds < best.Seconds))
                 {
-                    best = route.Seconds;
+                    best = route;
                     endLane = lane;
                     endDistance = along;
                 }
             }
 
-            return endLane < 0 ? -1 : m_Sim.AddTrip(TravelMode.Bus, fromLane, fromDistance, endLane, endDistance, tick, profile);
+            return best;
+        }
+
+        /// <summary>Metres a route runs, from where it starts on its first step to where it ends on its last.</summary>
+        float RouteMetres(Route route)
+        {
+            TrafficNetwork network = m_Sim.Network;
+            float total = 0f;
+            for (int i = 0; i < route.Steps.Count; i++)
+            {
+                total += network.LengthOf(route.Steps[i].Traversable);
+            }
+
+            return math.max(0f, total - route.StartOffset - (network.LengthOf(route.Steps[route.Steps.Count - 1].Traversable) - route.EndOffset));
+        }
+
+        /// <summary>A route as stretches under the wire and off it (all off it while the wires are dead), whole metres, in order.</summary>
+        List<(int metres, bool wired)> Stretches(Route route, bool live)
+        {
+            TrafficNetwork network = m_Sim.Network;
+            var stretches = new List<(int, bool)>();
+            float metres = 0f;
+            bool current = false;
+            for (int i = 0; i < route.Steps.Count; i++)
+            {
+                int t = route.Steps[i].Traversable;
+                float length = network.LengthOf(t);
+                if (i == 0) length -= route.StartOffset;
+                if (i == route.Steps.Count - 1) length -= network.LengthOf(t) - route.EndOffset;
+                bool wired = live && (network.IsTurnTraversable(t)
+                    ? network.Lanes[network.Turns[network.TurnOf(t)].FromLane].Wired && network.Lanes[network.Turns[network.TurnOf(t)].ToLane].Wired
+                    : network.Lanes[t].Wired);
+                if (i > 0 && wired != current)
+                {
+                    stretches.Add(((int)math.round(metres), current));
+                    metres = 0f;
+                }
+
+                current = wired;
+                metres += math.max(0f, length);
+            }
+
+            stretches.Add(((int)math.round(metres), current));
+            return stretches;
+        }
+
+        /// <summary>The depot's feed went on or off: trams stand while it is off, trolleybuses run on their batteries.</summary>
+        public void SetPowered(int lineNumber, bool powered)
+        {
+            Line line = LineByNumber(lineNumber);
+            if (line != null)
+            {
+                line.Powered = powered || !line.Type.UsesWire;
+            }
         }
 
         void OnTripEnded(TrafficAgent agent)
@@ -653,6 +808,14 @@ namespace OpenSkylines.Simulation.Transport
 
         void Depart(Line line, Run run, ulong tick, int hour)
         {
+            if (line.Mode == TransitMode.Tram && !line.Powered)
+            {
+                // No power on the wires: the trams stand where they are until it comes back.
+                Stats.NoPower++;
+                run.ReadyTick = tick + (ulong)RetryTicks;
+                return;
+            }
+
             Point to;
             int fromLane;
             float fromDistance;
@@ -662,6 +825,7 @@ namespace OpenSkylines.Simulation.Transport
                 fromDistance = line.Depot.Distance;
                 to = line.Round[0];
                 run.FromDepot = true;
+                run.Battery.Recharge();
             }
             else
             {
@@ -697,7 +861,7 @@ namespace OpenSkylines.Simulation.Transport
                 run.FromDepot = false;
             }
 
-            int agent = fromLane >= 0 && to.Reachable ? AddLeg(line.Profile, fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance) : -1;
+            int agent = fromLane >= 0 && to.Reachable ? AddLeg(line, run, fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance) : -1;
             if (agent < 0)
             {
                 // Skip the stop it cannot reach, so one bad stop does not stop the line; its riders are set down here.

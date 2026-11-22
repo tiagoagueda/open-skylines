@@ -1,0 +1,163 @@
+using System;
+
+namespace OpenSkylines.Core.Roads.Bridges
+{
+    /// <summary>
+    /// What bridges can do and cost: the longest span of each type, prices per
+    /// square metre of deck, how deep each deck is, how high pylons and towers
+    /// rise, and how much headroom boats get. European defaults; a ruleset's
+    /// <c>bridges</c> table overrides them (see docs/RULESETS.md). All metres
+    /// and euros, at true scale.
+    /// </summary>
+    public sealed class BridgeRules
+    {
+        /// <summary>The rules in force; the defaults until a ruleset sets them.</summary>
+        public static BridgeRules Current
+        {
+            get => s_Current ??= Default();
+            set => s_Current = value;
+        }
+
+        static BridgeRules s_Current;
+
+        /// <summary>A road at least this high above the ground goes on a bridge; lower down an embankment is cheaper.</summary>
+        public float ViaductFrom = 6f;
+
+        /// <summary>Shortest span: piers closer than this are merged.</summary>
+        public float MinSpan = 12f;
+
+        /// <summary>Distance between piers of a low viaduct, metres.</summary>
+        public float ViaductSpacing = 30f;
+
+        /// <summary>A pier keeps at least this far from a road, rail, building or channel it may not stand on.</summary>
+        public float PierMargin = 2f;
+
+        /// <summary>Headroom over a roof, so a deck never rests on a building.</summary>
+        public float BuildingClearance = 2.5f;
+
+        /// <summary>Least gap between still water and the deck's underside where boats do not pass.</summary>
+        public float Freeboard = 1f;
+
+        /// <summary>Added to a square metre's price for each metre the deck stands above the ground (taller piers).</summary>
+        public double PerMetreHigh = 60.0;
+
+        /// <summary>Price of a foundation for one pier standing in water (cofferdam, piles).</summary>
+        public double WaterPierCost = 900_000.0;
+
+        /// <summary>Longest span of each type, metres.</summary>
+        public float[] MaxSpan = { 50f, 260f, 550f, 1_100f, 2_000f };
+
+        /// <summary>Main span a player-chosen type is drawn with where nothing forces a longer one, metres.</summary>
+        public float[] PreferredMain = { 30f, 80f, 150f, 300f, 600f };
+
+        /// <summary>Price of a square metre of deck of each type at a short span, euros; longer spans cost up to half as much again.</summary>
+        public double[] CostPerSquareMetre = { 2_500.0, 3_800.0, 5_500.0, 7_000.0, 9_500.0 };
+
+        /// <summary>
+        /// Navigation classes by width of water crossed, narrowest first: water at
+        /// least <see cref="NavigationClass.Width"/> wide keeps a channel that wide
+        /// free of piers, with that headroom above the water.
+        /// </summary>
+        public NavigationClass[] Navigation =
+        {
+            new NavigationClass(25f, 5f, 0.6f, 40f),    // canals and small rivers: pleasure boats
+            new NavigationClass(80f, 9.1f, 0.5f, 80f),  // rivers: barges (Rhine headroom)
+            new NavigationClass(300f, 25f, 0.4f, 200f), // big rivers and estuaries: coasters
+            new NavigationClass(1_000f, 45f, 0.3f, 300f), // estuaries and the sea: ships
+        };
+
+        /// <summary>One navigation class: the narrowest water it applies to, its headroom, and its channel.</summary>
+        public struct NavigationClass
+        {
+            public float Width;
+            public float Clearance;
+
+            /// <summary>Share of the water's width kept free of piers...</summary>
+            public float ChannelShare;
+
+            /// <summary>...up to this many metres.</summary>
+            public float MaxChannel;
+
+            public NavigationClass(float width, float clearance, float channelShare, float maxChannel)
+            {
+                Width = width;
+                Clearance = clearance;
+                ChannelShare = channelShare;
+                MaxChannel = maxChannel;
+            }
+        }
+
+        public static BridgeRules Default() => new BridgeRules();
+
+        public BridgeRules Clone()
+        {
+            var c = (BridgeRules)MemberwiseClone();
+            c.MaxSpan = (float[])MaxSpan.Clone();
+            c.PreferredMain = (float[])PreferredMain.Clone();
+            c.CostPerSquareMetre = (double[])CostPerSquareMetre.Clone();
+            c.Navigation = (NavigationClass[])Navigation.Clone();
+            return c;
+        }
+
+        public float MaxSpanOf(BridgeType type) => MaxSpan[(int)type];
+        public float PreferredMainOf(BridgeType type) => PreferredMain[(int)type];
+        public double CostOf(BridgeType type) => CostPerSquareMetre[(int)type];
+
+        /// <summary>Distance between piers of a viaduct whose deck stands this high: 30 m low down, longer for tall piers.</summary>
+        public float SpacingAt(float height) => Math.Max(ViaductSpacing, Math.Min(70f, ViaductSpacing + (height - 15f)));
+
+        /// <summary>
+        /// Depth from the road surface to the underside of the deck at mid-span,
+        /// where boats and lorries pass under it.
+        /// </summary>
+        public float DepthAt(BridgeType type, float span) => type switch
+        {
+            BridgeType.Girder => Math.Max(1.5f, span / 40f),
+            BridgeType.CableStayed => 2.5f,
+            BridgeType.Suspension => Math.Max(3f, Math.Min(8f, span / 120f)),
+            _ => 1.5f,
+        };
+
+        /// <summary>Depth of a girder over its piers (haunched), metres.</summary>
+        public float DepthOverPier(BridgeType type, float span) =>
+            type == BridgeType.Girder ? Math.Max(1.5f, span / 20f) : DepthAt(type, span);
+
+        /// <summary>Rise of an arch from its springings to its crown.</summary>
+        public float ArchRise(float span) => span / 6f;
+
+        /// <summary>Height of a pylon or tower above the deck.</summary>
+        public float TowerHeight(BridgeType type, float span) => type switch
+        {
+            BridgeType.CableStayed => span * 0.22f,
+            BridgeType.Suspension => span * 0.11f,
+            _ => 0f,
+        };
+
+        /// <summary>Sag of a suspension bridge's main cable below its tower tops.</summary>
+        public float CableSag(float span) => span * 0.1f;
+
+        /// <summary>The navigation class of water this wide, or null for water too narrow for boats.</summary>
+        public NavigationClass? NavigationFor(float width)
+        {
+            NavigationClass? found = null;
+            foreach (NavigationClass c in Navigation)
+            {
+                if (width >= c.Width && (found == null || c.Width >= found.Value.Width)) found = c;
+            }
+
+            return found;
+        }
+
+        /// <summary>Price of one span in a game: deck area by type and span, more the taller its piers.</summary>
+        public double SpanCost(BridgeType type, float span, float width, float meanHeight)
+        {
+            double perSquareMetre = CostOf(type);
+            if (type != BridgeType.Viaduct)
+            {
+                perSquareMetre *= 1.0 + 0.5 * Math.Min(1.0, span / Math.Max(1f, MaxSpanOf(type)));
+            }
+
+            return span * (double)width * (perSquareMetre + PerMetreHigh * Math.Max(0f, meanHeight));
+        }
+    }
+}

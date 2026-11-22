@@ -17,7 +17,7 @@ namespace OpenSkylines.Presentation.Roads
     /// roads grade the ground under them, the offsets are generous enough that
     /// the terrain does not poke through on gentle slopes.
     /// </summary>
-    public sealed class RoadMeshBuilder
+    public sealed partial class RoadMeshBuilder
     {
         public const int AsphaltSubMesh = 0;
         public const int PavementSubMesh = 1;
@@ -84,9 +84,10 @@ namespace OpenSkylines.Presentation.Roads
         /// As <see cref="AddSegment(in Bezier3, float, CrossSection)"/>; with <paramref name="deck"/>
         /// the road is laid at the curve's own heights instead of on the ground, on
         /// a deck <see cref="RoadEngineering.DeckDepth"/> deep, with piers down to the
-        /// ground wherever there is room under it.
+        /// ground wherever there is room under it (unless <paramref name="piers"/> is
+        /// false: the bridge's own supports are drawn by <see cref="AddBridges"/>).
         /// </summary>
-        public void AddSegment(in Bezier3 centre, float length, CrossSection section, bool deck)
+        public void AddSegment(in Bezier3 centre, float length, CrossSection section, bool deck, bool piers = true)
         {
             m_OnDeck = deck;
             try
@@ -95,7 +96,10 @@ namespace OpenSkylines.Presentation.Roads
                 if (deck)
                 {
                     AddDeckUnderside(centre, length, section.HalfWidth);
-                    AddPiers(centre, length, section.HalfWidth);
+                    if (piers)
+                    {
+                        AddPiers(centre, length, section.HalfWidth);
+                    }
                 }
             }
             finally
@@ -230,16 +234,56 @@ namespace OpenSkylines.Presentation.Roads
         /// Fills the space between trimmed segment ends: an asphalt polygon in the
         /// middle and pavement corners between neighbouring arms.
         /// </summary>
-        public void AddJunction(float3 centre, List<JunctionArm> arms)
+        public void AddJunction(float3 centre, List<JunctionArm> arms) => AddJunction(centre, arms, deck: false);
+
+        /// <summary>
+        /// As <see cref="AddJunction(float3, List{JunctionArm})"/>; with <paramref name="deck"/>
+        /// the junction stands in the air at <paramref name="centre"/>'s height
+        /// (where elevated roads meet), with a deck under it.
+        /// </summary>
+        public void AddJunction(float3 centre, List<JunctionArm> arms, bool deck)
         {
             if (arms.Count < 2)
             {
                 return;
             }
 
+            float baseY = deck ? centre.y : 0f;
+            float3 Level(float3 p) => deck ? p : new float3(p.x, 0f, p.z);
+            bool onDeck = m_OnDeck;
+            m_OnDeck = deck;
+            try
+            {
+                AddJunctionShape(centre, arms, baseY, Level);
+                if (deck)
+                {
+                    var ring = new List<float3>(arms.Count * 2);
+                    foreach (JunctionArm arm in arms)
+                    {
+                        float3 r = Bezier3.RightOf(arm.Direction);
+                        ring.Add(Level(arm.End) + r * arm.Outer.y);
+                        ring.Add(Level(arm.End) + r * arm.Outer.x);
+                    }
+
+                    float3 under = new float3(centre.x, baseY - RoadEngineering.DeckDepth, centre.z);
+                    for (int i = 0; i < ring.Count; i++)
+                    {
+                        AddTriangleDown(PavementSubMesh, under, ring[i] + Up(-RoadEngineering.DeckDepth), ring[(i + 1) % ring.Count] + Up(-RoadEngineering.DeckDepth));
+                        AddWall(ring[i], ring[(i + 1) % ring.Count], ring[i] - under, -RoadEngineering.DeckDepth, AsphaltY);
+                    }
+                }
+            }
+            finally
+            {
+                m_OnDeck = onDeck;
+            }
+        }
+
+        void AddJunctionShape(float3 centre, List<JunctionArm> arms, float baseY, System.Func<float3, float3> level)
+        {
             arms.Sort((x, y) => math.atan2(x.Direction.z, x.Direction.x).CompareTo(math.atan2(y.Direction.z, y.Direction.x)));
 
-            centre.y = 0f;
+            centre.y = baseY;
             for (int i = 0; i < arms.Count; i++)
             {
                 JunctionArm arm = arms[i];
@@ -257,8 +301,8 @@ namespace OpenSkylines.Presentation.Roads
             foreach (JunctionArm arm in arms)
             {
                 float3 r = Bezier3.RightOf(arm.Direction);
-                ring.Add(Flat(arm.End) + r * arm.Carriageway.y);
-                ring.Add(Flat(arm.End) + r * arm.Carriageway.x);
+                ring.Add(level(arm.End) + r * arm.Carriageway.y);
+                ring.Add(level(arm.End) + r * arm.Carriageway.x);
             }
 
             for (int i = 0; i < ring.Count; i++)
@@ -275,10 +319,10 @@ namespace OpenSkylines.Presentation.Roads
                 float3 r = Bezier3.RightOf(arm.Direction);
                 float3 rn = Bezier3.RightOf(next.Direction);
 
-                float3 innerA = Flat(arm.End) + r * arm.Carriageway.x;
-                float3 outerA = Flat(arm.End) + r * arm.Outer.x;
-                float3 innerB = Flat(next.End) + rn * next.Carriageway.y;
-                float3 outerB = Flat(next.End) + rn * next.Outer.y;
+                float3 innerA = level(arm.End) + r * arm.Carriageway.x;
+                float3 outerA = level(arm.End) + r * arm.Outer.x;
+                float3 innerB = level(next.End) + rn * next.Carriageway.y;
+                float3 outerB = level(next.End) + rn * next.Outer.y;
 
                 if (math.distancesq(innerA, outerA) < 0.01f && math.distancesq(innerB, outerB) < 0.01f)
                 {
@@ -346,7 +390,7 @@ namespace OpenSkylines.Presentation.Roads
         /// viaduct (with its piers). Each piece starts at a <paramref name="pieceStarts"/> index.
         /// </summary>
         public void AddProfileStrip(IReadOnlyList<float3> profile, IReadOnlyList<bool> onStructure, IReadOnlyList<int> pieceStarts,
-            float halfWidth, float lift)
+            float halfWidth, float lift, bool piers = true)
         {
             m_OnDeck = true;
             try
@@ -367,7 +411,7 @@ namespace OpenSkylines.Presentation.Roads
                     AddQuadUp(subMesh, a - r + Up(lift), a + r + Up(lift), b + r + Up(lift), b - r + Up(lift));
 
                     sinceLastPier += math.distance(a.xz, b.xz);
-                    if (structure && sinceLastPier >= RoadEngineering.PierSpacing)
+                    if (piers && structure && sinceLastPier >= RoadEngineering.PierSpacing)
                     {
                         sinceLastPier = 0f;
                         float ground = MapSession.GroundHeight(b.x, b.z);

@@ -183,6 +183,13 @@ namespace OpenSkylines.UI
         BusStop,
         BusShelter,
         BusLine,
+        Underground,
+        RoadTunnel,
+        RoadUpgrade,
+        Junction,
+        TramDepot,
+        Parallel,
+        Roundabout,
         Tram,
         Coach,
         Battery,
@@ -385,10 +392,17 @@ namespace OpenSkylines.UI
             [IconKind.SurfaceParking] = "square-parking",
             [IconKind.ParkingGarage] = "car",
             [IconKind.UndergroundParking] = "circle-parking",
+            [IconKind.Underground] = "scan",
+            [IconKind.RoadTunnel] = "pickaxe",
             [IconKind.BusDepot] = "warehouse",
             [IconKind.BusStop] = "signpost",
             [IconKind.BusShelter] = "bus-front",
             [IconKind.BusLine] = "waypoints",
+            [IconKind.RoadUpgrade] = "arrow-big-up",
+            [IconKind.Junction] = "signpost",
+            [IconKind.TramDepot] = "tram-front",
+            [IconKind.Parallel] = "rows-3",
+            [IconKind.Roundabout] = "refresh-ccw-dot",
             [IconKind.Tram] = "tram-front",
             [IconKind.Coach] = "bus",
             [IconKind.Battery] = "battery-charging",
@@ -461,7 +475,11 @@ namespace OpenSkylines.UI
             if (m_LucideName != null)
             {
                 // Unknown names (a mod's icon this build lacks) fall back to a package.
-                if (!LucideIcons.Shapes.TryGetValue(m_LucideName, out string own)) LucideIcons.Shapes.TryGetValue("package", out own);
+                if (!LucideIcons.Shapes.TryGetValue(m_LucideName, out string own) && !GameIcons.Shapes.TryGetValue(m_LucideName, out own))
+                {
+                    LucideIcons.Shapes.TryGetValue("package", out own);
+                }
+
                 if (own != null) SvgShapes.Draw(context.painter2D, SvgShapes.Parse(own), r, colour);
                 return;
             }

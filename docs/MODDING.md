@@ -20,6 +20,7 @@ rulesets = ["rulesets/portugal.lua"]  # Lua rulesets it provides
 economy = ["economy/goods.lua"]       # goods and industries it adds
 fiscal = ["economy/fiscal.lua"]       # fiscal profiles: fees, transfers, grants, bank terms per ruleset
 scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides
+governance = ["governance/portugal.lua"]  # government hierarchies (see GOVERNANCE.md)
 
 [dependencies]
 "core.rail" = ">=1.0"
@@ -101,8 +102,10 @@ Country and local rules are Lua rulesets; scenarios add a starting point,
 unlock rules and objectives. A package lists them under `rulesets` and
 `scenarios` in its manifest. The game ships `core.rules/default` (the
 municipality runs every service and sets every tax),
-`core.rules-portugal/portugal` and the example scenario
-`core.scenarios/river-town`.
+`core.rules-portugal/portugal`, a first `core.rules-france/france` and the
+example scenario `core.scenarios/river-town`. Government hierarchies
+(offices, who appoints whom, what each office may do) are listed under
+`governance` and described in [GOVERNANCE.md](GOVERNANCE.md).
 
 Everything a ruleset or scenario can contain, every hook, command and
 statistic, and the C# calls other systems use, is in

@@ -17,6 +17,9 @@ namespace OpenSkylines.Core.Traffic
         Parking,
         Sidewalk,
         Shoulder,
+
+        /// <summary>Tram track in the street: trams only.</summary>
+        Tram,
     }
 
     /// <summary>How an agent travels. Decides lanes, turns and speed.</summary>
@@ -26,6 +29,9 @@ namespace OpenSkylines.Core.Traffic
         Bus,
         Bike,
         Walk,
+
+        /// <summary>On tram track.</summary>
+        Tram,
     }
 
     /// <summary>The kind of movement through an intersection.</summary>
@@ -54,6 +60,13 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Traffic signals running a <see cref="SignalPlan"/>.</summary>
         Signal,
+
+        /// <summary>
+        /// A node on a roundabout: lanes listed as give-way lanes (the entries) let
+        /// traffic on the ring go first, including traffic about to reach the node,
+        /// and go without stopping when there is a gap.
+        /// </summary>
+        Roundabout,
     }
 
     /// <summary>
@@ -85,6 +98,9 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Optional id of the road segment this lane belongs to, for the road code's own bookkeeping.</summary>
         public long RoadId { get; internal set; }
 
+        /// <summary>Parking lanes: how the bays are laid out and which are reserved.</summary>
+        public OpenSkylines.Core.Transport.KerbParking Kerb { get; internal set; }
+
         public float Length => Path.Length;
 
         /// <summary>Turns attached at this lane's start.</summary>
@@ -94,6 +110,66 @@ namespace OpenSkylines.Core.Traffic
         public IReadOnlyList<int> TurnsAtEnd => EndTurns;
 
         public bool IsWalkway => Kind == LaneKind.Sidewalk || Kind == LaneKind.Shoulder;
+
+        /// <summary>
+        /// Whether a live wire runs over it: trolleybus wires over a road's
+        /// vehicle lanes (the poles reach across the carriageway), the contact
+        /// wire over tram track. Set by the road code.
+        /// </summary>
+        public bool Wired { get; internal set; }
+
+        /// <summary>Tram track: its gauge in millimetres, 0 for standard gauge.</summary>
+        public int GaugeMm { get; internal set; }
+
+        /// <summary>
+        /// Steepest slope along the lane, rise per thousand, measured over
+        /// <see cref="GradeWindowMetres"/> so short bumps do not count.
+        /// </summary>
+        public int GradePermille
+        {
+            get
+            {
+                if (m_Grade < 0)
+                {
+                    m_Grade = SteepestGrade(Path);
+                }
+
+                return m_Grade;
+            }
+        }
+
+        /// <summary>Length over which <see cref="GradePermille"/> is measured, metres.</summary>
+        public const float GradeWindowMetres = 20f;
+
+        int m_Grade = -1;
+
+        static int SteepestGrade(Polyline path)
+        {
+            float steepest = 0f;
+            int n = path.PointCount;
+            int j = 0;
+            for (int i = 0; i < n - 1; i++)
+            {
+                j = math.max(j, i + 1);
+                while (j < n - 1 && math.distance(path[i].xz, path[j].xz) < GradeWindowMetres)
+                {
+                    j++;
+                }
+
+                float run = math.distance(path[i].xz, path[j].xz);
+                if (run >= 1f)
+                {
+                    steepest = math.max(steepest, math.abs(path[j].y - path[i].y) / run);
+                }
+
+                if (j == n - 1)
+                {
+                    break;
+                }
+            }
+
+            return (int)math.round(steepest * 1000f);
+        }
 
         internal readonly List<int> StartTurns = new();
         internal readonly List<int> EndTurns = new();
@@ -149,7 +225,23 @@ namespace OpenSkylines.Core.Traffic
 
         public bool MustStop(int lane) => StopLaneSet.Contains(lane);
 
+        /// <summary>
+        /// For <see cref="IntersectionControl.StopSign"/> and <see cref="IntersectionControl.Roundabout"/>:
+        /// incoming lanes that give way without stopping first (a yield sign, a roundabout's
+        /// entries). The lanes in neither set have priority.
+        /// </summary>
+        public IReadOnlyCollection<int> YieldLanes => YieldLaneSet;
+
+        public bool MustYield(int lane) => YieldLaneSet.Contains(lane);
+
+        /// <summary>How long a vehicle stands at a stop line here, in ticks; 0 for the usual full stop. Toll booths stop longer.</summary>
+        public int StopTicks { get; internal set; }
+
+        /// <summary>Toll each vehicle passing through pays, in cents; 0 where there is none.</summary>
+        public int TollCents { get; internal set; }
+
         internal readonly HashSet<int> StopLaneSet = new();
+        internal readonly HashSet<int> YieldLaneSet = new();
         internal readonly List<int> TurnList = new();
     }
 
@@ -206,23 +298,90 @@ namespace OpenSkylines.Core.Traffic
             i.Control = IntersectionControl.Signal;
             i.Signals = plan;
             i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
         }
 
         /// <summary>Stop signs on the given incoming lanes; the other lanes have priority.</summary>
-        public void SetStopSigns(int intersection, IEnumerable<int> stopLanes)
+        public void SetStopSigns(int intersection, IEnumerable<int> stopLanes) =>
+            SetPriority(intersection, stopLanes, System.Array.Empty<int>());
+
+        /// <summary>
+        /// A priority junction: vehicles on <paramref name="stopLanes"/> stop and then give
+        /// way, those on <paramref name="yieldLanes"/> give way without stopping, and the
+        /// rest (the major road) go first.
+        /// </summary>
+        public void SetPriority(int intersection, IEnumerable<int> stopLanes, IEnumerable<int> yieldLanes)
         {
             Intersection i = IntersectionList[intersection];
             i.Control = IntersectionControl.StopSign;
             i.Signals = null;
             i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
             foreach (int lane in stopLanes)
             {
-                if (LaneList[lane].To != intersection)
+                CheckIncoming(intersection, lane);
+                i.StopLaneSet.Add(lane);
+            }
+
+            foreach (int lane in yieldLanes)
+            {
+                CheckIncoming(intersection, lane);
+                if (!i.StopLaneSet.Contains(lane))
                 {
-                    throw new ArgumentException($"Lane {lane} doesn't lead into intersection {intersection}.");
+                    i.YieldLaneSet.Add(lane);
+                }
+            }
+        }
+
+        /// <summary>
+        /// A toll: every vehicle passing pays <paramref name="cents"/>. At a barrier
+        /// (<paramref name="stopTicks"/> above zero) every incoming vehicle lane stops
+        /// that long at a booth; at an electronic gantry nobody stops.
+        /// </summary>
+        public void SetToll(int intersection, int cents, int stopTicks)
+        {
+            Intersection i = IntersectionList[intersection];
+            if (stopTicks > 0)
+            {
+                var lanes = new List<int>();
+                foreach (int lane in IncomingLanes(intersection))
+                {
+                    if (LaneList[lane].Kind != LaneKind.Sidewalk && LaneList[lane].Kind != LaneKind.Shoulder)
+                    {
+                        lanes.Add(lane);
+                    }
                 }
 
-                i.StopLaneSet.Add(lane);
+                SetPriority(intersection, lanes, System.Array.Empty<int>());
+                i.StopTicks = stopTicks;
+            }
+
+            i.TollCents = System.Math.Max(0, cents);
+        }
+
+        void CheckIncoming(int intersection, int lane)
+        {
+            if (LaneList[lane].To != intersection)
+            {
+                throw new ArgumentException($"Lane {lane} doesn't lead into intersection {intersection}.");
+            }
+        }
+
+        /// <summary>A roundabout node: the given incoming lanes (the entries) give way to the others (the ring).</summary>
+        public void SetRoundabout(int intersection, IEnumerable<int> entryLanes)
+        {
+            Intersection i = IntersectionList[intersection];
+            i.Control = IntersectionControl.Roundabout;
+            i.Signals = null;
+            i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
+            foreach (int lane in entryLanes)
+            {
+                CheckIncoming(intersection, lane);
+                i.YieldLaneSet.Add(lane);
             }
         }
 
@@ -233,6 +392,8 @@ namespace OpenSkylines.Core.Traffic
             i.Control = IntersectionControl.Uncontrolled;
             i.Signals = null;
             i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
         }
 
         /// <summary>Vehicle lanes leading into an intersection.</summary>
@@ -257,6 +418,7 @@ namespace OpenSkylines.Core.Traffic
             TravelMode.Bus => lane == LaneKind.Driving || lane == LaneKind.Bus,
             TravelMode.Bike => lane == LaneKind.Bike || lane == LaneKind.Driving,
             TravelMode.Walk => lane == LaneKind.Sidewalk || lane == LaneKind.Shoulder,
+            TravelMode.Tram => lane == LaneKind.Tram,
             _ => false,
         };
 
@@ -327,6 +489,17 @@ namespace OpenSkylines.Core.Traffic
             };
             m_Network.LaneList.Add(lane);
             return lane.Id;
+        }
+
+        /// <summary>Sets how a parking lane's bays are laid out and reserved.</summary>
+        public void SetKerbParking(int lane, OpenSkylines.Core.Transport.KerbParking kerb) => m_Network.LaneList[lane].Kerb = kerb;
+
+        /// <summary>Marks a lane as under a live wire, and its track gauge (0: standard).</summary>
+        public void SetTraction(int lane, bool wired, int gaugeMm = 0)
+        {
+            Lane l = m_Network.LaneList[lane];
+            l.Wired = wired;
+            l.GaugeMm = gaugeMm;
         }
 
         /// <summary>

@@ -20,7 +20,7 @@ namespace OpenSkylines.Simulation.Transport
         public int NextLineNumber;
     }
 
-    /// <summary>A placed car park, bus depot or bus stop.</summary>
+    /// <summary>A placed car park, bus or tram depot, or stop.</summary>
     public struct TransportFacility : IComponentData
     {
         /// <summary>Type id from <see cref="TransportCatalog"/>.</summary>
@@ -49,7 +49,8 @@ namespace OpenSkylines.Simulation.Transport
     }
 
     /// <summary>
-    /// A bus line: buses leave a depot and run through its stops in order,
+    /// A line of buses, trolleybuses or trams (its vehicle type decides; a
+    /// tram line starts from a tram depot): vehicles leave a depot and run through its stops in order,
     /// either round and round (<see cref="LineShape.Loop"/>, the default:
     /// from the last stop back to the first) or out and back
     /// (<see cref="LineShape.TwoWay"/>: through the stops, then back through
@@ -85,7 +86,10 @@ namespace OpenSkylines.Simulation.Transport
 
         public readonly string VehicleTypeId => VehicleType.IsEmpty ? "bus.city" : VehicleType.ToString();
 
-        public readonly string OperatorId => Operator.IsEmpty ? TransitRules.Current.DefaultOperatorFor(TransitMode.Bus).Id : Operator.ToString();
+        public readonly string OperatorId => Operator.IsEmpty ? TransitRules.Current.DefaultOperatorFor(Mode).Id : Operator.ToString();
+
+        /// <summary>Bus, trolleybus or tram, from the vehicle type.</summary>
+        public readonly TransitMode Mode => TransitVehicleCatalog.Type(VehicleTypeId)?.Mode ?? TransitMode.Bus;
 
         /// <summary>The line's timetable.</summary>
         public readonly Timetable MakeTimetable()

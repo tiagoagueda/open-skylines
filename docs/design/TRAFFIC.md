@@ -132,10 +132,23 @@ room. Requests are served in the order they were made, then by agent id.
   game's setup (`GameSetup.TrafficSides.Road`).
   After 4 s of waiting a vehicle stops giving way, which breaks four-way
   stand-offs.
+- **Roundabouts** (`IntersectionControl.Roundabout`): the lanes coming in
+  from the roads that join the ring give way, without stopping, to traffic on
+  the ring: to vehicles waiting at the node and to any vehicle on the ring
+  (on the lane into the node or the turn just before it) that would reach the
+  node within 3.5 s (`TrafficSim.RoundaboutCriticalGap`) and then takes a turn
+  that crosses or merges with theirs. Vehicles leaving the ring do not hold up
+  an entry they don't cross. No patience timer: a busy ring can hold an entry
+  for a long time, as it does in real life. Vehicles give way to pedestrians
+  waiting at the crossings on the arms where the ruleset says so. Rulesets with
+  `roundabout_priority = "entering"` (old French circles) leave the nodes to
+  the junction priority rule instead (`TrafficNetworkAdapter.Build(...,
+  roundaboutEntriesGiveWay: false)`). Routes add 2 s for each entry.
 
 **Open:** actuated and adaptive signals, signal pre-emption for emergency
-vehicles, turning on red, roundabouts (yield on entry), and the ruleset
-hooks for all of these.
+vehicles, turning on red, and the ruleset hooks for these;
+`TrafficSystem` still takes the priority rule, crossings rule and roundabout
+rule from defaults, not from the ruleset.
 
 ## Gridlock
 

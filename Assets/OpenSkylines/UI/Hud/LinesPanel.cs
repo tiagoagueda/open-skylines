@@ -339,7 +339,8 @@ namespace OpenSkylines.UI
             m_Detail.Add(SectionTitle(IconKind.Transport, "Vehicle: what each needs and costs a year on this line's timetable"));
             var cards = Ui.Box("os-row", "os-lines-cards");
             FleetEstimate current = null;
-            foreach (FleetEstimate e in FleetEstimate.Compare(info.Geometry, info.Timetable))
+            Guideway guideway = TransitModes.GuidewayOf(info.Mode);
+            foreach (FleetEstimate e in FleetEstimate.Compare(info.Geometry, info.Timetable, TransitVehicleCatalog.Types.Where(t => TransitModes.GuidewayOf(t.Mode) == guideway)))
             {
                 if (e.Type.Id == info.Type.Id)
                 {

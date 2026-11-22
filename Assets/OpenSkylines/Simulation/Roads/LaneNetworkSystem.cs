@@ -96,6 +96,7 @@ namespace OpenSkylines.Simulation.Roads
             var input = new NetworkInput
             {
                 Side = GameSetup.Current.TrafficSides.Road,
+                TramSide = GameSetup.Current.TrafficSides.Tram,
                 RoadVersion = RoadNetworkEditor.GetVersion(em),
             };
 
@@ -145,6 +146,18 @@ namespace OpenSkylines.Simulation.Roads
                     EndTrim = data.EndTrim,
                     Section = SegmentCrossSection.Read(em, segment),
                 });
+            }
+
+            // What the player set at junctions, by segment index.
+            var segmentIndex = new Dictionary<Entity, int>(segmentEntities.Length);
+            for (int i = 0; i < segmentEntities.Length; i++)
+            {
+                segmentIndex[segmentEntities[i]] = i;
+            }
+
+            for (int i = 0; i < nodeEntities.Length; i++)
+            {
+                input.Nodes[i].Junction = JunctionEditor.ReadInput(em, nodeEntities[i], segmentIndex);
             }
 
             return input;

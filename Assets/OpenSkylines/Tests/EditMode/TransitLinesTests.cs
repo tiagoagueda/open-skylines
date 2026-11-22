@@ -40,7 +40,7 @@ namespace OpenSkylines.Tests
         public void BusLinesCanRunEveryBusOfThePackIncludingTheSmallElectricOnes()
         {
             List<string> buses = TransitVehicleCatalog.ChoicesFor(TransitMode.Bus).Select(t => t.Id).ToList();
-            Assert.That(buses, Is.EqualTo(new[] { "bus.city", "bus.articulated", "bus.midi-electric", "bus.mini-electric" }));
+            Assert.That(buses, Is.EqualTo(new[] { "bus.city", "bus.midi", "bus.mini", "bus.articulated" }));
 
             using ModPackage package = ModPackage.Open(PackageFolder(TransitVehicleCatalog.VehiclesPack));
             var errors = new List<string>();
@@ -55,25 +55,33 @@ namespace OpenSkylines.Tests
                 }
             }
 
-            TransitVehicleType midi = TransitVehicleCatalog.Type("bus.midi-electric");
+            TransitVehicleType midi = TransitVehicleCatalog.Type("bus.midi");
             Assert.That(midi.IsElectric, Is.True);
             Assert.That(midi.RangeLimited, Is.True);
             Assert.That(midi.Co2GramsPerKm, Is.EqualTo(0f));
             Assert.That(midi.LengthMetres, Is.EqualTo(8.55f).Within(1e-3f));
             Assert.That(TransitVehicleCatalog.Type("trolleybus.standard").RangeLimited, Is.False, "wires feed it");
-            Assert.That(TransitVehicleCatalog.Type("bus.mini-electric").DoorChannels, Is.EqualTo(1));
+            Assert.That(TransitVehicleCatalog.Type("bus.mini").DoorChannels, Is.EqualTo(1));
         }
 
         [Test]
-        public void OtherPackageVehiclesJoinByRoleWithoutDuplicates()
+        public void PackageVehiclesJoinByRoleWithoutDuplicates()
         {
             using ModPackage package = ModPackage.Open(PackageFolder(TransitVehicleCatalog.VehiclesPack));
             AssetCatalog catalog = AssetCatalog.Build(new[] { package });
             TransitVehicleCatalog.Refresh(catalog);
-            List<TransitVehicleType> trams = TransitVehicleCatalog.ChoicesFor(TransitMode.Tram);
-            Assert.That(trams[0].Id, Is.EqualTo("tram.lowfloor"));
-            Assert.That(trams.Select(t => t.Id), Does.Contain("heritage-tram"), "the pack's heritage tram joins as a tram");
+            var assets = new HashSet<string>(TransitVehicleCatalog.Types.Select(t => t.AssetId));
+            foreach (CatalogAsset a in catalog.Vehicles)
+            {
+                if (TransitVehicleCatalog.ModeOfRole(AssetCatalog.RoleOf(a.Definition)) != null && a.Definition.Passengers > 0)
+                {
+                    Assert.That(assets.Contains(a.FullId), Is.True, $"{a.FullId} can run a line");
+                }
+            }
+
+            Assert.That(TransitVehicleCatalog.ChoicesFor(TransitMode.Tram)[0].Id, Is.EqualTo("tram.lowfloor"));
             Assert.That(TransitVehicleCatalog.ChoicesFor(TransitMode.Bus).Count, Is.EqualTo(4), "no bus twice");
+            Assert.That(TransitVehicleCatalog.Types.Select(t => t.AssetId).Distinct().Count(), Is.EqualTo(TransitVehicleCatalog.Types.Count));
             Assert.That(TransitVehicleCatalog.Types.Select(t => t.Id).Distinct().Count(), Is.EqualTo(TransitVehicleCatalog.Types.Count));
             Assert.That(TransitVehicleCatalog.Types.All(t => System.Text.Encoding.UTF8.GetByteCount(t.Id) <= TransitVehicleCatalog.MaxIdBytes), Is.True);
 
@@ -94,8 +102,8 @@ namespace OpenSkylines.Tests
             Assert.That(all.Count, Is.EqualTo(4));
             FleetEstimate city = all.First(e => e.Type.Id == "bus.city");
             FleetEstimate artic = all.First(e => e.Type.Id == "bus.articulated");
-            FleetEstimate mini = all.First(e => e.Type.Id == "bus.mini-electric");
-            FleetEstimate midi = all.First(e => e.Type.Id == "bus.midi-electric");
+            FleetEstimate mini = all.First(e => e.Type.Id == "bus.mini");
+            FleetEstimate midi = all.First(e => e.Type.Id == "bus.midi");
 
             // Cycle: driving, a planned dwell at each call, the layover at each terminus.
             float dwell = DwellModel.PlannedSeconds(city.Type);

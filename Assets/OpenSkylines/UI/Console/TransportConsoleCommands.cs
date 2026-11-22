@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Economy;
@@ -23,16 +24,16 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "parking",
-                Usage = "[stats] | list | place surface|garage|underground [levels] | remove",
-                Help = "Parking: bays on the kerb and in car parks and how full they are, the car parks, placing one where the camera looks, or removing it.",
+                Usage = "[stats] | ev | list | place surface|garage|underground [levels] | remove",
+                Help = "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it.",
                 Run = Parking,
             });
 
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "bus",
-                Usage = "[stats] | list | lines | place depot|stop|shelter | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | remove",
-                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type, stops or operator, or close it; bus vehicles compares what each bus type would need and cost on a line; bus lines shows supply and demand per line. The lines panel (L) does the same with pictograms.",
+                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | remove",
+                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type, stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms.",
                 Run = Bus,
             });
 
@@ -55,6 +56,8 @@ namespace OpenSkylines.UI
             {
                 case "stats":
                     return ParkingStats();
+                case "ev":
+                    return EvStats();
                 case "list":
                     return List(t => t.IsParking);
                 case "place":
@@ -67,7 +70,7 @@ namespace OpenSkylines.UI
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: parking stats, parking list, parking place surface|garage|underground [levels] or parking remove.");
+                    return Translations.T("Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels] or parking remove.");
             }
         }
 
@@ -81,7 +84,10 @@ namespace OpenSkylines.UI
                 case "list":
                     return List(t => !t.IsParking) + "\n" + Lines();
                 case "place":
-                    return Place("bus." + (args.Length > 1 ? args[1].ToLowerInvariant() : "stop"), 0);
+                {
+                    string what = args.Length > 1 ? args[1].ToLowerInvariant() : "stop";
+                    return Place(what == "tram" || what == "tram-depot" ? "tram.depot" : "bus." + what, 0);
+                }
                 case "line":
                     return NewLine(args);
                 case "buses":
@@ -153,7 +159,7 @@ namespace OpenSkylines.UI
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove.");
+                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove.");
             }
         }
 
@@ -280,10 +286,10 @@ namespace OpenSkylines.UI
                 return Translations.T("There is no such line running.");
             }
 
-            LineGeometry g = LineGeometry.FromLegs(TransitMode.Bus, line.LegMetres, line.LegSeconds, DwellModel.PlannedSeconds(line.Type), line.Termini.Count);
+            LineGeometry g = LineGeometry.FromLegs(line.Type.Mode, line.LegMetres, line.LegSeconds, DwellModel.PlannedSeconds(line.Type), line.Termini.Count);
             var sb = new StringBuilder();
             sb.Append(Translations.T("Line {0}: round {1:0.0} km", number, g.RoundKm)).Append('\n');
-            foreach (FleetEstimate e in FleetEstimate.Compare(g, t))
+            foreach (FleetEstimate e in FleetEstimate.Compare(g, t, TransitVehicleCatalog.Types.Where(v => TransitModes.GuidewayOf(v.Mode) == TransitModes.GuidewayOf(line.Type.Mode))))
             {
                 sb.Append(e.Type.Id == line.Type.Id ? "> " : "  ");
                 sb.Append(Translations.T("{0} ({1}): {2} in service, fleet {3} · {4} places an hour at peak · {5} a year ({6} running, {7} fleet) · {8:0.0} t CO2",
@@ -330,7 +336,7 @@ namespace OpenSkylines.UI
             TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
             foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
             {
-                if (t.Mode == TransitMode.Bus || t.Mode == TransitMode.Coach)
+                if (TransitModes.GuidewayOf(t.Mode) == Guideway.Road || t.Mode == TransitMode.Tram)
                 {
                     ids.Add(t.Id);
                 }
@@ -569,6 +575,30 @@ namespace OpenSkylines.UI
                 parking.CarsHeadingToBays, st.Parked, st.NoBayFound, st.BayLost, DisplayUnits.Money(st.FeesCents / 100.0));
         }
 
+        static string EvStats()
+        {
+            ParkingTraffic parking = TransportSystem.Of(World)?.Parking;
+            if (parking == null)
+            {
+                return Translations.T("No parking yet.");
+            }
+
+            EvFleet fleet = parking.Fleet;
+            EvStats st = fleet.Stats;
+            int cars = fleet.Cars.Count;
+            long charge = 0;
+            foreach (EvCar car in fleet.Cars)
+            {
+                charge += car.Permille;
+            }
+
+            return Translations.T(
+                "{0} electric cars, {1} % charged on average · {2} plugged in at {3} kerb chargers ({4} kW now) · {5} charged at their destination, {6} stopped on the way, {7} found no free charger, {8} ran flat · kerb {9} kWh, home {10} kWh, work {11} kWh · charging fees {12}",
+                cars, cars == 0 ? 0 : charge / cars / 10, parking.CarsCharging, parking.Supply.BaysFor(BayUse.EvCharging), ChargingGrid.TotalWatts / 1000,
+                st.DestinationCharges, st.ChargingStops, st.NoFreeCharger, st.Stranded,
+                st.PublicWh / 1000, st.HomeWh / 1000, st.WorkWh / 1000, DisplayUnits.Money(st.FeesCents / 100.0));
+        }
+
         static string BusStats()
         {
             BusService buses = TransportSystem.Of(World)?.Buses;
@@ -584,8 +614,25 @@ namespace OpenSkylines.UI
                 riding += line.OnBoard;
             }
 
-            return Translations.T("{0} lines, {1} buses on the road with {2} riders · {3} stop calls · {4} riders arrived, {5} gave up or stranded · {6} legs without a route · {7} buses lost on the way",
+            string text = Translations.T("{0} lines, {1} buses on the road with {2} riders · {3} stop calls · {4} riders arrived, {5} gave up or stranded · {6} legs without a route · {7} buses lost on the way",
                 buses.Lines.Count, buses.Running, riding, st.StopCalls, st.RidersArrived, st.RidersStranded, st.NoRoute, st.Lost);
+            int electric = 0, unpowered = 0;
+            foreach (BusService.Line line in buses.Lines)
+            {
+                if (line.Type.UsesWire)
+                {
+                    electric++;
+                    if (!line.Powered) unpowered++;
+                }
+            }
+
+            if (electric > 0)
+            {
+                text += "\n" + Translations.T("{0} tram and trolleybus lines, {1} without power on the wires · {2} departures held for want of power or battery · {3} trolleybus legs on the battery",
+                    electric, unpowered, st.NoPower, st.BatteryLegs);
+            }
+
+            return text;
         }
 
         /// <summary>Where the camera looks, on the terrain (on sea level without a map).</summary>

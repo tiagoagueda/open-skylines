@@ -24,14 +24,19 @@
     <Compile Include="$(OsDir)Core\Modding\**\*.cs" />
     <Compile Include="$(OsDir)Core\Politics\**\*.cs" />
     <Compile Include="$(OsDir)Core\Rail\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Bridges\**\*.cs" />
     <Compile Include="$(OsDir)Core\Networks\UtilityKind.cs" />
+    <Compile Include="$(OsDir)Core\Roads\RoadCostRules.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Lanes\RoadClass.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Lanes\LaneTypes.cs" />
+    <Compile Include="$(OsDir)Core\Networks\Parallel\**\*.cs" />
     <Compile Include="$(OsDir)Core\Utilities\**\*.cs" Exclude="$(OsDir)Core\Utilities\UtilityComponents.cs" />
     <Compile Include="$(OsDir)Core\Setup\DisplayUnits.cs" />
     <Compile Include="$(OsDir)Core\Setup\GameSetup.cs" />
     <Compile Include="$(OsDir)Core\Sky\*.cs" />
     <Compile Include="$(OsDir)Core\Transport\**\*.cs" />
-    <Compile Include="$(OsDir)Core\Transit\**\*.cs" />
     <Compile Include="$(OsDir)Core\Zoning\SiteStages.cs" />
+    <Compile Include="$(OsDir)Core\Transit\**\*.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GeoTiff.cs" />
     <Compile Include="$(OsDir)Core\Underground\**\*.cs" />
     <Compile Include="$(OsDir)Core\Geology\**\*.cs" />

@@ -99,6 +99,12 @@ namespace OpenSkylines.UI
 
         /// <summary>A number or short value shown beside the pictogram (the brush size), already formatted.</summary>
         public Func<string> Value;
+
+        /// <summary>
+        /// The permission choosing it needs, when it is not its tool id's
+        /// (state road presets need state.roads). Null: <see cref="Core.Politics.ToolPermissions"/> by id.
+        /// </summary>
+        public Func<string> Permission;
     }
 
     /// <summary>

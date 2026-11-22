@@ -121,6 +121,15 @@ namespace OpenSkylines.Presentation.Terrain
         /// </summary>
         public static OpenSkylines.Core.Terrain.Layers.CategoryLayer Overlay;
         public static System.Func<byte, Color32> OverlayColours;
+
+        /// <summary>
+        /// The underground view's slice: when <see cref="CutMaterial"/> is set and
+        /// <see cref="CutDepth"/> is above zero, the ground is drawn that many
+        /// metres lower with that material instead of its surface (and no water),
+        /// as if cut away down to there. Set by the underground view.
+        /// </summary>
+        public static float CutDepth;
+        public static Material CutMaterial;
         const int OverlayTexels = 64;
 
         static void DestroyChunk(Chunk chunk)
@@ -302,6 +311,21 @@ namespace OpenSkylines.Presentation.Terrain
                 receiveShadows = true,
                 layer = gameObject.layer,
             };
+
+            if (CutMaterial != null && CutDepth > 0f)
+            {
+                var cutParams = new RenderParams(CutMaterial) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = gameObject.layer };
+                Matrix4x4 down = Matrix4x4.Translate(new Vector3(0f, -CutDepth, 0f));
+                int cutFrame = Time.frameCount;
+                foreach (ChunkKey key in m_Draw)
+                {
+                    Chunk chunk = m_Chunks[key];
+                    chunk.LastUsedFrame = cutFrame;
+                    Graphics.RenderMesh(cutParams, chunk.Mesh, 0, down * chunk.Matrix);
+                }
+
+                return;
+            }
 
             bool overlay = Overlay != null && OverlayColours != null;
             m_TerrainMaterial.SetFloat("_OverlayStrength", overlay ? 0.75f : 0f);
