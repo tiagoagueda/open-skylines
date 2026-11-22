@@ -7,6 +7,7 @@ using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Networks.Parallel;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Roads;
 using Unity.Entities;
