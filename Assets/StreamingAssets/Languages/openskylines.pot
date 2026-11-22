@@ -6213,6 +6213,14 @@ msgid "Let the game choose"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "No signs: priority to the left"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "No signs: first to arrive goes first"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
 msgid "No signs: priority to the right"
 msgstr ""
 

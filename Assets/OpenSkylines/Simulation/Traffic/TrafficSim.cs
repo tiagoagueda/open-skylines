@@ -76,8 +76,8 @@ namespace OpenSkylines.Simulation.Traffic
         static readonly int GiveWayPatienceTicks = 4 * SimConstants.TicksPerSecond;
 
         /// <summary>
-        /// Roundabouts: an entering vehicle waits while a vehicle on the ring would reach
-        /// the entry within this many seconds (critical headway; HCM 2010 gives 4.1 to 5.1 s
+        /// Roundabouts: a vehicle giving way waits while one with priority would reach
+        /// the node within this many seconds (critical headway; HCM 2010 gives 4.1 to 5.1 s
         /// for single-lane roundabouts, measured from the vehicle before; this is the time
         /// still to go).
         /// </summary>
@@ -85,6 +85,16 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>A vehicle moving slower than this counts as moving at it when judging a gap.</summary>
         const float MinGapSpeed = 2f;
+
+        /// <summary>
+        /// Crossings where pedestrians have no priority (no markings, or a ruleset without
+        /// pedestrian priority): after this long they step out and drivers let them across,
+        /// or a steady stream of cars would hold them for ever.
+        /// </summary>
+        public static readonly int PedestrianPatienceTicks = 60 * SimConstants.TicksPerSecond;
+
+        /// <summary>Roundabouts where entering traffic goes first: an entry waiting this much longer than another gets the next room on the ring.</summary>
+        static readonly int EntryTurnTicks = 60 * SimConstants.TicksPerSecond;
 
         /// <summary>A cycle of full lanes, each front vehicle waiting this long for room, is a gridlock.</summary>
         public static readonly int GridlockTicks = 20 * SimConstants.TicksPerSecond;
@@ -1170,6 +1180,13 @@ namespace OpenSkylines.Simulation.Traffic
                 return WaitReason.None;
             }
 
+            // Away from lights: without priority, people cross only in a gap.
+            if (walking && node.Control != IntersectionControl.Signal && !PedestrianGoesFirst(agent, turn) &&
+                VehicleAboutToGo(turn, waiting))
+            {
+                return WaitReason.GiveWay;
+            }
+
             switch (node.Control)
             {
                 case IntersectionControl.Signal:
@@ -1202,8 +1219,15 @@ namespace OpenSkylines.Simulation.Traffic
                         return WaitReason.StopSign;
                     }
 
+                    // Priority over other traffic is none over a zebra: the major road gives way there too.
+                    if (!walking && PedestrianWaiting(turn, waiting))
+                    {
+                        return WaitReason.GiveWay;
+                    }
+
                     bool givesWay = mustStop || !walking && node.MustYield(turn.FromLane);
-                    if (givesWay && YieldsTo(agent, turn, waiting, other => !other.IsVehicle || HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)))
+                    if (givesWay && YieldsTo(agent, turn, waiting, other => other.IsVehicle &&
+                            HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1223,10 +1247,14 @@ namespace OpenSkylines.Simulation.Traffic
                         return WaitReason.GiveWay;
                     }
 
-                    // Entries give way to traffic on the ring: waiting at the node, or about to reach it.
-                    if (node.MustYield(turn.FromLane) &&
-                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
-                         RingTrafficComing(node, turn)))
+                    // Entries give way to the ring (or, where entering traffic goes first, the ring to entries):
+                    // to traffic waiting at the node, or about to reach it. A ring that gives way doesn't wait
+                    // for an entry that has no room to go, nor for any for longer than a while.
+                    bool patienceOver = node.RingGivesWay && Tick - agent.RequestTick > (ulong)GiveWayPatienceTicks;
+                    if (node.MustYield(turn.FromLane) && !patienceOver &&
+                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !(node.RingGivesWay && other.Waiting == WaitReason.NoRoom) &&
+                             !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
+                         PriorityTrafficComing(node, turn)))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1263,10 +1291,70 @@ namespace OpenSkylines.Simulation.Traffic
                     agent.BlockedLane = turn.ToLane;
                     return WaitReason.NoRoom;
                 }
+
+                if (node.RingGivesWay && !node.MustYield(turn.FromLane) && IsRingThatGivesWay(turn.ToLane) &&
+                    !MayTakeRoomOnTheRing(agent, turn.ToLane))
+                {
+                    agent.BlockedLane = -1; // waiting for the ring, not part of a cycle of full lanes
+                    return WaitReason.NoRoom;
+                }
             }
 
             agent.BlockedLane = -1;
             return WaitReason.None;
+        }
+
+        /// <summary>Whether a lane is part of a roundabout's ring that gives way to entering traffic.</summary>
+        bool IsRingThatGivesWay(int lane)
+        {
+            Intersection end = m_Network.Intersections[m_Network.Lanes[lane].To];
+            return end.RingGivesWay && end.MustYield(lane);
+        }
+
+        /// <summary>
+        /// Where entering traffic goes first, a ring would fill to the last place and lock
+        /// solid: nobody on it could move up. An entry therefore leaves room for one car
+        /// somewhere on the ring ("bubble" flow control), counting itself on
+        /// <paramref name="lane"/>, the ring lane it enters. And it leaves the room to an
+        /// entry that has waited <see cref="EntryTurnTicks"/> longer, or the entry just
+        /// after a busy exit would take every place and starve the others.
+        /// </summary>
+        bool MayTakeRoomOnTheRing(TrafficAgent agent, int lane)
+        {
+            float spare = AgentProfile.Car.Footprint;
+            bool roomLeft = false;
+            var ring = new List<int> { lane };
+            for (int i = 0; i < ring.Count; i++)
+            {
+                int at = ring[i];
+                float taken = m_Reserved[at] + (at == lane ? agent.Profile.Footprint : 0f);
+                roomLeft |= m_Network.Lanes[at].Length - taken >= spare;
+
+                int end = m_Network.Lanes[at].To;
+                foreach (int id in m_Waiting[end])
+                {
+                    TrafficAgent other = m_Agents[id];
+                    if (other.Waiting == WaitReason.NoRoom && other.IsVehicle && other.RequestTick + (ulong)EntryTurnTicks < agent.RequestTick)
+                    {
+                        Turn wanted = m_Network.Turns[other.RequestedTurn];
+                        if (!m_Network.Intersections[end].MustYield(wanted.FromLane) && IsRingThatGivesWay(wanted.ToLane))
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                foreach (int id in m_Network.Intersections[m_Network.Lanes[at].To].Turns)
+                {
+                    Turn onward = m_Network.Turns[id];
+                    if (onward.FromLane == at && !ring.Contains(onward.ToLane) && IsRingThatGivesWay(onward.ToLane))
+                    {
+                        ring.Add(onward.ToLane);
+                    }
+                }
+            }
+
+            return roomLeft;
         }
 
         /// <summary>Whether a lane is on the major road of a priority junction (neither stop nor yield sign).</summary>
@@ -1292,18 +1380,14 @@ namespace OpenSkylines.Simulation.Traffic
             return false;
         }
 
-        /// <summary>Whether a pedestrian waits at a crossing this turn passes over, where the ruleset gives them priority (zebra crossings).</summary>
+        /// <summary>Whether a pedestrian who goes first waits at a crossing this turn passes over.</summary>
         bool PedestrianWaiting(Turn turn, List<int> waiting)
         {
-            if (!m_Network.PedestriansFirstAtCrossings)
-            {
-                return false;
-            }
-
             foreach (int id in waiting)
             {
                 TrafficAgent other = m_Agents[id];
-                if (!other.IsVehicle && turn.ConflictsWith(other.RequestedTurn))
+                if (!other.IsVehicle && turn.ConflictsWith(other.RequestedTurn) &&
+                    PedestrianGoesFirst(other, m_Network.Turns[other.RequestedTurn]))
                 {
                     return true;
                 }
@@ -1313,13 +1397,40 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>
-        /// Gap acceptance at a roundabout entry: whether a vehicle on the ring (on a lane
+        /// Whether a waiting pedestrian goes before vehicles: at a zebra where the ruleset
+        /// says so, and anywhere once they have waited <see cref="PedestrianPatienceTicks"/>.
+        /// </summary>
+        bool PedestrianGoesFirst(TrafficAgent pedestrian, Turn crossing) =>
+            crossing.Marked && m_Network.PedestriansFirstAtCrossings || Tick - pedestrian.RequestTick > (ulong)PedestrianPatienceTicks;
+
+        /// <summary>
+        /// Whether a vehicle near enough to have asked for its turn would go over this
+        /// crossing now. One held by something else (no room, a sign, giving way) leaves
+        /// a gap to cross in.
+        /// </summary>
+        bool VehicleAboutToGo(Turn crossing, List<int> waiting)
+        {
+            foreach (int id in waiting)
+            {
+                TrafficAgent other = m_Agents[id];
+                if (other.IsVehicle && (other.Waiting == WaitReason.None || other.Waiting == WaitReason.Conflict) &&
+                    crossing.ConflictsWith(other.RequestedTurn))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Gap acceptance at a roundabout: whether a vehicle with priority (on a lane
         /// into this node that does not give way, or on the turn just before it) will reach
         /// the node within <see cref="RoundaboutCriticalGap"/> and then takes a turn that
         /// conflicts with ours. Vehicles already waiting at the line are handled by the
         /// request queue.
         /// </summary>
-        bool RingTrafficComing(Intersection node, Turn turn)
+        bool PriorityTrafficComing(Intersection node, Turn turn)
         {
             foreach (int id in node.Turns)
             {
@@ -1331,12 +1442,18 @@ namespace OpenSkylines.Simulation.Traffic
 
                 int lane = ringTurn.FromLane;
                 float laneLength = m_Network.Lanes[lane].Length;
+                List<int> queue = m_Queues[m_Network.LaneTraversable(lane)];
+                if (node.RingGivesWay && queue.Count > 0 && m_Agents[queue[0]].Waiting == WaitReason.NoRoom)
+                {
+                    continue; // an entry with no room can't go, nor can anyone behind it
+                }
+
                 if (ApproachingWithin(m_Network.LaneTraversable(lane), laneLength, 0f, ringTurn.Id))
                 {
                     return true;
                 }
 
-                // Short ring lanes: also look at the turns feeding the lane at the node upstream.
+                // Short lanes: also look at the turns feeding the lane at the node upstream.
                 Intersection upstream = m_Network.Intersections[m_Network.Lanes[lane].From];
                 foreach (int up in upstream.Turns)
                 {
@@ -1409,7 +1526,7 @@ namespace OpenSkylines.Simulation.Traffic
 
         bool GivesWayUncontrolled(TrafficAgent agent, Turn turn, List<int> waiting)
         {
-            // Pedestrians waiting at a crossing go first (zebra crossings), where the ruleset says so.
+            // Pedestrians who go first (zebra crossings, where the ruleset says so) come before any rule between vehicles.
             if (PedestrianWaiting(turn, waiting))
             {
                 return true;

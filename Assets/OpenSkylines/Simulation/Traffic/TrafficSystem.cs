@@ -23,6 +23,7 @@ namespace OpenSkylines.Simulation.Traffic
     public sealed partial class TrafficSystem : SystemBase
     {
         LaneNetwork m_Lanes;
+        TrafficPriorityRules m_Rules;
 
         /// <summary>Road segment of each traffic lane of the running network (Entity.Null for none).</summary>
         Entity[] m_LaneSegment;
@@ -35,15 +36,6 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>True while a demo grid runs instead of the player's roads.</summary>
         public bool DemoActive { get; private set; }
-
-        /// <summary>Junction priority for networks built from the roads; the ruleset sets it (default Portugal).</summary>
-        public PriorityRule Priority { get; set; } = PriorityRule.YieldToRight;
-
-        /// <summary>Whether vehicles give way to pedestrians at uncontrolled crossings; the ruleset sets it.</summary>
-        public bool PedestriansFirstAtCrossings { get; set; } = true;
-
-        /// <summary>Whether traffic entering a roundabout gives way to traffic on it (the usual rule); the ruleset sets it.</summary>
-        public bool RoundaboutEntriesGiveWay { get; set; } = true;
 
         /// <summary>Runs a demo network instead of the roads until <see cref="UseRoads"/>.</summary>
         public void StartDemo(TrafficSim demo)
@@ -145,15 +137,18 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         // The lane network is replaced (never edited) after each road change, so a new reference means new roads.
+        // Who goes first is built into the traffic network, so a change of those rules rebuilds it too.
         void FollowRoads()
         {
             LaneNetwork lanes = LaneNetworkSystem.Get(EntityManager)?.Network;
-            if (lanes == m_Lanes)
+            TrafficPriorityRules rules = TrafficPriorityRules.Current;
+            if (lanes == m_Lanes && rules.Equals(m_Rules))
             {
                 return;
             }
 
             m_Lanes = lanes;
+            m_Rules = rules;
             if (lanes == null)
             {
                 Sim = null;
@@ -161,7 +156,8 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(lanes, Priority, PedestriansFirstAtCrossings, RoundaboutEntriesGiveWay);
+            TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(lanes, rules.Junction, rules.PedestriansFirstAtCrossings,
+                rules.RoundaboutEntriesGiveWay);
             TrafficNetwork network = built.Network;
             m_LaneSegment = LaneSegments(LaneNetworkSystem.Get(EntityManager), built);
             Sim = Sim == null ? new TrafficSim(network) : TrafficSim.Rebuild(Sim, network);

@@ -82,6 +82,26 @@ namespace OpenSkylines.Scripting
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
             Core.Roads.Bridges.BridgeRules.Current = ruleset?.Bridges;
+            Core.Traffic.TrafficPriorityRules.Current = ruleset == null ? null : TrafficPriorityRulesOf(ruleset);
+        }
+
+        /// <summary>Who goes first in traffic, from the ruleset's <c>traffic</c> table.</summary>
+        public static Core.Traffic.TrafficPriorityRules TrafficPriorityRulesOf(Ruleset ruleset)
+        {
+            TrafficRules traffic = ruleset.Traffic;
+            if (traffic == null)
+            {
+                return Core.Traffic.TrafficPriorityRules.Default;
+            }
+
+            Core.Traffic.PriorityRule junction = traffic.JunctionPriority switch
+            {
+                JunctionPriority.Left => Core.Traffic.PriorityRule.YieldToLeft,
+                JunctionPriority.FirstToArrive => Core.Traffic.PriorityRule.FirstCome,
+                _ => Core.Traffic.PriorityRule.YieldToRight,
+            };
+            return new Core.Traffic.TrafficPriorityRules(junction, traffic.RoundaboutPriority == RoundaboutPriority.Circulating,
+                traffic.PedestrianPriorityAtCrossings);
         }
 
         /// <summary>
@@ -199,6 +219,7 @@ namespace OpenSkylines.Scripting
             Core.Transit.TransitRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
+            Core.Traffic.TrafficPriorityRules.Current = null;
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

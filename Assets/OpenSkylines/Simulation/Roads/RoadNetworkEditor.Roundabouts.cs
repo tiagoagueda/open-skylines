@@ -311,6 +311,15 @@ namespace OpenSkylines.Simulation.Roads
                 RoadBuilt built = dated ? em.GetComponentData<RoadBuilt>(cut.Segment) : default;
                 bool tunnelled = em.HasComponent<RoadTunnel>(cut.Segment);
                 RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(cut.Segment) : default;
+
+                // None of the tunnel is inside the ring, so the pieces kept share all its upkeep and load.
+                float keptRange = 0f, sharedRange = 0f;
+                long upkeepShared = 0;
+                foreach ((float t0, float t1) in OutsidePieces(cut))
+                {
+                    keptRange += t1 - t0;
+                }
+
                 foreach ((float t0, float t1) in OutsidePieces(cut))
                 {
                     Entity start = t0 <= 0f ? cut.Data.Start : armNode[cut.Arms[cut.Crossings.IndexOf(t0)]];
@@ -329,7 +338,13 @@ namespace OpenSkylines.Simulation.Roads
                     else if (em.HasComponent<RoadBuilt>(kept)) em.RemoveComponent<RoadBuilt>(kept);
                     if (tunnelled)
                     {
-                        em.AddComponentData(kept, tunnel);
+                        sharedRange += t1 - t0;
+                        long upkeepSoFar = (long)math.round(tunnel.UpkeepPerYearCents * (double)(sharedRange / keptRange));
+                        RoadTunnel share = tunnel;
+                        share.UpkeepPerYearCents = upkeepSoFar - upkeepShared;
+                        share.LoadKw = tunnel.LoadKw * ((t1 - t0) / keptRange);
+                        upkeepShared = upkeepSoFar;
+                        em.AddComponentData(kept, share);
                     }
 
                     touched.Add(start);

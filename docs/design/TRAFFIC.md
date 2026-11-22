@@ -124,12 +124,12 @@ room. Requests are served in the order they were made, then by agent id.
   for any junction: facing approaches share a stage, pedestrians cross
   whatever the stage leaves alone.
 - **Stop signs**: listed lanes stop for a second at the line, then give way
-  to lanes without a sign; all-way stop when every lane has one.
+  to lanes without a sign; all-way stop when every lane has one. Lanes
+  without a sign still give way at zebras (see Crossings).
 - **Uncontrolled**: the ruleset's priority rule (`traffic.junction_priority`,
   see [RULESETS.md](../RULESETS.md)). Default (Portugal): priority to the
-  right. Where the ruleset sets `pedestrian_priority_at_crossings`, vehicles
-  give way to pedestrians waiting at a crossing. The road side comes from the
-  game's setup (`GameSetup.TrafficSides.Road`).
+  right. The road side comes from the game's setup
+  (`GameSetup.TrafficSides.Road`).
   After 4 s of waiting a vehicle stops giving way, which breaks four-way
   stand-offs.
 - **Roundabouts** (`IntersectionControl.Roundabout`): the lanes coming in
@@ -139,16 +139,36 @@ room. Requests are served in the order they were made, then by agent id.
   node within 3.5 s (`TrafficSim.RoundaboutCriticalGap`) and then takes a turn
   that crosses or merges with theirs. Vehicles leaving the ring do not hold up
   an entry they don't cross. No patience timer: a busy ring can hold an entry
-  for a long time, as it does in real life. Vehicles give way to pedestrians
-  waiting at the crossings on the arms where the ruleset says so. Rulesets with
-  `roundabout_priority = "entering"` (old French circles) leave the nodes to
-  the junction priority rule instead (`TrafficNetworkAdapter.Build(...,
-  roundaboutEntriesGiveWay: false)`). Routes add 2 s for each entry.
+  for a long time, as it does in real life. Vehicles give way at zebras on
+  the arms (see Crossings). Rulesets with
+  `roundabout_priority = "entering"` (old French circles) turn this round: the
+  ring gives way to entries, whatever the junction priority rule. Such circles
+  fill up and lock solid, so an entry never takes the ring's last room for a
+  car, an entry that has waited a minute longer than another gets the next
+  room, and the ring doesn't wait for an entry with no room, nor for any
+  longer than 4 s. They still carry less than the usual rule. Routes add 2 s
+  for each give-way.
+
+**Crossings**, everywhere but at lights, whose stages decide:
+
+- At a zebra (`Turn.Marked`; junctions of three or more roads have them
+  unless the player changes them) every vehicle gives way to people waiting,
+  the major road of a priority junction included.
+- At a crossing without markings, and at every crossing where the ruleset
+  turns `pedestrian_priority_at_crossings` off, people have no priority:
+  they wait while a vehicle that has asked for the junction is about to go
+  over, and cross in the gap. After 60 s
+  (`TrafficSim.PedestrianPatienceTicks`) they step out and drivers let them
+  across, so a steady stream can't hold them for ever.
+
+**The ruleset's rules.** `Rules.Activate` puts the three priority rules
+(`junction_priority`, `roundabout_priority`,
+`pedestrian_priority_at_crossings`) in `TrafficPriorityRules.Current`.
+`TrafficSystem` builds them into the network, and rebuilds it, keeping every
+trip, when they change. A traffic demo keeps the rules it was started with.
 
 **Open:** actuated and adaptive signals, signal pre-emption for emergency
-vehicles, turning on red, and the ruleset hooks for these;
-`TrafficSystem` still takes the priority rule, crossings rule and roundabout
-rule from defaults, not from the ruleset.
+vehicles, turning on red, and the ruleset hooks for these.
 
 ## Gridlock
 

@@ -35,14 +35,8 @@ namespace OpenSkylines.UI
                 {
                     int size = args.Length > 1 && int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int s) ? s : 4;
                     int trips = args.Length > 2 && int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int t) ? t : 400;
-                    TrafficRules rules = Rules.Current?.Traffic;
-                    PriorityRule priority = rules == null ? PriorityRule.YieldToRight : rules.JunctionPriority switch
-                    {
-                        JunctionPriority.Left => PriorityRule.YieldToLeft,
-                        JunctionPriority.FirstToArrive => PriorityRule.FirstCome,
-                        _ => PriorityRule.YieldToRight,
-                    };
-                    CommandQueue.Enqueue(new StartTrafficDemoCommand(ViewCentre(), size, trips, priority, rules?.PedestrianPriorityAtCrossings ?? true));
+                    TrafficPriorityRules rules = TrafficPriorityRules.Current;
+                    CommandQueue.Enqueue(new StartTrafficDemoCommand(ViewCentre(), size, trips, rules.Junction, rules.PedestriansFirstAtCrossings));
                     return Translations.T("Building a {0} by {0} street grid with {1} trips where the camera looks.", size, trips);
                 }
 
