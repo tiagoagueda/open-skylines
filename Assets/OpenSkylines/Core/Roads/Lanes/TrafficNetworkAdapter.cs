@@ -57,6 +57,18 @@ namespace OpenSkylines.Core.Roads.Lanes
                 // Sidewalks run Start to End; vehicle lanes run in their travel direction. Both match From and To.
                 trafficLane[i] = builder.AddLane(kind, lane.FromJunction, lane.ToJunction, ToPolyline(lane.Curve, lane.Length),
                     lane.SpeedLimit * SurfaceInfo.Of(lane.Surface).SpeedFactor, (long)lane.Key);
+                if (kind == LaneKind.Parking)
+                {
+                    builder.SetKerbParking(trafficLane[i], lane.Kerb);
+                }
+
+                bool wired = kind == LaneKind.Tram
+                    ? (lane.Overhead & OverheadWires.TramCatenary) != 0
+                    : (kind == LaneKind.Driving || kind == LaneKind.Bus) && (lane.Overhead & OverheadWires.Trolleybus) != 0;
+                if (wired || lane.GaugeMm != 0)
+                {
+                    builder.SetTraction(trafficLane[i], wired, lane.GaugeMm);
+                }
                 roadLane.Add(i);
             }
 
@@ -99,34 +111,34 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case RoadControl.Priority:
                 case RoadControl.AllWayStop:
                 {
-                    // Approaches that yield or stop wait at the line and give way to the major road.
+                    // Approaches with a stop sign stop at the line, those with a yield sign
+                    // slow down, and both give way to the major road.
                     var stop = new List<int>();
+                    var yield = new List<int>();
                     for (int a = junction.ArmStart; a < junction.ArmStart + junction.ArmCount; a++)
                     {
                         NetArm arm = lanes.Arms[a];
-                        if (junction.Control == RoadControl.Priority && arm.Rule == ApproachRule.Major)
+                        ApproachRule rule = junction.Control == RoadControl.AllWayStop ? ApproachRule.Stop : arm.Rule;
+                        if (rule == ApproachRule.Major)
                         {
                             continue;
                         }
 
-                        int start = lanes.SegmentLaneStart[arm.Segment];
-                        int end = lanes.SegmentLaneStart[arm.Segment + 1];
-                        for (int l = start; l < end; l++)
-                        {
-                            if (lanes.Lanes[l].ToJunction == j && lanes.Lanes[l].Type.IsForMovingVehicles() && trafficLane[l] >= 0)
-                            {
-                                stop.Add(trafficLane[l]);
-                            }
-                        }
+                        AddIncoming(lanes, j, arm.Segment, trafficLane, rule == ApproachRule.Stop ? stop : yield);
                     }
 
-                    if (stop.Count > 0)
+                    if (stop.Count > 0 || yield.Count > 0)
                     {
-                        network.SetStopSigns(j, stop);
+                        network.SetPriority(j, stop, yield);
                     }
 
                     break;
                 }
+
+                case RoadControl.TollBarrier:
+                case RoadControl.TollGantry:
+                    network.SetToll(j, junction.TollCents, junction.Control == RoadControl.TollBarrier ? Ticks(junction.TollStopMs) : 0);
+                    break;
 
                 case RoadControl.Signal when junction.StageCount > 0:
                 {
@@ -174,6 +186,19 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
         }
 
+        static void AddIncoming(LaneNetwork lanes, int j, int segment, int[] trafficLane, List<int> into)
+        {
+            int start = lanes.SegmentLaneStart[segment];
+            int end = lanes.SegmentLaneStart[segment + 1];
+            for (int l = start; l < end; l++)
+            {
+                if (lanes.Lanes[l].ToJunction == j && lanes.Lanes[l].Type.IsForMovingVehicles() && trafficLane[l] >= 0)
+                {
+                    into.Add(trafficLane[l]);
+                }
+            }
+        }
+
         static int Ticks(int milliseconds) => (int)((long)milliseconds * SimConstants.TicksPerSecond / 1000);
 
         static bool KindOf(LaneType type, out LaneKind kind)
@@ -186,6 +211,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case LaneType.Parking: kind = LaneKind.Parking; return true;
                 case LaneType.Sidewalk: kind = LaneKind.Sidewalk; return true;
                 case LaneType.Shoulder: kind = LaneKind.Shoulder; return true;
+                case LaneType.LightRail: kind = LaneKind.Tram; return true;
                 default: kind = default; return false;
             }
         }

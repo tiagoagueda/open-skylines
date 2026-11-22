@@ -558,7 +558,7 @@ namespace OpenSkylines.Presentation.Tools
         bool Build(EntityManager em)
         {
             if (m_Guide.Count == 0 || !ParallelLayout.AllOk(m_Plans)) return false;
-            CommandQueue.Enqueue(new BuildParallelCommand(m_Guide, Template, RoadTool.Vertical, CurrentMode == Mode.AlongRoad));
+            CommandQueue.Enqueue(new BuildParallelCommand(m_Guide, Template, RoadTool.Vertical, CurrentMode == Mode.AlongRoad, RoadTool.Dig, RoadTool.Layout, RoadTool.Shape));
             if (CurrentMode == Mode.AlongRoad) m_Along.Clear();
             return true;
         }

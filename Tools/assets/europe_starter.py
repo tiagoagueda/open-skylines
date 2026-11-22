@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lowpoly import Mesh, write_glb  # noqa: E402
 
 PACKAGE_ID = "core.europe-starter"
-PACKAGE_VERSION = "1.0.0"
+PACKAGE_VERSION = "1.1.0"
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 DEFAULT_OUT = os.path.join(REPO, "Assets", "StreamingAssets", "Packages", PACKAGE_ID)
 
@@ -35,7 +35,7 @@ def asset(id, name, description, type, storeys=1, households=0, jobs=0, visitors
           zones=None, basement_levels=1, depth_m=None, footing=None, transport=None):
     """Registers a builder. footing = (width, depth) of what is underground,
     centred; None means the model's own rectangle. transport = the
-    [transport] table (parking_spaces, parking_levels, bus_bays, stop_bays)."""
+    [transport] table (parking_spaces, parking_levels, bus_bays, tram_bays, stop_bays)."""
     def wrap(fn):
         ASSETS.append(dict(id=id, name=name, description=description, type=type, zones=zones or [],
                            storeys=storeys, households=households, jobs=jobs, visitors=visitors,
@@ -694,6 +694,69 @@ def bus_depot(m):
     m.box("steel", 10.0, hw - 24.0, 0.0, 2.0, hd - 0.06, hd)
 
 
+@asset("tram-depot", "Tram depot",
+       "A depot for twelve trams: a six-road shed two trams deep, a workshop road with a pit and a lifting bay, the traction substation that feeds the lines' wires, and the crew building, with the track fan and its wires at the gate.",
+       "transport", storeys=1, jobs=90, basement_levels=1, depth_m=3.0,
+       transport=dict(tram_bays=12))
+def tram_depot(m):
+    w, d = 44.0, 76.0
+    hw, hd = w / 2, d / 2
+    gauge = 1.435
+    m.box("concrete", -hw, hw, 0.0, 0.05, -hd, hd)
+    # Six shed roads at 4.5 m, two 30 m trams deep, and the workshop road beside them.
+    roads = [-hw + 4.0 + i * 4.5 for i in range(7)]
+    shed_z0, shed_z1 = -hd + 2.0, -hd + 66.0
+    for x in roads:
+        for rail in (-gauge / 2, gauge / 2):
+            m.box("steel", x + rail - 0.04, x + rail + 0.04, 0.05, 0.2, shed_z0, hd)
+    # The shed: steel frame, brick walls, a sawtooth of roof lights.
+    sx0, sx1 = roads[0] - 2.5, roads[5] + 2.25
+    for x in (sx0, sx1):
+        m.box("brick_red", x - 0.25, x + 0.25, 0.0, 7.5, shed_z0, shed_z1)
+    m.box("brick_red", sx0, sx1, 0.0, 7.5, shed_z0 - 0.3, shed_z0)                # back wall
+    for k in range(8):
+        z0 = shed_z0 + k * 8.0
+        m.solid("zinc",
+                [(sx0, 7.5, z0), (sx1, 7.5, z0), (sx1, 7.5, z0 + 8.0), (sx0, 7.5, z0 + 8.0),
+                 (sx0, 10.0, z0 + 8.0), (sx1, 10.0, z0 + 8.0)],
+                [(0, 1, 2, 3), (3, 2, 5, 4), (0, 4, 5, 1), (0, 3, 4), (1, 5, 2)])
+        m.box("glass", sx0, sx1, 7.6, 9.9, z0 + 7.9, z0 + 8.0)
+    # Gate columns between the roads at the front, doors open.
+    for i in range(7):
+        x = sx0 + i * (sx1 - sx0) / 6
+        m.box("brick_red", x - 0.4, x + 0.4, 0.0, 7.5, shed_z1 - 0.6, shed_z1)
+    m.box("brick_red", sx0, sx1, 6.0, 7.5, shed_z1 - 0.6, shed_z1)
+    # Workshop road: a lower hall with a pit and a lifting bay, roller door.
+    wx = roads[6]
+    m.box("render_grey", wx - 2.5, hw - 0.5, 0.0, 8.5, shed_z0, shed_z0 + 40.0)
+    m.gable_roof("zinc", wx - 2.8, hw - 0.2, shed_z0 - 0.3, shed_z0 + 40.3, 8.5, 1.0, along="z")
+    m.box("concrete_dark", wx - 1.8, wx + 1.8, 0.0, 5.5, shed_z0 + 39.98, shed_z0 + 40.1)
+    m.box("yellow_paint", wx - 0.7, wx + 0.7, 0.05, 0.07, shed_z0 + 4.0, shed_z0 + 36.0)  # the pit's edge
+    # Traction substation: a brick kiosk with its louvres and a feeder cable mast.
+    tx, tz = hw - 4.0, shed_z0 + 46.0
+    m.box("brick_brown", tx - 3.0, tx + 3.0, 0.0, 4.0, tz - 3.5, tz + 3.5)
+    m.box("concrete_dark", tx - 3.2, tx + 3.2, 4.0, 4.3, tz - 3.7, tz + 3.7)
+    for z in (tz - 2.0, tz, tz + 2.0):
+        m.box("iron", tx - 3.05, tx - 3.0, 1.0, 3.0, z - 0.6, z + 0.6)
+    m.box("yellow_paint", tx - 3.06, tx - 3.0, 3.2, 3.6, tz - 0.3, tz + 0.3)      # danger plate
+    # Crew building: offices, canteen, changing rooms, at the gate.
+    m.box("render_cream", hw - 9.0, hw - 0.5, 0.0, 6.5, hd - 12.0, hd - 1.5)
+    m.box("concrete_dark", hw - 9.2, hw - 0.3, 6.5, 6.8, hd - 12.2, hd - 1.3)
+    for y in (1.0, 4.0):
+        m.box("window", hw - 8.5, hw - 1.0, y, y + 1.4, hd - 1.52, hd - 1.44)
+    m.box("door", hw - 5.5, hw - 4.0, 0.0, 2.3, hd - 1.48, hd - 1.4)
+    # Overhead wire over every road in the yard: portal masts and the contact wires at 5.8 m.
+    for z in (shed_z1 + 1.5, hd - 0.5):
+        for x in (sx0 - 0.6, wx + 2.6):
+            m.frustum("green_paint", x, z, 0.16, 0.12, 0.0, 7.2, seg=8)
+        m.box("green_paint", sx0 - 0.6, wx + 2.6, 6.9, 7.1, z - 0.08, z + 0.08)
+    for x in roads:
+        m.box("iron", x - 0.02, x + 0.02, 5.78, 5.82, shed_z0, hd)
+    # Fence along the sides.
+    for x in (-hw, hw):
+        m.box("steel", x - 0.03, x + 0.03, 0.0, 2.0, -hd, hd - 13.0)
+
+
 @asset("bus-stop-pole", "Bus stop",
        "A stop without a shelter: a pole with the stop flag and a timetable case.",
        "prop", basement_levels=0, depth_m=0.8, footing=(0.6, 0.6), transport=dict(stop_bays=1))
@@ -905,7 +968,7 @@ def asset_toml(a, lo, hi):
     ]
     if a["transport"]:
         lines.append("[transport]")
-        for key in ("parking_spaces", "parking_levels", "bus_bays", "stop_bays"):
+        for key in ("parking_spaces", "parking_levels", "bus_bays", "tram_bays", "stop_bays"):
             if key in a["transport"]:
                 lines.append(f"{key} = {a['transport'][key]}")
         lines.append("")
@@ -913,12 +976,12 @@ def asset_toml(a, lo, hi):
 
 
 MANIFEST = f"""# The base game's starter set of buildings, street furniture, trees,
-# car parks, bus depots and stops and utility structures, in styles from
+# car parks, bus and tram depots, stops and utility structures, in styles from
 # across Europe. Generated by
 # Tools/assets/europe_starter.py; see docs/ASSETS.md.
 id = "{PACKAGE_ID}"
 name = "European starter assets"
-description = "Homes, shops, offices, street furniture, trees, car parks, bus depots and stops, and utility structures in styles from across Europe, at true scale."
+description = "Homes, shops, offices, street furniture, trees, car parks, bus and tram depots, stops, and utility structures in styles from across Europe, at true scale."
 author = "OpenSkylines"
 version = "{PACKAGE_VERSION}"
 game = ">=0.1"

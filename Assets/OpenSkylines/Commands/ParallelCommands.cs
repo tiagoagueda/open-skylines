@@ -7,6 +7,7 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Utilities;
@@ -32,6 +33,11 @@ namespace OpenSkylines.Commands
         public readonly TerraformContext Context;
         public readonly bool Editor;
 
+        /// <summary>Tunnelling method, bore layout and bridge type and end heights for road strands, as the road tool's.</summary>
+        public readonly DigMethod? Dig;
+        public readonly TunnelLayout Layout;
+        public readonly RoadShape Shape;
+
         /// <summary>
         /// The path is an existing road (the tool's "along a road" mode): strands
         /// on it (offset 0) are not built again, the others go beside it.
@@ -51,14 +57,17 @@ namespace OpenSkylines.Commands
         public TerraformResult Grading { get; private set; }
 
         public BuildParallelCommand(IReadOnlyList<PlanarCubic> guide, ParallelTemplate template, RoadVerticalMode vertical = RoadVerticalMode.FollowTerrain,
-            bool alongExisting = false)
-            : this(guide, template, vertical, GameSession.TerraformContext, GameSession.IsScenarioEditor, alongExisting)
+            bool alongExisting = false, DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
+            : this(guide, template, vertical, GameSession.TerraformContext, GameSession.IsScenarioEditor, alongExisting, dig, layout, shape)
         {
         }
 
         public BuildParallelCommand(IReadOnlyList<PlanarCubic> guide, ParallelTemplate template, RoadVerticalMode vertical, TerraformContext context,
-            bool editor, bool alongExisting)
+            bool editor, bool alongExisting, DigMethod? dig = null, TunnelLayout layout = TunnelLayout.Auto, RoadShape shape = default)
         {
+            Dig = dig;
+            Layout = layout;
+            Shape = shape;
             Guide = new PlanarCubic[guide?.Count ?? 0];
             for (int i = 0; i < Guide.Length; i++) Guide[i] = guide[i];
             Template = template?.Clone();
@@ -113,7 +122,7 @@ namespace OpenSkylines.Commands
                         {
                             Bezier3 curve = ToBezier(piece);
                             RoadPlan plan = RoadNetworkEditor.WithEndpointSnap((float)p.SnapRadius,
-                                () => RoadNetworkEditor.Plan(em, curve, section, Vertical, Context));
+                                () => RoadNetworkEditor.Plan(em, curve, section, Vertical, Context, Dig, Layout, Shape));
                             if (!plan.Valid)
                             {
                                 Reason = Translations.T("Strand {0}: the road cannot be built there ({1}).", p.Index + 1, plan.Issue.ToString());
@@ -195,7 +204,7 @@ namespace OpenSkylines.Commands
                 TerraformResult g = default;
                 RoadGrading.StructureResult s = default;
                 RoadSegments += RoadNetworkEditor.WithEndpointSnap((float)p.SnapRadius,
-                    () => RoadNetworkEditor.BuildRoad(em, curve, section, Vertical, Context, out g, out s));
+                    () => RoadNetworkEditor.BuildRoad(em, curve, section, Vertical, Context, out g, out s, Dig, Layout, Shape));
                 grading = new TerraformResult { Volume = grading.Volume + g.Volume, Cost = grading.Cost + g.Cost };
                 GameSession.TerraformSpent += g.Cost;
                 RoadStructureCharges.Pay(s.Cost);

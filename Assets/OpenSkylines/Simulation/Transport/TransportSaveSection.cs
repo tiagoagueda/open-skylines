@@ -8,13 +8,15 @@ namespace OpenSkylines.Simulation.Transport
     /// <summary>
     /// Car parks, bus depots, bus stops and bus lines. Parked cars and buses
     /// on the road are traffic, which is not saved yet: after loading, car
-    /// parks start empty and buses leave their depots again.
+    /// parks start empty and buses leave their depots again, without riders.
+    /// Version 2 adds each line's shape, bus type, operator and timetable
+    /// (version 1 lines load as loops of city buses on the standard timetable).
     /// </summary>
     [SaveSection]
     public sealed class TransportSaveSection : SaveSection
     {
         public override string Id => "transport.facilities";
-        public override int Version => 1;
+        public override int Version => 2;
 
         /// <summary>After the roads and utilities they stand beside.</summary>
         public override int Order => 160;
@@ -54,6 +56,11 @@ namespace OpenSkylines.Simulation.Transport
                 w.Out.Write(line.Number);
                 w.WriteEntity(line.Depot);
                 w.Out.Write(line.Buses);
+                w.Out.Write(line.Shape);
+                w.Out.Write(line.VehicleType.ToString());
+                w.Out.Write(line.Operator.ToString());
+                w.Out.Write(line.PeakMinutes);
+                w.Out.Write(line.OffPeakMinutes);
                 DynamicBuffer<BusLineStop> stops = em.GetBuffer<BusLineStop>(e, true);
                 w.Out.Write(stops.Length);
                 foreach (BusLineStop s in stops)
@@ -92,6 +99,15 @@ namespace OpenSkylines.Simulation.Transport
             {
                 Entity e = r.ReadEntity();
                 var line = new BusLine { Number = r.In.ReadInt32(), Depot = r.ReadEntity(), Buses = r.In.ReadInt32() };
+                if (r.Version >= 2)
+                {
+                    line.Shape = r.In.ReadByte();
+                    line.VehicleType = new FixedString32Bytes(r.In.ReadString());
+                    line.Operator = new FixedString32Bytes(r.In.ReadString());
+                    line.PeakMinutes = r.In.ReadUInt16();
+                    line.OffPeakMinutes = r.In.ReadUInt16();
+                }
+
                 em.AddComponentData(e, line);
                 int count = r.In.ReadInt32();
                 DynamicBuffer<BusLineStop> stops = em.AddBuffer<BusLineStop>(e);

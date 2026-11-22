@@ -4,6 +4,7 @@ using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Transport;
+using OpenSkylines.Core.Transit;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -138,6 +139,36 @@ namespace OpenSkylines.Commands
         }
 
         public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineBuses(entityManager, Number, Buses);
+    }
+
+    /// <summary>
+    /// Changes how a bus line runs: its shape (loop or there and back), bus
+    /// type, operator and timetable (minutes between buses at peak and
+    /// off-peak; both 0 for the standard one). Null leaves a setting alone.
+    /// </summary>
+    public sealed class SetBusLineServiceCommand : ISimCommand
+    {
+        public readonly int Number;
+        public readonly LineShape? Shape;
+        public readonly string VehicleType;
+        public readonly string Operator;
+        public readonly int? PeakMinutes;
+        public readonly int? OffPeakMinutes;
+
+        public string Reason { get; private set; }
+
+        public SetBusLineServiceCommand(int number, LineShape? shape = null, string vehicleType = null, string operatorId = null, int? peakMinutes = null, int? offPeakMinutes = null)
+        {
+            Number = number;
+            Shape = shape;
+            VehicleType = vehicleType;
+            Operator = operatorId;
+            PeakMinutes = peakMinutes;
+            OffPeakMinutes = offPeakMinutes;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) =>
+            Reason = TransportEditor.SetLineService(entityManager, Number, Shape, VehicleType, Operator, PeakMinutes, OffPeakMinutes);
     }
 
     /// <summary>Closes a bus line; its buses finish the leg they are on and go no further.</summary>

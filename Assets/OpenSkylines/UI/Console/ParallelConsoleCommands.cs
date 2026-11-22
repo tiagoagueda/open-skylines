@@ -130,7 +130,7 @@ namespace OpenSkylines.UI
                     List<StrandPlan> plans = ParallelLayout.Plan(new[] { guide }, t, Core.Networks.ParallelStrandCatalog.Instance, BuildParallelCommand.LeftTraffic);
                     StrandPlan bad = plans.FirstOrDefault(p => !p.Ok);
                     if (bad != null) return Translations.T("Strand {0}: {1}", bad.Index + 1, bad.Problem);
-                    CommandQueue.Enqueue(new BuildParallelCommand(new[] { guide }, t, RoadTool.Vertical));
+                    CommandQueue.Enqueue(new BuildParallelCommand(new[] { guide }, t, RoadTool.Vertical, false, RoadTool.Dig, RoadTool.Layout, RoadTool.Shape));
                     return Translations.T("Laying {0} along {1} queued.", Translations.T(t.Name), DisplayUnits.Length((float)guide.Length()));
                 }
 
