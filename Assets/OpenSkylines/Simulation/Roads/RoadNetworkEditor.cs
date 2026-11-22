@@ -633,7 +633,15 @@ namespace OpenSkylines.Simulation.Roads
                 createdSegments?.Add(segment);
                 if (mode.Tunnels() && checkedPlan.Tunnel.Length > 0.0)
                 {
-                    em.AddComponentData(segment, new RoadTunnel { Method = checkedPlan.Tunnel.Method ?? DigMethod.TunnelBoring, Layout = layout });
+                    // Each piece of the road carries its share of the tunnel's upkeep and load.
+                    double share = math.saturate((t1 - t0));
+                    em.AddComponentData(segment, new RoadTunnel
+                    {
+                        Method = checkedPlan.Tunnel.Method ?? DigMethod.TunnelBoring,
+                        Layout = layout,
+                        UpkeepPerYearCents = (long)math.round(checkedPlan.Tunnel.UpkeepPerYear * 100.0 * share),
+                        LoadKw = (float)(checkedPlan.Tunnel.LoadKw * share),
+                    });
                 }
                 GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures, shape.Bridge, newRoad: true);
 

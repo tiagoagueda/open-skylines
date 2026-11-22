@@ -86,9 +86,12 @@ By the EU road tunnel directive and the rail TSI, adjustable per ruleset
 - Speed limit inside: 80 km/h two-way, 100 km/h one-way; the whole road is
   signed down to it when built.
 
-Price is digging plus all of the above. Electric load and upkeep are worked
-out (`UndergroundTunnels.Result.LoadKw`, `UpkeepPerYear`) but not charged
-yet: that waits for road upkeep and for tunnels joining the power network.
+Price is digging plus all of the above, paid by the road's owner (the
+state for trunk roads and motorways). Each segment of a tunnelled road keeps
+its share, by length, of the tunnel's yearly upkeep and electric load
+(`RoadTunnel.UpkeepPerYearCents`, `LoadKw`, saved in `core.tunnels` v2). The
+upkeep goes into the monthly road upkeep (`RoadUpkeepSystem`, booked to the
+road's owner). The electric load is not drawn from the power network yet.
 
 ## Saving and showing
 

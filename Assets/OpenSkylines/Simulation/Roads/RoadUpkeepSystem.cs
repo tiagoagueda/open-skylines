@@ -62,6 +62,11 @@ namespace OpenSkylines.Simulation.Roads
             {
                 CrossSection section = SegmentCrossSection.Read(em, entities[i]);
                 long upkeep = RoadCosts.UpkeepPerYear(section, data[i].Length).Total;
+                if (em.HasComponent<OpenSkylines.Simulation.Underground.RoadTunnel>(entities[i]))
+                {
+                    upkeep += em.GetComponentData<OpenSkylines.Simulation.Underground.RoadTunnel>(entities[i]).UpkeepPerYearCents;
+                }
+
                 if (RoadCosts.OwnerOf(section) == TransportOwner.Municipal)
                 {
                     totals.MunicipalMetres += data[i].Length;
