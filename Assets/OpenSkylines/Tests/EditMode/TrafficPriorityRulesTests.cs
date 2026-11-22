@@ -30,10 +30,17 @@ namespace OpenSkylines.Tests
         static void Activate(string traffic) =>
             Rules.Activate(Ruleset.FromSource("test", $"return {{ id = 'x', traffic = {{ {traffic} }} }}", "x.lua", Clock()), false);
 
-        static TrafficNetwork Crossroads(TrafficPriorityRules rules, string eastWest = Lanes.RoadPresets.LocalStreet)
+        static TrafficNetwork Crossroads(TrafficPriorityRules rules, string eastWest = Lanes.RoadPresets.LocalStreet,
+            Lanes.CrossingRule crossings = Lanes.CrossingRule.Auto)
         {
+            var settings = new Lanes.JunctionInput();
+            for (int i = 0; i < Ends.Length; i++)
+            {
+                settings.Arms[i] = new Lanes.ArmSettings { Crossing = crossings };
+            }
+
             var input = new Lanes.NetworkInput();
-            input.Nodes.Add(new Lanes.NetworkInput.Node { Position = float3.zero });
+            input.Nodes.Add(new Lanes.NetworkInput.Node { Position = float3.zero, Junction = settings });
             for (int i = 0; i < Ends.Length; i++)
             {
                 input.Nodes.Add(new Lanes.NetworkInput.Node { Position = Ends[i] });
@@ -120,9 +127,10 @@ namespace OpenSkylines.Tests
         /// Ticks cars spent giving way where only pedestrians can make them: no car has priority
         /// over another (first come at equal streets; all from the minor road at a priority junction).
         /// </summary>
-        static int GivingWayToPedestrians(bool pedestriansFirst, string eastWest)
+        static int GivingWayToPedestrians(bool pedestriansFirst, string eastWest, Lanes.CrossingRule crossings = Lanes.CrossingRule.Auto,
+            bool onMajorRoad = false)
         {
-            var sim = new TrafficSim(Crossroads(new TrafficPriorityRules(PriorityRule.FirstCome, true, pedestriansFirst), eastWest));
+            var sim = new TrafficSim(Crossroads(new TrafficPriorityRules(PriorityRule.FirstCome, true, pedestriansFirst), eastWest, crossings));
             var random = new Random(7);
             List<int> walkways = sim.Network.Lanes.Where(l => l.IsWalkway).Select(l => l.Id).ToList();
             for (int i = 0; i < 120; i++)
@@ -134,12 +142,16 @@ namespace OpenSkylines.Tests
 
             for (int i = 0; i < 30; i++)
             {
-                bool north = i % 2 == 0;
-                Drive(sim, north ? South : North, north ? North : South, (ulong)((30 + 3 * i) * SimConstants.TicksPerSecond));
+                bool forward = i % 2 == 0;
+                (int a, int b) = onMajorRoad ? (East, West) : (South, North);
+                Drive(sim, forward ? a : b, forward ? b : a, (ulong)((30 + 3 * i) * SimConstants.TicksPerSecond));
             }
 
+            // Cars leave from 30 s, so until the patience after that nobody on foot can have waited long
+            // enough for a car for drivers to let them across whatever the rules.
+            ulong window = (ulong)(30 * SimConstants.TicksPerSecond + TrafficSim.PedestrianPatienceTicks);
             int waited = 0;
-            for (ulong tick = 1; tick < (ulong)(10 * 60 * SimConstants.TicksPerSecond) && (sim.ActiveCount > 0 || sim.PendingCount > 0); tick++)
+            for (ulong tick = 1; tick < window && (sim.ActiveCount > 0 || sim.PendingCount > 0); tick++)
             {
                 sim.Step(tick);
                 waited += sim.Active.Count(id => sim.Agents[id].IsVehicle && sim.Agents[id].Waiting == WaitReason.GiveWay);
@@ -154,6 +166,81 @@ namespace OpenSkylines.Tests
         {
             Assert.That(GivingWayToPedestrians(true, eastWest), Is.GreaterThan(0));
             Assert.That(GivingWayToPedestrians(false, eastWest), Is.EqualTo(0));
+        }
+
+        [TestCase(Lanes.CrossingRule.Auto)]
+        [TestCase(Lanes.CrossingRule.Marked)]
+        public void AZebraStopsThePriorityRoad(Lanes.CrossingRule crossings)
+        {
+            TrafficNetwork network = Crossroads(TrafficPriorityRules.Default, Lanes.RoadPresets.Collector, crossings);
+            Intersection junction = network.Intersections[0];
+            Assert.That(junction.Control, Is.EqualTo(IntersectionControl.StopSign), "a collector crossing local streets has priority");
+            Assert.That(network.Lanes.Where(l => l.Kind == LaneKind.Driving && l.To == 0 && (l.From == East + 1 || l.From == West + 1))
+                .All(l => !junction.MustStop(l.Id) && !junction.MustYield(l.Id)), "and the cars below come along it, with no sign");
+
+            Assert.That(GivingWayToPedestrians(true, Lanes.RoadPresets.Collector, crossings, onMajorRoad: true), Is.GreaterThan(0));
+            Assert.That(GivingWayToPedestrians(false, Lanes.RoadPresets.Collector, crossings, onMajorRoad: true), Is.EqualTo(0), "unless the ruleset says otherwise");
+        }
+
+        [TestCase(Lanes.RoadPresets.LocalStreet, false)]
+        [TestCase(Lanes.RoadPresets.Collector, false)]
+        [TestCase(Lanes.RoadPresets.Collector, true)]
+        public void ACrossingWithoutMarkingsGivesNoPriority(string eastWest, bool onMajorRoad)
+        {
+            TrafficNetwork network = Crossroads(TrafficPriorityRules.Default, eastWest, Lanes.CrossingRule.Unmarked);
+            List<Turn> crossings = network.Turns.Where(t => t.Kind == TurnKind.Crosswalk).ToList();
+            Assert.That(crossings, Is.Not.Empty);
+            Assert.That(crossings.Any(t => t.Marked), Is.False);
+            Assert.That(GivingWayToPedestrians(true, eastWest, Lanes.CrossingRule.Unmarked, onMajorRoad), Is.EqualTo(0));
+        }
+
+        /// <summary>One person crosses the major road through a stream of cars: seconds until they are across.</summary>
+        static float SecondsToCross(Lanes.CrossingRule crossings, bool pedestriansFirst, float carEverySeconds, out TrafficStats stats)
+        {
+            var sim = new TrafficSim(Crossroads(new TrafficPriorityRules(PriorityRule.FirstCome, true, pedestriansFirst),
+                Lanes.RoadPresets.Collector, crossings));
+            TrafficNetwork network = sim.Network;
+
+            // The crossing of the east arm, entered from the sidewalk on one side of it to the other's.
+            Turn crossing = network.Turns.First(t => t.Kind == TurnKind.Crosswalk &&
+                (network.Lanes[t.FromLane].From == East + 1 || network.Lanes[t.FromLane].To == East + 1));
+            Lane from = network.Lanes[crossing.FromLane], to = network.Lanes[crossing.ToLane];
+            ulong depart = (ulong)(40 * SimConstants.TicksPerSecond);
+            int walker = sim.AddTrip(TravelMode.Walk, from.Id, crossing.FromLaneEnd ? from.Length - 2f : 2f,
+                to.Id, crossing.ToLaneStart ? 2f : to.Length - 2f, depart);
+            for (float t = 0f; t < 240f; t += carEverySeconds)
+            {
+                Drive(sim, East, West, (ulong)(t * SimConstants.TicksPerSecond));
+                Drive(sim, West, East, (ulong)(t * SimConstants.TicksPerSecond));
+            }
+
+            float seconds = float.PositiveInfinity;
+            for (ulong tick = 1; tick < (ulong)(20 * 60 * SimConstants.TicksPerSecond) && (sim.ActiveCount > 0 || sim.PendingCount > 0); tick++)
+            {
+                sim.Step(tick);
+                if (float.IsPositiveInfinity(seconds) && sim.Agents[walker].Arrived)
+                {
+                    seconds = (tick - depart) / (float)SimConstants.TicksPerSecond;
+                }
+            }
+
+            stats = sim.Stats;
+            return seconds;
+        }
+
+        [Test]
+        public void WithoutPriorityPeopleWaitForAGapButNotForEver()
+        {
+            float zebra = SecondsToCross(Lanes.CrossingRule.Marked, true, 1.5f, out TrafficStats atZebra);
+            float unmarked = SecondsToCross(Lanes.CrossingRule.Unmarked, true, 1.5f, out TrafficStats atUnmarked);
+            float ruleOff = SecondsToCross(Lanes.CrossingRule.Marked, false, 1.5f, out _);
+            float quiet = SecondsToCross(Lanes.CrossingRule.Unmarked, true, 60f, out _);
+
+            Assert.That(unmarked, Is.GreaterThan(zebra + 10f), "they wait for the traffic");
+            Assert.That(unmarked, Is.LessThan(zebra + 120f), "drivers let them across in the end");
+            Assert.That(ruleOff, Is.EqualTo(unmarked).Within(0.1f), "a zebra is paint where the ruleset gives no priority");
+            Assert.That(quiet, Is.LessThan(30f), "an empty road is crossed at once");
+            Assert.That(atZebra.StuckRemovals + atZebra.GridlockRemovals + atUnmarked.StuckRemovals + atUnmarked.GridlockRemovals, Is.EqualTo(0));
         }
 
         static TrafficNetwork Ring(bool entriesGiveWay)

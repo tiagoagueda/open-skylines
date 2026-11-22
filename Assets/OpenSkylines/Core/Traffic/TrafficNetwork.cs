@@ -201,6 +201,12 @@ namespace OpenSkylines.Core.Traffic
         public float Length => Path.Length;
         public bool IsWalking => Kind == TurnKind.Crosswalk || Kind == TurnKind.SidewalkCorner;
 
+        /// <summary>
+        /// For a <see cref="TurnKind.Crosswalk"/>: a zebra. False for a crossing without
+        /// markings, where people may cross but have no priority.
+        /// </summary>
+        public bool Marked { get; internal set; }
+
         /// <summary>Turns at the same intersection that may not be used at the same time as this one.</summary>
         public IReadOnlyCollection<int> Conflicts => ConflictSet;
 
@@ -537,7 +543,7 @@ namespace OpenSkylines.Core.Traffic
         /// A walking turn between the ends of two sidewalks at <paramref name="intersection"/>:
         /// a corner, or a crosswalk over a road. Walkable both ways.
         /// </summary>
-        public int AddWalkingTurn(int intersection, int fromLane, int toLane, TurnKind kind, Polyline path = null)
+        public int AddWalkingTurn(int intersection, int fromLane, int toLane, TurnKind kind, Polyline path = null, bool marked = true)
         {
             if (kind != TurnKind.Crosswalk && kind != TurnKind.SidewalkCorner)
             {
@@ -551,7 +557,9 @@ namespace OpenSkylines.Core.Traffic
             float3 a = fromEnd ? from.Path.End : from.Path.Start;
             float3 b = toStart ? to.Path.Start : to.Path.End;
             path ??= new Polyline(a, b);
-            return AddTurnRaw(intersection, kind, fromLane, fromEnd, toLane, toStart, path, WalkSpeedLimit);
+            int turn = AddTurnRaw(intersection, kind, fromLane, fromEnd, toLane, toStart, path, WalkSpeedLimit);
+            m_Network.TurnList[turn].Marked = kind == TurnKind.Crosswalk && marked;
+            return turn;
         }
 
         /// <summary>Finishes the network: works out conflicting turns. The builder can't be used afterwards.</summary>

@@ -456,7 +456,7 @@ traffic = {
   junction_priority = "right",          -- right, left, first_to_arrive
   roundabout_priority = "circulating",  -- circulating (entries give way), entering (the ring gives way)
   turn_on_red = "where_signed",         -- never, where_signed, kerb_side_after_stop
-  pedestrian_priority_at_crossings = true,
+  pedestrian_priority_at_crossings = true,   -- at zebras; crossings without markings never give priority
   min_driving_age = 18,
   blood_alcohol_limit = 0.5, novice_blood_alcohol_limit = 0.2,
   min_curve_radius = { [40] = 55, [60] = 130, [120] = 700 },   -- design speed (km/h) = metres

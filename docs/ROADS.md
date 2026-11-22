@@ -370,8 +370,8 @@ nothing.
   straightest pair); each road can be set to major, give way or stop.
 - **Signals**: green time per stage (5 to 120 s) and cycle offset, for green
   waves.
-- **Crossings** per road: automatic, zebra (drivers give way), unmarked (no
-  priority) or none. A zebra on a straight road makes a node there.
+- **Crossings** per road: automatic, zebra (drivers give way, on a priority
+  road too), unmarked (no priority: people wait for a gap) or none. A zebra on a straight road makes a node there.
 - **Tolls**: a price per vehicle, paid to the municipal budget (`fee:tolls`).
   A barrier stops every vehicle (12 s by default); a gantry charges at full
   speed. Route choice weighs each cent as 3 s.

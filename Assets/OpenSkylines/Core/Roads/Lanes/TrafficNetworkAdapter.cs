@@ -93,7 +93,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                 Polyline path = ToPolyline(turn.Curve, turn.Length);
                 trafficTurn[t] = turn.Type switch
                 {
-                    TurnType.Crosswalk or TurnType.UnmarkedCrossing => builder.AddWalkingTurn(turn.Junction, from, to, TurnKind.Crosswalk, path),
+                    TurnType.Crosswalk or TurnType.UnmarkedCrossing => builder.AddWalkingTurn(turn.Junction, from, to, TurnKind.Crosswalk, path,
+                        marked: turn.Type == TurnType.Crosswalk),
                     TurnType.SidewalkCorner => builder.AddWalkingTurn(turn.Junction, from, to, TurnKind.SidewalkCorner, path),
                     _ => builder.AddTurn(from, to, path, KindOf(turn.Type)),
                 };
