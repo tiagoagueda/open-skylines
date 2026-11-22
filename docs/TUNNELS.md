@@ -122,7 +122,9 @@ preset; it adds lines to the road's own (`TunnelServicePresets`):
 
 The lines are the road's utility modules, so they join the networks at the
 road's ends like any other road's, and a tunnel with `own` or `utilities`
-powers itself once its lines reach the grid.
+powers itself once its lines reach the grid. Only power and water flow so
+far: fibre, gas and district heating are laid (cost, upkeep, underground
+view) but carry nothing until those networks exist for all roads.
 
 ## Saving and showing
 
