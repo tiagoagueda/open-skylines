@@ -29,6 +29,7 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Layout and reserved bays of the parking strips (saved by the core.junctions section).</summary>
         public OpenSkylines.Core.Transport.KerbParking Kerb;
+
         /// <summary>Gauge of its tram track, millimetres; 0 for standard gauge (saved by the core.junctions section).</summary>
         public ushort TrackGaugeMm;
     }

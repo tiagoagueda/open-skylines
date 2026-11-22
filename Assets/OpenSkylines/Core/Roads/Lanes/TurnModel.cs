@@ -97,6 +97,7 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         /// <summary>Parking lanes: the road's bay layout and reservations.</summary>
         public OpenSkylines.Core.Transport.KerbParking Kerb;
+
         /// <summary>Wires over the lane's road (trolleybus wires over its vehicle lanes, a contact wire over its tram track).</summary>
         public OverheadWires Overhead;
 

@@ -7,6 +7,25 @@ using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Roads.Lanes
 {
+    /// <summary>Kind of road, for rules (speed limits, who builds it, design limits) and junction control. Append only.</summary>
+    public enum RoadClass : byte
+    {
+        /// <summary>A street serving the buildings along it.</summary>
+        Local,
+        /// <summary>Collects local streets towards the main roads.</summary>
+        Collector,
+        /// <summary>A main urban road or avenue.</summary>
+        Arterial,
+        /// <summary>A road between towns.</summary>
+        Rural,
+        /// <summary>Grade-separated, state owned in the default rules.</summary>
+        Motorway,
+        /// <summary>Pedestrian street or path.</summary>
+        Footway,
+        /// <summary>A national or regional through road (trunk road), state owned in the default rules.</summary>
+        Trunk,
+    }
+
     /// <summary>Wires strung over a road. Part of the save format: append only.</summary>
     [Flags]
     public enum OverheadWires : byte
@@ -368,14 +387,14 @@ namespace OpenSkylines.Core.Roads.Lanes
                 text.Append(" ^").Append(Overhead);
             }
 
-            if (!Kerb.Equals(default(KerbParking)) && Has(LaneType.Parking))
-            {
-                text.Append(" P:").Append(Kerb);
-            }
-
             if (TrackGaugeMm != 0)
             {
                 text.Append(" gauge ").Append(TrackGaugeMm).Append(" mm");
+            }
+
+            if (!Kerb.Equals(default(KerbParking)) && Has(LaneType.Parking))
+            {
+                text.Append(" P:").Append(Kerb);
             }
 
             return text.ToString();

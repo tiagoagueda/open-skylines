@@ -11,8 +11,7 @@ namespace OpenSkylines.Simulation.Roads
     /// What the player set on roads beyond their shape and lanes: junction control,
     /// right of way, crossings, signal timings and tolls per node, and the wires
     /// over each segment, the gauge of its tram track (version 2) and the layout
-    /// and reserved bays of its kerb parking (version 3). Kept apart from core.roads
-    /// so each can change on its own;
+    /// and reserved bays of its kerb parking (version 3). Kept apart from core.roads so each can change on its own;
     /// read after it, since it refers to its nodes and segments.
     /// </summary>
     [SaveSection]
@@ -165,8 +164,8 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
                     info.Overhead = wires;
-                    info.TrackGaugeMm = gauge;
                     info.Kerb = kerb;
+                    info.TrackGaugeMm = gauge;
                     em.SetComponentData(segment, info);
                 }
             }

@@ -469,6 +469,7 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Sets how a parking lane's bays are laid out and reserved.</summary>
         public void SetKerbParking(int lane, OpenSkylines.Core.Transport.KerbParking kerb) => m_Network.LaneList[lane].Kerb = kerb;
+
         /// <summary>Marks a lane as under a live wire, and its track gauge (0: standard).</summary>
         public void SetTraction(int lane, bool wired, int gaugeMm = 0)
         {
