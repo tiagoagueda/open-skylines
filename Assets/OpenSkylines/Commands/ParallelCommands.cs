@@ -27,8 +27,28 @@ namespace OpenSkylines.Commands
     /// All or nothing: if any strand cannot be built, nothing is.
     /// Rail strands wait for the rail network: they are counted, not built.
     /// </summary>
-    public sealed class BuildParallelCommand : ISimCommand, IIssuedCommand
+    public sealed class BuildParallelCommand : ISimCommand, IIssuedCommand, IMultiGovernedCommand
     {
+        /// <summary>
+        /// Every kind of strand needs its own permission: roads, utility lines
+        /// and props. Rail strands are not built yet, so they need none.
+        /// </summary>
+        public IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            if (Template == null) yield break;
+            bool road = false, utility = false, props = false;
+            foreach (ParallelStrand s in Template.Strands)
+            {
+                road |= s.Kind == StrandKind.Road && !(AlongExisting && OnGuide(s));
+                utility |= s.Kind == StrandKind.Utility;
+                props |= s.Kind == StrandKind.PropRow;
+            }
+
+            if (road) yield return Permissions.RoadsBuild;
+            if (utility) yield return Permissions.UtilitiesBuild;
+            if (props) yield return Permissions.PropsPlace;
+        }
+
         /// <summary>Who asked: road strands of the state's roads are only built for the state's office.</summary>
         public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 

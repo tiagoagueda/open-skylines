@@ -126,6 +126,8 @@ namespace OpenSkylines.Core.Transit
         public static readonly IReadOnlyList<TransitVehicleType> Types = new List<TransitVehicleType>
         {
             FromSpec("bus.city", Translations.Mark("City bus, 12 m"), TransitMode.Bus, "city-bus", Grade(Spec(30, 60, 3, 2.0, 280_000, 15, 0.35, 3_000, EnergySource.Diesel, 0.42), 15)),
+            FromSpec("bus.midi", Translations.Mark("Electric midibus, 8 m"), TransitMode.Bus, "electric-midibus", Grade(Spec(20, 35, 2, 2.5, 380_000, 12, 0.18, 2_500, EnergySource.Battery, 0.9), 16)),
+            FromSpec("bus.mini", Translations.Mark("Electric minibus"), TransitMode.Bus, "electric-minibus", Grade(Spec(14, 8, 1, 4.0, 150_000, 8, 0.1, 1_500, EnergySource.Battery, 0.35), 18)),
             FromSpec("bus.articulated", Translations.Mark("Articulated bus, 18 m"), TransitMode.Bus, "articulated-bus", Grade(Spec(45, 95, 4, 2.0, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48), 14)),
             FromSpec("trolleybus.standard", Translations.Mark("Trolleybus, 12 m"), TransitMode.Trolleybus, "trolleybus", Battery(Grade(Spec(30, 60, 3, 2.0, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8), 16), 2.0, 20)),
             FromSpec("coach.standard", Translations.Mark("Coach, 13 m"), TransitMode.Coach, "coach", Grade(Spec(53, 0, 1, 4.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3), 18)),

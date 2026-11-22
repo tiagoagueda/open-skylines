@@ -1,3 +1,4 @@
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Simulation.Roads;
@@ -14,8 +15,11 @@ namespace OpenSkylines.Commands
     /// a toll or a light-controlled crossing). Addressed by position so replays do
     /// not depend on entity ids.
     /// </summary>
-    public sealed class SetJunctionCommand : ISimCommand
+    public sealed class SetJunctionCommand : ISimCommand, IWorldGovernedCommand
     {
+        /// <summary>Junctions on the state's roads are the state's to set.</summary>
+        public string PermissionIn(EntityManager em) => RoadCharges.PermissionAt(em, Point, Radius, Permissions.RoadsTraffic);
+
         /// <summary>How close to a node the point must be, in metres.</summary>
         public const float Radius = 16f;
 
@@ -67,8 +71,11 @@ namespace OpenSkylines.Commands
     /// yield, stop, or the game's choice, and its pedestrian crossing. The road is
     /// the one leaving the junction towards <see cref="Towards"/>.
     /// </summary>
-    public sealed class SetJunctionArmCommand : ISimCommand
+    public sealed class SetJunctionArmCommand : ISimCommand, IWorldGovernedCommand
     {
+        /// <summary>Junctions on the state's roads are the state's to set.</summary>
+        public string PermissionIn(EntityManager em) => RoadCharges.PermissionAt(em, Point, SetJunctionCommand.Radius, Permissions.RoadsTraffic);
+
         public readonly float3 Point;
         public readonly float3 Towards;
         public readonly ArmSettings Arm;
@@ -96,8 +103,11 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Gives the junction nearest a point back to the game: its own control, rules and crossings.</summary>
-    public sealed class ResetJunctionCommand : ISimCommand
+    public sealed class ResetJunctionCommand : ISimCommand, IWorldGovernedCommand
     {
+        /// <summary>Junctions on the state's roads are the state's to set.</summary>
+        public string PermissionIn(EntityManager em) => RoadCharges.PermissionAt(em, Point, SetJunctionCommand.Radius, Permissions.RoadsTraffic);
+
         public readonly float3 Point;
 
         public bool Applied { get; private set; }

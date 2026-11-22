@@ -30,7 +30,13 @@ namespace OpenSkylines.Core.Roads.Lanes
             public int[] RoadLane;
         }
 
-        public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true)
+        /// <param name="roundaboutEntriesGiveWay">
+        /// The ruleset's roundabout rule: true (the usual rule) when traffic entering a
+        /// roundabout gives way to traffic on it; false for the old rule where the ring
+        /// gives way to entries, which leaves its nodes to <paramref name="priority"/>.
+        /// </param>
+        public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true,
+            bool roundaboutEntriesGiveWay = true)
         {
             var builder = new TrafficNetworkBuilder
             {
@@ -97,13 +103,13 @@ namespace OpenSkylines.Core.Roads.Lanes
 
             for (int j = 0; j < lanes.Junctions.Length; j++)
             {
-                ApplyControl(lanes, network, j, trafficLane, trafficTurn);
+                ApplyControl(lanes, network, j, trafficLane, trafficTurn, roundaboutEntriesGiveWay);
             }
 
             return new Result { Network = network, TrafficLane = trafficLane, RoadLane = roadLane.ToArray() };
         }
 
-        static void ApplyControl(LaneNetwork lanes, TrafficNetwork network, int j, int[] trafficLane, int[] trafficTurn)
+        static void ApplyControl(LaneNetwork lanes, TrafficNetwork network, int j, int[] trafficLane, int[] trafficTurn, bool roundaboutEntriesGiveWay)
         {
             NetJunction junction = lanes.Junctions[j];
             switch (junction.Control)
@@ -139,6 +145,32 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case RoadControl.TollGantry:
                     network.SetToll(j, junction.TollCents, junction.Control == RoadControl.TollBarrier ? Ticks(junction.TollStopMs) : 0);
                     break;
+
+                case RoadControl.Roundabout when roundaboutEntriesGiveWay:
+                {
+                    // Lanes coming in from the roads that join the ring give way to it. A junction the
+                    // player set to roundabout with no ring has no major arm: the priority rule decides.
+                    var entries = new List<int>();
+                    bool ring = false;
+                    for (int a = junction.ArmStart; a < junction.ArmStart + junction.ArmCount; a++)
+                    {
+                        NetArm arm = lanes.Arms[a];
+                        if (arm.Rule == ApproachRule.Major)
+                        {
+                            ring = true;
+                            continue;
+                        }
+
+                        AddIncoming(lanes, j, arm.Segment, trafficLane, entries);
+                    }
+
+                    if (ring)
+                    {
+                        network.SetRoundabout(j, entries);
+                    }
+
+                    break;
+                }
 
                 case RoadControl.Signal when junction.StageCount > 0:
                 {

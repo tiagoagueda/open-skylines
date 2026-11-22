@@ -54,6 +54,7 @@ namespace OpenSkylines.Simulation.Traffic
         const float UTurnPenalty = 20f;
         const float SignalPenalty = 6f;
         const float StopPenalty = 4f;
+        const float GiveWayPenalty = 2f;
 
         readonly TrafficNetwork m_Network;
         readonly float[] m_Cost;
@@ -299,6 +300,10 @@ namespace OpenSkylines.Simulation.Traffic
             else if (node.Control == IntersectionControl.StopSign && node.MustStop(turn.FromLane))
             {
                 penalty += node.StopTicks > 0 ? node.StopTicks / (float)SimConstants.TicksPerSecond : StopPenalty;
+            }
+            else if (node.Control == IntersectionControl.Roundabout && node.MustYield(turn.FromLane))
+            {
+                penalty += GiveWayPenalty;
             }
 
             // Drivers weigh a toll against the time it saves, at about 12 euros an hour.

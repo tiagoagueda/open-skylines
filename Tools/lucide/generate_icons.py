@@ -47,6 +47,7 @@ ICONS = sorted(set("""
     ellipsis-vertical octagon triangle diamond tram-front nfc receipt refresh-ccw timer
     heater unfold-horizontal fold-horizontal cloud-rain milestone cable-car
     arrow-right-left circle-off car-front sprout arrow-big-up
+    refresh-ccw-dot target circle
 """.split()))
 
 

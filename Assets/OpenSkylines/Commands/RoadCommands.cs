@@ -330,6 +330,79 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
+    /// Builds a roundabout at a point: on the junction there, on the road there, or
+    /// on open ground. Roads that reach the ring are cut and join it. The ring's
+    /// ground is graded like any road, priced in the command's context.
+    /// The ring is priced and paid like road by its owner; building one that takes
+    /// in or becomes a state road is the central government's.
+    /// Addressed by position so replays do not depend on entity ids.
+    /// </summary>
+    public sealed class BuildRoundaboutCommand : ISimCommand, IWorldGovernedCommand, IIssuedCommand
+    {
+        public readonly float3 Point;
+        public readonly RoundaboutSize Size;
+        public readonly TerraformContext Context;
+
+        public bool Built { get; private set; }
+
+        /// <summary>What was planned, and why it was refused if it was.</summary>
+        public RoundaboutPlan Plan { get; private set; }
+
+        public TerraformResult Grading { get; private set; }
+
+        /// <summary>What the ring cost its owner (paving and supplements), in cents.</summary>
+        public long CostCents { get; private set; }
+
+        /// <summary>Why it was not built, in English, or null.</summary>
+        public string Reason { get; private set; }
+
+        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        public string PermissionIn(EntityManager em) =>
+            RoadNetworkEditor.PlanRoundabout(em, Point, Size).StateRoad ? Permissions.StateRoads : Permissions.RoadsBuild;
+
+        public BuildRoundaboutCommand(float3 point, RoundaboutSize size) : this(point, size, GameSession.TerraformContext)
+        {
+        }
+
+        public BuildRoundaboutCommand(float3 point, RoundaboutSize size, TerraformContext context)
+        {
+            Point = point;
+            Size = size;
+            Context = context;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Plan = RoadNetworkEditor.PlanRoundabout(entityManager, Point, Size);
+            if (!Plan.Valid)
+            {
+                return;
+            }
+
+            TransportOwner owner = RoadCosts.OwnerOf(Plan.Ring);
+            long cents = Context == TerraformContext.ScenarioEditor ? 0 : Plan.Construction.Total;
+            if (!RoadCharges.CanAfford(owner, cents))
+            {
+                Reason = RoadCharges.Refuse(entityManager, Issuer, Translations.Mark("The city cannot afford this roundabout."));
+                return;
+            }
+
+            Built = RoadNetworkEditor.BuildRoundabout(entityManager, Point, Size, Context, out RoundaboutPlan plan, out TerraformResult grading);
+            if (!Built)
+            {
+                return;
+            }
+
+            Plan = plan;
+            Grading = grading;
+            CostCents = cents;
+            RoadCharges.Pay(owner, cents);
+            RoadCharges.PayGrading(owner, grading.Cost);
+        }
+    }
+
+    /// <summary>
     /// Removes the road segment nearest to a point. Addressed by position so
     /// replays do not depend on entity ids. The owner gets the road's price
     /// back if it was built within the ruleset's refund days, and otherwise

@@ -189,6 +189,7 @@ namespace OpenSkylines.UI
         Junction,
         TramDepot,
         Parallel,
+        Roundabout,
     }
 
     /// <summary>
@@ -380,6 +381,7 @@ namespace OpenSkylines.UI
             [IconKind.Junction] = "signpost",
             [IconKind.TramDepot] = "tram-front",
             [IconKind.Parallel] = "rows-3",
+            [IconKind.Roundabout] = "refresh-ccw-dot",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

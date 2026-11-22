@@ -60,6 +60,13 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Traffic signals running a <see cref="SignalPlan"/>.</summary>
         Signal,
+
+        /// <summary>
+        /// A node on a roundabout: lanes listed as give-way lanes (the entries) let
+        /// traffic on the ring go first, including traffic about to reach the node,
+        /// and go without stopping when there is a gap.
+        /// </summary>
+        Roundabout,
     }
 
     /// <summary>
@@ -219,8 +226,9 @@ namespace OpenSkylines.Core.Traffic
         public bool MustStop(int lane) => StopLaneSet.Contains(lane);
 
         /// <summary>
-        /// For <see cref="IntersectionControl.StopSign"/>: incoming lanes that give way
-        /// without stopping first (a yield sign). The lanes in neither set have priority.
+        /// For <see cref="IntersectionControl.StopSign"/> and <see cref="IntersectionControl.Roundabout"/>:
+        /// incoming lanes that give way without stopping first (a yield sign, a roundabout's
+        /// entries). The lanes in neither set have priority.
         /// </summary>
         public IReadOnlyCollection<int> YieldLanes => YieldLaneSet;
 
@@ -358,6 +366,22 @@ namespace OpenSkylines.Core.Traffic
             if (LaneList[lane].To != intersection)
             {
                 throw new ArgumentException($"Lane {lane} doesn't lead into intersection {intersection}.");
+            }
+        }
+
+        /// <summary>A roundabout node: the given incoming lanes (the entries) give way to the others (the ring).</summary>
+        public void SetRoundabout(int intersection, IEnumerable<int> entryLanes)
+        {
+            Intersection i = IntersectionList[intersection];
+            i.Control = IntersectionControl.Roundabout;
+            i.Signals = null;
+            i.StopLaneSet.Clear();
+            i.YieldLaneSet.Clear();
+            i.StopTicks = 0;
+            foreach (int lane in entryLanes)
+            {
+                CheckIncoming(intersection, lane);
+                i.YieldLaneSet.Add(lane);
             }
         }
 

@@ -491,6 +491,10 @@ msgstr ""
 msgid "The city cannot afford to rebuild this road."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
+msgid "The city cannot afford this roundabout."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/RulesCommands.cs
 #, csharp-format
 msgid "Unlocked: {0}"
@@ -1356,6 +1360,10 @@ msgid "Build roads"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Set junctions and tolls"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 msgid "Demolish roads"
 msgstr ""
 
@@ -2195,6 +2203,18 @@ msgstr ""
 msgid "AC charger, 7.4 kW: long stays"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Single-lane roundabout"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Two-lane roundabout"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Compact roundabout"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
 msgid "Pipes and cables"
 msgstr ""
@@ -2309,6 +2329,15 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
 msgid "City bus, 12 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Electric midibus, 8 m"
+msgstr ""
+
+#. name of the asset core.europe-vehicles/electric-minibus.
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
+msgid "Electric minibus"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
@@ -2780,6 +2809,78 @@ msgstr ""
 msgid "Pick a tool. F3 debug overlay."
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "{0}, {1} across."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click a junction, a road or open ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click to turn this junction into a roundabout."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click to put a roundabout on this road."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click to place a roundabout; draw roads to it later."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "{0} roads join it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Costs {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Upkeep {0} a year."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A state road: the state pays."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A state road: only the state builds it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Leaves the map."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Cannot be built in water."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A bridge or tunnel passes here."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A road passes too close to the ring."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Two roads would join the ring too close together. Try a bigger size."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Tram track cannot run through a roundabout yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A junction is too close to the ring."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Viaduct bridges"
 msgstr ""
@@ -2955,24 +3056,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
-msgid "Costs {0}."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-#, csharp-format
-msgid "Upkeep {0} a year."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "A state road: the state pays."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "A state road: only the state builds it."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-#, csharp-format
 msgid "{0} jet fan pairs"
 msgstr ""
 
@@ -3020,10 +3103,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "A bridge's pier stands in the way."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Leaves the map."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -4301,7 +4380,7 @@ msgid "Fenced, no level crossings."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand. cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it."
+msgid "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand; roundabout picks the roundabout size, or places one where the camera looks (here). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -4340,6 +4419,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Slopes: terrain, adapt, elevated, tunnel."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Roundabout sizes: compact, single, two-lane."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Placing it where the camera looks."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -5613,8 +5700,24 @@ msgstr ""
 msgid "Junctions: lights, priority, crossings, tolls"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Roundabout"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Compact roundabout, 26 m across, one lane"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Single-lane roundabout, 36 m across"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Two-lane roundabout, 50 m across"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -8691,11 +8794,6 @@ msgstr ""
 #. description of the asset core.europe-vehicles/electric-midibus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus/asset.toml
 msgid "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets."
-msgstr ""
-
-#. name of the asset core.europe-vehicles/electric-minibus.
-#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-minibus/asset.toml
-msgid "Electric minibus"
 msgstr ""
 
 #. description of the asset core.europe-vehicles/electric-minibus.

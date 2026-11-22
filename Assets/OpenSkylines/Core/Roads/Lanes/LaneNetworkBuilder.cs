@@ -916,9 +916,10 @@ namespace OpenSkylines.Core.Roads.Lanes
         };
 
         /// <summary>
-        /// Default control from the classes of the roads that meet: signals where two
-        /// main roads cross, priority to the bigger road where a smaller one joins it,
-        /// and the ruleset's rule (priority to the right by default) between equals.
+        /// Default control from the classes of the roads that meet: give way to the ring
+        /// on a roundabout, signals where two main roads cross, priority to the bigger road
+        /// where a smaller one joins it, and the ruleset's rule (priority to the right by
+        /// default) between equals.
         /// </summary>
         static void ChooseControl(ref NetJunction junction, List<ArmInfo> armList, List<NetArm> arms, List<NetMovement> movements,
             JunctionInput settings)
@@ -971,8 +972,14 @@ namespace OpenSkylines.Core.Roads.Lanes
                     SetAllRules(junction, armList, arms, ApproachRule.Stop);
                     break;
                 case IntersectionControl.Uncontrolled:
-                case IntersectionControl.Roundabout:
                     SetAllRules(junction, armList, arms, ApproachRule.Yield);
+                    break;
+                case IntersectionControl.Roundabout:
+                    for (int a = 0; a < armList.Count; a++)
+                    {
+                        SetRule(arms, junction.ArmStart + a, RoundaboutDesign.IsRing(armList[a].Section) ? ApproachRule.Major : ApproachRule.Yield);
+                    }
+
                     break;
                 default:
                     SetAllRules(junction, armList, arms, ApproachRule.Major);
@@ -1089,6 +1096,24 @@ namespace OpenSkylines.Core.Roads.Lanes
                 for (int a = 0; a < armList.Count; a++)
                 {
                     SetRule(arms, junction.ArmStart + a, ApproachRule.Major);
+                }
+
+                return;
+            }
+
+            // A node on a roundabout's ring: traffic on the ring goes first, every road joining it gives way.
+            bool onRing = false;
+            foreach (ArmInfo a in armList)
+            {
+                onRing |= RoundaboutDesign.IsRing(a.Section);
+            }
+
+            if (onRing)
+            {
+                junction.Control = IntersectionControl.Roundabout;
+                for (int a = 0; a < armList.Count; a++)
+                {
+                    SetRule(arms, junction.ArmStart + a, RoundaboutDesign.IsRing(armList[a].Section) ? ApproachRule.Major : ApproachRule.Yield);
                 }
 
                 return;

@@ -30,8 +30,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | bridge [auto|viaduct|girder|arch|cable|suspension] | height [<m>] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin]]",
-                Help = "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand. cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
+                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | bridge [auto|viaduct|girder|arch|cable|suspension] | height [<m>] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin] | roundabout [compact|single|two-lane] [here]]",
+                Help = "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand; roundabout picks the roundabout size, or places one where the camera looks (here). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
             });
 
@@ -101,6 +101,11 @@ namespace OpenSkylines.UI
             if (word == "slope")
             {
                 return Slope(args.Length > 1 ? args[1].ToLowerInvariant() : null);
+            }
+
+            if (word == "roundabout")
+            {
+                return Roundabout(args.Skip(1).Select(a => a.ToLowerInvariant()).ToArray());
             }
 
             if (word == "cost")
@@ -251,6 +256,32 @@ namespace OpenSkylines.UI
 
             RoadTool.SetVertical(mode.Value);
             return RoadTool.VerticalName(mode.Value);
+        }
+
+        /// <summary>Shows or picks the roundabout size; with "here", places one where the camera looks.</summary>
+        static string Roundabout(string[] args)
+        {
+            bool here = args.Contains("here");
+            string sizeWord = args.FirstOrDefault(a => a != "here");
+            if (sizeWord != null)
+            {
+                if (!RoundaboutDesign.TryParse(sizeWord, out RoundaboutSize size))
+                {
+                    return Translations.T("Roundabout sizes: compact, single, two-lane.");
+                }
+
+                RoadTool.RoundaboutSize = size;
+            }
+
+            RoundaboutSpec spec = RoundaboutDesign.Spec(RoadTool.RoundaboutSize);
+            string what = Translations.T("{0}, {1} across.", Translations.T(RoundaboutDesign.Name(spec.Size)), DisplayUnits.Length(spec.InscribedDiameter));
+            if (!here)
+            {
+                return what;
+            }
+
+            CommandQueue.Enqueue(new BuildRoundaboutCommand(ViewCentre(), spec.Size));
+            return what + " " + Translations.T("Placing it where the camera looks.");
         }
 
         /// <summary>Shows or sets the bridge type the road tool's elevated roads are built with.</summary>
