@@ -1356,6 +1356,10 @@ msgid "Build roads"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Set junctions and tolls"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 msgid "Demolish roads"
 msgstr ""
 

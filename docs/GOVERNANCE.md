@@ -126,6 +126,7 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | Permission | Lets the holder | Commands and tools |
 | --- | --- | --- |
 | `roads.build` | Build roads and change their cross-section (the municipality's roads) | `BuildRoadCommand`, `BuildRoadGridCommand`, `SetCrossSectionCommand`; road tools and presets |
+| `roads.traffic` | Set junctions: lights, signs, priority, crossings, tolls (the municipality's roads) | `SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`; junction tool |
 | `roads.demolish` | Bulldoze the municipality's roads | `BulldozeRoadCommand`; bulldoze |
 | `terrain.shape` | Raise, lower, flatten, smooth, restore the ground | `TerraformCommand`; terrain tools |
 | `planning.zone` | Paint and remove zoning | `PaintZoneCommand`; zoning tools |
@@ -136,20 +137,25 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | `utilities.operator` | Choose who runs a municipal utility | `SetUtilityOperatorCommand` |
 | `services.build`, `services.level` | Build city services, set service levels | (city services, to come) |
 | `transport.facilities`, `transport.remove` | Build and remove car parks, depots and stops | `PlaceTransportFacilityCommand`, `RemoveTransportFacilityCommand` |
-| `transport.lines` | Open, change and close transit lines | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`; bus line tool |
+| `transport.lines` | Open, change and close transit lines | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`, `SetBusLineServiceCommand`; bus line tool and lines panel |
 | `finance.taxes`, `finance.fees`, `finance.loans`, `finance.grants`, `finance.incentives` | Money | `SetTaxRateCommand`, `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`, `ApplyForGrantCommand`, `SetIncentiveCommand` |
 | `finance.budget` | Share out the budget between departments | (to come) |
 | `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion` | Politics | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand` |
 | `team.appoint`, `team.dismiss`, `team.delegate` | The team | `AppointCommand`, `DismissCommand`, `DelegateCommand` (also checked against the hierarchy) |
-| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's. `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish` | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand` on state roads; their presets |
+| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's. `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish` | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand` and the junction commands on state roads; their presets |
 | `game.pace`, `game.weather`, `game.roles` | The game itself: always the host's | `SetCalendarPaceCommand`, `SetWeatherCommand`, `TakeOfficeCommand` |
 
 The table lives in `Commands/CommandPermissions.cs` (commands) and
 `ToolPermissions` (toolbar tools, by tool id). A mod's command implements
-`IGovernedCommand` to name its permission, or `IWorldGovernedCommand` when it
+`IGovernedCommand` to name its permission, `IMultiGovernedCommand` when it
+needs several at once (the parallel tool, `BuildParallelCommand`, needs
+`roads.build`, `utilities.build` and `props.place` for the strands it lays),
+or `IWorldGovernedCommand` when it
 depends on what the command acts on (the road commands: a state road needs
 `state.roads`). A HUD option can name its own permission (`HudMenuOption.Permission`). Commands not listed (demos,
-cheats, the map editor, the rules' own bookkeeping) need none. Looking is
+cheats, the map editor, the rules' own bookkeeping) need none and are named in
+`CommandPermissions.Ungoverned`; a test fails when a new command is in
+neither. Looking is
 never restricted.
 
 ## Where it lives

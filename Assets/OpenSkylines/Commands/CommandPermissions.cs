@@ -21,6 +21,15 @@ namespace OpenSkylines.Commands
         string PermissionIn(Unity.Entities.EntityManager em);
     }
 
+    /// <summary>
+    /// A command that needs several permissions at once, all of them (the
+    /// parallel tool lays roads, utility lines and props in one go).
+    /// </summary>
+    public interface IMultiGovernedCommand
+    {
+        IEnumerable<string> PermissionsIn(Unity.Entities.EntityManager em);
+    }
+
     /// <summary>A command that needs to know who issued it (appointments, dismissals).</summary>
     public interface IIssuedCommand
     {
@@ -67,6 +76,7 @@ namespace OpenSkylines.Commands
             { typeof(AddBusLineCommand), Permissions.TransportLines },
             { typeof(SetBusLineBusesCommand), Permissions.TransportLines },
             { typeof(RemoveBusLineCommand), Permissions.TransportLines },
+            { typeof(SetBusLineServiceCommand), Permissions.TransportLines },
 
             // Money.
             { typeof(SetTaxRateCommand), Permissions.FinanceTaxes },
@@ -93,6 +103,26 @@ namespace OpenSkylines.Commands
             { typeof(SetWeatherCommand), Permissions.GameWeather },
         };
 
+        /// <summary>
+        /// Every permission <paramref name="command"/> needs in the world as it
+        /// is now (empty for none). The issuer needs all of them.
+        /// </summary>
+        public static IEnumerable<string> AllFor(ISimCommand command, Unity.Entities.EntityManager em)
+        {
+            if (command is IMultiGovernedCommand multi)
+            {
+                foreach (string p in multi.PermissionsIn(em))
+                {
+                    if (p != null) yield return p;
+                }
+
+                yield break;
+            }
+
+            string one = For(command, em);
+            if (one != null) yield return one;
+        }
+
         /// <summary>The permission <paramref name="command"/> needs in the world as it is now, or null for none.</summary>
         public static string For(ISimCommand command, Unity.Entities.EntityManager em) =>
             command is IWorldGovernedCommand world ? world.PermissionIn(em) : For(command);
@@ -107,6 +137,21 @@ namespace OpenSkylines.Commands
 
             return command != null && s_ByType.TryGetValue(command.GetType(), out string permission) ? permission : null;
         }
+
+        /// <summary>
+        /// Commands that need no office on purpose: the console's cheats and
+        /// demos, scenario bookkeeping, the scenario editor's own tools and the
+        /// governance commands, which check the appointer themselves. A test
+        /// fails when a new command is neither governed nor listed here.
+        /// </summary>
+        public static readonly IReadOnlyCollection<string> Ungoverned = new HashSet<string>
+        {
+            "AddRandomTripsCommand", "AddStubHomesAndJobsCommand", "AdvanceCalendarCommand", "AdvanceConstructionCommand",
+            "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand",
+            "PostNotificationCommand", "SetTrafficDetailCommand", "SettleHouseholdsCommand", "StartEconomyDemoCommand",
+            "StartTrafficDemoCommand", "UnlockFeatureCommand",
+            "AppointCommand", "DismissCommand", "DelegateCommand", "ResignCommand",
+        };
 
         /// <summary>Every command type the table governs, with its permission, for docs and tests.</summary>
         public static IEnumerable<KeyValuePair<Type, string>> Table => s_ByType;
