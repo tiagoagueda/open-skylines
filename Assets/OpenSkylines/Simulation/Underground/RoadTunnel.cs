@@ -13,5 +13,16 @@ namespace OpenSkylines.Simulation.Underground
     {
         public DigMethod Method;
         public TunnelLayout Layout;
+
+        /// <summary>
+        /// This segment's share (by length) of the tunnel's yearly upkeep before
+        /// energy: inspection, cleaning, lamps and the safety equipment, in euro
+        /// cents. Added to the road's upkeep (<c>RoadUpkeepSystem</c>), booked to
+        /// the road's owner. 0 in saves from before it was kept.
+        /// </summary>
+        public long UpkeepPerYearCents;
+
+        /// <summary>This segment's share of the tunnel's mean electric load (lighting, ventilation duty), kW.</summary>
+        public float LoadKw;
     }
 }

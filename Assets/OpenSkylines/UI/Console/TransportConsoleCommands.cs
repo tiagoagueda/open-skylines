@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text;
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Economy;
@@ -31,8 +32,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "bus",
-                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min> | vehicle <line> <type> | operator <line> <operator> | close <line> | remove",
-                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable, bus type or operator, or close it; bus lines shows supply and demand per line.",
+                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | remove",
+                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type, stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms.",
                 Run = Bus,
             });
 
@@ -140,6 +141,10 @@ namespace OpenSkylines.UI
                     return Translations.T("Line {0} will run {1}.", line, args[2]);
                 }
 
+                case "vehicles":
+                    return CompareVehicles(args);
+                case "stops":
+                    return SetStops(args);
                 case "operator":
                 {
                     if (args.Length < 3 || !int.TryParse(args[1], out int line))
@@ -154,19 +159,57 @@ namespace OpenSkylines.UI
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|operator <line> ..., bus close <line> or bus remove.");
+                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove.");
             }
         }
 
         static string SetTimetable(string[] args)
         {
-            string usage = Translations.T("Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes>");
+            string usage = Translations.T("Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes> | preset urban|frequent|suburban|rural | weekday|saturday|sunday <hh:mm-hh:mm/minutes>...");
             if (args.Length < 3 || !int.TryParse(args[1], out int line))
             {
                 return usage;
             }
 
             string kind = args[2].ToLowerInvariant();
+            if (kind == "preset" && args.Length > 3 && System.Enum.TryParse(args[3], true, out TimetablePreset preset))
+            {
+                CommandQueue.Enqueue(new SetBusLineTimetableCommand(line, Timetable.Preset(preset)));
+                return Translations.T("Line {0} will run the {1} timetable.", line, args[3].ToLowerInvariant());
+            }
+
+            if (kind == "weekday" || kind == "saturday" || kind == "sunday")
+            {
+                ServiceDay day = kind == "weekday" ? ServiceDay.Weekday : kind == "saturday" ? ServiceDay.Saturday : ServiceDay.Sunday;
+                var periods = new List<ServicePeriod>();
+                for (int i = 3; i < args.Length; i++)
+                {
+                    if (!TryParsePeriod(args[i], out ServicePeriod p))
+                    {
+                        return usage;
+                    }
+
+                    periods.Add(p);
+                }
+
+                Timetable t = CurrentTimetable(line);
+                if (t == null)
+                {
+                    return Translations.T("There is no such line.");
+                }
+
+                try
+                {
+                    t.SetPeriods(day, periods);
+                }
+                catch (System.ArgumentException)
+                {
+                    return Translations.T("Periods must not overlap and must end by midnight.");
+                }
+
+                CommandQueue.Enqueue(new SetBusLineTimetableCommand(line, t));
+                return Translations.N(periods.Count, "Line {0}: {1} service period on that day.", "Line {0}: {1} service periods on that day.", line, periods.Count);
+            }
             if (kind == "standard")
             {
                 CommandQueue.Enqueue(new SetBusLineServiceCommand(line, peakMinutes: 0, offPeakMinutes: 0));
@@ -188,9 +231,109 @@ namespace OpenSkylines.UI
             return usage;
         }
 
+        /// <summary>"7:00-10:00/8": from, to, minutes between departures (0: none).</summary>
+        static bool TryParsePeriod(string text, out ServicePeriod period)
+        {
+            period = default;
+            string[] slash = text.Split('/');
+            string[] range = slash[0].Split('-');
+            if (slash.Length != 2 || range.Length != 2 || !TryParseClock(range[0], out int from) || !TryParseClock(range[1], out int to)
+                || !int.TryParse(slash[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes) || minutes < 0 || to <= from)
+            {
+                return false;
+            }
+
+            period = new ServicePeriod(from, to, minutes * 60);
+            return true;
+        }
+
+        static bool TryParseClock(string text, out int minutes)
+        {
+            minutes = 0;
+            string[] parts = text.Split(':');
+            if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int h) || h < 0 || h > 24)
+            {
+                return false;
+            }
+
+            int m = 0;
+            if (parts.Length > 1 && (!int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out m) || m < 0 || m > 59))
+            {
+                return false;
+            }
+
+            minutes = h * 60 + m;
+            return minutes <= 24 * 60;
+        }
+
+        static Timetable CurrentTimetable(int number)
+        {
+            Entity e = TransportEditor.FindLine(Em, number);
+            return e == Entity.Null ? null : TransportEditor.TimetableOf(Em, e, Em.GetComponentData<BusLine>(e)).Clone();
+        }
+
+        static string CompareVehicles(string[] args)
+        {
+            if (args.Length < 2 || !int.TryParse(args[1], out int number))
+            {
+                return Translations.T("Use: bus vehicles <line>");
+            }
+
+            BusService.Line line = TransportSystem.Of(World)?.Buses.LineByNumber(number);
+            Timetable t = CurrentTimetable(number);
+            if (line == null || t == null)
+            {
+                return Translations.T("There is no such line running.");
+            }
+
+            LineGeometry g = LineGeometry.FromLegs(line.Type.Mode, line.LegMetres, line.LegSeconds, DwellModel.PlannedSeconds(line.Type), line.Termini.Count);
+            var sb = new StringBuilder();
+            sb.Append(Translations.T("Line {0}: round {1:0.0} km", number, g.RoundKm)).Append('\n');
+            foreach (FleetEstimate e in FleetEstimate.Compare(g, t, TransitVehicleCatalog.Types.Where(v => TransitModes.GuidewayOf(v.Mode) == TransitModes.GuidewayOf(line.Type.Mode))))
+            {
+                sb.Append(e.Type.Id == line.Type.Id ? "> " : "  ");
+                sb.Append(Translations.T("{0} ({1}): {2} in service, fleet {3} · {4} places an hour at peak · {5} a year ({6} running, {7} fleet) · {8:0.0} t CO2",
+                    Translations.T(e.Type.Name), e.Type.Id, e.Vehicles, e.Fleet, e.PeakPlacesPerHour,
+                    MunicipalBudget.Money(e.YearlyCents), MunicipalBudget.Money(e.YearlyRunningCents), MunicipalBudget.Money(e.YearlyFixedCents), e.YearlyCo2Tonnes));
+                if (e.RangeVehicles > e.PeakVehicles)
+                {
+                    sb.Append(' ').Append(Translations.T("(range needs {0})", e.RangeVehicles));
+                }
+
+                sb.Append('\n');
+            }
+
+            return sb.ToString().TrimEnd();
+        }
+
+        static string SetStops(string[] args)
+        {
+            if (args.Length < 4 || !int.TryParse(args[1], out int number))
+            {
+                return Translations.T("Use: bus stops <line> <stop #> <stop #>..., numbers from bus list.");
+            }
+
+            List<(Entity e, TransportFacility f)> all = TransportEditor.Facilities(Em);
+            var points = new List<float3>();
+            for (int i = 2; i < args.Length; i++)
+            {
+                string token = args[i].TrimStart('#');
+                if (!int.TryParse(token, out int n) || n < 1 || n > all.Count)
+                {
+                    return Translations.T("'{0}' is not a number from bus list.", args[i]);
+                }
+
+                points.Add(all[n - 1].f.Position);
+            }
+
+            CommandQueue.Enqueue(new SetBusLineStopsCommand(number, points, 1f));
+            return Translations.N(points.Count, "Line {0} will call at {1} stop.", "Line {0} will call at {1} stops.", number, points.Count);
+        }
+
         static string VehicleTypes()
         {
             var ids = new List<string>();
+            TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
             foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
             {
                 if (TransitModes.GuidewayOf(t.Mode) == Guideway.Road || t.Mode == TransitMode.Tram)
@@ -292,8 +435,8 @@ namespace OpenSkylines.UI
                     }
 
                     FreightStats st = carrier.Stats;
-                    return Translations.T("{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · handled at the kerb {4}, in yards {5}, at docks {6} · {7} double-parked · {8:0} min queuing for bays · {9} delivered, {10} by estimate",
-                        carrier.TrucksOnTheRoad, st.Vehicles[0], st.Vehicles[1], st.Vehicles[2], st.Handled[0], st.Handled[1], st.Handled[2], st.DoubleParked,
+                    return Translations.T("{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · handled at the kerb {4}, in yards {5}, at docks {6} · {7} at loading zones, {8} with none near · {9} double-parked · {10:0} min queuing for bays · {11} delivered, {12} by estimate",
+                        carrier.TrucksOnTheRoad, st.Vehicles[0], st.Vehicles[1], st.Vehicles[2], st.Handled[0], st.Handled[1], st.Handled[2], st.AtLoadingZones, st.NoLoadingZone, st.DoubleParked,
                         st.BayWaitSeconds / 60.0, st.Delivered, st.Estimated);
                 }
 
