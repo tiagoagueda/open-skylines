@@ -1186,13 +1186,20 @@ namespace OpenSkylines.UI
             bool Unlocked(string feature) => string.IsNullOrEmpty(feature) || world == null || !world.IsCreated ||
                                              RulesStateAccess.IsUnlocked(world.EntityManager, feature);
 
+            // Co-op roles: a tool outside the local player's offices stays visible, greyed.
+            bool Allowed(string toolId) => Core.Politics.GovernanceSession.LocalMay(Core.Politics.ToolPermissions.For(toolId));
+            string LockedTooltip(string name, string feature, string toolId) =>
+                !Unlocked(feature) ? Translations.T("{0} (locked by the scenario)", Translations.T(name))
+                : !Allowed(toolId) ? Translations.T("{0} (not your office's)", Translations.T(name))
+                : Translations.T(name);
+
             // Every registered tool, whether its button is on the toolbar, in a closed submenu or nowhere.
             string newlyActiveGroup = null;
             var activeGroups = new HashSet<string>();
             HudTool firstActive = null;
             foreach (HudTool tool in HudRegistry.Tools.ToList())
             {
-                if (!Unlocked(tool.Feature) && tool.IsActive())
+                if ((!Unlocked(tool.Feature) || !Allowed(tool.Id)) && tool.IsActive())
                 {
                     tool.Toggle();
                 }
@@ -1221,13 +1228,11 @@ namespace OpenSkylines.UI
 
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
-                bool unlocked = Unlocked(tool.Feature);
+                bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id);
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
                     button.EnableInClassList("os-locked", !unlocked);
-                    button.tooltip = unlocked
-                        ? Translations.T(tool.Name)
-                        : Translations.T("{0} (locked by the scenario)", Translations.T(tool.Name));
+                    button.tooltip = LockedTooltip(tool.Name, tool.Feature, tool.Id);
                 }
 
                 button.EnableInClassList("os-on", tool.IsActive());
@@ -1239,12 +1244,13 @@ namespace OpenSkylines.UI
                 icon.Kind = active?.Icon ?? menu.Icon;
                 button.EnableInClassList("os-on", active != null);
                 button.EnableInClassList("os-open", m_OpenMenu == menu.Group);
-                bool unlocked = HudRegistry.Tools.Any(t => t.Group == menu.Group && Unlocked(t.Feature));
+                List<HudTool> groupTools = HudRegistry.Tools.Where(t => t.Group == menu.Group).ToList();
+                bool unlocked = groupTools.Any(t => Unlocked(t.Feature) && Allowed(t.Id));
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
                     button.EnableInClassList("os-locked", !unlocked);
-                    button.tooltip = unlocked
-                        ? Translations.T(menu.Name)
+                    button.tooltip = unlocked || groupTools.Any(t => Unlocked(t.Feature))
+                        ? (unlocked ? Translations.T(menu.Name) : Translations.T("{0} (not your office's)", Translations.T(menu.Name)))
                         : Translations.T("{0} (locked by the scenario)", Translations.T(menu.Name));
                     if (!unlocked && m_OpenMenu == menu.Group) SetOpenMenu(null);
                 }
@@ -1252,13 +1258,11 @@ namespace OpenSkylines.UI
 
             foreach ((HudMenuOption option, VisualElement element, Label value) in m_OptionElements)
             {
-                bool unlocked = Unlocked(option.Feature);
+                bool unlocked = Unlocked(option.Feature) && Allowed(option.Id);
                 if (element.ClassListContains("os-locked") == unlocked)
                 {
                     element.EnableInClassList("os-locked", !unlocked);
-                    element.tooltip = unlocked
-                        ? Translations.T(option.Name)
-                        : Translations.T("{0} (locked by the scenario)", Translations.T(option.Name));
+                    element.tooltip = LockedTooltip(option.Name, option.Feature, option.Id);
                 }
 
                 element.EnableInClassList("os-on", option.IsSelected != null && option.IsSelected());

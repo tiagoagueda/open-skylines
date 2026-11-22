@@ -384,11 +384,15 @@ msgstr ""
 msgid "Choose"
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/ApplyCommandsSystem.cs
+msgid "Not your office's to do"
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/EconomyCommands.cs
 msgid "The economy has not started yet."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs Assets/OpenSkylines/Commands/GovernanceCommands.cs
 msgid "Not done"
 msgstr ""
 
@@ -407,6 +411,16 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/EconomyCommands.cs
 msgid "Use 1 to 200,000 households."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/GovernanceCommands.cs
+#, csharp-format
+msgid "Remove the holder of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/GovernanceCommands.cs
+#, csharp-format
+msgid "Fill the office of {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/ParallelCommands.cs
@@ -1275,6 +1289,274 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
 #, csharp-format
 msgid "Unknown prop '{0}'. Type assets props for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "There is no such office"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "This office is not filled by appointment"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "This office is run by the game"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "Only the office's appointer can fill it"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "They already hold this office"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "This office is full"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "They do not hold this office"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "Only someone above this office can remove its holder"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "An elected office is left at the next election"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "Nothing can be delegated to this office"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "Only the office's appointer can change what it may do"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "That cannot be delegated to this office"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "You cannot delegate what you may not do yourself"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Build roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Demolish roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Shape the ground"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Zone land"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Change the land-use plan"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Start buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Demolish buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Place props"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Build utilities"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Remove utilities"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Choose who runs a utility"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Build city services"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Set service levels"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Build car parks, depots and stops"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Remove car parks, depots and stops"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Run transit lines"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Set taxes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Set fees"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Take and repay loans"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Apply for grants"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Offer business incentives"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Share out the budget"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Vote with the party"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Table and withdraw proposals"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Decide the mayor's matters"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Call a referendum"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Start a petition"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Make and end coalitions"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Campaign"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Table a motion of no confidence"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Appoint the team"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Dismiss team members"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Delegate responsibilities"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Build national roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Build national rail"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Build the national grid"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Run state services"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Set national taxes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Oversee local decisions"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Change the calendar pace"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Change the weather"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Switch roles for testing"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "Your office does not allow this: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "You"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "A party colleague"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "Player {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} took office as {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} appointed as {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} dismissed as {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} resigned as {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0}: responsibilities changed as {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} left office as {1} with the outgoing team"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
@@ -3657,6 +3939,107 @@ msgstr ""
 msgid "Deposit: {0}, {1} to {2} m down, grade {3} ‰."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "Shows your offices and what they allow, the government hierarchy, or an office; appoints, dismisses and delegates; 'role' moves you into an office to try its tools."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "No government yet: start or load a game."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Unknown office {0}. Try 'gov tree'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "Done at the next tick; the timeline says if it was refused."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Government: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Your offices: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "You also run, until someone is appointed: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "You may: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "vacant, run by {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "vacant"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "Elected by the voters"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Elected through {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Appointed by {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "needs a vote"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Held by whoever is {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Can be dismissed by {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "Playable"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "Playable in god mode"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "Run by the game"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "May: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Can be given: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Held by: {0}"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
 msgid "Shows the template the parallel tool lays (strands, offsets, gaps) and edits it: kinds are road, rail, utility and props; offsets are metres right of the path (negative left). build lays it along a straight or bent path."
 msgstr ""
@@ -5442,6 +5825,11 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 #, csharp-format
 msgid "{0} (locked by the scenario)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} (not your office's)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs

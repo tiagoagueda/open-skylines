@@ -120,7 +120,7 @@ namespace OpenSkylines.Scripting
             }
 
             Scenarios.Activate(chosen);
-            OpenSkylines.Commands.CommandQueue.Enqueue(chosen.BeginCommand());
+            OpenSkylines.Commands.CommandQueue.EnqueueFromRules(chosen.BeginCommand());
             return true;
         }
 

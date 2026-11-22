@@ -215,6 +215,12 @@ underground. One shared network framework, many utility types.
   administrative boundaries from OSM where available. Districts are named
   areas inside it for policies and statistics. Neighbouring municipalities
   exist around it.
+- **Government hierarchy and playable roles** (Tiago, 21 November 2026).
+  The tiers of government, their offices, who appoints and dismisses whom
+  and what each office may do come from a governance script the ruleset
+  names: a generic default, Portugal and France ship with the game, mods add
+  others. Every tool and command needs a permission an office grants.
+  First version built: see [GOVERNANCE.md](GOVERNANCE.md).
 
 ### Hazards
 

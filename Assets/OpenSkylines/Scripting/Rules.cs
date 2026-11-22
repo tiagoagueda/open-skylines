@@ -248,7 +248,7 @@ namespace OpenSkylines.Scripting
             {
                 foreach (ISimCommand command in scenario.Evaluate(clock, id => RulesStateAccess.HasObjective(em, id, out bool failed) ? failed : (bool?)null))
                 {
-                    CommandQueue.Enqueue(command);
+                    CommandQueue.EnqueueFromRules(command);
                 }
             }
             catch (ScriptException e)

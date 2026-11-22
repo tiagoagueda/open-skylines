@@ -115,13 +115,13 @@ namespace OpenSkylines.Scripting
         {
             if (p.Payload is ISimCommand command)
             {
-                CommandQueue.Enqueue(command);
+                CommandQueue.EnqueueFromRules(command);
                 return;
             }
 
             if (p.Effect.Kind == Decisions.TaxRate && Rules.Current?.Tax(p.Effect.Target) is TaxRule tax && tax.MunicipalitySetsRate)
             {
-                CommandQueue.Enqueue(new SetTaxRateCommand(tax.Id, (int)p.Effect.Value, tax.MinRateBp, tax.MaxRateBp, approved: true));
+                CommandQueue.EnqueueFromRules(new SetTaxRateCommand(tax.Id, (int)p.Effect.Value, tax.MinRateBp, tax.MaxRateBp, approved: true));
             }
         }
     }
