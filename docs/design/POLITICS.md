@@ -123,6 +123,45 @@ municipality, each in a role.
   and they can leave for another party (or found one) and campaign
   against their old team.
 
+## Government hierarchy and playable roles (21 November 2026)
+
+Tiago asked for the government hierarchy and which roles are playable with
+which tools, as a general governance script the engine can swap for ones
+closer to real countries (Portugal, France).
+
+- **Hierarchies are data.** A governance script lists tiers (state,
+  region, province, intermunicipal, municipality, sub-municipal), bodies,
+  and offices: how each is filled (election, appointment, ex officio), who
+  appoints, who it reports to, who may dismiss its holder, whether a
+  change needs a vote, whether it is playable (yes, no, god mode only), and
+  its permissions. A ruleset names one; the base game ships a generic one
+  and the Portuguese and French ones. See [GOVERNANCE.md](../GOVERNANCE.md).
+- **Tools follow permissions.** Every command and toolbar tool needs a
+  permission (`roads.build`, `finance.taxes`, `transport.lines`...); the
+  command queue refuses what the issuer's offices do not allow, and the
+  toolbar greys it. Looking is never restricted.
+- **Delegation models pelouros and délégations.** Offices like a vereador
+  with a pelouro or an adjoint get what the appointer hands them, within a
+  list the script allows and what the appointer may do; the appointer can
+  take it back at any time. In Portugal and France the head holds the
+  executive powers and keeps them while delegating.
+- **Single player keeps every tool.** Offices nobody holds are run by their
+  appointer, so a lone mayor has the whole town's tools. In co-op the AI
+  runs empty offices instead.
+- **In opposition, politics only.** Losing the head office ends the term of
+  everyone it appointed; the player sits in the opposition office
+  (councillor, vereador, conseiller municipal) with voting, petitions,
+  motions and campaigning, and no building tools.
+- **Playable by default:** the head of the municipality, the team it
+  appoints, the opposition seats and sub-municipal heads. Region,
+  intermunicipal bodies and the state are run by the game; the state's head
+  office (and the French préfet) only in god mode.
+- **Open:** the team panel (pictograms) to replace the `gov` console
+  command; budget shares per department; territory for sub-municipal
+  offices; how a co-op lobby assigns elected offices; the AI acting in the
+  offices it runs; public disagreement inside the team; the French majority
+  bonus in seat allocation.
+
 ## Built (19 November 2026)
 
 The first version of everything above except agreements with neighbouring

@@ -12,6 +12,10 @@ return {
   name = "Default rules",
   description = "The municipality runs every service and sets every tax. Motorways, heavy rail and the very-high-voltage grid belong to the state.",
 
+  -- The hierarchy: a mayor and a team of department heads (the co-op
+  -- roles). See governance/generic.lua in this package.
+  governance = "generic",
+
   -- Elections ------------------------------------------------------------
   -- One municipal assembly, elected every four years by D'Hondt; the head
   -- of the largest list becomes mayor.

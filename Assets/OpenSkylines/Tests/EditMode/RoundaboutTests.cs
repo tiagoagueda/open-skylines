@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
 using NUnit.Framework;
+using OpenSkylines.Commands;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
@@ -279,6 +281,13 @@ namespace OpenSkylines.Tests
             {
                 Assert.That(Em.HasComponent<RoadTunnel>(entity), "the cut pieces keep the tunnel's method and layout");
             }
+        }
+
+        [Test]
+        public void BuildingOneNeedsTheRoadBuildingPermission()
+        {
+            Assert.That(CommandPermissions.For(new BuildRoundaboutCommand(float3.zero, RoundaboutSize.Compact, TerraformContext.ScenarioEditor)),
+                Is.EqualTo(Permissions.RoadsBuild));
         }
 
         [Test]
