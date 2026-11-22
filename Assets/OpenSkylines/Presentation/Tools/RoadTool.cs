@@ -273,8 +273,28 @@ namespace OpenSkylines.Presentation.Tools
             }
         }
 
-        void OnEnable() => ToolCoordinator.Activated += OnOtherToolActivated;
-        void OnDisable() => ToolCoordinator.Activated -= OnOtherToolActivated;
+        static RoadTool s_Instance;
+
+        /// <summary>True while the road tool is drawing roads, so B changes the bridge type and nothing else uses it.</summary>
+        public static bool DrawingRoad =>
+            s_Instance != null && s_Instance.isActiveAndEnabled &&
+            (s_Instance.m_Mode == Mode.StraightRoad || s_Instance.m_Mode == Mode.CurvedRoad);
+
+        void OnEnable()
+        {
+            s_Instance = this;
+            ToolCoordinator.Activated += OnOtherToolActivated;
+        }
+
+        void OnDisable()
+        {
+            if (s_Instance == this)
+            {
+                s_Instance = null;
+            }
+
+            ToolCoordinator.Activated -= OnOtherToolActivated;
+        }
 
         void OnOtherToolActivated(object tool)
         {
