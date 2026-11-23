@@ -56,6 +56,9 @@ namespace OpenSkylines.UI
         public float MusicVolume = 0.6f;
         public bool MusicShuffle = true;
 
+        /// <summary>What the music controls play: the game's playlist, another app's music through the system, or whichever plays.</summary>
+        public MusicSource MusicSource = MusicSource.Game;
+
         /// <summary>Tracks left out of the playlist (<see cref="MusicTrack.Key"/>).</summary>
         public string[] ExcludedMusic = Array.Empty<string>();
 
@@ -158,6 +161,7 @@ namespace OpenSkylines.UI
             settings.LastSetup ??= new GameSetup();
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
             settings.ExcludedMusic ??= Array.Empty<string>();
+            if (!Enum.IsDefined(typeof(MusicSource), settings.MusicSource)) settings.MusicSource = MusicSource.Game;
             return settings;
         }
 
@@ -251,6 +255,7 @@ namespace OpenSkylines.UI
             GameAudio.MuteInBackground = MuteInBackground;
             MusicPlayer.Enabled = MusicEnabled;
             MusicPlayer.Shuffle = MusicShuffle;
+            SystemMedia.Source = MusicSource;
             MusicPlayer.Excluded.Clear();
             MusicPlayer.Excluded.UnionWith(ExcludedMusic ?? Array.Empty<string>());
         }

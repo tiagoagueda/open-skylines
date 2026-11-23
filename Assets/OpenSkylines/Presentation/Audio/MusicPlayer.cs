@@ -36,6 +36,7 @@ namespace OpenSkylines.Presentation.Audio
         float m_Fade;
         int m_SkipTo = -1;
         bool m_Skipping;
+        bool m_Yielding;
 
         public static MusicPlayer Instance
         {
@@ -74,6 +75,28 @@ namespace OpenSkylines.Presentation.Audio
 
         /// <summary>Paused by the player (the play/pause button), not by settings.</summary>
         public bool Paused { get; private set; }
+
+        /// <summary>Whether the session-long player exists yet (without creating it).</summary>
+        public static bool HasInstance => s_Instance != null;
+
+        /// <summary>
+        /// Quiet because the music controls point at another app's music
+        /// (<see cref="SystemMedia.Controlling"/>), so two tracks never play at
+        /// once. The track waits where it was and carries on afterwards.
+        /// </summary>
+        public bool Yielding
+        {
+            get => m_Yielding;
+            set
+            {
+                if (m_Yielding == value) return;
+                m_Yielding = value;
+                if (m_Source == null) return;
+                if (value) m_Source.Pause();
+                else if (!Paused && m_Source.clip != null) m_Source.UnPause();
+                Changed?.Invoke();
+            }
+        }
 
         public IReadOnlyList<MusicTrack> Tracks => m_Tracks;
 
@@ -189,7 +212,7 @@ namespace OpenSkylines.Presentation.Audio
         {
             Paused = !Paused;
             if (Paused) m_Source.Pause();
-            else if (m_Source.clip != null) m_Source.UnPause();
+            else if (m_Source.clip != null && !m_Yielding) m_Source.UnPause();
             Changed?.Invoke();
         }
 
@@ -212,8 +235,9 @@ namespace OpenSkylines.Presentation.Audio
                 return; // being torn down (quitting)
             }
 
+            SystemMedia.Update();
             float dt = Time.unscaledDeltaTime;
-            bool wanted = Enabled && !Paused && m_Tracks.Count > 0 && !AudioListener.pause;
+            bool wanted = Enabled && !Paused && !m_Yielding && m_Tracks.Count > 0 && !AudioListener.pause;
             if (!Enabled && m_Source.isPlaying)
             {
                 m_Source.Stop();
@@ -345,7 +369,7 @@ namespace OpenSkylines.Presentation.Audio
             m_Fade = 0f;
             ApplyVolume();
             m_Source.Play();
-            if (Paused) m_Source.Pause();
+            if (Paused || m_Yielding) m_Source.Pause();
             Changed?.Invoke();
         }
 

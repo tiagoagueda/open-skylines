@@ -211,6 +211,8 @@ namespace OpenSkylines.UI
         TimetableUrban,
         TimetableSuburban,
         TimetableRural,
+        SystemMedia,
+        Automatic,
     }
 
     /// <summary>
@@ -424,6 +426,8 @@ namespace OpenSkylines.UI
             [IconKind.TimetableUrban] = "building-2",
             [IconKind.TimetableSuburban] = "house",
             [IconKind.TimetableRural] = "tractor",
+            [IconKind.SystemMedia] = "headphones",
+            [IconKind.Automatic] = "sparkles",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

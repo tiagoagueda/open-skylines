@@ -343,6 +343,7 @@ namespace OpenSkylines.UI
             scroll.Add(Volume("Music volume", () => s.MusicVolume, v => s.MusicVolume = v));
             scroll.Add(Ui.Field("Order", Ui.Segmented(new List<(bool, string)> { (true, "Shuffle"), (false, "In order") },
                 () => s.MusicShuffle, v => { s.MusicShuffle = v; Changed(); })));
+            BuildMusicSource(scroll);
 
             scroll.Add(Ui.Text("PLAYLIST", "os-h3"));
             var nowPlaying = Ui.Raw(string.Empty, "os-grow");
@@ -426,6 +427,64 @@ namespace OpenSkylines.UI
                     Application.OpenURL("file:///" + MusicPlayer.UserFolder.Replace('\\', '/'));
                 })));
             Fill();
+        }
+
+        /// <summary>
+        /// What the music controls play: the game's music, another app's
+        /// (through the system), or whichever plays. Pictograms, names in the
+        /// tooltips, and a line saying what the system integration found.
+        /// </summary>
+        static void BuildMusicSource(VisualElement scroll)
+        {
+            UserSettings s = UserSettings.Current;
+            var row = Ui.Box("os-segmented");
+            var buttons = new List<(Button button, MusicSource source)>();
+            var status = Ui.Raw(string.Empty, "os-note");
+
+            void Refresh()
+            {
+                foreach ((Button button, MusicSource source) in buttons)
+                {
+                    button.SetSelected(s.MusicSource == source);
+                }
+
+                if (s.MusicSource == MusicSource.Game)
+                {
+                    status.text = Translations.T("The controls play the game's music. With System media they pause and skip the music another app is playing (Spotify, a browser...), and Automatic does so while that music plays.");
+                }
+                else
+                {
+                    ExternalMediaInfo info = SystemMedia.Info;
+                    string now = SystemMedia.Controlling ? MusicControls.SystemMediaTooltip(info) : Translations.T("The game's music for now.");
+                    status.text = SystemMedia.Status + " " + now;
+                }
+            }
+
+            foreach ((MusicSource source, IconKind icon) in new[]
+                     {
+                         (MusicSource.Game, IconKind.Music),
+                         (MusicSource.System, IconKind.SystemMedia),
+                         (MusicSource.Automatic, IconKind.Automatic),
+                     })
+            {
+                MusicSource value = source;
+                Button button = Ui.IconButton(icon, null, () =>
+                {
+                    s.MusicSource = value;
+                    Changed();
+                    Refresh();
+                });
+                button.tooltip = MusicControls.SourceName(value);
+                buttons.Add((button, value));
+                row.Add(button);
+            }
+
+            SystemMedia.Changed += Refresh;
+            row.RegisterCallback<DetachFromPanelEvent>(_ => SystemMedia.Changed -= Refresh);
+            row.schedule.Execute(Refresh).Every(500);
+            scroll.Add(Ui.Field("Music source", row));
+            scroll.Add(status);
+            Refresh();
         }
     }
 }

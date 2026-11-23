@@ -5,7 +5,7 @@ interface sounds, the music player, and how packages add or replace any of it.
 Everything here is presentation: sound never changes the simulation.
 
 Code: `Assets/OpenSkylines/Presentation/Audio/` (mixer, catalog, ambience,
-music), `UI/Common/UiSounds.cs` (interface), `UI/Hud/MusicWidget.cs` and the
+music, other apps' music), `UI/Common/UiSounds.cs` (interface), `UI/Hud/MusicWidget.cs` and the
 Sound and Music tabs of `UI/Menu/SettingsPage.cs`. Tests: `Tests/EditMode/AudioTests.cs`.
 
 ## Mixer
@@ -100,6 +100,58 @@ previous, play/pause and next (the title is in the tooltip); the Music
 settings tab shows the playlist, where tracks can be left out
 (`UserSettings.ExcludedMusic`) or played at once with a click. The console
 command `music` does the same.
+
+## Music from other apps
+
+Many players listen to their own music while they build. The same top bar
+buttons can pause and skip the music **another app** is playing (Spotify, a
+browser tab, foobar2000, VLC, Rhythmbox, Apple Music...), through the
+operating system, so it never takes an alt-tab. The Music tab's **music
+source** chooses (`UserSettings.MusicSource`, console `music source`):
+
+| Source | Pictogram | The controls play |
+| --- | --- | --- |
+| Game music (default) | `music` | the game's playlist, as above |
+| System media | `headphones` | the other app's music, whenever the system can reach it |
+| Automatic | `sparkles` | the other app's music while it plays; the game's playlist otherwise |
+
+While the controls point at the other app, the top bar's badge turns into
+headphones, the tooltip says the title, artist and app, and the game's own
+music waits, paused where it was (`MusicPlayer.Yielding`), so two tracks
+never play at once. In Automatic, pausing the other app from the game keeps
+the controls on it (so play resumes it); pausing it in the app itself hands
+back to the game's music after a couple of seconds. The Music volume does not
+reach other apps.
+
+Code: `Presentation/Audio/SystemMedia/`. `SystemMedia` runs one backend
+(`IExternalMediaSession`) on a worker thread that polls it twice a second and
+carries out the button presses, so a slow app never stalls a frame; the main
+thread reads the latest `ExternalMediaInfo` from `MusicPlayer.Update`. The
+decisions (which source, which player) are in `SystemMediaRules`, tested in
+`Tests/EditMode/SystemMediaTests.cs`. Everything but `SystemMedia` itself is
+Unity-free and also builds in `DotNet/OpenSkylines.Pure`. No native plugins:
+each backend calls the system's own libraries through P/Invoke.
+
+| System | Backend | What works |
+| --- | --- | --- |
+| Windows 10 1809+, 11 | `WindowsMediaSession`: the Global System Media Transport Controls (the sessions the volume flyout shows), called through the WinRT ABI (`RoGetActivationFactory` and vtable slots from `Windows.Media.winmd`), since Mono cannot call WinRT | Previous, play/pause, next; title, artist, app; follows the session Windows calls current |
+| Older Windows | `WindowsMediaKeys`: presses the media keys (`keybd_event`) | The buttons; no track information |
+| Linux | `MprisMediaSession`: MPRIS 2 on the D-Bus session bus, through `libdbus-1.so.3` | Previous, play/pause, next; title, artist, app; follows the player that plays, else the last one that played. Works on X11 and Wayland, and with Flatpak and Snap apps |
+| macOS | `MacMediaKeys`: posts the play, next and previous media key events (`NSEvent`, `CGEventPost`) | The buttons, once the player allows the game under Privacy & Security, Accessibility; no track information |
+
+macOS's system-wide now-playing information is the private MediaRemote
+framework, closed to third-party apps since macOS 15.4, so it is not used; it
+may be tried later as an optional experiment, never in a way that could
+block notarisation. With media keys only, Automatic cannot tell whether
+anything plays and keeps the game's music.
+
+When nothing works (no D-Bus session, an unknown system, an error), the
+controls play the game's music exactly as before: nothing shows in the HUD,
+one line goes to the log, and `music source` and the Music tab say why.
+
+Later, perhaps: seeking and the other app's volume, a picker when several
+apps play, album art, and pausing the other app while the game is paused or
+minimised (opt-in).
 
 ## Sounds in packages
 

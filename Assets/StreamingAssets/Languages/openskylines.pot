@@ -2664,6 +2664,29 @@ msgstr ""
 msgid "Storm drain, {0} mm"
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Audio/SystemMedia/SystemMedia.cs
+msgid "Off: the controls play the game's music."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Audio/SystemMedia/SystemMedia.cs
+msgid "Starting."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Audio/SystemMedia/SystemMedia.cs
+#, csharp-format
+msgid "Not available ({0}); the game's music plays instead."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Audio/SystemMedia/SystemMedia.cs
+#, csharp-format
+msgid "{0}: the buttons work, but the system does not say what plays."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Audio/SystemMedia/SystemMedia.cs
+#, csharp-format
+msgid "{0}: the buttons work, but the system does not say what plays ({1})."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Debugging/CameraDemoTargets.cs
 msgid "Demo car"
 msgstr ""
@@ -3831,7 +3854,7 @@ msgid "H shows the panel again."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
-msgid "Controls the music player; without an argument, says what is playing."
+msgid "Controls the music player, or another app's music; without an argument, says what is playing."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
@@ -3854,7 +3877,7 @@ msgstr[1] ""
 msgid "Paused: {0}"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/AudioConsole.cs Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs Assets/OpenSkylines/UI/Hud/MusicControls.cs Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 #, csharp-format
 msgid "Now playing: {0}"
 msgstr ""
@@ -3865,6 +3888,15 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
 msgid "Previous track."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "Play or pause sent to {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "the system"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
@@ -3895,7 +3927,29 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
-msgid "Use: music, music next, music previous, music pause, music list, music play <number> or music rescan."
+msgid "Use: music, music next, music previous, music pause, music list, music play <number>, music rescan or music source [game|system|auto]."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "Use: music source game, music source system or music source auto."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs Assets/OpenSkylines/UI/Hud/MusicControls.cs
+#, csharp-format
+msgid "System media: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "The controls send media keys; the system does not say what plays."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+msgid "No app is playing music."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AudioConsole.cs
+#, csharp-format
+msgid "Paused. {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
@@ -6625,20 +6679,45 @@ msgstr ""
 msgid "Load hour by hour"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs
+msgid "Play or pause"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Play music"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Pause music"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs
+msgid "System media"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs
+#, csharp-format
+msgid "Now playing: {0} ({1})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs
+msgid "System media: the music another app plays"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs
+msgid "Automatic: another app's music while it plays, the game's otherwise"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MusicControls.cs
+msgid "Game music"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Previous track"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Next track"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Play music"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Pause music"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
@@ -7886,6 +7965,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Open the music folder"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "The controls play the game's music. With System media they pause and skip the music another app is playing (Spotify, a browser...), and Automatic does so while that music plays."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "The game's music for now."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Music source"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs

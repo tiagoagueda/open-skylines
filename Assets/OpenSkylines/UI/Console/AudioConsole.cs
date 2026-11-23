@@ -13,8 +13,8 @@ namespace OpenSkylines.UI
         {
             ConsoleCommands.Register(new ConsoleCommand
             {
-                Name = "music", Usage = "[next|previous|pause|play <number>|list|rescan]",
-                Help = "Controls the music player; without an argument, says what is playing.",
+                Name = "music", Usage = "[next|previous|pause|play <number>|list|rescan|source [game|system|auto]]",
+                Help = "Controls the music player, or another app's music; without an argument, says what is playing.",
                 Run = Music,
             });
 
@@ -33,20 +33,29 @@ namespace OpenSkylines.UI
             switch (what)
             {
                 case "":
+                    if (SystemMedia.Controlling) return SystemMediaNow();
                     if (!MusicPlayer.Enabled) return Translations.T("Music is off (settings, Music tab).");
                     return player.NowPlaying == null
                         ? Translations.N(player.Tracks.Count(MusicPlayer.IsIncluded), "Nothing playing; {0} track in the playlist.", "Nothing playing; {0} tracks in the playlist.")
                         : player.Paused ? Translations.T("Paused: {0}", player.NowPlaying) : Translations.T("Now playing: {0}", player.NowPlaying);
                 case "next":
-                    player.Next();
+                    MusicControls.Next();
                     return Translations.T("Next track.");
                 case "previous":
                 case "prev":
-                    player.Previous();
+                    MusicControls.Previous();
                     return Translations.T("Previous track.");
                 case "pause":
+                    if (SystemMedia.Controlling)
+                    {
+                        SystemMedia.PlayPause();
+                        return Translations.T("Play or pause sent to {0}.", SystemMedia.Info.AppName ?? Translations.T("the system"));
+                    }
+
                     player.TogglePause();
                     return player.Paused ? Translations.T("Music paused.") : Translations.T("Music playing.");
+                case "source":
+                    return Source(args);
                 case "list":
                 {
                     var text = new StringBuilder();
@@ -72,8 +81,43 @@ namespace OpenSkylines.UI
                     player.Rescan();
                     return Translations.N(player.Tracks.Count, "{0} track.", "{0} tracks.");
                 default:
-                    return Translations.T("Use: music, music next, music previous, music pause, music list, music play <number> or music rescan.");
+                    return Translations.T("Use: music, music next, music previous, music pause, music list, music play <number>, music rescan or music source [game|system|auto].");
             }
+        }
+
+        /// <summary><c>music source</c>: shows or sets what the controls play, and what the system integration found.</summary>
+        static string Source(string[] args)
+        {
+            UserSettings settings = UserSettings.Current;
+            if (args.Length >= 2)
+            {
+                MusicSource? chosen = args[1].ToLowerInvariant() switch
+                {
+                    "game" => MusicSource.Game,
+                    "system" => MusicSource.System,
+                    "auto" or "automatic" => MusicSource.Automatic,
+                    _ => null,
+                };
+                if (chosen == null) return Translations.T("Use: music source game, music source system or music source auto.");
+                settings.MusicSource = chosen.Value;
+                settings.Apply();
+                settings.Save();
+            }
+
+            var text = new StringBuilder();
+            text.Append(MusicControls.SourceName(settings.MusicSource)).Append('\n');
+            text.Append(Translations.T("System media: {0}", SystemMedia.Status));
+            if (SystemMedia.Controlling) text.Append('\n').Append(SystemMediaNow());
+            return text.ToString();
+        }
+
+        static string SystemMediaNow()
+        {
+            ExternalMediaInfo info = SystemMedia.Info;
+            if (!SystemMedia.KnowsWhatIsPlaying) return Translations.T("The controls send media keys; the system does not say what plays.");
+            if (!info.HasSession) return Translations.T("No app is playing music.");
+            string what = MusicControls.SystemMediaTooltip(info);
+            return info.Playback == ExternalPlayback.Playing ? what : Translations.T("Paused. {0}", what);
         }
 
         static string Sound(string[] args)

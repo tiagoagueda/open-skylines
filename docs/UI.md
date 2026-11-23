@@ -215,7 +215,7 @@ Four tabs, all saved in `settings.json` and applied at once:
 - **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, advisors, notification filter, map data servers.
 - **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
 - **Sound**: master volume and the mixer's channels (city sounds, ambience, interface), mute in the background; problems in sound packages are listed here. See [AUDIO.md](AUDIO.md).
-- **Music**: on or off, volume, shuffle, and the playlist: previous, play/pause, next, tracks to leave out, click a track to play it. `MusicPlayer` plays the music of the loaded packages and the player's own files in `<persistent data>/Music`. The same controls sit on the top bar.
+- **Music**: on or off, volume, shuffle, the music source (pictograms: game music, system media, automatic) and the playlist: previous, play/pause, next, tracks to leave out, click a track to play it. `MusicPlayer` plays the music of the loaded packages and the player's own files in `<persistent data>/Music`. The same controls sit on the top bar; with the system media source they pause and skip the music another app plays (see [AUDIO.md](AUDIO.md)).
 
 ## Console
 
