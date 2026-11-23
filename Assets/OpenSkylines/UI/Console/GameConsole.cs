@@ -80,6 +80,12 @@ namespace OpenSkylines.UI
             {
                 SetOpen(true);
                 Run(command);
+
+                // -osuiconsoleclose: run it, then get the console out of the way (for screenshots of the result).
+                if (Presentation.Debugging.DevCommandLine.Has("-osuiconsoleclose"))
+                {
+                    SetOpen(false);
+                }
             }
         }
 

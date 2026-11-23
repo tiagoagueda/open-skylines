@@ -114,7 +114,7 @@ namespace OpenSkylines.UI
             m_Root.Clear();
 
             m_FollowChip = Ui.Box("os-panel", "os-follow");
-            m_FollowIcon = new Icon(IconKind.Follow) { style = { marginRight = 6 } };
+            m_FollowIcon = new Icon(IconKind.Follow).Classes("os-lead");
             m_FollowChip.Add(m_FollowIcon);
             m_FollowName = Ui.Raw(string.Empty, "os-follow-name");
             m_FollowChip.Add(m_FollowName);

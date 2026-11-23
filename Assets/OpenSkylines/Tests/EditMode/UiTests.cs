@@ -408,8 +408,28 @@ namespace OpenSkylines.Tests
             foreach (SettingsPage.Tab tab in System.Enum.GetValues(typeof(SettingsPage.Tab)))
             {
                 VisualElement page = SettingsPage.Build(null, tab);
-                Assert.That(page.Query<Button>().Where(b => b.ClassListContains("os-selected")).ToList().Count, Is.GreaterThan(0), tab.ToString());
+                TabView view = page.Q<TabView>();
+                Assert.That(view, Is.Not.Null, "the tabs are a TabView");
+                Assert.That(view.activeTab?.userData, Is.EqualTo(tab), "the asked-for tab is open");
+                Assert.That(view.activeTab.childCount, Is.GreaterThan(0), tab + " has its page");
+                Assert.That(view.activeTab.tabHeader.ClassListContains("os-selected"), Is.True, tab + " is lit");
             }
+        }
+
+        [Test]
+        public void TheNewGamePageOpensTheAskedForMapSource()
+        {
+            foreach (NewGamePage.Source source in System.Enum.GetValues(typeof(NewGamePage.Source)))
+            {
+                var page = new NewGamePage(() => new VisualElement(), source);
+                TabView view = page.Root.Q<TabView>();
+                Assert.That(view.activeTab?.userData, Is.EqualTo(source));
+                Assert.That(view.Query<Tab>().ToList().Count(t => t.childCount > 0), Is.EqualTo(1), "only the open tab has a page");
+            }
+
+            var switching = new NewGamePage(() => new VisualElement(), NewGamePage.Source.RealPlace);
+            switching.ShowSource(NewGamePage.Source.Existing);
+            Assert.That(switching.Root.Q<TabView>().activeTab.userData, Is.EqualTo(NewGamePage.Source.Existing));
         }
     }
 }

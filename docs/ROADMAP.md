@@ -80,6 +80,17 @@ pieces that make it up. Names in **bold** are other systems in this list.
 - **Content definitions.** Every road type, building, vehicle, utility and
   policy is a data definition (ScriptableObject at first, a loadable file
   format later) referenced by id. Prerequisite for **Modding**.
+- **Asset dates** (Tiago, 23 November 2026). Every asset carries two dates
+  in its metadata: when it became available and when it was discontinued
+  (none if it still is). Against the game calendar they decide what can be
+  built, bought or grown at a given date: a 1960s start has no LED street
+  lamps or battery buses, and a discontinued model stops appearing in new
+  construction and new orders, while what is already standing or running
+  stays until replaced. Both dates can be overridden under special
+  conditions, to be defined later (see open questions). **Needs** **Time
+  and calendar** and **Content definitions**; affects **Mod packages**
+  (the `asset.toml` keys) and every system that offers assets to choose
+  from.
 - **Simulation scale and level of detail.** How many agents run at full
   detail, and how far-away parts of a 200 km map are simulated more coarsely.
   Shapes every agent system (see open questions).
@@ -115,7 +126,72 @@ pieces that make it up. Names in **bold** are other systems in this list.
   gas, groundwater, geothermal heat). Found by survey, extracted by
   industry. **Needs** geology.
 - **Environment fields.** Pollution (air, ground, water, noise), land value,
-  green cover, as rasters at a coarse resolution over the map.
+  green cover, as rasters over the map, each at its own resolution (see
+  "Map layers at their own resolution" below).
+- **Adaptive terrain resolution** (Tiago's idea, 23 November 2026, after
+  how H.265 splits a picture into blocks of different sizes). The ground is
+  8 m cells today, so embankments, cuttings, kerbs and building plinths are
+  blurred over 8 m. A third, sparse **detail layer** would split cells into
+  4, 2 or 1 m only where something is built (road edges, kerbs, embankments,
+  building pads, retaining walls), as a quadtree, stored in small tiles
+  (about 64 m) made on demand; the rest of the map stays at 8 m. A new tile
+  starts as the 8 m surface interpolated, so nothing jumps. `HeightAt` reads
+  the detail first, so everything that reads the ground (vehicles,
+  utilities, the underground view, terraforming costs) gets the finer ground
+  unchanged. The terrain renderer's chunk quadtree gains 4, 2 and 1 m
+  levels, entered only where detail exists (skirts already hide the cracks
+  between levels). Road grading, building pads and the terraform brush
+  write at their own scale. Caveats: it adds resolution to edits, not to
+  the data (Copernicus GLO-30 is about 30 m); 1 m only within a few metres
+  of what needs it, 2 to 4 m around (a fully built 5 by 5 km city at 1 m
+  everywhere would be about 100 MB of heights); it changes the save format
+  and the simulation reads it, so it must be saved and deterministic (it
+  comes only from player actions). Steps, each testable: the layer,
+  `HeightAt` and saving; the renderer's finer levels; road grading and
+  building pads writing to it; the terraform brush picking its resolution.
+  **Needs** the map layer system. Shares its sparse, multi-resolution
+  storage with the next item.
+- **Map layers at their own resolution** (Tiago's idea, 23 November 2026).
+  Layers already choose a coarser cell than the terrain (geology 64 m, the
+  land-use plan 16 m, zoning 8 m: `CategoryLayer`'s cell factor, a power of
+  two of 1 or more, kept in the map file). To be added: a factor below 1
+  (a signed power of two, down to 1 m), stored sparsely so a fine layer
+  exists only where there is something to hold; and **number layers**
+  beside today's category layers, with values blended between cells, for
+  the fields below. Layers that can be worked out from the city are rebuilt
+  and never saved; only what players do and what changes slowly is saved.
+  Proposed layers:
+
+  | Layer | Kind | Resolution | Stored or worked out | Why |
+  | --- | --- | --- | --- | --- |
+  | Terrain height | number | 8 m, finer near construction | stored | adaptive terrain, above |
+  | Geology (rock and soil) | category | 64 m | stored | survey data is far coarser |
+  | Natural resources (aggregates, clay, ore, timber) | number per resource | 32 m | stored, used up by extraction | deposits are large |
+  | Groundwater table | number | 64 m | stored (exists) | moves slowly, over large areas |
+  | Soil fertility | number | 32 m | stored, worn down by farming and pollution | field-sized |
+  | Surface water (sea, rivers, lakes) | category and depth | 8 m | stored | must match the terrain |
+  | Land-use plan | category | 16 m | stored (exists) | a planning instrument, drawn broadly |
+  | Zoning | category | 8 m | stored (exists) | plots are 10 to 20 m |
+  | Protected areas (heritage, nature, flood plain) | category | 16 m | stored | legal boundaries |
+  | Height limits (airport cones, protected views) | number | 32 m | stored | smooth surfaces |
+  | Air pollution | number | 32 m | simulated, carried by the wind | disperses over hundreds of metres |
+  | Noise | number | 8 m; 2 m in a strip along roads and rail | worked out from traffic | falls off within metres of a road: the one layer that needs to be finer than 8 m |
+  | Ground contamination | number | 16 m | stored, slow to clear | old industry and leaks, plot-sized |
+  | Tree cover and green space | number | 8 m | worked out from props and parks | feeds heat and wellbeing |
+  | Heat island | number | 32 m | worked out from paving and greenery | a climate-scale effect |
+  | Flood depth | number | 8 m | simulated (part exists) | must match the terrain |
+  | Landslide risk | number | 16 m | worked out from slope and geology | slope-driven |
+  | Fire spread risk | number | 16 m | worked out from density and greenery | block-scale |
+  | Land value | number | 8 m | simulated, read per plot | changes between plots, at corners and with frontage |
+  | Accessibility (jobs within 30 minutes, by car, transit, walking) | number per mode | 32 m | worked out from the networks | drives land value and demand; expensive, so coarse |
+  | Service coverage (schools, health, police, fire) | number per service | 32 m | worked out from distance along the networks | catchments are hundreds of metres |
+  | Crime | number | 32 m | simulated | neighbourhood-scale |
+  | Wellbeing | per household, not a grid | — | simulated | shown as a map mode, blended from the homes |
+
+  The ones play turns on most are land value, noise, air pollution,
+  accessibility and service coverage. **Needs** the map layer system; the
+  worked-out layers need the systems they come from (traffic, services,
+  props).
 
 ### Transport networks
 
@@ -650,6 +726,9 @@ Answers move to Decisions as they are made.
 
 ### Systems
 - The exact list of achievements and what each allows (with M3).
+- Asset dates: the special conditions under which an asset's available and
+  discontinued dates are overridden, and who may override them (scenario
+  settings, a cheat chosen at the start, a policy, a mod, an achievement?).
 
 ### Platform
 - Where are mods shared: self-hosted (likely), Steam Workshop, mod.io?

@@ -7,6 +7,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 
 namespace OpenSkylines.Presentation.Sky
 {
@@ -14,8 +15,10 @@ namespace OpenSkylines.Presentation.Sky
     /// Street lamps along every road: a pole at the pavement edge every
     /// <see cref="Spacing"/> metres, staggered from side to side, with an arm
     /// over the carriageway, at real size (8 m high, as EN 13201 residential
-    /// streets). At dusk the lamps glow and throw a pool of warm light on the
-    /// road. Instanced: no GameObject per lamp. Reads the road graph, never
+    /// streets). At dusk the lamps glow and throw a pool of warm light on
+    /// whatever lies under them (a light volume reading the scene depth, so
+    /// the light follows the road over slopes, kerbs and junctions with no
+    /// seams between segments). Instanced: no GameObject per lamp. Reads the road graph, never
     /// writes it.
     /// </summary>
     public sealed class StreetLampPresenter : MonoBehaviour
@@ -32,10 +35,14 @@ namespace OpenSkylines.Presentation.Sky
         /// <summary>How far the arm reaches over the road from the pole, metres.</summary>
         public const float ArmReach = 1.6f;
 
-        const float PoolRadius = 11f;
+        const float PoolRadius = 12f;
+
+        /// <summary>The pool's light volume reaches this far below the road and up to the lamp head.</summary>
+        const float PoolBelow = 3f;
         const float HeadGlowRadius = 1.4f;
 
-        Mesh m_Pole, m_Quad;
+        Mesh m_Pole, m_Quad, m_Box;
+        Camera m_DepthCamera;
         Material m_PoleMaterial, m_PoolMaterial, m_HeadMaterial;
         readonly List<Matrix4x4> m_Poles = new List<Matrix4x4>();
         readonly List<Matrix4x4> m_Pools = new List<Matrix4x4>();
@@ -51,9 +58,10 @@ namespace OpenSkylines.Presentation.Sky
         {
             m_Pole = BuildPoleMesh();
             m_Quad = BuildQuad();
+            m_Box = BuildBox();
             m_PoleMaterial = CityMaterials.Lit(new Color(0.24f, 0.25f, 0.27f), 0.3f);
             Shader glow = Resources.Load<Shader>("Shaders/LampGlow");
-            m_PoolMaterial = new Material(glow) { name = "Lamp pool", enableInstancing = true };
+            m_PoolMaterial = new Material(Resources.Load<Shader>("Shaders/LampPool")) { name = "Lamp pool", enableInstancing = true };
             m_PoolMaterial.SetColor("_Color", new Color(1f, 0.78f, 0.52f));
             m_PoolMaterial.SetFloat("_Intensity", 0.22f);
             m_PoolMaterial.SetFloat("_Falloff", 1.6f);
@@ -68,6 +76,8 @@ namespace OpenSkylines.Presentation.Sky
         {
             Destroy(m_Pole);
             Destroy(m_Quad);
+            Destroy(m_Box);
+            UseDepth(false);
             Destroy(m_PoolMaterial);
             Destroy(m_HeadMaterial);
         }
@@ -75,17 +85,42 @@ namespace OpenSkylines.Presentation.Sky
         void LateUpdate()
         {
             Rebuild();
+            bool lit = SkyPresenter.StreetLights > 0.01f && m_Poles.Count > 0;
+            UseDepth(lit);
             if (m_Poles.Count == 0)
             {
                 return;
             }
 
             Draw(m_Pole, m_PoleMaterial, m_Poles, ShadowCastingMode.On);
-            if (SkyPresenter.StreetLights > 0.01f)
+            if (lit)
             {
-                Draw(m_Quad, m_PoolMaterial, m_Pools, ShadowCastingMode.Off);
+                Draw(m_Box, m_PoolMaterial, m_Pools, ShadowCastingMode.Off);
                 Draw(m_Quad, m_HeadMaterial, m_Heads, ShadowCastingMode.Off);
             }
+        }
+
+        /// <summary>
+        /// The pools read the camera's depth texture, which costs a little, so
+        /// the main camera asks for it only while the lamps are lit.
+        /// </summary>
+        void UseDepth(bool on)
+        {
+            Camera camera = on ? Camera.main : m_DepthCamera;
+            if (camera == null || (on && m_DepthCamera == camera))
+            {
+                return;
+            }
+
+            if (on && m_DepthCamera != null)
+            {
+                UseDepth(false);    // the main camera changed
+            }
+
+            // The renderer copies the depth after opaques (OpenSkylines_URP_Renderer), so the pools, drawn with the transparents, can read it.
+            camera.GetUniversalAdditionalCameraData().requiresDepthOption = on ? CameraOverrideOption.On : CameraOverrideOption.UsePipelineSettings;
+
+            m_DepthCamera = on ? camera : null;
         }
 
         static void Draw(Mesh mesh, Material material, List<Matrix4x4> matrices, ShadowCastingMode shadows)
@@ -167,7 +202,10 @@ namespace OpenSkylines.Presentation.Sky
                     float3 head = pole - right * ArmReach;
                     float roadHeight = MapSession.GroundHeight(head.x, head.z);
                     m_Heads.Add(Matrix4x4.TRS(new Vector3(head.x, ground + HeadHeight - 0.2f, head.z), Quaternion.identity, Vector3.one * HeadGlowRadius));
-                    m_Pools.Add(Matrix4x4.TRS(new Vector3(head.x, roadHeight + 0.35f, head.z), Quaternion.Euler(90f, 0f, 0f), Vector3.one * PoolRadius));
+                    // A box from below the road up to the lamp head, the pool's radius across.
+                    float top = ground + HeadHeight, bottom = roadHeight - PoolBelow;
+                    m_Pools.Add(Matrix4x4.TRS(new Vector3(head.x, (top + bottom) * 0.5f, head.z), Quaternion.identity,
+                        new Vector3(PoolRadius, (top - bottom) * 0.5f, PoolRadius)));
                 }
             }
         }
@@ -181,6 +219,21 @@ namespace OpenSkylines.Presentation.Sky
             mesh.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
             mesh.RecalculateBounds();
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * 4f);
+            return mesh;
+        }
+
+        /// <summary>A cube from -1 to 1, for the pools' light volumes.</summary>
+        static Mesh BuildBox()
+        {
+            var vertices = new List<Vector3>();
+            var normals = new List<Vector3>();
+            var triangles = new List<int>();
+            AddBox(vertices, normals, triangles, Vector3.zero, Vector3.one * 2f);
+            var mesh = new Mesh { name = "Light volume" };
+            mesh.SetVertices(vertices);
+            mesh.SetNormals(normals);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateBounds();
             return mesh;
         }
 

@@ -78,6 +78,19 @@ MATERIALS = {
     # Car parks and depots.
     "asphalt": (0.17, 0.17, 0.18, 0.0, 0.95),
     "paving": (0.70, 0.66, 0.60, 0.0, 0.95),
+    # Utility works (europe_utilities.py).
+    "water": (0.16, 0.34, 0.42, 0.0, 0.08),
+    "water_dark": (0.20, 0.26, 0.22, 0.0, 0.12),
+    "grass": (0.38, 0.52, 0.26, 0.0, 0.95),
+    "fence": (0.42, 0.45, 0.46, 0.6, 0.5),
+    # Road signs: retroreflective sheeting on aluminium (europe_signs.py).
+    "sign_white": (0.94, 0.94, 0.92, 0.0, 0.35),
+    "sign_red": (0.76, 0.06, 0.08, 0.0, 0.35),
+    "sign_blue": (0.05, 0.27, 0.62, 0.0, 0.35),
+    "sign_yellow": (0.98, 0.76, 0.05, 0.0, 0.35),
+    "sign_black": (0.05, 0.05, 0.06, 0.0, 0.5),
+    "sign_green": (0.05, 0.55, 0.25, 0.0, 0.35),
+    "sign_back": (0.62, 0.64, 0.65, 0.7, 0.5),
 }
 
 

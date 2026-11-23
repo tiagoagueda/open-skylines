@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Utilities;
+using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Utilities;
@@ -9,6 +12,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
+using NVector3 = System.Numerics.Vector3;
 
 namespace OpenSkylines.Presentation.Utilities
 {
@@ -61,7 +65,13 @@ namespace OpenSkylines.Presentation.Utilities
         Mesh m_Mesh;
         Material[] m_Lit;
         Material[] m_Unlit;
-        (uint, uint, uint, UtilityOverlay) m_Built = (uint.MaxValue, 0, 0, UtilityOverlay.Off);
+        (uint, uint, uint, UtilityOverlay, int) m_Built = (uint.MaxValue, 0, 0, UtilityOverlay.Off, -1);
+
+        /// <summary>Facilities drawn as their model from core.europe-utilities: model, where, turned how far (degrees).</summary>
+        readonly List<(uint key, Vector3 position, float yaw)> m_Models = new List<(uint, Vector3, float)>();
+
+        /// <summary>The package whose models stand in for the facility boxes (Tools/assets/europe_utilities.py).</summary>
+        public const string ModelPackage = "core.europe-utilities";
 
         void Awake()
         {
@@ -88,11 +98,16 @@ namespace OpenSkylines.Presentation.Utilities
 
             EntityManager em = world.EntityManager;
             uint version = UtilityEditor.GetNetworks(em).Version;
-            var key = (UtilityStatus.Revision, version, RoadNetworkEditor.GetVersion(em), Overlay);
+            var key = (UtilityStatus.Revision, version, RoadNetworkEditor.GetVersion(em), Overlay, AssetCatalog.Generation);
             if (key != m_Built)
             {
                 m_Built = key;
                 Rebuild(em);
+            }
+
+            foreach ((uint model, Vector3 position, float yaw) in m_Models)
+            {
+                AssetModels.Draw(model, position, yaw);
             }
 
             Material[] materials = Overlay == UtilityOverlay.Off ? m_Lit : m_Unlit;
@@ -105,6 +120,10 @@ namespace OpenSkylines.Presentation.Utilities
                 }
             }
         }
+
+        /// <summary>The model of a facility type (power.grid_hv is core.europe-utilities/power-grid-hv), or null.</summary>
+        public static CatalogAsset ModelOf(FacilityType type) =>
+            AssetCatalog.Current.Find(ModelPackage + "/" + type.Id.Replace('.', '-').Replace('_', '-'));
 
         public static float OverheadHeight(ushort rating) => rating >= 600 ? 22f : rating >= 100 ? 11f : 7f;
 
@@ -134,6 +153,7 @@ namespace OpenSkylines.Presentation.Utilities
         void Rebuild(EntityManager em)
         {
             m_Builder.Clear();
+            m_Models.Clear();
             bool overlay = Overlay != UtilityOverlay.Off;
             UtilityKind overlayKind = Overlay switch
             {
@@ -175,6 +195,14 @@ namespace OpenSkylines.Presentation.Utilities
                         {
                             bucket = Warn;
                         }
+                    }
+
+                    // Out of the map modes, a facility is drawn as its model, where the package has one.
+                    if (!overlay && type.Role != FacilityRole.Consumer && ModelOf(type) is CatalogAsset model)
+                    {
+                        float3 at = f.Position;
+                        m_Models.Add((model.Key, new Vector3(at.x, MapSession.GroundHeight(at.x, at.z), at.z), math.degrees(f.Yaw)));
+                        continue;
                     }
 
                     float side = type.Role == FacilityRole.Consumer ? type.Size * 0.8f : type.Size;
@@ -224,13 +252,24 @@ namespace OpenSkylines.Presentation.Utilities
                     {
                         float h = OverheadHeight(type.Rating);
                         bool shown = overlay && Overlay == UtilityOverlay.Power;
-                        m_Builder.AddRibbon(shown ? LoadBucket(st) : Wire, a, b, shown ? 1.5f : 0.15f, h);
-                        AddPoles(a, b, type.Rating, h);
+                        AddOverheadLine(m_Builder, Pole, a, b, type.Rating, h, shown ? LoadBucket(st) : Wire, shown ? 1.5f : 0.15f, !shown);
                     }
                     else if (overlay && type.Kind == overlayKind)
                     {
                         int bucket = BucketOf(type.Kind, st);
-                        m_Builder.AddRibbon(bucket, a, b, type.Kind == UtilityKind.Power ? 1.2f : 1.2f + type.Rating / 400f, 0.7f);
+                        float halfWidth = type.Kind == UtilityKind.Power ? 1.2f : 1.2f + type.Rating / 400f;
+                        m_Builder.AddRibbon(bucket, a, b, halfWidth, 0.7f);
+
+                        // Joined to a road's lines at a junction: draw the joint, as the underground view does.
+                        foreach (Entity end in new[] { lines[i].A, lines[i].B })
+                        {
+                            UtilityPoint point = em.GetComponentData<UtilityPoint>(end);
+                            if (point.RoadNode != Entity.Null &&
+                                Simulation.Underground.UndergroundIndex.RoadModuleEnd(em, point.RoadNode, type.Kind, type.Rating, point.Position.xz, out float3 joint, out _))
+                            {
+                                m_Builder.AddRibbon(bucket, point.Position, joint, halfWidth, 0.75f);
+                            }
+                        }
                     }
                 }
             }
@@ -357,19 +396,52 @@ namespace OpenSkylines.Presentation.Utilities
             return s.LoadPermille >= 800 ? Warn : Good;
         }
 
-        void AddPoles(float3 a, float3 b, ushort rating, float height)
+        /// <summary>
+        /// An overhead line: poles (pylons for 60 kV and up) standing on the
+        /// ground at even spacing, and the wire strung straight from the top of
+        /// one to the top of the next, so it does not follow the ground between them.
+        /// </summary>
+        /// <summary>Pieces each span's wire is drawn in, so its sag shows as a curve.</summary>
+        const int WirePieces = 8;
+
+        /// <summary>
+        /// An overhead line: poles (pylons for 60 kV and up) standing on the
+        /// ground about evenly, with more where the wire would come too near
+        /// the ground (<see cref="OverheadSpans"/>), and the wire hanging from
+        /// pole top to pole top with its sag. Shared with the placement
+        /// preview, so the line hangs there as it will once built.
+        /// </summary>
+        public static void AddOverheadLine(UtilityMeshBuilder builder, int poleBucket, float3 a, float3 b, ushort rating, float height,
+            int wireBucket, float wireHalfWidth, bool crossed)
         {
             float spacing = rating >= 600 ? 300f : rating >= 100 ? 80f : 40f;
             float width = rating >= 600 ? 8f : 0.4f;
-            float length = math.distance(a.xz, b.xz);
-            int count = math.max(1, (int)math.round(length / spacing));
             float yaw = math.atan2(b.x - a.x, b.z - a.z);
-            for (int i = 0; i <= count; i++)
+            float tautness = OverheadSpans.PowerTautness(rating);
+            List<NVector3> poles = OverheadSpans.Poles(N(a), N(b), spacing, height, OverheadSpans.PowerClearance(rating), tautness,
+                xz => MapSession.GroundHeight(xz.X, xz.Y));
+            for (int i = 0; i < poles.Count; i++)
             {
-                float3 p = math.lerp(a, b, i / (float)count);
-                m_Builder.AddBox(Pole, p, yaw, new float3(width, height + 0.5f, width * (rating >= 600 ? 0.5f : 1f)));
+                builder.AddBox(poleBucket, F(poles[i]), yaw, new float3(width, height + 0.5f, width * (rating >= 600 ? 0.5f : 1f)));
+                if (i == 0)
+                {
+                    continue;
+                }
+
+                NVector3 from = OverheadSpans.Attachment(poles[i - 1], height), to = OverheadSpans.Attachment(poles[i], height);
+                float3 previous = F(from);
+                for (int k = 1; k <= WirePieces; k++)
+                {
+                    float3 next = F(OverheadSpans.WireAt(from, to, k / (float)WirePieces, tautness));
+                    builder.AddSpan(wireBucket, previous, next, wireHalfWidth, crossed);
+                    previous = next;
+                }
             }
         }
+
+        static NVector3 N(float3 v) => new NVector3(v.x, v.y, v.z);
+
+        static float3 F(NVector3 v) => new float3(v.X, v.Y, v.Z);
 
         static int LoadBucket(in LineStatus s)
         {

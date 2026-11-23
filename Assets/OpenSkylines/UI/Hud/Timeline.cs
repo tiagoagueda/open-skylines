@@ -52,7 +52,7 @@ namespace OpenSkylines.UI
 
             // Pictograms only: importance levels, then areas; names are tooltips.
             var header = Ui.Box("os-timeline-header");
-            header.Add(new Icon(IconKind.Bell) { style = { marginRight = 8 } });
+            header.Add(new Icon(IconKind.Bell).Classes("os-lead-lg"));
             var levels = Ui.Box("os-row", "os-grow");
             var levelButtons = new List<(Importance, Button)>();
             foreach (Importance level in Enum.GetValues(typeof(Importance)))
@@ -210,7 +210,7 @@ namespace OpenSkylines.UI
                     _ => "os-note-item--info",
                 });
                 var meta = Ui.Box("os-note-meta");
-                meta.Add(new Icon(AreaIcon(n.Area)) { style = { width = 14, height = 14, marginRight = 6 }, tooltip = SettingsPage.AreaName(n.Area) });
+                meta.Add(new Icon(AreaIcon(n.Area)) { tooltip = SettingsPage.AreaName(n.Area) }.Classes("os-icon-sm", "os-lead"));
                 meta.Add(Ui.Raw(GameDates.Short(n.CalendarMs)));
                 item.Add(meta);
                 item.Add(Ui.Raw(n.Title, "os-note-title"));

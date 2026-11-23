@@ -68,6 +68,29 @@ namespace OpenSkylines.UI
                 Mathf.RoundToInt(ReferenceResolution.x / scale), Mathf.RoundToInt(ReferenceResolution.y / scale));
         }
 
+        static bool s_ShowKeyHints;
+
+        /// <summary>
+        /// Shows or hides the keyboard key beside each button that has one
+        /// (an accessibility setting, off by default; the key is always in the
+        /// button's tooltip). Applies to every document, open or opened later.
+        /// </summary>
+        public static void ApplyKeyHints(bool shown)
+        {
+            s_ShowKeyHints = shown;
+            foreach (WeakReference<VisualElement> reference in s_Roots)
+            {
+                if (reference.TryGetTarget(out VisualElement root)) root.EnableInClassList("os-show-keys", shown);
+            }
+        }
+
+        /// <summary>A tooltip that names the key too, "Bulldoze (3)", unless the name already says it.</summary>
+        public static string WithKey(string tooltip, string key)
+        {
+            if (string.IsNullOrEmpty(key) || tooltip.Contains("(" + key)) return tooltip;
+            return tooltip + " (" + key + ")";
+        }
+
         /// <summary>
         /// Creates a UI document on <paramref name="host"/> with the shared
         /// panel and stylesheet, and returns its root, ready for content.
@@ -82,6 +105,7 @@ namespace OpenSkylines.UI
             VisualElement root = document.rootVisualElement;
             root.styleSheets.Add(Style);
             root.AddToClassList("os-root");
+            root.EnableInClassList("os-show-keys", s_ShowKeyHints);
             root.pickingMode = PickingMode.Ignore;
             UiSounds.Attach(root);
 
@@ -276,17 +300,116 @@ namespace OpenSkylines.UI
             return row;
         }
 
+        /// <summary>
+        /// One choice out of a few, as UI Toolkit's <see cref="ToggleButtonGroup"/>:
+        /// joined buttons, exactly one checked. Like <see cref="Segmented{T}"/>, but
+        /// read by assistive tools and keyboard navigation as a single control;
+        /// use it for short either/or choices (left or right, off or on).
+        /// </summary>
+        public static ToggleButtonGroup ToggleGroup<T>([Localised] IReadOnlyList<(T value, string english)> options, Func<T> get, Action<T> set)
+        {
+            var group = new ToggleButtonGroup { isMultipleSelection = false, allowEmptySelection = false };
+            group.AddToClassList("os-toggle-group");
+            foreach ((T _, string english) in options)
+            {
+                var button = new Button();
+                Localise(button, english);
+                group.Add(button);
+            }
+
+            void Show()
+            {
+                T current = get();
+                var state = new ToggleButtonGroupState(0UL, options.Count);
+                for (int i = 0; i < options.Count; i++)
+                {
+                    if (EqualityComparer<T>.Default.Equals(options[i].value, current)) state[i] = true;
+                }
+
+                group.SetValueWithoutNotify(state);
+            }
+
+            group.RegisterValueChangedCallback(e =>
+            {
+                for (int i = 0; i < options.Count; i++)
+                {
+                    if (e.newValue[i])
+                    {
+                        set(options[i].value);
+                        return;
+                    }
+                }
+            });
+            Show();
+            group.userData = (Action)Show;
+            return group;
+        }
+
+        /// <summary>
+        /// Pages behind a row of tabs, as UI Toolkit's <see cref="UnityEngine.UIElements.TabView"/>.
+        /// A tab's content is built by <paramref name="fill"/> when the tab opens
+        /// and dropped when another opens, so a heavy page (the place picker's map)
+        /// costs nothing while hidden and always shows fresh values.
+        /// <paramref name="opened"/> hears which tab is open (to remember it).
+        /// </summary>
+        public static TabView TabView<T>([Localised] IReadOnlyList<(T value, string english)> tabs, T selected,
+            Action<T, VisualElement> fill, Action<T> opened = null)
+        {
+            var view = new TabView();
+            view.AddToClassList("os-tab-view");
+            var all = new List<Tab>();
+            foreach ((T value, string english) in tabs)
+            {
+                var tab = new Tab(Translations.T(english)) { userData = value };
+                all.Add(tab);
+                view.Add(tab);
+            }
+
+            Tab open = null;
+            void Open(Tab tab)
+            {
+                if (tab == null || tab == open) return;
+                open = tab;
+                foreach (Tab t in all)
+                {
+                    t.Clear();
+                    t.tabHeader.SetSelected(t == tab);
+                }
+
+                fill((T)tab.userData, tab);
+                opened?.Invoke((T)tab.userData);
+            }
+
+            view.activeTabChanged += (_, now) => Open(now);
+
+            Tab first = all.Find(t => EqualityComparer<T>.Default.Equals((T)t.userData, selected)) ?? all[0];
+            view.activeTab = first;
+            Open(first);
+            return view;
+        }
+
+        /// <summary>Opens the tab of <see cref="TabView{T}"/> that shows <paramref name="value"/>.</summary>
+        public static void OpenTab<T>(TabView view, T value)
+        {
+            foreach (Tab tab in view.Query<Tab>().ToList())
+            {
+                if (tab.userData is T v && EqualityComparer<T>.Default.Equals(v, value))
+                {
+                    view.activeTab = tab;
+                    return;
+                }
+            }
+        }
+
         /// <summary>A label and a control on one line.</summary>
         public static VisualElement Field([Localised] string englishLabel, VisualElement control)
         {
             var row = Box("os-row");
-            row.style.marginTop = 3;
-            row.style.marginBottom = 3;
+            row.AddToClassList("os-field");
             Label label = Text(englishLabel, "os-dim");
-            label.style.minWidth = 150;
-            label.style.width = 150;
+            label.AddToClassList("os-field-label");
             row.Add(label);
-            control.style.flexGrow = 1;
+            control.AddToClassList("os-grow");
             row.Add(control);
             return row;
         }
@@ -331,6 +454,7 @@ namespace OpenSkylines.UI
         {
             s_Roots.Clear();
             s_Listening = false; // Translations clears its own event
+            s_ShowKeyHints = false;
         }
 
         sealed class Original

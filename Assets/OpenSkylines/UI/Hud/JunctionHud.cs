@@ -114,7 +114,7 @@ namespace OpenSkylines.UI
         {
             m_Body.Clear();
             var header = Ui.Box("os-row");
-            header.Add(new Icon(IconKind.Junction) { style = { marginRight = 6 } });
+            header.Add(new Icon(IconKind.Junction).Classes("os-lead"));
             header.Add(Ui.Box("os-grow"));
             Entity node = NodeOf(em, pick);
             if (node != Entity.Null)
@@ -239,7 +239,7 @@ namespace OpenSkylines.UI
         {
             var row = Ui.Box("os-row", "os-junction-row");
             // An arrow pointing the way the road leaves, as seen on screen.
-            var arrow = new Icon("arrow-up-right") { style = { marginRight = 6 } };
+            var arrow = new Icon("arrow-up-right").Classes("os-lead");
             float angle = math.degrees(math.atan2(direction.x, direction.z)) - yaw - 45f;
             arrow.style.rotate = new Rotate(new Angle(angle, AngleUnit.Degree));
             row.Add(arrow);
@@ -285,7 +285,7 @@ namespace OpenSkylines.UI
         static VisualElement Stepper(string lucide, [Localised] string name, string value, System.Action less, System.Action more)
         {
             var row = Ui.Box("os-row", "os-junction-row");
-            var icon = new Icon(lucide) { style = { marginRight = 6 } };
+            var icon = new Icon(lucide).Classes("os-lead");
             Ui.LocaliseTooltip(icon, name);
             row.Add(icon);
             row.Add(Ui.IconButton(IconKind.Minus, name, less));

@@ -159,6 +159,16 @@ Electric cars are drawn as battery-car models. Not saved yet, like traffic.
 **Overhead wires** (`CrossSection.Overhead`, flags): trolleybus wires over
 driving or bus lanes, tram catenary over tram track. They are saved with the
 road and survive mirroring and reversing. Trams and trolleybuses do not run yet.
+`OverheadWirePresenter` draws them: a pair of masts on the pavements about
+every 30 m with a span wire across at 7 m (the `core.europe-catenary` span pole, or plain boxes without the pack), a tram contact wire over each
+tram track at 6 m, and twin trolleybus wires 0.6 m apart over the kerbside
+lane each way at 5.8 m. The wires sag between masts (`OverheadSpans`, the
+same rule as power lines), and where the street rises under a span so the
+wire would come nearer than 5.5 m to the carriageway, another mast pair goes
+up where it comes closest. Power lines follow the same rule with their own
+clearance by voltage (5.5 m low, 6 m medium, 7 m from 60 kV) and sag
+(slacker at low voltage), poles added where a span would cross a rise too
+low; the placement preview shows the poles and sag the line will have.
 **Commands**: `BuildRoadCommand(curve, section)` builds with a cross-section
 (null for the default preset); `SetCrossSectionCommand(point, section)` changes
 the road nearest a point in place. A wider road grades more ground through

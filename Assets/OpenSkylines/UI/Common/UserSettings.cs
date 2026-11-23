@@ -28,6 +28,9 @@ namespace OpenSkylines.UI
         public float UiScale = 1f;
         public bool Fullscreen = true;
 
+        /// <summary>Accessibility: shows the keyboard key beside each button that has one. Off by default (the tooltips always name it).</summary>
+        public bool ShowKeyHints;
+
         // Graphics.
         /// <summary>Quality level by name (Unity quality settings); empty for the project's default.</summary>
         public string Quality = string.Empty;
@@ -227,6 +230,7 @@ namespace OpenSkylines.UI
 
             DisplayUnits.System = Units;
             Ui.ApplyScale(UiScale);
+            Ui.ApplyKeyHints(ShowKeyHints);
             if (window && !Application.isEditor)
             {
                 FullScreenMode mode = Fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;

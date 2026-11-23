@@ -124,6 +124,30 @@ namespace OpenSkylines.UI
 
             Register(new ConsoleCommand
             {
+                Name = "debug", Usage = "[on|off]",
+                Help = "Shows or hides the developer overlay (frame time, tick, map, terrain streaming), like F3; without an argument, switches it.",
+                Run = args =>
+                {
+                    bool on = !Presentation.Debugging.SimDebugOverlay.Visible;
+                    if (args.Length > 0)
+                    {
+                        bool? chosen = args[0].ToLowerInvariant() switch
+                        {
+                            "on" or "show" or "1" or "true" => true,
+                            "off" or "hide" or "0" or "false" => false,
+                            _ => null,
+                        };
+                        if (chosen == null) return Translations.T("Use: debug, debug on or debug off.");
+                        on = chosen.Value;
+                    }
+
+                    Presentation.Debugging.SimDebugOverlay.Visible = on;
+                    return on ? Translations.T("Developer overlay shown (F3 hides it).") : Translations.T("Developer overlay hidden (F3 shows it).");
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
                 Name = "cheats", Usage = "[on|off]", Help = "Shows or hides the cheats on the new-game screen.",
                 Run = args =>
                 {
@@ -168,7 +192,7 @@ namespace OpenSkylines.UI
 
             Register(new ConsoleCommand
             {
-                Name = "speed", Usage = "<1-16>", Help = "Sets the game speed on this computer (1, 2 and 4 are on the top bar).",
+                Name = "speed", Usage = "<1-16>", Help = "Sets the game speed on this computer (the top bar's speed button cycles through pause, 1, 2 and 4).",
                 Run = args =>
                 {
                     if (args.Length == 0 || !int.TryParse(args[0].TrimEnd('x', '×'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int speed))

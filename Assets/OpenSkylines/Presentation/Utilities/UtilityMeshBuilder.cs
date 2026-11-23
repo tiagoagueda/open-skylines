@@ -81,10 +81,39 @@ namespace OpenSkylines.Presentation.Utilities
             }
         }
 
-        /// <summary>A box standing on the ground: <paramref name="size"/> is width (x), height and depth (z) before the yaw.</summary>
-        public void AddBox(int bucket, float3 centre, float yaw, float3 size)
+        /// <summary>
+        /// A straight span from <paramref name="a"/> to <paramref name="b"/> in
+        /// the air (an overhead wire between two poles): it does not follow the
+        /// ground. A flat band, plus an upright one when <paramref name="crossed"/>,
+        /// so a thin wire shows from the side as well as from above.
+        /// </summary>
+        public void AddSpan(int bucket, float3 a, float3 b, float halfWidth, bool crossed)
         {
-            float ground = Ground(centre.xz);
+            float3 d = b - a;
+            float2 flat = d.xz;
+            if (math.lengthsq(flat) < 1e-4f)
+            {
+                return;
+            }
+
+            float2 dir = math.normalize(flat);
+            var right = new Vector3(dir.y, 0f, -dir.x) * halfWidth;
+            Vector3 p0 = a, p1 = b;
+            Quad(bucket, p0 - right, p1 - right, p1 + right, p0 + right, Vector3.up);
+            if (crossed)
+            {
+                var up = new Vector3(0f, halfWidth, 0f);
+                Quad(bucket, p0 - up, p1 - up, p1 + up, p0 + up, right.normalized);
+            }
+        }
+
+        /// <summary>A box standing on the ground: <paramref name="size"/> is width (x), height and depth (z) before the yaw.</summary>
+        public void AddBox(int bucket, float3 centre, float yaw, float3 size) => AddBoxAt(bucket, centre, Ground(centre.xz), yaw, size);
+
+        /// <summary>A box whose base is at height <paramref name="baseY"/> (a mast on a bridge deck stands on the deck, not the ground).</summary>
+        public void AddBoxAt(int bucket, float3 centre, float baseY, float yaw, float3 size)
+        {
+            float ground = baseY;
             quaternion q = quaternion.RotateY(yaw);
             float3 h = size * 0.5f;
             Vector3 P(float x, float y, float z)

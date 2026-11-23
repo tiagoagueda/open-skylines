@@ -84,7 +84,7 @@ namespace OpenSkylines.UI
         {
             m_Root = Ui.Box("os-panel", "os-lines", "os-col", "os-hidden");
             var header = Ui.Box("os-row", "os-lines-header");
-            header.Add(new Icon(IconKind.BusLine) { style = { marginRight = 8 } });
+            header.Add(new Icon(IconKind.BusLine).Classes("os-lead-lg"));
             m_List = Ui.Box("os-row", "os-lines-list", "os-grow");
             header.Add(m_List);
             header.Add(Ui.IconButton(IconKind.Plus, "New line: click a depot, then the stops in order, then Enter", NewLine));
@@ -286,7 +286,7 @@ namespace OpenSkylines.UI
             chip.AddToClassList("os-line-chip");
             chip.SetSelected(number == m_Selected);
             chip.style.backgroundColor = ColourOf(number);
-            chip.Add(new Icon(ModeIcon(info.Type)) { style = { width = 14, height = 14, marginRight = 3 } });
+            chip.Add(new Icon(ModeIcon(info.Type)).Classes("os-icon-sm", "os-lead-sm"));
             chip.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-chip-number"));
             chip.tooltip = Translations.T("Line {0}: {1}", number, Translations.T(info.Type.Name));
             return chip;
@@ -308,7 +308,7 @@ namespace OpenSkylines.UI
             var head = Ui.Box("os-row", "os-lines-section");
             var badge = Ui.Box("os-row", "os-line-badge");
             badge.style.backgroundColor = ColourOf(number);
-            badge.Add(new Icon(ModeIcon(info.Type)) { style = { marginRight = 4 } });
+            badge.Add(new Icon(ModeIcon(info.Type)).Classes("os-lead-sm"));
             badge.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-badge-number"));
             badge.tooltip = Translations.T("Line {0}", number);
             head.Add(badge);
@@ -356,7 +356,7 @@ namespace OpenSkylines.UI
             var fleet = Ui.Box("os-row", "os-lines-section");
             fleet.Add(Ui.IconButton(IconKind.Minus, "One vehicle fewer", () => CommandQueue.Enqueue(new SetBusLineBusesCommand(number, Math.Max(1, info.Line.Buses - 1)))));
             var count = Ui.Box("os-row", "os-lines-stat");
-            count.Add(new Icon(ModeIcon(info.Type)) { style = { marginRight = 4 } });
+            count.Add(new Icon(ModeIcon(info.Type)).Classes("os-lead-sm"));
             count.Add(Ui.Raw(info.Line.Buses.ToString(Translations.Culture), "os-stat-value"));
             count.tooltip = Translations.T("Vehicles on the line: {0}", info.Line.Buses);
             fleet.Add(count);
@@ -365,7 +365,7 @@ namespace OpenSkylines.UI
             {
                 var need = Ui.Box("os-row", "os-lines-stat");
                 bool short_ = info.Line.Buses < current.Vehicles;
-                need.Add(new Icon(short_ ? IconKind.Warning : IconKind.Check) { style = { marginRight = 4 } });
+                need.Add(new Icon(short_ ? IconKind.Warning : IconKind.Check).Classes("os-lead-sm"));
                 need.Add(Ui.Raw(current.Vehicles.ToString(Translations.Culture), "os-stat-value"));
                 need.EnableInClassList("os-lines-warn", short_);
                 need.tooltip = current.RangeVehicles > current.PeakVehicles
@@ -373,7 +373,7 @@ namespace OpenSkylines.UI
                     : Translations.T("The timetable needs {0} in service at peak; with fewer, vehicles come less often", current.PeakVehicles);
                 fleet.Add(need);
                 var round = Ui.Box("os-row", "os-lines-stat");
-                round.Add(new Icon(IconKind.Clock) { style = { marginRight = 4 } });
+                round.Add(new Icon(IconKind.Clock).Classes("os-lead-sm"));
                 round.Add(Ui.Raw(Translations.T("{0} min", DisplayUnits.Number(current.CycleSeconds / 60.0, "0")), "os-stat-value"));
                 round.tooltip = Translations.T("One round with stops and rests: {0} km", DisplayUnits.Number(info.Geometry.RoundKm, "0.0"));
                 fleet.Add(round);
@@ -397,7 +397,7 @@ namespace OpenSkylines.UI
         static VisualElement SectionTitle(IconKind icon, [Localised] string tooltip)
         {
             var row = Ui.Box("os-row", "os-lines-title");
-            row.Add(new Icon(icon) { style = { width = 16, height = 16 } });
+            row.Add(new Icon(icon).Classes("os-icon-md"));
             row.Add(Ui.Box("os-lines-rule", "os-grow"));
             Ui.LocaliseTooltip(row, tooltip);
             return row;
@@ -419,7 +419,7 @@ namespace OpenSkylines.UI
             card.SetSelected(chosen);
             var top = Ui.Box("os-row");
             top.Add(new Icon(ModeIcon(t)));
-            if (t.IsElectric) top.Add(new Icon(IconKind.Electric) { style = { width = 14, height = 14 } });
+            if (t.IsElectric) top.Add(new Icon(IconKind.Electric).Classes("os-icon-sm"));
             top.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
             card.Add(top);
             card.Add(Figure(IconKind.Residents, DisplayUnits.Count(t.Capacity)));
@@ -443,7 +443,7 @@ namespace OpenSkylines.UI
         static VisualElement Figure(IconKind icon, string value)
         {
             var row = Ui.Box("os-row", "os-vehicle-card-figure");
-            row.Add(new Icon(icon) { style = { width = 14, height = 14, marginRight = 4 } });
+            row.Add(new Icon(icon).Classes("os-icon-sm", "os-lead-sm"));
             row.Add(Ui.Raw(value));
             return row;
         }
@@ -491,7 +491,7 @@ namespace OpenSkylines.UI
             if (periods.Count == 0)
             {
                 var none = Ui.Box("os-row", "os-lines-section");
-                none.Add(new Icon(IconKind.Ban) { style = { marginRight = 6 } });
+                none.Add(new Icon(IconKind.Ban).Classes("os-lead"));
                 none.Add(Ui.IconButton(IconKind.Plus, "Run from 7 to 20, hourly", () => Edit(number, shown, t => t.SetPeriods(m_Day, new[] { new ServicePeriod(7 * 60, 20 * 60, 60 * 60) }))));
                 Ui.LocaliseTooltip(none, "No service on this day");
                 m_Detail.Add(none);
@@ -512,7 +512,7 @@ namespace OpenSkylines.UI
                 row.Add(Ui.Box("os-lines-gap"));
                 row.Add(Small(IconKind.Plus, "More often", () => Edit(number, shown, t => t.SetHeadway(m_Day, index, Timetable.StepHeadway(p.HeadwaySeconds, true)))));
                 var every = Ui.Box("os-row", "os-timetable-every");
-                every.Add(new Icon(IconKind.Wait) { style = { width = 14, height = 14, marginRight = 3 } });
+                every.Add(new Icon(IconKind.Wait).Classes("os-icon-sm", "os-lead-sm"));
                 every.Add(Ui.Raw(p.HeadwaySeconds > 0 ? Translations.T("{0} min", DisplayUnits.Number(p.HeadwaySeconds / 60.0, "0.#")) : "–", "os-stat-value"));
                 every.tooltip = p.HeadwaySeconds > 0 ? Translations.T("A vehicle every {0} minutes", DisplayUnits.Number(p.HeadwaySeconds / 60.0, "0.#")) : Translations.T("No service in this period");
                 row.Add(every);
@@ -756,7 +756,7 @@ namespace OpenSkylines.UI
         static VisualElement Tile(VisualElement parent, IconKind icon, string text, [Localised] string tooltip)
         {
             var tile = Ui.Box("os-row", "os-people-tile");
-            tile.Add(new Icon(icon) { style = { marginRight = 5 } });
+            tile.Add(new Icon(icon).Classes("os-lead-sm"));
             tile.Add(Ui.Raw(text, "os-stat-value"));
             tile.tooltip = Translations.T(tooltip);
             parent.Add(tile);

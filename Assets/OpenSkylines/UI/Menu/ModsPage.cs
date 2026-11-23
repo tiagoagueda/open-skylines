@@ -24,7 +24,7 @@ namespace OpenSkylines.UI
 
             var status = Ui.Raw(string.Empty, "os-note");
             var list = new ScrollView(ScrollViewMode.Vertical);
-            list.style.marginTop = 10;
+            list.AddToClassList("os-mt-m");
 
             var toolbar = Ui.Box("os-row").With(
                 Ui.Button("Open the mods folder", () =>

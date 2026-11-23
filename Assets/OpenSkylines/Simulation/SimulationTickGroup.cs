@@ -80,6 +80,50 @@ namespace OpenSkylines.Simulation
             Paused = false;
         }
 
+        /// <summary>
+        /// The top bar's one speed button: paused, then each of <see cref="Steps"/>,
+        /// then paused again (<paramref name="direction"/> -1 goes the other way).
+        /// A speed set from the console off the steps (8, 16) counts as the
+        /// nearest step below it.
+        /// </summary>
+        public static void Cycle(int direction)
+        {
+            int position = Paused ? 0 : 1 + StepIndex(s_Multiplier);
+            int count = Steps.Length + 1;
+            position = ((position + System.Math.Sign(direction)) % count + count) % count;
+            if (position == 0)
+            {
+                Paused = true;
+                return;
+            }
+
+            s_Multiplier = Steps[position - 1];
+            Paused = false;
+        }
+
+        /// <summary>What <see cref="Cycle"/> would choose next, without changing anything: null for paused, else the multiplier.</summary>
+        public static int? CycleTarget(int direction)
+        {
+            bool paused = Paused;
+            int multiplier = s_Multiplier;
+            Cycle(direction);
+            int? target = Paused ? (int?)null : s_Multiplier;
+            Paused = paused;
+            s_Multiplier = multiplier;
+            return target;
+        }
+
+        static int StepIndex(int multiplier)
+        {
+            int index = 0;
+            for (int i = 0; i < Steps.Length; i++)
+            {
+                if (Steps[i] <= multiplier) index = i;
+            }
+
+            return index;
+        }
+
         public static void Reset()
         {
             s_Multiplier = 1;

@@ -97,5 +97,31 @@ namespace OpenSkylines.Tests
             Assert.That(GameSpeed.Multiplier, Is.EqualTo(2));
             GameSpeed.Reset();
         }
+
+        [Test]
+        public void TheSpeedButtonCyclesThroughPauseAndEverySpeed()
+        {
+            GameSpeed.Reset();
+            GameSpeed.Cycle(+1);
+            Assert.That(GameSpeed.Paused, Is.False);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(2));
+            GameSpeed.Cycle(+1);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(4));
+            GameSpeed.Cycle(+1);
+            Assert.That(GameSpeed.Paused, Is.True, "after the fastest comes pause");
+            GameSpeed.Cycle(+1);
+            Assert.That(GameSpeed.Paused, Is.False);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(1), "after pause comes 1x");
+
+            GameSpeed.Cycle(-1);
+            Assert.That(GameSpeed.Paused, Is.True, "backwards from 1x is pause");
+            Assert.That(GameSpeed.CycleTarget(-1), Is.EqualTo(4), "and backwards from pause is the fastest");
+            Assert.That(GameSpeed.Paused, Is.True, "CycleTarget changes nothing");
+
+            GameSpeed.Paused = false;
+            GameSpeed.Multiplier = 16; // console speed off the steps counts as 4x
+            Assert.That(GameSpeed.CycleTarget(+1), Is.Null);
+            GameSpeed.Reset();
+        }
     }
 }

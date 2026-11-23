@@ -181,11 +181,36 @@ namespace OpenSkylines.Presentation.Traffic
             return result.ToArray();
         }
 
+        // The traffic signal model (core.europe-city/traffic-signal, Tools/assets/europe_city.py):
+        // a post, its head facing +Z, lamps 0.1 m across at these heights, 0.37 m in front of the post.
+        const float RedLamp = 3.25f, AmberLamp = 2.95f, GreenLamp = 2.65f, LampForward = 0.42f, LampSize = 0.2f;
+
+        /// <summary>How far beyond the outermost lane's centre the post stands, on the kerb side.</summary>
+        const float PostFromLane = 2.6f;
+
+        readonly Dictionary<long, (float3 end, float2 heading, float side, bool go)> m_Approaches = new();
+        CatalogAsset m_Signal;
+        int m_SignalFor = -1;
+
+        /// <summary>
+        /// One traffic signal per road arriving at a signalled junction: the
+        /// package's model on the kerb side of the outermost lane, at the stop
+        /// line, facing the drivers, with the lamp of its phase lit (green or
+        /// amber if any lane of the road may go, else red). While no model is
+        /// loaded, a coloured box stands in where the head would be.
+        /// </summary>
         void DrawSignals(TrafficSim sim)
         {
             m_Green.Clear();
             m_Amber.Clear();
             m_Red.Clear();
+            if (m_SignalFor != AssetCatalog.Generation)
+            {
+                m_Signal = AssetCatalog.Current.FindLoose("traffic-signal");
+                m_SignalFor = AssetCatalog.Generation;
+            }
+
+            bool driveOnLeft = Core.Setup.GameSetup.Current.TrafficSides.Road == Core.Setup.TrafficSide.Left;
             TrafficNetwork network = sim.Network;
             foreach (Intersection node in network.Intersections)
             {
@@ -195,18 +220,57 @@ namespace OpenSkylines.Presentation.Traffic
                 }
 
                 (int stage, SignalPhase phase, _) = node.Signals.StateAt(sim.Tick);
+                m_Approaches.Clear();
                 foreach (int laneId in network.IncomingLanes(node.Id))
                 {
+                    Lane lane = network.Lanes[laneId];
+                    if (lane.IsWalkway || lane.Kind == LaneKind.Parking)
+                    {
+                        continue;
+                    }
+
                     bool go = false;
-                    foreach (int turn in network.Lanes[laneId].TurnsAtEnd)
+                    foreach (int turn in lane.TurnsAtEnd)
                     {
                         go |= node.Signals.Allows(stage, turn, out _);
                     }
 
-                    float3 p = network.Lanes[laneId].Path.End;
-                    p.y = MapSession.GroundHeight(p.x, p.z) + 4f;
-                    var m = Matrix4x4.TRS(p, Quaternion.identity, Vector3.one * 0.6f);
-                    (phase == SignalPhase.Amber && go ? m_Amber : phase == SignalPhase.Green && go ? m_Green : m_Red).Add(m);
+                    // The kerb side of travel: right where traffic keeps right.
+                    float2 heading = math.normalizesafe(lane.Path.EndHeading, new float2(0f, 1f));
+                    float2 kerb = driveOnLeft ? new float2(-heading.y, heading.x) : new float2(heading.y, -heading.x);
+                    float side = math.dot(lane.Path.End.xz, kerb);
+                    // The post goes by the lane nearest the kerb; the road may go if any of its lanes may.
+                    if (m_Approaches.TryGetValue(lane.RoadId, out var approach))
+                    {
+                        go |= approach.go;
+                        if (side <= approach.side)
+                        {
+                            m_Approaches[lane.RoadId] = (approach.end, approach.heading, approach.side, go);
+                            continue;
+                        }
+                    }
+
+                    m_Approaches[lane.RoadId] = (lane.Path.End, heading, side, go);
+                }
+
+                foreach ((float3 end, float2 heading, float _, bool go) in m_Approaches.Values)
+                {
+                    float2 kerb = driveOnLeft ? new float2(-heading.y, heading.x) : new float2(heading.y, -heading.x);
+                    float2 xz = end.xz + kerb * PostFromLane;
+                    var post = new Vector3(xz.x, MapSession.GroundHeight(xz.x, xz.y), xz.y);
+                    float2 facing = -heading;   // towards the drivers
+                    Quaternion turn = Quaternion.Euler(0f, AssetModels.YawOf(facing), 0f);
+                    List<Matrix4x4> lit = phase == SignalPhase.Amber && go ? m_Amber : phase == SignalPhase.Green && go ? m_Green : m_Red;
+                    float lampHeight = lit == m_Green ? GreenLamp : lit == m_Amber ? AmberLamp : RedLamp;
+
+                    if (m_Signal != null && AssetModels.Draw(m_Signal.Key, post, AssetModels.YawOf(facing)))
+                    {
+                        lit.Add(Matrix4x4.TRS(post + turn * new Vector3(0f, lampHeight, LampForward), turn, Vector3.one * LampSize));
+                    }
+                    else
+                    {
+                        lit.Add(Matrix4x4.TRS(post + Vector3.up * (RedLamp + 0.2f), turn, Vector3.one * 0.6f));
+                    }
                 }
             }
 

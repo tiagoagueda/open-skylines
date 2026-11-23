@@ -14,6 +14,17 @@ panels, no IMGUI). The design they follow is in
   by `Tools/lucide/generate_icons.py` and drawn as vectors in the button's
   colour; add an icon by adding its Lucide name to the script and to
   `Icon.Lucide`. Menus and settings screens may use words.
+- **Styling lives in the stylesheet** (Tiago, 23 November 2026):
+  `UI/Resources/OpenSkylinesUI/Common.uss`, with `os-` classes and the colour
+  tokens at its top. C# adds classes (`Ui.Box("os-row")`, `.Classes(...)`,
+  `AddToClassList`); it sets `element.style` only for what is computed while
+  playing: positions, a bar's length, a colour from the data (a line's
+  colour, a legend swatch), showing and hiding. Small helpers at the end of
+  the stylesheet cover the common cases: `os-icon-sm`/`-md`/`-lg` for an
+  icon's size, `os-lead-sm`/`os-lead`/`os-lead-lg` for the gap after it,
+  `os-grow`, `os-shrink`, `os-wrap-items`, `os-mt-s`/`os-mt-m`. Pictograms are
+  20 px by default (`.os-icon`); never size one in its constructor, or the
+  stylesheet's rules for icons in buttons and panels stop applying.
 - **Every in-game command is documented** (Tiago, 19 November 2026): console
   commands, keyboard and mouse controls and command-line switches live in
   [COMMANDS.md](COMMANDS.md), updated in the same commit as the change. A
@@ -212,7 +223,7 @@ translations.
 
 Four tabs, all saved in `settings.json` and applied at once:
 
-- **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, advisors, notification filter, map data servers.
+- **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, keys on buttons (accessibility, off by default: shows each button's keyboard key beside its pictogram; the key is always in the tooltip), advisors, notification filter, map data servers.
 - **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
 - **Sound**: master volume and the mixer's channels (city sounds, ambience, interface), mute in the background; problems in sound packages are listed here. See [AUDIO.md](AUDIO.md).
 - **Music**: on or off, volume, shuffle, the music source (pictograms: game music, system media, automatic) and the playlist: previous, play/pause, next, tracks to leave out, click a track to play it. `MusicPlayer` plays the music of the loaded packages and the player's own files in `<persistent data>/Music`. The same controls sit on the top bar; with the system media source they pause and skip the music another app plays (see [AUDIO.md](AUDIO.md)).
@@ -246,9 +257,11 @@ closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
 | `-osuiconsole "command"` | Open the console and run a command |
+| `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |
 | `-osuistart` | Press Start on the new-game page |
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
 | `-osuitool road.straight` | Turn a toolbar tool on in the city, by its `HudTool.Id` (opens its submenu) |
+| `-osuipanel people\|notifications\|pause` | Open a panel that has no toolbar tool in the city (the others open with `-osuitool`, e.g. `transport.lines.panel`, `politics.panel`, `economy.budget`) |
 | `-osmap`, `-osnewmap`, `-osrealmap`, `-osdemo` | Skip the menu (see `MapBootstrap`, `DevCommandLine`) |
 
 For example, the whole path from menu to city:

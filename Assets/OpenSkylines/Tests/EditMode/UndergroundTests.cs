@@ -5,8 +5,10 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Underground;
+using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Underground;
+using OpenSkylines.Simulation.Utilities;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -249,6 +251,61 @@ namespace OpenSkylines.Tests
             float surface = Map.HeightAt(new float2((main.A.X + main.B.X) * 0.5f, (main.A.Z + main.B.Z) * 0.5f));
             Assert.That(surface - main.Top, Is.EqualTo(UndergroundModuleDefaults.Depth(UtilityKind.Water)).Within(0.3f));
             Assert.That(main.Owner.Detail, Is.EqualTo((int)UtilityKind.Water + 1));
+        }
+
+        [Test]
+        public void ABuriedLineStaysAtItsDepthOverTheHill()
+        {
+            OpenHill();
+            LineType pipe = UtilityCatalog.Line("water.pipe_100");
+            Entity line = UtilityEditor.BuildLine(Em, pipe, new float3(-300, 0, 0), new float3(300, 0, 0), true, out string reason, out _);
+            Assert.That(line, Is.Not.EqualTo(Entity.Null), reason);
+
+            List<UndergroundVolume> pieces = UndergroundIndex.Collect(Em).FindAll(v => v.Owner.Index == line.Index && v.Kind == UndergroundKind.UtilityLine);
+            Assert.That(pieces.Count, Is.GreaterThan(10), "laid in short pieces along the ground");
+            foreach (UndergroundVolume v in pieces)
+            {
+                foreach (System.Numerics.Vector3 end in new[] { v.A, v.B })
+                {
+                    float surface = Map.HeightAt(new float2(end.X, end.Z));
+                    Assert.That(surface - end.Y, Is.EqualTo(UndergroundModuleDefaults.Depth(UtilityKind.Water) + UndergroundModuleDefaults.Clearance(UtilityKind.Water)).Within(0.05f),
+                        "every bend lies at the pipe's depth under the ground above it, never above the surface");
+                }
+            }
+        }
+
+        [Test]
+        public void ABuriedLineJoinsTheRoadsLineAtAJunction()
+        {
+            OpenHill();
+            CrossSection section = RoadPresets.Get(RoadPresets.Default).Clone();
+            section.Modules.Clear();
+            section.Modules.Add(UndergroundModule.Standard(UtilityKind.Water, 0));
+            RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(600, 0, 600), new float3(700, 0, 600)), section,
+                RoadVerticalMode.FollowTerrain, TerraformContext.ScenarioEditor, out _, out _);
+            Entity line = UtilityEditor.BuildLine(Em, UtilityCatalog.Line("water.pipe_100"), new float3(700, 0, 600), new float3(700, 0, 700), true, out string reason, out _);
+            Assert.That(line, Is.Not.EqualTo(Entity.Null), reason);
+
+            List<UndergroundVolume> volumes = UndergroundIndex.Collect(Em);
+            var roadEnds = new List<System.Numerics.Vector3>();
+            var lineEnds = new List<System.Numerics.Vector3>();
+            foreach (UndergroundVolume v in volumes)
+            {
+                if (v.Kind != UndergroundKind.UtilityLine) continue;
+                (v.Owner.Index == line.Index ? lineEnds : roadEnds).Add(v.A);
+                (v.Owner.Index == line.Index ? lineEnds : roadEnds).Add(v.B);
+            }
+
+            float nearest = float.MaxValue;
+            foreach (System.Numerics.Vector3 a in lineEnds)
+            {
+                foreach (System.Numerics.Vector3 b in roadEnds)
+                {
+                    nearest = math.min(nearest, System.Numerics.Vector3.Distance(a, b));
+                }
+            }
+
+            Assert.That(nearest, Is.LessThan(0.05f), "the pipe reaches the main under the road, 4.5 m off its centre");
         }
 
         sealed class AllSoil : IGroundModel

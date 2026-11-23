@@ -64,7 +64,7 @@ namespace OpenSkylines.UI
         {
             m_Root = Ui.Box("os-panel", "os-politics", "os-col", "os-hidden");
             var header = Ui.Box("os-row", "os-politics-header");
-            header.Add(new Icon(IconKind.Politics) { style = { marginRight = 8 } });
+            header.Add(new Icon(IconKind.Politics).Classes("os-lead-lg"));
             var tabs = Ui.Box("os-row", "os-grow");
             AddTab(tabs, Tab.Assembly, IconKind.Seat, "Assembly");
             AddTab(tabs, Tab.Parties, IconKind.Party, "Parties");
@@ -219,7 +219,7 @@ namespace OpenSkylines.UI
             Party mayor = w.MayorParty;
             var top = Ui.Box("os-row");
             var mayorBox = Ui.Box("os-row", "os-grow");
-            mayorBox.Add(new Icon(IconKind.Mayor) { style = { marginRight = 6 } });
+            mayorBox.Add(new Icon(IconKind.Mayor).Classes("os-lead"));
             mayorBox.Add(Chip(mayor));
             mayorBox.Add(Ui.Raw(mayor.ShortName, "os-politics-name"));
             Ui.LocaliseTooltip(mayorBox, w.PlayerIsMayor ? "You are the mayor" : "The mayor (you lead the opposition)");
@@ -244,7 +244,7 @@ namespace OpenSkylines.UI
             }
 
             var next = Ui.Box("os-row");
-            next.Add(new Icon(IconKind.Vote) { style = { marginRight = 6 } });
+            next.Add(new Icon(IconKind.Vote).Classes("os-lead"));
             next.Add(Ui.Raw(Date(w.NextElectionDay)));
             Ui.LocaliseTooltip(next, "Next local election");
             into.Add(next);
@@ -355,7 +355,7 @@ namespace OpenSkylines.UI
                 foreach ((Axis axis, IconKind icon, string english) in s_Axes)
                 {
                     var a = Ui.Box("os-row", "os-grow");
-                    a.Add(new Icon(icon) { style = { width = 14, height = 14, marginRight = 3 } });
+                    a.Add(new Icon(icon).Classes("os-icon-sm", "os-lead-sm"));
                     a.Add(AxisScale(p.Ideology[axis], Translations.T(english)));
                     axes.Add(a);
                 }
@@ -397,7 +397,7 @@ namespace OpenSkylines.UI
             {
                 int s = w.Electorate.TopicSatisfaction[(int)topic];
                 var row = Ui.Box("os-row", "os-politics-topic");
-                row.Add(new Icon(icon) { style = { marginRight = 8 } });
+                row.Add(new Icon(icon).Classes("os-lead-lg"));
                 row.Add(Bar(s, s >= 5_500 ? "os-politics-good" : s <= 4_000 ? "os-politics-bad" : "os-politics-mid",
                     Translations.T("{0}: {1} satisfied", Translations.T(Topics.Name(topic)), Percent(s))));
                 into.Add(row);
@@ -412,7 +412,7 @@ namespace OpenSkylines.UI
             foreach (NewsItem n in w.News.Items.Reverse().Take(count))
             {
                 var row = Ui.Box("os-row", "os-politics-news");
-                row.Add(new Icon(n.Sentiment > 0 ? IconKind.ThumbsUp : n.Sentiment < 0 ? IconKind.ThumbsDown : IconKind.Info) { style = { width = 14, height = 14, marginRight = 6 } });
+                row.Add(new Icon(n.Sentiment > 0 ? IconKind.ThumbsUp : n.Sentiment < 0 ? IconKind.ThumbsDown : IconKind.Info).Classes("os-icon-sm", "os-lead"));
                 var text = Ui.Box("os-col", "os-grow");
                 text.Add(Ui.Raw(n.Text(), "os-small"));
                 text.Add(Ui.Raw(Date(n.Day), "os-tiny", "os-dim"));
@@ -476,7 +476,7 @@ namespace OpenSkylines.UI
         {
             var card = Ui.Box("os-politics-card", "os-col");
             var row = Ui.Box("os-row");
-            var stage = new Icon(StageIcon(p.Stage)) { style = { marginRight = 6 }, tooltip = StageName(p.Stage) };
+            var stage = new Icon(StageIcon(p.Stage)) { tooltip = StageName(p.Stage) }.Classes("os-lead");
             stage.pickingMode = PickingMode.Position;
             row.Add(stage);
             Party sponsor = p.SponsorParty >= 0 && p.SponsorParty < w.Parties.Count ? w.Parties[p.SponsorParty] : w.MayorParty;
@@ -495,7 +495,7 @@ namespace OpenSkylines.UI
             if (counted > 0)
             {
                 var support = Ui.Box("os-row");
-                support.Add(new Icon(IconKind.Residents) { style = { width = 14, height = 14, marginRight = 6 } });
+                support.Add(new Icon(IconKind.Residents).Classes("os-icon-sm", "os-lead"));
                 support.Add(Bar(p.CityFor * 10_000 / counted, "os-politics-good", Translations.T("For {0}, against {1}", Percent(p.CityFor * 10_000 / counted), Percent(p.CityAgainst * 10_000 / counted))));
                 card.Add(support);
             }
@@ -525,7 +525,7 @@ namespace OpenSkylines.UI
             if (p.Vote != null)
             {
                 var result = Ui.Box("os-row");
-                result.Add(new Icon(p.Vote.Referendum ? IconKind.Vote : IconKind.Seat) { style = { width = 14, height = 14, marginRight = 6 } });
+                result.Add(new Icon(p.Vote.Referendum ? IconKind.Vote : IconKind.Seat).Classes("os-icon-sm", "os-lead"));
                 result.Add(Stat(IconKind.ThumbsUp, DisplayUnits.Number(p.Vote.For), "For"));
                 result.Add(Stat(IconKind.ThumbsDown, DisplayUnits.Number(p.Vote.Against), "Against"));
                 result.Add(Stat(IconKind.Minus, DisplayUnits.Number(p.Vote.Abstain), p.Vote.Referendum ? "Did not vote" : "Abstained"));
@@ -599,7 +599,7 @@ namespace OpenSkylines.UI
                 foreach (PromiseSpec option in w.PromiseOptions())
                 {
                     var row = Ui.Box("os-row", "os-politics-promise");
-                    row.Add(new Icon(TopicIcon(option.Topic)) { style = { width = 14, height = 14, marginRight = 6 } });
+                    row.Add(new Icon(TopicIcon(option.Topic)).Classes("os-icon-sm", "os-lead"));
                     row.Add(Ui.Raw(option.Describe(), "os-grow", "os-small"));
                     PromiseSpec chosen = option;
                     Button add = Ui.IconButton(IconKind.Plus, "Promise it", () => Act(new MakePromiseCommand(chosen.Kind, chosen.Target, chosen.Topic)));
@@ -612,7 +612,7 @@ namespace OpenSkylines.UI
                 var spend = new SliderInt(0, (int)System.Math.Min(int.MaxValue, funds / 100)) { value = (int)(w.PlayerParty.CampaignCents / 100) };
                 spend.RegisterCallback<PointerCaptureOutEvent>(_ => Act(new SetCampaignSpendingCommand(spend.value * 100L)));
                 var spendRow = Ui.Box("os-row");
-                spendRow.Add(new Icon(IconKind.Megaphone) { style = { marginRight = 6 } });
+                spendRow.Add(new Icon(IconKind.Megaphone).Classes("os-lead"));
                 spend.AddToClassList("os-grow");
                 spendRow.Add(spend);
                 spendRow.Add(Ui.Raw(DisplayUnits.Money(w.PlayerParty.CampaignCents / 100.0), "os-small"));
@@ -630,8 +630,8 @@ namespace OpenSkylines.UI
                 var row = Ui.Box("os-row", "os-politics-promise");
                 IconKind status = pr.Status == PromiseStatus.Kept ? IconKind.Check : pr.Status == PromiseStatus.Broken ? IconKind.Close
                     : pr.Status == PromiseStatus.Lapsed ? IconKind.Minus : IconKind.Seat;
-                row.Add(new Icon(status) { style = { width = 14, height = 14, marginRight = 6 } });
-                if (pr.CoalitionTerm) row.Add(new Icon(IconKind.Handshake) { style = { width = 14, height = 14, marginRight = 6 }, tooltip = Translations.T("Coalition agreement") });
+                row.Add(new Icon(status).Classes("os-icon-sm", "os-lead"));
+                if (pr.CoalitionTerm) row.Add(new Icon(IconKind.Handshake) { tooltip = Translations.T("Coalition agreement") }.Classes("os-icon-sm", "os-lead"));
                 row.Add(Ui.Raw(pr.Spec.Describe(), "os-grow", "os-small"));
                 row.Add(Ui.Raw(Date(pr.DueDay), "os-tiny", "os-dim"));
                 into.Add(row);

@@ -16,16 +16,8 @@ namespace OpenSkylines.UI
         {
             var bubble = new Label();
             bubble.pickingMode = PickingMode.Ignore;
-            bubble.style.position = Position.Absolute;
-            bubble.style.backgroundColor = new Color(0.06f, 0.1f, 0.13f, 0.96f);
-            bubble.style.color = new Color(0.91f, 0.94f, 0.95f);
-            bubble.style.fontSize = 13;
-            bubble.style.paddingLeft = bubble.style.paddingRight = 8;
-            bubble.style.paddingTop = bubble.style.paddingBottom = 4;
-            bubble.style.borderTopLeftRadius = bubble.style.borderTopRightRadius =
-                bubble.style.borderBottomLeftRadius = bubble.style.borderBottomRightRadius = 5;
-            bubble.style.maxWidth = 360;
-            bubble.style.whiteSpace = WhiteSpace.Normal;
+            // Its look is .os-tooltip in Common.uss; only where it shows, and whether, is set here.
+            bubble.AddToClassList("os-tooltip");
             bubble.style.display = DisplayStyle.None;
             root.Add(bubble);
 

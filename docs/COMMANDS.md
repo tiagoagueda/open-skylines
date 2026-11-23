@@ -15,9 +15,10 @@ closes. Commands are not case sensitive.
 | --- | --- | --- |
 | `help [command]` | Lists the commands, or explains one | Console |
 | `clear` | Empties the console | Console |
+| `debug [on\|off]` | Shows or hides the developer overlay (frame time, tick, map, terrain streaming), as F3 does; without an argument, switches it. Hidden at start, for the session only | This computer |
 | `cheats [on\|off]` | Shows or hides the cheats on the new-game screen (hidden by default, saved in `settings.json`); without an argument, says whether they are shown and which cheats the running game has | This computer |
 | `pause` | Pauses or resumes the game | This computer (game speed) |
-| `speed <1-16>` | Sets the game speed; 1, 2 and 4 are also on the top bar | This computer (game speed) |
+| `speed <1-16>` | Sets the game speed; the top bar's speed button cycles through pause, 1, 2 and 4 | This computer (game speed) |
 | `pace day\|week\|month` | Calendar time per hour of play: 1 day, 1 week or 1 month | Simulation, through the command queue (`SetCalendarPaceCommand`) |
 | `date` | Shows the calendar date, the simulation tick and the pace | Read only |
 | `notify info\|notable\|warning\|critical <text>` | Posts a test notification to the timeline | Notification timeline |
@@ -167,6 +168,7 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | Shift+F12 | Screenshot with the interface |
 | Space | Pause or resume |
 | , and . | Slower or faster game speed (1×, 2×, 4×) |
+| Speed button (top bar) | Shows the speed now (pause, or one to three arrows); click for the next (pause, 1×, 2×, 4×, pause...), right-click for the one before |
 | F6 | Change the calendar pace (1 day, 1 week or 1 month per hour) |
 | Esc | Cancel the current road or tool; with no tool on, close the open toolbar menu, or else open the pause menu |
 | F10 | Open or close the pause menu (its Quit buttons ask to save first if the city has changed) |
@@ -221,7 +223,7 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | [ and ] (props) | Closer or further apart in a row (0.5 m steps, 1 m above 10 m); for remove, a smaller or bigger reach |
 | Right click, Esc (props) | Drop the row being drawn; again, leave the tool |
 | F9 | Switch between scenario-editor and game pricing (developer stand-in) |
-| F3 | Developer overlay: frame time, tick, map and terrain streaming |
+| F3 | Shows or hides the developer overlay: frame time, tick, map and terrain streaming (hidden at start; console `debug`) |
 | U | Underground view: see through the ground, then cut it away to a depth, then back to normal (also the underground menu on the toolbar, and the overlays) |
 | I, K (underground view) | Cut the ground away less deep or deeper (0 to 100 m below the surface, in steps); hover anything below ground to see what it is, how deep and in what ground |
 | H | Show or hide the population panel (also a click on the residents count) |
@@ -265,6 +267,7 @@ Given to the game's executable, for scripted checks.
 | `-oszoningdemo` | With `-osdemo`: plan, zone and build up the demo town, some buildings still being built |
 | `-ossitedemo` | With `-osdemo`: the zoning demo, then every third building demolished and the sites moved on, to show every stage of building and demolition sites |
 | `-ospropdemo` | With `-osdemo`: rows of trees, street lamps, benches and bins beside a street of the demo town, and a traffic demo grid (3 by 3, 600 trips) 700 m west of the start point |
+| `-oswiredemo` | A tram street over a raised hump and a trolleybus avenue, 500 to 800 m east of the start point, to see the overhead wires, their sag and the extra mast pair at the crest |
 | `-ostunneldemo` | A hill 600 m west of the start point, raised through layer 1, with a road tunnel through it and a street over the top |
 | `-osunderground xray` or `-osunderground slice,depth` | Start in the underground view: see through the ground, or cut it away to a depth in metres |
 | `-oscamera x,z,yaw,distance` | Start the camera there, relative to the start point |
@@ -285,9 +288,11 @@ Given to the game's executable, for scripted checks.
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
 | `-osuiconsole "command"` | Open the console and run a command |
+| `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |
 | `-osuistart` | Press Start on the new-game page |
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
 | `-osuitool road.straight` | Turn a toolbar tool on in the city, by its `HudTool.Id` (opens its submenu) |
+| `-osuipanel people\|notifications\|pause` | Open a panel that has no toolbar tool in the city: residents, the notification timeline or the pause menu |
 
 ## Asset editor
 

@@ -422,7 +422,16 @@ namespace OpenSkylines.Presentation.Utilities
                     if (m_HasStart)
                     {
                         LineType type = UtilityCatalog.Line(TypeId);
-                        m_Builder.AddRibbon(bucket, m_Start, m_Hover, 1.5f, type.Overhead ? UtilityView.OverheadHeight(type.Rating) : 0.8f);
+                        if (type.Overhead)
+                        {
+                            // The poles and the sagging wire just as the built line will stand and hang.
+                            UtilityView.AddOverheadLine(m_Builder, bucket, m_Start, m_Hover, type.Rating, UtilityView.OverheadHeight(type.Rating),
+                                bucket, 0.6f, true);
+                        }
+                        else
+                        {
+                            m_Builder.AddRibbon(bucket, m_Start, m_Hover, 1.5f, 0.8f);
+                        }
                         m_Builder.AddDisc(2, m_Start, 4f, 0.9f);
                     }
 

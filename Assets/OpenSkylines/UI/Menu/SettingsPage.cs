@@ -68,45 +68,28 @@ namespace OpenSkylines.UI
         {
             var page = Ui.Box("os-col", "os-grow");
             page.Add(Ui.Text("Settings", "os-h2"));
-            var tabs = Ui.Box("os-tabs");
-            var body = Ui.Box("os-col", "os-grow");
-            var buttons = new Dictionary<Tab, Button>();
-
-            void Show(Tab t)
-            {
-                s_LastTab = t;
-                foreach (KeyValuePair<Tab, Button> pair in buttons)
+            page.Add(Ui.TabView(new List<(Tab, string)>
                 {
-                    pair.Value.SetSelected(pair.Key == t);
-                }
-
-                body.Clear();
-                var scroll = new ScrollView(ScrollViewMode.Vertical);
-                switch (t)
+                    (Tab.General, "General"),
+                    (Tab.Graphics, "Graphics"),
+                    (Tab.Sound, "Sound"),
+                    (Tab.Music, "Music"),
+                },
+                tab ?? s_LastTab,
+                (t, body) =>
                 {
-                    case Tab.Graphics: BuildGraphics(scroll); break;
-                    case Tab.Sound: BuildSound(scroll); break;
-                    case Tab.Music: BuildMusic(scroll); break;
-                    default: BuildGeneral(scroll, languageChanged); break;
-                }
+                    var scroll = new ScrollView(ScrollViewMode.Vertical);
+                    switch (t)
+                    {
+                        case Tab.Graphics: BuildGraphics(scroll); break;
+                        case Tab.Sound: BuildSound(scroll); break;
+                        case Tab.Music: BuildMusic(scroll); break;
+                        default: BuildGeneral(scroll, languageChanged); break;
+                    }
 
-                body.Add(scroll);
-            }
-
-            void AddTab(Tab t, [Localised] string english)
-            {
-                Button b = Ui.Button(english, () => Show(t));
-                buttons[t] = b;
-                tabs.Add(b);
-            }
-
-            AddTab(Tab.General, "General");
-            AddTab(Tab.Graphics, "Graphics");
-            AddTab(Tab.Sound, "Sound");
-            AddTab(Tab.Music, "Music");
-            page.Add(tabs);
-            page.Add(body);
-            Show(tab ?? s_LastTab);
+                    body.Add(scroll);
+                },
+                t => s_LastTab = t));
             return page;
         }
 
@@ -121,8 +104,8 @@ namespace OpenSkylines.UI
         {
             var slider = new Slider(0f, 1f) { value = get() };
             var value = Ui.Raw($"{get() * 100f:0}%", "os-dim");
-            value.style.width = 50;
-            slider.style.flexGrow = 1;
+            value.AddToClassList("os-slider-value");
+            slider.AddToClassList("os-grow");
             slider.RegisterValueChangedCallback(e =>
             {
                 set((float)Math.Round(e.newValue, 2));
@@ -183,8 +166,8 @@ namespace OpenSkylines.UI
             scroll.Add(Ui.Text("INTERFACE", "os-h3"));
             var scale = new Slider(0.7f, 1.6f) { value = settings.UiScale };
             var scaleValue = Ui.Raw($"{settings.UiScale * 100f:0}%", "os-dim");
-            scaleValue.style.width = 50;
-            scale.style.flexGrow = 1;
+            scaleValue.AddToClassList("os-slider-value");
+            scale.AddToClassList("os-grow");
             scale.RegisterValueChangedCallback(e =>
             {
                 settings.UiScale = (float)Math.Round(e.newValue * 20f) / 20f;
@@ -192,6 +175,8 @@ namespace OpenSkylines.UI
                 Changed();
             });
             scroll.Add(Ui.Field("Interface size", Ui.Box("os-row").With(scale, scaleValue)));
+            scroll.Add(Ui.Field("Keys on buttons", Check(() => settings.ShowKeyHints, v => settings.ShowKeyHints = v)));
+            scroll.Add(Ui.Text("Shows the keyboard key beside each button that has one. The key is always in the button's tooltip.", "os-note"));
 
             scroll.Add(Ui.Text("AUTOSAVE", "os-h3"));
             scroll.Add(Ui.Segmented(new List<(int, string)>
@@ -286,8 +271,8 @@ namespace OpenSkylines.UI
 
             var scale = new Slider(0.5f, 1.5f) { value = s.RenderScale };
             var scaleValue = Ui.Raw($"{s.RenderScale * 100f:0}%", "os-dim");
-            scaleValue.style.width = 50;
-            scale.style.flexGrow = 1;
+            scaleValue.AddToClassList("os-slider-value");
+            scale.AddToClassList("os-grow");
             scale.RegisterValueChangedCallback(e =>
             {
                 s.RenderScale = (float)Math.Round(e.newValue * 20f) / 20f;
@@ -358,7 +343,6 @@ namespace OpenSkylines.UI
                 Ui.IconButton(IconKind.Next, "Next track", player.Next),
                 nowPlaying,
                 progress);
-            controls.style.alignItems = Align.Center;
             var list = Ui.Box("os-col");
 
             static string Clock(float seconds) => $"{(int)seconds / 60}:{(int)seconds % 60:00}";

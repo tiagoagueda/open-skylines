@@ -458,11 +458,10 @@ namespace OpenSkylines.UI
         public Icon(IconKind kind)
         {
             m_Kind = kind;
+            // Size comes from the stylesheet (.os-icon, 20 px, and the rules for icons in buttons,
+            // stats and so on). Setting it here would override every one of those rules.
             AddToClassList("os-icon");
             pickingMode = PickingMode.Ignore;
-            style.width = 20;
-            style.height = 20;
-            style.flexShrink = 0;
             generateVisualContent += Draw;
             RegisterCallback<CustomStyleResolvedEvent>(_ => MarkDirtyRepaint());
         }

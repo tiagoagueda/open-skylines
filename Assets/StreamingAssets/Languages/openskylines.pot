@@ -11,11 +11,11 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Residential"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Commercial"
 msgstr ""
 
@@ -35,7 +35,7 @@ msgstr ""
 msgid "Public service"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Transport"
 msgstr ""
 
@@ -2011,7 +2011,8 @@ msgstr ""
 msgid "Local street with parking"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+#. name of the asset core.europe-signs/one-way.
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/one-way/asset.toml
 msgid "One-way street"
 msgstr ""
 
@@ -2079,7 +2080,8 @@ msgstr ""
 msgid "Cycle track"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+#. name of the asset core.europe-signs/footpath.
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/footpath/asset.toml
 msgid "Footpath"
 msgstr ""
 
@@ -2171,7 +2173,8 @@ msgstr ""
 msgid "Loading bays"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+#. name of the asset core.europe-transit/taxi-rank.
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/StreamingAssets/Packages/core.europe-transit/assets/taxi-rank/asset.toml
 msgid "Taxi rank"
 msgstr ""
 
@@ -2577,7 +2580,8 @@ msgstr ""
 msgid "Small hydro plant, 2 MW"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#. name of the asset core.europe-utilities/water-bulk-connection.
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-bulk-connection/asset.toml
 msgid "Bulk water connection"
 msgstr ""
 
@@ -2625,7 +2629,8 @@ msgstr ""
 msgid "Sewage lift station, 100 L/s, 15 m"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#. name of the asset core.europe-utilities/storm-outfall.
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/storm-outfall/asset.toml
 msgid "Storm outfall"
 msgstr ""
 
@@ -3255,7 +3260,8 @@ msgstr ""
 msgid "District heating pipe"
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+#. name of the asset core.europe-underground/fibre-duct.
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/StreamingAssets/Packages/core.europe-underground/assets/fibre-duct/asset.toml
 msgid "Fibre duct"
 msgstr ""
 
@@ -3998,6 +4004,22 @@ msgid "Empties the console."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Shows or hides the developer overlay (frame time, tick, map, terrain streaming), like F3; without an argument, switches it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Use: debug, debug on or debug off."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Developer overlay shown (F3 hides it)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Developer overlay hidden (F3 shows it)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
 msgid "Shows or hides the cheats on the new-game screen."
 msgstr ""
 
@@ -4036,7 +4058,7 @@ msgid "Running at {0}×."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
-msgid "Sets the game speed on this computer (1, 2 and 4 are on the top bar)."
+msgid "Sets the game speed on this computer (the top bar's speed button cycles through pause, 1, 2 and 4)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
@@ -5947,7 +5969,8 @@ msgstr ""
 msgid "Junctions: lights, priority, crossings, tolls"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#. name of the asset core.europe-signs/roundabout.
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/roundabout/asset.toml
 msgid "Roundabout"
 msgstr ""
 
@@ -6113,7 +6136,7 @@ msgstr ""
 msgid "Larger brush (])"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Land-use plan"
 msgstr ""
 
@@ -6121,7 +6144,7 @@ msgstr ""
 msgid "Pick a class in the legend and paint. In a game the plan changes only through politics."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "What may be built where. In a game the plan changes only through politics."
 msgstr ""
 
@@ -6183,15 +6206,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6)."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Pause (Space)"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-#, csharp-format
-msgid "Speed {0}× (comma and period keys)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -6313,6 +6327,20 @@ msgstr ""
 msgid "Time now runs at {0}."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "Speed {0}×"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "pause"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
 msgid "Back to the game's choice"
 msgstr ""
@@ -6337,7 +6365,8 @@ msgstr ""
 msgid "No signs: priority to the right"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+#. name of the asset core.europe-signs/priority-road.
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/priority-road/asset.toml
 msgid "Priority road"
 msgstr ""
 
@@ -6381,11 +6410,13 @@ msgstr ""
 msgid "Crossing with traffic lights"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+#. name of the asset core.europe-signs/give-way.
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/give-way/asset.toml
 msgid "Give way"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+#. name of the asset core.europe-signs/stop.
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/stop/asset.toml
 msgid "Stop"
 msgstr ""
 
@@ -6395,6 +6426,38 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
 msgid "No crossing"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Pick a class, then paint on the map; [ and ] change the brush size."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Light industry"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Heavy industry"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Agricultural"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Natural"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Protected reserve"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Park"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Unplanned"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
@@ -6677,6 +6740,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 msgid "Load hour by hour"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/MapLegend.cs
+msgid "Hide"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicControls.cs
@@ -7056,7 +7123,8 @@ msgstr ""
 msgid "Click to look"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+#. name of the asset core.europe-signs/parking.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/parking/asset.toml
 msgid "Parking"
 msgstr ""
 
@@ -7156,7 +7224,8 @@ msgstr ""
 msgid "Reservoir or water tower"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#. name of the asset core.europe-utilities/water-pump.
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-pump/asset.toml
 msgid "Pumping station"
 msgstr ""
 
@@ -7176,7 +7245,8 @@ msgstr ""
 msgid "Treatment works or interceptor connection"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#. name of the asset core.europe-utilities/sewage-lift.
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-lift/asset.toml
 msgid "Sewage lift station"
 msgstr ""
 
@@ -7385,6 +7455,10 @@ msgid "C#, not sandboxed"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Start"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "A real place"
 msgstr ""
 
@@ -7394,10 +7468,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "An existing map"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Start"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -7765,6 +7835,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Interface size"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Keys on buttons"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Shows the keyboard key beside each button that has one. The key is always in the button's tooltip."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
@@ -8335,6 +8413,266 @@ msgstr ""
 msgid "needs a newer version of the game"
 msgstr ""
 
+#. name of the asset core.europe-blocks/corner-block-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-block-left/asset.toml
+msgid "Corner block (left-hand corner)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/corner-block-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-block-left/asset.toml
+msgid "Six storeys of flats over shops, the corner cut off at 45 degrees, as on the city blocks of Barcelona or Lisbon. The second street is on the left."
+msgstr ""
+
+#. name of the asset core.europe-blocks/corner-block-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-block-right/asset.toml
+msgid "Corner block (right-hand corner)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/corner-block-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-block-right/asset.toml
+msgid "Six storeys of flats over shops, the corner cut off at 45 degrees, as on the city blocks of Barcelona or Lisbon. The second street is on the right."
+msgstr ""
+
+#. name of the asset core.europe-blocks/corner-pub-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-pub-left/asset.toml
+msgid "Corner pub (left-hand corner)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/corner-pub-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-pub-left/asset.toml
+msgid "A pub in dark green on the corner, with flats on the two floors above under a slate roof. The second street is on the left."
+msgstr ""
+
+#. name of the asset core.europe-blocks/corner-pub-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-pub-right/asset.toml
+msgid "Corner pub (right-hand corner)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/corner-pub-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-pub-right/asset.toml
+msgid "A pub in dark green on the corner, with flats on the two floors above under a slate roof. The second street is on the right."
+msgstr ""
+
+#. name of the asset core.europe-blocks/corner-shop-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-shop-left/asset.toml
+msgid "Corner shop with flats (left-hand corner)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/corner-shop-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-shop-left/asset.toml
+msgid "A brick corner shop with its door on the corner and three floors of flats above. The second street is on the left."
+msgstr ""
+
+#. name of the asset core.europe-blocks/corner-shop-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-shop-right/asset.toml
+msgid "Corner shop with flats (right-hand corner)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/corner-shop-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-shop-right/asset.toml
+msgid "A brick corner shop with its door on the corner and three floors of flats above. The second street is on the right."
+msgstr ""
+
+#. name of the asset core.europe-blocks/midrise-shops-12.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/midrise-shops-12/asset.toml
+msgid "Mid-rise block with shops, 12 m"
+msgstr ""
+
+#. description of the asset core.europe-blocks/midrise-shops-12.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/midrise-shops-12/asset.toml
+msgid "Four floors of flats over two shops, ochre render and iron balconies, made to stand wall to wall along a high street."
+msgstr ""
+
+#. name of the asset core.europe-blocks/midrise-shops-18.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/midrise-shops-18/asset.toml
+msgid "Mid-rise block with shops, 18 m"
+msgstr ""
+
+#. description of the asset core.europe-blocks/midrise-shops-18.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/midrise-shops-18/asset.toml
+msgid "Four floors of flats over three shops in yellow brick, a plain post-war street block from Copenhagen to Milan."
+msgstr ""
+
+#. name of the asset core.europe-blocks/semi-detached-1930s.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/semi-detached-1930s/asset.toml
+msgid "1930s semi-detached pair"
+msgstr ""
+
+#. description of the asset core.europe-blocks/semi-detached-1930s.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/semi-detached-1930s/asset.toml
+msgid "Two white-rendered houses with bay windows under one hipped tiled roof, the inter-war suburb from London to Brussels."
+msgstr ""
+
+#. name of the asset core.europe-blocks/semi-detached-mediterranean.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/semi-detached-mediterranean/asset.toml
+msgid "Mediterranean semi-detached pair"
+msgstr ""
+
+#. description of the asset core.europe-blocks/semi-detached-mediterranean.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/semi-detached-mediterranean/asset.toml
+msgid "Two whitewashed houses with green shutters, first-floor balconies and a low terracotta roof, as along the coasts of Portugal, Spain and Italy."
+msgstr ""
+
+#. name of the asset core.europe-blocks/terrace-brick-end-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-brick-end-left/asset.toml
+msgid "Brick terrace house, end of row (left gable)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/terrace-brick-end-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-brick-end-left/asset.toml
+msgid "The last house of a brick terrace, with a bay window, a slate roof and windows in its left gable."
+msgstr ""
+
+#. name of the asset core.europe-blocks/terrace-brick-end-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-brick-end-right/asset.toml
+msgid "Brick terrace house, end of row (right gable)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/terrace-brick-end-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-brick-end-right/asset.toml
+msgid "The last house of a brick terrace, with a bay window, a slate roof and windows in its right gable."
+msgstr ""
+
+#. name of the asset core.europe-blocks/terrace-brick-middle.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-brick-middle/asset.toml
+msgid "Brick terrace house"
+msgstr ""
+
+#. description of the asset core.europe-blocks/terrace-brick-middle.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-brick-middle/asset.toml
+msgid "A two-storey brick terrace house with a bay window and a slate roof, party walls on both sides, as in British and Irish towns."
+msgstr ""
+
+#. name of the asset core.europe-blocks/terrace-flemish-end-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-flemish-end-left/asset.toml
+msgid "Flemish gabled house, end of row (left side)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/terrace-flemish-end-left.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-flemish-end-left/asset.toml
+msgid "The last house of a row of narrow brick houses with stepped gables to the street, its left side windowed."
+msgstr ""
+
+#. name of the asset core.europe-blocks/terrace-flemish-end-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-flemish-end-right/asset.toml
+msgid "Flemish gabled house, end of row (right side)"
+msgstr ""
+
+#. description of the asset core.europe-blocks/terrace-flemish-end-right.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-flemish-end-right/asset.toml
+msgid "The last house of a row of narrow brick houses with stepped gables to the street, its right side windowed."
+msgstr ""
+
+#. name of the asset core.europe-blocks/terrace-flemish-middle.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-flemish-middle/asset.toml
+msgid "Flemish gabled house"
+msgstr ""
+
+#. description of the asset core.europe-blocks/terrace-flemish-middle.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-flemish-middle/asset.toml
+msgid "A narrow three-storey brick house with a stepped gable to the street, party walls on both sides, as in Bruges, Ghent and Amsterdam."
+msgstr ""
+
+#. name of the asset core.europe-blocks/terrace-lisbon.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-lisbon/asset.toml
+msgid "Lisbon tiled house"
+msgstr ""
+
+#. description of the asset core.europe-blocks/terrace-lisbon.
+#: Assets/StreamingAssets/Packages/core.europe-blocks/assets/terrace-lisbon/asset.toml
+msgid "A narrow three-storey house in pink render with an azulejo-tiled ground floor and iron balconies, party walls on both sides."
+msgstr ""
+
+#. name of the asset core.europe-catenary/rail-cantilever-mast.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-cantilever-mast/asset.toml
+msgid "Railway cantilever mast"
+msgstr ""
+
+#. description of the asset core.europe-catenary/rail-cantilever-mast.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-cantilever-mast/asset.toml
+msgid "An H-beam mast at the side of the track with a cantilever reaching 3 m over it: contact wire at 5.5 m, messenger wire at 6.7 m."
+msgstr ""
+
+#. name of the asset core.europe-catenary/rail-portal-2-track.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-portal-2-track/asset.toml
+msgid "Railway portal over two tracks"
+msgstr ""
+
+#. description of the asset core.europe-catenary/rail-portal-2-track.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-portal-2-track/asset.toml
+msgid "A lattice girder on two masts 10 m apart, spanning two tracks 4.5 m apart: contact wires at 5.5 m, messenger wires at 6.7 m."
+msgstr ""
+
+#. name of the asset core.europe-catenary/rail-portal-4-track.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-portal-4-track/asset.toml
+msgid "Railway portal over four tracks"
+msgstr ""
+
+#. description of the asset core.europe-catenary/rail-portal-4-track.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-portal-4-track/asset.toml
+msgid "A lattice girder on two masts 20 m apart, spanning four tracks 4.5 m apart: contact wires at 5.5 m, messenger wires at 6.7 m."
+msgstr ""
+
+#. name of the asset core.europe-catenary/rail-tension-mast.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-tension-mast/asset.toml
+msgid "Railway tension mast"
+msgstr ""
+
+#. description of the asset core.europe-catenary/rail-tension-mast.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-tension-mast/asset.toml
+msgid "The mast where a wire section ends: the contact and messenger wires are anchored at 5.5 m and 6.7 m through a pulley to a stack of concrete balance weights that keeps them taut."
+msgstr ""
+
+#. name of the asset core.europe-catenary/rail-twin-cantilever-mast.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-twin-cantilever-mast/asset.toml
+msgid "Railway twin cantilever mast"
+msgstr ""
+
+#. description of the asset core.europe-catenary/rail-twin-cantilever-mast.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/rail-twin-cantilever-mast/asset.toml
+msgid "An H-beam mast between two tracks 4.5 m apart, with a cantilever to each: contact wires at 5.5 m, messenger wires at 6.7 m."
+msgstr ""
+
+#. name of the asset core.europe-catenary/tram-centre-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/tram-centre-pole/asset.toml
+msgid "Tram centre pole"
+msgstr ""
+
+#. description of the asset core.europe-catenary/tram-centre-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/tram-centre-pole/asset.toml
+msgid "A tapered steel pole between two tram tracks with twin bracket arms: contact wires at 6.0 m, 1.6 m either side of the pole."
+msgstr ""
+
+#. name of the asset core.europe-catenary/tram-side-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/tram-side-pole/asset.toml
+msgid "Tram side pole"
+msgstr ""
+
+#. description of the asset core.europe-catenary/tram-side-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/tram-side-pole/asset.toml
+msgid "A tapered steel pole at the kerb with a bracket arm reaching 4 m over the tram track: contact wire at 6.0 m."
+msgstr ""
+
+#. name of the asset core.europe-catenary/trolleybus-bracket-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/trolleybus-bracket-pole/asset.toml
+msgid "Trolleybus bracket pole"
+msgstr ""
+
+#. description of the asset core.europe-catenary/trolleybus-bracket-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/trolleybus-bracket-pole/asset.toml
+msgid "A round steel pole at the kerb with a bracket arm reaching 4.5 m over the kerb lane: twin trolleybus wires at 5.8 m, 0.6 m apart."
+msgstr ""
+
+#. name of the asset core.europe-catenary/trolleybus-span-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/trolleybus-span-pole/asset.toml
+msgid "Trolleybus span-wire pole"
+msgstr ""
+
+#. description of the asset core.europe-catenary/trolleybus-span-pole.
+#: Assets/StreamingAssets/Packages/core.europe-catenary/assets/trolleybus-span-pole/asset.toml
+msgid "A round steel pole at the kerb for a span wire strung across the street at 7.0 m, from which the trolleybus wires hang at 5.8 m."
+msgstr ""
+
 #. name of the asset core.europe-city/alpine-chalet.
 #: Assets/StreamingAssets/Packages/core.europe-city/assets/alpine-chalet/asset.toml
 msgid "Alpine chalet"
@@ -8895,6 +9233,331 @@ msgstr ""
 msgid "An open 8 m³ skip for rubble and waste."
 msgstr ""
 
+#. name of the asset core.europe-signs/ahead-only.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/ahead-only/asset.toml
+msgid "Ahead only"
+msgstr ""
+
+#. description of the asset core.europe-signs/ahead-only.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/ahead-only/asset.toml
+msgid "A white arrow up on a blue disc: straight on only."
+msgstr ""
+
+#. name of the asset core.europe-signs/cycle-path.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/cycle-path/asset.toml
+msgid "Cycle path"
+msgstr ""
+
+#. description of the asset core.europe-signs/cycle-path.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/cycle-path/asset.toml
+msgid "A white bicycle on a blue disc: for bicycles only."
+msgstr ""
+
+#. name of the asset core.europe-signs/dead-end.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/dead-end/asset.toml
+msgid "No through road"
+msgstr ""
+
+#. description of the asset core.europe-signs/dead-end.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/dead-end/asset.toml
+msgid "A white post with a red bar across its top on a blue square: a dead end ahead."
+msgstr ""
+
+#. name of the asset core.europe-signs/end-of-priority-road.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/end-of-priority-road/asset.toml
+msgid "End of priority road"
+msgstr ""
+
+#. description of the asset core.europe-signs/end-of-priority-road.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/end-of-priority-road/asset.toml
+msgid "The priority diamond struck through in black: priority ends here."
+msgstr ""
+
+#. description of the asset core.europe-signs/footpath.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/footpath/asset.toml
+msgid "A white person walking on a blue disc: for people on foot only."
+msgstr ""
+
+#. description of the asset core.europe-signs/give-way.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/give-way/asset.toml
+msgid "A white triangle, point down, with a red border: give way to traffic on the road ahead."
+msgstr ""
+
+#. name of the asset core.europe-signs/keep-right.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/keep-right/asset.toml
+msgid "Keep right"
+msgstr ""
+
+#. description of the asset core.europe-signs/keep-right.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/keep-right/asset.toml
+msgid "A white arrow pointing down to the right on a blue disc: pass on the right of an island."
+msgstr ""
+
+#. name of the asset core.europe-signs/no-entry.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-entry/asset.toml
+msgid "No entry"
+msgstr ""
+
+#. description of the asset core.europe-signs/no-entry.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-entry/asset.toml
+msgid "The red disc with a white bar: no vehicles may enter, usually the far end of a one-way street."
+msgstr ""
+
+#. name of the asset core.europe-signs/no-left-turn.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-left-turn/asset.toml
+msgid "No left turn"
+msgstr ""
+
+#. description of the asset core.europe-signs/no-left-turn.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-left-turn/asset.toml
+msgid "A left-turn arrow struck through in a red ring."
+msgstr ""
+
+#. name of the asset core.europe-signs/no-parking.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-parking/asset.toml
+msgid "No parking"
+msgstr ""
+
+#. description of the asset core.europe-signs/no-parking.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-parking/asset.toml
+msgid "A blue disc in a red ring, struck once: stopping is allowed, parking is not."
+msgstr ""
+
+#. name of the asset core.europe-signs/no-right-turn.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-right-turn/asset.toml
+msgid "No right turn"
+msgstr ""
+
+#. description of the asset core.europe-signs/no-right-turn.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-right-turn/asset.toml
+msgid "A right-turn arrow struck through in a red ring."
+msgstr ""
+
+#. name of the asset core.europe-signs/no-stopping.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-stopping/asset.toml
+msgid "No stopping"
+msgstr ""
+
+#. description of the asset core.europe-signs/no-stopping.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/no-stopping/asset.toml
+msgid "A blue disc in a red ring, crossed: no stopping or parking."
+msgstr ""
+
+#. description of the asset core.europe-signs/one-way.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/one-way/asset.toml
+msgid "A white arrow on a blue square: traffic goes one way only, the way it points."
+msgstr ""
+
+#. description of the asset core.europe-signs/parking.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/parking/asset.toml
+msgid "A white P on a blue square: a car park or parking place."
+msgstr ""
+
+#. name of the asset core.europe-signs/pedestrian-crossing.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/pedestrian-crossing/asset.toml
+msgid "Pedestrian crossing"
+msgstr ""
+
+#. description of the asset core.europe-signs/pedestrian-crossing.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/pedestrian-crossing/asset.toml
+msgid "A blue square with a white triangle and a person on the stripes: the crossing is here."
+msgstr ""
+
+#. description of the asset core.europe-signs/priority-road.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/priority-road/asset.toml
+msgid "A yellow diamond bordered in white: traffic on this road has priority at the junctions ahead."
+msgstr ""
+
+#. name of the asset core.europe-signs/road-closed.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/road-closed/asset.toml
+msgid "Closed to all vehicles"
+msgstr ""
+
+#. description of the asset core.europe-signs/road-closed.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/road-closed/asset.toml
+msgid "An empty red ring: no vehicles in either direction."
+msgstr ""
+
+#. description of the asset core.europe-signs/roundabout.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/roundabout/asset.toml
+msgid "Three white arrows chasing round on a blue disc: a roundabout, go round anticlockwise."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-100.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-100/asset.toml
+msgid "Speed limit 100 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-100.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-100/asset.toml
+msgid "The red ring with 100: no faster than 100 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-120.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-120/asset.toml
+msgid "Speed limit 120 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-120.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-120/asset.toml
+msgid "The red ring with 120: no faster than 120 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-20.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-20/asset.toml
+msgid "Speed limit 20 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-20.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-20/asset.toml
+msgid "The red ring with 20: no faster than 20 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-30.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-30/asset.toml
+msgid "Speed limit 30 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-30.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-30/asset.toml
+msgid "The red ring with 30: no faster than 30 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-40.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-40/asset.toml
+msgid "Speed limit 40 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-40.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-40/asset.toml
+msgid "The red ring with 40: no faster than 40 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-50.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-50/asset.toml
+msgid "Speed limit 50 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-50.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-50/asset.toml
+msgid "The red ring with 50: no faster than 50 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-60.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-60/asset.toml
+msgid "Speed limit 60 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-60.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-60/asset.toml
+msgid "The red ring with 60: no faster than 60 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-70.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-70/asset.toml
+msgid "Speed limit 70 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-70.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-70/asset.toml
+msgid "The red ring with 70: no faster than 70 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-80.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-80/asset.toml
+msgid "Speed limit 80 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-80.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-80/asset.toml
+msgid "The red ring with 80: no faster than 80 km/h from here."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-90.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-90/asset.toml
+msgid "Speed limit 90 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/speed-limit-90.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-90/asset.toml
+msgid "The red ring with 90: no faster than 90 km/h from here."
+msgstr ""
+
+#. description of the asset core.europe-signs/stop.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/stop/asset.toml
+msgid "The red octagon with STOP in white: stop at the line, then give way."
+msgstr ""
+
+#. name of the asset core.europe-signs/turn-left-ahead.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-left-ahead/asset.toml
+msgid "Turn left"
+msgstr ""
+
+#. description of the asset core.europe-signs/turn-left-ahead.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-left-ahead/asset.toml
+msgid "A white arrow turning left on a blue disc: turn left only."
+msgstr ""
+
+#. name of the asset core.europe-signs/turn-right-ahead.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-right-ahead/asset.toml
+msgid "Turn right"
+msgstr ""
+
+#. description of the asset core.europe-signs/turn-right-ahead.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-right-ahead/asset.toml
+msgid "A white arrow turning right on a blue disc: turn right only."
+msgstr ""
+
+#. name of the asset core.europe-signs/warning-bend-right.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-bend-right/asset.toml
+msgid "Bend to the right"
+msgstr ""
+
+#. description of the asset core.europe-signs/warning-bend-right.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-bend-right/asset.toml
+msgid "A warning triangle with an arrow bending right: a dangerous bend ahead."
+msgstr ""
+
+#. name of the asset core.europe-signs/warning-danger.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-danger/asset.toml
+msgid "Other danger"
+msgstr ""
+
+#. description of the asset core.europe-signs/warning-danger.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-danger/asset.toml
+msgid "A warning triangle with an exclamation mark: a danger no other sign names."
+msgstr ""
+
+#. name of the asset core.europe-signs/warning-pedestrian-crossing.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-pedestrian-crossing/asset.toml
+msgid "Pedestrian crossing ahead"
+msgstr ""
+
+#. description of the asset core.europe-signs/warning-pedestrian-crossing.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-pedestrian-crossing/asset.toml
+msgid "A warning triangle with a person walking: a zebra crossing ahead."
+msgstr ""
+
+#. name of the asset core.europe-signs/warning-roundabout.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-roundabout/asset.toml
+msgid "Roundabout ahead"
+msgstr ""
+
+#. description of the asset core.europe-signs/warning-roundabout.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-roundabout/asset.toml
+msgid "A warning triangle with three arrows chasing round a circle."
+msgstr ""
+
+#. name of the asset core.europe-signs/warning-traffic-signals.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-traffic-signals/asset.toml
+msgid "Traffic signals ahead"
+msgstr ""
+
+#. description of the asset core.europe-signs/warning-traffic-signals.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-traffic-signals/asset.toml
+msgid "A warning triangle with red, amber and green lights: a signalled junction ahead."
+msgstr ""
+
 #. name of the asset core.europe-starter/advertising-column.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/advertising-column/asset.toml
 msgid "Advertising column"
@@ -9171,7 +9834,8 @@ msgid "A cast-iron lantern on a fluted post, as in old town centres from Prague 
 msgstr ""
 
 #. name of the asset core.europe-starter/substation.
-#: Assets/StreamingAssets/Packages/core.europe-starter/assets/substation/asset.toml
+#. name of the asset core.europe-utilities/power-substation.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/substation/asset.toml Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation/asset.toml
 msgid "Substation"
 msgstr ""
 
@@ -9256,7 +9920,8 @@ msgid "Two basement levels of 76 bays under a paved square: a covered ramp, a st
 msgstr ""
 
 #. name of the asset core.europe-starter/water-tower.
-#: Assets/StreamingAssets/Packages/core.europe-starter/assets/water-tower/asset.toml
+#. name of the asset core.europe-utilities/water-tower.
+#: Assets/StreamingAssets/Packages/core.europe-starter/assets/water-tower/asset.toml Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-tower/asset.toml
 msgid "Water tower"
 msgstr ""
 
@@ -9273,6 +9938,436 @@ msgstr ""
 #. description of the asset core.europe-starter/whitewashed-townhouse.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/whitewashed-townhouse/asset.toml
 msgid "A two-storey Mediterranean house with a flat roof terrace and blue shutters."
+msgstr ""
+
+#. name of the asset core.europe-transit/bike-share-dock.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/bike-share-dock/asset.toml
+msgid "Bike-share dock"
+msgstr ""
+
+#. description of the asset core.europe-transit/bike-share-dock.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/bike-share-dock/asset.toml
+msgid "A row of ten docks for shared bicycles, six of them in place, with the terminal and its map."
+msgstr ""
+
+#. name of the asset core.europe-transit/bus-interchange.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/bus-interchange/asset.toml
+msgid "Bus interchange"
+msgstr ""
+
+#. description of the asset core.europe-transit/bus-interchange.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/bus-interchange/asset.toml
+msgid "Three bus bays under one long canopy: glass screens behind, benches, a stop flag at each bay and a departure screen."
+msgstr ""
+
+#. name of the asset core.europe-transit/metro-entrance.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/metro-entrance/asset.toml
+msgid "Metro entrance"
+msgstr ""
+
+#. description of the asset core.europe-transit/metro-entrance.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/metro-entrance/asset.toml
+msgid "A stair head down to the metro: stone stairs between low walls with glass balustrades, a glass canopy on a steel frame, and a totem with the M on a blue square."
+msgstr ""
+
+#. name of the asset core.europe-transit/platform-canopy.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/platform-canopy/asset.toml
+msgid "Platform canopy"
+msgstr ""
+
+#. description of the asset core.europe-transit/platform-canopy.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/platform-canopy/asset.toml
+msgid "A 20 m section of a butterfly canopy for an island platform, on a central row of columns, 3.3 m clear above the platform, with lights and a departure screen. Sections join end to end."
+msgstr ""
+
+#. name of the asset core.europe-transit/rail-platform.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-platform/asset.toml
+msgid "Rail platform"
+msgstr ""
+
+#. description of the asset core.europe-transit/rail-platform.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-platform/asset.toml
+msgid "A 20 m section of an island platform, 6 m wide and 0.55 m high, with white edges, tactile strips, lamps, benches and a bin. Sections join end to end."
+msgstr ""
+
+#. name of the asset core.europe-transit/rail-station.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
+msgid "Small rail station"
+msgstr ""
+
+#. description of the asset core.europe-transit/rail-station.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
+msgid "A one-storey station building with a pitched roof, a booking hall and waiting room, the station clock, and a steel canopy over the platform side."
+msgstr ""
+
+#. description of the asset core.europe-transit/taxi-rank.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/taxi-rank/asset.toml
+msgid "A small shelter with a bench and a yellow TAXI sign on a post, where taxis wait at the kerb."
+msgstr ""
+
+#. name of the asset core.europe-transit/tram-stop.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/tram-stop/asset.toml
+msgid "Tram stop"
+msgstr ""
+
+#. description of the asset core.europe-transit/tram-stop.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/tram-stop/asset.toml
+msgid "A low platform for low-floor trams, 30 m long with ramps at both ends, a glass shelter, a ticket machine, a departure screen and the stop's totem."
+msgstr ""
+
+#. name of the asset core.europe-underground/cable-joint-bay.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/cable-joint-bay/asset.toml
+msgid "Cable pull pit"
+msgstr ""
+
+#. description of the asset core.europe-underground/cable-joint-bay.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/cable-joint-bay/asset.toml
+msgid "A precast pull pit 1.5 m by 0.8 m and 1 m deep where power cables in four red ducts are pulled through and jointed, under two composite cover leaves."
+msgstr ""
+
+#. description of the asset core.europe-underground/fibre-duct.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/fibre-duct/asset.toml
+msgid "One metre of a green 110 mm telecom duct carrying four orange fibre microducts, lying along Z on its underside; stretch it along Z to lay a run of any length."
+msgstr ""
+
+#. name of the asset core.europe-underground/fire-hydrant-pillar.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/fire-hydrant-pillar/asset.toml
+msgid "Fire hydrant pillar"
+msgstr ""
+
+#. description of the asset core.europe-underground/fire-hydrant-pillar.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/fire-hydrant-pillar/asset.toml
+msgid "A red pillar hydrant 0.9 m tall with two hose outlets, on a riser and duckfoot bend from a DN150 water main 1.2 m below."
+msgstr ""
+
+#. name of the asset core.europe-underground/gas-main-dn125.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/gas-main-dn125/asset.toml
+msgid "Gas main DN125"
+msgstr ""
+
+#. description of the asset core.europe-underground/gas-main-dn125.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/gas-main-dn125/asset.toml
+msgid "One metre of yellow polyethylene gas main (DN125, 125 mm outside), lying along Z on its underside; stretch it along Z to lay a run of any length."
+msgstr ""
+
+#. name of the asset core.europe-underground/gas-valve-pit.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/gas-valve-pit/asset.toml
+msgid "Gas valve pit"
+msgstr ""
+
+#. description of the asset core.europe-underground/gas-valve-pit.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/gas-valve-pit/asset.toml
+msgid "A small precast pit over a valve on a DN125 polyethylene gas main, with a yellow-marked cover and a yellow marker post at the kerb giving its offset."
+msgstr ""
+
+#. name of the asset core.europe-underground/hydrant-underground.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/hydrant-underground/asset.toml
+msgid "Underground hydrant"
+msgstr ""
+
+#. description of the asset core.europe-underground/hydrant-underground.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/hydrant-underground/asset.toml
+msgid "The oval cast iron cover of an underground hydrant, the hydrant head 0.3 m below it on a DN150 main 1.2 m down, and its marker plate on a post giving the offset."
+msgstr ""
+
+#. name of the asset core.europe-underground/power-duct-bank.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/power-duct-bank/asset.toml
+msgid "Power cable duct bank"
+msgstr ""
+
+#. description of the asset core.europe-underground/power-duct-bank.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/power-duct-bank/asset.toml
+msgid "One metre of a duct bank of four red 125 mm power cable ducts, two by two in a spacer, lying along Z on its underside; stretch it along Z to lay a run of any length."
+msgstr ""
+
+#. name of the asset core.europe-underground/road-gully.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/road-gully/asset.toml
+msgid "Road gully"
+msgstr ""
+
+#. description of the asset core.europe-underground/road-gully.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/road-gully/asset.toml
+msgid "A kerb inlet and gutter grate over a 450 mm gully pot with its water trap and a DN150 outlet towards the sewer; the kerb runs along X with the road on its +Z side."
+msgstr ""
+
+#. name of the asset core.europe-underground/sewer-dn300.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/sewer-dn300/asset.toml
+msgid "Sewer pipe DN300"
+msgstr ""
+
+#. description of the asset core.europe-underground/sewer-dn300.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/sewer-dn300/asset.toml
+msgid "One metre of concrete sewer pipe (DN300, 400 mm outside), lying along Z on its underside; stretch it along Z to lay a run of any length."
+msgstr ""
+
+#. name of the asset core.europe-underground/sewer-dn600.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/sewer-dn600/asset.toml
+msgid "Sewer pipe DN600"
+msgstr ""
+
+#. description of the asset core.europe-underground/sewer-dn600.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/sewer-dn600/asset.toml
+msgid "One metre of concrete sewer pipe (DN600, 750 mm outside), lying along Z on its underside; stretch it along Z to lay a run of any length."
+msgstr ""
+
+#. name of the asset core.europe-underground/sewer-manhole.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/sewer-manhole/asset.toml
+msgid "Sewer manhole"
+msgstr ""
+
+#. description of the asset core.europe-underground/sewer-manhole.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/sewer-manhole/asset.toml
+msgid "A precast concrete manhole on a sewer: 1.2 m rings to 3 m deep, a benched channel and step irons, under a 0.6 m cast iron cover."
+msgstr ""
+
+#. name of the asset core.europe-underground/storm-dn400.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/storm-dn400/asset.toml
+msgid "Storm drain DN400"
+msgstr ""
+
+#. description of the asset core.europe-underground/storm-dn400.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/storm-dn400/asset.toml
+msgid "One metre of concrete storm drain (DN400, 520 mm outside), lying along Z on its underside; stretch it along Z to lay a run of any length."
+msgstr ""
+
+#. name of the asset core.europe-underground/storm-inspection-chamber.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/storm-inspection-chamber/asset.toml
+msgid "Storm drain inspection chamber"
+msgstr ""
+
+#. description of the asset core.europe-underground/storm-inspection-chamber.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/storm-inspection-chamber/asset.toml
+msgid "A square concrete chamber 1 m across and 1.8 m deep on a DN400 storm drain, under a 0.6 m square cast iron cover."
+msgstr ""
+
+#. name of the asset core.europe-underground/telecom-chamber.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/telecom-chamber/asset.toml
+msgid "Telecom chamber"
+msgstr ""
+
+#. description of the asset core.europe-underground/telecom-chamber.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/telecom-chamber/asset.toml
+msgid "A precast telecom chamber 1.2 m by 0.6 m and 0.9 m deep where fibre ducts meet a splice closure, under two cast iron cover leaves."
+msgstr ""
+
+#. name of the asset core.europe-underground/water-main-dn150.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/water-main-dn150/asset.toml
+msgid "Water main DN150"
+msgstr ""
+
+#. description of the asset core.europe-underground/water-main-dn150.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/water-main-dn150/asset.toml
+msgid "One metre of ductile iron water main with its blue coating (DN150, 170 mm outside), lying along Z on its underside; stretch it along Z to lay a run of any length."
+msgstr ""
+
+#. name of the asset core.europe-underground/water-valve-chamber.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/water-valve-chamber/asset.toml
+msgid "Water valve chamber"
+msgstr ""
+
+#. description of the asset core.europe-underground/water-valve-chamber.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/water-valve-chamber/asset.toml
+msgid "A concrete chamber 1 m by 1.2 m, 1.5 m deep, holding a gate valve on a DN150 water main, under a 0.6 m square cover."
+msgstr ""
+
+#. name of the asset core.europe-underground/water-valve-cover.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/water-valve-cover/asset.toml
+msgid "Water valve surface box"
+msgstr ""
+
+#. description of the asset core.europe-underground/water-valve-cover.
+#: Assets/StreamingAssets/Packages/core.europe-underground/assets/water-valve-cover/asset.toml
+msgid "The small cast iron surface box over a buried valve on a water main: a spindle tube down to the valve key on a DN150 main 1.2 m below."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-grid-hv.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-hv/asset.toml
+msgid "National grid connection"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-grid-hv.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-hv/asset.toml
+msgid "A 60 kV switching yard where the town takes power from the national grid: gantries, breakers, two transformers and a control building, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-grid-mv.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-mv/asset.toml
+msgid "Distribution feeder connection"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-grid-mv.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-mv/asset.toml
+msgid "A small fenced switchgear building where a 15 kV feeder from the regional network comes in."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-small-hydro.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-small-hydro/asset.toml
+msgid "Small hydro plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-small-hydro.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-small-hydro/asset.toml
+msgid "A 2 MW run-of-river powerhouse: the penstock coming down to it, the turbine hall and the tailrace back to the river."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-solar.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-solar/asset.toml
+msgid "Solar farm"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-solar.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-solar/asset.toml
+msgid "A 5 MW solar farm: rows of panels tilted to the sun, inverter cabins and a fence round the field."
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-substation.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation/asset.toml
+msgid "A 60/15 kV substation: two transformers of 20 MVA, the incoming gantry, switchgear and a control building, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-transformer.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-transformer/asset.toml
+msgid "Transformer kiosk"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-transformer.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-transformer/asset.toml
+msgid "A kiosk transformer stepping 15 kV down to the street's 400 V, on its slab."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-waste-to-energy.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-waste-to-energy/asset.toml
+msgid "Waste-to-energy plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-waste-to-energy.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-waste-to-energy/asset.toml
+msgid "A 10 MW plant burning the town's waste: tipping hall, boiler house, flue-gas cleaning, a 70 m stack and air-cooled condensers."
+msgstr ""
+
+#. name of the asset core.europe-utilities/sewage-connection.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-connection/asset.toml
+msgid "Interceptor connection"
+msgstr ""
+
+#. description of the asset core.europe-utilities/sewage-connection.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-connection/asset.toml
+msgid "The chamber where the town's sewers join the regional interceptor, with its meter kiosk and vent."
+msgstr ""
+
+#. description of the asset core.europe-utilities/sewage-lift.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-lift/asset.toml
+msgid "A kiosk over the wet well where pumps lift sewage up to the next gravity sewer."
+msgstr ""
+
+#. name of the asset core.europe-utilities/sewage-treatment-large.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-treatment-large/asset.toml
+msgid "Large wastewater treatment works"
+msgstr ""
+
+#. description of the asset core.europe-utilities/sewage-treatment-large.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-treatment-large/asset.toml
+msgid "A 400 L/s treatment works: inlet works, eight aeration lanes, six clarifiers, two sludge digesters, a gas holder and buildings."
+msgstr ""
+
+#. name of the asset core.europe-utilities/sewage-treatment-small.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-treatment-small/asset.toml
+msgid "Wastewater treatment works"
+msgstr ""
+
+#. description of the asset core.europe-utilities/sewage-treatment-small.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-treatment-small/asset.toml
+msgid "A 50 L/s treatment works: inlet screens, aeration tanks, two round clarifiers, a sludge thickener and the control building."
+msgstr ""
+
+#. name of the asset core.europe-utilities/storm-basin.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/storm-basin/asset.toml
+msgid "Stormwater retention basin"
+msgstr ""
+
+#. description of the asset core.europe-utilities/storm-basin.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/storm-basin/asset.toml
+msgid "A 20 000 m³ open basin that holds storm water back in heavy rain: embankments, a shallow pond, the inlet and the throttled outlet."
+msgstr ""
+
+#. description of the asset core.europe-utilities/storm-outfall.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/storm-outfall/asset.toml
+msgid "A concrete headwall where the storm drains run out into the river or the sea, with a flap valve and an apron."
+msgstr ""
+
+#. name of the asset core.europe-utilities/storm-pump.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/storm-pump/asset.toml
+msgid "Stormwater pumping station"
+msgstr ""
+
+#. description of the asset core.europe-utilities/storm-pump.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/storm-pump/asset.toml
+msgid "A pumping station that lifts storm water where it cannot fall to an outfall: screens, the pump hall and its outlet."
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-bulk-connection.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-bulk-connection/asset.toml
+msgid "The meter and valve house where the town takes drinking water from the regional supplier."
+msgstr ""
+
+#. name of the asset core.europe-utilities/water-desalination.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-desalination/asset.toml
+msgid "Desalination plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-desalination.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-desalination/asset.toml
+msgid "A 100 L/s reverse-osmosis plant: sea-water intake, pre-treatment tanks, the membrane hall and the product-water tank."
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-pump.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-pump/asset.toml
+msgid "A brick pumping station lifting drinking water to the reservoirs, with its pipework, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/water-reservoir.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-reservoir/asset.toml
+msgid "Service reservoir"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-reservoir.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-reservoir/asset.toml
+msgid "A 5 000 m³ concrete reservoir, grassed over, with its valve house and vents."
+msgstr ""
+
+#. name of the asset core.europe-utilities/water-river-works.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-river-works/asset.toml
+msgid "River intake and treatment works"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-river-works.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-river-works/asset.toml
+msgid "Drinking water from the river: the intake, settling tanks, the filter house, chemical tanks and the clear-water tank."
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-tower.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-tower/asset.toml
+msgid "A 1 000 m³ concrete water tower on its column, about 35 m tall."
+msgstr ""
+
+#. name of the asset core.europe-utilities/water-well.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-well/asset.toml
+msgid "Borehole well"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-well.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-well/asset.toml
+msgid "A wellhead house over a borehole and its pump, with a fence."
+msgstr ""
+
+#. name of the asset core.europe-utilities/water-wellfield.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-wellfield/asset.toml
+msgid "Well field"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-wellfield.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-wellfield/asset.toml
+msgid "Four boreholes in their wellhead houses, piped to a central chlorination and pumping building."
 msgstr ""
 
 #. name of the asset core.europe-vehicles/ambulance.

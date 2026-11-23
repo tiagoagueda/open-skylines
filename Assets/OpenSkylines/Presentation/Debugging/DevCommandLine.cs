@@ -46,6 +46,30 @@ namespace OpenSkylines.Presentation.Debugging
 
         public static bool AnyActive => Has("-osdemo") || Has("-osscreenshot") || Has("-oscamera") || Has("-osfollow");
 
+        /// <summary>
+        /// East of the start point: a tram street over a hump (so the wires need
+        /// another mast pair at the crest) and a straight trolleybus avenue.
+        /// </summary>
+        static void WireDemo(float3 start)
+        {
+            float2 hump = start.xz + new float2(650f, -40f);
+            for (int k = 0; k < 6; k++)
+            {
+                CommandQueue.Enqueue(new TerraformCommand(new OpenSkylines.Core.Terrain.TerraformBrush
+                {
+                    Centre = hump, Radius = 70f, Strength = 2f,
+                    Operation = OpenSkylines.Core.Terrain.TerraformOperation.Raise,
+                }, OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor));
+            }
+
+            CommandQueue.Enqueue(new BuildRoadCommand(
+                Bezier3.Line(new float3(start.x + 500f, 0f, start.z - 40f), new float3(start.x + 800f, 0f, start.z - 40f)),
+                OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor, OpenSkylines.Core.Roads.Lanes.RoadPresets.Get(OpenSkylines.Core.Roads.Lanes.RoadPresets.TramStreet)));
+            CommandQueue.Enqueue(new BuildRoadCommand(
+                Bezier3.Line(new float3(start.x + 500f, 0f, start.z + 40f), new float3(start.x + 800f, 0f, start.z + 40f)),
+                OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor, OpenSkylines.Core.Roads.Lanes.RoadPresets.Get(OpenSkylines.Core.Roads.Lanes.RoadPresets.TrolleybusAvenue)));
+        }
+
         /// <summary>A hill west of the start point, a tunnelled road through it, and a street with its utility lines over the top.</summary>
         static void TunnelDemo(float3 start)
         {
@@ -131,6 +155,11 @@ namespace OpenSkylines.Presentation.Debugging
             if (Has("-ostransportdemo"))
             {
                 yield return TransportDemo(Terrain.MapBootstrap.StartPoint);
+            }
+
+            if (Has("-oswiredemo"))
+            {
+                WireDemo(Terrain.MapBootstrap.StartPoint);
             }
 
             if (Has("-ostunneldemo"))

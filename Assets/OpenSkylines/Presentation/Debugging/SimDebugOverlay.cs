@@ -6,12 +6,14 @@ using UnityEngine;
 namespace OpenSkylines.Presentation.Debugging
 {
     /// <summary>
-    /// Developer overlay: frame time, simulation tick, game speed and calendar. Toggle with F3.
+    /// Developer overlay: frame time, simulation tick, game speed and calendar.
+    /// Hidden until F3 or the console's <c>debug on</c> shows it; it lasts for the session.
     /// Uses IMGUI on purpose: it is a debugging aid, not game UI (game UI is UI Toolkit).
     /// </summary>
     public sealed class SimDebugOverlay : MonoBehaviour
     {
-        [SerializeField] bool m_Visible = true;
+        /// <summary>Whether the overlay is drawn. Off by default: players never see it unless they ask.</summary>
+        public static bool Visible { get; set; }
 
         EntityQuery m_ClockQuery;
         World m_QueryWorld;
@@ -24,13 +26,16 @@ namespace OpenSkylines.Presentation.Debugging
             var keyboard = Tools.ToolCoordinator.TextInputActive ? null : UnityEngine.InputSystem.Keyboard.current;
             if (keyboard != null && keyboard.f3Key.wasPressedThisFrame)
             {
-                m_Visible = !m_Visible;
+                Visible = !Visible;
             }
         }
 
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Visible = false;
+
         void OnGUI()
         {
-            if (!m_Visible)
+            if (!Visible)
             {
                 return;
             }

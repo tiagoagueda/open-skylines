@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Underground;
 using OpenSkylines.Core.Utilities;
@@ -99,11 +100,98 @@ namespace OpenSkylines.Simulation.Underground
 
                 float radius = UndergroundModuleDefaults.Clearance(type.Kind);
                 float drop = UndergroundModuleDefaults.Depth(type.Kind) + radius;
-                float3 a = em.GetComponentData<UtilityPoint>(line.A).Position - new float3(0f, drop, 0f);
-                float3 b = em.GetComponentData<UtilityPoint>(line.B).Position - new float3(0f, drop, 0f);
-                into.Add(UndergroundVolume.Line(new UndergroundOwner(UndergroundKind.UtilityLine, e.Index, (int)type.Kind + 1), V(a), V(b), radius));
+                var owner = new UndergroundOwner(UndergroundKind.UtilityLine, e.Index, (int)type.Kind + 1);
+                UtilityPoint pa = em.GetComponentData<UtilityPoint>(line.A);
+                UtilityPoint pb = em.GetComponentData<UtilityPoint>(line.B);
+
+                // Buried along the ground at its depth, in short straight pieces, so it never
+                // rises out of a dip between its two ends.
+                float length = math.distance(pa.Position.xz, pb.Position.xz);
+                int steps = math.max(1, (int)math.ceil(length / ModulePiece));
+                float3 previous = Buried(math.lerp(pa.Position, pb.Position, 0f), drop);
+                for (int s = 1; s <= steps; s++)
+                {
+                    float3 p = Buried(math.lerp(pa.Position, pb.Position, s / (float)steps), drop);
+                    into.Add(UndergroundVolume.Line(owner, V(previous), V(p), radius));
+                    previous = p;
+                }
+
+                // Where an end joins a road's lines of the same kind, the joint to them.
+                AddJoint(em, owner, pa, Buried(pa.Position, drop), type.Kind, type.Rating, radius, into);
+                AddJoint(em, owner, pb, Buried(pb.Position, drop), type.Kind, type.Rating, radius, into);
             }
         }
+
+        /// <summary><paramref name="drop"/> metres under the ground at p (under p itself without a map).</summary>
+        static float3 Buried(float3 p, float drop) =>
+            new float3(p.x, (MapSession.HasMap ? MapSession.GroundHeight(p.x, p.z) : p.y) - drop, p.z);
+
+        static void AddJoint(EntityManager em, UndergroundOwner owner, UtilityPoint point, float3 lineEnd, UtilityKind kind, ushort rating,
+            float radius, List<UndergroundVolume> into)
+        {
+            if (point.RoadNode == Entity.Null || !RoadModuleEnd(em, point.RoadNode, kind, rating, lineEnd.xz, out float3 moduleEnd, out float moduleDrop))
+            {
+                return;
+            }
+
+            float3 joined = moduleEnd - new float3(0f, moduleDrop, 0f);
+            if (math.distancesq(joined, lineEnd) > 0.01f)
+            {
+                into.Add(UndergroundVolume.Line(owner, V(lineEnd), V(joined), radius));
+            }
+        }
+
+        /// <summary>
+        /// Where a road's underground line of <paramref name="kind"/> ends at a
+        /// junction: of the segments meeting at <paramref name="node"/> that
+        /// carry one (the same rating first, for power), the end nearest
+        /// <paramref name="near"/>. <paramref name="end"/> is on the road's
+        /// surface, beside its centre by the line's offset; the line lies
+        /// <paramref name="drop"/> metres below it (to its centre). False when
+        /// no road there carries that kind, or it runs in a tunnel's ducts.
+        /// </summary>
+        public static bool RoadModuleEnd(EntityManager em, Entity node, UtilityKind kind, ushort rating, float2 near,
+            out float3 end, out float drop)
+        {
+            end = default;
+            drop = 0f;
+            float best = float.MaxValue;
+            bool bestSameRating = false;
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<SegmentUndergroundModule>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            foreach (Entity e in entities)
+            {
+                RoadSegment segment = em.GetComponentData<RoadSegment>(e);
+                if ((segment.Start != node && segment.End != node) || InTunnel(em, e))
+                {
+                    continue;
+                }
+
+                float t = segment.Start == node ? 0f : 1f;
+                foreach (SegmentUndergroundModule m in em.GetBuffer<SegmentUndergroundModule>(e, true))
+                {
+                    if (m.Module.Kind != kind)
+                    {
+                        continue;
+                    }
+
+                    bool sameRating = kind != UtilityKind.Power || m.Module.Rating == rating;
+                    float3 p = segment.Curve.Offset(m.Module.Offset).Position(t);
+                    float d = math.distancesq(p.xz, near);
+                    if ((sameRating && !bestSameRating) || (sameRating == bestSameRating && d < best))
+                    {
+                        best = d;
+                        bestSameRating = sameRating;
+                        end = p;
+                        drop = m.Module.Depth + UndergroundModuleDefaults.Clearance(kind);
+                    }
+                }
+            }
+
+            return best < float.MaxValue;
+        }
+
+        static bool InTunnel(EntityManager em, Entity segment) => UndergroundTunnels.IsTunnel(em, segment);
 
         static void AddCarParks(EntityManager em, List<UndergroundVolume> into)
         {

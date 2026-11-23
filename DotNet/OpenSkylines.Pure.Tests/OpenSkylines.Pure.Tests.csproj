@@ -21,6 +21,13 @@
     <Compile Include="$(OsDir)Tests\EditMode\FloodingModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EconomyModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeCityPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EuropeSignsPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EuropeUtilitiesPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EuropeCatenaryPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EuropeUndergroundPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EuropeBlocksPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EuropeTransitPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\OverheadSpansTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeStarterPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeVehiclesPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LandmarksPackTests.cs" />

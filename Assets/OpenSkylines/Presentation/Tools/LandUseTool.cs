@@ -12,8 +12,9 @@ using UnityEngine.InputSystem;
 namespace OpenSkylines.Presentation.Tools
 {
     /// <summary>
-    /// Shows the land-use plan over the terrain (L) with a legend. In the
-    /// scenario editor (F9) a class can be picked from the legend and painted;
+    /// Shows the land-use plan over the terrain (L); the HUD shows its legend
+    /// (<c>LandUseLegend</c>). In the scenario editor (F9) a class can be picked
+    /// from the legend and painted;
     /// in a game the plan only changes through politics, which does not exist
     /// yet, so painting is refused there.
     /// </summary>
@@ -59,6 +60,16 @@ namespace OpenSkylines.Presentation.Tools
         }
 
         public bool Shown => m_Shown;
+
+        /// <summary>The class being painted (scenario editor), or null.</summary>
+        public LandUse? Brush => m_Brush;
+
+        /// <summary>Picks a class to paint, or none; picking makes this the active tool.</summary>
+        public void Pick(LandUse? use)
+        {
+            m_Brush = use;
+            if (use != null) ToolCoordinator.Activate(this);
+        }
 
         public void Show(bool shown)
         {
@@ -107,9 +118,10 @@ namespace OpenSkylines.Presentation.Tools
             Graphics.RenderMesh(new RenderParams(m_BrushMaterial), m_BrushMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
         }
 
+        /// <summary>A bare legend for scenes without the game's HUD; the HUD draws its own (UI/Hud/LandUseLegend.cs).</summary>
         void OnGUI()
         {
-            if (!m_Shown)
+            if (!m_Shown || ToolCoordinator.GameUiShowsToolbar)
             {
                 return;
             }

@@ -45,6 +45,10 @@
 .os-wrap { white-space: normal; }
 .os-gap { width: 8px; height: 8px; flex-shrink: 0; }
 
+/* Every pictogram (Icon.cs). Rules further down size icons in buttons, stats and panels;
+   the os-icon-* and os-lead* classes at the end of the file size one icon. */
+.os-icon { width: 20px; height: 20px; flex-shrink: 0; }
+
 .os-panel {
     background-color: var(--os-panel);
     border-radius: var(--os-radius);
@@ -261,8 +265,10 @@
 .os-root .unity-button.os-search-result { -unity-text-align: middle-left; white-space: normal; font-size: 13px; }
 
 .os-preview {
-    width: 356px;
+    width: 100%;
     height: 240px;
+    min-height: 260px;
+    flex-grow: 1;
     border-radius: 8px;
     border-width: 1px;
     border-color: var(--os-line);
@@ -327,9 +333,9 @@
 }
 .os-topbar-section { flex-direction: row; align-items: center; padding: 0 10px; border-right-width: 1px; border-color: var(--os-line); }
 .os-topbar-section.os-last { border-right-width: 0; }
-.os-city-name { -unity-font-style: bold; font-size: 16px; max-width: 260px; overflow: hidden; -unity-text-overflow-position: end; text-overflow: ellipsis; }
+.os-city-name { margin-left: 6px; -unity-font-style: bold; font-size: 16px; max-width: 260px; overflow: hidden; -unity-text-overflow-position: end; text-overflow: ellipsis; }
 .os-date { -unity-font-style: bold; font-size: 16px; min-width: 190px; -unity-text-align: middle-center; }
-.os-root .unity-button.os-pace { font-size: 12px; color: var(--os-dim); padding: 2px 8px; }
+.os-root .unity-button.os-pace { flex-direction: row; align-items: center; font-size: 12px; color: var(--os-dim); padding: 2px 8px; }
 .os-stat { flex-direction: row; align-items: center; margin: 0 8px; }
 .os-stat > .os-icon { width: 18px; height: 18px; margin-right: 5px; color: var(--os-dim); }
 .os-stat-value { -unity-font-style: bold; font-size: 15px; }
@@ -376,6 +382,9 @@
     border-radius: 9px;
 }
 .os-root .unity-button.os-tool > .os-icon { width: 26px; height: 26px; }
+/* Key hints are an accessibility setting (Settings, General): hidden unless the root has os-show-keys. */
+.os-tool-key { display: none; }
+.os-show-keys .os-tool-key { display: flex; }
 .os-tool-key {
     position: absolute;
     right: 3px;
@@ -711,3 +720,142 @@
 .os-stop-number { width: 26px; -unity-font-style: bold; }
 .os-lines-tiles { flex-direction: row; flex-wrap: wrap; }
 .os-spark-bar.os-lines-crowded { background-color: var(--os-warn); }
+
+/* Map legend (MapLegend): bottom right, above the toolbar */
+.os-legend {
+    position: absolute;
+    right: 10px;
+    bottom: 140px;
+    width: 230px;
+    padding: 10px;
+}
+.os-legend-header { align-items: center; margin-bottom: 6px; }
+.os-legend-header > .os-icon { margin-right: 8px; }
+.os-legend-title { -unity-font-style: bold; }
+.os-legend-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 3px 6px;
+    margin: 1px 0;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgba(0, 0, 0, 0);
+}
+.os-root .unity-button.os-legend-row {
+    background-color: rgba(0, 0, 0, 0);
+    -unity-text-align: middle-left;
+    margin: 1px 0;
+    padding: 3px 6px;
+}
+.os-root .unity-button.os-legend-pickable:hover { background-color: rgba(255, 255, 255, 0.06); }
+.os-root .unity-button.os-legend-row.os-selected { border-color: var(--os-on); background-color: var(--os-on-dark); }
+.os-legend-swatch {
+    width: 14px;
+    height: 14px;
+    border-radius: 3px;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+.os-legend-swatch-empty { border-width: 1px; border-color: var(--os-faint); }
+.os-legend-name { font-size: 13px; }
+.os-legend-note { margin-top: 8px; }
+
+/* The top bar's speed button (pause, 1x, 2x, 4x in one): amber while paused, so a stopped city is obvious. */
+.os-root .unity-button.os-speed-cycle.os-paused { border-color: var(--os-accent); color: var(--os-accent); background-color: var(--os-accent-dark); }
+
+/* ---------- Layout helpers (used from C# instead of inline styles) ---------- */
+
+.os-shrink { flex-shrink: 1; }
+.os-wrap-items { flex-wrap: wrap; }
+.os-stretch { align-items: stretch; }
+.os-center { -unity-text-align: middle-center; }
+.os-mt-s { margin-top: 6px; }
+.os-mt-m { margin-top: 8px; }
+
+/* Ui.Field: a label column, then the control */
+.os-field { margin-top: 3px; margin-bottom: 3px; }
+.os-field-label { width: 150px; min-width: 150px; }
+.os-slider-value { width: 50px; }
+.os-input-narrow { width: 70px; }
+
+/* Modal sizes (pause menu pages) */
+.os-modal.os-modal-narrow { width: 360px; }
+.os-modal.os-modal-medium { width: 480px; }
+.os-modal.os-modal-wide { width: 760px; height: 80%; }
+
+/* Tooltips (Tooltips.cs sets only where it shows) */
+.os-tooltip {
+    position: absolute;
+    background-color: rgba(15, 26, 33, 0.96);
+    color: var(--os-text);
+    font-size: 13px;
+    padding: 4px 8px;
+    border-radius: 5px;
+    max-width: 360px;
+    white-space: normal;
+}
+
+/* New game */
+.os-map-list { margin-top: 8px; }
+.os-map-list-actions { margin-top: 8px; }
+.os-fact { margin-right: 12px; }
+.os-build-progress { margin-top: 12px; margin-bottom: 6px; }
+
+/* One icon's size and its gap before the text that follows. Last in the file and
+   three selectors deep, so they win over the general rules for icons above. */
+.os-root .os-icon.os-icon-sm { width: 14px; height: 14px; }
+.os-root .os-icon.os-icon-md { width: 16px; height: 16px; }
+.os-root .os-icon.os-icon-lg { width: 26px; height: 26px; }
+.os-root .os-icon.os-lead-sm { margin-right: 4px; }
+.os-root .os-icon.os-lead { margin-right: 6px; }
+.os-root .os-icon.os-lead-lg { margin-right: 8px; }
+.os-root .os-icon.os-icon-spaced { margin-left: 9px; margin-right: 9px; }
+
+/* Ui.ToggleGroup (UI Toolkit's ToggleButtonGroup): joined buttons, the checked one lit like os-selected.
+   It keeps its own width inside a Ui.Field, which would otherwise stretch it. */
+.os-root .os-toggle-group { flex-grow: 0; align-self: flex-start; margin: 0; }
+.os-root .os-toggle-group .unity-toggle-button-group__container { flex-direction: row; }
+.os-root .os-toggle-group .unity-button { flex-grow: 0; margin: 0; border-radius: 0; min-width: 64px; }
+/* Unity names the group's buttons unity-button-group__button--left|mid|right|standalone (read from UnityEngine.UIElementsModule, 6000.3). */
+.os-root .os-toggle-group .unity-button-group__button--left { border-top-left-radius: 7px; border-bottom-left-radius: 7px; }
+.os-root .os-toggle-group .unity-button-group__button--mid { margin-left: -1px; }
+.os-root .os-toggle-group .unity-button-group__button--right { border-top-right-radius: 7px; border-bottom-right-radius: 7px; margin-left: -1px; }
+.os-root .os-toggle-group .unity-button-group__button--standalone { border-radius: 7px; }
+.os-root .os-toggle-group .unity-button:checked {
+    background-color: var(--os-on-dark);
+    border-color: var(--os-on);
+    color: #CFF5EA;
+}
+
+/* Ui.TabView (UI Toolkit's TabView): the headers look like the tab buttons the pages had
+   before (.os-tabs), the open one lit green; the pages fill the rest of the space.
+   Class names read from UnityEngine.UIElementsModule, 6000.3. */
+.os-root .os-tab-view { flex-grow: 1; }
+.os-root .os-tab-view .unity-tab-view__header-container {
+    flex-direction: row;
+    flex-grow: 0;
+    flex-shrink: 0;
+    align-self: flex-start;
+    margin-bottom: 10px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+/* Despite its name, the content viewport is the strip that holds the tab headers (and the
+   scroll arrows when they overflow); it must not grow. The pages are in the content container. */
+.os-root .os-tab-view .unity-tab-view__content-viewport { flex-grow: 0; flex-shrink: 0; overflow: hidden; }
+.os-root .os-tab-view .unity-tab-view__content-container,
+.os-root .os-tab-view .unity-tab,
+.os-root .os-tab-view .unity-tab__content-container { flex-grow: 1; }
+.os-root .os-tab-view .unity-tab__header {
+    background-color: var(--os-panel-3);
+    border-width: 1px;
+    border-color: var(--os-line);
+    border-radius: 7px;
+    padding: 8px 16px;
+    margin: 2px;
+}
+.os-root .os-tab-view .unity-tab__header:hover { background-color: #2C4256; border-color: #46637A; }
+.os-root .os-tab-view .unity-tab__header-label { font-size: 15px; color: var(--os-text); -unity-font-style: normal; padding: 0; margin: 0; }
+.os-root .os-tab-view .unity-tab__header-underline { display: none; }
+.os-root .os-tab-view .unity-tab__header.os-selected { background-color: var(--os-on-dark); border-color: var(--os-on); }
+.os-root .os-tab-view .unity-tab__header.os-selected .unity-tab__header-label { color: #CFF5EA; }

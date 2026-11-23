@@ -45,9 +45,9 @@ namespace OpenSkylines.UI
         Icon m_WeatherIcon;
         Label m_WeatherTemperature;
         Button m_Pace;
-        Button m_PauseButton;
-        Icon m_PauseIcon;
-        readonly Dictionary<int, Button> m_SpeedButtons = new Dictionary<int, Button>();
+        Button m_SpeedButton;
+        Icon m_SpeedIcon;
+        int? m_SpeedShown;
         Label m_Money;
         VisualElement m_MoneyTooltip;
         Label m_PaceLabel;
@@ -127,6 +127,21 @@ namespace OpenSkylines.UI
             if (startTool != null)
             {
                 m_Root.schedule.Execute(() => HudRegistry.Tools.FirstOrDefault(t => t.Id == startTool)?.Toggle()).ExecuteLater(500);
+            }
+
+            // Developer switch: -osuipanel people|notifications|pause opens a panel that has no toolbar tool (for screenshots).
+            string startPanel = Presentation.Debugging.DevCommandLine.Value("-osuipanel");
+            if (startPanel != null)
+            {
+                m_Root.schedule.Execute(() =>
+                {
+                    switch (startPanel)
+                    {
+                        case "people": m_People?.SetOpen(true); break;
+                        case "notifications": m_Timeline?.SetOpen(true); break;
+                        case "pause": SetPauseMenu(true); break;
+                    }
+                }).ExecuteLater(500);
             }
         }
 
@@ -550,7 +565,6 @@ namespace OpenSkylines.UI
         {
             m_Root.Clear();
             m_ToolButtons.Clear();
-            m_SpeedButtons.Clear();
             var hud = Ui.Box("os-hud", "os-fill");
             hud.pickingMode = PickingMode.Ignore;
             m_Root.Add(hud);
@@ -567,6 +581,11 @@ namespace OpenSkylines.UI
             m_People = new PeoplePanel();
             hud.Add(m_People.Root);
             m_People.SetOpen(peopleOpen);
+
+            if (m_LandUseTool != null)
+            {
+                hud.Add(LandUseLegend.Build(m_LandUseTool));
+            }
 
             m_OpenMenu = null;
             m_ActiveGroups.Clear();
@@ -592,56 +611,49 @@ namespace OpenSkylines.UI
             var menu = Ui.Box("os-topbar-section");
             menu.Add(Ui.IconButton(IconKind.Menu, "Menu (Esc)", () => SetPauseMenu(true)));
             m_CityName = Ui.Raw(MapSession.Name ?? Translations.T("City"), "os-city-name");
-            m_CityName.style.marginLeft = 6;
             menu.Add(m_CityName);
             bar.Add(menu);
 
             var date = Ui.Box("os-topbar-section");
-            date.Add(new Icon(IconKind.Calendar) { style = { marginRight = 6 } });
+            date.Add(new Icon(IconKind.Calendar).Classes("os-lead"));
             var dateText = Ui.Box("os-col");
             m_Date = Ui.Raw("-", "os-date");
             m_Time = Ui.Raw("-", "os-tiny", "os-dim");
-            m_Time.style.unityTextAlign = TextAnchor.MiddleCenter;
+            m_Time.AddToClassList("os-center");
             dateText.Add(m_Date);
             dateText.Add(m_Time);
             date.Add(dateText);
             m_Pace = Ui.Button(string.Empty, CyclePace, "os-pace");
-            m_Pace.Add(new Icon(IconKind.Pace) { style = { width = 14, height = 14, marginRight = 4 } });
+            m_Pace.Add(new Icon(IconKind.Pace).Classes("os-icon-sm", "os-lead-sm"));
             m_PaceLabel = Ui.Raw(string.Empty);
             m_PaceLabel.pickingMode = PickingMode.Ignore;
             m_Pace.Add(m_PaceLabel);
-            m_Pace.style.flexDirection = FlexDirection.Row;
-            m_Pace.style.alignItems = Align.Center;
             Ui.LocaliseTooltip(m_Pace, "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6).");
             date.Add(m_Pace);
             bar.Add(date);
 
             // The weather: a pictogram and the temperature; details in the tooltip.
             m_Weather = Ui.Box("os-topbar-section");
-            m_WeatherIcon = new Icon(IconKind.Sun) { style = { marginRight = 4 } };
+            m_WeatherIcon = new Icon(IconKind.Sun).Classes("os-lead-sm");
             m_WeatherTemperature = Ui.Raw("-", "os-stat-value");
             m_Weather.Add(m_WeatherIcon);
             m_Weather.Add(m_WeatherTemperature);
             bar.Add(m_Weather);
 
+            // One button for pause and speed: it shows the current state; a click goes to the
+            // next (pause, 1x, 2x, 4x, pause...), a right-click to the one before.
             var speed = Ui.Box("os-topbar-section");
-            m_PauseButton = new Button(GameSpeed.TogglePause);
-            m_PauseButton.AddToClassList("os-icon-button");
-            m_PauseIcon = new Icon(IconKind.Pause);
-            m_PauseButton.Add(m_PauseIcon);
-            Ui.LocaliseTooltip(m_PauseButton, "Pause (Space)");
-            speed.Add(m_PauseButton);
-            IconKind[] speedIcons = { IconKind.Speed1, IconKind.Speed2, IconKind.Speed3 };
-            for (int i = 0; i < GameSpeed.Steps.Length; i++)
+            m_SpeedButton = new Button(() => GameSpeed.Cycle(+1));
+            m_SpeedButton.AddToClassList("os-icon-button");
+            m_SpeedButton.AddToClassList("os-speed-cycle");
+            m_SpeedIcon = new Icon(IconKind.Speed1);
+            m_SpeedButton.Add(m_SpeedIcon);
+            m_SpeedButton.RegisterCallback<PointerDownEvent>(e =>
             {
-                int s = GameSpeed.Steps[i];
-                Button b = Ui.IconButton(speedIcons[Mathf.Min(i, speedIcons.Length - 1)], string.Empty,
-                    () => { GameSpeed.Multiplier = s; GameSpeed.Paused = false; });
-                b.tooltip = Translations.T("Speed {0}× (comma and period keys)", s);
-                m_SpeedButtons[s] = b;
-                speed.Add(b);
-            }
-
+                if (e.button == 1) GameSpeed.Cycle(-1);
+            });
+            m_SpeedShown = null;
+            speed.Add(m_SpeedButton);
             bar.Add(speed);
 
             var stats = Ui.Box("os-topbar-section");
@@ -784,7 +796,9 @@ namespace OpenSkylines.UI
                 b.Add(key);
             }
 
-            Ui.LocaliseTooltip(b, t.Name);
+            // The key is always in the tooltip; beside the pictogram only with the setting on.
+            // (The HUD rebuilds when the language changes, so no LocaliseTooltip here.)
+            b.tooltip = Ui.WithKey(Translations.T(t.Name), t.Key);
             m_ToolButtons.Add((t, b));
             return b;
         }
@@ -993,7 +1007,7 @@ namespace OpenSkylines.UI
             GameSpeed.Paused = true;
             m_PauseMenu = Ui.Box("os-modal-backdrop");
             var panel = Ui.Box("os-panel", "os-modal", "os-col");
-            panel.style.width = 360;
+            panel.AddToClassList("os-modal-narrow");
             panel.Add(Ui.Text("Paused", "os-h2"));
             panel.Add(Ui.Button("Resume", () => SetPauseMenu(false), "os-menu-item", "os-primary"));
             panel.Add(Ui.Button("Settings", ShowSettings, "os-menu-item"));
@@ -1014,8 +1028,7 @@ namespace OpenSkylines.UI
 
             m_PauseMenu.Clear();
             var panel = Ui.Box("os-panel", "os-modal", "os-col");
-            panel.style.width = 760;
-            panel.style.height = Length.Percent(80);
+            panel.AddToClassList("os-modal-wide");
             panel.Add(SettingsPage.Build(() =>
             {
                 // The HUD rebuilds itself on the language change; reopen the menu on top.
@@ -1047,7 +1060,7 @@ namespace OpenSkylines.UI
 
             m_PauseMenu.Clear();
             var panel = Ui.Box("os-panel", "os-modal", "os-col");
-            panel.style.width = 480;
+            panel.AddToClassList("os-modal-medium");
             panel.Add(Ui.Text("Save", "os-h2"));
             var name = new TextField { value = SaveGames.DefaultTitle() };
             panel.Add(Ui.Field("Name", name));
@@ -1108,8 +1121,8 @@ namespace OpenSkylines.UI
             SetPauseMenu(true);
             m_PauseMenu.Clear();
             var panel = Ui.Box("os-panel", "os-modal", "os-col");
-            panel.style.width = 360;
-            panel.Add(Ui.Box("os-row").With(new Icon(IconKind.Save) { style = { marginRight = 10 } }, Ui.Text("Save first?", "os-h2")));
+            panel.AddToClassList("os-modal-narrow");
+            panel.Add(Ui.Box("os-row").With(new Icon(IconKind.Save).Classes("os-lead-lg"), Ui.Text("Save first?", "os-h2")));
             panel.Add(ChoiceButton(IconKind.Save, "Save", () => ShowSave(leave), "os-primary"));
             panel.Add(ChoiceButton(IconKind.Ban, "Don't save", () => LeaveAfterPrompt(leave), "os-danger"));
             panel.Add(ChoiceButton(IconKind.Restore, "Cancel", () =>
@@ -1148,8 +1161,7 @@ namespace OpenSkylines.UI
 
             m_PauseMenu.Clear();
             var panel = Ui.Box("os-panel", "os-modal", "os-col");
-            panel.style.width = 760;
-            panel.style.height = Length.Percent(80);
+            panel.AddToClassList("os-modal-wide");
             panel.Add(LoadPage.Build());
             panel.Add(Ui.Box("os-footer").With(Ui.Button("Back", BackToPauseMenu, "os-primary")));
             m_PauseMenu.Add(panel);
@@ -1271,7 +1283,8 @@ namespace OpenSkylines.UI
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
                     button.EnableInClassList("os-locked", !unlocked);
-                    button.tooltip = LockedTooltip(tool.Name, tool.Feature, tool.Id);
+                    string tip = LockedTooltip(tool.Name, tool.Feature, tool.Id);
+                    button.tooltip = unlocked ? Ui.WithKey(tip, tool.Key) : tip;
                 }
 
                 button.EnableInClassList("os-on", tool.IsActive());
@@ -1316,12 +1329,7 @@ namespace OpenSkylines.UI
             m_Hint.SetShown(!string.IsNullOrEmpty(hint));
             m_OverlayButton?.EnableInClassList("os-on", HudRegistry.Overlays.Any(o => o.Available && o.IsShown()));
 
-            m_PauseIcon.Kind = GameSpeed.Paused ? IconKind.Play : IconKind.Pause;
-            m_PauseButton.EnableInClassList("os-on", GameSpeed.Paused);
-            foreach (KeyValuePair<int, Button> pair in m_SpeedButtons)
-            {
-                pair.Value.EnableInClassList("os-on", !GameSpeed.Paused && GameSpeed.Multiplier == pair.Key);
-            }
+            RefreshSpeedButton();
 
             m_CityName.text = MapSession.Name ?? Translations.T("City");
             int residents = m_People.ResidentsNow();
@@ -1436,6 +1444,38 @@ namespace OpenSkylines.UI
             WeatherCondition.Thunderstorm => IconKind.Storm,
             _ => IconKind.Sun,
         };
+
+        /// <summary>The speed button's pictogram (pause, or one to three arrows) and tooltip, when the speed changes.</summary>
+        void RefreshSpeedButton()
+        {
+            int? now = GameSpeed.Paused ? (int?)null : GameSpeed.Multiplier;
+            if (now == m_SpeedShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
+            {
+                return;
+            }
+
+            m_SpeedShown = now;
+            m_SpeedIcon.Kind = now == null ? IconKind.Pause : SpeedIcon(now.Value);
+            m_SpeedButton.EnableInClassList("os-paused", now == null);
+            m_SpeedButton.tooltip = Translations.T("{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up.",
+                now == null ? Translations.T("Paused") : Translations.T("Speed {0}×", now.Value),
+                SpeedName(GameSpeed.CycleTarget(+1)), SpeedName(GameSpeed.CycleTarget(-1)));
+        }
+
+        static string SpeedName(int? speed) => speed == null ? Translations.T("pause") : speed.Value + "×";
+
+        /// <summary>One, two or three arrows, by the speed's place among <see cref="GameSpeed.Steps"/> (a faster console speed shows three).</summary>
+        static IconKind SpeedIcon(int multiplier)
+        {
+            IconKind[] icons = { IconKind.Speed1, IconKind.Speed2, IconKind.Speed3 };
+            int index = 0;
+            for (int i = 0; i < GameSpeed.Steps.Length; i++)
+            {
+                if (GameSpeed.Steps[i] <= multiplier) index = i;
+            }
+
+            return icons[Mathf.Min(index, icons.Length - 1)];
+        }
 
         void RefreshUnread()
         {

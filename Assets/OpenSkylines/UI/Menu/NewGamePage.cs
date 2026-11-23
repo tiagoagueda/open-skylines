@@ -35,8 +35,7 @@ namespace OpenSkylines.UI
         readonly Func<VisualElement> m_ModalHost;
 
         Source m_Source = Source.RealPlace;
-        readonly Dictionary<Source, Button> m_SourceTabs = new Dictionary<Source, Button>();
-        VisualElement m_SourceBody;
+        TabView m_SourceTabs;
         Label m_Error;
         Button m_Start;
 
@@ -76,14 +75,8 @@ namespace OpenSkylines.UI
             Root.Add(columns);
 
             // Left: the map.
+            // The map's source, as a TabView; ShowSource below builds the open tab's page.
             var left = Ui.Box("os-column-main", "os-col");
-            var tabs = Ui.Box("os-tabs");
-            AddSourceTab(tabs, Source.RealPlace, "A real place");
-            AddSourceTab(tabs, Source.Generated, "A generated map");
-            AddSourceTab(tabs, Source.Existing, "An existing map");
-            left.Add(tabs);
-            m_SourceBody = Ui.Box("os-col", "os-grow");
-            left.Add(m_SourceBody);
             columns.Add(left);
 
             // Right: the rules of the game.
@@ -96,46 +89,42 @@ namespace OpenSkylines.UI
             m_Start = Ui.Button("Start", StartGame, "os-primary", "os-big");
             Root.Add(Ui.Box("os-footer").With(m_Error, m_Start));
 
-            ShowSource(m_Source);
+            m_SourceTabs = Ui.TabView(new List<(Source, string)>
+                {
+                    (Source.RealPlace, "A real place"),
+                    (Source.Generated, "A generated map"),
+                    (Source.Existing, "An existing map"),
+                },
+                m_Source,
+                (source, body) =>
+                {
+                    m_Source = source;
+                    m_Error.text = string.Empty;
+                    switch (source)
+                    {
+                        case Source.RealPlace:
+                            BuildRealPlace(body);
+                            break;
+                        case Source.Generated:
+                            BuildGenerated(body);
+                            break;
+                        default:
+                            BuildExisting(body);
+                            break;
+                    }
+                });
+            left.Add(m_SourceTabs);
         }
 
-        void AddSourceTab(VisualElement tabs, Source source, [Localised] string english)
-        {
-            Button b = Ui.Button(english, () => ShowSource(source));
-            m_SourceTabs[source] = b;
-            tabs.Add(b);
-        }
-
-        public void ShowSource(Source source)
-        {
-            m_Source = source;
-            foreach (KeyValuePair<Source, Button> pair in m_SourceTabs)
-            {
-                pair.Value.SetSelected(pair.Key == source);
-            }
-
-            m_SourceBody.Clear();
-            m_Error.text = string.Empty;
-            switch (source)
-            {
-                case Source.RealPlace:
-                    BuildRealPlace(m_SourceBody);
-                    break;
-                case Source.Generated:
-                    BuildGenerated(m_SourceBody);
-                    break;
-                default:
-                    BuildExisting(m_SourceBody);
-                    break;
-            }
-        }
+        /// <summary>Opens the tab of a map source (a real place, a generated map, an existing map).</summary>
+        public void ShowSource(Source source) => Ui.OpenTab(m_SourceTabs, source);
 
         // ---------- A real place ----------
 
         void BuildRealPlace(VisualElement body)
         {
             var searchField = new TextField();
-            searchField.style.flexGrow = 1;
+            searchField.AddToClassList("os-grow");
             searchField.textEdition.placeholder = Translations.T("Search for a town, a region, an address…");
             var results = Ui.Box("os-search-results", "os-col");
             var searchRow = Ui.Box("os-row");
@@ -192,19 +181,18 @@ namespace OpenSkylines.UI
             body.Add(results);
 
             m_Picker = new PlacePicker();
-            m_Picker.style.marginTop = 6;
+            m_Picker.AddToClassList("os-mt-s");
             body.Add(m_Picker);
 
             var options = Ui.Box("os-row");
-            options.style.marginTop = 8;
-            options.style.flexWrap = Wrap.Wrap;
+            options.AddToClassList("os-mt-m");
+            options.AddToClassList("os-wrap-items");
             m_PlaceName = new TextField { value = string.IsNullOrEmpty(m_PlaceName?.value) ? "Lisboa" : m_PlaceName.value };
-            m_PlaceName.style.flexGrow = 1;
             body.Add(Ui.Field("Name", m_PlaceName));
             var width = new FloatField { value = m_Settings.LastWidth / 1000f };
             var length = new FloatField { value = m_Settings.LastLength / 1000f };
-            width.style.width = 70;
-            length.style.width = 70;
+            width.AddToClassList("os-input-narrow");
+            length.AddToClassList("os-input-narrow");
             options.Add(Ui.Text("Width km", "os-dim"));
             options.Add(width);
             options.Add(Ui.Box("os-gap"));
@@ -213,7 +201,7 @@ namespace OpenSkylines.UI
             body.Add(options);
 
             var dataRow = Ui.Box("os-row");
-            dataRow.style.flexWrap = Wrap.Wrap;
+            dataRow.AddToClassList("os-wrap-items");
             var water = new Toggle { value = m_IncludeWater, text = Translations.T("Rivers, lakes and the sea from OpenStreetMap") };
             water.RegisterValueChangedCallback(e => m_IncludeWater = e.newValue);
             var landUse = new Toggle { value = m_IncludeLandUse, text = Translations.T("Land-use plan seeded from OpenStreetMap") };
@@ -288,9 +276,6 @@ namespace OpenSkylines.UI
             var seed = new IntegerField { value = (int)m_Setup.Seed };
             m_Preview = new Image { scaleMode = ScaleMode.ScaleToFit };
             m_Preview.AddToClassList("os-preview");
-            m_Preview.style.width = Length.Percent(100);
-            m_Preview.style.flexGrow = 1;
-            m_Preview.style.minHeight = 260;
 
             void QueuePreview()
             {
@@ -308,7 +293,7 @@ namespace OpenSkylines.UI
             {
                 seed.value = UnityEngine.Random.Range(1, int.MaxValue);
             }))));
-            seed.style.flexGrow = 1;
+            seed.AddToClassList("os-grow");
             body.Add(CellSizeChooser());
             body.Add(m_Preview);
             UpdatePreview();
@@ -334,16 +319,17 @@ namespace OpenSkylines.UI
         void BuildExisting(VisualElement body)
         {
             List<MapListing> maps = MapCreation.ListExisting();
-            body.Add(Ui.Box("os-row").With(
-                Ui.Text("Maps you made or downloaded before. The ground is kept as it was made; the grid is the map's own.", "os-note", "os-grow"),
-                Ui.Button("Open the maps folder", () =>
-                {
-                    Directory.CreateDirectory(MapStorage.DefaultMapsFolder);
-                    Application.OpenURL("file:///" + MapStorage.DefaultMapsFolder.Replace('\\', '/'));
-                })));
+            // The note has the column to itself (it used to share a row with the folder button and
+            // push it out over the game options); the folder button sits under the list.
+            body.Add(Ui.Text("Maps you made or downloaded before. The ground is kept as it was made; the grid is the map's own.", "os-note"));
             var list = new ScrollView(ScrollViewMode.Vertical);
-            list.style.marginTop = 8;
+            list.AddToClassList("os-map-list");
             body.Add(list);
+            body.Add(Ui.Box("os-row", "os-map-list-actions").With(Ui.Button("Open the maps folder", () =>
+            {
+                Directory.CreateDirectory(MapStorage.DefaultMapsFolder);
+                Application.OpenURL("file:///" + MapStorage.DefaultMapsFolder.Replace('\\', '/'));
+            })));
             if (maps.Count == 0)
             {
                 list.Add(Ui.Box("os-empty").With(Ui.Text("No maps yet. Build a real place or generate one; real places are kept here after their first download.")));
@@ -355,7 +341,7 @@ namespace OpenSkylines.UI
             {
                 MapListing m = map;
                 var item = Ui.Box("os-list-item");
-                item.Add(new Icon(m.Definition.IsGeographic ? IconKind.Globe : IconKind.Mountain) { style = { marginRight = 10 } });
+                item.Add(new Icon(m.Definition.IsGeographic ? IconKind.Globe : IconKind.Mountain).Classes("os-lead-lg"));
                 var text = Ui.Box("os-col", "os-grow");
                 text.Add(Ui.Raw(m.Name, "os-list-item-title"));
                 string where = m.Definition.IsGeographic
@@ -435,11 +421,11 @@ namespace OpenSkylines.UI
             side.Add(Ui.Text("DISASTERS", "os-h3"));
             var frequency = new Slider(0.1f, 5f) { value = m_Setup.DisasterFrequency };
             var frequencyLabel = Ui.Raw(string.Empty, "os-dim");
-            frequencyLabel.style.width = 60;
+            frequencyLabel.AddToClassList("os-slider-value");
             void ShowFrequency() => frequencyLabel.text = $"×{m_Setup.DisasterFrequency:0.0}";
             frequency.RegisterValueChangedCallback(e => { m_Setup.DisasterFrequency = (float)Math.Round(e.newValue, 1); ShowFrequency(); });
             var frequencyRow = Ui.Field("How often", Ui.Box("os-row").With(frequency, frequencyLabel));
-            frequency.style.flexGrow = 1;
+            frequency.AddToClassList("os-grow");
             ShowFrequency();
             side.Add(Ui.Segmented(new List<(DisasterSetting, string)> { (DisasterSetting.Off, "Off"), (DisasterSetting.On, "On") },
                 () => m_Setup.Disasters, v => { m_Setup.Disasters = v; frequencyRow.SetShown(v == DisasterSetting.On); }));
@@ -533,7 +519,7 @@ namespace OpenSkylines.UI
             {
                 ScenarioInfo s = info;
                 var card = Ui.Box("os-list-item", "os-col");
-                card.style.alignItems = Align.Stretch;
+                card.AddToClassList("os-stretch");
                 card.Add(Ui.Raw(s.Name, "os-list-item-title"));
                 if (!string.IsNullOrEmpty(s.Description))
                 {
@@ -541,7 +527,7 @@ namespace OpenSkylines.UI
                 }
 
                 var facts = Ui.Box("os-row");
-                facts.style.flexWrap = Wrap.Wrap;
+                facts.AddToClassList("os-wrap-items");
                 if (s.StartCalendarMs.HasValue)
                 {
                     facts.Add(Fact(IconKind.Calendar, GameDates.Day(s.StartCalendarMs.Value)));
@@ -559,9 +545,9 @@ namespace OpenSkylines.UI
                 foreach ((string text, bool optional) in s.Objectives)
                 {
                     var row = Ui.Box("os-row");
-                    row.Add(new Icon(optional ? IconKind.Info : IconKind.Notable) { style = { width = 14, height = 14, marginRight = 6 } });
+                    row.Add(new Icon(optional ? IconKind.Info : IconKind.Notable).Classes("os-icon-sm", "os-lead"));
                     Label label = Ui.Raw(text, "os-note");
-                    label.style.flexShrink = 1;
+                    label.AddToClassList("os-shrink");
                     row.Add(label);
                     objectives.Add(row);
                 }
@@ -590,15 +576,15 @@ namespace OpenSkylines.UI
         static VisualElement Fact(IconKind icon, string text)
         {
             var fact = Ui.Box("os-row");
-            fact.style.marginRight = 12;
-            fact.Add(new Icon(icon) { style = { width = 14, height = 14, marginRight = 4 } });
+            fact.AddToClassList("os-fact");
+            fact.Add(new Icon(icon).Classes("os-icon-sm", "os-lead-sm"));
             fact.Add(Ui.Raw(text, "os-small", "os-dim"));
             return fact;
         }
 
         static void AddSide(VisualElement parent, [Localised] string english, Func<TrafficSide> get, Action<TrafficSide> set)
         {
-            parent.Add(Ui.Field(english, Ui.Segmented(new List<(TrafficSide, string)> { (TrafficSide.Left, "Left"), (TrafficSide.Right, "Right") }, get, set)));
+            parent.Add(Ui.Field(english, Ui.ToggleGroup(new List<(TrafficSide, string)> { (TrafficSide.Left, "Left"), (TrafficSide.Right, "Right") }, get, set)));
         }
 
         static List<(string id, string name)> FindRulesets()
@@ -713,8 +699,7 @@ namespace OpenSkylines.UI
             modal.Add(Ui.Raw(Translations.T("Building {0}", job.Name), "os-h2"));
             modal.Add(Ui.Text("The first time a place is used, its elevation and water are downloaded and imported. This can take a few minutes for a large area; after that the map opens at once.", "os-note"));
             var progress = new ProgressBar { lowValue = 0f, highValue = 1f };
-            progress.style.marginTop = 12;
-            progress.style.marginBottom = 6;
+            progress.AddToClassList("os-build-progress");
             var message = Ui.Raw(Translations.T("Starting…"), "os-dim", "os-small");
             message.AddToClassList("os-wrap");
             var cancel = Ui.Button("Cancel", () => job.Cancel());

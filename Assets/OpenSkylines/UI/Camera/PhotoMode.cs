@@ -215,7 +215,7 @@ namespace OpenSkylines.UI
             m_Panel.style.display = m_PanelHidden ? DisplayStyle.None : DisplayStyle.Flex;
 
             var header = Ui.Box("os-photo-header");
-            header.Add(new Icon(IconKind.Camera) { style = { marginRight = 6 } });
+            header.Add(new Icon(IconKind.Camera).Classes("os-lead"));
             header.Add(Ui.Text("Photo mode", "os-grow"));
             header.Add(Ui.IconButton(IconKind.Screenshot, "Take the picture (F12)", () => Screenshots.Take()));
             header.Add(Ui.IconButton(IconKind.EyeOff, "Hide this panel (H)", () => SetPanelHidden(true)));
@@ -298,10 +298,10 @@ namespace OpenSkylines.UI
             if (!PhotoModeControls.Choices.Any(c => c.Id == "weather"))
             {
                 var weather = Ui.Box("os-photo-row");
-                var icon = new Icon(IconKind.Weather) { style = { marginLeft = 9, marginRight = 9 } };
+                var icon = new Icon(IconKind.Weather).Classes("os-icon-spaced");
                 weather.Add(icon);
                 Label coming = Ui.Text("Weather arrives with the sky and weather system.", "os-dim", "os-small", "os-wrap");
-                coming.style.flexShrink = 1;
+                coming.AddToClassList("os-shrink");
                 weather.Add(coming);
                 m_Rows.Add(weather);
             }
@@ -310,17 +310,17 @@ namespace OpenSkylines.UI
             {
                 PhotoChoice choice = c;
                 var row = Ui.Box("os-photo-row");
-                var icon = new Icon(IconFor(choice.Icon, IconKind.Weather)) { style = { marginLeft = 9, marginRight = 9 } };
+                var icon = new Icon(IconFor(choice.Icon, IconKind.Weather)).Classes("os-icon-spaced");
                 Ui.LocaliseTooltip(row, choice.Name);
                 row.Add(icon);
                 VisualElement options = Ui.Segmented(choice.Options.Select((english, i) => (i, english)).ToList(), choice.Get, choice.Set);
-                options.style.flexShrink = 1;
+                options.AddToClassList("os-shrink");
                 row.Add(options);
                 m_Rows.Add(row);
             }
 
             var size = Ui.Box("os-photo-row");
-            size.Add(new Icon(IconKind.Screenshot) { style = { marginLeft = 9, marginRight = 9 } });
+            size.Add(new Icon(IconKind.Screenshot).Classes("os-icon-spaced"));
             Ui.LocaliseTooltip(size, "Picture size, in multiples of the screen");
             size.Add(Ui.Segmented(new List<(int, string)> { (1, "×1"), (2, "×2"), (4, "×4") },
                 () => Screenshots.SuperSize, v => Screenshots.SuperSize = v));
@@ -333,7 +333,7 @@ namespace OpenSkylines.UI
         void SliderRow(IconKind icon, [Localised] string english, float min, float max, Func<float> get, Action<float> set, Func<float, string> format)
         {
             var row = Ui.Box("os-photo-row");
-            var i = new Icon(icon) { style = { marginLeft = 9, marginRight = 9 } };
+            var i = new Icon(icon).Classes("os-icon-spaced");
             row.Add(i);
             var slider = new Slider(min, max) { value = get() };
             var value = Ui.Raw(format(get()), "os-photo-value");

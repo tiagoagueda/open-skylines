@@ -41,13 +41,13 @@ namespace OpenSkylines.UI
 
             var header = Ui.Box("os-row", "os-people-header");
             var residents = Ui.Box("os-row");
-            residents.Add(new Icon(IconKind.Residents) { style = { width = 26, height = 26, marginRight = 6 } });
+            residents.Add(new Icon(IconKind.Residents).Classes("os-icon-lg", "os-lead"));
             m_Residents = Ui.Raw("0", "os-people-big");
             residents.Add(m_Residents);
             Ui.LocaliseTooltip(residents, "Residents");
             header.Add(residents);
             var households = Ui.Box("os-row", "os-people-households");
-            households.Add(new Icon(IconKind.Home) { style = { marginRight = 4 } });
+            households.Add(new Icon(IconKind.Home).Classes("os-lead-sm"));
             m_Households = Ui.Raw("0", "os-stat-value");
             households.Add(m_Households);
             Ui.LocaliseTooltip(households, "Households");
@@ -79,7 +79,7 @@ namespace OpenSkylines.UI
         static VisualElement Labelled(IconKind icon, [Localised] string tooltip, VisualElement bar)
         {
             var row = Ui.Box("os-row", "os-people-row");
-            row.Add(new Icon(icon) { style = { marginRight = 6 } });
+            row.Add(new Icon(icon).Classes("os-lead"));
             bar.AddToClassList("os-grow");
             row.Add(bar);
             Ui.LocaliseTooltip(row, tooltip);
@@ -156,7 +156,7 @@ namespace OpenSkylines.UI
         VisualElement TileText(IconKind icon, string text, [Localised] string tooltip)
         {
             var tile = Ui.Box("os-row", "os-people-tile");
-            tile.Add(new Icon(icon) { style = { marginRight = 5 } });
+            tile.Add(new Icon(icon).Classes("os-lead-sm"));
             tile.Add(Ui.Raw(text, "os-stat-value"));
             tile.tooltip = Translations.T(tooltip);
             m_Tiles.Add(tile);
