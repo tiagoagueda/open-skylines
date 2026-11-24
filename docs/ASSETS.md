@@ -740,7 +740,9 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
   (`AssetCatalog.ForSide`). Traffic draws the version for the rules' road
   side, a line keeps its base vehicle (the `-lh` buses are not extra line
   types), and role picks leave out the other side's models. The props menu
-  does not filter by side yet.
+  offers only the props that fit the road side (`roundabout` with right-hand
+  traffic, `roundabout-lh` with left-hand), and lists them again when the
+  side changes.
 
 Each has a review page and tests like the other packs.
 

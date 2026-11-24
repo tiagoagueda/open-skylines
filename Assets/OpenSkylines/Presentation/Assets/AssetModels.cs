@@ -69,14 +69,25 @@ namespace OpenSkylines.Presentation.Assets
         public readonly double Seconds;
         public readonly float PlaceOpen;
 
-        public ModelPose(double travelled, float doorsOpen, float gait = 0f, double seconds = 0, float placeOpen = 0f)
+        /// <summary>
+        /// Which side's doors open: +1 the vehicle's right, -1 its left, 0 both
+        /// (<see cref="ModelMotion.SideOf"/>): the platform or kerb side, for
+        /// trains and trams with doors on both sides.
+        /// </summary>
+        public readonly sbyte DoorSide;
+
+        public ModelPose(double travelled, float doorsOpen, float gait = 0f, double seconds = 0, float placeOpen = 0f, sbyte doorSide = 0)
         {
             Travelled = travelled;
             DoorsOpen = doorsOpen;
             Gait = gait;
             Seconds = seconds;
             PlaceOpen = placeOpen;
+            DoorSide = doorSide;
         }
+
+        /// <summary>The same pose seen from a vehicle turned round (a train's far end car): its doors' left and right swap.</summary>
+        public ModelPose TurnedRound() => new ModelPose(Travelled, DoorsOpen, Gait, Seconds, PlaceOpen, (sbyte)-DoorSide);
 
         /// <summary>The pose of things standing in the city at this moment: parks open by day (<see cref="ModelMotion.PlaceOpen"/>), sails turning with the movement clock.</summary>
         public static ModelPose Standing(in SimClock clock) =>
@@ -291,6 +302,10 @@ namespace OpenSkylines.Presentation.Assets
             halos.Clear();
         }
 
+        /// <summary>Whether a door leaf is on the side the pose opens (both when it names none): by where the leaf sits across the model, +X its right.</summary>
+        static bool OnDoorSide(in AssetModel.Part part, in ModelPose pose) =>
+            pose.DoorSide == 0 || Math.Sign(part.Local.m03) == pose.DoorSide;
+
         /// <summary>A moving part's own motion, in its node's space (about its origin).</summary>
         static Matrix4x4 Moved(in AssetModel.Part part, in ModelPose pose)
         {
@@ -301,9 +316,9 @@ namespace OpenSkylines.Presentation.Assets
                     if (pose.Travelled == 0) return Matrix4x4.identity;
                     return Matrix4x4.Rotate(Quaternion.Euler(ModelMotion.WheelAngle(pose.Travelled, part.Amount) * Mathf.Rad2Deg, 0f, 0f));
                 case PartMotion.DoorPlusZ:
-                    return pose.DoorsOpen > 0f ? Matrix4x4.Translate(new Vector3(0f, 0f, part.Amount * pose.DoorsOpen)) : Matrix4x4.identity;
+                    return pose.DoorsOpen > 0f && OnDoorSide(part, pose) ? Matrix4x4.Translate(new Vector3(0f, 0f, part.Amount * pose.DoorsOpen)) : Matrix4x4.identity;
                 case PartMotion.DoorMinusZ:
-                    return pose.DoorsOpen > 0f ? Matrix4x4.Translate(new Vector3(0f, 0f, -part.Amount * pose.DoorsOpen)) : Matrix4x4.identity;
+                    return pose.DoorsOpen > 0f && OnDoorSide(part, pose) ? Matrix4x4.Translate(new Vector3(0f, 0f, -part.Amount * pose.DoorsOpen)) : Matrix4x4.identity;
                 case PartMotion.LegLeft:
                 case PartMotion.LegRight:
                 case PartMotion.ArmLeft:

@@ -99,5 +99,27 @@ namespace OpenSkylines.Tests
             Assert.That(ModelMotion.TurnDegrees(PartMotion.GateLeft, 0, 1f), Is.EqualTo(90f));
             Assert.That(ModelMotion.TurnDegrees(PartMotion.GateRight, 0, 1f), Is.EqualTo(-90f), "the other leaf the other way");
         }
+
+        [Test]
+        public void DoorsOpenTowardsTheStopOnTheirSide()
+        {
+            // Facing north (+Z): a stop to the east is on the right, one to the west on the left.
+            Assert.That(ModelMotion.SideOf(0, 0, 0, 1, 3, 1), Is.EqualTo(1));
+            Assert.That(ModelMotion.SideOf(0, 0, 0, 1, -3, 1), Is.EqualTo(-1));
+            // Facing east (+X): its right is south.
+            Assert.That(ModelMotion.SideOf(0, 0, 1, 0, 2, -3), Is.EqualTo(1));
+            Assert.That(ModelMotion.SideOf(0, 0, 0, 1, 0, 5), Is.EqualTo(0), "straight ahead is neither side");
+        }
+
+        [Test]
+        public void ATrainOpensOnItsPlatformAwayFromTheOtherTrack()
+        {
+            // Northbound on the west track of a double line: the other track is to the east, so the platform is west.
+            Assert.That(ModelMotion.PlatformSide(0, 0, 0, 1, true, 4.2f, 0), Is.EqualTo(-1));
+            // Southbound on the east track: the other track is west of it, its right; the platform is on its left, the east.
+            Assert.That(ModelMotion.PlatformSide(4.2f, 0, 0, -1, true, 0, 0), Is.EqualTo(-1));
+            // A single track with platforms on either hand opens both sides.
+            Assert.That(ModelMotion.PlatformSide(0, 0, 0, 1, false, 0, 0), Is.EqualTo(0));
+        }
     }
 }

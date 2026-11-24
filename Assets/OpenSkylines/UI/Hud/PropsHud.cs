@@ -31,6 +31,11 @@ namespace OpenSkylines.UI
         PropTool m_Tool;
         int m_RegisteredFor = -1;
 
+        /// <summary>The road traffic side the menu was listed for: only the props that fit it are offered.</summary>
+        TrafficSide m_RegisteredSide;
+
+        static TrafficSide RoadSide => GameSetup.Current?.TrafficSides.Road ?? TrafficSide.Right;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
@@ -56,7 +61,7 @@ namespace OpenSkylines.UI
             }
 
             // The HUD clears its entries when a city closes; a new game brings new packages.
-            if (!HudRegistry.Tools.Any(t => t.Group == Group) || m_RegisteredFor != AssetCatalog.Generation)
+            if (!HudRegistry.Tools.Any(t => t.Group == Group) || m_RegisteredFor != AssetCatalog.Generation || m_RegisteredSide != RoadSide)
             {
                 Register();
             }
@@ -72,6 +77,7 @@ namespace OpenSkylines.UI
         {
             PropTool tool = m_Tool;
             m_RegisteredFor = AssetCatalog.Generation;
+            m_RegisteredSide = RoadSide;
             foreach (HudTool old in HudRegistry.Tools.Where(t => t.Group == Group).ToList()) HudRegistry.Unregister(old.Id);
             foreach (HudMenuOption old in HudRegistry.Options.Where(o => o.Group == Group).ToList()) HudRegistry.UnregisterOption(old.Id);
 
@@ -89,7 +95,9 @@ namespace OpenSkylines.UI
 
             int order = 0;
             // Landmarks come after the street furniture; a unique one is refused once it stands on the map.
-            foreach (CatalogAsset asset in AssetCatalog.Current.Props.Concat(AssetCatalog.Current.Landmarks))
+            // A prop made for one road traffic side (a roundabout sign and its -lh twin) is offered only where traffic keeps to that side.
+            TrafficSide side = m_RegisteredSide;
+            foreach (CatalogAsset asset in AssetCatalog.Current.Props.Concat(AssetCatalog.Current.Landmarks).Where(a => AssetCatalog.FitsSide(a, side)))
             {
                 string fullId = asset.FullId;
                 HudRegistry.Register(new HudMenuOption

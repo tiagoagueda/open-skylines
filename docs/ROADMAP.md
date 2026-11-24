@@ -221,6 +221,12 @@ pieces that make it up. Names in **bold** are other systems in this list.
 - **Rail.** Track network (its own graph, gradients and curve radii at 1:1),
   signalling, stations. Commuter rail, light rail, metro (needs
   **Underground**), heavy rail passenger and cargo, high-speed rail.
+- **Rolling stock by country (noted 24 November 2026).** One asset pack per
+  country (`core.vehicles-<country>`), each with its trains, trams and
+  metro, and buses for France and the UK: Portugal, Spain, France, Italy,
+  Switzerland, Germany, the United Kingdom, the United States, China and
+  Japan. Every train carries its gauge, power, kind of line and size, so the
+  route rules decide where it runs (#37).
 - **Shared structures (noted 24 November 2026).** Bridges and tunnels that
   carry more than one kind of transport: road and rail side by side or on
   two decks (road above, rail below), trams and trolleybuses in tunnels with
@@ -267,9 +273,9 @@ underground. One shared network framework, many utility types.
   **External connections** to industry, power plants and homes.
 - **Rooftop solar (noted 24 November 2026).** High-income households, and
   medium- or low-income ones with a subsidy the city or the state funds, put
-  panels on their roofs: less electricity from the grid by day, and with a
-  heat pump and solar water heating, no gas. Spreads from the 2000s as panels
-  get cheaper (#36).
+  panels on their roofs: less electricity from the grid by day, and no
+  heating demand at all (no gas, no district heat, no electric heating).
+  Spreads from the 2000s as panels get cheaper (#36).
 
 ### People and city life
 

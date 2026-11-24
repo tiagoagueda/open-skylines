@@ -235,19 +235,73 @@ namespace OpenSkylines.Presentation.Traffic
                     float ground = MapSession.GroundHeight(front.x, front.z);
                     front.y = front.y - ground > RoadEngineering.ViaductFrom * 0.5f ? front.y : ground;
                     float doors = ModelMotion.DoorOpening(sim.Tick, run.ArrivedTick, run.ReadyTick, SimConstants.TicksPerSecond);
+                    sbyte side = DoorSide(sim.Network, line, run, front, path.DirectionAt(d));
                     if (line.Profile.Cars > 1)
                     {
                         DrawConsist(line.Profile, line.Number * 1000 + i, back =>
                         {
                             float b = math.clamp(d - back, 0f, path.Length);
                             return (OnGround(path.PointAt(b)), path.DirectionAt(b));
-                        }, new ModelPose(0, doors));
+                        }, new ModelPose(0, doors, doorSide: side));
                         continue;
                     }
 
-                    DrawModel(line.Profile, line.Number * 1000 + i, front, path.DirectionAt(d), new ModelPose(0, doors), out _, out _);
+                    DrawModel(line.Profile, line.Number * 1000 + i, front, path.DirectionAt(d), new ModelPose(0, doors, doorSide: side), out _, out _);
                 }
             }
+        }
+
+        /// <summary>Platform side of each railway lane where a train stands, worked out once per network (<see cref="DoorSide"/>).</summary>
+        readonly Dictionary<int, sbyte> m_PlatformSide = new();
+        TrafficNetwork m_PlatformSideFor;
+
+        /// <summary>
+        /// Which side a vehicle standing at a stop opens its doors: a bus or tram
+        /// towards its stop, beside the kerb or the track; a train towards its
+        /// platform, on the outer side of a double track, away from the other
+        /// track (both sides on a single track, platforms on either hand).
+        /// </summary>
+        sbyte DoorSide(TrafficNetwork network, Simulation.Transport.BusService.Line line, Simulation.Transport.BusService.Run run, float3 front, float3 direction)
+        {
+            if (line.Travel != TravelMode.Train)
+            {
+                float2 stop = line.Round[run.At].Position;
+                return ModelMotion.SideOf(front.x, front.z, direction.x, direction.z, stop.x, stop.y);
+            }
+
+            if (m_PlatformSideFor != network)
+            {
+                m_PlatformSide.Clear();
+                m_PlatformSideFor = network;
+            }
+
+            int key = run.Lane * 4096 + (int)math.clamp(run.Distance / 10f, 0f, 4095f);
+            if (m_PlatformSide.TryGetValue(key, out sbyte known)) return known;
+
+            // The nearest other railway track beside the train, within a double track's spacing.
+            const float Beside = 8f;
+            bool found = false;
+            float best = Beside, ox = 0f, oz = 0f;
+            foreach (Lane other in network.Lanes)
+            {
+                if (other.Kind != LaneKind.Rail || other.Id == run.Lane || other.Length <= 0f) continue;
+                for (float s = 0f; s <= other.Length; s += 4f)
+                {
+                    float3 p = other.Path.PointAt(s);
+                    float dist = math.distance(p.xz, front.xz);
+                    if (dist < best && math.abs(math.dot(math.normalizesafe(p.xz - front.xz), math.normalizesafe(direction.xz))) < 0.5f)
+                    {
+                        best = dist;
+                        ox = p.x;
+                        oz = p.z;
+                        found = true;
+                    }
+                }
+            }
+
+            sbyte side = ModelMotion.PlatformSide(front.x, front.z, direction.x, direction.z, found, ox, oz);
+            m_PlatformSide[key] = side;
+            return side;
         }
 
         /// <summary>On the ground, or up on a viaduct at the lane's own height.</summary>
@@ -282,7 +336,8 @@ namespace OpenSkylines.Presentation.Traffic
                 if (reversed) dir = -dir;
                 float3 f = math.normalizesafe(new float3(dir.x, 0f, dir.z), new float3(0f, 0f, 1f));
                 float3 c = at - f * (float)(model.Definition.DepthMetres * 0.5);
-                AssetModels.Draw(model.Key, new Vector3(c.x, at.y, c.z), AssetModels.YawOf(f.xz), pose);
+                // A turned-round car sees the platform on its other hand.
+                AssetModels.Draw(model.Key, new Vector3(c.x, at.y, c.z), AssetModels.YawOf(f.xz), reversed ? pose.TurnedRound() : pose);
             }
 
             return true;

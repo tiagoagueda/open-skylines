@@ -220,6 +220,28 @@ namespace OpenSkylines.Core.Assets
         }
 
         /// <summary>
+        /// Which side of a vehicle a point lies on, as its doors see it: +1 on
+        /// its right, -1 on its left, 0 straight ahead or behind. The vehicle
+        /// stands at (fx, fz) facing (dx, dz) on the ground; the model's right
+        /// is +X in the game (-X in glTF, where a bus's kerb doors are).
+        /// </summary>
+        public static sbyte SideOf(float fx, float fz, float dx, float dz, float px, float pz)
+        {
+            // Facing +Z, right is +X: the right of (dx, dz) is (dz, -dx).
+            float d = (px - fx) * dz - (pz - fz) * dx;
+            return d > 1e-3f ? (sbyte)1 : d < -1e-3f ? (sbyte)-1 : (sbyte)0;
+        }
+
+        /// <summary>
+        /// The side a train's doors open at a station: its platform is on the
+        /// outer side of a double track, away from the other track beside it
+        /// (<paramref name="hasOther"/> and the nearest point of that track); a
+        /// single track with platforms on both sides opens both (0).
+        /// </summary>
+        public static sbyte PlatformSide(float fx, float fz, float dx, float dz, bool hasOther, float ox, float oz) =>
+            hasOther ? (sbyte)-SideOf(fx, fz, dx, dz, ox, oz) : (sbyte)0;
+
+        /// <summary>
         /// How open the doors are, 0 to 1, for a vehicle that pulled in at
         /// <paramref name="arrivedTick"/> and leaves at <paramref name="leavesTick"/>:
         /// they open over <see cref="DoorSeconds"/> after it stops and are shut
