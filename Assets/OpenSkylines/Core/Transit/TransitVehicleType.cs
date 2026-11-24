@@ -82,8 +82,26 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Whether it carries its energy and must recharge or refuel (a battery bus does; a tram under wires does not).</summary>
         public bool RangeLimited => RangeKm > 0 && !VehicleSpec.IsFromInfrastructure(Energy);
 
-        /// <summary>Rail vehicles: the track gauge it runs on, millimetres; 0 for road vehicles.</summary>
+        /// <summary>Rail vehicles: the track gauge it runs on, millimetres; 0 for road vehicles, and for trains the rules' gauge for their kind.</summary>
         public int GaugeMm;
+
+        /// <summary>Trains: the other gauge a variable-gauge train runs on, after passing a gauge changer; 0 for one gauge only.</summary>
+        public int SecondGaugeMm;
+
+        /// <summary>Trains: what else it runs on (a bi-mode train's diesel engine, a metro's pantograph beside its shoes); None for one source.</summary>
+        public EnergySource SecondEnergy;
+
+        /// <summary>Trains: cars coupled together; <see cref="LengthMetres"/> is the whole train's, <see cref="CarMetres"/> one car's.</summary>
+        public int Cars = 1;
+
+        /// <summary>Trains: the model of the cars between the end cars, when they differ (a high-speed train's coaches); null for all alike.</summary>
+        public string MiddleAssetId;
+
+        /// <summary>Trains: how many cars at the ends are of <see cref="AssetId"/>: two for a multiple unit or a trainset with a power car each end, one for a locomotive hauling coaches.</summary>
+        public int EndCars = 2;
+
+        /// <summary>Length of one car, metres.</summary>
+        public float CarMetres => LengthMetres / Math.Max(1, Cars);
 
         /// <summary>Steepest slope it climbs, rise per thousand (the spec's percent times ten); 0 when not given.</summary>
         public int MaxGradientPermille;
@@ -162,6 +180,13 @@ namespace OpenSkylines.Core.Transit
             Base("tram.heritage", Translations.Mark("Heritage tram, 9 m"), TransitMode.Tram, "heritage-tram", 9.3, 40, Rail(Spec(22, 28, 2, 3.5, 1.0, 900_000, 60, 2.0, 30_000, EnergySource.OverheadWire, 1.5, 0, 0), 1435, 9)),
             Base("tram.hill", Translations.Mark("Hill tram, metre gauge, 9 m"), TransitMode.Tram, "hill-tram", 8.7, 35, Rail(Spec(20, 38, 2, 3.5, 1.0, 950_000, 60, 2.2, 32_000, EnergySource.OverheadWire, 1.6, 0, 0), 1000, 13.5)),
             Base("tram.streetcar", Translations.Mark("Heritage streetcar, 14 m"), TransitMode.Tram, "heritage-streetcar", 14.5, 50, Rail(Spec(52, 40, 2, 3.0, 1.0, 1_500_000, 60, 2.5, 40_000, EnergySource.OverheadWire, 2.2, 0, 0), 1435, 7)),
+            // Trains: a whole consist; gauge 0 runs on the rules' gauge for the kind of line.
+            Train("metro.4car", Translations.Mark("Metro train, 4 cars"), TransitMode.Metro, "metro-car", null, 4, 72, 90, Rail(Spec(160, 440, 12, 1.0, 1.1, 8_000_000, 35, 4.0, 200_000, EnergySource.ThirdRail, 11, 0, 0), 1435, 4)),
+            Train("commuter.emu4", Translations.Mark("Electric commuter train, 4 cars"), TransitMode.CommuterRail, "commuter-train-car", null, 4, 100, 160, Rail(Spec(320, 400, 8, 1.5, 1.0, 12_000_000, 35, 5.0, 250_000, EnergySource.OverheadWire, 14, 0, 0), 0, 3.5)),
+            Train("regional.dmu2", Translations.Mark("Diesel regional train, 2 cars"), TransitMode.CommuterRail, "commuter-train-car", null, 2, 50, 120, Rail(Spec(160, 200, 4, 2.0, 0.8, 5_500_000, 35, 3.0, 120_000, EnergySource.Diesel, 1.6, 1_000, 3_400), 0, 3)),
+            Hauled(Train("intercity.loco", Translations.Mark("Intercity train, locomotive and 6 coaches"), TransitMode.HeavyRail, "electric-locomotive", "high-speed-coach", 7, 175, 200, Rail(Spec(360, 0, 6, 3.0, 0.5, 20_000_000, 40, 8.0, 400_000, EnergySource.OverheadWire, 22, 0, 0), 0, 2.5))),
+            Train("highspeed.8car", Translations.Mark("High-speed train, 8 cars"), TransitMode.HighSpeedRail, "high-speed-power-car", "high-speed-coach", 8, 200, 300, Rail(Spec(360, 0, 6, 3.0, 0.5, 30_000_000, 30, 12.0, 600_000, EnergySource.OverheadWire, 28, 0, 0), 1435, 3.5)),
+            Variable(Train("highspeed.variable", Translations.Mark("Variable-gauge high-speed train, 8 cars"), TransitMode.HighSpeedRail, "high-speed-power-car", "high-speed-coach", 8, 200, 250, Rail(Spec(360, 0, 6, 3.0, 0.5, 36_000_000, 30, 14.0, 700_000, EnergySource.OverheadWire, 26, 0, 0), 1435, 3)), 1668),
         };
 
         static List<TransitVehicleType> s_All = new List<TransitVehicleType>(BaseTypes);
@@ -258,6 +283,30 @@ namespace OpenSkylines.Core.Transit
             TransitVehicleType t = FromSpec(id, name, mode, assetId, spec);
             t.LengthMetres = (float)length;
             t.MaxSpeedKmh = (float)kmh;
+            return t;
+        }
+
+        /// <summary>A train of <paramref name="cars"/> cars, end cars of one model and those between of another (or alike).</summary>
+        static TransitVehicleType Train(string id, string name, TransitMode mode, string assetId, string middleAssetId, int cars, double length, double kmh, VehicleSpec spec)
+        {
+            TransitVehicleType t = Base(id, name, mode, assetId, length, kmh, spec);
+            t.Cars = cars;
+            t.MiddleAssetId = middleAssetId == null ? null : VehiclesPack + "/" + middleAssetId;
+            if (spec.GaugeMm == 0) t.GaugeMm = 0; // The rules' gauge for its kind of line.
+            return t;
+        }
+
+        /// <summary>A locomotive and its coaches: one end car.</summary>
+        static TransitVehicleType Hauled(TransitVehicleType t)
+        {
+            t.EndCars = 1;
+            return t;
+        }
+
+        /// <summary>A variable-gauge train: through a gauge changer it runs on <paramref name="secondGaugeMm"/> too.</summary>
+        static TransitVehicleType Variable(TransitVehicleType t, int secondGaugeMm)
+        {
+            t.SecondGaugeMm = secondGaugeMm;
             return t;
         }
 

@@ -33,6 +33,20 @@ namespace OpenSkylines.Core.Utilities
         SewageTreatment,
         /// <summary>Storm drains, gullies, outfalls and retention basins ("águas pluviais").</summary>
         StormDrainage,
+        /// <summary>The national high-pressure gas grid and the city gate stations where it reaches the map.</summary>
+        GasTransmission,
+        /// <summary>Gas mains in the streets to buildings.</summary>
+        GasDistribution,
+        /// <summary>The national telecom backbone and the fibre and telephone exchanges where it reaches the map.</summary>
+        TelecomBackbone,
+        /// <summary>Fibre and telephone cables in the streets to buildings.</summary>
+        TelecomAccess,
+        /// <summary>District heating plants.</summary>
+        HeatingProduction,
+        /// <summary>District heating pipes, flow and return, to buildings.</summary>
+        HeatingDistribution,
+        /// <summary>Television transmitters and mobile phone masts: the operators' and broadcasters' (telecommunications over the air).</summary>
+        TelecomRadio,
     }
 
     /// <summary>What a placed utility facility does in the network.</summary>
@@ -56,6 +70,8 @@ namespace OpenSkylines.Core.Utilities
         Outfall,
         /// <summary>A stormwater retention basin: holds what the drains cannot carry away and lets it out slowly.</summary>
         Basin,
+        /// <summary>A television transmitter or mobile phone mast: serves what is in its range over the air (see <see cref="Telecom"/>).</summary>
+        Transmitter,
     }
 
     /// <summary>How a producer's output varies.</summary>
@@ -109,6 +125,9 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Whether buildings may connect straight to it (not to trunk mains, interceptors or culverts).</summary>
         public bool ServiceConnections = true;
+
+        /// <summary>Telecom: the technology it needs; it can be built only while that is in service (see <see cref="TelecomEras"/>). None for any year.</summary>
+        public TelecomTechnology Technology;
     }
 
     /// <summary>A kind of utility facility the player or the map places.</summary>
@@ -160,6 +179,15 @@ namespace OpenSkylines.Core.Utilities
         public ConsumerCategory Category;
         public int Units;
         public int Floors;
+
+        /// <summary>Telecom: what it needs to be in service to be built; any one of them will do (empty for any year).</summary>
+        public TelecomTechnology[] Technologies = Array.Empty<TelecomTechnology>();
+
+        /// <summary>Transmitter: broadcasts television rather than serving mobile phones.</summary>
+        public bool Television;
+
+        /// <summary>Transmitter: a small cell (4G and 5G only, a few hundred metres) rather than a macro mast.</summary>
+        public bool SmallCell;
     }
 
     /// <summary>
@@ -221,6 +249,30 @@ namespace OpenSkylines.Core.Utilities
                 lines.Add(Gravity(UtilityKind.Storm, mm, UtilityLayer.StormDrainage, mm <= 600));
             }
 
+            // Gas: polyethylene mains at 4 bar in the streets, steel at 20 bar from the city gate.
+            // Capacity is the heat they carry, watts (natural gas at about 10.5 kWh/m³, 10 m/s).
+            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_63", Translations.Mark("Gas main, {0} mm"), 63, UtilityLayer.GasDistribution, 4_000_000, 9_000_000, true));
+            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_110", Translations.Mark("Gas main, {0} mm"), 110, UtilityLayer.GasDistribution, 12_000_000, 14_000_000, true));
+            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_200", Translations.Mark("Gas main, {0} mm"), 200, UtilityLayer.GasDistribution, 40_000_000, 25_000_000, true));
+            lines.Add(Flow(UtilityKind.Gas, "gas.steel_300", Translations.Mark("High-pressure gas pipeline, {0} mm"), 300, UtilityLayer.GasTransmission, 400_000_000, 90_000_000, false));
+
+            // Fibre: cables of 96 and 288 fibres in ducts; on a 1:32 split each fibre serves 32 premises.
+            lines.Add(Flow(UtilityKind.Fibre, "fibre.cable_96", Translations.Mark("Fibre cable, {0} fibres"), 96, UtilityLayer.TelecomAccess, 96 * 32, 3_000_000, true, TelecomTechnology.Fibre));
+            lines.Add(Flow(UtilityKind.Fibre, "fibre.cable_288", Translations.Mark("Fibre cable, {0} fibres"), 288, UtilityLayer.TelecomAccess, 288 * 32, 4_500_000, true, TelecomTechnology.Fibre));
+
+            // Copper: telephone cables of 100 and 600 pairs in ducts, and 20 pairs on poles; one pair per premises.
+            lines.Add(Flow(UtilityKind.Copper, "copper.cable_100", Translations.Mark("Telephone cable, {0} pairs"), 100, UtilityLayer.TelecomAccess, 100, 2_000_000, true, TelecomTechnology.Telephone));
+            lines.Add(Flow(UtilityKind.Copper, "copper.cable_600", Translations.Mark("Telephone cable, {0} pairs"), 600, UtilityLayer.TelecomAccess, 600, 3_500_000, true, TelecomTechnology.Telephone));
+            LineType poles = Flow(UtilityKind.Copper, "copper.overhead_20", Translations.Mark("Overhead telephone line, {0} pairs"), 20, UtilityLayer.TelecomAccess, 20, 800_000, true, TelecomTechnology.Telephone);
+            poles.Overhead = true;
+            lines.Add(poles);
+
+            // District heating: pre-insulated flow and return pairs, 40 K apart, 1.5 m/s; capacity in watts of heat.
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_100", Translations.Mark("District heating pipe, {0} mm"), 100, UtilityLayer.HeatingDistribution, 2_000_000, 120_000_000, true));
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_200", Translations.Mark("District heating pipe, {0} mm"), 200, UtilityLayer.HeatingDistribution, 8_000_000, 180_000_000, true));
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_300", Translations.Mark("District heating pipe, {0} mm"), 300, UtilityLayer.HeatingDistribution, 17_000_000, 260_000_000, false));
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_400", Translations.Mark("District heating pipe, {0} mm"), 400, UtilityLayer.HeatingDistribution, 31_000_000, 340_000_000, false));
+
             Lines = lines;
 
             Facilities = new List<FacilityType>
@@ -274,6 +326,25 @@ namespace OpenSkylines.Core.Utilities
                 new FacilityType { Id = "storm.pump", Name = Translations.Mark("Stormwater pumping station, 500 L/s, 8 m"), Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
                     Role = FacilityRole.Pump, Capacity = 500_000, HeadAboveGroundMm = 8_000, WhPerM3 = 40, Size = 14, CostCents = 150_000_000 },
 
+                new FacilityType { Id = "gas.city_gate", Name = Translations.Mark("Gas city gate station, 200 MW"), Kind = UtilityKind.Gas, Layer = UtilityLayer.GasTransmission,
+                    Role = FacilityRole.OutsideConnection, Capacity = 200_000_000, Size = 30, CostCents = 150_000_000 },
+                new FacilityType { Id = "fibre.exchange", Name = Translations.Mark("Fibre exchange, 20 000 premises"), Kind = UtilityKind.Fibre, Layer = UtilityLayer.TelecomBackbone,
+                    Role = FacilityRole.OutsideConnection, Capacity = 20_000, Size = 20, CostCents = 80_000_000, Technologies = new[] { TelecomTechnology.Fibre } },
+                new FacilityType { Id = "copper.exchange", Name = Translations.Mark("Telephone exchange, 10 000 lines"), Kind = UtilityKind.Copper, Layer = UtilityLayer.TelecomBackbone,
+                    Role = FacilityRole.OutsideConnection, Capacity = 10_000, Size = 20, CostCents = 60_000_000, Technologies = new[] { TelecomTechnology.Telephone } },
+                new FacilityType { Id = "radio.tv_transmitter", Name = Translations.Mark("Television transmitter"), Kind = UtilityKind.Radio, Layer = UtilityLayer.TelecomRadio,
+                    Role = FacilityRole.Transmitter, Size = 20, CostCents = 150_000_000, Television = true,
+                    Technologies = new[] { TelecomTechnology.AnalogTv, TelecomTechnology.DigitalTv } },
+                new FacilityType { Id = "radio.cell_mast", Name = Translations.Mark("Mobile phone mast"), Kind = UtilityKind.Radio, Layer = UtilityLayer.TelecomRadio,
+                    Role = FacilityRole.Transmitter, Size = 8, CostCents = 15_000_000,
+                    Technologies = new[] { TelecomTechnology.Gsm, TelecomTechnology.Umts, TelecomTechnology.Lte, TelecomTechnology.Nr } },
+                new FacilityType { Id = "radio.small_cell", Name = Translations.Mark("Small cell, 4G and 5G"), Kind = UtilityKind.Radio, Layer = UtilityLayer.TelecomRadio,
+                    Role = FacilityRole.Transmitter, Size = 2, CostCents = 2_000_000, SmallCell = true,
+                    Technologies = new[] { TelecomTechnology.Lte, TelecomTechnology.Nr } },
+                new FacilityType { Id = "heat.boiler_plant", Name = Translations.Mark("District heating boiler plant, 30 MW"), Kind = UtilityKind.Heating, Layer = UtilityLayer.HeatingProduction,
+                    Role = FacilityRole.Producer, Capacity = 30_000_000, Size = 40, CostCents = 600_000_000 },
+                new FacilityType { Id = "heat.biomass_plant", Name = Translations.Mark("Biomass heating plant, 10 MW"), Kind = UtilityKind.Heating, Layer = UtilityLayer.HeatingProduction,
+                    Role = FacilityRole.Producer, Capacity = 10_000_000, Size = 50, CostCents = 1_200_000_000 },
                 new FacilityType { Id = "demand.homes", Name = Translations.Mark("Homes (100 households, stand-in)"), Kind = UtilityKind.None, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Consumer, Category = ConsumerCategory.Residential, Units = 100, Floors = 4, Size = 40 },
                 new FacilityType { Id = "demand.shops", Name = Translations.Mark("Shops and offices (200 jobs, stand-in)"), Kind = UtilityKind.None, Layer = UtilityLayer.WaterDistribution,
@@ -299,6 +370,44 @@ namespace OpenSkylines.Core.Utilities
             CostCentsPerKm = 4_000_000 + mm * 110_000L,   // about €150k/km at 100 mm, €920k/km at 800 mm
             ServiceConnections = service,
         };
+
+        /// <summary>A gas main, fibre cable or heating pipe: carries what its <paramref name="capacity"/> allows, like a power line.</summary>
+        static LineType Flow(UtilityKind kind, string id, string name, ushort rating, UtilityLayer layer, long capacity, long centsPerKm, bool service,
+            TelecomTechnology technology = TelecomTechnology.None) => new LineType
+        {
+            Id = id, Name = name, NameArgument = rating, Kind = kind, Layer = layer, Rating = rating, Capacity = capacity,
+            CostCentsPerKm = centsPerKm, ServiceConnections = service, Technology = technology,
+        };
+
+        /// <summary>Gas, fibre, telephone lines and district heating: routed like electricity, as far as capacities allow (<see cref="PowerSolver"/>).</summary>
+        public static bool IsFlow(UtilityKind kind) => kind == UtilityKind.Gas || kind == UtilityKind.Fibre || kind == UtilityKind.Copper || kind == UtilityKind.Heating;
+
+        /// <summary>Whether a line can be built in a year: its telecom technology is in service then.</summary>
+        public static bool Available(LineType type, int year, TelecomEras eras = null) =>
+            type.Technology == TelecomTechnology.None || (eras ?? TelecomEras.Current).Available(type.Technology, year);
+
+        /// <summary>Whether a facility can be built in a year: one of its telecom technologies is in service then.</summary>
+        public static bool Available(FacilityType type, int year, TelecomEras eras = null)
+        {
+            if (type.Technologies == null || type.Technologies.Length == 0)
+            {
+                return true;
+            }
+
+            eras ??= TelecomEras.Current;
+            foreach (TelecomTechnology t in type.Technologies)
+            {
+                if (eras.Available(t, year))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The telecommunications network: fibre, telephone lines and the airwaves.</summary>
+        public static bool IsTelecom(UtilityKind kind) => kind == UtilityKind.Fibre || kind == UtilityKind.Copper || kind == UtilityKind.Radio;
 
         static LineType Gravity(UtilityKind kind, ushort mm, UtilityLayer layer, bool service) => new LineType
         {

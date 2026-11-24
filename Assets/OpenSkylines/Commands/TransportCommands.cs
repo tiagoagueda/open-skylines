@@ -108,12 +108,18 @@ namespace OpenSkylines.Commands
         public string Reason { get; private set; }
 
         public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius = 15f)
+            : this(depot, stops, buses, radius, GameSession.IsScenarioEditor)
+        {
+        }
+
+        /// <summary>With <paramref name="editor"/>, as the scenario editor: whoever owns the network.</summary>
+        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius, bool editor)
         {
             Depot = depot;
             Stops = new List<float3>(stops).ToArray();
             Buses = buses;
             Radius = radius;
-            Editor = GameSession.IsScenarioEditor;
+            Editor = editor;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)

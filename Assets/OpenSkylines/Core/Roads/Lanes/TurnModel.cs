@@ -101,8 +101,12 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Wires over the lane's road (trolleybus wires over its vehicle lanes, a contact wire over its tram track).</summary>
         public OverheadWires Overhead;
 
-        /// <summary>Tram track: its gauge in millimetres, 0 for standard gauge.</summary>
+        /// <summary>Tram track: its gauge in millimetres, 0 for standard gauge. Railway track: its gauge.</summary>
         public int GaugeMm;
+
+        /// <summary>Railway track: its kind of line (RailKind + 1), 0 for anything else; and whether it is a gauge changer.</summary>
+        public byte RailKind;
+        public bool GaugeChanger;
 
         /// <summary>Centre of the lane in travel direction, between the junctions (trimmed).</summary>
         public Bezier3 Curve;

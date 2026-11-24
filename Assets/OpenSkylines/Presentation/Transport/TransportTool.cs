@@ -212,9 +212,9 @@ namespace OpenSkylines.Presentation.Transport
                 case Mode.Line:
                 {
                     bool depot = !m_Depot.HasValue;
-                    Entity found = TransportEditor.FindFacility(em, ground, 15f, t => depot ? t.IsDepot : t.Kind == TransportFacilityKind.BusStop);
+                    Entity found = TransportEditor.FindFacility(em, ground, 15f, t => depot ? t.IsDepot : t.IsStop);
                     m_Valid = found != Entity.Null;
-                    m_Reason = m_Valid ? null : depot ? Translations.Mark("Click a bus depot.") : Translations.Mark("Click a bus stop.");
+                    m_Reason = m_Valid ? null : depot ? Translations.Mark("Click a depot.") : Translations.Mark("Click a stop or station.");
                     if (m_Valid)
                     {
                         m_Hover = em.GetComponentData<TransportFacility>(found).Position;

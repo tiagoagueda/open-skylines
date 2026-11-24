@@ -34,6 +34,17 @@ namespace OpenSkylines.Presentation.Roads
         /// <summary>Heights above the carriageway, metres: tram contact wire, trolleybus wires, the span wire across, the masts.</summary>
         public const float TramWireHeight = 6.0f, TrolleyWireHeight = 5.8f, SpanWireHeight = 7.0f, MastHeight = 8.5f;
 
+        /// <summary>
+        /// How far a tram contact wire is pulled to either side of the track's
+        /// centre at each mast, alternately, metres: the zigzag (stagger) that
+        /// sweeps the wire across the pantograph's carbon strip so it wears
+        /// evenly. Trolleybus wires run straight: their shoes slide along them.
+        /// </summary>
+        public const float TramStagger = 0.2f;
+
+        /// <summary>Railway catenary: contact wire and messenger above the rail, and the contact wire's zigzag either side, metres.</summary>
+        public const float RailContactHeight = 5.5f, RailMessengerHeight = 6.7f, RailStagger = 0.3f;
+
         /// <summary>Half the gap between the two trolleybus wires (positive and negative feed), metres.</summary>
         public const float TrolleyWireHalfGap = 0.3f;
 
@@ -149,12 +160,14 @@ namespace OpenSkylines.Presentation.Roads
                 m_Builder.AddSpan(Wire, eyeA + new float3(0f, SpanWireHeight, 0f), eyeB + new float3(0f, SpanWireHeight, 0f), 0.02f, true);
             }
 
-            foreach ((float offset, float height) in lines)
+            foreach ((float offset, float height, float stagger) in lines)
             {
                 for (int k = 1; k < stations.Count; k++)
                 {
-                    NVector3 from = N(curve.Position(stations[k - 1]) + curve.Right(stations[k - 1]) * offset + new float3(0f, height, 0f));
-                    NVector3 to = N(curve.Position(stations[k]) + curve.Right(stations[k]) * offset + new float3(0f, height, 0f));
+                    // Pulled alternately to either side at each mast (the zigzag), straight between.
+                    float before = offset + (k % 2 == 0 ? stagger : -stagger), after = offset + (k % 2 == 0 ? -stagger : stagger);
+                    NVector3 from = N(curve.Position(stations[k - 1]) + curve.Right(stations[k - 1]) * before + new float3(0f, height, 0f));
+                    NVector3 to = N(curve.Position(stations[k]) + curve.Right(stations[k]) * after + new float3(0f, height, 0f));
                     float3 previous = F(from);
                     for (int p = 1; p <= WirePieces; p++)
                     {
@@ -181,18 +194,28 @@ namespace OpenSkylines.Presentation.Roads
         }
 
         /// <summary>
-        /// The wires across a street, as (offset from the centre line, height):
+        /// The wires across a street, as (offset from the centre line, height, zigzag either side):
         /// a contact wire over each tram track; a pair over the kerbside
         /// driving or bus lane each way for trolleybuses.
         /// </summary>
-        static List<(float offset, float height)> WireLines(CrossSection section)
+        static List<(float offset, float height, float stagger)> WireLines(CrossSection section)
         {
-            var lines = new List<(float, float)>();
+            var lines = new List<(float, float, float)>();
             if ((section.Overhead & OverheadWires.TramCatenary) != 0)
             {
                 for (int i = 0; i < section.Lanes.Count; i++)
                 {
-                    if (section.Lanes[i].Type == LaneType.LightRail) lines.Add((section.LaneOffset(i), TramWireHeight));
+                    if (section.Lanes[i].Type == LaneType.LightRail) lines.Add((section.LaneOffset(i), TramWireHeight, TramStagger));
+                }
+            }
+
+            if ((section.Overhead & OverheadWires.RailCatenary) != 0)
+            {
+                for (int i = 0; i < section.Lanes.Count; i++)
+                {
+                    if (section.Lanes[i].Type != LaneType.Rail) continue;
+                    lines.Add((section.LaneOffset(i), RailContactHeight, RailStagger));
+                    lines.Add((section.LaneOffset(i), RailMessengerHeight, 0f));
                 }
             }
 
@@ -214,8 +237,8 @@ namespace OpenSkylines.Presentation.Roads
                     if (kerbside >= 0)
                     {
                         float o = section.LaneOffset(kerbside);
-                        lines.Add((o - TrolleyWireHalfGap, TrolleyWireHeight));
-                        lines.Add((o + TrolleyWireHalfGap, TrolleyWireHeight));
+                        lines.Add((o - TrolleyWireHalfGap, TrolleyWireHeight, 0f));
+                        lines.Add((o + TrolleyWireHalfGap, TrolleyWireHeight, 0f));
                     }
                 }
             }
@@ -228,7 +251,7 @@ namespace OpenSkylines.Presentation.Roads
         /// every <see cref="MastSpacing"/> metres, plus one where a wire would
         /// sag nearer than the clearance to the street rising beneath it.
         /// </summary>
-        static List<float> Stations(in Bezier3 curve, List<(float offset, float height)> lines)
+        static List<float> Stations(in Bezier3 curve, List<(float offset, float height, float stagger)> lines)
         {
             float length = curve.Length();
             int count = math.max(1, (int)math.round(length / MastSpacing));
@@ -236,7 +259,7 @@ namespace OpenSkylines.Presentation.Roads
             for (int i = 0; i <= count; i++) ts.Add(i / (float)count);
 
             float lowest = float.MaxValue;
-            foreach ((float _, float h) in lines) lowest = math.min(lowest, h);
+            foreach ((float _, float h, float _) in lines) lowest = math.min(lowest, h);
             for (int added = 0; added < MaxAddedMasts; added++)
             {
                 int worstSpan = -1;

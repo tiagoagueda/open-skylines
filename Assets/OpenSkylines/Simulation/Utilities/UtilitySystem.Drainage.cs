@@ -52,6 +52,9 @@ namespace OpenSkylines.Simulation.Utilities
             public int NodeA, NodeB;
             public float3 PosA, PosB;
             public bool Service;
+
+            /// <summary>Where this piece lies along the whole pipe from NodeA to NodeB (0 to 1); a curved street's sewer is cut into pieces.</summary>
+            public float TA, TB;
         }
 
         sealed class DrainBuilder
@@ -121,7 +124,13 @@ namespace OpenSkylines.Simulation.Utilities
                     }
                 }
 
-                return best < 0 ? -1 : bestT < 0.5f ? Edges[best].NodeA : Edges[best].NodeB;
+                if (best < 0)
+                {
+                    return -1;
+                }
+
+                float along = math.lerp(Edges[best].TA, Edges[best].TB, bestT);
+                return along < 0.5f ? Edges[best].NodeA : Edges[best].NodeB;
             }
 
             public int Lower(int a, int b) => Graph.Nodes[b].GroundMm < Graph.Nodes[a].GroundMm ? b : a;
@@ -205,7 +214,7 @@ namespace OpenSkylines.Simulation.Utilities
                 int nb = b.NodeOf(lines[i].B, points[ib]);
                 int pipe = b.Graph.AddPipe(na, nb, type.Rating, type.Capacity, (long)math.max(1f, lines[i].Length), lineEntities[i].Index);
                 linePipe.Add((lineEntities[i], type.Kind, pipe));
-                b.Edges.Add(new DrainEdge { NodeA = na, NodeB = nb, PosA = points[ia].Position, PosB = points[ib].Position, Service = type.ServiceConnections });
+                b.Edges.Add(new DrainEdge { NodeA = na, NodeB = nb, PosA = points[ia].Position, PosB = points[ib].Position, Service = type.ServiceConnections, TA = 0f, TB = 1f });
             }
 
             // Sewers and drains under roads; and where the rain on each road goes.
@@ -240,13 +249,14 @@ namespace OpenSkylines.Simulation.Utilities
                     int nb = b.RoadNodeOf(seg.End);
                     int pipe = b.Graph.AddPipe(na, nb, type.Rating, type.Capacity, (long)math.max(1f, seg.Length), segmentEntities[i].Index);
                     modulePipe.Add(((segmentEntities[i], module.Kind, 0), module.Kind, pipe));
-                    b.Edges.Add(new DrainEdge
+                    foreach ((float3 a, float3 pb, float ta, float tb) in Pieces(seg.Curve, seg.Length))
                     {
-                        NodeA = na, NodeB = nb,
-                        PosA = em.GetComponentData<RoadNode>(seg.Start).Position,
-                        PosB = em.GetComponentData<RoadNode>(seg.End).Position,
-                        Service = true,   // under a street, every size takes gullies and house drains
-                    });
+                        b.Edges.Add(new DrainEdge
+                        {
+                            NodeA = na, NodeB = nb, PosA = a, PosB = pb, TA = ta, TB = tb,
+                            Service = true,   // under a street, every size takes gullies and house drains
+                        });
+                    }
 
                     if (module.Kind == UtilityKind.Storm) { hasStorm = true; stormA = na; stormB = nb; }
                     else { hasSewer = true; sewerA = na; sewerB = nb; }
@@ -335,12 +345,12 @@ namespace OpenSkylines.Simulation.Utilities
                 roof[i] = RoofAreaM2(c);
                 outcome.Sealed.Add(new GroundwaterFlux(c.Position.x, c.Position.z, roof[i] * SealedPerRoofPermille / 1000));
 
-                int sewerNode = sewer.Attach(c.Position, ServiceReach);
+                int sewerNode = sewer.Attach(c.ServicePoint, ServiceReach);
                 sewageInflow[i] = sewerNode < 0 ? -1 : sewer.Graph.AddInflow(sewerNode, wastewater[i], i);
 
                 long rain = DrainageSolver.Runoff(runoff, roof[i]);
                 outcome.Runoff += rain;
-                int stormNode = storm.Attach(c.Position, ServiceReach);
+                int stormNode = storm.Attach(c.ServicePoint, ServiceReach);
                 stormInflow[i] = stormNode >= 0 ? (UtilityKind.Storm, storm.Graph.AddInflow(stormNode, rain, i))
                     : sewerNode >= 0 ? (UtilityKind.Sewage, sewer.Graph.AddInflow(sewerNode, rain, i))
                     : (UtilityKind.None, -1);
@@ -554,11 +564,12 @@ namespace OpenSkylines.Simulation.Utilities
         }
 
         /// <summary>
-        /// What sewage and floods are doing around each building, street and
-        /// works now, for the <see cref="SanitationField"/>.
+        /// What sewage, floods and power and water outages are doing around
+        /// each building, street and works now, for the <see cref="SanitationField"/>.
         /// </summary>
         static SanitationSources SanitationNow(DrainageOutcome d, NativeArray<UtilityConsumer> consumers, bool[] onMains,
-            Dictionary<Entity, long> streetDepths, List<FacilityRef> facilities, GroundwaterField groundwater)
+            Dictionary<Entity, long> streetDepths, List<FacilityRef> facilities, GroundwaterField groundwater, bool[] powerCut, int[] waterCut,
+            bool[] heatCut, bool[] noBroadband, bool[] noTelevision)
         {
             var sources = new SanitationSources();
             for (int i = 0; i < consumers.Length; i++)
@@ -577,7 +588,8 @@ namespace OpenSkylines.Simulation.Utilities
                     }
                 }
 
-                sources.AddBuilding(c.Position.x, c.Position.z, c.Units, backedUp, d.Leak[i], d.BuildingFlooded[i], well);
+                sources.AddBuilding(c.Position.x, c.Position.z, c.Units, backedUp, d.Leak[i], d.BuildingFlooded[i], well, powerCut[i], waterCut[i],
+                    heatCut[i], noBroadband[i], noTelevision[i]);
             }
 
             foreach (StreetRain street in d.Streets)

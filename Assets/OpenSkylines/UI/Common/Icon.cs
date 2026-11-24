@@ -129,6 +129,12 @@ namespace OpenSkylines.UI
         Statistics,
         PowerLine,
         Cable,
+        /// <summary>Gas mains and city gates.</summary>
+        Gas,
+        /// <summary>District heating.</summary>
+        DistrictHeat,
+        /// <summary>Fibre and the internet.</summary>
+        Fibre,
         RoadModule,
         Transformer,
         Connection,
@@ -343,6 +349,9 @@ namespace OpenSkylines.UI
             [IconKind.Statistics] = "chart-no-axes-column",
             [IconKind.PowerLine] = "utility-pole",
             [IconKind.Cable] = "cable",
+            [IconKind.Gas] = "flame",
+            [IconKind.DistrictHeat] = "heater",
+            [IconKind.Fibre] = "globe",
             [IconKind.RoadModule] = "rows-3",
             [IconKind.Transformer] = "plug-zap",
             [IconKind.Connection] = "plug",

@@ -16,6 +16,25 @@ namespace OpenSkylines.Core.Roads.Lanes
         Trolleybus = 1 << 0,
         /// <summary>A single contact wire over each tram track (usually 750 V DC).</summary>
         TramCatenary = 1 << 1,
+        /// <summary>Railway catenary over each track: a contact wire hung from a messenger (25 kV AC, 15 kV, 3 kV or 1.5 kV DC).</summary>
+        RailCatenary = 1 << 2,
+        /// <summary>A conductor rail beside each railway track (750 V DC): no wires, but fenced and no level crossings.</summary>
+        ThirdRail = 1 << 3,
+    }
+
+    /// <summary>
+    /// Which network a segment belongs to, from its cross-section: a road
+    /// (anything with traffic lanes, tram track in the street included), tram
+    /// track of its own (only tram track), or a railway (only railway track).
+    /// They share junctions where they meet: trams run on from their own
+    /// track onto street track, and railways and tram track cross roads at
+    /// level crossings.
+    /// </summary>
+    public enum TrackNetwork : byte
+    {
+        Road,
+        Tram,
+        Rail,
     }
 
     /// <summary>
@@ -130,6 +149,29 @@ namespace OpenSkylines.Core.Roads.Lanes
         public float HalfWidth => TotalWidth * 0.5f;
 
         /// <summary>
+        /// The network this belongs to: a railway when it has railway track,
+        /// tram track of its own when its only moving lanes are tram tracks,
+        /// otherwise a road. A street with tram track in it is a road that
+        /// trams share with everything else on it, junctions and signals
+        /// included.
+        /// </summary>
+        public TrackNetwork Network
+        {
+            get
+            {
+                bool tram = false;
+                foreach (LaneSpec lane in Lanes)
+                {
+                    if (lane.Type == LaneType.Rail) return TrackNetwork.Rail;
+                    if (lane.Type == LaneType.LightRail) tram = true;
+                    else if (lane.Type.IsForMovingVehicles() || lane.Type.IsWalkable() || lane.Type == LaneType.Parking) return TrackNetwork.Road;
+                }
+
+                return tram ? TrackNetwork.Tram : TrackNetwork.Road;
+            }
+        }
+
+        /// <summary>
         /// Distance of a lane's middle from the segment's centre line, positive to the
         /// right looking from Start to End (the side <see cref="Bezier3.Offset"/> moves to).
         /// </summary>
@@ -179,7 +221,7 @@ namespace OpenSkylines.Core.Roads.Lanes
         static bool IsCarriageway(LaneType type) =>
             type == LaneType.Driving || type == LaneType.Bus || type == LaneType.Biking || type == LaneType.Parking ||
             type == LaneType.SharedLeftTurn || type == LaneType.LightRail || type == LaneType.Construction ||
-            type == LaneType.Shoulder;
+            type == LaneType.Shoulder || type == LaneType.Rail;
 
         /// <summary>Number of lanes of a type going one way.</summary>
         public int Count(LaneType type, LaneDirection direction)
@@ -319,6 +361,11 @@ namespace OpenSkylines.Core.Roads.Lanes
                 problems.Add("tram wires need tram track");
             }
 
+            if ((Overhead & (OverheadWires.RailCatenary | OverheadWires.ThirdRail)) != 0 && !Has(LaneType.Rail))
+            {
+                problems.Add("railway electrification needs railway track");
+            }
+
             if ((Overhead & OverheadWires.Trolleybus) != 0 && !Has(LaneType.Driving) && !Has(LaneType.Bus))
             {
                 problems.Add("trolleybus wires need a lane buses can use");
@@ -352,6 +399,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                     LaneType.Median => "M",
                     LaneType.LightRail => "R",
                     LaneType.Planting => "G",
+                    LaneType.Rail => "Y",
                     _ => "?",
                 });
                 text.Append(lane.Width.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));

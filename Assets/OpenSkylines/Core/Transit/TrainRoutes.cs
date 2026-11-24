@@ -1,0 +1,79 @@
+using OpenSkylines.Core.Assets;
+using OpenSkylines.Core.Rail;
+
+namespace OpenSkylines.Core.Transit
+{
+    /// <summary>
+    /// Which railway track a train may run on: its kind of line, its gauge and
+    /// how it is powered. High-speed trains run on high-speed lines and on
+    /// main and commuter lines of their gauge; main-line and commuter trains
+    /// never run on high-speed lines, whatever the gauge; metro and light rail
+    /// keep to their own track. A gauge changer lets only variable-gauge trains
+    /// through, from one of their gauges to the other (as Spain's high-speed
+    /// trains do between standard-gauge high-speed lines and Iberian-gauge main
+    /// lines). Electric trains need their wire or third rail; diesel and
+    /// bi-mode trains run anywhere they fit.
+    /// </summary>
+    public static class TrainRoutes
+    {
+        /// <summary>The kind of line a rail transit mode runs on, or null for anything not on railway track.</summary>
+        public static RailKind? KindOf(TransitMode mode) => mode switch
+        {
+            TransitMode.LightRail => RailKind.LightRail,
+            TransitMode.Metro => RailKind.Metro,
+            TransitMode.CommuterRail => RailKind.Commuter,
+            TransitMode.HeavyRail => RailKind.Heavy,
+            TransitMode.HighSpeedRail => RailKind.HighSpeed,
+            _ => null,
+        };
+
+        /// <summary>The gauge a train runs on: its own, or (0) the rules' gauge for its kind of line.</summary>
+        public static int GaugeOf(TransitVehicleType type, RailRules rules)
+        {
+            if (type.GaugeMm > 0) return type.GaugeMm;
+            RailKind? kind = KindOf(type.Mode);
+            return kind != null && rules != null ? rules.Kind(kind.Value).GaugeMm : Traction.StandardGaugeMm;
+        }
+
+        /// <summary>Whether a train of one kind may run on a line of another.</summary>
+        public static bool KindRunsOn(RailKind train, RailKind track) => train switch
+        {
+            RailKind.HighSpeed => track == RailKind.HighSpeed || track == RailKind.Heavy || track == RailKind.Commuter,
+            RailKind.Heavy or RailKind.Commuter => track == RailKind.Heavy || track == RailKind.Commuter,
+            _ => track == train,
+        };
+
+        /// <summary>
+        /// Whether a train of these gauges fits a track: either gauge matches,
+        /// and a gauge changer takes only trains that have two.
+        /// </summary>
+        public static bool GaugeFits(int gaugeMm, int secondGaugeMm, int trackGaugeMm, bool gaugeChanger)
+        {
+            if (gaugeChanger) return secondGaugeMm > 0;
+            int track = Traction.TrackGauge(trackGaugeMm);
+            return track == Traction.TrackGauge(gaugeMm) || (secondGaugeMm > 0 && track == secondGaugeMm);
+        }
+
+        /// <summary>Whether a train with these energy sources can move on a track: its wire, its third rail, or something it carries.</summary>
+        public static bool PowerFits(EnergySource energy, EnergySource secondEnergy, bool wired, bool thirdRail, bool gaugeChanger) =>
+            gaugeChanger || Fits(energy, wired, thirdRail) || (secondEnergy != EnergySource.None && Fits(secondEnergy, wired, thirdRail));
+
+        static bool Fits(EnergySource e, bool wired, bool thirdRail) => e switch
+        {
+            EnergySource.OverheadWire => wired,
+            EnergySource.ThirdRail => thirdRail,
+            EnergySource.None => false,
+            _ => true,
+        };
+
+        /// <summary>All three together, for a train of a transit type on a railway lane (kind of line + 1, as lanes keep it).</summary>
+        public static bool CanRun(TransitVehicleType type, int gaugeMm, byte laneRailKind, int trackGaugeMm, bool wired, bool thirdRail, bool gaugeChanger)
+        {
+            RailKind? train = KindOf(type.Mode);
+            if (train == null) return false;
+            bool kind = gaugeChanger || (laneRailKind > 0 && KindRunsOn(train.Value, (RailKind)(laneRailKind - 1)));
+            return kind && GaugeFits(gaugeMm, type.SecondGaugeMm, trackGaugeMm, gaugeChanger) &&
+                   PowerFits(type.Energy, type.SecondEnergy, wired, thirdRail, gaugeChanger);
+        }
+    }
+}

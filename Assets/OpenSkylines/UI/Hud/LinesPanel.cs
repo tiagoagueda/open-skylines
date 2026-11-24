@@ -657,7 +657,7 @@ namespace OpenSkylines.UI
             {
                 TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
                 float d = math.distance(f.Position.xz, centre.xz);
-                if (type != null && type.Kind == TransportFacilityKind.BusStop && d < best)
+                if (type != null && type.IsStop && d < best)
                 {
                     best = d;
                     found = f.Position;

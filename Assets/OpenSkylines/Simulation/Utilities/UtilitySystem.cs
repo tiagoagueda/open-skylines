@@ -128,13 +128,36 @@ namespace OpenSkylines.Simulation.Utilities
 
         // ------------------------------------------------------------------ graph building
 
-        /// <summary>A line, road module or service link a building can connect to.</summary>
+        /// <summary>
+        /// A line, road module or service link a building can connect to, or
+        /// one straight piece of a curved one: <see cref="TA"/> and
+        /// <see cref="TB"/> say where the piece lies along the whole run from
+        /// NodeA to NodeB (0 to 1), <see cref="Length"/> is the whole run's.
+        /// </summary>
         struct Edge
         {
             public int NodeA, NodeB;
             public float3 PosA, PosB;
             public ushort Rating;
             public bool Service;
+            public float TA, TB, Length;
+        }
+
+        /// <summary>Longest straight piece a road's curve is cut into for buildings to connect to, metres.</summary>
+        const float PieceM = 20f;
+
+        /// <summary>A road's centre line as straight pieces (a, b, where along it each starts and ends), so buildings on a bend find it.</summary>
+        static IEnumerable<(float3 a, float3 b, float ta, float tb)> Pieces(Bezier3 curve, float length)
+        {
+            int n = math.clamp((int)math.ceil(length / PieceM), 1, 32);
+            float3 prev = curve.Position(0f);
+            for (int k = 1; k <= n; k++)
+            {
+                float t = k / (float)n;
+                float3 next = curve.Position(t);
+                yield return (prev, next, (k - 1) / (float)n, t);
+                prev = next;
+            }
         }
 
         sealed class Builder
@@ -208,11 +231,14 @@ namespace OpenSkylines.Simulation.Utilities
                     return -1;
                 }
 
+                // The service connection leaves the line at its nearest point and runs, inside the line,
+                // to the nearer end node: as long as the way along the line plus the way across to the building.
                 Edge edge = Edges[best];
-                int end = bestT < 0.5f ? edge.NodeA : edge.NodeB;
-                float3 endPos = bestT < 0.5f ? edge.PosA : edge.PosB;
+                float along = math.lerp(edge.TA, edge.TB, bestT);
+                int end = along < 0.5f ? edge.NodeA : edge.NodeB;
+                float alongM = (along < 0.5f ? along : 1f - along) * math.max(0f, edge.Length);
                 int node = Graph.AddNode(Millimetres(position));
-                Graph.AddLine(end, node, long.MaxValue / 4, (long)math.max(1f, math.distance(endPos.xz, position.xz)));
+                Graph.AddLine(end, node, long.MaxValue / 4, (long)math.max(1f, alongM + bestDistance));
                 return node;
             }
         }
@@ -270,6 +296,15 @@ namespace OpenSkylines.Simulation.Utilities
 
             var power = new Builder(UtilityKind.Power, em);
             var water = new Builder(UtilityKind.Water, em);
+            // Gas, district heating, fibre and telephone lines: each its own network, routed like electricity.
+            var flows = new Dictionary<UtilityKind, Builder>
+            {
+                [UtilityKind.Gas] = new Builder(UtilityKind.Gas, em),
+                [UtilityKind.Heating] = new Builder(UtilityKind.Heating, em),
+                [UtilityKind.Fibre] = new Builder(UtilityKind.Fibre, em),
+                [UtilityKind.Copper] = new Builder(UtilityKind.Copper, em),
+            };
+            Builder BuilderOf(UtilityKind k) => k == UtilityKind.Power ? power : k == UtilityKind.Water ? water : flows[k];
             var lineLink = new Dictionary<Entity, (UtilityKind kind, int link)>();
             var moduleLink = new List<((Entity, UtilityKind, ushort) key, UtilityKind kind, int link)>();
 
@@ -283,12 +318,16 @@ namespace OpenSkylines.Simulation.Utilities
                     continue;
                 }
 
-                Builder b = type.Kind == UtilityKind.Power ? power : water;
+                Builder b = BuilderOf(type.Kind);
                 int na = b.NodeOf(line.A, points[ia]);
                 int nb = b.NodeOf(line.B, points[ib]);
                 int link = b.Graph.AddLine(na, nb, type.Capacity, (long)math.max(1f, line.Length), type.LossMmPerKmAtCapacity, lineEntities[i].Index);
                 lineLink[lineEntities[i]] = (type.Kind, link);
-                b.Edges.Add(new Edge { NodeA = na, NodeB = nb, PosA = points[ia].Position, PosB = points[ib].Position, Rating = type.Rating, Service = type.ServiceConnections });
+                b.Edges.Add(new Edge
+                {
+                    NodeA = na, NodeB = nb, PosA = points[ia].Position, PosB = points[ib].Position, Rating = type.Rating, Service = type.ServiceConnections,
+                    TA = 0f, TB = 1f, Length = line.Length,
+                });
             }
 
             // Underground modules under roads.
@@ -304,7 +343,7 @@ namespace OpenSkylines.Simulation.Utilities
                 for (int m = 0; m < modules.Length; m++)
                 {
                     UndergroundModule module = modules[m].Module;
-                    if (module.Kind != UtilityKind.Power && module.Kind != UtilityKind.Water)
+                    if (module.Kind != UtilityKind.Power && module.Kind != UtilityKind.Water && !UtilityCatalog.IsFlow(module.Kind))
                     {
                         continue;
                     }
@@ -315,19 +354,22 @@ namespace OpenSkylines.Simulation.Utilities
                         continue;
                     }
 
-                    Builder b = module.Kind == UtilityKind.Power ? power : water;
+                    Builder b = BuilderOf(module.Kind);
                     int na = b.RoadNodeOf(seg.Start, module.Rating);
                     int nb = b.RoadNodeOf(seg.End, module.Rating);
                     int link = b.Graph.AddLine(na, nb, type.Capacity, (long)math.max(1f, seg.Length), type.LossMmPerKmAtCapacity, segmentEntities[i].Index);
                     moduleLink.Add(((segmentEntities[i], module.Kind, module.Kind == UtilityKind.Power ? module.Rating : (ushort)0), module.Kind, link));
-                    b.Edges.Add(new Edge
+                    // Along the street's curve: a building fronting the street connects wherever it stands on it.
+                    foreach ((float3 a, float3 pb, float ta, float tb) in Pieces(seg.Curve, seg.Length))
                     {
-                        NodeA = na, NodeB = nb,
-                        PosA = em.GetComponentData<RoadNode>(seg.Start).Position,
-                        PosB = em.GetComponentData<RoadNode>(seg.End).Position,
-                        Rating = module.Kind == UtilityKind.Power ? module.Rating : type.Rating,
-                        Service = type.ServiceConnections,
-                    });
+                        b.Edges.Add(new Edge
+                        {
+                            NodeA = na, NodeB = nb, PosA = a, PosB = pb,
+                            Rating = module.Kind == UtilityKind.Power ? module.Rating : type.Rating,
+                            Service = type.ServiceConnections,
+                            TA = ta, TB = tb, Length = seg.Length,
+                        });
+                    }
                 }
             }
 
@@ -364,14 +406,57 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
+            // Gas, district heating and fibre: their sources (city gates, plants, exchanges) and the buildings within reach.
+            var flowSource = new Dictionary<Entity, (UtilityKind kind, int source)>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (!UtilityCatalog.IsFlow(f.Type.Kind) || !Point(f.Data.PointA, pointIndex, out int pa) ||
+                    (f.Type.Role != FacilityRole.OutsideConnection && f.Type.Role != FacilityRole.Producer))
+                {
+                    continue;
+                }
+
+                Builder b = flows[f.Type.Kind];
+                long cap = f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
+                flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(b.NodeOf(f.Data.PointA, points[pa]), cap, 0, f.Entity.Index));
+            }
+
+            // What heats each building: district heating where its pipes reach, else gas, else electricity.
+            var heatedBy = new HeatSource[consumers.Length];
+            var gasConsumer = new int[consumers.Length];
+            var heatConsumer = new int[consumers.Length];
+            var fibreConsumer = new int[consumers.Length];
+            var copperConsumer = new int[consumers.Length];
+            var copperNode = new int[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                UtilityConsumer c = consumers[i];
+                int heatNode = flows[UtilityKind.Heating].Attach(c.ServicePoint, ServiceReach, e => e.Service);
+                int gasNode = flows[UtilityKind.Gas].Attach(c.ServicePoint, ServiceReach, e => e.Service);
+                int fibreNode = flows[UtilityKind.Fibre].Attach(c.ServicePoint, ServiceReach, e => e.Service);
+                heatedBy[i] = heatNode >= 0 ? HeatSource.District : gasNode >= 0 ? HeatSource.Gas : HeatSource.Electric;
+                heatConsumer[i] = heatNode < 0 ? -1 : flows[UtilityKind.Heating].Graph.AddConsumer(heatNode,
+                    math.max(1, DemandModel.HeatWatts(c.Category, c.Units, weather)), c.Priority, tag: consumerEntities[i].Index);
+                gasConsumer[i] = gasNode < 0 ? -1 : flows[UtilityKind.Gas].Graph.AddConsumer(gasNode,
+                    math.max(1, DemandModel.GasWatts(c.Category, c.Units, weather, heatedBy[i] == HeatSource.Gas)), c.Priority, tag: consumerEntities[i].Index);
+                fibreConsumer[i] = fibreNode < 0 ? -1 : flows[UtilityKind.Fibre].Graph.AddConsumer(fibreNode,
+                    math.max(1, DemandModel.FibrePremises(c.Category, c.Units)), c.Priority, tag: consumerEntities[i].Index);
+                // A telephone pair per premises, like fibre.
+                copperNode[i] = flows[UtilityKind.Copper].Attach(c.ServicePoint, ServiceReach, e => e.Service);
+                copperConsumer[i] = copperNode[i] < 0 ? -1 : flows[UtilityKind.Copper].Graph.AddConsumer(copperNode[i],
+                    math.max(1, DemandModel.FibrePremises(c.Category, c.Units)), c.Priority, tag: consumerEntities[i].Index);
+            }
+
             // Power consumers: buildings on low voltage, water plants and pumps on medium or low.
+            // A building heated by gas or district heating no longer heats on electricity.
             var powerConsumer = new int[consumers.Length];
             for (int i = 0; i < consumers.Length; i++)
             {
                 UtilityConsumer c = consumers[i];
-                int node = power.Attach(c.Position, ServiceReach, e => e.Rating == ServiceRating);
+                int node = power.Attach(c.ServicePoint, ServiceReach, e => e.Rating == ServiceRating);
+                WeatherSample felt = heatedBy[i] == HeatSource.Electric ? weather : DemandModel.WithoutElectricHeating(weather);
                 powerConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node,
-                    DemandModel.Demand(UtilityKind.Power, c.Category, c.Units, now, weather), c.Priority, tag: consumerEntities[i].Index);
+                    DemandModel.Demand(UtilityKind.Power, c.Category, c.Units, now, felt), c.Priority, tag: consumerEntities[i].Index);
             }
 
             var plantConsumer = new Dictionary<Entity, int>();
@@ -479,6 +564,40 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
+            var flowResult = new Dictionary<UtilityKind, PowerResult>();
+            foreach (KeyValuePair<UtilityKind, Builder> kv in flows)
+            {
+                flowResult[kv.Key] = PowerSolver.Solve(kv.Value.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
+            }
+
+            PowerService FlowService(UtilityKind kind, int consumer) => consumer < 0 ? PowerService.NotConnected : flowResult[kind].Consumer[consumer];
+
+            // Telecommunications: the best of fibre, the telephone line (slower the farther from its exchange) and the masts in range.
+            int year = GameCalendar.YearOf(now);
+            long[] copperMetres = Telecom.LineMetres(flows[UtilityKind.Copper].Graph);
+            var premises = new TelecomPremises[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                UtilityConsumer c = consumers[i];
+                premises[i] = new TelecomPremises
+                {
+                    X = c.Position.x, Z = c.Position.z, Lines = math.max(1, DemandModel.FibrePremises(c.Category, c.Units)),
+                    Fibre = FlowService(UtilityKind.Fibre, fibreConsumer[i]) == PowerService.On,
+                    Copper = FlowService(UtilityKind.Copper, copperConsumer[i]) == PowerService.On,
+                    CopperMetres = copperNode[i] < 0 ? long.MaxValue : copperMetres[copperNode[i]],
+                };
+            }
+
+            var masts = new List<TelecomMast>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.Role == FacilityRole.Transmitter)
+                {
+                    masts.Add(new TelecomMast { X = f.Data.Position.x, Z = f.Data.Position.z, Television = f.Type.Television, SmallCell = f.Type.SmallCell });
+                }
+            }
+
+            TelecomAccess[] telecom = Telecom.Solve(year, premises, masts);
             TractionPower.ClearPowered();
             for (int i = 0; i < traction.Count; i++)
             {
@@ -571,7 +690,7 @@ namespace OpenSkylines.Simulation.Utilities
             for (int i = 0; i < consumers.Length; i++)
             {
                 UtilityConsumer c = consumers[i];
-                int node = water.Attach(c.Position, ServiceReach, e => e.Service);
+                int node = water.Attach(c.ServicePoint, ServiceReach, e => e.Service);
                 waterConsumer[i] = node < 0 ? -1 : water.Graph.AddConsumer(node,
                     DemandModel.Demand(UtilityKind.Water, c.Category, c.Units, now, weather), c.Priority,
                     rules.MinPressureKpa(c.Floors), rules.MaxPressureKpa, consumerEntities[i].Index);
@@ -623,7 +742,37 @@ namespace OpenSkylines.Simulation.Utilities
                 onMains[i] = waterConsumer[i] >= 0;
             }
 
-            SanitationSession.Field.Step(SanitationNow(drainage, consumers, onMains, streetDepths, facilities, groundwater), elapsedMs / 1000);
+            // Outages: no electricity (a trip, a rota cut, or no grid within reach); no water, or too little pressure.
+            // A building off the water mains draws its own well instead: that shows as dirty wells, not as a cut.
+            var powerCut = new bool[consumers.Length];
+            var waterCut = new int[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                powerCut[i] = powerConsumer[i] < 0 || pr.Consumer[powerConsumer[i]] != PowerService.On;
+                if (waterConsumer[i] >= 0)
+                {
+                    WaterService ws = wr.Consumer[waterConsumer[i]];
+                    waterCut[i] = ws == WaterService.Ok || ws == WaterService.HighPressure ? 0
+                        : ws == WaterService.LowPressure || ws == WaterService.Short ? 1 : 2;
+                }
+            }
+
+            // Heating cut while it is cold, and premises with slow or no internet, or no television.
+            bool cold = DemandModel.HeatingOn(weather);
+            var heatCut = new bool[consumers.Length];
+            var noBroadband = new bool[consumers.Length];
+            var noTelevision = new bool[consumers.Length];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                heatCut[i] = cold && ((heatedBy[i] == HeatSource.Gas && FlowService(UtilityKind.Gas, gasConsumer[i]) != PowerService.On) ||
+                                      (heatedBy[i] == HeatSource.District && FlowService(UtilityKind.Heating, heatConsumer[i]) != PowerService.On));
+                noBroadband[i] = Telecom.NoBroadband(telecom[i], year);
+                noTelevision[i] = Telecom.NoTelevision(telecom[i], year);
+            }
+
+            SanitationSession.Field.Step(SanitationNow(drainage, consumers, onMains, streetDepths, facilities, groundwater, powerCut, waterCut, heatCut,
+                    noBroadband, noTelevision),
+                elapsedMs / 1000);
             StreetWater.Set(streetDepths);
 
             // ---- write back: consumers
@@ -631,6 +780,12 @@ namespace OpenSkylines.Simulation.Utilities
             var powerTotals = new UtilityTotals { Demand = pr.TotalDemand, Served = pr.TotalServed, Capacity = pr.TotalCapacity, Consumers = consumers.Length };
             var waterTotals = new UtilityTotals { Demand = wr.TotalDemand, Served = wr.TotalServed, Capacity = wr.TotalCapacity, Consumers = consumers.Length };
             float3? firstDark = null, firstDry = null;
+            UtilityTotals gasTotals = FlowTotals(flowResult[UtilityKind.Gas], consumers.Length),
+                heatTotals = FlowTotals(flowResult[UtilityKind.Heating], consumers.Length),
+                fibreTotals = FlowTotals(flowResult[UtilityKind.Fibre], consumers.Length),
+                copperTotals = FlowTotals(flowResult[UtilityKind.Copper], consumers.Length);
+            var telecomTotals = new TelecomTotals { Year = year, ExpectedKbps = Telecom.ExpectedKbps(year), Buildings = consumers.Length };
+            int heatCuts = 0;
             for (int i = 0; i < consumers.Length; i++)
             {
                 UtilityService old = em.GetComponentData<UtilityService>(consumerEntities[i]);
@@ -642,6 +797,21 @@ namespace OpenSkylines.Simulation.Utilities
                 };
                 s.Sewage = drainage.Sewage[i];
                 s.Storm = drainage.Storm[i];
+                s.HeatedBy = heatedBy[i];
+                s.Gas = FlowService(UtilityKind.Gas, gasConsumer[i]);
+                s.Heat = FlowService(UtilityKind.Heating, heatConsumer[i]);
+                s.Fibre = FlowService(UtilityKind.Fibre, fibreConsumer[i]);
+                s.Copper = FlowService(UtilityKind.Copper, copperConsumer[i]);
+                s.Data = telecom[i].Data;
+                s.DataKbps = telecom[i].DataKbps;
+                s.Television = telecom[i].Television;
+                s.BroadbandShort = noBroadband[i];
+                telecomTotals.Add(telecom[i], noBroadband[i], noTelevision[i]);
+                Tally(ref copperTotals, s.Copper);
+                Tally(ref gasTotals, s.Gas);
+                Tally(ref heatTotals, s.Heat);
+                Tally(ref fibreTotals, s.Fibre);
+                if (heatCut[i]) heatCuts++;
                 s.PowerOutageSinceMs = s.HasPower ? 0 : old.PowerOutageSinceMs != 0 ? old.PowerOutageSinceMs : now;
                 s.WaterOutageSinceMs = s.HasWater ? 0 : old.WaterOutageSinceMs != 0 ? old.WaterOutageSinceMs : now;
                 bool sewageProblem = s.Sewage == DrainService.BackedUp || s.Sewage == DrainService.NoOutlet;
@@ -675,7 +845,12 @@ namespace OpenSkylines.Simulation.Utilities
                 st.Powered = !st.NeedsPower || Powered(f.Entity);
                 st.PowerDraw = st.Powered && plantDraw.TryGetValue(f.Entity, out long draw) ? draw : 0;
                 available.TryGetValue(f.Entity, out st.Available);
-                if (powerSource.TryGetValue(f.Entity, out int ps))
+                if (flowSource.TryGetValue(f.Entity, out (UtilityKind kind, int source) fs))
+                {
+                    st.Output = flowResult[fs.kind].SourceOutput[fs.source];
+                    st.Available = flows[fs.kind].Graph.Sources[fs.source].Capacity;
+                }
+                else if (powerSource.TryGetValue(f.Entity, out int ps))
                 {
                     st.Output = pr.SourceOutput[ps];
                     st.Available = power.Graph.Sources[ps].Capacity;
@@ -732,13 +907,14 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Lines.Clear();
             foreach (KeyValuePair<Entity, (UtilityKind kind, int link)> kv in lineLink)
             {
-                UtilityStatus.Lines[kv.Key] = LinkStatus(kv.Value.kind == UtilityKind.Power ? power.Graph : water.Graph, kv.Value.link, pr, wr);
+                UtilityStatus.Lines[kv.Key] = LinkStatus(BuilderOf(kv.Value.kind).Graph, kv.Value.link,
+                    flowResult.TryGetValue(kv.Value.kind, out PowerResult fr) ? fr : pr, wr);
             }
 
             UtilityStatus.Modules.Clear();
             foreach (((Entity, UtilityKind, ushort) key, UtilityKind kind, int link) in moduleLink)
             {
-                UtilityStatus.Modules[key] = LinkStatus(kind == UtilityKind.Power ? power.Graph : water.Graph, link, pr, wr);
+                UtilityStatus.Modules[key] = LinkStatus(BuilderOf(kind).Graph, link, flowResult.TryGetValue(kind, out PowerResult fr) ? fr : pr, wr);
             }
 
             WriteDrainageStatus(drainage);
@@ -747,6 +923,12 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.WellsClosed = wellsClosed;
             UtilityStatus.WellsDry = wellsDry;
             UtilityStatus.Power = powerTotals;
+            UtilityStatus.Gas = gasTotals;
+            UtilityStatus.Heat = heatTotals;
+            UtilityStatus.Fibre = fibreTotals;
+            UtilityStatus.Copper = copperTotals;
+            UtilityStatus.Telecom = telecomTotals;
+            UtilityStatus.HeatCut = heatCuts;
             var chargerTotals = new ChargerTotals();
             UtilityStatus.ChargerPower.Clear();
             var unpowered = new List<long>();
@@ -818,6 +1000,20 @@ namespace OpenSkylines.Simulation.Utilities
             return e != Entity.Null && index.TryGetValue(e, out i);
         }
 
+        /// <summary>Totals of a gas, heat or fibre network: what it carries, what its sources have.</summary>
+        static UtilityTotals FlowTotals(PowerResult r, int consumers) =>
+            new UtilityTotals { Demand = r.TotalDemand, Served = r.TotalServed, Capacity = r.TotalCapacity, Consumers = consumers };
+
+        static void Tally(ref UtilityTotals totals, PowerService s)
+        {
+            switch (s)
+            {
+                case PowerService.On: totals.Ok++; break;
+                case PowerService.NotConnected: totals.NotConnected++; break;
+                default: totals.Problems++; break;
+            }
+        }
+
         static LineStatus LinkStatus(UtilityGraph graph, int link, PowerResult pr, WaterResult wr)
         {
             UtilityGraphLink l = graph.Links[link];
@@ -826,7 +1022,7 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 Flow = math.abs(flow),
                 LoadPermille = l.Capacity <= 0 ? 0 : (int)math.min(int.MaxValue, math.abs(flow) * 1000 / l.Capacity),
-                Tripped = graph.Kind == UtilityKind.Power && pr.LinkTripped[link],
+                Tripped = graph.Kind != UtilityKind.Water && pr.LinkTripped[link],
             };
 
             if (graph.Kind == UtilityKind.Water)

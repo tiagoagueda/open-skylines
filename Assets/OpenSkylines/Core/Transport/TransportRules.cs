@@ -63,6 +63,9 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Who runs the trams and builds their depots (network <c>rail</c>, part <c>tram</c>).</summary>
         public TransportOwner TramOwner = TransportOwner.Municipal;
 
+        /// <summary>Who builds rail stations and train depots (network <c>rail</c>, part <c>commuter</c>).</summary>
+        public TransportOwner RailOwner = TransportOwner.Municipal;
+
         /// <summary>What a car pays an hour in a municipal car park, and at the kerb, in cents.</summary>
         public long ParkingFeePerHourCents = 100;
         public long StreetParkingFeePerHourCents;
@@ -91,6 +94,7 @@ namespace OpenSkylines.Core.Transport
         {
             TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop => BusOwner,
             TransportFacilityKind.TramDepot => TramOwner,
+            TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation => RailOwner,
             _ => ParkingOwner,
         };
 
@@ -99,6 +103,7 @@ namespace OpenSkylines.Core.Transport
         {
             TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop => ("transit", "bus"),
             TransportFacilityKind.TramDepot => ("rail", "tram"),
+            TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation => ("rail", "commuter"),
             _ => ("parking", "off_street"),
         };
 
@@ -156,6 +161,8 @@ namespace OpenSkylines.Core.Transport
             r.SetCost("underground_parking", new TransportCost { PerSpaceCents = 3_000_000, DeeperLevelPremiumBp = 1_500, UpkeepPerSpaceCents = 60_000 });
             r.SetCost("bus_depot", new TransportCost { PerBayCents = 20_000_000, UpkeepPerBayCents = 600_000 });
             r.SetCost("tram_depot", new TransportCost { PerBayCents = 150_000_000, UpkeepPerBayCents = 2_500_000 });
+            r.SetCost("rail_depot", new TransportCost { PerBayCents = 400_000_000, UpkeepPerBayCents = 6_000_000 });
+            r.SetCost("rail_station", new TransportCost { FixedCents = 250_000_000, UpkeepFixedCents = 4_000_000 });
             r.SetCost("bus_stop", new TransportCost { FixedCents = 200_000, UpkeepFixedCents = 15_000 });
             r.SetCost("bus_shelter", new TransportCost { FixedCents = 1_200_000, UpkeepFixedCents = 60_000 });
             return r;

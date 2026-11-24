@@ -87,7 +87,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Turns = spec.Turns,
                         Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
                         Overhead = seg.Section.Overhead,
-                        GaugeMm = spec.Type == LaneType.LightRail ? seg.Section.TrackGaugeMm : 0,
+                        GaugeMm = spec.Type.IsTrack() ? seg.Section.TrackGaugeMm : 0,
+                        RailKind = spec.Type == LaneType.Rail && RailSections.RailOf(seg.Section) is Rail.RailCrossSection rail ? (byte)(rail.Kind + 1) : (byte)0,
+                        GaugeChanger = spec.Type == LaneType.Rail && seg.Section.Id == RailSections.GaugeChangerId,
                         Curve = curve,
                         Length = math.max(0.1f, curve.Length()),
                         Width = spec.Width,
@@ -351,7 +353,17 @@ namespace OpenSkylines.Core.Roads.Lanes
                                 continue;
                             }
 
-                            if ((from.Type == LaneType.LightRail) != (to.Type == LaneType.LightRail))
+                            // Track joins only track of its own kind, and railway track only through a
+                            // switch: a turn of at most SwitchDegrees (trains do not turn street corners).
+                            if ((from.Type.IsTrack() || to.Type.IsTrack()) &&
+                                (from.Type != to.Type || (from.Type == LaneType.Rail && sa != da && TurnDegrees(from.Curve, to.Curve) > SwitchDegrees)))
+                            {
+                                continue;
+                            }
+
+                            // Railway track of one gauge never runs into another, except through a gauge changer.
+                            if (from.Type == LaneType.Rail && to.Type == LaneType.Rail && !from.GaugeChanger && !to.GaugeChanger &&
+                                Transit.Traction.TrackGauge(from.GaugeMm) != Transit.Traction.TrackGauge(to.GaugeMm))
                             {
                                 continue;
                             }
@@ -939,6 +951,11 @@ namespace OpenSkylines.Core.Roads.Lanes
                 return;
             }
 
+            if (LevelCrossing(ref junction, armList, arms))
+            {
+                return;
+            }
+
             AutoControl(ref junction, armList, arms, movements, vehicleArms);
             if (junction.Control == IntersectionControl.Priority && settings != null)
             {
@@ -1204,6 +1221,41 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
 
             return false;
+        }
+
+        /// <summary>Sharpest a railway may change direction at a junction (a switch or a junction of lines), degrees.</summary>
+        public const float SwitchDegrees = 30f;
+
+        /// <summary>How far a vehicle turns going from one lane into the next, degrees (0 straight on).</summary>
+        static float TurnDegrees(in Bezier3 from, in Bezier3 to)
+        {
+            float2 a = math.normalizesafe(from.Direction(1f).xz), b = math.normalizesafe(to.Direction(0f).xz);
+            return math.degrees(math.acos(math.clamp(math.dot(a, b), -1f, 1f)));
+        }
+
+        /// <summary>
+        /// Where railway or tram track of its own meets a road: a level crossing.
+        /// The track goes first; road traffic gives way to it.
+        /// </summary>
+        static bool LevelCrossing(ref NetJunction junction, List<ArmInfo> armList, List<NetArm> arms)
+        {
+            bool track = false, road = false;
+            foreach (ArmInfo a in armList)
+            {
+                if (a.Section == null) continue;
+                if (a.Section.Network == TrackNetwork.Road) road = true;
+                else track = true;
+            }
+
+            if (!track || !road) return false;
+            junction.Control = IntersectionControl.Priority;
+            for (int a = 0; a < armList.Count; a++)
+            {
+                bool isTrack = armList[a].Section != null && armList[a].Section.Network != TrackNetwork.Road;
+                SetRule(arms, junction.ArmStart + a, isTrack ? ApproachRule.Major : ApproachRule.Yield);
+            }
+
+            return true;
         }
 
         static void SetRule(List<NetArm> arms, int index, ApproachRule rule)

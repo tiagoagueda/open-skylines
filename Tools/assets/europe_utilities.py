@@ -445,6 +445,111 @@ def storm_pump(m, h):
     pipe(m, (-h + 0.4, 1.0, -1.5), (-5.0, 1.0, -1.5), r=0.5, mat="concrete_dark")
 
 
+# ================================================================= gas, fibre, district heating
+
+@works("gas.city_gate", "Gas city gate station", "Where gas from the national pipeline enters the town: filters, heaters, the pressure regulators in yellow pipework, the odorant tank and a vent stack.", 30.0, jobs=1, basement_levels=0, depth_m=2.5, icon="flame")
+def gas_city_gate(m, h):
+    yard(m, h, gate=4.0)
+    building(m, -8.0, -9.0, 10.0, 7.0, 4.0, wall="brick_red", rows=[1.5])         # control and meter house
+    for z in (-2.0, 3.0):                                                          # the regulator runs
+        pipe(m, (-h + 1.0, 1.1, z), (h - 1.0, 1.1, z), r=0.25, mat="yellow_paint")
+        for x in (-3.0, 2.0, 7.0):
+            m.cbox("yellow_paint", x, z, 1.4, 1.0, 0.0, 2.2)                        # valves and regulators
+    for x in (-4.0, 0.0):                                                          # filter vessels
+        m.frustum("paint_grey", x, 9.0, 0.8, 0.8, 0.0, 3.2, seg=12)
+    m.frustum("steel", 8.0, 9.0, 1.1, 1.1, 0.0, 2.2, seg=12)                       # odorant tank
+    m.frustum("steel", 12.0, -11.0, 0.25, 0.2, 0.0, 9.0, seg=8)                    # vent stack
+
+
+@works("fibre.exchange", "Telephone and fibre exchange", "A two-storey exchange where the operators' backbone reaches the town: racks of optical line terminals, batteries and a standby generator.", 20.0, jobs=3, basement_levels=1, depth_m=4.5, icon="globe")
+def fibre_exchange(m, h):
+    yard(m, h, mat="concrete", gate=4.0)
+    building(m, 0.0, -2.0, 14.0, 10.0, 7.5, wall="brick_brown", rows=[1.5, 4.8])
+    m.cbox("paint_grey", 5.5, 6.5, 5.0, 2.4, 0.0, 2.6)                             # standby generator container
+    for x in (-6.0, -3.0, 0.0):                                                    # cable chamber covers
+        m.cbox("concrete_dark", x, 7.0, 1.2, 0.8, 0.08, 0.12)
+    m.frustum("steel", -7.5, 7.5, 0.15, 0.1, 0.0, 9.5, seg=6)                      # radio mast
+
+
+@works("copper.exchange", "Telephone exchange", "The telephone exchange of a district: a brick building of switch rooms, first electromechanical, later digital, where every telephone pair in the streets ends on the main distribution frame.", 20.0, jobs=4, basement_levels=1, depth_m=4.5, icon="utility-pole")
+def copper_exchange(m, h):
+    yard(m, h, mat="concrete", gate=4.0)
+    building(m, 0.0, -1.5, 16.0, 11.0, 9.0, wall="brick_red", rows=[1.5, 5.0])
+    m.cbox("concrete_dark", 0.0, -1.5, 16.4, 11.4, 9.0, 9.4)                       # flat roof parapet
+    for x in (-5.0, -2.0, 1.0, 4.0):                                               # cable chamber covers
+        m.cbox("concrete_dark", x, 7.0, 1.2, 0.8, 0.08, 0.12)
+    m.cbox("paint_grey", 6.5, 6.5, 3.0, 2.0, 0.0, 2.2)                             # battery and rectifier hut
+
+
+def lattice_tower(m, height, base, top, mat="steel", bands=0):
+    """A four-legged steel lattice tower, legs leaning in from base to top, braced every eighth of its height;
+    with bands, the top part painted in that many red and white aviation bands."""
+    steps = 8
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            pipe(m, (sx * base / 2, 0.0, sz * base / 2), (sx * top / 2, height, sz * top / 2), r=0.12, mat=mat)
+    for k in range(1, steps + 1):
+        t = k / steps
+        w = base + (top - base) * t
+        y = height * t
+        paint = mat if bands == 0 or k <= steps - bands else ("red_paint" if (steps - k) % 2 == 0 else "trim_white")
+        for (a, b) in (((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))):
+            pipe(m, (a[0] * w / 2, y, a[1] * w / 2), (b[0] * w / 2, y, b[1] * w / 2), r=0.06, mat=paint)
+
+
+@works("radio.tv_transmitter", "Television transmitter", "A broadcasting station on high ground: a 56 m lattice mast with red and white bands and the antenna cylinder at its top, and the transmitter house at its foot.", 20.0, jobs=1, basement_levels=0, depth_m=2.0, icon="monitor")
+def radio_tv_transmitter(m, h):
+    yard(m, h, gate=4.0)
+    lattice_tower(m, 56.0, 6.0, 1.6, bands=4)
+    m.frustum("red_paint", 0.0, 0.0, 0.7, 0.6, 56.0, 60.0, seg=8)                  # the antenna cylinder at the top
+    m.frustum("trim_white", 0.0, 0.0, 0.08, 0.05, 60.0, 63.0, seg=6)
+    building(m, -5.5, 6.0, 7.0, 5.0, 3.5, wall="concrete_light", rows=[1.2])        # transmitter house
+
+
+@works("radio.cell_mast", "Mobile phone mast", "A 30 m steel monopole carrying the operators' antennas in three sectors, with the equipment cabinets and a small fence around its foot.", 8.0, jobs=0, basement_levels=0, depth_m=2.0, icon="megaphone")
+def radio_cell_mast(m, h):
+    yard(m, h, gate=2.0, fence_h=2.0)
+    m.frustum("paint_grey", 0.0, 0.0, 0.55, 0.3, 0.0, 30.0, seg=10)                # the monopole
+    for k, (x, z) in enumerate(((0.0, 0.9), (0.78, -0.45), (-0.78, -0.45))):       # three sectors of antennas
+        m.cbox("trim_white", x, z, 0.35, 0.35, 26.0, 28.6)
+        m.cbox("trim_white", x * 0.9, z * 0.9, 0.3, 0.3, 22.5, 24.0)
+    m.cbox("steel", 0.0, 0.0, 2.2, 2.2, 28.7, 28.85)                               # antenna frame
+    m.cbox("paint_grey", -2.0, 2.0, 1.6, 0.8, 0.0, 1.8)                            # equipment cabinets
+    m.cbox("paint_grey", 0.0, 2.0, 1.6, 0.8, 0.0, 1.8)
+
+
+@works("radio.small_cell", "Small cell", "A 4G and 5G small cell on a lamppost-like pole: the radio and its antenna in a slim shroud, serving a few hundred metres around it.", 2.0, jobs=0, basement_levels=0, depth_m=1.0, icon="megaphone")
+def radio_small_cell(m, h):
+    m.box("concrete", -h, h, 0.0, 0.08, -h, h)
+    m.frustum("paint_grey", 0.0, 0.0, 0.12, 0.09, 0.0, 9.0, seg=8)                 # the pole
+    m.frustum("paint_grey", 0.0, 0.0, 0.18, 0.18, 7.0, 8.6, seg=10)                # the shroud with the radio
+    m.cbox("paint_grey", 0.0, 0.25, 0.35, 0.25, 0.4, 1.4)                           # cabinet at the foot
+
+
+@works("heat.boiler_plant", "District heating boiler plant", "A 30 MW gas-fired plant heating the town's water: the boiler house, a 35 m chimney, the heat store tank and the pumps that send it round.", 40.0, jobs=4, basement_levels=1, depth_m=5.0, icon="heater")
+def heat_boiler_plant(m, h):
+    yard(m, h, mat="concrete")
+    building(m, -4.0, -4.0, 22.0, 14.0, 12.0, wall="concrete_light", rows=[2.0, 7.0])
+    m.frustum("trim_white", 12.0, -12.0, 1.6, 1.2, 0.0, 35.0, seg=14)              # chimney
+    m.frustum("red_paint", 12.0, -12.0, 1.25, 1.2, 31.0, 33.0, seg=14)
+    tank(m, 11.0, 9.0, 5.5, 18.0, mat="steel", roof="paint_grey")                  # heat store
+    pipe(m, (-h + 0.5, 1.0, 14.0), (5.0, 1.0, 14.0), r=0.4, mat="paint_grey")       # flow and return to town
+    pipe(m, (-h + 0.5, 1.0, 16.0), (5.0, 1.0, 16.0), r=0.4, mat="paint_grey")
+
+
+@works("heat.biomass_plant", "Biomass heating plant", "A 10 MW plant burning wood chips from the region's forests: the chip store, the boiler house, its chimney and the heat store.", 50.0, jobs=6, basement_levels=1, depth_m=5.0, icon="trees")
+def heat_biomass_plant(m, h):
+    yard(m, h, mat="concrete")
+    m.cbox("timber", -12.0, 8.0, 22.0, 18.0, 0.0, 9.0)                             # chip store
+    m.cbox("zinc", -12.0, 8.0, 23.0, 19.0, 9.0, 10.0)
+    m.cbox("timber_dark", -12.0, 17.2, 10.0, 0.4, 0.0, 6.5)                        # lorry door, to the street
+    m.cbox("timber_dark", -12.0, 8.0, 14.0, 10.0, 0.08, 3.0)                       # chips inside the open side
+    building(m, 10.0, -6.0, 18.0, 14.0, 13.0, wall="render_cream", rows=[2.0, 8.0])
+    m.frustum("concrete_light", 20.0, -18.0, 1.5, 1.1, 0.0, 32.0, seg=14)          # chimney
+    tank(m, 16.0, 14.0, 4.5, 15.0, mat="steel", roof="paint_grey")                 # heat store
+    pipe(m, (-2.0, 3.0, 8.0), (2.0, 3.0, -2.0), r=0.6, mat="paint_grey")            # chip conveyor
+
+
 # ---------------------------------------------------------------- writing
 
 def manifest():

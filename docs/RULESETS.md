@@ -247,7 +247,10 @@ game uses: `police`, `fire`, `health`, `education_primary`,
 `education_secondary`, `higher_education`, `garbage`, `parks`,
 `deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
 `prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
-`medium`, `low`), `gas`, `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`:
+`medium`, `low`), `gas` (`transmission`: city gate stations and high-pressure pipelines,
+`distribution`: mains in the streets), `telecom` (`backbone`: fibre and telephone exchanges, `access`: fibre and
+telephone cables, `radio`: television transmitters and mobile masts, which the player asks for wherever its owner is), `heating` (`production`: district heating plants, which the municipality may build whoever
+owns the rest, `distribution`: its pipes), `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`:
 works and interceptors, `collection`: street sewers and lift stations, `storm`: storm drains,
 outfalls and retention basins), `waste`, `rail` (`heavy`, `commuter`, `high_speed`, `metro`, `light_rail`, `tram`),
 `transit` (`authority`, `integrated_fares`, `bus`: the buses, their depots and
@@ -375,6 +378,28 @@ mode get (`bus`, `trolleybus`, `coach`, `tram`, `light_rail`, `metro`,
 `commuter_rail`, `heavy_rail`, `high_speed_rail`, `ferry`, `cable_car`).
 People give up waiting after `max_wait_minutes`. Every entry is optional; what
 is left out keeps the defaults above. See [TRANSIT.md](TRANSIT.md).
+
+### Telecommunications
+
+The `telecom` table says when each telecommunications technology comes
+into service and, with `<key>_until`, when it is switched off, as calendar
+years. Lines, exchanges and masts can be built only while their technology
+is in service, and what buildings get follows the game date (see
+docs/design/NETWORKS.md). A technology left out keeps the game's European
+default; an unknown key is an error.
+
+```lua
+telecom = {
+  telephone = 1882, dial_up = 1995, adsl = 2001, adsl2 = 2005, vdsl = 2008, fibre = 2009, iptv = 2008,
+  analog_tv = 1957, analog_tv_until = 2012, dvb_t = 2009,
+  gsm = 1992, umts = 2004, lte = 2012, nr = 2021,
+  -- umts_until = 2024,   -- switch 3G off
+}
+```
+
+Defaults: `telephone` 1880, `dial_up` 1991, `adsl` 1999, `adsl2` 2004,
+`vdsl` 2008, `fibre` 2007, `analog_tv` 1936 until 2012, `dvb_t` 2009,
+`iptv` 2006, `gsm` 1991, `umts` 2001, `lte` 2009, `nr` 2019.
 
 ### Railways
 

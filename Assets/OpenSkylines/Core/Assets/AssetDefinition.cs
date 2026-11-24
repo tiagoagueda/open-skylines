@@ -170,6 +170,18 @@ namespace OpenSkylines.Core.Assets
         public string TrafficSide = string.Empty;
 
         /// <summary>
+        /// Where in a row of attached buildings a growable model goes, left and
+        /// right as seen from the street: "middle" (party walls both sides),
+        /// "end-left", "end-right" (the last of a row, its gable open on that
+        /// side), "corner-left", "corner-right" (on a corner, a second street
+        /// front on that side). Empty: anywhere, detached or attached.
+        /// </summary>
+        public string Placement = string.Empty;
+
+        /// <summary>The values <see cref="Placement"/> may take.</summary>
+        public static readonly string[] Placements = { "middle", "end-left", "end-right", "corner-left", "corner-right" };
+
+        /// <summary>
         /// Landmarks: at most one on a map ([landmark] unique). A real building
         /// exists once; placing it again is refused (PlaceAssetsCommand).
         /// </summary>
@@ -312,6 +324,7 @@ namespace OpenSkylines.Core.Assets
             w.Set("storeys", Storeys);
             if (!string.IsNullOrEmpty(Icon)) w.Set("icon", Icon);
             if (!string.IsNullOrEmpty(TrafficSide)) w.Set("traffic_side", TrafficSide);
+            if (!string.IsNullOrEmpty(Placement)) w.Set("placement", Placement);
 
             if (Type == BuildingType.Vehicle)
             {
@@ -432,6 +445,12 @@ namespace OpenSkylines.Core.Assets
             if (a.Icon.Length > 0 && !Regex.IsMatch(a.Icon, "^[a-z0-9-]{1,40}$"))
             {
                 throw new ModException($"{a.Id}: icon '{a.Icon}' must be a Lucide icon name such as \"trees\"");
+            }
+
+            a.Placement = Str(t, "placement") ?? string.Empty;
+            if (a.Placement.Length > 0 && Array.IndexOf(Placements, a.Placement) < 0)
+            {
+                throw new ModException($"{a.Id}: placement '{a.Placement}' must be one of {string.Join(", ", Placements)}");
             }
 
             a.TrafficSide = Str(t, "traffic_side") ?? string.Empty;

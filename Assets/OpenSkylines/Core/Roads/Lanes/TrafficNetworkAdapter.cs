@@ -62,7 +62,8 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                 // Sidewalks run Start to End; vehicle lanes run in their travel direction. Both match From and To.
                 trafficLane[i] = builder.AddLane(kind, lane.FromJunction, lane.ToJunction, ToPolyline(lane.Curve, lane.Length),
-                    lane.SpeedLimit * SurfaceInfo.Of(lane.Surface).SpeedFactor, (long)lane.Key);
+                    // Rail vehicles run on their rails whatever lies between them.
+                    lane.SpeedLimit * (lane.Type.IsTrack() ? 1f : SurfaceInfo.Of(lane.Surface).SpeedFactor), (long)lane.Key);
                 if (kind == LaneKind.Parking)
                 {
                     builder.SetKerbParking(trafficLane[i], lane.Kerb);
@@ -70,10 +71,17 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                 bool wired = kind == LaneKind.Tram
                     ? (lane.Overhead & OverheadWires.TramCatenary) != 0
-                    : (kind == LaneKind.Driving || kind == LaneKind.Bus) && (lane.Overhead & OverheadWires.Trolleybus) != 0;
+                    : kind == LaneKind.Rail
+                        ? (lane.Overhead & OverheadWires.RailCatenary) != 0
+                        : (kind == LaneKind.Driving || kind == LaneKind.Bus) && (lane.Overhead & OverheadWires.Trolleybus) != 0;
                 if (wired || lane.GaugeMm != 0)
                 {
                     builder.SetTraction(trafficLane[i], wired, lane.GaugeMm);
+                }
+
+                if (kind == LaneKind.Rail)
+                {
+                    builder.SetRailway(trafficLane[i], lane.RailKind, (lane.Overhead & OverheadWires.ThirdRail) != 0, lane.GaugeChanger);
                 }
                 roadLane.Add(i);
             }
@@ -244,6 +252,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case LaneType.Sidewalk: kind = LaneKind.Sidewalk; return true;
                 case LaneType.Shoulder: kind = LaneKind.Shoulder; return true;
                 case LaneType.LightRail: kind = LaneKind.Tram; return true;
+                case LaneType.Rail: kind = LaneKind.Rail; return true;
                 default: kind = default; return false;
             }
         }

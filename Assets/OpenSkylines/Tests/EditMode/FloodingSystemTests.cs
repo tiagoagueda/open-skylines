@@ -228,6 +228,170 @@ namespace OpenSkylines.Tests
 
         Entity StreetAt(float3 p) => RoadNetworkEditor.FindSegment(Em, p, 2f, out _);
 
+        /// <summary>A finished block of 12 flats beside the street at x = 50, as zoning grows them.</summary>
+        Entity Flats(float2 at)
+        {
+            Entity e = Em.CreateEntity();
+            Em.AddComponentData(e, new Core.Zoning.Building
+            {
+                Footprint = new Core.Zoning.Rect2(at, new float2(0f, -1f), new float2(6f, 5f)),
+                Floors = 4, GroundFloorHeight = 3f, UpperFloorHeight = 3f, HousingArea = 1000f, Homes = 12,
+            });
+            return e;
+        }
+
+        /// <summary>Gas mains and fibre ducts under every street, fed by a city gate and an exchange at the west end.</summary>
+        void GasAndFibre(long gateWatts = 0)
+        {
+            foreach (float line in new[] { -100f, 0f, 100f })
+            {
+                foreach (float mid in new[] { -50f, 50f })
+                {
+                    foreach (float3 p in new[] { new float3(mid, 0, line), new float3(line, 0, mid) })
+                    {
+                        Apply(new LayRoadUtilityCommand(p, UtilityKind.Gas, 110));
+                        Apply(new LayRoadUtilityCommand(p, UtilityKind.Fibre, 1));
+                    }
+                }
+            }
+
+            Apply(new PlaceUtilityFacilityCommand("gas.city_gate", new float3(-300, 0, -100), 0f, editor: true, capacityOverride: gateWatts));
+            Apply(new BuildUtilityLineCommand("gas.pipe_200", new float3(-300, 0, -100), new float3(-100, 0, -100), editor: true));
+            Apply(new PlaceUtilityFacilityCommand("fibre.exchange", new float3(-300, 0, 0), 0f, editor: true));
+            Apply(new BuildUtilityLineCommand("fibre.cable_288", new float3(-300, 0, 0), new float3(-100, 0, 0), editor: true));
+        }
+
+        static readonly WeatherSample Winter = new WeatherSample(40, 600);
+
+        [Test]
+        public void GasHeatsTheHomesOnItsMainsAndARunDryGateLeavesThemCold()
+        {
+            Town();
+            GasAndFibre();
+            Entity flats = Flats(new float2(50f, 20f));
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Hours(3, Winter);
+            UtilityService s = Em.GetComponentData<UtilityService>(flats);
+            Assert.That(s.HeatedBy, Is.EqualTo(HeatSource.Gas), "the gas main under its street heats it");
+            Assert.That(s.Gas, Is.EqualTo(PowerService.On));
+            Assert.That(s.HasFibre, Is.True, "and a fibre line reaches it");
+            Assert.That(SanitationSession.Field.Level(50f, 20f, Nuisance.HeatCut), Is.Zero);
+            Assert.That(UtilityStatus.Gas.Ok, Is.EqualTo(1));
+
+            m_World.Dispose();
+            SetUp();
+            Town();
+            GasAndFibre(gateWatts: 1);
+            Entity cold = Flats(new float2(50f, 20f));
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Hours(3, Winter);
+            Assert.That(Em.GetComponentData<UtilityService>(cold).HeatCut, Is.True, "the gate has no gas to give");
+            Assert.That(SanitationSession.Field.Level(50f, 20f, Nuisance.HeatCut), Is.GreaterThan(500), "a cold home is felt within hours");
+            Assert.That(UtilityStatus.HeatCut, Is.EqualTo(1));
+        }
+
+        /// <summary>A building on a deep plot north of the grid: its middle is 95 m from the street, its plot's front 3 m.</summary>
+        Entity DeepPlot()
+        {
+            Entity e = Em.CreateEntity();
+            var lot = new Core.Zoning.Rect2(new float2(50f, 195f), new float2(0f, -1f), new float2(10f, 92f));
+            Em.AddComponentData(e, new Core.Zoning.Building
+            {
+                Plot = lot,
+                Footprint = new Core.Zoning.Rect2(new float2(50f, 195f), new float2(0f, -1f), new float2(6f, 5f)),
+                Floors = 2, GroundFloorHeight = 3f, UpperFloorHeight = 3f, HousingArea = 200f, Homes = 2,
+            });
+            return e;
+        }
+
+        [Test]
+        public void ABuildingFrontingAStreetWithAMainIsConnectedWithoutAServiceLine()
+        {
+            Town();
+            Entity house = DeepPlot();
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            UtilityConsumer c = Em.GetComponentData<UtilityConsumer>(house);
+            Assert.That(c.HasFront, Is.True);
+            Assert.That(c.Front.z, Is.EqualTo(103f).Within(0.01f), "its service leaves from the plot's street front");
+
+            Hours(1, Dry);
+            Assert.That(Em.GetComponentData<UtilityService>(house).Water, Is.Not.EqualTo(WaterService.NotConnected),
+                "the water main under the street it fronts serves it, though its middle is beyond reach");
+        }
+
+        /// <summary>A telephone exchange west of the grid and a 600-pair cable along the middle street.</summary>
+        void TelephoneLine()
+        {
+            Apply(new PlaceUtilityFacilityCommand("copper.exchange", new float3(-300, 0, 0), 0f, editor: true));
+            Apply(new BuildUtilityLineCommand("copper.cable_600", new float3(-300, 0, 0), new float3(100, 0, 0), editor: true));
+        }
+
+        [Test]
+        public void TelephoneLinesCarryDslAndAMastOrTransmitterNearbyDoesBetter()
+        {
+            Town();
+            TelephoneLine();
+            Entity flats = Flats(new float2(50f, 20f));
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Hours(1, Dry);
+            UtilityService s = Em.GetComponentData<UtilityService>(flats);
+            Assert.That(s.Copper, Is.EqualTo(PowerService.On), "a pair from the exchange");
+            Assert.That(s.Data, Is.EqualTo(TelecomTechnology.Vdsl), "close enough to the exchange for VDSL");
+            Assert.That(s.DataKbps, Is.InRange(50_000L, 100_000L));
+            Assert.That(s.Television, Is.EqualTo(TelecomTechnology.Iptv), "and television over it");
+            Assert.That(UtilityStatus.Telecom.OnCopper, Is.EqualTo(1));
+
+            var mast = new PlaceUtilityFacilityCommand("radio.small_cell", new float3(80, 0, 40), 0f, editor: true);
+            Apply(mast);
+            Assume.That(mast.Placed, Is.Not.EqualTo(Entity.Null), mast.Reason);
+            Apply(new PlaceUtilityFacilityCommand("radio.tv_transmitter", new float3(-300, 0, -300), 0f, editor: true));
+            Hours(1, Dry);
+            s = Em.GetComponentData<UtilityService>(flats);
+            Assert.That(s.Data, Is.EqualTo(TelecomTechnology.Nr), "a 5G small cell next door beats the old line");
+            Assert.That(s.BroadbandShort, Is.False);
+            Assert.That(s.Television, Is.EqualTo(TelecomTechnology.DigitalTv));
+        }
+
+        [Test]
+        public void TechnologyNotYetInServiceCannotBeBuilt()
+        {
+            EntityQuery q = Em.CreateEntityQuery(typeof(SimClock));
+            SimClock clock = q.GetSingleton<SimClock>();
+            clock.CalendarMs = GameCalendar.ToMilliseconds(2005, 6, 1, 12);
+            q.SetSingleton(clock);
+            q.Dispose();
+
+            var cell = new PlaceUtilityFacilityCommand("radio.small_cell", new float3(0, 0, 0));
+            Apply(cell);
+            Assert.That(cell.Placed, Is.EqualTo(Entity.Null), "no small cells before 4G");
+            var mast = new PlaceUtilityFacilityCommand("radio.cell_mast", new float3(200, 0, 200));
+            Apply(mast);
+            Assert.That(mast.Placed, Is.Not.EqualTo(Entity.Null), mast.Reason);
+            Assert.That(UtilityEditor.CheckLine(Em, UtilityCatalog.Line("fibre.cable_96"), new float3(0, 0, 0), new float3(100, 0, 0), false),
+                Is.Not.Null, "fibre to the home comes in 2007 by default");
+        }
+
+        [Test]
+        public void FinishedBuildingsAreConnectedAndADarkStreetIsFeltByItsPeople()
+        {
+            Town();
+            Entity flats = Flats(new float2(50f, 20f));
+            Entity site = Flats(new float2(-50f, 20f));
+            Em.AddComponentData(site, new Core.Zoning.UnderConstruction());
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Assert.That(Em.HasComponent<UtilityConsumer>(flats), Is.True, "a finished building asks for power and water");
+            Assert.That(Em.GetComponentData<UtilityConsumer>(flats).Units, Is.EqualTo(12));
+            Assert.That(Em.HasComponent<UtilityConsumer>(site), Is.False, "a building site asks for nothing yet");
+
+            Hours(3, Dry);
+            UtilityService s = Em.GetComponentData<UtilityService>(flats);
+            Assert.That(s.HasWater, Is.True, "the water main under its street reaches it");
+            Assert.That(s.Power, Is.EqualTo(PowerService.NotConnected), "no electricity in this town");
+            Assert.That(SanitationSession.Field.Level(50f, 20f, Nuisance.PowerCut), Is.GreaterThan(900), "and its people feel it");
+            Assert.That(SanitationSession.Field.Level(50f, 20f, Nuisance.WaterCut), Is.Zero);
+            Assert.That(SanitationSession.Field.HazardsAt(50f, 20f).QualityPenalty, Is.GreaterThan(20));
+        }
+
         [Test]
         public void ACloudburstOnStreetsWithoutDrainsFloodsThemUntilCarsCannotPass()
         {

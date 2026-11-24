@@ -447,6 +447,37 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ABusStandingAtAStopKeepsItsPlaceWhenTheRoadsChange()
+        {
+            var sim = new TrafficSim(Avenue());
+            var buses = new BusService();
+            BusLineInput[] lines = { AvenueLine(LineShape.Loop, Timetable.Every(600), 1) };
+            buses.Rebuild(sim, lines, 0);
+
+            // Until the bus stands at its terminus, waiting for its departure.
+            ulong tick = 0;
+            BusService.Run run = buses.Lines[0].Runs[0];
+            for (int i = 0; i < 10 * 60 * SimConstants.TicksPerSecond && !(run.Agent < 0 && run.At == 0 && run.Lane >= 0); i++)
+            {
+                sim.Step(++tick);
+                buses.Update(tick, Noon);
+            }
+
+            Assert.That(run.Agent < 0 && run.At == 0 && run.Lane >= 0, Is.True, "the bus stands at the first stop");
+            long road = sim.Network.Lanes[run.Lane].RoadId;
+            float along = run.Distance;
+
+            // Roads built elsewhere: the traffic is rebuilt, lane numbers and all.
+            TrafficSim rebuilt = TrafficSim.Rebuild(sim, Avenue());
+            buses.Rebuild(rebuilt, lines, tick);
+            run = buses.Lines[0].Runs[0];
+            Assert.That(run.At, Is.EqualTo(0));
+            Assert.That(run.Lane, Is.GreaterThanOrEqualTo(0), "still on a lane, so it is still drawn there");
+            Assert.That(rebuilt.Network.Lanes[run.Lane].RoadId, Is.EqualTo(road), "the lane it stood on");
+            Assert.That(run.Distance, Is.EqualTo(along).Within(0.5f));
+        }
+
+        [Test]
         public void RidersWaitBoardRideAndArriveWithFaresAndCosts()
         {
             var sim = new TrafficSim(Avenue());

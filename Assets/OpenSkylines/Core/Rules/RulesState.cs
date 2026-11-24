@@ -204,10 +204,14 @@ namespace OpenSkylines.Core.Rules
         public const string Bus = "transport.bus";
         public const string Tram = "transport.tram";
         public const string Metro = "transport.metro";
+        public const string Rail = "transport.rail";
         public const string Parking = "transport.parking";
         public const string Electricity = "utility.electricity";
         public const string Water = "utility.water";
         public const string Sewage = "utility.sewage";
+        public const string Gas = "utility.gas";
+        public const string Telecom = "utility.telecom";
+        public const string Heating = "utility.heating";
         public const string Terraform = "tool.terraform";
 
         public static string Service(string serviceId) => ServicePrefix + serviceId;

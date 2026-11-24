@@ -47,6 +47,9 @@ namespace OpenSkylines.Simulation.Roads
 
             /// <summary>A tunnel part cannot be dug (see <see cref="Tunnel"/>'s problem).</summary>
             Tunnel,
+
+            /// <summary>Would cross a high-speed line, a metro or a third-rail line on the level: it must pass over or under.</summary>
+            LevelCrossing,
         }
 
         public RoadVerticalMode Mode;

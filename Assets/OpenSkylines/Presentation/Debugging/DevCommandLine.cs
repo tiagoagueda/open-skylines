@@ -4,6 +4,7 @@ using System.Globalization;
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Cameras;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Presentation.Cameras;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -68,6 +69,108 @@ namespace OpenSkylines.Presentation.Debugging
             CommandQueue.Enqueue(new BuildRoadCommand(
                 Bezier3.Line(new float3(start.x + 500f, 0f, start.z + 40f), new float3(start.x + 800f, 0f, start.z + 40f)),
                 OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor, OpenSkylines.Core.Roads.Lanes.RoadPresets.Get(OpenSkylines.Core.Roads.Lanes.RoadPresets.TrolleybusAvenue)));
+        }
+
+        /// <summary>
+        /// East of the start point, beside the wire demo: a double-track commuter
+        /// railway with a local street crossing it on the level and a branch
+        /// leaving it at its west end through a switch; and tram track on grass
+        /// carrying on from the west end of the wire demo's tram street.
+        /// </summary>
+        static void RailDemo(float3 start)
+        {
+            var rules = OpenSkylines.Core.Rail.RailRules.Current;
+            string railway = OpenSkylines.Core.Rail.RailPresets.DefaultId(OpenSkylines.Core.Rail.RailKind.Commuter, 2,
+                OpenSkylines.Core.Rail.Electrification.Overhead, rules);
+            var context = OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor;
+            CrossSection Preset(string id) => OpenSkylines.Core.Roads.Lanes.RoadPresets.Get(id);
+            float3 P(float x, float z) => new float3(start.x + x, 0f, start.z + z);
+            // A level corridor first: a railway climbs only a few in a thousand, and the ground here falls to the coast.
+            for (int pass = 0; pass < 6; pass++)
+            {
+                for (float x = 280f; x <= 880f; x += 40f)
+                {
+                    CommandQueue.Enqueue(new TerraformCommand(new OpenSkylines.Core.Terrain.TerraformBrush
+                    {
+                        Centre = P(x, 165f).xz, Radius = 75f, Strength = 1f, TargetHeight = start.y,
+                        Operation = OpenSkylines.Core.Terrain.TerraformOperation.Flatten,
+                    }, context));
+                }
+            }
+
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(450f, 160f), P(650f, 160f)), context, Preset(railway)));
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(650f, 160f), P(850f, 160f)), context, Preset(railway)));
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(650f, 90f), P(650f, 230f)), context,
+                Preset(OpenSkylines.Core.Roads.Lanes.RoadPresets.LocalStreet)));
+            // West of the line's end: on straight, and a branch curving away through the switch.
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(450f, 160f), P(320f, 160f)), context, Preset(railway)));
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.FromQuadratic(P(450f, 160f), P(370f, 160f), P(300f, 230f)), context, Preset(railway)));
+            // Tram track on grass carrying on from the west end of the wire demo's tram street.
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.FromQuadratic(P(500f, -40f), P(420f, -40f), P(400f, 40f)), context,
+                Preset(OpenSkylines.Core.Roads.Lanes.RoadPresets.TramTrack)));
+        }
+
+        /// <summary>On the rail demo's line: a train depot, two stations and a commuter line of two trains between them.</summary>
+        static IEnumerator RailLineDemo(float3 start)
+        {
+            EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
+            float3 P(float x, float z) => new float3(start.x + x, 0f, start.z + z);
+            // The railway is built through the command queue: wait for it (the state's, so all is placed as the scenario editor).
+            for (float waited = 0f; waited < 20f; waited += Time.unscaledDeltaTime)
+            {
+                Entity rail = Simulation.Roads.RoadNetworkEditor.FindSegment(em, P(780f, 160f), 30f, out _, TrackNetwork.Rail);
+                if (rail != Entity.Null && Simulation.Roads.RoadNetworkEditor.FindSegment(em, P(380f, 160f), 30f, out _, TrackNetwork.Rail) != Entity.Null) break;
+                yield return null;
+            }
+
+            (string type, float3 near)[] places = { ("rail.depot", P(380f, 110f)), ("rail.station", P(540f, 205f)), ("rail.station", P(780f, 115f)) };
+            var at = new System.Collections.Generic.List<float3>();
+            foreach ((string type, float3 near) in places)
+            {
+                Core.Transport.TransportFacilityType t = Core.Transport.TransportCatalog.Type(type);
+                if (Simulation.Transport.TransportEditor.BesideNearestRoad(em, t, near, 80f, out float3 position, out float yaw))
+                {
+                    CommandQueue.Enqueue(new PlaceTransportFacilityCommand(type, position, yaw, 0, editor: true));
+                    at.Add(position);
+                }
+            }
+
+            for (int frame = 0; frame < 10; frame++) yield return null;
+            if (at.Count == 3)
+            {
+                CommandQueue.Enqueue(new AddBusLineCommand(at[0], new[] { at[1], at[2] }, 2, 5f, editor: true));
+                // Where the line's trains are, every 10 s for a minute: the log shows them leave the depot and call at the stations.
+                for (int report = 0; report < 6; report++)
+                {
+                    yield return new WaitForSecondsRealtime(10f);
+                    var buses = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Simulation.Transport.TransportSystem>()?.Buses;
+                    var sim = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Simulation.Traffic.TrafficSystem>()?.Sim;
+                    if (buses == null || sim == null) continue;
+                    foreach (Simulation.Transport.BusService.Line line in buses.Lines)
+                    {
+                        if (line.Travel != Core.Traffic.TravelMode.Train) continue;
+                        var runs = new System.Collections.Generic.List<string>();
+                        foreach (Simulation.Transport.BusService.Run run in line.Runs)
+                        {
+                            if (run.Agent >= 0 && sim.Agents[run.Agent] is Simulation.Traffic.TrafficAgent agent && !agent.Finished)
+                            {
+                                sim.GetPose(agent, out float3 pos, out _);
+                                runs.Add($"moving at ({pos.x - start.x:0},{pos.z - start.z:0}) {agent.Speed * 3.6f:0} km/h");
+                            }
+                            else
+                            {
+                                runs.Add($"standing at stop {run.At} lane {run.Lane}, leaves in {((long)run.ReadyTick - (long)sim.Tick) / (float)Core.SimConstants.TicksPerSecond:0} s");
+                            }
+                        }
+
+                        Debug.Log($"OpenSkylines: -osraildemo line {line.Number} {line.Type.Id} stops={string.Join(",", line.Round.ConvertAll(p => p.Lane))} headway={line.HeadwayNow} calls={buses.Stats.StopCalls} legs={buses.Stats.Legs} noRoute={buses.Stats.NoRoute} lost={buses.Stats.Lost}: {string.Join("; ", runs)}");
+                    }
+                }
+            }
+            else
+            {
+                Debug.LogWarning($"OpenSkylines: -osraildemo placed {at.Count} of 3 rail facilities");
+            }
         }
 
         /// <summary>A hill west of the start point, a tunnelled road through it, and a street with its utility lines over the top.</summary>
@@ -160,6 +263,12 @@ namespace OpenSkylines.Presentation.Debugging
             if (Has("-osmotiondemo"))
             {
                 gameObject.AddComponent<MotionDemo>();
+            }
+
+            if (Has("-osraildemo"))
+            {
+                RailDemo(Terrain.MapBootstrap.StartPoint);
+                StartCoroutine(RailLineDemo(Terrain.MapBootstrap.StartPoint));
             }
 
             if (Has("-oswiredemo"))

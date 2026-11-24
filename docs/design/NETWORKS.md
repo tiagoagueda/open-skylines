@@ -123,9 +123,84 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
   (`railway`, `usage`, `highspeed`, `railway:traffic_mode`, `tracks`,
   `electrified`, `voltage`, `frequency`, `gauge`, `maxspeed`) into a
   section, so imported lines keep their real gauge and power.
-- Still to come: the rail network itself (segments, junctions, switches,
-  stations, signals), the rail tool with a pictogram picker for these
-  axes, and trains running on it.
+- **Track networks (24 November 2026).** Railways and tram track are their
+  own networks, laid on the road network's segments and junctions so they
+  share its tool, curves, bridges, tunnels and saves. A segment's network
+  follows from its cross-section (`CrossSection.Network`): railway track
+  (`LaneType.Rail`, with the section's gauge) makes a railway; only tram
+  track (`LaneType.LightRail`) makes tram track of its own; anything with
+  traffic lanes is a road, and a street with tram track in it is a road
+  trams share with all its traffic, junctions and signals included.
+  Railway presets become cross-sections through `RailSections.FromRail`
+  (each track a lane, cess and interspace ballast strips, electrification as
+  `OverheadWires.RailCatenary` or `ThirdRail`); `RoadPresets.Get` finds them
+  by their rail id. Tram track of its own: `core.tram-track` (on grass) and
+  `core.tram-track-ballast`.
+  - **Junctions:** track joins only track of its kind; railway track turns
+    at most 30° (`LaneNetworkBuilder.SwitchDegrees`: a switch, never a
+    street corner), tram track keeps its tight street turns and runs on
+    from its own track into street track. Where a railway or tram track of
+    its own meets a road, the junction is a level crossing: the track goes
+    first, every road arm gives way (unless the player set the junction).
+  - **Rules:** a railway climbs only as its kind allows (`RailRules` grade);
+    it costs the rail rules' price per track metre and upkeep per km
+    (`RoadCostItem.Railway`), and belongs to the ruleset's `networks.rail`
+    owner. No building plots front railways or tram track, and they are not
+    lit like streets.
+  - **Drawing:** ballast, sleepers and rails on railways; rails on every
+    tram track, flush in the street and on sleepers on grass or ballast;
+    catenary over railway track (contact wire 5.5 m zigzagging 0.3 m,
+    messenger 6.7 m) and tram track.
+  - **Tool:** the Tracks menu draws tram track and the default double-track
+    line of each rail kind; `road <rail preset id>` picks any rail preset.
+    `-osraildemo` lays a railway with a level crossing and a branch, and
+    tram track carrying on from a tram street.
+  - Not yet: single and reversible tracks are laid one-way; rails are not
+    drawn across junctions; railway masts are the street span poles;
+    level crossings have no barriers or lights; no minimum curve radius is
+    enforced; no signals.
+- **Trains, stations and depots (24 November 2026).**
+  - **Which train runs where** (`Core/Transit/TrainRoutes`): high-speed
+    trains run on high-speed lines and on main and commuter lines of their
+    gauge; main-line and commuter trains never run on high-speed lines,
+    whatever the gauge; metro and light rail keep to their own kind. Electric
+    trains need their catenary or third rail; diesel and bi-mode trains
+    (`SecondEnergy`) run anywhere they fit.
+  - **No level crossings on high-speed lines** (nor metro or third-rail
+    lines): the road tool refuses the junction (`RoadPlan.Problem.LevelCrossing`);
+    cross on a bridge or in a tunnel.
+  - **Gauge changers:** a gauge changer (`core.rail.gauge-changer`, in the
+    Tracks menu) joins track of two gauges, as Spain's do between
+    standard-gauge high-speed lines and Iberian-gauge main lines. Only
+    variable-gauge trains (`SecondGaugeMm`) pass it, at 15 km/h, and then
+    run on either gauge. It is dear (€250 000 a metre) and belongs to the
+    high-speed lines' owner.
+  - **Trains** are consists (`TransitVehicleType.Cars`, `EndCars`,
+    `MiddleAssetId`): a 4-car metro, a 4-car electric and a 2-car diesel
+    commuter train, an intercity locomotive with 6 coaches, an 8-car
+    high-speed train and a variable-gauge one. A train without a gauge of its
+    own runs on the rules' gauge for its kind. Each car is drawn as its model
+    back along the way the front came, the far end car turned round; doors
+    open at stations.
+  - **Stations and depots:** a small rail station (`rail.station`) stands with
+    its platform side facing a railway; a train depot (`rail.depot`, 6 trains)
+    has its gate on one. A line from a train depot runs trains (a commuter
+    train at first) and calls only at rail stations. Both belong to the
+    ruleset's `networks.rail.commuter` owner. `-osraildemo` levels a corridor
+    and adds a depot, two stations and a two-train commuter line.
+  - **Grades:** track keeps to its kind's grade limit even laid on the
+    ground (a road may follow the terrain; a railway over steep ground is
+    graded, bridged or tunnelled), so trains can always climb what is built.
+  - **Traction power:** a train depot of a railway the state or a region
+    runs draws on the national grid (its own substations), so its trains run
+    without the city's network; a municipal one needs the city's power, as a
+    tram depot does.
+  - **Standing vehicles and road edits:** a bus, tram or train standing at a
+    stop keeps its lane when the roads change (found again by the lane's
+    road key), so it stays drawn there through its wait.
+  - Not yet: trains do not keep apart (two may stand at one platform);
+    stations have no platforms of the train's length; a train cannot reverse
+    at a terminus, so a line needs a way round; signals.
 
 ## Public transport
 
@@ -332,6 +407,147 @@ stations straight to their outlet; basins empty at a fixed rate to
 nowhere in particular; pollution into rivers and the sea is only counted.
 Repainting the geology in the scenario editor (`PaintGeologyCommand`)
 calls `GroundwaterSession.GeologyChanged()` to re-read the natural table.
+
+### Buildings on the networks, and outages felt (24 November 2026)
+
+Code: `Simulation/Utilities/BuildingConsumers.cs`, `Core/Utilities/Sanitation.cs`.
+
+- **Every finished building is a consumer.** `BuildingConsumerSystem` gives
+  each building without a site on it a `UtilityConsumer` (removed when its
+  demolition starts), so it asks for power and water, lets out sewage and
+  roof water, and gets a `UtilityService` each solve, as the stand-in
+  demand blocks always did. One consumer per building, by its main use:
+  homes for housing, jobs otherwise; a block of flats over shops counts as
+  its flats. Public services (by their asset type) are shed last. Derived
+  from the building, so not saved: added again after a load.
+- **Outages are felt** through the same field as sewage, as two more
+  levels: **power cut** (no electricity: a trip, a rota cut, or no grid
+  within reach) and **water cut** (none from the mains, or too little
+  pressure or a short supply, which counts half). A building off the water
+  mains drinks from its own well, which shows as dirty wells instead.
+  Both rise within the hour and fade in two and three days; at the worst
+  they cost 25 quality-of-life points each, 3 and 8 health points, and
+  15 % of land value. Older saves load with the two levels at zero.
+- Not yet: an outage does not stop a firm working (only its rent and value
+  drop), and nothing warns of a building never connected.
+
+### Gas, fibre and district heating (24 November 2026)
+
+Code: `Core/Utilities/UtilityCatalog.cs` (lines and facilities),
+`DemandModel.HeatWatts`, `GasWatts`, `FibrePremises`,
+`Simulation/Utilities/UtilitySystem.cs`; tested in `EnergyNetworksModelTests`
+and `FloodingSystemTests`. Toolbar menus Gas, Fibre and District heating, with
+map modes; console `gas`, `heating`, `fibre`.
+
+- **Three more networks, routed like electricity** (`UtilityCatalog.IsFlow`,
+  solved by `PowerSolver`: as far as capacities allow; a main or cable asked
+  for more than it carries loses its pressure for all behind it).
+  - **Gas:** city gate stations (200 MW) where the national grid reaches the
+    map, a 300 mm steel pipeline, and polyethylene mains of 63, 110 and 200 mm
+    (4, 12 and 40 MW of heat) drawn or laid under roads (`road gas on`).
+  - **Fibre:** exchanges (20 000 premises) where the operators' backbone
+    reaches the map, cables of 96 and 288 fibres (on a 1:32 split, 3 072 and
+    9 216 premises), drawn or as ducts under roads (`road fibre on`).
+  - **District heating:** a 30 MW gas-fired boiler plant and a 10 MW biomass
+    plant, and pre-insulated pipes of 100 to 400 mm (2 to 31 MW), drawn or
+    under roads (`road heating on`).
+- **Ownership** from the ruleset's `gas` (`transmission`, `distribution`),
+  `telecom` (`backbone`, `access`) and `heating` (`production`,
+  `distribution`); the municipality may always build heating plants.
+- **Demand.** Heat: hot water all year and space heating per degree below
+  15.5 °C (a home 250 W and 180 W/°C; a job 40 to 150 W and 35 to 50 W/°C).
+  A building within reach of district heating pipes is heated by them, else
+  by gas where a gas main reaches it, else by electricity; heated by gas or
+  district heat, the cold no longer raises its electricity demand. Gas: its
+  heat when gas heats it, and 60 W a home for cooking. Fibre: one line a home,
+  one per ten jobs.
+- **Effects**, through the sanitation field: **cold homes** (the gas or heat a
+  building relies on is cut while it is cold: 20 quality-of-life points, 6
+  health, 10 % of land value at worst, within two hours) and **no broadband**
+  (no fibre line: 4 points and 6 % of land value, felt over a month; now
+  any internet slower than people expect, see Telecommunications below).
+- **Models** in `core.europe-utilities`: city gate, exchange, boiler plant,
+  biomass plant.
+- Not yet: the boiler plant burns no gas from the network; gas pressure tiers
+  (regulators between the pipeline and the mains) are not modelled; fibre
+  needs no power at the exchange; street cabinets and splitters are folded
+  into the cables.
+
+### Telecommunications: fibre, copper and the airwaves (24 November 2026)
+
+Code: `Core/Utilities/Telecom.cs` (technologies, eras, the solve),
+`UtilityCatalog.cs` (lines, exchanges, masts), `Simulation/Utilities/UtilitySystem.cs`;
+tested in `TelecomModelTests` and `FloodingSystemTests`. The toolbar menu
+Telecommunications holds fibre, telephone lines, both exchanges, television
+transmitters and mobile masts; map mode "Internet and television"; console
+`telecom` (and `fibre`).
+
+- **One network, three media.** Fibre stays as it was. **Copper** is a new
+  flow network (`UtilityKind.Copper`): telephone exchanges (10 000 lines),
+  cables of 100 and 600 pairs and an overhead line of 20 pairs on poles, one
+  pair per premises. **The airwaves** (`UtilityKind.Radio`, role
+  `Transmitter`, layer `TelecomRadio`) have no lines: a television transmitter,
+  a mobile phone mast and a 4G/5G small cell serve whatever is within range.
+- **Technologies by the year** (`TelecomEras`; defaults are European
+  averages, the ruleset's `telecom` table moves them, see RULESETS.md): the
+  telephone 1880, dial-up 1991, ADSL 1999, ADSL2+ 2004, VDSL 2008, fibre to the
+  home 2007, analogue television 1936 until the switch-off in 2012, DVB-T
+  2009, television over broadband 2006, GSM 1991, 3G 2001, 4G 2009, 5G 2019.
+  Lines and facilities whose technology is not in service cannot be built
+  (outside the editor): no fibre in 2000, no small cells before 4G. A mast
+  carries every mobile generation in service, so it upgrades itself.
+- **Capacity and quirks.**
+  - Fibre: 100 Mbit/s, a gigabit from 2015, whatever the distance; its
+    capacity is the cables' and exchange's premises, as before.
+  - Copper: the speed falls with the length of the line from the exchange,
+    measured along the cables (`Telecom.LineMetres`): full speed for the first
+    300 m, down to an eighth at the technology's reach, nothing beyond (VDSL
+    100 Mbit/s to 1.5 km, ADSL2+ 24 and ADSL 8 Mbit/s to 5.5 km), then a 56 k
+    modem. Before modems, voice only.
+  - Mobile: each premises takes the best cell in range (5G before 4G before
+    3G); a cell's capacity (3G 21, 4G 300, 5G 3 000 Mbit/s; small cells half)
+    is shared by the premises using it, a tenth of them on line at the busy
+    hour, none above the generation's peak (3G 384 kbit/s before HSPA, 7
+    Mbit/s after; 4G 75; 5G 1 000). Range: GSM 8 km, 3G 3 km, 4G 2 km, 5G
+    800 m, a small cell 250 m. GSM carries no data before GPRS (2000).
+  - Television: analogue reaches 60 km, DVB-T 40 km (and then nothing);
+    the same transmitter goes digital when DVB-T comes. Without a transmitter,
+    a fibre, VDSL or ADSL2+ line of 8 Mbit/s or more carries it (IPTV).
+- **Best of all.** Each building gets fibre if lit, else its telephone line,
+  else a mobile cell, whichever is faster (`UtilityService.Data`, `DataKbps`,
+  `Television`).
+- **What people expect rises** (`Telecom.ExpectedKbps`): nothing before
+  1996, a modem, then 512 kbit/s (2002), 2 (2006), 8 (2010), 30 (2015) and
+  100 Mbit/s (2020). Slower than that is **no broadband** in the sanitation
+  field (it was "no fibre line"); **no television** is a tenth level (from
+  ten years after the first transmitters: 3 points of quality of life and 1 %
+  of land value, felt within a week). Older saves load with it at zero.
+- **Models** in `core.europe-utilities`: telephone exchange, television
+  transmitter, mobile mast, small cell.
+- Not yet: masts and exchanges need no power; mobile phones in the street
+  (people, not buildings) are not counted; cable television (coax) and
+  satellite are not modelled; telephone cables cannot yet be laid as ducts
+  under roads (only drawn); 2G and 3G are never switched off by default (a
+  ruleset can, with `gsm_until`, `umts_until`); the player pays for masts as
+  for any facility.
+
+### Automatic service connections (24 November 2026)
+
+- **A building is served by what runs along or under the street it
+  fronts.** Its service connections leave from the middle of its plot's
+  street front (`UtilityConsumer.Front`, set by `BuildingConsumerSystem`),
+  not its middle, so a deep plot is reached as well as a shallow one: power
+  (low-voltage lines and cables), water mains, sewers and storm drains, gas,
+  fibre, telephone lines and district heating, within 80 m.
+- **Along the street's curve.** Lines under roads are cut into straight
+  pieces of at most 20 m along the road's curve for finding the nearest
+  point, so buildings on a bend find the main under it. The connection
+  leaves the line at its nearest point and joins the line's nearer end; its
+  length (for telephone lines, how far from the exchange) is the way along
+  the line plus the way across.
+- No service line is drawn. Capacity, trips, cuts and rotas apply as for any
+  consumer, and the order is the consumers' as before, so it stays
+  deterministic. Stand-in demand blocks still connect from their middle.
 
 ### Floods and sewage reaching traffic and people (21 November 2026)
 

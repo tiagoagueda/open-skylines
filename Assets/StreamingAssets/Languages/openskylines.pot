@@ -2003,6 +2003,10 @@ msgstr ""
 msgid "third rail"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Roads/Lanes/RailSections.cs
+msgid "Gauge changer"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
 msgid "Local street"
 msgstr ""
@@ -2061,6 +2065,14 @@ msgid "Avenue with trolleybus"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Tram track on grass"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+msgid "Tram track on ballast"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
 msgid "Trunk road"
 msgstr ""
 
@@ -2089,7 +2101,7 @@ msgstr ""
 msgid "Water main"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Gas main"
 msgstr ""
 
@@ -2113,7 +2125,7 @@ msgstr ""
 msgid "Storm drain"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "District heating"
 msgstr ""
 
@@ -2255,6 +2267,10 @@ msgid "Charge points"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
+msgid "Railway"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
 msgid "Paving"
 msgstr ""
 
@@ -2391,6 +2407,30 @@ msgstr ""
 msgid "Heritage streetcar, 14 m"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Metro train, 4 cars"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Electric commuter train, 4 cars"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Diesel regional train, 2 cars"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Intercity train, locomotive and 6 coaches"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "High-speed train, 8 cars"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+msgid "Variable-gauge high-speed train, 8 cars"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
 msgid "Surface car park, 24 spaces"
 msgstr ""
@@ -2418,6 +2458,15 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
 msgid "Tram depot, 12 trams"
+msgstr ""
+
+#. name of the asset core.europe-transit/rail-station.
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
+msgid "Small rail station"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Train depot, 6 trains"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
@@ -2528,6 +2577,58 @@ msgstr ""
 msgid "Above ground"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Telephone"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Dial-up modem"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "ADSL"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "ADSL2+"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "VDSL"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Fibre to the home"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Analogue television"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Digital terrestrial television (DVB-T)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Television over broadband"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "2G (GSM)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "3G (UMTS)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "4G (LTE)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "5G (NR)"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Low-voltage cable, 400 V"
 msgstr ""
@@ -2550,6 +2651,36 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "High-voltage cable, 60 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Gas main, {0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "High-pressure gas pipeline, {0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Fibre cable, {0} fibres"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Telephone cable, {0} pairs"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Overhead telephone line, {0} pairs"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "District heating pipe, {0} mm"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -2640,6 +2771,40 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Stormwater pumping station, 500 L/s, 8 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Gas city gate station, 200 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Fibre exchange, 20 000 premises"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Telephone exchange, 10 000 lines"
+msgstr ""
+
+#. name of the asset core.europe-utilities/radio-tv-transmitter.
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/radio-tv-transmitter/asset.toml
+msgid "Television transmitter"
+msgstr ""
+
+#. name of the asset core.europe-utilities/radio-cell-mast.
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/radio-cell-mast/asset.toml
+msgid "Mobile phone mast"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Small cell, 4G and 5G"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "District heating boiler plant, 30 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Biomass heating plant, 10 MW"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -3155,6 +3320,10 @@ msgid "Crosses a road at a height where it can neither join nor clear it."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "High-speed lines, metros and third-rail lines cannot cross a street on the level: take one over or under the other."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "A bridge's pier stands in the way."
 msgstr ""
 
@@ -3203,11 +3372,11 @@ msgid "A stop stands beside a road."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
-msgid "Click a bus depot."
+msgid "Click a depot."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
-msgid "Click a bus stop."
+msgid "Click a stop or station."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
@@ -3256,7 +3425,7 @@ msgstr ""
 msgid "Power cable"
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "District heating pipe"
 msgstr ""
 
@@ -3329,6 +3498,18 @@ msgid "Click or drag along roads to lay a storm drain under them (Shift takes it
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay a gas main under them (Shift takes it out)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay fibre ducts under them (Shift takes them out)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay district heating pipes under them (Shift takes them out)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "Click or drag along roads to lay a water main under them (Shift takes it out)."
 msgstr ""
 
@@ -3389,6 +3570,10 @@ msgid "Something else stands here."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Its platform side must face a railway."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "The entrance must face a road."
 msgstr ""
 
@@ -3398,6 +3583,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A line starts from a bus or tram depot."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Every point of a train line must be a rail station."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -3426,6 +3615,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A tram depot's lines run trams."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A train depot's lines run trains."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Trains run only from a train depot."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -3490,6 +3687,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Unknown line type."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Not in service this year: its technology has not come yet, or has been switched off."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -4873,7 +5074,7 @@ msgid "Line {0} will be run by {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove."
+msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -5258,6 +5459,22 @@ msgid "Shows sewage collected, treated and spilled, and buildings whose sewage b
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows gas burned and available, and buildings whose gas is cut, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows district heat delivered, buildings it heats and buildings left cold, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows telecommunications as a whole: what people expect of their internet this year, who falls short, who is on fibre, a telephone line or a mobile cell, the telephone exchanges' pairs, and television."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "Shows premises on fibre, what the exchanges serve and buildings without a line, from the last check of the network."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
 msgid "Shows the rain now, what runs off into the drains, and flooded streets and buildings, from the last check of the network."
 msgstr ""
 
@@ -5339,6 +5556,26 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
 msgid "dirty wells"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "power cuts"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "water cuts"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "cold homes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "slow or no internet"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+msgid "no television"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -6194,6 +6431,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Arrives with politics (M7)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Track"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Curved track"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Rail and tram track"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -7153,6 +7402,15 @@ msgstr ""
 msgid "Tram depot"
 msgstr ""
 
+#. name of the asset core.europe-railways/train-depot.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-railways/assets/train-depot/asset.toml
+msgid "Train depot"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Rail station"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Bus line"
 msgstr ""
@@ -7260,6 +7518,56 @@ msgid "Outfall, retention basin or storm pump"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Gas"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Telecommunications"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Gas main under roads"
+msgstr ""
+
+#. name of the asset core.europe-utilities/gas-city-gate.
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/gas-city-gate/asset.toml
+msgid "Gas city gate station"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Fibre cable"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Fibre ducts under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Fibre exchange"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Telephone line"
+msgstr ""
+
+#. name of the asset core.europe-utilities/copper-exchange.
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/copper-exchange/asset.toml
+msgid "Telephone exchange"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Mobile phone mast or small cell"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "District heating under roads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "District heating plant"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Remove a utility"
 msgstr ""
 
@@ -7278,6 +7586,41 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Electricity: {0} used of {1} available; {2} of {3} buildings powered, {4} tripped, {5} shed, {6} not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Gas: {0} burned of {1} available; {2} of {3} buildings supplied, {4} cut, {5} not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "District heating: {0} delivered of {1} the plants make; {2} of {3} buildings heated, {4} cut, {5} not connected; {6} buildings cold for want of gas or heat."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Fibre: {0} premises lit of {1} the exchanges serve; {2} of {3} buildings on fibre, {4} over capacity, {5} not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on a mobile cell {6}; average {7}. Telephone lines: {8} pairs in use of {9} the exchanges have, {10} over capacity. Television: {11} analogue, {12} digital, {13} over broadband, {14} without."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "{0} Gbit/s"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "{0} Mbit/s"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "{0} kbit/s"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -10225,11 +10568,6 @@ msgstr ""
 msgid "A steel gantry over two tracks carrying a colour-light signal over each, with a walkway, clear of the overhead wires."
 msgstr ""
 
-#. name of the asset core.europe-railways/train-depot.
-#: Assets/StreamingAssets/Packages/core.europe-railways/assets/train-depot/asset.toml
-msgid "Train depot"
-msgstr ""
-
 #. description of the asset core.europe-railways/train-depot.
 #: Assets/StreamingAssets/Packages/core.europe-railways/assets/train-depot/asset.toml
 msgid "A three-road maintenance shed 120 m long for multiple units and locomotives: inspection pits between the rails, roof lights along the ridge and open ends where the trains run in."
@@ -11197,11 +11535,6 @@ msgstr ""
 msgid "A 20 m section of an island platform, 6 m wide and 0.55 m high, with white edges, tactile strips, lamps, benches and a bin. Sections join end to end."
 msgstr ""
 
-#. name of the asset core.europe-transit/rail-station.
-#: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
-msgid "Small rail station"
-msgstr ""
-
 #. description of the asset core.europe-transit/rail-station.
 #: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
 msgid "A one-storey station building with a pitched roof, a booking hall and waiting room, the station clock, and a steel canopy over the platform side."
@@ -11387,6 +11720,46 @@ msgstr ""
 msgid "The small cast iron surface box over a buried valve on a water main: a spindle tube down to the valve key on a DN150 main 1.2 m below."
 msgstr ""
 
+#. description of the asset core.europe-utilities/copper-exchange.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/copper-exchange/asset.toml
+msgid "The telephone exchange of a district: a brick building of switch rooms, first electromechanical, later digital, where every telephone pair in the streets ends on the main distribution frame."
+msgstr ""
+
+#. name of the asset core.europe-utilities/fibre-exchange.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/fibre-exchange/asset.toml
+msgid "Telephone and fibre exchange"
+msgstr ""
+
+#. description of the asset core.europe-utilities/fibre-exchange.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/fibre-exchange/asset.toml
+msgid "A two-storey exchange where the operators' backbone reaches the town: racks of optical line terminals, batteries and a standby generator."
+msgstr ""
+
+#. description of the asset core.europe-utilities/gas-city-gate.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/gas-city-gate/asset.toml
+msgid "Where gas from the national pipeline enters the town: filters, heaters, the pressure regulators in yellow pipework, the odorant tank and a vent stack."
+msgstr ""
+
+#. name of the asset core.europe-utilities/heat-biomass-plant.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/heat-biomass-plant/asset.toml
+msgid "Biomass heating plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/heat-biomass-plant.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/heat-biomass-plant/asset.toml
+msgid "A 10 MW plant burning wood chips from the region's forests: the chip store, the boiler house, its chimney and the heat store."
+msgstr ""
+
+#. name of the asset core.europe-utilities/heat-boiler-plant.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/heat-boiler-plant/asset.toml
+msgid "District heating boiler plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/heat-boiler-plant.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/heat-boiler-plant/asset.toml
+msgid "A 30 MW gas-fired plant heating the town's water: the boiler house, a 35 m chimney, the heat store tank and the pumps that send it round."
+msgstr ""
+
 #. name of the asset core.europe-utilities/power-grid-hv.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-hv/asset.toml
 msgid "National grid connection"
@@ -11450,6 +11823,26 @@ msgstr ""
 #. description of the asset core.europe-utilities/power-waste-to-energy.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-waste-to-energy/asset.toml
 msgid "A 10 MW plant burning the town's waste: tipping hall, boiler house, flue-gas cleaning, a 70 m stack and air-cooled condensers."
+msgstr ""
+
+#. description of the asset core.europe-utilities/radio-cell-mast.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/radio-cell-mast/asset.toml
+msgid "A 30 m steel monopole carrying the operators' antennas in three sectors, with the equipment cabinets and a small fence around its foot."
+msgstr ""
+
+#. name of the asset core.europe-utilities/radio-small-cell.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/radio-small-cell/asset.toml
+msgid "Small cell"
+msgstr ""
+
+#. description of the asset core.europe-utilities/radio-small-cell.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/radio-small-cell/asset.toml
+msgid "A 4G and 5G small cell on a lamppost-like pole: the radio and its antenna in a slim shroud, serving a few hundred metres around it."
+msgstr ""
+
+#. description of the asset core.europe-utilities/radio-tv-transmitter.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/radio-tv-transmitter/asset.toml
+msgid "A broadcasting station on high ground: a 56 m lattice mast with red and white bands and the antenna cylinder at its top, and the transmitter house at its foot."
 msgstr ""
 
 #. name of the asset core.europe-utilities/sewage-connection.

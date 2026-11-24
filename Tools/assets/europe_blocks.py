@@ -63,9 +63,12 @@ FLAT = 85.0          # gross floor area of a flat, as the game counts homes (Bui
 SHOP_PER_JOB = 30.0  # floor area per shop job (BuildingGenerator.ShopAreaPerJob)
 
 
-def block(id, name, description, type, storeys, households, jobs=0, visitors=0, zones=None, basement_levels=1):
+def block(id, name, description, type, storeys, households, jobs=0, visitors=0, zones=None, basement_levels=1, placement=None):
+    """placement: where in a row it goes, left and right as seen from the street (middle,
+    end-left, end-right, corner-left, corner-right; docs/ASSETS.md), or None for anywhere."""
     def wrap(fn):
         PACK["assets"].append(dict(
+            placement=placement,
             id=id, name=name, description=description, type=type, zones=zones or [], storeys=storeys,
             households=households, jobs=jobs, visitors=visitors, basement_levels=basement_levels,
             depth_m=basement_levels * 3.5 + 1.5, footing=None, centred=False, icon=None, build=fn))
@@ -235,14 +238,14 @@ for _s, _hand in ((1, "right"), (-1, "left")):
     block(f"corner-block-{_hand}", f"Corner block ({_hand}-hand corner)",
           f"Six storeys of flats over shops, the corner cut off at 45 degrees, as on the city blocks of Barcelona or Lisbon. The second street is on the {_hand}.",
           "residential", storeys=6, households=mixed_capacity(18, 16, 6)[0], jobs=mixed_capacity(18, 16, 6)[1],
-          visitors=60, zones=["mixed"])(corner_block(_s))
+          visitors=60, zones=["mixed"], placement=f"corner-{_hand}")(corner_block(_s))
     block(f"corner-shop-{_hand}", f"Corner shop with flats ({_hand}-hand corner)",
           f"A brick corner shop with its door on the corner and three floors of flats above. The second street is on the {_hand}.",
           "residential", storeys=4, households=mixed_capacity(10, 12, 4)[0], jobs=mixed_capacity(10, 12, 4)[1],
-          visitors=20, zones=["residential", "mixed"])(corner_shop(_s))
+          visitors=20, zones=["residential", "mixed"], placement=f"corner-{_hand}")(corner_shop(_s))
     block(f"corner-pub-{_hand}", f"Corner pub ({_hand}-hand corner)",
           f"A pub in dark green on the corner, with flats on the two floors above under a slate roof. The second street is on the {_hand}.",
-          "commercial", storeys=3, households=3, jobs=8, visitors=60, zones=["mixed"])(corner_pub(_s))
+          "commercial", storeys=3, households=3, jobs=8, visitors=60, zones=["mixed"], placement=f"corner-{_hand}")(corner_pub(_s))
 
 
 # =============================================================================
@@ -324,19 +327,19 @@ def lisbon_terrace(m):
 for _end, _hand in ((1, "right"), (-1, "left")):
     block(f"terrace-brick-end-{_hand}", f"Brick terrace house, end of row ({_hand} gable)",
           f"The last house of a brick terrace, with a bay window, a slate roof and windows in its {_hand} gable.",
-          "residential", storeys=2, households=1, zones=["residential", "mixed"])(brick_terrace(_end))
+          "residential", storeys=2, households=1, zones=["residential", "mixed"], placement=f"end-{_hand}")(brick_terrace(_end))
     block(f"terrace-flemish-end-{_hand}", f"Flemish gabled house, end of row ({_hand} side)",
           f"The last house of a row of narrow brick houses with stepped gables to the street, its {_hand} side windowed.",
-          "residential", storeys=3, households=1, zones=["residential", "mixed"])(flemish_terrace(_end))
+          "residential", storeys=3, households=1, zones=["residential", "mixed"], placement=f"end-{_hand}")(flemish_terrace(_end))
 block("terrace-brick-middle", "Brick terrace house",
       "A two-storey brick terrace house with a bay window and a slate roof, party walls on both sides, as in British and Irish towns.",
-      "residential", storeys=2, households=1, zones=["residential", "mixed"])(brick_terrace(0))
+      "residential", storeys=2, households=1, zones=["residential", "mixed"], placement="middle")(brick_terrace(0))
 block("terrace-flemish-middle", "Flemish gabled house",
       "A narrow three-storey brick house with a stepped gable to the street, party walls on both sides, as in Bruges, Ghent and Amsterdam.",
-      "residential", storeys=3, households=1, zones=["residential", "mixed"])(flemish_terrace(0))
+      "residential", storeys=3, households=1, zones=["residential", "mixed"], placement="middle")(flemish_terrace(0))
 block("terrace-lisbon", "Lisbon tiled house",
       "A narrow three-storey house in pink render with an azulejo-tiled ground floor and iron balconies, party walls on both sides.",
-      "residential", storeys=3, households=2, zones=["residential", "mixed"])(lisbon_terrace)
+      "residential", storeys=3, households=2, zones=["residential", "mixed"], placement="middle")(lisbon_terrace)
 
 
 # =============================================================================
@@ -467,7 +470,12 @@ def write_pack(out, listing):
         os.makedirs(folder, exist_ok=True)
         write_glb(m, os.path.join(folder, "model.glb"), a["id"])
         with open(os.path.join(folder, "asset.toml"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(asset_toml(a, lo, hi, SCRIPT))
+            text = asset_toml(a, lo, hi, SCRIPT)
+            if a["placement"]:
+                # A top-level key: before the first table.
+                cut = text.index("\n[") + 1
+                text = text[:cut] + f'placement = "{a["placement"]}"\n' + text[cut:]
+            f.write(text)
         if listing:
             print(f"{a['id']:32} {a['type']:12} {hi[0]-lo[0]:5.1f} x {hi[2]-lo[2]:5.1f} x {hi[1]-max(0, lo[1]):5.1f} m  "
                   f"{a['households']:3d} homes {a['jobs']:3d} jobs  {m.triangles():5d} tris  {','.join(a['zones'])}")

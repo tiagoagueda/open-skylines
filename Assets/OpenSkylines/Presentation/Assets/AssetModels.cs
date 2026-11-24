@@ -263,6 +263,7 @@ namespace OpenSkylines.Presentation.Assets
                 {
                     int count = Mathf.Min(Batch, matrices.Count - start);
                     matrices.CopyTo(start, s_Buffer, 0, count);
+                    parameters.worldBounds = Rendering.InstanceBounds.Of(mesh, s_Buffer, 0, count);
                     Graphics.RenderMeshInstanced(parameters, mesh, subMesh, s_Buffer, count);
                 }
 

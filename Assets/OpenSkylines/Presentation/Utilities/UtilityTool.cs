@@ -106,6 +106,19 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] LiftStations = { "sewage.lift" };
         public static readonly string[] StormDrains = { "storm.pipe_300", "storm.pipe_400", "storm.pipe_600", "storm.pipe_800", "storm.pipe_1000", "storm.pipe_1500" };
         public static readonly string[] StormOutlets = { "storm.outfall", "storm.basin", "storm.pump" };
+        public static readonly string[] GasMains = { "gas.pipe_63", "gas.pipe_110", "gas.pipe_200", "gas.steel_300" };
+        public static readonly string[] GasConnections = { "gas.city_gate" };
+        public static readonly string[] FibreCables = { "fibre.cable_96", "fibre.cable_288" };
+        public static readonly string[] FibreExchanges = { "fibre.exchange" };
+        public static readonly string[] CopperCables = { "copper.cable_100", "copper.cable_600", "copper.overhead_20" };
+        public static readonly string[] CopperExchanges = { "copper.exchange" };
+        public static readonly string[] TvTransmitters = { "radio.tv_transmitter" };
+        public static readonly string[] MobileMasts = { "radio.cell_mast", "radio.small_cell" };
+        public static readonly string[] HeatPipes = { "heat.pipe_100", "heat.pipe_200", "heat.pipe_300", "heat.pipe_400" };
+        public static readonly string[] HeatPlants = { "heat.boiler_plant", "heat.biomass_plant" };
+        public static readonly ushort[] GasModules = { 110, 63, 200 };
+        public static readonly ushort[] FibreModules = { 1, 288 };
+        public static readonly ushort[] HeatModules = { 200, 100 };
         public static readonly ushort[] SewerModules = { 300, 200, 400, 600 };
         public static readonly ushort[] StormModules = { 400, 300, 600, 800 };
 
@@ -115,6 +128,9 @@ namespace OpenSkylines.Presentation.Utilities
             UtilityKind.Power => PowerModules,
             UtilityKind.Sewage => SewerModules,
             UtilityKind.Storm => StormModules,
+            UtilityKind.Gas => GasModules,
+            UtilityKind.Fibre => FibreModules,
+            UtilityKind.Heating => HeatModules,
             _ => WaterModules,
         };
 
@@ -124,6 +140,10 @@ namespace OpenSkylines.Presentation.Utilities
             UtilityKind.Water => UtilityOverlay.Water,
             UtilityKind.Sewage => UtilityOverlay.Sewage,
             UtilityKind.Storm => UtilityOverlay.Storm,
+            UtilityKind.Gas => UtilityOverlay.Gas,
+            UtilityKind.Fibre => UtilityOverlay.Fibre,
+            UtilityKind.Copper or UtilityKind.Radio => UtilityOverlay.Telecom,
+            UtilityKind.Heating => UtilityOverlay.Heating,
             _ => UtilityOverlay.Power,
         };
 
@@ -198,6 +218,10 @@ namespace OpenSkylines.Presentation.Utilities
             UtilityOverlay.Water => UtilityKind.Water,
             UtilityOverlay.Sewage => UtilityKind.Sewage,
             UtilityOverlay.Storm => UtilityKind.Storm,
+            UtilityOverlay.Gas => UtilityKind.Gas,
+            UtilityOverlay.Fibre => UtilityKind.Fibre,
+            UtilityOverlay.Telecom => UtilityKind.Copper,
+            UtilityOverlay.Heating => UtilityKind.Heating,
             _ => UtilityKind.Power,
         });
 
@@ -483,6 +507,9 @@ namespace OpenSkylines.Presentation.Utilities
                         UtilityKind.Power => Translations.T("Click or drag along roads to lay a cable under them (Shift takes it out)."),
                         UtilityKind.Sewage => Translations.T("Click or drag along roads to lay a sewer under them (Shift takes it out). Sewage runs downhill."),
                         UtilityKind.Storm => Translations.T("Click or drag along roads to lay a storm drain under them (Shift takes it out). Rain runs downhill."),
+                        UtilityKind.Gas => Translations.T("Click or drag along roads to lay a gas main under them (Shift takes it out)."),
+                        UtilityKind.Fibre => Translations.T("Click or drag along roads to lay fibre ducts under them (Shift takes them out)."),
+                        UtilityKind.Heating => Translations.T("Click or drag along roads to lay district heating pipes under them (Shift takes them out)."),
                         _ => Translations.T("Click or drag along roads to lay a water main under them (Shift takes it out)."),
                     } + " " + (ModuleKind == UtilityKind.Power ? UtilityCatalog.Voltage(ModuleRating) : LineName(UtilityCatalog.ForModule(ModuleKind, ModuleRating)));
                     break;

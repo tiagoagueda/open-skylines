@@ -77,8 +77,29 @@ namespace OpenSkylines.UI
             Modules("storm.road", storm, 33, Translations.Mark("Storm drain under roads"), UtilityKind.Storm);
             Family("storm.outlet", storm, 33, Translations.Mark("Outfall, retention basin or storm pump"), IconKind.Outfall, null, UtilityTool.StormOutlets);
 
+            string gas = Translations.Mark("Gas"), telecom = Translations.Mark("Telecommunications"), heating = Translations.Mark("District heating");
+            Family("gas.main", gas, 34, Translations.Mark("Gas main"), IconKind.Gas, null, UtilityTool.GasMains);
+            Modules("gas.road", gas, 34, Translations.Mark("Gas main under roads"), UtilityKind.Gas);
+            Family("gas.connection", gas, 34, Translations.Mark("Gas city gate station"), IconKind.Connection, null, UtilityTool.GasConnections);
+
+            Family("fibre.cable", telecom, 35, Translations.Mark("Fibre cable"), IconKind.Fibre, null, UtilityTool.FibreCables);
+            Modules("fibre.road", telecom, 35, Translations.Mark("Fibre ducts under roads"), UtilityKind.Fibre);
+            Family("fibre.exchange", telecom, 35, Translations.Mark("Fibre exchange"), IconKind.Connection, null, UtilityTool.FibreExchanges);
+            Family("copper.cable", telecom, 35, Translations.Mark("Telephone line"), IconKind.PowerLine, null, UtilityTool.CopperCables);
+            Family("copper.exchange", telecom, 35, Translations.Mark("Telephone exchange"), IconKind.Connection, null, UtilityTool.CopperExchanges);
+            Family("radio.tv", telecom, 35, Translations.Mark("Television transmitter"), IconKind.Display, null, UtilityTool.TvTransmitters);
+            Family("radio.mobile", telecom, 35, Translations.Mark("Mobile phone mast or small cell"), IconKind.Megaphone, null, UtilityTool.MobileMasts);
+
+            Family("heat.pipe", heating, 36, Translations.Mark("District heating pipe"), IconKind.DistrictHeat, null, UtilityTool.HeatPipes);
+            Modules("heat.road", heating, 36, Translations.Mark("District heating under roads"), UtilityKind.Heating);
+            Family("heat.plant", heating, 36, Translations.Mark("District heating plant"), IconKind.Factory, null, UtilityTool.HeatPlants);
+
             // Remove sits in every utility menu, so it is never more than one click away.
-            foreach ((string group, int order, UtilityKind kind) in new[] { (power, 30, UtilityKind.Power), (water, 31, UtilityKind.Water), (sewage, 32, UtilityKind.Sewage), (storm, 33, UtilityKind.Storm) })
+            foreach ((string group, int order, UtilityKind kind) in new[]
+            {
+                (power, 30, UtilityKind.Power), (water, 31, UtilityKind.Water), (sewage, 32, UtilityKind.Sewage), (storm, 33, UtilityKind.Storm),
+                (gas, 34, UtilityKind.Gas), (telecom, 35, UtilityKind.Fibre), (heating, 36, UtilityKind.Heating),
+            })
             {
                 HudRegistry.Register(new HudTool
                 {
@@ -99,6 +120,9 @@ namespace OpenSkylines.UI
             HudRegistry.Register(new HudMenu { Group = water, Name = "Water", Icon = IconKind.Water });
             HudRegistry.Register(new HudMenu { Group = sewage, Name = "Sewage", Icon = IconKind.Sewage });
             HudRegistry.Register(new HudMenu { Group = storm, Name = "Storm drains", Icon = IconKind.StormDrain });
+            HudRegistry.Register(new HudMenu { Group = gas, Name = "Gas", Icon = IconKind.Gas });
+            HudRegistry.Register(new HudMenu { Group = telecom, Name = "Telecommunications", Icon = IconKind.Fibre });
+            HudRegistry.Register(new HudMenu { Group = heating, Name = "District heating", Icon = IconKind.DistrictHeat });
 
             // Until zoning grows buildings, blocks of demand stand in for them.
             Family("utility.demand", Translations.Mark("Planning"), 20, Translations.Mark("Homes and jobs (stand-in until zoning)"), IconKind.Home, null, UtilityTool.Demand);
@@ -127,6 +151,22 @@ namespace OpenSkylines.UI
                 IsShown = () => UtilityView.Overlay == UtilityOverlay.Storm,
                 Show = shown => UtilityView.Overlay = shown ? UtilityOverlay.Storm : UtilityOverlay.Off,
             });
+            foreach ((string id, string name, IconKind icon, UtilityOverlay overlay) in new[]
+            {
+                ("gas", "Gas", IconKind.Gas, UtilityOverlay.Gas),
+                ("fibre", "Fibre", IconKind.Fibre, UtilityOverlay.Fibre),
+                ("telecom", "Internet and television", IconKind.Display, UtilityOverlay.Telecom),
+                ("heating", "District heating", IconKind.DistrictHeat, UtilityOverlay.Heating),
+            })
+            {
+                HudRegistry.Register(new HudOverlay
+                {
+                    Id = id, Name = name, Icon = icon,
+                    IsShown = () => UtilityView.Overlay == overlay,
+                    Show = shown => UtilityView.Overlay = shown ? overlay : UtilityOverlay.Off,
+                });
+            }
+
             HudRegistry.Register(new HudOverlay
             {
                 Id = "groundwater", Name = "Groundwater", Icon = IconKind.Groundwater,
@@ -142,6 +182,43 @@ namespace OpenSkylines.UI
             return Translations.T("Electricity: {0} used of {1} available; {2} of {3} buildings powered, {4} tripped, {5} shed, {6} not connected.",
                 Watts(p.Served), Watts(p.Capacity), p.Ok, p.Consumers, UtilityStatus.Tripped, UtilityStatus.Shed, p.NotConnected);
         }
+
+        public static string GasSummary()
+        {
+            UtilityTotals g = UtilityStatus.Gas;
+            return Translations.T("Gas: {0} burned of {1} available; {2} of {3} buildings supplied, {4} cut, {5} not connected.",
+                Watts(g.Served), Watts(g.Capacity), g.Ok, g.Consumers, g.Problems, g.NotConnected);
+        }
+
+        public static string HeatSummary()
+        {
+            UtilityTotals h = UtilityStatus.Heat;
+            return Translations.T("District heating: {0} delivered of {1} the plants make; {2} of {3} buildings heated, {4} cut, {5} not connected; {6} buildings cold for want of gas or heat.",
+                Watts(h.Served), Watts(h.Capacity), h.Ok, h.Consumers, h.Problems, h.NotConnected, UtilityStatus.HeatCut);
+        }
+
+        public static string FibreSummary()
+        {
+            UtilityTotals f = UtilityStatus.Fibre;
+            return Translations.T("Fibre: {0} premises lit of {1} the exchanges serve; {2} of {3} buildings on fibre, {4} over capacity, {5} not connected.",
+                f.Served, f.Capacity, f.Ok, f.Consumers, f.Problems, f.NotConnected);
+        }
+
+        /// <summary>Telecommunications as a whole: fibre, telephone lines, masts; speeds against what people expect this year; television.</summary>
+        public static string TelecomSummary()
+        {
+            TelecomTotals t = UtilityStatus.Telecom;
+            UtilityTotals c = UtilityStatus.Copper;
+            return Translations.T("Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on a mobile cell {6}; average {7}. Telephone lines: {8} pairs in use of {9} the exchanges have, {10} over capacity. Television: {11} analogue, {12} digital, {13} over broadband, {14} without.",
+                t.Year, Speed(t.ExpectedKbps), t.Short, t.Buildings, t.OnFibre, t.OnCopper, t.OnMobile, Speed(t.AverageKbps),
+                c.Served, c.Capacity, c.Problems, t.AnalogTv, t.DigitalTv, t.Iptv, t.NoTelevision);
+        }
+
+        /// <summary>A data speed: kbit/s, Mbit/s or Gbit/s.</summary>
+        public static string Speed(long kbps) =>
+            kbps >= 1_000_000 ? Translations.T("{0} Gbit/s", (kbps / 100_000) / 10.0) :
+            kbps >= 1_000 ? Translations.T("{0} Mbit/s", kbps / 1_000) :
+            Translations.T("{0} kbit/s", kbps);
 
         public static string WaterSummary()
         {

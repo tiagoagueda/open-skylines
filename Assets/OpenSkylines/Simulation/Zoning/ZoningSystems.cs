@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Zoning;
@@ -24,9 +25,18 @@ namespace OpenSkylines.Simulation.Zoning
         {
             using EntityQuery query = m_EntityManager.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
-            foreach (RoadSegment s in segments)
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            for (int i = 0; i < segments.Length; i++)
             {
-                edges.Add(new RoadEdge(s.Curve, RoadSpec.HalfWidth, s.StartT, s.EndT));
+                // Each road's own width, pavements included, so plots start at its pavement's edge.
+                // Railways and tram track of their own have no frontage: buildings face roads.
+                RoadSegment s = segments[i];
+                if (SegmentCrossSection.Read(m_EntityManager, entities[i])?.Network is TrackNetwork network && network != TrackNetwork.Road)
+                {
+                    continue;
+                }
+
+                edges.Add(new RoadEdge(s.Curve, SegmentCrossSection.HalfWidth(m_EntityManager, entities[i]), s.StartT, s.EndT));
             }
         }
     }
@@ -46,7 +56,7 @@ namespace OpenSkylines.Simulation.Zoning
 
         static readonly PlotLayout s_Layout = new PlotLayout();
         static readonly List<Plot> s_Occupied = new List<Plot>();
-        static (TerrainMap map, uint roads, uint zoning, uint buildings, object zones, uint seed, int roadsSource) s_Built;
+        static (TerrainMap map, uint roads, uint zoning, uint buildings, object zones, uint seed, int roadsSource, int catalog) s_Built;
 
         /// <summary>How many times the plots were rebuilt, for tests.</summary>
         public static int Rebuilds { get; private set; }
@@ -61,7 +71,7 @@ namespace OpenSkylines.Simulation.Zoning
             IRoadFrontageSource roads = RoadsOverride ?? new EcsRoadFrontage(em);
             uint seed = TryGetClock(em, out SimClock clock) ? clock.WorldSeed : 0u;
             var key = (map, roads.Version, map.Zoning.Revision, BuildingPlacement.Version(em), (object)ZoneCatalog.Zones, seed,
-                RoadsOverride == null ? 0 : RoadsOverride.GetHashCode());
+                RoadsOverride == null ? 0 : RoadsOverride.GetHashCode(), Core.Assets.AssetCatalog.Generation);
             if (s_Built.Equals(key) && Rebuilds > 0)
             {
                 return s_Layout;
@@ -79,10 +89,66 @@ namespace OpenSkylines.Simulation.Zoning
 
             s_Occupied.Sort((a, b) => a.Key.CompareTo(b.Key));
             MapDefinition d = map.Definition;
-            s_Layout.Build(roads, p => map.Zoning.At(p), ZoneCatalog.FromValue, s_Occupied, new float4(d.Min, d.Max), seed);
+            s_Widths.Clear();
+            s_Layout.Build(roads, p => map.Zoning.At(p), ZoneCatalog.FromValue, s_Occupied, new float4(d.Min, d.Max), seed, WidthsFor);
             s_Built = key;
             Rebuilds++;
             return s_Layout;
+        }
+
+        static readonly Dictionary<ZoneRules, PlotWidths> s_Widths = new Dictionary<ZoneRules, PlotWidths>();
+
+        /// <summary>
+        /// The widths of the package models that can grow in a zone, by where
+        /// they go in a row, so plots are cut to fit them (see
+        /// <see cref="PlotWidths"/>): models of the zone's group, no taller than
+        /// it allows and shallow enough for its deepest plot.
+        /// </summary>
+        public static PlotWidths WidthsFor(ZoneRules zone)
+        {
+            if (zone == null) return null;
+            if (s_Widths.TryGetValue(zone, out PlotWidths cached)) return cached;
+            var any = new SortedSet<float>();
+            var endLeft = new SortedSet<float>();
+            var endRight = new SortedSet<float>();
+            var cornerLeft = new SortedSet<float>();
+            var cornerRight = new SortedSet<float>();
+            bool attached = zone.SideSetback < 0.5f;
+            Core.Assets.AssetCatalog catalog = Core.Assets.AssetCatalog.Current;
+            if (catalog != null)
+            {
+                foreach (Core.Assets.CatalogAsset a in catalog.Growables)
+                {
+                    Core.Assets.AssetDefinition d = a.Definition;
+                    if (!d.Zones.Contains(zone.Group) || d.HeightMetres > zone.MaxHeight + 0.01 ||
+                        d.DepthMetres > zone.MaxDepth - zone.FrontSetback - zone.RearSetback + 0.01 || d.WidthMetres <= 0)
+                    {
+                        continue;
+                    }
+
+                    float w = (float)System.Math.Round(d.WidthMetres, 2);
+                    switch (d.Placement)
+                    {
+                        case "": any.Add(w); break;
+                        case "middle": if (attached) any.Add(w); break;
+                        case "end-left": if (attached) endLeft.Add(w); break;
+                        case "end-right": if (attached) endRight.Add(w); break;
+                        case "corner-left": if (attached) cornerLeft.Add(w); break;
+                        case "corner-right": if (attached) cornerRight.Add(w); break;
+                    }
+                }
+            }
+
+            var widths = new PlotWidths
+            {
+                Any = new List<float>(any).ToArray(),
+                EndLeft = new List<float>(endLeft).ToArray(),
+                EndRight = new List<float>(endRight).ToArray(),
+                CornerLeft = new List<float>(cornerLeft).ToArray(),
+                CornerRight = new List<float>(cornerRight).ToArray(),
+            };
+            s_Widths[zone] = widths;
+            return widths;
         }
 
         /// <summary>Number of plots at the start of the layout that hold buildings.</summary>
@@ -93,6 +159,7 @@ namespace OpenSkylines.Simulation.Zoning
             RoadsOverride = null;
             s_Built = default;
             s_Occupied.Clear();
+            s_Widths.Clear();
             Rebuilds = 0;
         }
 

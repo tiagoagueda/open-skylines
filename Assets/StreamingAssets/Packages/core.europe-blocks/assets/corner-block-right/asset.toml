@@ -12,6 +12,7 @@ depth_m = 17.1
 height_m = 21.8
 storeys = 6
 
+placement = "corner-right"
 [capacity]
 households = 16
 jobs = 10

@@ -116,6 +116,8 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 | `icon` | Optional: the pictogram the game's menus show for it, a [Lucide](https://lucide.dev) icon name such as `trees` or `lamp`. The game draws only the icons it carries (`UI/Common/LucideIcons.cs`); any other name falls back to a generic one |
 | `type` | `residential`, `commercial`, `office`, `industrial`, `agricultural`, `service`, `transport`, `utility`, `landmark`, `prop` (street furniture and trees) or `vehicle`. The first five grow on zoned land and need `zones` |
 | `zones` | Land-use groups it fits: `residential`, `commercial`, `industrial`, `mixed`, `agricultural`, `natural`, `protected` (the ruleset groups; a test keeps them in step) |
+| `placement` | Optional, for growables in zones of attached buildings (no side gap): where in a row it goes, left and right as seen from the street. `middle` (party walls both sides), `end-left`, `end-right` (the last of a row, its gable windowed on that side), `corner-left`, `corner-right` (a corner building, its second street front on that side). Empty: anywhere, detached or attached. Detached zones grow only models without one |
+| `traffic_side` | Optional: `right` or `left` for an asset made for one road traffic side (a bus with its doors on the kerb side); its counterpart is the same id with or without `-lh` |
 | `model_units` | `m`, `cm`, `mm`, `in` or `ft`: what the file was made in. Converted to metres once, at load |
 | `width_m`, `depth_m`, `height_m` | Measured from the model; height is above ground |
 | `capacity` | Households, jobs, and visitors or places at once (shoppers, pupils, beds) |
@@ -603,9 +605,8 @@ sizes, the `.osmod` reads back).
   hands, a second street front on +X or -X), brick, Flemish and Lisbon
   terraces with end units in both hands, two semi-detached pairs (a whole
   pair per model, since one model stands on one plot), and mid-rise blocks
-  with shops below. Corner and end units need corner and end plots, which
-  the plot layout does not make yet; until then the growth code treats them
-  as ordinary models.
+  with shops below. The corner, end and middle units carry `placement`, so
+  they grow on corner plots, at the ends of rows and between neighbours.
 - **`core.europe-transit`** (`Tools/assets/europe_transit.py`): tram stop,
   metro entrance, small rail station, rail platform and canopy (20 m
   sections to repeat), bus interchange, taxi rank and bike-share dock. +Z

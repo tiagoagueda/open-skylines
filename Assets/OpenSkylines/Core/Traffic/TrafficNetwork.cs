@@ -21,6 +21,9 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Tram track in the street: trams only.</summary>
         Tram,
+
+        /// <summary>Railway track: trains only, of a gauge, kind and power that fit it.</summary>
+        Rail,
     }
 
     /// <summary>How an agent travels. Decides lanes, turns and speed.</summary>
@@ -33,6 +36,9 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>On tram track.</summary>
         Tram,
+
+        /// <summary>On railway track.</summary>
+        Train,
     }
 
     /// <summary>The kind of movement through an intersection.</summary>
@@ -120,8 +126,17 @@ namespace OpenSkylines.Core.Traffic
         /// </summary>
         public bool Wired { get; internal set; }
 
-        /// <summary>Tram track: its gauge in millimetres, 0 for standard gauge.</summary>
+        /// <summary>Tram track: its gauge in millimetres, 0 for standard gauge. Railway track: its gauge.</summary>
         public int GaugeMm { get; internal set; }
+
+        /// <summary>Railway track: the kind of line it is (<see cref="Rail.RailKind"/> + 1), 0 for anything else.</summary>
+        public byte RailKind { get; internal set; }
+
+        /// <summary>Railway track with a conductor rail beside it (third-rail trains draw from it).</summary>
+        public bool ThirdRail { get; internal set; }
+
+        /// <summary>A gauge changer: only variable-gauge trains pass, changing from one of their gauges to the other.</summary>
+        public bool GaugeChanger { get; internal set; }
 
         /// <summary>
         /// Steepest slope along the lane, rise per thousand, measured over
@@ -347,7 +362,7 @@ namespace OpenSkylines.Core.Traffic
         {
             TravelMode.Walk => Wader.Walk,
             TravelMode.Bike => Wader.Bike,
-            TravelMode.Bus => Wader.Bus,
+            TravelMode.Bus or TravelMode.Train or TravelMode.Tram => Wader.Bus,
             _ => Wader.Car,
         };
 
@@ -504,6 +519,7 @@ namespace OpenSkylines.Core.Traffic
             TravelMode.Bike => lane == LaneKind.Bike || lane == LaneKind.Driving,
             TravelMode.Walk => lane == LaneKind.Sidewalk || lane == LaneKind.Shoulder,
             TravelMode.Tram => lane == LaneKind.Tram,
+            TravelMode.Train => lane == LaneKind.Rail,
             _ => false,
         };
 
@@ -585,6 +601,15 @@ namespace OpenSkylines.Core.Traffic
             Lane l = m_Network.LaneList[lane];
             l.Wired = wired;
             l.GaugeMm = gaugeMm;
+        }
+
+        /// <summary>A railway lane: its kind of line (RailKind + 1), conductor rail, and whether it is a gauge changer.</summary>
+        public void SetRailway(int lane, byte railKind, bool thirdRail, bool gaugeChanger)
+        {
+            Lane l = m_Network.LaneList[lane];
+            l.RailKind = railKind;
+            l.ThirdRail = thirdRail;
+            l.GaugeChanger = gaugeChanger;
         }
 
         /// <summary>

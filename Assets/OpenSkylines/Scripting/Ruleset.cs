@@ -63,6 +63,9 @@ namespace OpenSkylines.Scripting
         /// <summary>Railway engineering per kind (gauge, speed, spacing, limits, power, costs) from the <c>rail</c> table; owners and running sides are added by Rules.RailRulesOf.</summary>
         public Core.Rail.RailRules Rail { get; private set; }
 
+        /// <summary>When each telecommunications technology comes into service and is switched off, from the <c>telecom</c> table (see docs/RULESETS.md).</summary>
+        public Core.Utilities.TelecomEras Telecom { get; private set; }
+
         /// <summary>Road building, upkeep and demolition prices from the <c>road_costs</c> table; owners are added by Rules.RoadCostRulesOf.</summary>
         public Core.Roads.RoadCostRules RoadCosts { get; private set; }
         /// <summary>What bridges can span and cost, from the <c>bridges</c> table (the game's European defaults where it says nothing).</summary>
@@ -213,6 +216,7 @@ namespace OpenSkylines.Scripting
                 r.Debt = ReadDebt(reader);
                 r.TransportFacilities = ReadTransportFacilities(reader);
                 r.Rail = ReadRail(reader);
+                r.Telecom = ReadTelecom(reader);
                 r.RoadCosts = ReadRoadCosts(reader);
                 r.Bridges = ReadBridges(reader);
                 r.Tunnels = ReadTunnels(reader);
@@ -717,7 +721,7 @@ namespace OpenSkylines.Scripting
                 "classes", "footway_structure", "surfaces", "planting", "lines", "tram_track", "tram_wire", "trolleybus_wire",
                 "chargers", "upkeep", "demolition", "rework",
             };
-            foreach ((string key, LuaValue _) in t.Entries())
+            foreach (var (key, _) in t.Entries())
             {
                 if (!known.Contains(key))
                 {
@@ -1058,7 +1062,7 @@ namespace OpenSkylines.Scripting
             rules.TwoWaySpeedLimitKmh = Kmh(K("two_way_speed_limit"), rules.TwoWaySpeedLimitKmh);
             rules.NoLaneChanges = t.Bool(K("no_lane_changes"), rules.NoLaneChanges);
 
-            foreach ((string key, LuaValue _) in t.Entries())
+            foreach (var (key, _) in t.Entries())
             {
                 if (!known.Contains(key))
                 {
@@ -1067,6 +1071,47 @@ namespace OpenSkylines.Scripting
             }
 
             return rules;
+        }
+
+        /// <summary>
+        /// The <c>telecom</c> table: for each technology its first year in
+        /// service (<c>gsm = 1992</c>) and, optionally, the year it is
+        /// switched off (<c>analog_tv_until = 2012</c>). Technologies it does
+        /// not name keep the European defaults.
+        /// </summary>
+        static Core.Utilities.TelecomEras ReadTelecom(LuaTableReader root)
+        {
+            Core.Utilities.TelecomEras eras = Core.Utilities.TelecomEras.Default();
+            LuaTableReader t = root.Table("telecom");
+            if (t == null)
+            {
+                return eras;
+            }
+
+            var known = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Core.Utilities.TelecomTechnologySpec spec in Core.Utilities.Telecom.Specs)
+            {
+                known.Add(spec.Key);
+                known.Add(spec.Key + "_until");
+                int from = (int)t.Integer(spec.Key, eras.From(spec.Technology), 1800, 2300);
+                int until = (int)t.Integer(spec.Key + "_until", eras.Until(spec.Technology), 0, 2300);
+                if (until != 0 && until <= from)
+                {
+                    throw t.Error($"'{spec.Key}_until' must come after '{spec.Key}'");
+                }
+
+                eras.Set(spec.Technology, from, until);
+            }
+
+            foreach (var (key, _) in t.Entries())
+            {
+                if (!known.Contains(key))
+                {
+                    throw t.Error($"'{key}' is not a telecom technology; known: {string.Join(", ", Core.Utilities.Telecom.Specs.Select(s => s.Key))}");
+                }
+            }
+
+            return eras;
         }
 
         static Core.Rail.RailRules ReadRail(LuaTableReader root)

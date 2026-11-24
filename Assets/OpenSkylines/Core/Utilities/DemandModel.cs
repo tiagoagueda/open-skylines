@@ -158,6 +158,51 @@ namespace OpenSkylines.Core.Utilities
             return p.Mean * units * factor / 1000 / p.Scale;
         }
 
+        // Heat per unit: hot water all year, and space heating per °C below HeatingBelowDeci (watts).
+        // Index: category. Homes: about 2 200 kWh of hot water and, in a Lisbon winter, 3 kW at 0 °C.
+        static readonly int[] s_HotWaterWatts = { 250, 40, 150, 60 };
+        static readonly int[] s_HeatPerDegreeWatts = { 180, 35, 40, 50 };
+
+        /// <summary>Cooking on gas, watts per household (a hob and an oven, averaged).</summary>
+        public const int CookingWattsPerHome = 60;
+
+        /// <summary>
+        /// Heat a building needs now, watts: hot water, and space heating when
+        /// it is colder than <see cref="HeatingBelowDeci"/>. Met by district
+        /// heating or gas where the building has them, else by electricity
+        /// (part of <see cref="Demand"/> for power).
+        /// </summary>
+        public static long HeatWatts(ConsumerCategory category, int units, in WeatherSample weather)
+        {
+            if (units <= 0) return 0;
+            int c = (int)category;
+            long perUnit = s_HotWaterWatts[c] + (long)Math.Max(0, HeatingBelowDeci - weather.TemperatureDeci) * s_HeatPerDegreeWatts[c] / 10;
+            return perUnit * units;
+        }
+
+        /// <summary>Whether it is cold enough that a building without heat is felt (space heating on).</summary>
+        public static bool HeatingOn(in WeatherSample weather) => weather.TemperatureDeci < HeatingBelowDeci;
+
+        /// <summary>Gas a building burns now, watts: its heat when gas heats it, and cooking in homes.</summary>
+        public static long GasWatts(ConsumerCategory category, int units, in WeatherSample weather, bool gasHeating) =>
+            (gasHeating ? HeatWatts(category, units, weather) : 0) + (category == ConsumerCategory.Residential ? (long)Math.Max(0, units) * CookingWattsPerHome : 0);
+
+        /// <summary>
+        /// Premises a building has on a fibre network: one per home, one per
+        /// ten jobs (a firm's line), at least one.
+        /// </summary>
+        public static long FibrePremises(ConsumerCategory category, int units) =>
+            units <= 0 ? 0 : category == ConsumerCategory.Residential ? units : Math.Max(1, (units + 9) / 10);
+
+        /// <summary>
+        /// Weather as a building heated by gas or district heating feels it on
+        /// its electricity meter: no space heating (the cold no longer raises
+        /// its power demand).
+        /// </summary>
+        public static WeatherSample WithoutElectricHeating(in WeatherSample weather) =>
+            weather.TemperatureDeci >= HeatingBelowDeci ? weather
+                : new WeatherSample(HeatingBelowDeci, weather.CloudPermille, weather.RainDeciMmPerHour, weather.RunoffDeciMmPerHour);
+
         /// <summary>The yearly average per unit, ignoring time and weather: watts or millilitres per second.</summary>
         public static long MeanPerUnit(UtilityKind kind, ConsumerCategory category) =>
             kind == UtilityKind.Power || kind == UtilityKind.Water ? s_Profiles[(int)category * 2 + (kind == UtilityKind.Power ? 0 : 1)].Mean / s_Profiles[(int)category * 2 + (kind == UtilityKind.Power ? 0 : 1)].Scale : 0;

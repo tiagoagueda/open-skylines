@@ -39,6 +39,34 @@ namespace OpenSkylines.UI
 
             ConsoleCommands.Register(new ConsoleCommand
             {
+                Name = "gas",
+                Help = "Shows gas burned and available, and buildings whose gas is cut, from the last check of the network.",
+                Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No gas network yet." : UtilityHud.GasSummary(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "heating",
+                Help = "Shows district heat delivered, buildings it heats and buildings left cold, from the last check of the network.",
+                Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No district heating yet." : UtilityHud.HeatSummary(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "telecom",
+                Help = "Shows telecommunications as a whole: what people expect of their internet this year, who falls short, who is on fibre, a telephone line or a mobile cell, the telephone exchanges' pairs, and television.",
+                Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No telecommunications yet." : UtilityHud.TelecomSummary(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "fibre",
+                Help = "Shows premises on fibre, what the exchanges serve and buildings without a line, from the last check of the network.",
+                Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No fibre network yet." : UtilityHud.FibreSummary(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
                 Name = "storm",
                 Help = "Shows the rain now, what runs off into the drains, and flooded streets and buildings, from the last check of the network.",
                 Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No storm drains yet." : UtilityHud.StormSummary(),
@@ -135,7 +163,8 @@ namespace OpenSkylines.UI
             string[] names =
             {
                 Translations.T("sewage backing up"), Translations.T("cesspits"), Translations.T("untreated spills"),
-                Translations.T("floods"), Translations.T("dirty wells"),
+                Translations.T("floods"), Translations.T("dirty wells"), Translations.T("power cuts"), Translations.T("water cuts"),
+                Translations.T("cold homes"), Translations.T("slow or no internet"), Translations.T("no television"),
             };
 
             if (args.Length >= 2)

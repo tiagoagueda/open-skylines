@@ -182,6 +182,26 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void PowerAndWaterCutsHurtWhereTheyHappenAndAreSoonForgotten()
+        {
+            const long Day = 86_400;
+            var field = new SanitationField();
+            var cut = new SanitationSources();
+            cut.AddBuilding(10f, 10f, 10, false, 0, false, 0, powerCut: true, waterCut: 2);
+            cut.AddBuilding(10f, 20f, 10, false, 0, false, 0, powerCut: false, waterCut: 1);
+            field.Step(cut, 6 * 3600);
+            Assert.That(field.Level(10f, 10f, Nuisance.PowerCut), Is.EqualTo(500), "half the homes in the cell are dark");
+            Assert.That(field.Level(10f, 10f, Nuisance.WaterCut), Is.EqualTo(750), "half with none, half with too little pressure (counts half)");
+
+            HomeHazards h = field.HazardsAt(10f, 10f);
+            Assert.That(h.QualityPenalty, Is.GreaterThan(20), "an outage is felt");
+            Assert.That(h.LandValuePermille, Is.LessThan(1000));
+
+            field.Step(new SanitationSources(), 7 * Day);
+            Assert.That(field.Level(10f, 10f, Nuisance.PowerCut), Is.LessThan(100), "forgotten within days, unlike a flood");
+        }
+
+                [Test]
         public void NegativeCoordinatesGetTheirOwnCells()
         {
             long a = SanitationField.KeyOf(-1f, -1f);

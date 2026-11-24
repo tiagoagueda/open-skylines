@@ -378,12 +378,17 @@ def write_glb(mesh, path, name):
     nodes = [{"name": name}]
     if mesh.parts:
         nodes[0]["mesh"] = add_mesh(mesh, name)
-    shared = {}  # identical moving parts (every wheel of a size) share one mesh
+    # Identical moving parts of the same name (every wheel of a size) share one
+    # mesh, named after them. Parts of different names never share: a viewer
+    # that splits a mesh of several materials into child objects names them
+    # after the mesh, so a shared "leg-l" mesh under the "leg-r" node would
+    # make that leg move as the left one.
+    shared = {}
 
     def add_children(parent, m):
         kids = []
         for child_name, origin, c in m.children:
-            key = repr(sorted((k, v) for k, v in c.parts.items()))
+            key = (child_name, repr(sorted((k, v) for k, v in c.parts.items())))
             node = {"name": child_name, "translation": [round(v, 4) for v in origin]}
             if c.parts:
                 if key not in shared:

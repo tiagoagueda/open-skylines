@@ -15,10 +15,12 @@
 
   <ItemGroup>
     <Compile Include="$(OsDir)Tests\EditMode\AssetCatalogTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TrainRoutesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BridgeDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DrainageModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FloodingModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TelecomModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EconomyModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeCityPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeSignsPackTests.cs" />
@@ -54,6 +56,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\TransitModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransitLinesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UtilityModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EnergyNetworksModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UndergroundModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TunnelDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GeologyModelTests.cs" />

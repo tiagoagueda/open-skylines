@@ -326,6 +326,36 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        /// <summary>
+        /// Where a point <paramref name="back"/> metres behind an agent's front
+        /// is, back along the way it came (the cars of a train): through the
+        /// steps of its route already driven, stopping at the start of the first.
+        /// </summary>
+        public void GetPoseBehind(TrafficAgent agent, float back, out float3 position, out float3 direction)
+        {
+            int step = agent.Step;
+            float d = CurrentDistance(agent) - back;
+            while (d < 0f && step > 0)
+            {
+                step--;
+                d += m_Network.PathOf(agent.Route.Steps[step].Traversable).Length;
+            }
+
+            RouteStep s = agent.Route.Steps[step];
+            Polyline path = m_Network.PathOf(s.Traversable);
+            d = math.clamp(d, 0f, path.Length);
+            if (s.Forward)
+            {
+                position = path.PointAt(d);
+                direction = path.DirectionAt(d);
+            }
+            else
+            {
+                position = path.PointAt(path.Length - d);
+                direction = -path.DirectionAt(path.Length - d);
+            }
+        }
+
         // ---------------------------------------------------------------- road edits
 
         /// <summary>

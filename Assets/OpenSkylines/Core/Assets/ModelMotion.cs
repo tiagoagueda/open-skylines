@@ -76,7 +76,7 @@ namespace OpenSkylines.Core.Assets
         public const float StrideMetres = 1.5f;
 
         /// <summary>How far legs and arms swing forwards and back at a full walking pace, degrees.</summary>
-        public const float LegSwingDegrees = 24f, ArmSwingDegrees = 18f;
+        public const float LegSwingDegrees = 30f, ArmSwingDegrees = 20f;
 
         /// <summary>Metres a town bicycle goes for one turn of the pedals, and how far a cyclist's legs rise and fall, degrees.</summary>
         public const float PedalStrokeMetres = 4.4f, PedalSwingDegrees = 14f;

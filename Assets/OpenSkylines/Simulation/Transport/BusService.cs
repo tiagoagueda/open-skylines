@@ -311,6 +311,43 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             bool sameTraffic = sim != null && (sim == m_Sim || sim.Predecessor == m_Sim);
+
+            // A vehicle standing at a stop keeps its place over a road edit: lanes are found again by their road's key.
+            TrafficNetwork oldNetwork = m_Sim?.Network;
+            Dictionary<long, int> laneByKey = null;
+            bool Stays(Run run, out int lane, out float distance)
+            {
+                lane = -1;
+                distance = 0f;
+                if (!sameTraffic || oldNetwork == null || run.Agent >= 0 || run.At < 0 || run.Lane < 0 || run.Lane >= oldNetwork.Lanes.Count)
+                {
+                    return false;
+                }
+
+                if (oldNetwork == sim.Network)
+                {
+                    lane = run.Lane;
+                    distance = run.Distance;
+                    return true;
+                }
+
+                if (laneByKey == null)
+                {
+                    laneByKey = new Dictionary<long, int>();
+                    foreach (Lane l in sim.Network.Lanes) laneByKey.TryAdd(l.RoadId, l.Id);
+                }
+
+                Lane before = oldNetwork.Lanes[run.Lane];
+                if (!laneByKey.TryGetValue(before.RoadId, out lane))
+                {
+                    lane = -1;
+                    return false;
+                }
+
+                float length = sim.Network.Lanes[lane].Length;
+                distance = before.Length > 0f ? math.clamp(run.Distance / before.Length * length, 0f, length) : 0f;
+                return true;
+            }
             var old = new Dictionary<int, Line>();
             foreach (Line l in m_Lines)
             {
@@ -351,6 +388,7 @@ namespace OpenSkylines.Simulation.Transport
                         Run run = same && i < before.Runs.Count ? before.Runs[i] : new Run { ReadyTick = tick + (ulong)(i * 10 * SimConstants.TicksPerSecond), Battery = TrolleyBattery.Full(line.Type) };
 
                         // Lane numbers belong to the old network: find the stops' lanes again.
+                        bool stays = Stays(run, out int stoodOn, out float stoodAt);
                         run.Lane = -1;
                         run.NextLane = -1;
                         if (run.Agent >= 0)
@@ -373,6 +411,14 @@ namespace OpenSkylines.Simulation.Transport
                         if (run.At >= line.Round.Count)
                         {
                             run.At = -1;
+                        }
+
+                        if (run.Agent < 0 && run.At >= 0)
+                        {
+                            // Standing at a stop: on the lane it stood on, or (that road gone or split) at the stop's nearest lane.
+                            Point stop = line.Round[run.At];
+                            run.Lane = stays ? stoodOn : stop.Lane;
+                            run.Distance = stays ? stoodAt : stop.Distance;
                         }
 
                         line.Runs.Add(run);
@@ -456,7 +502,7 @@ namespace OpenSkylines.Simulation.Transport
                 Number = input.Number,
                 Def = def,
                 Type = type,
-                Travel = type.Mode == TransitMode.Tram ? TravelMode.Tram : TravelMode.Bus,
+                Travel = TrainRoutes.KindOf(type.Mode) != null ? TravelMode.Train : type.Mode == TransitMode.Tram ? TravelMode.Tram : TravelMode.Bus,
                 Operator = TransitRules.Current.Operator(input.Operator) ?? TransitRules.Current.DefaultOperatorFor(type.Mode),
                 Termini = def.TerminusIndices(),
             };
@@ -505,6 +551,12 @@ namespace OpenSkylines.Simulation.Transport
         static void MakeProfiles(Line line)
         {
             TransitVehicleType type = line.Type;
+            if (TrainRoutes.KindOf(type.Mode) != null)
+            {
+                line.Profile = TrainProfile(type);
+                return;
+            }
+
             AgentProfile profile = (type.Mode == TransitMode.Tram ? AgentProfile.Tram : AgentProfile.Bus).Clone();
             profile.AssetKey = type.AssetId;
             profile.Role = type.Mode == TransitMode.Tram ? "tram" : type.Mode == TransitMode.Trolleybus ? "trolleybus" : "bus";
@@ -541,9 +593,32 @@ namespace OpenSkylines.Simulation.Transport
             line.Profile = profile;
         }
 
-        /// <summary>Whether a lane is one the line's vehicles can stop on: track of their gauge for trams; for road vehicles, any lane buses use (a trolleybus may stop off the wire on its battery).</summary>
+        /// <summary>
+        /// A train's profile: the whole consist's length and top speed, and the
+        /// railway it may run on (<see cref="TrainRoutes"/>): its kind of line,
+        /// its gauge (or either of a variable-gauge train's, through a gauge
+        /// changer), its wire or third rail, and grades it climbs.
+        /// </summary>
+        static AgentProfile TrainProfile(TransitVehicleType type)
+        {
+            AgentProfile profile = AgentProfile.Train.Clone();
+            profile.AssetKey = type.AssetId;
+            if (type.LengthMetres > 1f) profile.Length = type.LengthMetres;
+            profile.Cars = System.Math.Max(1, type.Cars);
+            profile.EndCars = type.EndCars;
+            profile.MiddleAssetKey = type.MiddleAssetId;
+            if (type.MaxSpeedKmh > 1f) profile.MaxSpeed = type.MaxSpeedKmh / 3.6f;
+            if (type.AccelerationMs2 > 0f) profile.Accel = math.min(type.AccelerationMs2, 1.2f);
+            int gauge = TrainRoutes.GaugeOf(type, OpenSkylines.Core.Rail.RailRules.Current);
+            profile.LaneFilter = lane => lane.Kind == LaneKind.Rail &&
+                TrainRoutes.CanRun(type, gauge, lane.RailKind, lane.GaugeMm, lane.Wired, lane.ThirdRail, lane.GaugeChanger) &&
+                Traction.Climbs(type, lane.GradePermille);
+            return profile;
+        }
+
+        /// <summary>Whether a lane is one the line's vehicles can stop on: track they run on for trams and trains; for road vehicles, any lane buses use (a trolleybus may stop off the wire on its battery).</summary>
         static bool CanStopOn(Line line, Lane lane) =>
-            line.Mode != TransitMode.Tram || line.Profile.LaneFilter(lane);
+            (line.Mode != TransitMode.Tram && line.Travel != TravelMode.Train) || line.Profile.LaneFilter(lane);
 
         static Point Locate(LaneLocator locator, Line line, long key, float2 at, float reach)
         {

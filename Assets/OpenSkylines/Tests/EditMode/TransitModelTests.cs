@@ -46,6 +46,16 @@ namespace OpenSkylines.Tests
             foreach (TransitVehicleType t in TransitVehicleCatalog.BaseTypes)
             {
                 Assert.That(assets.ContainsKey(t.AssetId), Is.True, $"{t.Id}: no model {t.AssetId}");
+                if (t.Cars > 1)
+                {
+                    // A train: its end cars (two, or a locomotive) and the rest between, of their own model or the same.
+                    string middle = t.MiddleAssetId ?? t.AssetId;
+                    Assert.That(assets.ContainsKey(middle), Is.True, $"{t.Id}: no model {middle}");
+                    int ends = System.Math.Min(t.EndCars, t.Cars);
+                    Assert.That(t.Capacity, Is.EqualTo(ends * assets[t.AssetId].Passengers + (t.Cars - ends) * assets[middle].Passengers), $"{t.Id} capacity of its cars");
+                    continue;
+                }
+
                 Assert.That(t.Capacity, Is.EqualTo(assets[t.AssetId].Passengers), $"{t.Id} capacity");
                 TransitVehicleType fromPack = TransitVehicleCatalog.FromAsset(t.Id, t.Name, t.Mode, t.AssetId, assets[t.AssetId]);
                 foreach (System.Reflection.FieldInfo field in typeof(TransitVehicleType).GetFields())

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using OpenSkylines.Core.Geology;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
@@ -200,7 +201,7 @@ namespace OpenSkylines.Simulation.Transport
         {
             position = p;
             yaw = 0f;
-            Entity segment = RoadNetworkEditor.FindSegment(em, p, reach, out float t);
+            Entity segment = RoadNetworkEditor.FindSegment(em, p, reach, out float t, GateNetwork(type));
             if (segment == Entity.Null)
             {
                 return false;
@@ -232,7 +233,14 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>Whether a scenario lets the player build this yet (always, in a sandbox).</summary>
         public static bool Unlocked(EntityManager em, TransportFacilityType type) =>
-            RulesStateAccess.IsUnlocked(em, type.IsParking ? Features.Parking : type.Kind == TransportFacilityKind.TramDepot ? Features.Tram : Features.Bus);
+            RulesStateAccess.IsUnlocked(em, type.IsParking ? Features.Parking : type.IsRail ? Features.Rail : type.Kind == TransportFacilityKind.TramDepot ? Features.Tram : Features.Bus);
+
+        /// <summary>The network a facility's gate or platform faces: the railway for stations and train depots, else any road.</summary>
+        static TrackNetwork? GateNetwork(TransportFacilityType type) => type.IsRail ? TrackNetwork.Rail : (TrackNetwork?)null;
+
+        /// <summary>Whether a segment is railway track.</summary>
+        public static bool IsRailway(EntityManager em, Entity segment) =>
+            segment != Entity.Null && SegmentCrossSection.Read(em, segment).Network == TrackNetwork.Rail;
 
         /// <summary>Why the municipality may not build what another level owns (English, marked for translation), or null.</summary>
         public static string OwnerReason(TransportOwner owner) => owner switch
@@ -325,10 +333,10 @@ namespace OpenSkylines.Simulation.Transport
                     return Translations.Mark("Something else stands here.");
                 }
 
-                Entity gate = RoadNetworkEditor.FindSegment(em, new float3(facility.Entrance(type).x, position.y, facility.Entrance(type).y), EntranceReach, out _);
+                Entity gate = RoadNetworkEditor.FindSegment(em, new float3(facility.Entrance(type).x, position.y, facility.Entrance(type).y), EntranceReach, out _, GateNetwork(type));
                 if (gate == Entity.Null)
                 {
-                    return Translations.Mark("The entrance must face a road.");
+                    return type.IsRail ? Translations.Mark("Its platform side must face a railway.") : Translations.Mark("The entrance must face a road.");
                 }
 
                 if (type.Kind == TransportFacilityKind.TramDepot && !HasTramTrack(em, gate))
@@ -531,13 +539,14 @@ namespace OpenSkylines.Simulation.Transport
 
             TransportFacilityType depotType = TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString());
             bool tram = depotType.Kind == TransportFacilityKind.TramDepot;
+            bool rail = depotType.Kind == TransportFacilityKind.RailDepot;
             if (!editor && OwnerReason(TransportRules.Current.OwnerOf(depotType.Kind)) is string owner)
             {
                 reason = owner;
                 return Entity.Null;
             }
 
-            if (!editor && !RulesStateAccess.IsUnlocked(em, tram ? Features.Tram : Features.Bus))
+            if (!editor && !RulesStateAccess.IsUnlocked(em, rail ? Features.Rail : tram ? Features.Tram : Features.Bus))
             {
                 reason = Translations.Mark("Not unlocked yet in this scenario.");
                 return Entity.Null;
@@ -546,10 +555,10 @@ namespace OpenSkylines.Simulation.Transport
             var stops = new List<Entity>();
             foreach (float3 p in stopPoints)
             {
-                Entity stop = FindFacility(em, p, radius, t => t.Kind == TransportFacilityKind.BusStop);
+                Entity stop = FindFacility(em, p, radius, t => t.Kind == (rail ? TransportFacilityKind.RailStation : TransportFacilityKind.BusStop));
                 if (stop == Entity.Null)
                 {
-                    reason = Translations.Mark("Every point of a line must be a bus stop.");
+                    reason = rail ? Translations.Mark("Every point of a train line must be a rail station.") : Translations.Mark("Every point of a line must be a bus stop.");
                     return Entity.Null;
                 }
 
@@ -582,7 +591,7 @@ namespace OpenSkylines.Simulation.Transport
             TransportNetworks n = em.GetComponentData<TransportNetworks>(networks);
             Entity line = em.CreateEntity(typeof(BusLine));
             PersistentIds.Assign(em, line);
-            TransitMode mode = tram ? TransitMode.Tram : TransitMode.Bus;
+            TransitMode mode = rail ? TransitMode.CommuterRail : tram ? TransitMode.Tram : TransitMode.Bus;
             em.SetComponentData(line, new BusLine
             {
                 Number = n.NextLineNumber, Depot = depot, Buses = buses, Shape = (byte)LineShape.Loop,
@@ -664,14 +673,21 @@ namespace OpenSkylines.Simulation.Transport
                     return Translations.Mark("There is no such vehicle.");
                 }
 
-                bool tramDepot = em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot)
-                    && TransportCatalog.Type(em.GetComponentData<TransportFacility>(line.Depot).Type.ToString())?.Kind == TransportFacilityKind.TramDepot;
+                TransportFacilityKind? depotKind = em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot)
+                    ? TransportCatalog.Type(em.GetComponentData<TransportFacility>(line.Depot).Type.ToString())?.Kind : null;
+                bool tramDepot = depotKind == TransportFacilityKind.TramDepot;
+                bool trainDepot = depotKind == TransportFacilityKind.RailDepot;
                 if (tramDepot && type.Mode != TransitMode.Tram)
                 {
                     return Translations.Mark("A tram depot's lines run trams.");
                 }
 
-                if (!tramDepot && TransitModes.GuidewayOf(type.Mode) != Guideway.Road)
+                if (trainDepot != (TrainRoutes.KindOf(type.Mode) != null))
+                {
+                    return trainDepot ? Translations.Mark("A train depot's lines run trains.") : Translations.Mark("Trains run only from a train depot.");
+                }
+
+                if (!tramDepot && !trainDepot && TransitModes.GuidewayOf(type.Mode) != Guideway.Road)
                 {
                     return Translations.Mark("Buses only: that vehicle cannot run on a bus line.");
                 }
@@ -783,13 +799,14 @@ namespace OpenSkylines.Simulation.Transport
                 return Translations.Mark("There is no such line.");
             }
 
+            bool rail = TrainRoutes.KindOf(TransitVehicleCatalog.Type(em.GetComponentData<BusLine>(e).VehicleType.ToString())?.Mode ?? TransitMode.Bus) != null;
             var stops = new List<Entity>();
             foreach (float3 p in stopPoints)
             {
-                Entity stop = FindFacility(em, p, radius, t => t.Kind == TransportFacilityKind.BusStop);
+                Entity stop = FindFacility(em, p, radius, t => t.Kind == (rail ? TransportFacilityKind.RailStation : TransportFacilityKind.BusStop));
                 if (stop == Entity.Null)
                 {
-                    return Translations.Mark("Every point of a line must be a bus stop.");
+                    return rail ? Translations.Mark("Every point of a train line must be a rail station.") : Translations.Mark("Every point of a line must be a bus stop.");
                 }
 
                 if (stops.Count == 0 || stops[stops.Count - 1] != stop)

@@ -93,6 +93,13 @@ namespace OpenSkylines.Core.Utilities
             UtilityLayer.SewageCollection => ("sewage", "collection"),
             UtilityLayer.SewageTreatment => ("sewage", "treatment"),
             UtilityLayer.StormDrainage => ("sewage", "storm"),
+            UtilityLayer.GasTransmission => ("gas", "transmission"),
+            UtilityLayer.GasDistribution => ("gas", "distribution"),
+            UtilityLayer.TelecomBackbone => ("telecom", "backbone"),
+            UtilityLayer.TelecomAccess => ("telecom", "access"),
+            UtilityLayer.TelecomRadio => ("telecom", "radio"),
+            UtilityLayer.HeatingProduction => ("heating", "production"),
+            UtilityLayer.HeatingDistribution => ("heating", "distribution"),
             _ => ("water", "distribution"),
         };
 
@@ -116,7 +123,7 @@ namespace OpenSkylines.Core.Utilities
                 {
                     Layer = layer,
                     Owner = o,
-                    MunicipalMayBuild = layer == UtilityLayer.PowerGeneration || layer == UtilityLayer.WaterSources,
+                    MunicipalMayBuild = layer == UtilityLayer.PowerGeneration || layer == UtilityLayer.WaterSources || layer == UtilityLayer.HeatingProduction,
                     DefaultOperator = UtilityOperator.Direct,
                     ConcessionAllowed = o == UtilityOwner.Municipal,
                 });

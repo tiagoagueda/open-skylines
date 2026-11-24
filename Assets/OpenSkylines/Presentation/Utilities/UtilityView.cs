@@ -30,6 +30,14 @@ namespace OpenSkylines.Presentation.Utilities
         Storm,
         /// <summary>The water table where play lowered it or polluted it, and the wells.</summary>
         Groundwater,
+        /// <summary>Gas mains by load, buildings by whether they get gas.</summary>
+        Gas,
+        /// <summary>Fibre cables by load, buildings by whether they have a fibre line.</summary>
+        Fibre,
+        /// <summary>District heating pipes by load, buildings by whether their heat arrives.</summary>
+        Heating,
+        /// <summary>Telephone lines by load, buildings by whether their internet is as fast as people expect this year.</summary>
+        Telecom,
     }
 
     /// <summary>
@@ -161,6 +169,10 @@ namespace OpenSkylines.Presentation.Utilities
                 UtilityOverlay.Water => UtilityKind.Water,
                 UtilityOverlay.Sewage => UtilityKind.Sewage,
                 UtilityOverlay.Storm => UtilityKind.Storm,
+                UtilityOverlay.Gas => UtilityKind.Gas,
+                UtilityOverlay.Fibre => UtilityKind.Fibre,
+                UtilityOverlay.Telecom => UtilityKind.Copper,
+                UtilityOverlay.Heating => UtilityKind.Heating,
                 _ => UtilityKind.None,
             };
 
@@ -375,7 +387,7 @@ namespace OpenSkylines.Presentation.Utilities
 
         static int BucketOf(UtilityKind kind, in LineStatus st) => kind switch
         {
-            UtilityKind.Power => LoadBucket(st),
+            UtilityKind.Power or UtilityKind.Gas or UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Heating => LoadBucket(st),
             UtilityKind.Water => PressureBucket(st),
             _ => DrainBucket(st),
         };
@@ -482,6 +494,22 @@ namespace OpenSkylines.Presentation.Utilities
                     DrainService.Ok => Good,
                     DrainService.NotConnected => Dim,
                     DrainService.NoOutlet => Warn,
+                    _ => Bad,
+                };
+            }
+
+            if (Overlay == UtilityOverlay.Telecom)
+            {
+                return s.Data == TelecomTechnology.None ? Bad : s.BroadbandShort ? Warn : Good;
+            }
+
+            if (Overlay == UtilityOverlay.Gas || Overlay == UtilityOverlay.Fibre || Overlay == UtilityOverlay.Heating)
+            {
+                PowerService got = Overlay == UtilityOverlay.Gas ? s.Gas : Overlay == UtilityOverlay.Fibre ? s.Fibre : s.Heat;
+                return got switch
+                {
+                    PowerService.On => Good,
+                    PowerService.NotConnected => Dim,
                     _ => Bad,
                 };
             }

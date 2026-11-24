@@ -161,7 +161,8 @@ driving or bus lanes, tram catenary over tram track. They are saved with the
 road and survive mirroring and reversing. Trams and trolleybuses do not run yet.
 `OverheadWirePresenter` draws them: a pair of masts on the pavements about
 every 30 m with a span wire across at 7 m (the `core.europe-catenary` span pole, or plain boxes without the pack), a tram contact wire over each
-tram track at 6 m, and twin trolleybus wires 0.6 m apart over the kerbside
+tram track at 6 m, zigzagging 0.2 m either side of the track's centre from
+mast to mast so it wears the pantograph's carbon strip evenly, and twin trolleybus wires 0.6 m apart over the kerbside
 lane each way at 5.8 m. The wires sag between masts (`OverheadSpans`, the
 same rule as power lines), and where the street rises under a span so the
 wire would come nearer than 5.5 m to the carriageway, another mast pair goes

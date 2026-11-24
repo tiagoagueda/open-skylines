@@ -48,7 +48,14 @@ namespace OpenSkylines.Core.Zoning
 
         /// <summary>
         /// Picks a model that fits the plot. False when none does: the caller
-        /// then generates a building instead.
+        /// then generates a building instead. In a zone of attached buildings
+        /// the plot's ends decide: a corner plot takes a corner model, the end
+        /// of a row an end model with its gable on the open side, and a plot
+        /// between neighbours a model for the middle of a row; models for
+        /// anywhere come next, and a middle-of-row model at an open end (its
+        /// party wall showing) only when nothing else fits. Detached zones take
+        /// only models for anywhere. Among equals, models that fill the plot's
+        /// width are preferred, so buildings stand close.
         /// </summary>
         public static bool TryPick(in Plot plot, ZoneRules zone, ConstructionRules construction,
             IReadOnlyList<CatalogAsset> growables, ref Random random, out Building building)
@@ -58,17 +65,67 @@ namespace OpenSkylines.Core.Zoning
             Candidates(plot, zone, construction, growables, fits);
             if (fits.Count == 0) return false;
 
-            (CatalogAsset asset, Building chosen) = fits[random.NextInt(fits.Count)];
-            // A detached building sits anywhere across what the setbacks leave free.
-            if (zone.SideSetback >= 0.5f)
+            bool attached = zone.SideSetback < 0.5f;
+            float buildable = plot.Frontage - 2f * zone.SideSetback;
+            int best = int.MaxValue;
+            bool bestFills = false;
+            var chosenFrom = new List<(CatalogAsset, Building)>();
+            foreach ((CatalogAsset asset, Building b) in fits)
             {
-                float slack = math.max(0f, (plot.Frontage - 2f * zone.SideSetback - (float)asset.Definition.WidthMetres) * 0.5f);
+                int rank = Rank(asset.Definition.Placement, plot.Ends, attached);
+                if (rank < 0) continue;
+                float width = (float)asset.Definition.WidthMetres;
+                bool fills = attached ? width >= buildable - 0.3f : width >= buildable * 0.75f;
+                if (rank < best || (rank == best && fills && !bestFills))
+                {
+                    best = rank;
+                    bestFills = fills;
+                    chosenFrom.Clear();
+                }
+
+                if (rank == best && fills == bestFills) chosenFrom.Add((asset, b));
+            }
+
+            if (chosenFrom.Count == 0) return false;
+            (CatalogAsset picked, Building chosen) = chosenFrom[random.NextInt(chosenFrom.Count)];
+            float slack = math.max(0f, (buildable - (float)picked.Definition.WidthMetres) * 0.5f);
+            if (!attached)
+            {
+                // A detached building sits anywhere across what the setbacks leave free.
                 chosen.Footprint.Centre += plot.Area.Right * random.NextFloat(-slack, slack);
+            }
+            else if (slack > 0f)
+            {
+                // Narrower than its plot: against the neighbour, so the row stays closed.
+                bool openLeft = (plot.Ends & PlotEnds.OpenLeft) != 0, openRight = (plot.Ends & PlotEnds.OpenRight) != 0;
+                if (openLeft != openRight) chosen.Footprint.Centre += plot.Area.Right * (openLeft ? -slack : slack);
             }
 
             chosen.StyleSeed = random.NextUInt();
             building = chosen;
             return true;
+        }
+
+        /// <summary>
+        /// How well a model's <see cref="AssetDefinition.Placement"/> suits a
+        /// plot: 0 made for it (corner, end, middle of a row), 1 fine (anywhere),
+        /// 2 only if nothing better (a middle-of-row model at an open end), -1 not
+        /// at all. Left and right are as seen from the street.
+        /// </summary>
+        public static int Rank(string placement, PlotEnds ends, bool attached)
+        {
+            if (string.IsNullOrEmpty(placement)) return 1;
+            if (!attached) return -1;
+            bool openLeft = (ends & PlotEnds.OpenLeft) != 0, openRight = (ends & PlotEnds.OpenRight) != 0;
+            switch (placement)
+            {
+                case "middle": return openLeft || openRight ? 2 : 0;
+                case "end-left": return openLeft ? 0 : -1;
+                case "end-right": return openRight ? 0 : -1;
+                case "corner-left": return (ends & PlotEnds.CornerLeft) != 0 ? 0 : -1;
+                case "corner-right": return (ends & PlotEnds.CornerRight) != 0 ? 0 : -1;
+                default: return -1;
+            }
         }
 
         /// <summary>Whether one model fits the plot under the zone's rules, and the building it makes there.</summary>

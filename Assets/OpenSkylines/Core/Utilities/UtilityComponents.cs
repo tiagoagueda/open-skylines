@@ -116,11 +116,54 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Higher is shed last in a power shortage (hospitals, water pumps).</summary>
         public int Priority;
+
+        /// <summary>
+        /// Where its service connections leave it: the middle of its plot's
+        /// street front, so it joins whatever runs along or under that street.
+        /// Only when <see cref="HasFront"/>; else <see cref="Position"/>.
+        /// </summary>
+        public float3 Front;
+        public bool HasFront;
+
+        /// <summary>The point its service connections are taken from.</summary>
+        public readonly float3 ServicePoint => HasFront ? Front : Position;
+    }
+
+    /// <summary>What heats a building: district heating or gas where it is connected to them, else electricity.</summary>
+    public enum HeatSource : byte
+    {
+        Electric,
+        Gas,
+        District,
     }
 
     /// <summary>What a consumer gets, written by the utility system after each solve.</summary>
     public struct UtilityService : IComponentData
     {
+        /// <summary>Gas, district heat and fibre: served (On), cut (Shed or Tripped), or not connected, as for power.</summary>
+        public PowerService Gas, Heat, Fibre;
+
+        /// <summary>What heats it now (district heating first, then gas, else electricity).</summary>
+        public HeatSource HeatedBy;
+
+        /// <summary>Its heating is cut: the gas or district heat it relies on does not reach it.</summary>
+        public readonly bool HeatCut => (HeatedBy == HeatSource.Gas && Gas != PowerService.On) || (HeatedBy == HeatSource.District && Heat != PowerService.On);
+
+        public readonly bool HasFibre => Fibre == PowerService.On;
+
+        /// <summary>Its telephone line: served, cut (the exchange or a cable over capacity), or not connected.</summary>
+        public PowerService Copper;
+
+        /// <summary>Telecommunications: what its internet comes over and how fast it is at the busy hour, kbit/s.</summary>
+        public TelecomTechnology Data;
+        public long DataKbps;
+
+        /// <summary>How it gets television, or None.</summary>
+        public TelecomTechnology Television;
+
+        /// <summary>Its internet is slower than people expect this year (<see cref="Telecom.ExpectedKbps"/>).</summary>
+        public bool BroadbandShort;
+
         public PowerService Power;
         public WaterService Water;
         public int WaterPressureKpa;

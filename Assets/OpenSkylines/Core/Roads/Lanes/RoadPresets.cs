@@ -25,6 +25,12 @@ namespace OpenSkylines.Core.Roads.Lanes
         public const string ServicedStreet = "core.serviced-street";
         public const string WideStreet = "core.wide-street";
         public const string TramStreet = "core.tram-street";
+
+        /// <summary>Tram track on its own right of way, on grass: the tram network away from the streets.</summary>
+        public const string TramTrack = "core.tram-track";
+
+        /// <summary>Tram track on its own right of way, on ballast, for faster suburban stretches.</summary>
+        public const string TramTrackBallast = "core.tram-track-ballast";
         public const string TrolleybusAvenue = "core.trolleybus-avenue";
         public const string TrunkRoad = "core.trunk-road";
         public const string Expressway = "core.expressway";
@@ -46,8 +52,18 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Preset ids in the order they were registered (built-in first, then packages in load order).</summary>
         public static IReadOnlyList<string> Ids => s_Order;
 
-        /// <summary>A copy of a preset for right-hand traffic, or null if no preset has that id.</summary>
-        public static CrossSection Get(string id) => s_Registered.TryGetValue(id, out CrossSection section) ? section.Clone() : null;
+        /// <summary>
+        /// A copy of a preset for right-hand traffic, or null if no preset has
+        /// that id. Railway presets (<see cref="Rail.RailPresets"/>) are found
+        /// here too, as cross-sections of railway track (<see cref="RailSections"/>).
+        /// </summary>
+        public static CrossSection Get(string id)
+        {
+            if (id != null && s_Registered.TryGetValue(id, out CrossSection section)) return section.Clone();
+            if (id == RailSections.GaugeChangerId) return RailSections.GaugeChanger();
+            Rail.RailCrossSection rail = id == null ? null : Rail.RailPresets.Get(id);
+            return rail == null ? null : RailSections.FromRail(rail);
+        }
 
         /// <summary>A copy of a preset laid out for the given traffic side.</summary>
         public static CrossSection Get(string id, TrafficSide side)
@@ -194,6 +210,18 @@ namespace OpenSkylines.Core.Roads.Lanes
                 L(LaneType.Driving, F, 3.25f), L(LaneType.Bus, F, 3.5f), L(LaneType.Planting, Both, 1.5f), L(LaneType.Sidewalk, Both, 3.5f),
             }).WithOverhead(OverheadWires.Trolleybus, true);
             yield return trolleybus;
+
+            // Tram track away from the streets: a reserved right of way, on grass in town, on ballast beyond.
+            yield return new CrossSection(TramTrack, Translations.Mark("Tram track on grass"), RoadClass.Local, 50f * Kmh, new[]
+            {
+                L(LaneType.Planting, Both, 0.8f), L(LaneType.LightRail, B, 3.2f, Surface.Grass), L(LaneType.LightRail, F, 3.2f, Surface.Grass),
+                L(LaneType.Planting, Both, 0.8f),
+            }).WithOverhead(OverheadWires.TramCatenary, true);
+            yield return new CrossSection(TramTrackBallast, Translations.Mark("Tram track on ballast"), RoadClass.Local, 70f * Kmh, new[]
+            {
+                L(LaneType.Buffer, Both, 0.8f, Surface.Ballast), L(LaneType.LightRail, B, 3.3f, Surface.Ballast), L(LaneType.LightRail, F, 3.3f, Surface.Ballast),
+                L(LaneType.Buffer, Both, 0.8f, Surface.Ballast),
+            }).WithOverhead(OverheadWires.TramCatenary, true);
 
             // A national road between towns (Portugal's estrada nacional): wide lanes and paved shoulders.
             yield return new CrossSection(TrunkRoad, Translations.Mark("Trunk road"), RoadClass.Trunk, 90f * Kmh, new[]

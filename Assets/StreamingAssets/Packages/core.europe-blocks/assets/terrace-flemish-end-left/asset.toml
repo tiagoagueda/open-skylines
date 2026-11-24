@@ -12,6 +12,7 @@ depth_m = 11.16
 height_m = 13.5
 storeys = 3
 
+placement = "end-left"
 [capacity]
 households = 1
 jobs = 0

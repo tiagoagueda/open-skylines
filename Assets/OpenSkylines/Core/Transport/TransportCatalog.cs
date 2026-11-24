@@ -19,6 +19,10 @@ namespace OpenSkylines.Core.Transport
         BusStop,
         /// <summary>Where trams are kept and repaired, on tram track; it feeds its lines' wires (a traction substation).</summary>
         TramDepot,
+        /// <summary>Where trains are kept and maintained, its gate on railway track.</summary>
+        RailDepot,
+        /// <summary>A station beside railway track, where trains call.</summary>
+        RailStation,
     }
 
     /// <summary>A kind of car park, depot or stop the player places.</summary>
@@ -59,14 +63,23 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Trams a tram depot holds.</summary>
         public int TramBays;
 
+        /// <summary>Trains a rail depot holds.</summary>
+        public int TrainBays;
+
         /// <summary>People working there.</summary>
         public int Jobs;
 
         /// <summary>Where a line's vehicles are kept and its runs start: a bus or a tram depot.</summary>
-        public bool IsDepot => Kind == TransportFacilityKind.BusDepot || Kind == TransportFacilityKind.TramDepot;
+        public bool IsDepot => Kind == TransportFacilityKind.BusDepot || Kind == TransportFacilityKind.TramDepot || Kind == TransportFacilityKind.RailDepot;
 
-        /// <summary>Vehicles of lines it holds: buses (and trolleybuses) or trams.</summary>
-        public int LineBays => BusBays + TramBays;
+        /// <summary>Where a line's vehicles call: a bus stop (trams too, beside their track) or a rail station.</summary>
+        public bool IsStop => Kind == TransportFacilityKind.BusStop || Kind == TransportFacilityKind.RailStation;
+
+        /// <summary>Whether it stands on the railway rather than the road: its gate or platform faces railway track.</summary>
+        public bool IsRail => Kind == TransportFacilityKind.RailDepot || Kind == TransportFacilityKind.RailStation;
+
+        /// <summary>Vehicles of lines it holds: buses (and trolleybuses), trams or trains.</summary>
+        public int LineBays => BusBays + TramBays + TrainBays;
 
         public bool IsParking => Kind == TransportFacilityKind.SurfaceParking || Kind == TransportFacilityKind.ParkingGarage || Kind == TransportFacilityKind.UndergroundParking;
         public bool IsUnderground => Kind == TransportFacilityKind.UndergroundParking;
@@ -90,6 +103,8 @@ namespace OpenSkylines.Core.Transport
     public static class TransportCatalog
     {
         public const string StarterPack = "core.europe-starter";
+        public const string TransitPack = "core.europe-transit";
+        public const string RailwaysPack = "core.europe-railways";
 
         /// <summary>Most basement levels an underground car park may have (deeper ones are rare and need special works).</summary>
         public const int MaxUndergroundLevels = 5;
@@ -132,6 +147,16 @@ namespace OpenSkylines.Core.Transport
             {
                 Id = "tram.depot", CostKey = "tram_depot", Name = Translations.Mark("Tram depot, 12 trams"), Kind = TransportFacilityKind.TramDepot,
                 AssetId = StarterPack + "/tram-depot", Width = 44.06f, Depth = 76f, TramBays = 12, Jobs = 90,
+            },
+            new TransportFacilityType
+            {
+                Id = "rail.station", CostKey = "rail_station", Name = Translations.Mark("Small rail station"), Kind = TransportFacilityKind.RailStation,
+                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6,
+            },
+            new TransportFacilityType
+            {
+                Id = "rail.depot", CostKey = "rail_depot", Name = Translations.Mark("Train depot, 6 trains"), Kind = TransportFacilityKind.RailDepot,
+                AssetId = RailwaysPack + "/train-depot", Width = 136f, Depth = 18f, TrainBays = 6, Jobs = 40,
             },
         };
 

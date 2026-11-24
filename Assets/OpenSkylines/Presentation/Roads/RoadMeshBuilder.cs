@@ -23,6 +23,15 @@ namespace OpenSkylines.Presentation.Roads
         public const int PavementSubMesh = 1;
         public const int MarkingSubMesh = 2;
 
+        /// <summary>Railway ballast, rails and sleepers, and grass under tram track of its own.</summary>
+        public const int BallastSubMesh = 3, RailSubMesh = 4, GrassSubMesh = 5;
+
+        /// <summary>Top of the rails above the strip they lie on, and how wide a rail head is drawn, metres.</summary>
+        const float RailHeight = 0.16f, RailHalfWidth = 0.05f;
+
+        /// <summary>Sleepers: every this many metres, this long across the track.</summary>
+        const float SleeperSpacing = 0.65f, SleeperLength = 2.6f, SleeperHalfDepth = 0.13f;
+
         public const float AsphaltY = 0.25f;
         public const float PavementY = 0.4f;
         const float MarkingY = AsphaltY + 0.01f;
@@ -32,7 +41,7 @@ namespace OpenSkylines.Presentation.Roads
 
         readonly List<Vector3> m_Vertices = new List<Vector3>();
         readonly List<Vector3> m_Normals = new List<Vector3>();
-        readonly List<int>[] m_Triangles = { new List<int>(), new List<int>(), new List<int>() };
+        readonly List<int>[] m_Triangles = { new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>() };
 
         /// <summary>While true, points carry their own heights (a viaduct deck) instead of being laid on the ground.</summary>
         bool m_OnDeck;
@@ -113,10 +122,16 @@ namespace OpenSkylines.Presentation.Roads
             int lanes = section.Lanes.Count;
             var edges = new float2[lanes];
             var raised = new bool[lanes];
+            var subMesh = new int[lanes];
             for (int k = 0; k < lanes; k++)
             {
+                LaneSpec lane = section.Lanes[k];
                 edges[k] = section.LaneEdges(k);
-                raised[k] = IsRaised(section.Lanes[k].Type);
+                // Ballast lies low, like the carriageway: no kerbs between a railway's strips.
+                raised[k] = IsRaised(lane.Type) && lane.Surface != Surface.Ballast;
+                subMesh[k] = lane.Surface == Surface.Ballast ? BallastSubMesh
+                    : lane.Type.IsTrack() && lane.Surface == Surface.Grass ? GrassSubMesh
+                    : raised[k] ? PavementSubMesh : AsphaltSubMesh;
             }
 
             int steps = math.max(1, (int)math.ceil(length / 3f));
@@ -132,7 +147,7 @@ namespace OpenSkylines.Presentation.Roads
                     for (int k = 0; k < lanes; k++)
                     {
                         AddLaneSlice(previousP, previousR, p, r, edges[k], raised[k],
-                            k > 0 && raised[k - 1], k < lanes - 1 && raised[k + 1], k == 0, k == lanes - 1);
+                            k > 0 && raised[k - 1], k < lanes - 1 && raised[k + 1], k == 0, k == lanes - 1, subMesh[k]);
                     }
                 }
 
@@ -144,7 +159,8 @@ namespace OpenSkylines.Presentation.Roads
             // (t is close enough to arc length for road curves).
             for (int k = 1; k < lanes; k++)
             {
-                if (!section.Lanes[k - 1].Type.IsForMovingVehicles() || !section.Lanes[k].Type.IsForMovingVehicles())
+                if (!section.Lanes[k - 1].Type.IsForMovingVehicles() || !section.Lanes[k].Type.IsForMovingVehicles() ||
+                    section.Lanes[k - 1].Type.IsTrack() || section.Lanes[k].Type.IsTrack())
                 {
                     continue;
                 }
@@ -155,6 +171,51 @@ namespace OpenSkylines.Presentation.Roads
                     AddMarking(centre, d / length, (d + DashLength) / length, offset);
                 }
             }
+
+            // Track: two rails on every track, on sleepers where it is a railway.
+            float gauge = (section.TrackGaugeMm > 0 ? section.TrackGaugeMm : 1435) / 1000f;
+            for (int k = 0; k < lanes; k++)
+            {
+                LaneType type = section.Lanes[k].Type;
+                if (!type.IsTrack())
+                {
+                    continue;
+                }
+
+                float middle = (edges[k].x + edges[k].y) * 0.5f;
+                if (type == LaneType.Rail)
+                {
+                    for (float d = SleeperSpacing * 0.5f; d < length; d += SleeperSpacing)
+                    {
+                        AddOffsetStrip(centre, (d - SleeperHalfDepth) / length, (d + SleeperHalfDepth) / length, middle, SleeperLength * 0.5f,
+                            AsphaltY + 0.06f, PavementSubMesh);
+                    }
+                }
+
+                // In the street the rails lie flush with the paving; on ballast or grass they stand on their sleepers.
+                float railTop = AsphaltY + (section.Lanes[k].Surface == Surface.Asphalt || section.Lanes[k].Surface == Surface.Setts ? 0.01f : RailHeight);
+                foreach (float side in new[] { -0.5f, 0.5f })
+                {
+                    AddOffsetStrip(centre, 0f, 1f, middle + side * gauge, RailHalfWidth, railTop, RailSubMesh, length);
+                }
+            }
+        }
+
+        /// <summary>A flat strip along part of a curve (t0 to t1), offset sideways, at a height above the road's base.</summary>
+        void AddOffsetStrip(in Bezier3 centre, float t0, float t1, float offset, float halfWidth, float y, int subMesh, float length = 0f)
+        {
+            int steps = length > 0f ? math.max(1, (int)math.ceil(length * (t1 - t0) / 3f)) : 1;
+            for (int i = 0; i < steps; i++)
+            {
+                float a = math.lerp(t0, t1, i / (float)steps), b = math.lerp(t0, t1, (i + 1) / (float)steps);
+                float3 pa = centre.Position(a), pb = centre.Position(b);
+                float3 ra = centre.Right(a), rb = centre.Right(b);
+                pa.y = m_OnDeck ? pa.y : 0f;
+                pb.y = m_OnDeck ? pb.y : 0f;
+                AddQuadUp(subMesh,
+                    pa + ra * (offset - halfWidth) + Up(y), pa + ra * (offset + halfWidth) + Up(y),
+                    pb + rb * (offset + halfWidth) + Up(y), pb + rb * (offset - halfWidth) + Up(y));
+            }
         }
 
         /// <summary>Strips that sit on a kerb above the carriageway.</summary>
@@ -163,10 +224,9 @@ namespace OpenSkylines.Presentation.Roads
 
         /// <summary>One slice of one strip between two cross sections, with kerbs where it meets lower strips.</summary>
         void AddLaneSlice(float3 p0, float3 r0, float3 p1, float3 r1, float2 edge, bool raised,
-            bool leftRaised, bool rightRaised, bool outerLeft, bool outerRight)
+            bool leftRaised, bool rightRaised, bool outerLeft, bool outerRight, int subMesh)
         {
             float y = raised ? PavementY : AsphaltY;
-            int subMesh = raised ? PavementSubMesh : AsphaltSubMesh;
             AddQuadUp(subMesh,
                 p0 + r0 * edge.x + Up(y), p0 + r0 * edge.y + Up(y),
                 p1 + r1 * edge.y + Up(y), p1 + r1 * edge.x + Up(y));
@@ -228,6 +288,9 @@ namespace OpenSkylines.Presentation.Roads
             /// </summary>
             public float2 Carriageway;
             public float2 Outer;
+
+            /// <summary>A railway or tram track of its own: where only such arms meet, the junction is ballast, not asphalt.</summary>
+            public bool Track;
         }
 
         /// <summary>
@@ -305,14 +368,16 @@ namespace OpenSkylines.Presentation.Roads
                 ring.Add(level(arm.End) + r * arm.Carriageway.x);
             }
 
+            bool allTrack = arms.Count > 0 && arms.TrueForAll(a => a.Track);
             for (int i = 0; i < ring.Count; i++)
             {
-                AddTriangleUp(AsphaltSubMesh,
+                AddTriangleUp(allTrack ? BallastSubMesh : AsphaltSubMesh,
                     centre + Up(AsphaltY), ring[i] + Up(AsphaltY), ring[(i + 1) % ring.Count] + Up(AsphaltY));
             }
 
             // Pavement corners: from the left side of one arm to the right side of the next.
-            for (int i = 0; i < arms.Count; i++)
+            // Where only track meets, the ballast is all there is: no kerbed corners.
+            for (int i = 0; i < arms.Count && !allTrack; i++)
             {
                 JunctionArm arm = arms[i];
                 JunctionArm next = arms[(i + 1) % arms.Count];

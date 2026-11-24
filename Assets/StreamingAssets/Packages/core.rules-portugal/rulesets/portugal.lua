@@ -191,6 +191,10 @@ return {
     -- concession.
     power = { transmission = "state", high = "state", medium = "state", low = "municipality" },
     gas = { transmission = "state", distribution = "private" },
+    -- The operators' fibre runs from their exchanges (state here: they reach the
+    -- map at exchanges); municipalities lay ducts in the streets they rent out.
+    telecom = { backbone = "state", access = "municipality", radio = "private" },
+    heating = { production = "municipality", distribution = "municipality" },
     -- Águas de Portugal's multimunicipal systems supply bulk water and treat
     -- sewage; the municipality runs the pipes to homes.
     water = { bulk = "state", distribution = "municipality" },
@@ -214,6 +218,17 @@ return {
   -- Porto's and the Metro Sul do Tejo at 750 V DC overhead. Dual gauge
   -- (Iberian and standard on one track, a third rail) can be built where
   -- needed, at a heavy premium. Other presets stay available.
+  -- Telecommunications in Portugal: the first telephones in Lisbon and Porto
+  -- (1882), RTP's first broadcasts (1957), TMN and Telecel's GSM (1992),
+  -- 3G in 2004, digital terrestrial television (TDT) from 2009 with the
+  -- analogue switch-off on 26 April 2012, 4G in 2012, MEO's and NOS's fibre
+  -- from 2009 and 5G from December 2021.
+  telecom = {
+    telephone = 1882, dial_up = 1995, adsl = 2001, adsl2 = 2005, fibre = 2009, iptv = 2008,
+    analog_tv = 1957, analog_tv_until = 2012, dvb_t = 2009,
+    gsm = 1992, umts = 2004, lte = 2012, nr = 2021,
+  },
+
   rail = {
     -- Metre gauge survives on the Linha do Vouga (Espinho - Oliveira de
     -- Azeméis, Aveiro - Sernada do Vouga), unelectrified.

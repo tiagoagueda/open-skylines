@@ -36,6 +36,12 @@ namespace OpenSkylines.Core.Roads.Lanes
         LightRail,
         /// <summary>A street-tree and verge strip.</summary>
         Planting,
+        /// <summary>
+        /// Railway track on ballast: main-line, commuter, high-speed or metro
+        /// trains of the section's gauge (<see cref="CrossSection.TrackGaugeMm"/>).
+        /// A segment of only these (and cess) is part of the rail network.
+        /// </summary>
+        Rail,
     }
 
     /// <summary>
@@ -62,6 +68,8 @@ namespace OpenSkylines.Core.Roads.Lanes
         Pedestrian = 1 << 4,
         Tram = 1 << 5,
         Taxi = 1 << 6,
+        /// <summary>Trains: main-line, commuter, high-speed and metro, on railway track.</summary>
+        Train = 1 << 7,
         RoadVehicles = Car | Bus | Lorry | Bike | Taxi,
     }
 
@@ -96,6 +104,8 @@ namespace OpenSkylines.Core.Roads.Lanes
         Pavers,
         /// <summary>Grass or planting; nothing drives on it.</summary>
         Grass,
+        /// <summary>Crushed stone under railway track (and tram track off the street).</summary>
+        Ballast,
     }
 
     /// <summary>How a surface behaves. Values are real-world rules of thumb, tunable by rulesets later.</summary>
@@ -139,6 +149,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             Surface.Dirt => new SurfaceInfo(0.45f, 0.50f, 0.25f, 3f, 5.0f, 4f, 1.0f, true),
             Surface.Pavers => new SurfaceInfo(0.85f, 0.70f, 0.50f, 3f, 0.8f, 60f, 1.0f, true),
             Surface.Grass => new SurfaceInfo(0.30f, 0.45f, 0.20f, 0f, 8.0f, 8f, 0.6f, false),
+            Surface.Ballast => new SurfaceInfo(0.20f, 0.40f, 0.30f, 4f, 2.0f, 35f, 1.5f, false),
             _ => new SurfaceInfo(1f, 0.8f, 0.55f, 0f, 1f, 45f, 1.2f, true),
         };
     }
@@ -147,7 +158,10 @@ namespace OpenSkylines.Core.Roads.Lanes
     {
         /// <summary>Whether vehicles travel along this lane (A/B Street's is_for_moving_vehicles).</summary>
         public static bool IsForMovingVehicles(this LaneType type) =>
-            type == LaneType.Driving || type == LaneType.Biking || type == LaneType.Bus || type == LaneType.LightRail;
+            type == LaneType.Driving || type == LaneType.Biking || type == LaneType.Bus || type == LaneType.LightRail || type == LaneType.Rail;
+
+        /// <summary>Track for rail vehicles: tram or railway.</summary>
+        public static bool IsTrack(this LaneType type) => type == LaneType.LightRail || type == LaneType.Rail;
 
         /// <summary>Whether people walk on it.</summary>
         public static bool IsWalkable(this LaneType type) => type == LaneType.Sidewalk || type == LaneType.Shoulder;
@@ -159,6 +173,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             LaneType.Bus => VehicleMask.Bus | VehicleMask.Taxi,
             LaneType.Biking => VehicleMask.Bike,
             LaneType.LightRail => VehicleMask.Tram,
+            LaneType.Rail => VehicleMask.Train,
             LaneType.Sidewalk => VehicleMask.Pedestrian,
             LaneType.Shoulder => VehicleMask.Pedestrian | VehicleMask.Bike,
             LaneType.SharedLeftTurn => VehicleMask.RoadVehicles,
@@ -180,6 +195,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             LaneType.Median => 2.0f,
             LaneType.LightRail => 3.2f,
             LaneType.Planting => 1.5f,
+            LaneType.Rail => 4.5f,
             _ => 3f,
         };
 
@@ -197,6 +213,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             LaneType.Median => 0.3f,
             LaneType.LightRail => 2.6f,
             LaneType.Planting => 0.8f,
+            LaneType.Rail => 3.4f,
             _ => 0.5f,
         };
 
@@ -207,6 +224,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             LaneType.Median => Surface.Grass,
             LaneType.Planting => Surface.Grass,
             LaneType.Buffer => Surface.Concrete,
+            LaneType.Rail => Surface.Ballast,
             _ => Surface.Asphalt,
         };
     }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
 using Unity.Collections;
@@ -129,7 +130,9 @@ namespace OpenSkylines.Presentation.Sky
             const int batch = 1023;
             for (int start = 0; start < matrices.Count; start += batch)
             {
-                Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, Mathf.Min(batch, matrices.Count - start), start);
+                int count = Mathf.Min(batch, matrices.Count - start);
+                rp.worldBounds = Rendering.InstanceBounds.Of(mesh, matrices, start, count);
+                Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, count, start);
             }
         }
 
@@ -172,8 +175,16 @@ namespace OpenSkylines.Presentation.Sky
             m_Heads.Clear();
 
             using NativeArray<RoadSegment> segments = m_SegmentQuery.ToComponentDataArray<RoadSegment>(Allocator.Temp);
-            foreach (RoadSegment segment in segments)
+            using NativeArray<Entity> segmentEntities = m_SegmentQuery.ToEntityArray(Allocator.Temp);
+            for (int si = 0; si < segments.Length; si++)
             {
+                RoadSegment segment = segments[si];
+                // Railways and tram track of their own are not lit like streets.
+                if (SegmentCrossSection.Read(m_World.EntityManager, segmentEntities[si])?.Network is TrackNetwork segmentNetwork && segmentNetwork != TrackNetwork.Road)
+                {
+                    continue;
+                }
+
                 Bezier3 curve = segment.TrimmedCurve;
                 float length = curve.Length();
                 if (length < Spacing * 0.5f)

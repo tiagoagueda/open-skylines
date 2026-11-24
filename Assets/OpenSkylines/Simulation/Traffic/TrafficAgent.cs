@@ -34,6 +34,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>The vehicle role it is drawn as when <see cref="AssetKey"/> is not set (bus, tram, trolleybus), or null for the default by profile.</summary>
         public string Role;
 
+        /// <summary>Trains: cars in the consist (Length is the whole train's), how many at the ends are <see cref="AssetKey"/> (two, or one locomotive), and the model of those between (null: the same).</summary>
+        public int Cars = 1;
+        public int EndCars = 2;
+        public string MiddleAssetKey;
+
         /// <summary>A copy to change for one line's vehicles.</summary>
         public AgentProfile Clone() => (AgentProfile)MemberwiseClone();
 
@@ -42,6 +47,7 @@ namespace OpenSkylines.Simulation.Traffic
         public static readonly AgentProfile Bus = new() { Length = 12f, MaxSpeed = 13.9f, Accel = 1f, Decel = 2f, MinGap = 2.5f, Headway = 1.5f };
         /// <summary>A 30 m low-floor tram.</summary>
         public static readonly AgentProfile Tram = new() { Length = 30f, MaxSpeed = 19.4f, Accel = 1.2f, Decel = 1.2f, MinGap = 3f, Headway = 2f, Role = "tram" };
+        public static readonly AgentProfile Train = new() { Length = 100f, MaxSpeed = 44.4f, Accel = 0.8f, Decel = 0.9f, MinGap = 20f, Headway = 4f, Role = "train" };
         public static readonly AgentProfile Bike = new() { Length = 1.8f, MaxSpeed = 5.5f, Accel = 1f, Decel = 2f, MinGap = 1f, Headway = 1f };
         public static readonly AgentProfile Pedestrian = new() { Length = 0.5f, MaxSpeed = 1.4f, Accel = 1f, Decel = 1f, MinGap = 0f, Headway = 0f };
 
@@ -49,6 +55,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             TravelMode.Bus => Bus,
             TravelMode.Tram => Tram,
+            TravelMode.Train => Train,
             TravelMode.Bike => Bike,
             TravelMode.Walk => Pedestrian,
             _ => Car,

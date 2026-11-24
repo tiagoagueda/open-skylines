@@ -202,6 +202,11 @@ namespace OpenSkylines.UI
                 {
                     string presetId = RoadPresets.Ids[i];
                     CrossSection preset = RoadPresets.Get(presetId);
+                    if (preset.Network != TrackNetwork.Road)
+                    {
+                        continue;   // tram track of its own is in the Tracks menu
+                    }
+
                     HudRegistry.Register(new HudMenuOption
                     {
                         Id = "road.preset." + presetId, Group = "Roads", Row = "presets", Order = 100 + i,
@@ -218,6 +223,8 @@ namespace OpenSkylines.UI
                         },
                     });
                 }
+
+                RegisterTracks(road);
 
                 // Roundabout sizes, real dimensions in the tooltip.
                 void RoundaboutOption(string id, [Localised] string name, string icon, RoundaboutSize size, int order) => HudRegistry.Register(new HudMenuOption
@@ -519,6 +526,72 @@ namespace OpenSkylines.UI
             Coming("opinion", "Opinion", IconKind.Opinion, "Arrives with politics (M7).");
         }
 
+        /// <summary>
+        /// The Tracks menu: tram track of its own and railways, drawn with the
+        /// road tool as their own networks. Tram track joins street track at
+        /// junctions; railways cross roads at level crossings.
+        /// </summary>
+        void RegisterTracks(RoadTool road)
+        {
+            const string group = "Tracks";
+            bool OnTrack() => RoadTool.Section != null && RoadTool.Section.Network != TrackNetwork.Road;
+            void Pick(string presetId)
+            {
+                CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
+                if (chosen == null) return;
+                RoadTool.Section = chosen;
+                if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze) road.SetMode(RoadTool.Mode.StraightRoad);
+            }
+
+            void Tool(string id, [Localised] string name, IconKind icon, RoadTool.Mode mode) => HudRegistry.Register(new HudTool
+            {
+                Id = id, Group = group, Order = 1, Name = name, Icon = icon,
+                IsActive = () => road != null && road.CurrentMode == mode && OnTrack(),
+                Toggle = () =>
+                {
+                    if (road.CurrentMode == mode && OnTrack()) { road.SetMode(RoadTool.Mode.None); return; }
+                    if (!OnTrack()) Pick(RoadPresets.TramTrack);
+                    road.SetMode(mode);
+                },
+                Hint = () => road.Hint(),
+            });
+            Tool("track.straight", "Track", IconKind.Road, RoadTool.Mode.StraightRoad);
+            Tool("track.curved", "Curved track", IconKind.CurvedRoad, RoadTool.Mode.CurvedRoad);
+            HudRegistry.Register(new HudMenu { Group = group, Name = "Rail and tram track", Icon = IconKind.Train });
+
+            var presets = new List<(string id, string icon)> { (RoadPresets.TramTrack, "sprout"), (RoadPresets.TramTrackBallast, "circle-dot") };
+            Core.Rail.RailRules rules = Core.Rail.RailRules.Current;
+            foreach ((Core.Rail.RailKind kind, string icon) in new[]
+            {
+                (Core.Rail.RailKind.LightRail, "tram-front"), (Core.Rail.RailKind.Metro, "zap"), (Core.Rail.RailKind.Commuter, "train-front"),
+                (Core.Rail.RailKind.Heavy, "milestone"), (Core.Rail.RailKind.HighSpeed, "gauge"),
+            })
+            {
+                Core.Rail.Electrification power = Core.Rail.RailPresets.Allowed(kind, Core.Rail.Electrification.Overhead, rules)
+                    ? Core.Rail.Electrification.Overhead : Core.Rail.Electrification.None;
+                presets.Add((Core.Rail.RailPresets.DefaultId(kind, 2, power, rules), icon));
+            }
+
+            // A short gauge changer, for variable-gauge trains between lines of two gauges.
+            presets.Add((RailSections.GaugeChangerId, "arrow-left-right"));
+
+            for (int i = 0; i < presets.Count; i++)
+            {
+                (string presetId, string icon) = presets[i];
+                CrossSection preset = RoadPresets.Get(presetId);
+                if (preset == null) continue;
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "track.preset." + presetId, Group = group, Row = "presets", Order = 100 + i,
+                    Name = preset.Name ?? presetId, LucideIcon = icon,
+                    IsSelected = () => RoadTool.Section != null && RoadTool.Section.Id == presetId,
+                    // Main lines are the state's in most rulesets: greyed unless the player holds the state's office.
+                    Permission = () => RoadCosts.IsState(preset) ? Core.Politics.Permissions.StateRoads : null,
+                    Select = () => Pick(presetId),
+                });
+            }
+        }
+
         /// <summary>Pictogram of a road preset: by its id for the built-in ones, by its class for the rest.</summary>
         public static string RoadPresetIcon(CrossSection preset)
         {
@@ -537,6 +610,8 @@ namespace OpenSkylines.UI
                 case RoadPresets.ServicedStreet: return "plug-zap";
                 case RoadPresets.WideStreet: return "unfold-horizontal";
                 case RoadPresets.TramStreet: return "tram-front";
+                case RoadPresets.TramTrack: return "sprout";
+                case RoadPresets.TramTrackBallast: return "circle-dot";
                 case RoadPresets.TrolleybusAvenue: return "cable-car";
                 case RoadPresets.TrunkRoad: return "route";
                 case RoadPresets.Expressway: return "gauge";

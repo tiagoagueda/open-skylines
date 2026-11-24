@@ -206,9 +206,16 @@ namespace OpenSkylines.Simulation.Utilities
                 return Translations.Mark("Not unlocked yet in this scenario.");
             }
 
-            if (!editor && type.Role != FacilityRole.OutsideConnection && type.Role != FacilityRole.Consumer && !rules.PlayerMayBuild(type.Layer))
+            // Connections and masts are the operators' to build where the player asks for them, like a grid connection.
+            if (!editor && type.Role != FacilityRole.OutsideConnection && type.Role != FacilityRole.Transmitter && type.Role != FacilityRole.Consumer &&
+                !rules.PlayerMayBuild(type.Layer))
             {
                 return Owner(rules.Layer(type.Layer).Owner);
+            }
+
+            if (!editor && GameYear(em) is int year && !UtilityCatalog.Available(type, year))
+            {
+                return NotInService;
             }
 
             if (!InsideMap(position))
@@ -264,6 +271,11 @@ namespace OpenSkylines.Simulation.Utilities
                 return Owner(rules.Layer(type.Layer).Owner);
             }
 
+            if (!editor && GameYear(em) is int year && !UtilityCatalog.Available(type, year))
+            {
+                return NotInService;
+            }
+
             if (math.distance(a.xz, b.xz) < MinLineLength)
             {
                 return Translations.Mark("Too short.");
@@ -277,6 +289,15 @@ namespace OpenSkylines.Simulation.Utilities
             return null;
         }
 
+        static readonly string NotInService = Translations.Mark("Not in service this year: its technology has not come yet, or has been switched off.");
+
+        /// <summary>The calendar year of the game, or null without a clock.</summary>
+        public static int? GameYear(EntityManager em)
+        {
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            return q.CalculateEntityCount() == 1 ? Core.Calendar.GameCalendar.YearOf(q.GetSingleton<SimClock>().CalendarMs) : null;
+        }
+
         /// <summary>Whether a scenario lets the player build this utility yet (always, in a sandbox).</summary>
         public static bool Unlocked(EntityManager em, UtilityKind kind) => RulesStateAccess.IsUnlocked(em, FeatureOf(kind));
 
@@ -286,6 +307,9 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityKind.Water => Features.Water,
             UtilityKind.Sewage => Features.Sewage,
             UtilityKind.Storm => Features.Sewage,
+            UtilityKind.Gas => Features.Gas,
+            UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Radio => Features.Telecom,
+            UtilityKind.Heating => Features.Heating,
             _ => Features.Electricity,
         };
 

@@ -84,7 +84,8 @@ namespace OpenSkylines.Tests
 
             Assert.That(TransitVehicleCatalog.ChoicesFor(TransitMode.Tram)[0].Id, Is.EqualTo("tram.lowfloor"));
             Assert.That(TransitVehicleCatalog.ChoicesFor(TransitMode.Bus).Count, Is.EqualTo(4), "no bus twice");
-            Assert.That(TransitVehicleCatalog.Types.Select(t => t.AssetId).Distinct().Count(), Is.EqualTo(TransitVehicleCatalog.Types.Count));
+            var single = TransitVehicleCatalog.Types.Where(t => t.Cars == 1).ToList();
+            Assert.That(single.Select(t => t.AssetId).Distinct().Count(), Is.EqualTo(single.Count), "one type per vehicle model (trains reuse their cars)");
             Assert.That(TransitVehicleCatalog.Types.Select(t => t.Id).Distinct().Count(), Is.EqualTo(TransitVehicleCatalog.Types.Count));
             Assert.That(TransitVehicleCatalog.Types.All(t => System.Text.Encoding.UTF8.GetByteCount(t.Id) <= TransitVehicleCatalog.MaxIdBytes), Is.True);
 

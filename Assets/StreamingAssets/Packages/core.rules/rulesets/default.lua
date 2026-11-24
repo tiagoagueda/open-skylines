@@ -200,6 +200,13 @@ return {
     power = { transmission = "state", high = "municipality", medium = "municipality", low = "municipality" },
     water = { bulk = "municipality", distribution = "municipality" },
     sewage = { treatment = "municipality", collection = "municipality" },
+    -- Gas arrives from the national grid at city gate stations; the mains in
+    -- the streets, the fibre ducts and district heating are the municipality's.
+    gas = { transmission = "state", distribution = "municipality" },
+    -- Masts and transmitters are the operators' and broadcasters': the
+    -- player asks for one where it is wanted, as for a grid connection.
+    telecom = { backbone = "state", access = "municipality", radio = "private" },
+    heating = { production = "municipality", distribution = "municipality" },
     rail = { heavy = "state", commuter = "state", high_speed = "state", metro = "municipality", light_rail = "municipality", tram = "municipality" },
     transit = { authority = "municipality", bus = "municipality" },
     parking = { off_street = "municipality", street = "municipality" },
@@ -211,6 +218,15 @@ return {
   -- so each system is a preset. Left out: the game's European defaults
   -- (docs/RULESETS.md lists every field: speeds, spacing, grades, curves,
   -- clearances, costs).
+  -- When each telecommunications technology comes into service and, with
+  -- <key>_until, is switched off. These are the game's European defaults;
+  -- a technology left out keeps its default.
+  telecom = {
+    telephone = 1880, dial_up = 1991, adsl = 1999, adsl2 = 2004, vdsl = 2008, fibre = 2007,
+    analog_tv = 1936, analog_tv_until = 2012, dvb_t = 2009, iptv = 2006,
+    gsm = 1991, umts = 2001, lte = 2009, nr = 2019,
+  },
+
   rail = {
     gauges = { metre = 1000, standard = 1435, iberian = 1668 },   -- metre gauge: narrow lines, mostly unelectrified
     dual_gauge = { "iberian+standard" },   -- a third rail; costs 150 % more

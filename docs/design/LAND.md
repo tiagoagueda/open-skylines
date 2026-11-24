@@ -74,9 +74,18 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   depths from the zone; a plot that would overlap a road or another plot is
   shrunk or skipped, and it must lie in one zone. Roads come through
   `IRoadFrontageSource` (`EcsRoadFrontage` reads the road network;
-  `RoadEdgeList` is the stand-in for tests). Plots are derived data,
-  rebuilt when roads, zoning, rules or buildings change; plots under
-  buildings are kept.
+  `RoadEdgeList` is the stand-in for tests). Each road's own width,
+  pavements included, sets where its plots start. Plots are cut to the
+  models that can grow there (`PlotService.WidthsFor`): in a zone of
+  attached buildings a plot is a model's own width, under the zone's usual
+  minimum frontage if need be, so a terrace's houses touch; in a detached
+  zone it is a model's width, the side gaps and up to 1.5 m more. A row
+  starts, and ends with the last plot that fits, on the width of an end or
+  corner model. Once laid, every plot knows its open sides and corners
+  (`Plot.Ends`, left and right as seen from the street): no plot of its
+  zone beside it, and a street within 10 m along that side. Plots are
+  derived data, rebuilt when roads, zoning, rules, buildings or the loaded
+  packages change; plots under buildings are kept.
 - **Buildings.** `BuildingGenerator` makes a building for a plot: the
   footprint inside the setbacks and coverage, floors within the height
   limit (roof included) and floor area ratio, a mix of uses within the

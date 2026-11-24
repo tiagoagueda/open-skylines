@@ -48,6 +48,9 @@ namespace OpenSkylines.Presentation.Roads
             CityMaterials.Lit(new Color(0.22f, 0.22f, 0.24f)),
             CityMaterials.Lit(new Color(0.62f, 0.61f, 0.58f)),
             CityMaterials.Lit(new Color(0.92f, 0.92f, 0.88f), 0.3f),
+            CityMaterials.Lit(new Color(0.43f, 0.40f, 0.36f)),          // ballast
+            CityMaterials.Lit(new Color(0.55f, 0.56f, 0.58f), 0.7f),    // rails
+            CityMaterials.Lit(new Color(0.36f, 0.52f, 0.28f)),          // grass under tram track
         };
 
         void Awake()
@@ -187,6 +190,7 @@ namespace OpenSkylines.Presentation.Roads
                         // Looking away from the junction, a segment's right side is its left at its End.
                         Carriageway = atStart ? carriageway : -carriageway.yx,
                         Outer = new float2(-half, half),
+                        Track = section.Network != TrackNetwork.Road,
                     });
                 }
 

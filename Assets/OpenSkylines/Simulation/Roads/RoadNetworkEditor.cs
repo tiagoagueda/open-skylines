@@ -90,7 +90,10 @@ namespace OpenSkylines.Simulation.Roads
         }
 
         /// <summary>Closest segment within radius of p (on XZ), or Entity.Null; t is the closest point on it.</summary>
-        public static Entity FindSegment(EntityManager em, float3 p, float radius, out float t)
+        public static Entity FindSegment(EntityManager em, float3 p, float radius, out float t) => FindSegment(em, p, radius, out t, null);
+
+        /// <summary>The nearest segment of one network (roads, tram track or railway) within <paramref name="radius"/>; null network for any.</summary>
+        public static Entity FindSegment(EntityManager em, float3 p, float radius, out float t, Core.Roads.Lanes.TrackNetwork? network)
         {
             using var query = em.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
@@ -110,7 +113,7 @@ namespace OpenSkylines.Simulation.Roads
 
                 float ct = curve.ClosestT(p);
                 float d = math.sqrt(Bezier3.DistanceSqXZ(curve.Position(ct), p));
-                if (d <= bestDistance)
+                if (d <= bestDistance && (network == null || SegmentCrossSection.Read(em, entities[i]).Network == network.Value))
                 {
                     bestDistance = d;
                     best = entities[i];
@@ -251,7 +254,10 @@ namespace OpenSkylines.Simulation.Roads
         {
             var plan = new RoadPlan { Mode = mode, Dig = dig, Layout = layout, Shape = shape };
             section ??= DefaultCrossSection();
-            plan.MaxGrade = RoadEngineering.MaxGrade(section.Class);
+            // A railway climbs only as steeply as its kind allows (1.25 % for mixed main lines, 3.5 % high speed).
+            plan.MaxGrade = RailSections.RailOf(section) is Core.Rail.RailCrossSection rail
+                ? Core.Rail.RailRules.Current.Kind(rail.Kind).MaxGrade
+                : RoadEngineering.MaxGrade(section.Class);
             if (section.Validate().Count > 0)
             {
                 plan.Issue = RoadPlan.Problem.BadCrossSection;
@@ -318,6 +324,9 @@ namespace OpenSkylines.Simulation.Roads
                             plan.Issue = RoadPlan.Problem.Pier;
                         }
 
+                        break;
+                    case CrossingKind.NoLevelCrossing:
+                        plan.Issue = RoadPlan.Problem.LevelCrossing;
                         break;
                     default:
                         plan.Issue = RoadPlan.Problem.CrossingHeight;
@@ -394,8 +403,9 @@ namespace OpenSkylines.Simulation.Roads
                 plan.Issue = RoadPlan.Problem.Tunnel;
             }
 
-            // Constant slopes keep to the class's limit (a little slack for rounding).
-            if (plan.Valid && mode != RoadVerticalMode.FollowTerrain && plan.Grade > plan.MaxGrade + 0.0005f)
+            // Constant slopes keep to the class's limit (a little slack for rounding). Track keeps to it
+            // even on the ground: a train cannot climb what a road may, so a railway over steep ground is graded or bridged.
+            if (plan.Valid && (mode != RoadVerticalMode.FollowTerrain || section.Network != TrackNetwork.Road) && plan.Grade > plan.MaxGrade + 0.0005f)
             {
                 plan.Issue = RoadPlan.Problem.TooSteep;
             }
@@ -424,6 +434,8 @@ namespace OpenSkylines.Simulation.Roads
             Junction,
             Separate,
             Refused,
+            /// <summary>Level, but a railway there forbids level crossings.</summary>
+            NoLevelCrossing,
         }
 
         /// <summary>
@@ -480,6 +492,12 @@ namespace OpenSkylines.Simulation.Roads
             if (mode != RoadVerticalMode.FollowTerrain && math.abs(over) > RoadEngineering.JoinTolerance)
             {
                 return CrossingKind.Refused;
+            }
+
+            // High-speed lines, metros and third-rail lines never cross a street on the level.
+            if (RailSections.LevelCrossingForbidden(section, SegmentCrossSection.Read(em, segment)))
+            {
+                return CrossingKind.NoLevelCrossing;
             }
 
             return CrossingKind.Junction;

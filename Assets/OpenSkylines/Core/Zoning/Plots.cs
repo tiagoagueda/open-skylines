@@ -68,6 +68,37 @@ namespace OpenSkylines.Core.Zoning
     }
 
     /// <summary>
+    /// Which sides of a plot are open, left and right as seen from the street
+    /// (left is the plot's <see cref="Rect2.Right"/> side): no plot of the
+    /// same zone beside it there, so a row of attached buildings ends; a
+    /// corner when a street runs along that side.
+    /// </summary>
+    [Flags]
+    public enum PlotEnds : byte
+    {
+        None = 0,
+        OpenLeft = 1,
+        OpenRight = 2,
+        CornerLeft = 4,
+        CornerRight = 8,
+    }
+
+    /// <summary>
+    /// The widths of the models that can grow in a zone, by where they go in a
+    /// row (<see cref="Assets.AssetDefinition.Placement"/>), so plots can be cut
+    /// to fit them: a terrace house's plot is its own width, a detached house's
+    /// its width and the side gaps. Sorted, metres.
+    /// </summary>
+    public sealed class PlotWidths
+    {
+        public float[] Any = Array.Empty<float>();
+        public float[] EndLeft = Array.Empty<float>(), EndRight = Array.Empty<float>();
+        public float[] CornerLeft = Array.Empty<float>(), CornerRight = Array.Empty<float>();
+
+        public bool IsEmpty => Any.Length == 0 && EndLeft.Length == 0 && EndRight.Length == 0 && CornerLeft.Length == 0 && CornerRight.Length == 0;
+    }
+
+    /// <summary>
     /// A rectangle of land facing a road, on which one building may stand.
     /// Plots are derived from the roads and the zoning, rebuilt when either
     /// changes; plots under existing buildings are kept.
@@ -84,6 +115,9 @@ namespace OpenSkylines.Core.Zoning
 
         /// <summary>Stable key of the plot: its road, side and place along the road.</summary>
         public ulong Key;
+
+        /// <summary>Its open sides and corners (derived when the plots are laid out).</summary>
+        public PlotEnds Ends;
 
         public readonly float Frontage => Area.HalfSize.x * 2f;
         public readonly float Depth => Area.HalfSize.y * 2f;
@@ -129,9 +163,11 @@ namespace OpenSkylines.Core.Zoning
         /// <param name="occupied">Plots that must stay as they are (they hold buildings).</param>
         /// <param name="bounds">The map, as (min.x, min.z, max.x, max.z).</param>
         /// <param name="seed">World seed.</param>
+        /// <param name="widthsFor">The widths of the models that can grow in a zone, to cut plots to fit them; null for random frontages within the zone's rules.</param>
         public void Build(IRoadFrontageSource roads, Func<float2, byte> zoneAt, Func<byte, ZoneRules> zoneOf,
-            IReadOnlyList<Plot> occupied, float4 bounds, uint seed)
+            IReadOnlyList<Plot> occupied, float4 bounds, uint seed, Func<ZoneRules, PlotWidths> widthsFor = null)
         {
+            m_WidthsFor = widthsFor;
             m_Plots.Clear();
             m_Roads.Clear();
             m_RoadGrid.Clear();
@@ -158,6 +194,58 @@ namespace OpenSkylines.Core.Zoning
                 LayAlong(edge, 1, zoneAt, zoneOf, bounds, seed);
                 LayAlong(edge, -1, zoneAt, zoneOf, bounds, seed);
             }
+
+            for (int i = 0; i < m_Plots.Count; i++)
+            {
+                Plot p = m_Plots[i];
+                p.Ends = EndsOf(i);
+                m_Plots[i] = p;
+            }
+        }
+
+        Func<ZoneRules, PlotWidths> m_WidthsFor;
+
+        /// <summary>How far beside a plot a street makes it a corner plot, metres.</summary>
+        const float CornerReach = 10f;
+
+        /// <summary>
+        /// Which sides of a plot are open: probed just outside each side edge,
+        /// near the street, for a plot of the same zone; an open side with a
+        /// road within <see cref="CornerReach"/> is a corner.
+        /// </summary>
+        PlotEnds EndsOf(int index)
+        {
+            Rect2 a = m_Plots[index].Area;
+            float y = a.HalfSize.y - math.min(3f, a.HalfSize.y * 0.5f);
+            PlotEnds ends = PlotEnds.None;
+            for (int side = 1; side >= -1; side -= 2)
+            {
+                // +1 is the plot's Right axis: the left as seen from the street.
+                int other = PlotAt(a.Point(new float2(side * (a.HalfSize.x + 0.75f), y)));
+                if (other >= 0 && other != index && m_Plots[other].Zone == m_Plots[index].Zone) continue;
+                ends |= side > 0 ? PlotEnds.OpenLeft : PlotEnds.OpenRight;
+                for (float d = 2f; d <= CornerReach; d += 2f)
+                {
+                    if (RoadAt(a.Point(new float2(side * (a.HalfSize.x + d), y))))
+                    {
+                        ends |= side > 0 ? PlotEnds.CornerLeft : PlotEnds.CornerRight;
+                        break;
+                    }
+                }
+            }
+
+            return ends;
+        }
+
+        bool RoadAt(float2 p)
+        {
+            if (!m_RoadGrid.TryGetValue(CellKey(GridCellOf(p)), out List<int> list)) return false;
+            foreach (int k in list)
+            {
+                if (m_Roads[k].Contains(p)) return true;
+            }
+
+            return false;
         }
 
         /// <summary>The plot containing a point, or -1.</summary>
@@ -215,6 +303,8 @@ namespace OpenSkylines.Core.Zoning
             float s = CornerMargin;
             float end = total - CornerMargin;
             int index = 0;
+            float lastEnd = -1f;
+            byte lastZone = 0;
             while (s < end)
             {
                 float2 probe = FrontPoint(front, lengths, s + 0.5f, edge.HalfWidth + 1f, side, out _);
@@ -230,24 +320,101 @@ namespace OpenSkylines.Core.Zoning
                 index++;
                 float frontage = math.round(random.NextFloat(rules.MinFrontage, rules.MaxFrontage) * 2f) * 0.5f;
                 float depth = math.round(random.NextFloat(rules.MinDepth, rules.MaxDepth));
+                float minFrontage = rules.MinFrontage;
+                PlotWidths widths = m_WidthsFor?.Invoke(rules);
+                if (widths != null && !widths.IsEmpty)
+                {
+                    bool runStart = lastZone != zone || math.abs(s - lastEnd) > 0.01f;
+                    if (FrontageFor(widths, rules, ref random, side, runStart, s <= CornerMargin + 0.01f && edge.FrontageStartT > 1e-3f,
+                            end - s, edge.FrontageEndT < 1f - 1e-3f, out float fitted))
+                    {
+                        frontage = fitted;
+                        // A terrace house's plot is its own width, under the zone's usual minimum if need be.
+                        minFrontage = math.min(minFrontage, frontage);
+                    }
+                }
+
                 if (s + frontage > end) frontage = end - s;
-                if (frontage < rules.MinFrontage)
+                if (frontage < minFrontage)
                 {
                     break;
                 }
 
                 if (TryPlace(front, lengths, edge, side, s, frontage, depth, rules, zone, zoneAt, bounds, out Plot plot) ||
-                    (frontage > rules.MinFrontage && TryPlace(front, lengths, edge, side, s, rules.MinFrontage, depth, rules, zone, zoneAt, bounds, out plot)))
+                    (frontage > minFrontage && TryPlace(front, lengths, edge, side, s, minFrontage, depth, rules, zone, zoneAt, bounds, out plot)))
                 {
                     plot.Key = ((ulong)math.hash(new uint3((uint)edge.Key, (uint)(edge.Key >> 32), (uint)(side + 2))) << 32) | (uint)math.round(s * 2f);
                     AddPlot(plot);
                     s += plot.Frontage;
+                    lastEnd = s;
+                    lastZone = zone;
                 }
                 else
                 {
                     s += Step;
                 }
             }
+        }
+
+        /// <summary>
+        /// A frontage cut to fit a model that can grow in the zone: its width,
+        /// plus the side gaps and up to a metre and a half more for a detached
+        /// one. The first plot of a row takes an end or corner model's width and
+        /// so does the last that fits before the row's end, so the row can close
+        /// with a gable or turn the corner. False when no model fits what is
+        /// left: the plot then takes a random frontage within the zone's rules.
+        /// </summary>
+        static bool FrontageFor(PlotWidths widths, ZoneRules rules, ref Unity.Mathematics.Random random, int side, bool runStart, bool startCorner,
+            float remaining, bool endCorner, out float frontage)
+        {
+            frontage = 0f;
+            bool attached = rules.SideSetback < 0.5f;
+            float gaps = 2f * rules.SideSetback;
+            // Seen from the street, a row on the right of the road (+1) runs from right to left.
+            bool startIsLeft = side < 0;
+            float smallest = widths.Any.Length > 0 ? widths.Any[0] : 0f;
+
+            float[] pool = widths.Any;
+            if (runStart)
+            {
+                float[] start = startCorner ? (startIsLeft ? widths.CornerLeft : widths.CornerRight) : (startIsLeft ? widths.EndLeft : widths.EndRight);
+                if (start.Length == 0 && startCorner) start = startIsLeft ? widths.EndLeft : widths.EndRight;
+                if (start.Length > 0) pool = start;
+            }
+            else
+            {
+                // The last plot before the row ends: an end or corner model, when nothing else fits after it.
+                float[] last = endCorner ? (startIsLeft ? widths.CornerRight : widths.CornerLeft) : (startIsLeft ? widths.EndRight : widths.EndLeft);
+                if (last.Length == 0 && endCorner) last = startIsLeft ? widths.EndRight : widths.EndLeft;
+                foreach (float w in last)
+                {
+                    float f = w + gaps;
+                    if (f <= remaining && remaining - f < smallest + gaps)
+                    {
+                        frontage = f;
+                        return true;
+                    }
+                }
+            }
+
+            Span<float> fits = stackalloc float[math.min(64, pool.Length)];
+            int n = 0;
+            foreach (float w in pool)
+            {
+                if (n == fits.Length) break;
+                float f = w + gaps;
+                if (f > remaining || f > rules.MaxFrontage + 0.01f || (!attached && f < rules.MinFrontage - 0.01f)) continue;
+                fits[n++] = f;
+            }
+
+            if (n == 0) return false;
+            frontage = fits[random.NextInt(n)];
+            if (!attached)
+            {
+                frontage = math.min(math.min(rules.MaxFrontage, remaining), frontage + math.round(random.NextFloat(0f, 1.5f) * 2f) * 0.5f);
+            }
+
+            return true;
         }
 
         bool TryPlace(in Bezier3 front, ReadOnlySpan<float> lengths, in RoadEdge edge, int side, float s, float frontage, float depth,

@@ -112,6 +112,16 @@ namespace OpenSkylines.Presentation.Traffic
                 {
                     // A package model of the right kind; a box while none fits or it loads.
                     var pose = new ModelPose(Travelled(agent.Id, position), 0f, ModelMotion.Gait(agent.Speed));
+                    if (agent.Profile.Cars > 1)
+                    {
+                        TrafficAgent train = agent;
+                        if (DrawConsist(agent.Profile, agent.Id, back =>
+                        {
+                            sim.GetPoseBehind(train, back, out float3 p, out float3 dir);
+                            return (OnGround(p), dir);
+                        }, pose)) continue;
+                    }
+
                     if (DrawModel(agent.Profile, agent.Id, position, direction, pose, out Vector3 at, out float yaw))
                     {
                         // A cyclist on the bicycle: the rider is modelled in the bicycle's own coordinates.
@@ -225,9 +235,57 @@ namespace OpenSkylines.Presentation.Traffic
                     float ground = MapSession.GroundHeight(front.x, front.z);
                     front.y = front.y - ground > RoadEngineering.ViaductFrom * 0.5f ? front.y : ground;
                     float doors = ModelMotion.DoorOpening(sim.Tick, run.ArrivedTick, run.ReadyTick, SimConstants.TicksPerSecond);
+                    if (line.Profile.Cars > 1)
+                    {
+                        DrawConsist(line.Profile, line.Number * 1000 + i, back =>
+                        {
+                            float b = math.clamp(d - back, 0f, path.Length);
+                            return (OnGround(path.PointAt(b)), path.DirectionAt(b));
+                        }, new ModelPose(0, doors));
+                        continue;
+                    }
+
                     DrawModel(line.Profile, line.Number * 1000 + i, front, path.DirectionAt(d), new ModelPose(0, doors), out _, out _);
                 }
             }
+        }
+
+        /// <summary>On the ground, or up on a viaduct at the lane's own height.</summary>
+        static float3 OnGround(float3 p)
+        {
+            float ground = MapSession.GroundHeight(p.x, p.z);
+            p.y = p.y - ground > RoadEngineering.ViaductFrom * 0.5f ? p.y : ground;
+            return p;
+        }
+
+        /// <summary>
+        /// A train: each car a model, one after another back along the way the
+        /// front came (<paramref name="behind"/> gives the point and heading so
+        /// far behind the front). The end cars are the end model, the last one
+        /// turned round when the train has a cab at each end; those between are
+        /// the middle model. False when the models are not loaded.
+        /// </summary>
+
+        bool DrawConsist(AgentProfile profile, int id, System.Func<float, (float3 at, float3 dir)> behind, in ModelPose pose)
+        {
+            if (profile.AssetKey == null || AssetCatalog.Current.Find(profile.AssetKey) == null) return false;
+            float car = profile.Length / profile.Cars;
+            string middle = profile.MiddleAssetKey ?? profile.AssetKey;
+            for (int k = 0; k < profile.Cars; k++)
+            {
+                bool reversed = profile.EndCars >= 2 && k == profile.Cars - 1;
+                bool end = k == 0 || reversed;
+                string key = end ? profile.AssetKey : middle;
+                if (AssetCatalog.Current.Find(key) is not CatalogAsset model) return false;
+                // Each car drawn front at its own front; a turned-round car's front is the back of the train.
+                (float3 at, float3 dir) = behind(reversed ? (k + 1) * car : k * car);
+                if (reversed) dir = -dir;
+                float3 f = math.normalizesafe(new float3(dir.x, 0f, dir.z), new float3(0f, 0f, 1f));
+                float3 c = at - f * (float)(model.Definition.DepthMetres * 0.5);
+                AssetModels.Draw(model.Key, new Vector3(c.x, at.y, c.z), AssetModels.YawOf(f.xz), pose);
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -409,6 +467,7 @@ namespace OpenSkylines.Presentation.Traffic
             {
                 int count = Mathf.Min(Batch, matrices.Count - start);
                 matrices.CopyTo(start, m_Buffer, 0, count);
+                parameters.worldBounds = InstanceBounds.Of(m_Cube, m_Buffer, 0, count);
                 Graphics.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
             }
         }

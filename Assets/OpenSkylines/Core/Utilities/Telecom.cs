@@ -1,0 +1,587 @@
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core.Localization;
+
+namespace OpenSkylines.Core.Utilities
+{
+    /// <summary>What a telecommunications technology travels over.</summary>
+    public enum TelecomMedium : byte
+    {
+        /// <summary>Twisted copper pairs from a telephone exchange.</summary>
+        Copper,
+        /// <summary>Optical fibre from a fibre exchange.</summary>
+        Fibre,
+        /// <summary>Radio from a mast or transmitter: no line to the building.</summary>
+        Air,
+    }
+
+    /// <summary>
+    /// The technologies of the telecommunications network, wired and over the
+    /// air. Each comes into service in a year and may be switched off in
+    /// another (<see cref="TelecomEras"/>). Part of the save format: append,
+    /// never renumber.
+    /// </summary>
+    public enum TelecomTechnology : byte
+    {
+        None,
+        /// <summary>The telephone over copper: voice only.</summary>
+        Telephone,
+        /// <summary>A modem on the telephone line: 56 kbit/s at best, and the phone is busy meanwhile.</summary>
+        DialUp,
+        /// <summary>ADSL on the telephone line: fast near the exchange, slow and then nothing 5 km out.</summary>
+        Adsl,
+        /// <summary>ADSL2+: up to 24 Mbit/s, still falling with distance.</summary>
+        Adsl2,
+        /// <summary>VDSL: 50 to 100 Mbit/s, but only within about 1.5 km of the exchange (or a street cabinet).</summary>
+        Vdsl,
+        /// <summary>Fibre to the home (GPON): 100 Mbit/s at first, a gigabit later, whatever the distance.</summary>
+        Fibre,
+        /// <summary>Analogue television from a transmitter: picture only, no data, fading with distance.</summary>
+        AnalogTv,
+        /// <summary>Digital terrestrial television (DVB-T): more channels, but it fails abruptly at the edge of its range.</summary>
+        DigitalTv,
+        /// <summary>Television over a broadband line (IPTV), where the line is fast enough.</summary>
+        Iptv,
+        /// <summary>2G (GSM): voice and text, then a trickle of data (GPRS).</summary>
+        Gsm,
+        /// <summary>3G (UMTS, then HSPA): mobile internet, a few Mbit/s shared in the cell.</summary>
+        Umts,
+        /// <summary>4G (LTE): tens of Mbit/s, the cell shared by all in it.</summary>
+        Lte,
+        /// <summary>5G (NR): hundreds of Mbit/s with a large cell capacity, but short range.</summary>
+        Nr,
+    }
+
+    /// <summary>What a technology can do: its speed, its cell, its reach.</summary>
+    public sealed class TelecomTechnologySpec
+    {
+        public TelecomTechnology Technology;
+        public TelecomMedium Medium;
+
+        /// <summary>English, translated when shown.</summary>
+        public string Name;
+
+        /// <summary>Ruleset key (<c>telecom.&lt;key&gt;</c> for the first year, <c>&lt;key&gt;_until</c> for the switch-off).</summary>
+        public string Key;
+
+        /// <summary>Default first year in service and year of switch-off (0: never), European averages.</summary>
+        public int FromYear, UntilYear;
+
+        /// <summary>Most a single premises gets, kbit/s; 0 for broadcast and voice only.</summary>
+        public long PeakKbps;
+
+        /// <summary>Over the air: what one cell carries, kbit/s, shared by the premises using it at the busy hour.</summary>
+        public long CellKbps;
+
+        /// <summary>Over the air: how far a macro mast reaches, metres. Copper: how far from the exchange it works at all.</summary>
+        public int RangeM;
+
+        /// <summary>Broadcast television rather than data.</summary>
+        public bool Television;
+    }
+
+    /// <summary>
+    /// When each telecommunications technology is in service: the defaults
+    /// below (European averages), or the ruleset's <c>telecom</c> table (see
+    /// docs/RULESETS.md). The game date decides what can be built and what
+    /// premises get.
+    /// </summary>
+    public sealed class TelecomEras
+    {
+        static TelecomEras s_Current;
+
+        /// <summary>The eras of the game in progress; <see cref="Default"/> until a ruleset sets them.</summary>
+        public static TelecomEras Current
+        {
+            get => s_Current ??= Default();
+            set => s_Current = value;
+        }
+
+        readonly Dictionary<TelecomTechnology, (int from, int until)> m_Years = new Dictionary<TelecomTechnology, (int, int)>();
+
+        /// <summary>The year the old analogue television transmitters go dark.</summary>
+        public int AnalogSwitchOffYear => Until(TelecomTechnology.AnalogTv);
+
+        public static TelecomEras Default()
+        {
+            var eras = new TelecomEras();
+            foreach (TelecomTechnologySpec spec in Telecom.Specs)
+            {
+                eras.Set(spec.Technology, spec.FromYear, spec.UntilYear);
+            }
+
+            return eras;
+        }
+
+        public TelecomEras Clone()
+        {
+            var copy = new TelecomEras();
+            foreach (KeyValuePair<TelecomTechnology, (int from, int until)> kv in m_Years)
+            {
+                copy.m_Years[kv.Key] = kv.Value;
+            }
+
+            return copy;
+        }
+
+        /// <summary>Sets the first year in service and the year of switch-off (0: never).</summary>
+        public void Set(TelecomTechnology technology, int fromYear, int untilYear) => m_Years[technology] = (fromYear, untilYear);
+
+        public int From(TelecomTechnology technology) => m_Years.TryGetValue(technology, out var y) ? y.from : 0;
+
+        public int Until(TelecomTechnology technology) => m_Years.TryGetValue(technology, out var y) ? y.until : 0;
+
+        /// <summary>In service in <paramref name="year"/>: from its first year until (not including) its switch-off.</summary>
+        public bool Available(TelecomTechnology technology, int year)
+        {
+            if (technology == TelecomTechnology.None || !m_Years.TryGetValue(technology, out var y))
+            {
+                return false;
+            }
+
+            return year >= y.from && (y.until == 0 || year < y.until);
+        }
+    }
+
+    /// <summary>What a premises gets from the telecommunications network.</summary>
+    public struct TelecomAccess
+    {
+        /// <summary>The technology its data comes over, or None.</summary>
+        public TelecomTechnology Data;
+
+        /// <summary>Its data speed at the busy hour, kbit/s.</summary>
+        public long DataKbps;
+
+        /// <summary>How it gets television, or None.</summary>
+        public TelecomTechnology Television;
+
+        /// <summary>It has a telephone (a copper line, or a mobile signal).</summary>
+        public bool Telephone;
+    }
+
+    /// <summary>What the buildings of the city get from the telecommunications network, after a solve.</summary>
+    public struct TelecomTotals
+    {
+        public int Year;
+
+        /// <summary>What people expect of a line this year, kbit/s.</summary>
+        public long ExpectedKbps;
+
+        public int Buildings;
+
+        /// <summary>Buildings whose internet comes over fibre, a telephone line (dial-up or DSL), or a mobile cell.</summary>
+        public int OnFibre, OnCopper, OnMobile;
+
+        /// <summary>Buildings slower than expected (or with nothing), and with no television though it is expected.</summary>
+        public int Short, NoTelevision;
+
+        /// <summary>Buildings watching analogue, digital or broadband television.</summary>
+        public int AnalogTv, DigitalTv, Iptv;
+
+        /// <summary>Sum of every building's speed, kbit/s, for the average.</summary>
+        public long TotalKbps;
+
+        public readonly long AverageKbps => Buildings == 0 ? 0 : TotalKbps / Buildings;
+
+        public void Add(in TelecomAccess a, bool shortOfBroadband, bool noTelevision)
+        {
+            TelecomTechnologySpec spec = Telecom.SpecOf(a.Data);
+            if (a.Data == TelecomTechnology.Fibre) OnFibre++;
+            else if (spec != null && spec.Medium == TelecomMedium.Copper) OnCopper++;
+            else if (spec != null && spec.Medium == TelecomMedium.Air) OnMobile++;
+            if (shortOfBroadband) Short++;
+            if (noTelevision) NoTelevision++;
+            switch (a.Television)
+            {
+                case TelecomTechnology.AnalogTv: AnalogTv++; break;
+                case TelecomTechnology.DigitalTv: DigitalTv++; break;
+                case TelecomTechnology.Iptv: Iptv++; break;
+            }
+
+            TotalKbps += a.DataKbps;
+        }
+    }
+
+    /// <summary>A mast or transmitter in the telecom solve.</summary>
+    public struct TelecomMast
+    {
+        public float X, Z;
+
+        /// <summary>A television transmitter (broadcast only), not a mobile mast.</summary>
+        public bool Television;
+
+        /// <summary>A small cell: 4G and 5G only, a few hundred metres, its own capacity.</summary>
+        public bool SmallCell;
+    }
+
+    /// <summary>One building in the telecom solve.</summary>
+    public struct TelecomPremises
+    {
+        public float X, Z;
+
+        /// <summary>Premises in it (lines it would take).</summary>
+        public long Lines;
+
+        /// <summary>Its fibre line is lit.</summary>
+        public bool Fibre;
+
+        /// <summary>Its copper line works (connected, within the exchange's capacity).</summary>
+        public bool Copper;
+
+        /// <summary>Length of its copper line from the exchange, metres (along the cables).</summary>
+        public long CopperMetres;
+    }
+
+    /// <summary>
+    /// Telecommunications: fibre, copper and the airwaves. Every building takes
+    /// the best data it can get, wired first (fibre, else copper whose speed
+    /// falls with the line's length), else a mobile cell whose capacity its
+    /// users share at the busy hour; television comes from a transmitter in
+    /// range, or over a fast enough line. What counts as enough rises with the
+    /// years (<see cref="ExpectedKbps"/>).
+    /// </summary>
+    public static class Telecom
+    {
+        /// <summary>Share of premises on line at the busy hour, thousandths: what a mobile cell is divided by.</summary>
+        public const int BusyHourPermille = 100;
+
+        /// <summary>How far a small cell reaches, metres, whatever it carries.</summary>
+        public const int SmallCellRangeM = 250;
+
+        /// <summary>A small cell carries this share of a macro cell's capacity, thousandths (fewer antennas, but few users).</summary>
+        public const int SmallCellCapacityPermille = 500;
+
+        /// <summary>A broadband line this fast or faster carries television too (IPTV), kbit/s.</summary>
+        public const long IptvMinKbps = 8_000;
+
+        /// <summary>Within this share of its range analogue television is clean; beyond it the picture fades to snow, thousandths.</summary>
+        public const int AnalogCleanPermille = 700;
+
+        public static readonly IReadOnlyList<TelecomTechnologySpec> Specs = new List<TelecomTechnologySpec>
+        {
+            Spec(TelecomTechnology.Telephone, TelecomMedium.Copper, Translations.Mark("Telephone"), "telephone", 1880, 0, 0, 0, 0),
+            Spec(TelecomTechnology.DialUp, TelecomMedium.Copper, Translations.Mark("Dial-up modem"), "dial_up", 1991, 0, 56, 0, 0),
+            Spec(TelecomTechnology.Adsl, TelecomMedium.Copper, Translations.Mark("ADSL"), "adsl", 1999, 0, 8_000, 0, 5_500),
+            Spec(TelecomTechnology.Adsl2, TelecomMedium.Copper, Translations.Mark("ADSL2+"), "adsl2", 2004, 0, 24_000, 0, 5_500),
+            Spec(TelecomTechnology.Vdsl, TelecomMedium.Copper, Translations.Mark("VDSL"), "vdsl", 2008, 0, 100_000, 0, 1_500),
+            Spec(TelecomTechnology.Fibre, TelecomMedium.Fibre, Translations.Mark("Fibre to the home"), "fibre", 2007, 0, 1_000_000, 0, 20_000),
+            Spec(TelecomTechnology.AnalogTv, TelecomMedium.Air, Translations.Mark("Analogue television"), "analog_tv", 1936, 2012, 0, 0, 60_000, tv: true),
+            Spec(TelecomTechnology.DigitalTv, TelecomMedium.Air, Translations.Mark("Digital terrestrial television (DVB-T)"), "dvb_t", 2009, 0, 0, 0, 40_000, tv: true),
+            Spec(TelecomTechnology.Iptv, TelecomMedium.Fibre, Translations.Mark("Television over broadband"), "iptv", 2006, 0, 0, 0, 0, tv: true),
+            Spec(TelecomTechnology.Gsm, TelecomMedium.Air, Translations.Mark("2G (GSM)"), "gsm", 1991, 0, 40, 200, 8_000),
+            Spec(TelecomTechnology.Umts, TelecomMedium.Air, Translations.Mark("3G (UMTS)"), "umts", 2001, 0, 7_000, 21_000, 3_000),
+            Spec(TelecomTechnology.Lte, TelecomMedium.Air, Translations.Mark("4G (LTE)"), "lte", 2009, 0, 75_000, 300_000, 2_000),
+            Spec(TelecomTechnology.Nr, TelecomMedium.Air, Translations.Mark("5G (NR)"), "nr", 2019, 0, 1_000_000, 3_000_000, 800),
+        };
+
+        static TelecomTechnologySpec Spec(TelecomTechnology t, TelecomMedium m, string name, string key, int from, int until, long peakKbps, long cellKbps, int rangeM, bool tv = false) =>
+            new TelecomTechnologySpec { Technology = t, Medium = m, Name = name, Key = key, FromYear = from, UntilYear = until, PeakKbps = peakKbps, CellKbps = cellKbps, RangeM = rangeM, Television = tv };
+
+        public static TelecomTechnologySpec SpecOf(TelecomTechnology technology)
+        {
+            foreach (TelecomTechnologySpec s in Specs)
+            {
+                if (s.Technology == technology)
+                {
+                    return s;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// What people expect of a line in a year, kbit/s: nothing before the
+        /// web, then a modem, then always-on broadband that keeps getting
+        /// faster. Below it a building counts as without broadband.
+        /// </summary>
+        public static long ExpectedKbps(int year) =>
+            year < 1996 ? 0 : year < 2002 ? 28 : year < 2006 ? 512 : year < 2010 ? 2_000 : year < 2015 ? 8_000 : year < 2020 ? 30_000 : 100_000;
+
+        /// <summary>Whether people expect television at all in a year (once the first transmitters are on the air).</summary>
+        public static bool TelevisionExpected(int year, TelecomEras eras) => year >= eras.From(TelecomTechnology.AnalogTv) + 10;
+
+        /// <summary>Fibre's speed in a year: 100 Mbit/s at first, a gigabit from 2015.</summary>
+        public static long FibreKbps(int year, TelecomEras eras) =>
+            !eras.Available(TelecomTechnology.Fibre, year) ? 0 : year < 2015 ? 100_000 : SpecOf(TelecomTechnology.Fibre).PeakKbps;
+
+        /// <summary>
+        /// A copper line's best speed and the technology giving it: VDSL close
+        /// to the exchange, ADSL2+ or ADSL falling off with length to nothing
+        /// at their reach, else a dial-up modem; voice only before modems.
+        /// </summary>
+        public static (TelecomTechnology technology, long kbps) CopperKbps(int year, long metres, TelecomEras eras)
+        {
+            TelecomTechnology best = eras.Available(TelecomTechnology.Telephone, year) ? TelecomTechnology.Telephone : TelecomTechnology.None;
+            long kbps = 0;
+            void Try(TelecomTechnology t, long k)
+            {
+                if (eras.Available(t, year) && k > kbps)
+                {
+                    best = t;
+                    kbps = k;
+                }
+            }
+
+            Try(TelecomTechnology.DialUp, SpecOf(TelecomTechnology.DialUp).PeakKbps);
+            Try(TelecomTechnology.Adsl, Falloff(SpecOf(TelecomTechnology.Adsl), metres));
+            Try(TelecomTechnology.Adsl2, Falloff(SpecOf(TelecomTechnology.Adsl2), metres));
+            Try(TelecomTechnology.Vdsl, Falloff(SpecOf(TelecomTechnology.Vdsl), metres));
+            return (best, kbps);
+        }
+
+        /// <summary>
+        /// DSL over a line of this length: full speed for the first 300 m,
+        /// then falling in a straight line to an eighth at its reach, and
+        /// nothing beyond.
+        /// </summary>
+        static long Falloff(TelecomTechnologySpec spec, long metres)
+        {
+            const long Full = 300;
+            if (metres > spec.RangeM)
+            {
+                return 0;
+            }
+
+            if (metres <= Full)
+            {
+                return spec.PeakKbps;
+            }
+
+            long span = Math.Max(1, spec.RangeM - Full);
+            long floor = spec.PeakKbps / 8;
+            return spec.PeakKbps - (spec.PeakKbps - floor) * (metres - Full) / span;
+        }
+
+        /// <summary>How far a mast carries a technology, metres (0: it does not carry it).</summary>
+        public static int RangeM(TelecomMast mast, TelecomTechnology technology)
+        {
+            TelecomTechnologySpec spec = SpecOf(technology);
+            if (spec == null || spec.Medium != TelecomMedium.Air || spec.Television != mast.Television)
+            {
+                return 0;
+            }
+
+            if (mast.SmallCell)
+            {
+                return technology == TelecomTechnology.Lte || technology == TelecomTechnology.Nr ? Math.Min(SmallCellRangeM, spec.RangeM) : 0;
+            }
+
+            return spec.RangeM;
+        }
+
+        static readonly TelecomTechnology[] Mobile = { TelecomTechnology.Gsm, TelecomTechnology.Umts, TelecomTechnology.Lte, TelecomTechnology.Nr };
+
+        /// <summary>
+        /// What each premises gets this year. Wired lines first; where a mobile
+        /// cell would do better, the premises goes to the best cell in reach
+        /// (5G before 4G before 3G), and each cell's capacity is shared by its
+        /// users at the busy hour (<see cref="BusyHourPermille"/>), no one
+        /// getting more than the technology's peak. Television comes from the
+        /// nearest transmitter's broadcast in reach, or over a fast line.
+        /// Deterministic: in the order given.
+        /// </summary>
+        public static TelecomAccess[] Solve(int year, IReadOnlyList<TelecomPremises> premises, IReadOnlyList<TelecomMast> masts, TelecomEras eras = null)
+        {
+            eras ??= TelecomEras.Current;
+            var result = new TelecomAccess[premises.Count];
+
+            // Wired.
+            for (int i = 0; i < premises.Count; i++)
+            {
+                TelecomPremises p = premises[i];
+                ref TelecomAccess a = ref result[i];
+                if (p.Fibre && eras.Available(TelecomTechnology.Fibre, year))
+                {
+                    a.Data = TelecomTechnology.Fibre;
+                    a.DataKbps = FibreKbps(year, eras);
+                    a.Telephone = true;
+                }
+                else if (p.Copper)
+                {
+                    (TelecomTechnology t, long kbps) = CopperKbps(year, p.CopperMetres, eras);
+                    a.Telephone = t != TelecomTechnology.None;
+                    if (kbps > 0)
+                    {
+                        a.Data = t;
+                        a.DataKbps = kbps;
+                    }
+                }
+            }
+
+            // Mobile: each premises picks its best cell (mast, technology), if it beats the line.
+            var cell = new (int mast, TelecomTechnology tech)[premises.Count];
+            var users = new Dictionary<(int, TelecomTechnology), long>();
+            for (int i = 0; i < premises.Count; i++)
+            {
+                cell[i] = (-1, TelecomTechnology.None);
+                TelecomPremises p = premises[i];
+                long bestPeak = 0;
+                for (int m = 0; m < masts.Count; m++)
+                {
+                    float dx = masts[m].X - p.X, dz = masts[m].Z - p.Z;
+                    double d = Math.Sqrt(dx * (double)dx + dz * (double)dz);
+                    foreach (TelecomTechnology t in Mobile)
+                    {
+                        int range = RangeM(masts[m], t);
+                        if (range <= 0 || d > range || !eras.Available(t, year))
+                        {
+                            continue;
+                        }
+
+                        result[i].Telephone = true;   // a mobile signal: at least a telephone
+                        long peak = MobilePeakKbps(t, year);
+                        if (peak > bestPeak)
+                        {
+                            bestPeak = peak;
+                            cell[i] = (m, t);
+                        }
+                    }
+                }
+
+                if (cell[i].mast >= 0)
+                {
+                    if (bestPeak <= result[i].DataKbps)
+                    {
+                        cell[i] = (-1, TelecomTechnology.None);
+                        continue;
+                    }
+
+                    users.TryGetValue(cell[i], out long u);
+                    users[cell[i]] = u + Math.Max(1, p.Lines);
+                }
+            }
+
+            for (int i = 0; i < premises.Count; i++)
+            {
+                if (cell[i].mast < 0)
+                {
+                    continue;
+                }
+
+                TelecomTechnology t = cell[i].tech;
+                long capacity = SpecOf(t).CellKbps;
+                if (masts[cell[i].mast].SmallCell)
+                {
+                    capacity = capacity * SmallCellCapacityPermille / 1000;
+                }
+
+                long active = Math.Max(1, (users[cell[i]] * BusyHourPermille + 999) / 1000);
+                long share = Math.Min(MobilePeakKbps(t, year), capacity / active);
+                if (share > result[i].DataKbps)
+                {
+                    result[i].Data = t;
+                    result[i].DataKbps = share;
+                }
+            }
+
+            // Television: a broadcast in reach, else over the line.
+            for (int i = 0; i < premises.Count; i++)
+            {
+                TelecomPremises p = premises[i];
+                for (int m = 0; m < masts.Count; m++)
+                {
+                    if (!masts[m].Television)
+                    {
+                        continue;
+                    }
+
+                    float dx = masts[m].X - p.X, dz = masts[m].Z - p.Z;
+                    double d = Math.Sqrt(dx * (double)dx + dz * (double)dz);
+                    if (eras.Available(TelecomTechnology.DigitalTv, year) && d <= RangeM(masts[m], TelecomTechnology.DigitalTv))
+                    {
+                        result[i].Television = TelecomTechnology.DigitalTv;
+                        break;
+                    }
+
+                    if (eras.Available(TelecomTechnology.AnalogTv, year) && d <= RangeM(masts[m], TelecomTechnology.AnalogTv))
+                    {
+                        result[i].Television = TelecomTechnology.AnalogTv;
+                    }
+                }
+
+                if (result[i].Television == TelecomTechnology.None && eras.Available(TelecomTechnology.Iptv, year) &&
+                    (result[i].Data == TelecomTechnology.Fibre || result[i].Data == TelecomTechnology.Vdsl || result[i].Data == TelecomTechnology.Adsl2) &&
+                    result[i].DataKbps >= IptvMinKbps)
+                {
+                    result[i].Television = TelecomTechnology.Iptv;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>A mobile technology's peak in a year: GSM carries no data before GPRS (2000), 3G is faster once HSPA comes (2006).</summary>
+        public static long MobilePeakKbps(TelecomTechnology technology, int year) => technology switch
+        {
+            TelecomTechnology.Gsm => year < 2000 ? 0 : SpecOf(technology).PeakKbps,
+            TelecomTechnology.Umts => year < 2006 ? 384 : SpecOf(technology).PeakKbps,
+            _ => SpecOf(technology)?.PeakKbps ?? 0,
+        };
+
+        /// <summary>Whether a premises falls short of what people expect of broadband in a year.</summary>
+        public static bool NoBroadband(in TelecomAccess access, int year) => access.DataKbps < ExpectedKbps(year);
+
+        /// <summary>Whether a premises lacks the television people expect in a year.</summary>
+        public static bool NoTelevision(in TelecomAccess access, int year, TelecomEras eras = null) =>
+            access.Television == TelecomTechnology.None && TelevisionExpected(year, eras ?? TelecomEras.Current);
+
+        /// <summary>
+        /// Length of line from the nearest source along a graph's links, metres,
+        /// for every node (long.MaxValue where no source reaches): how far a
+        /// copper pair runs from its exchange.
+        /// </summary>
+        public static long[] LineMetres(UtilityGraph graph)
+        {
+            var dist = new long[graph.Nodes.Count];
+            for (int i = 0; i < dist.Length; i++)
+            {
+                dist[i] = long.MaxValue;
+            }
+
+            var adjacent = new List<(int to, long length)>[dist.Length];
+            for (int i = 0; i < adjacent.Length; i++)
+            {
+                adjacent[i] = new List<(int, long)>();
+            }
+
+            foreach (UtilityGraphLink l in graph.Links)
+            {
+                adjacent[l.A].Add((l.B, Math.Max(0, l.LengthM)));
+                adjacent[l.B].Add((l.A, Math.Max(0, l.LengthM)));
+            }
+
+            var queue = new SortedSet<(long d, int node)>();
+            foreach (UtilitySource s in graph.Sources)
+            {
+                if (dist[s.Node] != 0)
+                {
+                    dist[s.Node] = 0;
+                    queue.Add((0, s.Node));
+                }
+            }
+
+            while (queue.Count > 0)
+            {
+                (long d, int n) = queue.Min;
+                queue.Remove(queue.Min);
+                foreach ((int to, long length) in adjacent[n])
+                {
+                    long next = d + length;
+                    if (next < dist[to])
+                    {
+                        if (dist[to] != long.MaxValue)
+                        {
+                            queue.Remove((dist[to], to));
+                        }
+
+                        dist[to] = next;
+                        queue.Add((next, to));
+                    }
+                }
+            }
+
+            return dist;
+        }
+    }
+}

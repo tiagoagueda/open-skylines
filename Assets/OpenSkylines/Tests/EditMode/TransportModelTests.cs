@@ -36,9 +36,14 @@ namespace OpenSkylines.Tests
         [Test]
         public void TheCatalogueMatchesItsModels()
         {
-            using ModPackage package = ModPackage.Open(PackageFolder(TransportCatalog.StarterPack));
             var errors = new List<string>();
-            Dictionary<string, AssetDefinition> assets = AssetDefinition.ReadAll(package, errors).ToDictionary(a => AssetDefinition.FullId(package.Id, a.Id));
+            var assets = new Dictionary<string, AssetDefinition>();
+            foreach (string pack in new[] { TransportCatalog.StarterPack, TransportCatalog.TransitPack, TransportCatalog.RailwaysPack })
+            {
+                using ModPackage package = ModPackage.Open(PackageFolder(pack));
+                foreach (AssetDefinition a in AssetDefinition.ReadAll(package, errors)) assets[AssetDefinition.FullId(package.Id, a.Id)] = a;
+            }
+
             Assert.That(errors, Is.Empty);
 
             foreach (TransportFacilityType type in TransportCatalog.Types)

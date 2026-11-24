@@ -1010,6 +1010,7 @@ namespace OpenSkylines.Presentation.Tools
                 DisplayUnits.Permille((int)math.round(plan.Grade * 1000f)), DisplayUnits.Permille((int)math.round(plan.MaxGrade * 1000f))),
             RoadPlan.Problem.Water => Translations.T("Cannot run through water here."),
             RoadPlan.Problem.CrossingHeight => Translations.T("Crosses a road at a height where it can neither join nor clear it."),
+            RoadPlan.Problem.LevelCrossing => Translations.T("High-speed lines, metros and third-rail lines cannot cross a street on the level: take one over or under the other."),
             RoadPlan.Problem.Bridge => BridgeProblem(plan.BridgeIssue),
             RoadPlan.Problem.Pier => Translations.T("A bridge's pier stands in the way."),
             RoadPlan.Problem.OutsideMap => Translations.T("Leaves the map."),

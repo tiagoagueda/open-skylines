@@ -15,5 +15,9 @@ namespace OpenSkylines.Core.Networks
         Gas = 6,
         /// <summary>Rainwater from roofs and streets, in storm drains separate from the sewers.</summary>
         Storm = 7,
+        /// <summary>Telephone lines: twisted copper pairs from a telephone exchange (telephone, then dial-up and DSL).</summary>
+        Copper = 8,
+        /// <summary>Radio and television masts: telecommunications over the air, with no lines.</summary>
+        Radio = 9,
     }
 }

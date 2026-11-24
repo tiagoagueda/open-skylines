@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace OpenSkylines.Core.Utilities
 {
-    /// <summary>The ways bad sanitation and flooding reach the people living somewhere.</summary>
+    /// <summary>The ways bad sanitation, flooding and utility outages reach the people living or working somewhere.</summary>
     public enum Nuisance : byte
     {
         /// <summary>Toilets and drains backing up, or sewers that lead nowhere.</summary>
@@ -20,6 +20,21 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Homes off the mains drinking from their own wells on polluted groundwater.</summary>
         DirtyWells,
+
+        /// <summary>No electricity: a tripped line, a rota cut, or no grid at all.</summary>
+        PowerCut,
+
+        /// <summary>No water from the mains, or too little pressure to reach the upper floors (counts half).</summary>
+        WaterCut,
+
+        /// <summary>Cold homes: the gas or district heat a building relies on is cut while it is cold.</summary>
+        HeatCut,
+
+        /// <summary>Internet slower than people expect in the year (see <see cref="Telecom.ExpectedKbps"/>), or none: felt by homes and even more by firms (in land value).</summary>
+        NoBroadband,
+
+        /// <summary>No television: no transmitter in range and no line fast enough to carry it, once television is something everyone has.</summary>
+        NoTelevision,
     }
 
     /// <summary>What living at a place costs a household, from the <see cref="SanitationField"/>.</summary>
@@ -49,7 +64,7 @@ namespace OpenSkylines.Core.Utilities
 
         internal sealed class Cell
         {
-            public long Units, BackedUpUnits, FloodedUnits, DirtyUnits;
+            public long Units, BackedUpUnits, FloodedUnits, DirtyUnits, PowerCutUnits, WaterCutHalfUnits, HeatCutUnits, NoBroadbandUnits, NoTelevisionUnits;
             public long LeakMlPerS;
             public int StreetWater, Overflow;
         }
@@ -75,11 +90,22 @@ namespace OpenSkylines.Core.Utilities
         /// how polluted the groundwater under it is against the limit for
         /// drinking (thousandths; 1000 at the limit).
         /// </summary>
-        public void AddBuilding(float x, float z, int units, bool sewageBackedUp, long leakMlPerS, bool flooded, int wellPollutionPermille)
+        /// <param name="powerCut">Without electricity now.</param>
+        /// <param name="waterCut">0 water as it should be, 1 too little pressure or a short supply, 2 none from the mains.</param>
+        /// <param name="heatCut">Its gas or district heat is cut while it is cold.</param>
+        /// <param name="noBroadband">Its internet is slower than people expect, or it has none.</param>
+        /// <param name="noTelevision">It gets no television.</param>
+        public void AddBuilding(float x, float z, int units, bool sewageBackedUp, long leakMlPerS, bool flooded, int wellPollutionPermille,
+            bool powerCut = false, int waterCut = 0, bool heatCut = false, bool noBroadband = false, bool noTelevision = false)
         {
             Cell c = At(x, z);
             long u = Math.Max(1, units);
             c.Units += u;
+            if (heatCut) c.HeatCutUnits += u;
+            if (noBroadband) c.NoBroadbandUnits += u;
+            if (noTelevision) c.NoTelevisionUnits += u;
+            if (powerCut) c.PowerCutUnits += u;
+            c.WaterCutHalfUnits += u * Math.Max(0, Math.Min(2, waterCut));
             if (sewageBackedUp) c.BackedUpUnits += u;
             if (flooded) c.FloodedUnits += u;
             if (wellPollutionPermille >= 1000) c.DirtyUnits += u;
@@ -141,6 +167,11 @@ namespace OpenSkylines.Core.Utilities
             into[(int)Nuisance.Overflow] = c.Overflow;
             into[(int)Nuisance.Flooding] = Math.Max(c.StreetWater, c.Units == 0 ? 0 : (int)(c.FloodedUnits * 1000 / units));
             into[(int)Nuisance.DirtyWells] = c.Units == 0 ? 0 : (int)(c.DirtyUnits * 1000 / units);
+            into[(int)Nuisance.PowerCut] = c.Units == 0 ? 0 : (int)(c.PowerCutUnits * 1000 / units);
+            into[(int)Nuisance.WaterCut] = c.Units == 0 ? 0 : (int)(c.WaterCutHalfUnits * 500 / units);
+            into[(int)Nuisance.HeatCut] = c.Units == 0 ? 0 : (int)(c.HeatCutUnits * 1000 / units);
+            into[(int)Nuisance.NoBroadband] = c.Units == 0 ? 0 : (int)(c.NoBroadbandUnits * 1000 / units);
+            into[(int)Nuisance.NoTelevision] = c.Units == 0 ? 0 : (int)(c.NoTelevisionUnits * 1000 / units);
         }
     }
 
@@ -156,22 +187,22 @@ namespace OpenSkylines.Core.Utilities
     public sealed class SanitationField
     {
         public const int CellSizeM = 64;
-        public const int NuisanceCount = 5;
+        public const int NuisanceCount = 10;
 
         /// <summary>Seconds for a level to move most of the way up to what happens now, by nuisance.</summary>
-        public static readonly long[] RiseSeconds = { 3_600, 7 * 86_400, 6 * 3_600, 3_600, 7 * 86_400 };
+        public static readonly long[] RiseSeconds = { 3_600, 7 * 86_400, 6 * 3_600, 3_600, 7 * 86_400, 3_600, 3_600, 2 * 3_600, 30 * 86_400, 7 * 86_400 };
 
         /// <summary>Seconds for a level to fade most of the way once the trouble stops, by nuisance.</summary>
-        public static readonly long[] FadeSeconds = { 3 * 86_400, 30 * 86_400, 14 * 86_400, 30 * 86_400, 30 * 86_400 };
+        public static readonly long[] FadeSeconds = { 3 * 86_400, 30 * 86_400, 14 * 86_400, 30 * 86_400, 30 * 86_400, 2 * 86_400, 3 * 86_400, 3 * 86_400, 86_400, 86_400 };
 
         /// <summary>Quality of life points lost at level 1000, by nuisance.</summary>
-        public static readonly int[] QualityAtWorst = { 30, 8, 12, 20, 10 };
+        public static readonly int[] QualityAtWorst = { 30, 8, 12, 20, 10, 25, 25, 20, 4, 3 };
 
-        /// <summary>Health points lost at level 1000, by nuisance (backed-up sewage, seepage and dirty wells spread disease).</summary>
-        public static readonly int[] HealthAtWorst = { 12, 4, 4, 3, 15 };
+        /// <summary>Health points lost at level 1000, by nuisance (backed-up sewage, seepage and dirty wells spread disease; without water people cannot wash).</summary>
+        public static readonly int[] HealthAtWorst = { 12, 4, 4, 3, 15, 3, 8, 6, 0, 0 };
 
         /// <summary>Land value lost at level 1000, thousandths, by nuisance.</summary>
-        public static readonly int[] LandValueAtWorst = { 200, 80, 120, 250, 60 };
+        public static readonly int[] LandValueAtWorst = { 200, 80, 120, 250, 60, 150, 150, 100, 60, 10 };
 
         /// <summary>Land value never drops below this share, thousandths.</summary>
         public const int LandValueFloorPermille = 400;

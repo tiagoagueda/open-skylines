@@ -22,6 +22,8 @@ namespace OpenSkylines.Core.Roads
         Wires,
         /// <summary>Charge points at the kerb.</summary>
         Chargers,
+        /// <summary>A railway: formation, ballast, sleepers, rails and its electrification, at the rail rules' price per track metre.</summary>
+        Railway,
     }
 
     /// <summary>
@@ -98,6 +100,7 @@ namespace OpenSkylines.Core.Roads
             RoadCostItem.TramTrack => Translations.Mark("Tram track"),
             RoadCostItem.Wires => Translations.Mark("Overhead wires"),
             RoadCostItem.Chargers => Translations.Mark("Charge points"),
+            RoadCostItem.Railway => Translations.Mark("Railway"),
             _ => Translations.Mark("Paving"),
         };
 
@@ -109,6 +112,7 @@ namespace OpenSkylines.Core.Roads
             RoadCostItem.TramTrack => "tram-front",
             RoadCostItem.Wires => "cable-car",
             RoadCostItem.Chargers => "battery-charging",
+            RoadCostItem.Railway => "train-front",
             _ => "construction",
         };
     }

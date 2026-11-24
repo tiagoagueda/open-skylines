@@ -225,6 +225,79 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TerracePlotsAreCutToTheHousesSoTheyTouchAndRowsEndWithEndHouses()
+        {
+            ZoneCatalog.Set(new[] { Blocks(0) }, null);
+            using TerrainMap map = ZonedMap(ZoneCatalog.Zones[0]);
+            var roads = new RoadEdgeList();
+            roads.AddStraight(new float3(-100f, 10f, 0f), new float3(100f, 10f, 0f));
+            var widths = new PlotWidths { Any = new[] { 5.5f }, EndLeft = new[] { 6.5f }, EndRight = new[] { 6.5f } };
+            var layout = new PlotLayout();
+            MapDefinition d = map.Definition;
+            layout.Build(roads, p => map.Zoning.At(p), ZoneCatalog.FromValue, null, new float4(d.Min, d.Max), 7u, _ => widths);
+
+            foreach (float side in new[] { 1f, -1f })
+            {
+                List<Plot> row = layout.Plots.Where(p => math.sign(p.Area.Centre.y) == side).OrderBy(p => p.Area.Centre.x).ToList();
+                Assert.That(row.Count, Is.GreaterThan(20));
+                for (int i = 1; i < row.Count; i++)
+                {
+                    float gap = (row[i].Area.Centre.x - row[i].Frontage * 0.5f) - (row[i - 1].Area.Centre.x + row[i - 1].Frontage * 0.5f);
+                    Assert.That(gap, Is.EqualTo(0f).Within(0.02f), "terrace plots touch");
+                }
+
+                for (int i = 1; i + 1 < row.Count; i++)
+                {
+                    Assert.That(row[i].Frontage, Is.EqualTo(5.5f).Within(0.01f), "a house's own width, under the zone's 12 m minimum");
+                    Assert.That(row[i].Ends, Is.EqualTo(PlotEnds.None), "neighbours on both sides");
+                }
+
+                Assert.That(row[0].Frontage, Is.EqualTo(6.5f).Within(0.01f), "the row starts with an end house");
+                Assert.That(row[row.Count - 1].Frontage, Is.EqualTo(6.5f).Within(0.01f), "and ends with one");
+                // Seen from the street, north of the road (facing south) west is on the left.
+                PlotEnds west = side > 0 ? PlotEnds.OpenLeft : PlotEnds.OpenRight, east = side > 0 ? PlotEnds.OpenRight : PlotEnds.OpenLeft;
+                Assert.That(row[0].Ends & (west | east), Is.EqualTo(west), "open on its outer side only");
+                Assert.That(row[row.Count - 1].Ends & (west | east), Is.EqualTo(east));
+            }
+        }
+
+        [Test]
+        public void PlotsBesideACrossStreetAreCornerPlots()
+        {
+            ZoneCatalog.Set(new[] { Blocks(0) }, null);
+            using TerrainMap map = ZonedMap(ZoneCatalog.Zones[0]);
+            var roads = new RoadEdgeList();
+            roads.AddStraight(new float3(-150f, 10f, 0f), new float3(150f, 10f, 0f));
+            roads.AddStraight(new float3(0f, 10f, -150f), new float3(0f, 10f, 150f));
+            PlotLayout layout = LayOut(map, roads);
+
+            List<Plot> corners = layout.Plots.Where(p => (p.Ends & (PlotEnds.CornerLeft | PlotEnds.CornerRight)) != 0).ToList();
+            Assert.That(corners.Count, Is.GreaterThanOrEqualTo(4), "plots at the crossing");
+            foreach (Plot p in corners)
+            {
+                Assert.That(math.min(math.abs(p.Area.Centre.x), math.abs(p.Area.Centre.y)), Is.LessThan(30f), "only beside the other street");
+                bool left = (p.Ends & PlotEnds.CornerLeft) != 0;
+                Assert.That(p.Ends & (left ? PlotEnds.OpenLeft : PlotEnds.OpenRight), Is.Not.EqualTo(PlotEnds.None), "a corner is an open side");
+            }
+
+            Assert.That(layout.Plots.Any(p => p.Ends == PlotEnds.None), Is.True, "the plots between are not");
+        }
+
+        [Test]
+        public void ModelsGoWhereInARowTheyWereMadeFor()
+        {
+            Assert.That(PackBuildings.Rank("", PlotEnds.None, attached: true), Is.EqualTo(1), "anywhere");
+            Assert.That(PackBuildings.Rank("middle", PlotEnds.None, true), Is.EqualTo(0), "between neighbours");
+            Assert.That(PackBuildings.Rank("middle", PlotEnds.OpenLeft, true), Is.EqualTo(2), "a party wall showing: only if nothing else");
+            Assert.That(PackBuildings.Rank("end-left", PlotEnds.OpenLeft, true), Is.EqualTo(0));
+            Assert.That(PackBuildings.Rank("end-left", PlotEnds.OpenRight, true), Is.EqualTo(-1), "its gable would face the neighbour");
+            Assert.That(PackBuildings.Rank("corner-right", PlotEnds.OpenRight | PlotEnds.CornerRight, true), Is.EqualTo(0));
+            Assert.That(PackBuildings.Rank("corner-right", PlotEnds.OpenRight, true), Is.EqualTo(-1), "an end without a street");
+            Assert.That(PackBuildings.Rank("end-left", PlotEnds.OpenLeft, attached: false), Is.EqualTo(-1), "detached zones take free-standing models only");
+            Assert.That(PackBuildings.Rank("", PlotEnds.OpenLeft, attached: false), Is.EqualTo(1));
+        }
+
+        [Test]
         public void PlotsLineBothSidesOfAStraightRoad()
         {
             ZoneCatalog.Set(new[] { Houses(0) }, null);

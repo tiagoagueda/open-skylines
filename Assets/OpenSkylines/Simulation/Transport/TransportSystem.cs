@@ -118,7 +118,7 @@ namespace OpenSkylines.Simulation.Transport
 
                 var input = new BusLineInput
                 {
-                    Powered = TractionPower.IsPowered(line.Depot),
+                    Powered = DepotPowered(em, line.Depot),
                     Number = line.Number,
                     Shape = (LineShape)line.Shape,
                     Timetable = TransportEditor.TimetableOf(em, e, line),
@@ -168,6 +168,11 @@ namespace OpenSkylines.Simulation.Transport
                     }
 
                     m_LineDepot[line.Number] = line.Depot;
+                    if (OnNationalGrid(em, line.Depot))
+                    {
+                        continue; // Fed by the railway's own substations, not the city's network.
+                    }
+
                     BusService.Line running = Buses.LineByNumber(line.Number);
                     int out_ = running == null || running.HeadwayNow <= 0 ? 0 : running.Runs.Count;
                     long watts = Traction.LineWatts(type, out_);
@@ -186,9 +191,22 @@ namespace OpenSkylines.Simulation.Transport
 
             foreach (KeyValuePair<int, Entity> kv in m_LineDepot)
             {
-                Buses.SetPowered(kv.Key, TractionPower.IsPowered(kv.Value));
+                Buses.SetPowered(kv.Key, DepotPowered(em, kv.Value));
             }
         }
+
+        /// <summary>
+        /// Whether a depot's trains draw on the national grid: a train depot of
+        /// a railway the state or region runs, fed by its own traction
+        /// substations rather than the city's network.
+        /// </summary>
+        static bool OnNationalGrid(EntityManager em, Entity depot) =>
+            em.HasComponent<TransportFacility>(depot) &&
+            TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString())?.Kind == TransportFacilityKind.RailDepot &&
+            TransportRules.Current.RailOwner != TransportOwner.Municipal;
+
+        /// <summary>Whether a depot's lines have power: the national grid's for the state's railways, else its feed from the city's network.</summary>
+        static bool DepotPowered(EntityManager em, Entity depot) => OnNationalGrid(em, depot) || TractionPower.IsPowered(depot);
 
         readonly List<(string line, long cents)> m_Income = new List<(string, long)>();
         readonly List<(string line, long cents)> m_Costs = new List<(string, long)>();

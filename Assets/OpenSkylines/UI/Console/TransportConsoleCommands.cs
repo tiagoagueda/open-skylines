@@ -32,7 +32,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "bus",
-                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | remove",
+                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot|rail-depot|station | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | remove",
                 Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type, stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms.",
                 Run = Bus,
             });
@@ -86,7 +86,13 @@ namespace OpenSkylines.UI
                 case "place":
                 {
                     string what = args.Length > 1 ? args[1].ToLowerInvariant() : "stop";
-                    return Place(what == "tram" || what == "tram-depot" ? "tram.depot" : "bus." + what, 0);
+                    return Place(what switch
+                    {
+                        "tram" or "tram-depot" => "tram.depot",
+                        "rail-depot" or "train-depot" => "rail.depot",
+                        "station" or "rail-station" => "rail.station",
+                        _ => "bus." + what,
+                    }, 0);
                 }
                 case "line":
                     return NewLine(args);
@@ -159,7 +165,7 @@ namespace OpenSkylines.UI
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove.");
+                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove.");
             }
         }
 

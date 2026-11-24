@@ -71,13 +71,36 @@ namespace OpenSkylines.Core.Roads
             return q;
         }
 
-        /// <summary>The price of building <paramref name="metres"/> of this road (earthworks and viaducts apart).</summary>
-        public static RoadCostEstimate Build(CrossSection section, double metres) =>
-            RoadCostRules.Current.Build(Quantities(section, metres));
+        /// <summary>
+        /// The price of building <paramref name="metres"/> of this road (earthworks
+        /// and viaducts apart). A railway is priced by the rail rules per track
+        /// metre, its electrification included, with the pipes and cables under it.
+        /// </summary>
+        public static RoadCostEstimate Build(CrossSection section, double metres)
+        {
+            if (section?.Id == RailSections.GaugeChangerId)
+            {
+                RoadCostEstimate changer = new RoadCostEstimate();
+                changer.Add(RoadCostItem.Railway, (long)Math.Round(RailSections.GaugeChangerCentsPerMetre * Math.Max(0.0, metres)));
+                return changer;
+            }
 
-        /// <summary>The price of keeping <paramref name="metres"/> of this road for a year.</summary>
-        public static RoadCostEstimate UpkeepPerYear(CrossSection section, double metres) =>
-            RoadCostRules.Current.UpkeepPerYear(Quantities(section, metres));
+            Rail.RailCrossSection rail = RailSections.RailOf(section);
+            if (rail == null) return RoadCostRules.Current.Build(Quantities(section, metres));
+            RoadCostEstimate e = RoadCostRules.Current.Build(Quantities(new CrossSection().WithModulesOf(section), metres));
+            e.Add(RoadCostItem.Railway, (long)Math.Round(Rail.RailRules.Current.CostPerMetreCents(rail) * Math.Max(0.0, metres)));
+            return e;
+        }
+
+        /// <summary>The price of keeping <paramref name="metres"/> of this road (or railway) for a year.</summary>
+        public static RoadCostEstimate UpkeepPerYear(CrossSection section, double metres)
+        {
+            Rail.RailCrossSection rail = RailSections.RailOf(section);
+            if (rail == null) return RoadCostRules.Current.UpkeepPerYear(Quantities(section, metres));
+            RoadCostEstimate e = RoadCostRules.Current.UpkeepPerYear(Quantities(new CrossSection().WithModulesOf(section), metres));
+            e.Add(RoadCostItem.Railway, (long)Math.Round(Rail.RailRules.Current.UpkeepPerKmCents(rail) * Math.Max(0.0, metres) / 1000.0));
+            return e;
+        }
 
         /// <summary>The price of rebuilding <paramref name="metres"/> of road from one cross-section to another.</summary>
         public static RoadCostEstimate Upgrade(CrossSection from, CrossSection to, double metres)
@@ -96,8 +119,12 @@ namespace OpenSkylines.Core.Roads
             return RoadCostRules.Current.Upgrade(Quantities(from, metres), Quantities(to, metres), layoutChanged);
         }
 
+        /// <summary>Who owns roads like this, or for a railway, lines of its kind (the ruleset's <c>networks.rail</c>).</summary>
         public static TransportOwner OwnerOf(CrossSection section) =>
-            RoadCostRules.Current.OwnerOf(section?.Class ?? RoadClass.Local);
+            section?.Id == RailSections.GaugeChangerId ? Rail.RailRules.Current.OwnerOf(Rail.RailKind.HighSpeed)
+            : RailSections.RailOf(section) is Rail.RailCrossSection rail
+                ? Rail.RailRules.Current.OwnerOf(rail.Kind)
+                : RoadCostRules.Current.OwnerOf(section?.Class ?? RoadClass.Local);
 
         /// <summary>True when roads like this are the state's: only the central government (god mode) builds, changes or removes them.</summary>
         public static bool IsState(CrossSection section) => OwnerOf(section) == TransportOwner.State;

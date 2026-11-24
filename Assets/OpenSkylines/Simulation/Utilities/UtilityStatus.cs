@@ -110,6 +110,18 @@ namespace OpenSkylines.Simulation.Utilities
         public static int HighPressure;
         public static int Short;
 
+        /// <summary>Gas (watts burned), district heat (watts of heat) and fibre (premises lit), as for power.</summary>
+        public static UtilityTotals Gas, Heat, Fibre;
+
+        /// <summary>Telephone lines (pairs in use), as for fibre.</summary>
+        public static UtilityTotals Copper;
+
+        /// <summary>What buildings get from the telecommunications network as a whole: by technology, speed and television.</summary>
+        public static TelecomTotals Telecom;
+
+        /// <summary>Buildings whose gas or district heat is cut while it is cold enough to need it.</summary>
+        public static int HeatCut;
+
         public static UtilityTotals Sewage;
         public static UtilityTotals Storm;
 
@@ -161,6 +173,9 @@ namespace OpenSkylines.Simulation.Utilities
             ChargerPower.Clear();
             Sewage = default;
             Storm = default;
+            Gas = Heat = Fibre = Copper = default;
+            Telecom = default;
+            HeatCut = 0;
             SewageBackedUp = SewageNoOutlet = FloodedBuildings = 0;
             SewageTreated = SewageOverflow = SewageLeaking = StormRunoff = StormBackedUp = 0;
             WellsLow = WellsPolluted = WellsClosed = WellsDry = 0;

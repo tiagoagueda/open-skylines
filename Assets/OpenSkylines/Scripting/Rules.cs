@@ -74,6 +74,7 @@ namespace OpenSkylines.Scripting
             Current = ruleset;
             ImposedByScenario = imposedByScenario;
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
+            Core.Utilities.TelecomEras.Current = ruleset?.Telecom?.Clone();
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
             Core.Rail.RailRules.Current = ruleset == null ? null : RailRulesOf(ruleset);
             Core.Roads.RoadCostRules.Current = ruleset == null ? null : RoadCostRulesOf(ruleset);
@@ -178,6 +179,7 @@ namespace OpenSkylines.Scripting
             rules.ParkingOwner = Owner(Core.Transport.TransportFacilityKind.SurfaceParking);
             rules.BusOwner = Owner(Core.Transport.TransportFacilityKind.BusDepot);
             rules.TramOwner = Owner(Core.Transport.TransportFacilityKind.TramDepot);
+            rules.RailOwner = Owner(Core.Transport.TransportFacilityKind.RailDepot);
             return rules;
         }
 
@@ -212,6 +214,7 @@ namespace OpenSkylines.Scripting
             ImposedByScenario = false;
             GodMode = false;
             Core.Utilities.UtilityRules.Current = null;
+            Core.Utilities.TelecomEras.Current = null;
             Core.Transport.TransportRules.Current = null;
             Core.Rail.RailRules.Current = null;
             Core.Roads.RoadCostRules.Current = null;
