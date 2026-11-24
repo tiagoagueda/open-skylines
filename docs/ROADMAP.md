@@ -63,7 +63,7 @@ this file supersedes its ordering from milestone 2 on.
 
 ## Systems
 
-Detailed designs live in [docs/design](design/): [networks](design/NETWORKS.md), [economy](design/ECONOMY.md), [politics](design/POLITICS.md), [people](design/PEOPLE.md), [land and buildings](design/LAND.md), [underground](design/UNDERGROUND.md), [environment](design/ENVIRONMENT.md), [player experience](design/PLAYER.md).
+Detailed designs live in [docs/design](design/): [networks](design/NETWORKS.md), [economy](design/ECONOMY.md), [politics](design/POLITICS.md), [people](design/PEOPLE.md), [land and buildings](design/LAND.md), [underground](design/UNDERGROUND.md), [environment](design/ENVIRONMENT.md), [dams](design/DAMS.md), [player experience](design/PLAYER.md).
 
 Each system below lists what it is, what it needs first (**needs**), and the
 pieces that make it up. Names in **bold** are other systems in this list.
@@ -112,6 +112,14 @@ pieces that make it up. Names in **bold** are other systems in this list.
 ### Map and ground
 
 - Done: layer 0, layer 1, streaming, Copernicus import, OSM water.
+- **Walls, quays and canals (noted 24 November 2026).** Retaining walls
+  that hold a step in the ground instead of a slope; flood walls and levees
+  with a crest the flood simulation respects (overtopping, breaches, gates,
+  pumps); quays at a depth that sets what can moor; and canals the player
+  digs at a chosen width and depth, either navigable (boats by size, locks,
+  bridges keeping navigation clearance) or not (drainage, irrigation, mill
+  races, storm channels), filling from and flowing into the water network
+  (#38).
 - **Land-use plan layer** (*Plan local d'urbanisme*). Per-map zones that say
   what may be built where: residential, commercial, industrial by intensity
   and pollution class, agricultural, natural, protected nature reserve.
@@ -276,6 +284,27 @@ underground. One shared network framework, many utility types.
   panels on their roofs: less electricity from the grid by day, and no
   heating demand at all (no gas, no district heat, no electric heating).
   Spreads from the 2000s as panels get cheaper (#36).
+- **Solar power plants (noted 24 November 2026).** The player draws the site
+  as a polygon; a service building on a road or service road holds the
+  transformer that links it to the grid. Rows of panels are laid out from the
+  terrain, facing the sun and spaced against shading. Output follows the
+  location, the sun and cloud, and the number of panels; cost and upkeep
+  scale with the panels, and redrawing the site lays them out again (#42).
+- **Wind farms, on land and offshore (noted 24 November 2026).** Each turbine
+  is placed one by one, offshore models bigger and more powerful than
+  onshore ones; each farm has one service building with the
+  transformer to the grid, on land even for an offshore farm. Underground
+  (or sea-bed) cables link the turbines to it. Output follows the wind at hub
+  height, hour by hour (#43).
+- **Dams and reservoirs (noted 24 November 2026).** One dam tool: the player
+  draws the wall across a valley and picks its height; the type (embankment,
+  gravity, arch, weir) comes from the site's geology and shape. Purposes are
+  parts added to the dam, in any mix: hydropower (run-of-river, storage,
+  pumped storage), drinking water, irrigation, flood control. The reservoir
+  is a water account (river inflow from its catchment, releases,
+  evaporation, a minimum flow downstream) whose level is drawn on the map.
+  Flooded land, homes and roads are bought, resettled or moved, through
+  politics. Real maps' dams work. See [dams](design/DAMS.md) (#392 to #401).
 
 ### People and city life
 

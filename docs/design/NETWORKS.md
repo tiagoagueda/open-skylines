@@ -153,6 +153,11 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
     messenger 6.7 m) and tram track.
   - **Tool:** the Tracks menu draws tram track and the default double-track
     line of each rail kind; `road <rail preset id>` picks any rail preset.
+    A railway is laid out for its own kind's running side, not the road's
+    (`RoadPresets.Get(id, TrafficSides)`): heavy and commuter rail on the
+    left track by default while cars keep right, light rail and metro on
+    theirs. Tram track is laid out for the road side and turned to the
+    trams' side by the lane network.
     `-osraildemo` lays a railway with a level crossing and a branch, and
     tram track carrying on from a tram street.
   - Since: single and reversible tracks are worked both ways, rails run
@@ -302,7 +307,9 @@ framework.
   reach the map as outside supply at connection points (substations,
   bulk water mains). Local distribution is municipal, run directly or
   handed to a concessionaire. The player can build municipal generation
-  (solar, waste-to-energy, small hydro) and municipal water sources.
+  (solar, waste-to-energy, small hydro) and municipal water sources. Dams
+  and reservoirs, for power, water and irrigation, are designed in
+  [dams](DAMS.md).
 
 ### Drawing networks (decided 19 November 2026)
 

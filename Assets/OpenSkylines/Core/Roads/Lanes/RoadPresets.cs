@@ -72,6 +72,29 @@ namespace OpenSkylines.Core.Roads.Lanes
             return section == null || side == TrafficSide.Right ? section : section.Mirrored();
         }
 
+        /// <summary>
+        /// A copy of a preset laid out for the game's traffic sides, each network
+        /// keeping its own: a railway its kind's side (heavy and commuter rail the
+        /// heavy-rail side, light rail and metro theirs), so heavy rail runs on the
+        /// left track by default while cars keep right. Roads and tram track are
+        /// laid out for the road side; the lane network then turns tram tracks to
+        /// the trams' own side (<see cref="LaneNetworkBuilder"/>), so they are not
+        /// mirrored for it here as well.
+        /// </summary>
+        public static CrossSection Get(string id, TrafficSides sides)
+        {
+            if (id == null) return null;
+            if (s_Registered.ContainsKey(id))
+            {
+                return Get(id, sides.Road);
+            }
+
+            // The gauge changer joins main lines: it runs on the heavy-rail side.
+            if (id == RailSections.GaugeChangerId) return Get(id, sides.HeavyRail);
+            Rail.RailCrossSection rail = Rail.RailPresets.Get(id, sides);
+            return rail == null ? null : RailSections.FromRail(rail);
+        }
+
         /// <summary>Adds or replaces a preset (packages loaded later win). Returns the problems that stopped it, if any.</summary>
         public static List<string> Register(CrossSection section)
         {

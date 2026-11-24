@@ -69,6 +69,47 @@ namespace OpenSkylines.Tests
             Assert.That(RoadCosts.OwnerOf(rail), Is.EqualTo(RailRules.Current.OwnerOf(RailKind.Commuter)));
         }
 
+        /// <summary>Which side of the centre line the track carrying trains forwards lies on: +1 right, -1 left.</summary>
+        static int ForwardTrackSide(CrossSection s, LaneType type)
+        {
+            for (int i = 0; i < s.Lanes.Count; i++)
+            {
+                if (s.Lanes[i].Type == type && s.Lanes[i].Direction == LaneDirection.Forward)
+                {
+                    return System.Math.Sign(s.LaneOffset(i));
+                }
+            }
+
+            return 0;
+        }
+
+        [Test]
+        public void ARailwayLaidFromTheMenuKeepsItsOwnSideNotTheRoads()
+        {
+            var sides = Core.Setup.TrafficSides.Default; // cars on the right, heavy rail on the left track
+            int right = ForwardTrackSide(RoadPresets.Get(Commuter), LaneType.Rail);
+            Assume.That(right, Is.Not.Zero);
+            Assert.That(ForwardTrackSide(RoadPresets.Get(Commuter, sides), LaneType.Rail), Is.EqualTo(-right),
+                "commuter rail runs on the heavy-rail side, the left track, while cars keep right");
+
+            sides.HeavyRail = Core.Setup.TrafficSide.Right;
+            Assert.That(ForwardTrackSide(RoadPresets.Get(Commuter, sides), LaneType.Rail), Is.EqualTo(right));
+
+            // The road's side does not move the railway.
+            sides.Road = Core.Setup.TrafficSide.Left;
+            Assert.That(ForwardTrackSide(RoadPresets.Get(Commuter, sides), LaneType.Rail), Is.EqualTo(right));
+        }
+
+        [Test]
+        public void TramTrackIsLaidForTheRoadSideAndTurnedByTheLaneNetworkOnce()
+        {
+            var sides = Core.Setup.TrafficSides.Default;
+            sides.Tram = Core.Setup.TrafficSide.Left;
+            // Not mirrored for the trams here: the lane network turns tram tracks to their side.
+            Assert.That(ForwardTrackSide(RoadPresets.Get(RoadPresets.TramTrack, sides), LaneType.LightRail),
+                Is.EqualTo(ForwardTrackSide(RoadPresets.Get(RoadPresets.TramTrack), LaneType.LightRail)));
+        }
+
         [Test]
         public void WhereARailwayCrossesARoadTheRoadGivesWay()
         {

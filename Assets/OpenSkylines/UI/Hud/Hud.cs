@@ -538,7 +538,8 @@ namespace OpenSkylines.UI
             bool OnTrack() => RoadTool.Section != null && RoadTool.Section.Network != TrackNetwork.Road;
             void Pick(string presetId)
             {
-                CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
+                // Each network keeps its own side: a railway its kind's, tram track the trams'.
+                CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides);
                 if (chosen == null) return;
                 RoadTool.Section = chosen;
                 if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze) road.SetMode(RoadTool.Mode.StraightRoad);

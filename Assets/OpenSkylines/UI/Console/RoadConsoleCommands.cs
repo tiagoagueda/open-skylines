@@ -209,7 +209,7 @@ namespace OpenSkylines.UI
             if (next == null)
             {
                 string id = args[0].Contains('.') ? args[0] : "core." + args[0];
-                CrossSection preset = RoadPresets.Get(id, GameSetup.Current.TrafficSides.Road);
+                CrossSection preset = RoadPresets.Get(id, GameSetup.Current.TrafficSides);
                 if (preset == null)
                 {
                     return Translations.T("No such preset or change. Try: road list");

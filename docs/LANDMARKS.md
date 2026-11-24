@@ -102,7 +102,7 @@ are marked †.
 | 102 | Ponte de São João (railway, concrete box girder) ★ | Porto | PT | 1 028 m, main span 250 m | bridge |
 | 35 | Puente del Alamillo (cable-stayed) ★ | Seville | ES | pylon 142 m | bridge |
 | 36 | Aqueduct of Segovia ★ | Segovia | ES | 28 m high | bridge |
-| 37 | Tower Bridge | London | UK | 244 m, towers 65 m | bridge |
+| 37 | Tower Bridge (bascule, #40) | London | UK | 244 m, towers 65 m | bridge |
 | 38 | Forth Bridge (cantilever) | Queensferry | UK | 2 528 m | bridge |
 | 39 | Humber Bridge | Hull | UK | 2 220 m | bridge |
 | 40 | Øresund Bridge | Copenhagen–Malmö | DK/SE | 7.8 km, pylons 204 m | bridge |
