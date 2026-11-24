@@ -63,8 +63,42 @@ namespace OpenSkylines.Editor
             return null;
         }
 
+        /// <summary>The game's icon (Branding/Icon/png/icon-1024.png), embedded in every build's executable.</summary>
+        public const string AppIconPath = "Assets/OpenSkylines/Branding/AppIcon.png";
+
+        /// <summary>
+        /// Makes the app icon the player's default icon, so the executable, the
+        /// window and the taskbar show it on every platform. Also in the
+        /// project settings; set here as well so a build from the command line
+        /// or CI never goes out with Unity's icon.
+        /// </summary>
+        public static void ApplyAppIcon()
+        {
+            if (AssetImporter.GetAtPath(AppIconPath) is TextureImporter importer &&
+                (importer.textureType != TextureImporterType.Default || !importer.alphaIsTransparency ||
+                 importer.textureCompression != TextureImporterCompression.Uncompressed || importer.mipmapEnabled))
+            {
+                importer.textureType = TextureImporterType.Default;
+                importer.alphaIsTransparency = true;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.mipmapEnabled = false;
+                importer.maxTextureSize = 1024;
+                importer.SaveAndReimport();
+            }
+
+            var icon = AssetDatabase.LoadAssetAtPath<Texture2D>(AppIconPath);
+            if (icon == null)
+            {
+                Debug.LogError($"OpenSkylines: no app icon at {AppIconPath}");
+                return;
+            }
+
+            PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, UnityEditor.IconKind.Any);
+        }
+
         static void Build(BuildTarget target, string path)
         {
+            ApplyAppIcon();
             var options = new BuildPlayerOptions
             {
                 scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),

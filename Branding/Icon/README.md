@@ -23,17 +23,17 @@ original and released under the project's MIT licence.
 2. Run `python3 Tools/icon/export_icons.py` to regenerate every PNG, ICO and
    ICNS file. It needs `rsvg-convert` (librsvg) and Pillow.
 
-## Still to do in Unity
+## In the game
 
-The icon is not wired into the Unity build yet, because that needs the
-editor. When someone next has the project open:
+`png/icon-1024.png` is copied to `Assets/OpenSkylines/Branding/AppIcon.png`
+(uncompressed, alpha is transparency, no mipmaps) and is the player's Default
+Icon in the project settings, so Unity builds it into the executable, the
+window and the taskbar on every platform. The build script
+(`Assets/OpenSkylines/Editor/PlayerBuild.cs`, `ApplyAppIcon`) sets it again
+before each build, so command-line and CI builds carry it too. After changing
+the icon, copy the new `png/icon-1024.png` over `AppIcon.png`.
 
-1. Copy `png/icon-1024.png` to `Assets/OpenSkylines/Branding/AppIcon.png`
-   (Texture Type: Default, sRGB, Alpha is Transparency, no compression,
-   Max Size 1024).
-2. Project Settings > Player > Icon: set it as the Default Icon, and leave the
-   per-platform overrides on that default unless a platform looks wrong.
-3. Linux packaging can install `linux/hicolor/` into
-   `/usr/share/icons/hicolor/` with a `.desktop` file using `Icon=openskylines`.
-   On macOS, Unity builds its own `.icns` from the texture; the one here is for
-   installers and the standalone asset editor.
+Linux packaging can install `linux/hicolor/` into `/usr/share/icons/hicolor/`
+with a `.desktop` file using `Icon=openskylines`. On macOS, Unity builds its
+own `.icns` from the texture; the one here is for installers and the
+standalone asset editor.

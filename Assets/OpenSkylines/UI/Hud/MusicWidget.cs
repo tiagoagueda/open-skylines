@@ -5,51 +5,67 @@ using UnityEngine.UIElements;
 namespace OpenSkylines.UI
 {
     /// <summary>
-    /// The music player on the top bar: previous, play or pause, next. They
-    /// play the game's music, or the music another app plays when the Music
-    /// tab's source says so (<see cref="SystemMedia"/>); the badge on the left
-    /// shows which (a note, or headphones). The track's name, and the app's,
-    /// are in the tooltip; the game's whole playlist is in the settings' Music
-    /// tab. Hidden when there is nothing to control.
+    /// The music on the top bar: one button, a note for the game's music or
+    /// headphones when another app's music is in control (<see cref="SystemMedia"/>,
+    /// as the Music tab's source says). Clicking it opens a mini player beside
+    /// it with what is playing and previous, play or pause, and next; clicking
+    /// again closes it. It stays as it was left for the rest of the session.
+    /// The game's whole playlist is in the settings' Music tab. Hidden when
+    /// there is nothing to control.
     /// </summary>
     public static class MusicWidget
     {
+        /// <summary>Whether the mini player is open, kept while the game runs (the bar is rebuilt on a new game).</summary>
+        static bool s_Open;
+
         public static VisualElement Build()
         {
             MusicPlayer player = MusicPlayer.Instance;
             var section = Ui.Box("os-topbar-section", "os-music");
-            var badge = new Icon(IconKind.Music);
-            badge.AddToClassList("os-music-note");
-            section.Add(badge);
 
-            // The controls follow the source at the moment of the click.
-            section.Add(Ui.IconButton(IconKind.Previous, "Previous track", MusicControls.Previous));
+            var badge = new Icon(IconKind.Music);
+            var toggle = new Button();
+            toggle.AddToClassList("os-icon-button");
+            toggle.Add(badge);
+            section.Add(toggle);
+
+            // The mini player: what is playing, then the controls, which follow the source at the moment of the click.
+            var mini = Ui.Box("os-music-mini");
+            var title = Ui.Raw(string.Empty, "os-music-title");
+            mini.Add(title);
+            mini.Add(Ui.IconButton(IconKind.Previous, "Previous track", MusicControls.Previous));
             var playIcon = new Icon(IconKind.Pause);
             var play = new Button(MusicControls.PlayPause);
             play.AddToClassList("os-icon-button");
             play.Add(playIcon);
-            section.Add(play);
-            section.Add(Ui.IconButton(IconKind.Next, "Next track", MusicControls.Next));
+            mini.Add(play);
+            mini.Add(Ui.IconButton(IconKind.Next, "Next track", MusicControls.Next));
+            section.Add(mini);
 
             void Refresh()
             {
-                if (SystemMedia.Controlling)
-                {
-                    section.SetShown(true);
-                    badge.Kind = IconKind.SystemMedia;
-                    badge.tooltip = MusicControls.SystemMediaTooltip(SystemMedia.Info);
-                    playIcon.Kind = MusicControls.PlayIcon;
-                    play.tooltip = MusicControls.PlayTooltip;
-                    return;
-                }
-
-                section.SetShown(MusicPlayer.Enabled && player.Tracks.Count > 0);
-                badge.Kind = IconKind.Music;
+                bool system = SystemMedia.Controlling;
+                section.SetShown(system || (MusicPlayer.Enabled && player.Tracks.Count > 0));
+                badge.Kind = system ? IconKind.SystemMedia : IconKind.Music;
                 playIcon.Kind = MusicControls.PlayIcon;
                 play.tooltip = MusicControls.PlayTooltip;
-                string playing = player.NowPlaying;
-                badge.tooltip = playing == null ? Translations.T("Music") : Translations.T("Now playing: {0}", playing);
+
+                string playing = system ? MusicControls.SystemMediaTooltip(SystemMedia.Info) : player.NowPlaying;
+                title.text = playing ?? Translations.T("Music");
+                title.tooltip = title.text;
+
+                mini.SetShown(s_Open);
+                toggle.EnableInClassList("os-on", s_Open);
+                toggle.tooltip = s_Open
+                    ? Translations.T("Hide the music player")
+                    : playing == null ? Translations.T("Music") : Translations.T("Now playing: {0}", playing);
             }
+
+            toggle.clicked += () =>
+            {
+                s_Open = !s_Open;
+                Refresh();
+            };
 
             MusicPlayer.Changed += Refresh;
             SystemMedia.Changed += Refresh;

@@ -332,12 +332,7 @@ underground. One shared network framework, many utility types.
 
 ### To fix when possible (noted 24 November 2026)
 
-- Top bar: a map's origin reads "Invented"; it should read "Established".
-- Top bar: show the player's role ("Mayor", "God" and so on).
-- Top bar: only a music button; clicking it opens a mini player beside it
-  with the controls.
-- Builds: embed the game's icon in the executable.
-- Traffic: work out vehicle collisions.
+- Traffic: work out vehicle collisions (#11).
 
 ## Dependencies
 

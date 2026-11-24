@@ -96,7 +96,9 @@ Add the class `os-silent` to an element to keep it and its children quiet.
 player's own .ogg, .mp3 and .wav files in `<persistent data>/Music` (and
 `StreamingAssets/Music`). Tracks fade in and out with a pause between them,
 in order or shuffled (each track once before any repeats). The top bar has
-previous, play/pause and next (the title is in the tooltip); the Music
+a music button that opens a mini player beside it: the track's name, then
+previous, play/pause and next (it stays open or closed as left for the rest
+of the session); the Music
 settings tab shows the playlist, where tracks can be left out
 (`UserSettings.ExcludedMusic`) or played at once with a click. The console
 command `music` does the same.
@@ -115,8 +117,8 @@ source** chooses (`UserSettings.MusicSource`, console `music source`):
 | System media | `headphones` | the other app's music, whenever the system can reach it |
 | Automatic | `sparkles` | the other app's music while it plays; the game's playlist otherwise |
 
-While the controls point at the other app, the top bar's badge turns into
-headphones, the tooltip says the title, artist and app, and the game's own
+While the controls point at the other app, the top bar's music button turns
+into headphones, the mini player shows the title, artist and app, and the game's own
 music waits, paused where it was (`MusicPlayer.Yielding`), so two tracks
 never play at once. In Automatic, pausing the other app from the game keeps
 the controls on it (so play resumes it); pausing it in the app itself hands

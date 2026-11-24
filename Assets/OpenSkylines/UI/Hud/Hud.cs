@@ -39,6 +39,7 @@ namespace OpenSkylines.UI
     {
         VisualElement m_Root;
         Label m_CityName;
+        Label m_PlayerRole;
         Label m_Date;
         Label m_Time;
         VisualElement m_Weather;
@@ -677,6 +678,15 @@ namespace OpenSkylines.UI
             RefreshUnread();
         }
 
+        /// <summary>The player's role beside the city's name (<see cref="PlayerRole"/>); hidden when they hold no office.</summary>
+        void RefreshPlayerRole()
+        {
+            string role = PlayerRole.Describe(out bool god);
+            m_PlayerRole.text = role ?? string.Empty;
+            m_PlayerRole.SetShown(!string.IsNullOrEmpty(role));
+            m_PlayerRole.EnableInClassList("os-god", god);
+        }
+
         VisualElement BuildTopBar()
         {
             var top = Ui.Box("os-hud-top");
@@ -687,6 +697,10 @@ namespace OpenSkylines.UI
             menu.Add(Ui.IconButton(IconKind.Menu, "Menu (Esc)", () => SetPauseMenu(true)));
             m_CityName = Ui.Raw(MapSession.Name ?? Translations.T("City"), "os-city-name");
             menu.Add(m_CityName);
+            m_PlayerRole = Ui.Raw(string.Empty, "os-player-role");
+            m_PlayerRole.tooltip = Translations.T("Your role");
+            menu.Add(m_PlayerRole);
+            RefreshPlayerRole();
             bar.Add(menu);
 
             var date = Ui.Box("os-topbar-section");
@@ -1407,6 +1421,7 @@ namespace OpenSkylines.UI
             RefreshSpeedButton();
 
             m_CityName.text = MapSession.Name ?? Translations.T("City");
+            RefreshPlayerRole();
             int residents = m_People.ResidentsNow();
             m_Population.text = residents < 0 ? "0" : DisplayUnits.Count(residents);
             m_People.Update();

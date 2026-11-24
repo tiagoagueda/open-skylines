@@ -2869,6 +2869,11 @@ msgstr ""
 msgid "Tower block"
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Terrain/MapBootstrap.cs
+#, csharp-format
+msgid "Established {0}"
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
 #, csharp-format
 msgid "{0} (mine)"
@@ -6454,6 +6459,10 @@ msgid "City"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Your role"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6)."
 msgstr ""
 
@@ -7040,6 +7049,10 @@ msgstr ""
 msgid "Music"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/MusicWidget.cs
+msgid "Hide the music player"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/ParallelHud.cs
 msgid "Networks in parallel"
 msgstr ""
@@ -7266,6 +7279,15 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
 #, csharp-format
 msgid "Now: residents {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PlayerRole.cs
+msgid "God"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PlayerRole.cs
+#, csharp-format
+msgid "Acting {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PropsHud.cs

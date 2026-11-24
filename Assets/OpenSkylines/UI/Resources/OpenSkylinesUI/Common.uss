@@ -334,6 +334,10 @@
 .os-topbar-section { flex-direction: row; align-items: center; padding: 0 10px; border-right-width: 1px; border-color: var(--os-line); }
 .os-topbar-section.os-last { border-right-width: 0; }
 .os-city-name { margin-left: 6px; -unity-font-style: bold; font-size: 16px; max-width: 260px; overflow: hidden; -unity-text-overflow-position: end; text-overflow: ellipsis; }
+.os-player-role { margin-left: 8px; padding: 1px 7px; border-radius: 8px; border-width: 1px; border-color: var(--os-line); font-size: 11px; color: var(--os-dim); max-width: 160px; overflow: hidden; -unity-text-overflow-position: end; text-overflow: ellipsis; }
+.os-player-role.os-god { color: #F2C94C; border-color: #F2C94C; }
+.os-music-mini { flex-direction: row; align-items: center; margin-left: 6px; padding-left: 8px; border-left-width: 1px; border-color: var(--os-line); }
+.os-music-title { font-size: 12px; color: var(--os-dim); max-width: 180px; margin-right: 4px; overflow: hidden; white-space: nowrap; -unity-text-overflow-position: end; text-overflow: ellipsis; }
 .os-date { -unity-font-style: bold; font-size: 16px; min-width: 190px; -unity-text-align: middle-center; }
 .os-root .unity-button.os-pace { flex-direction: row; align-items: center; font-size: 12px; color: var(--os-dim); padding: 2px 8px; }
 .os-stat { flex-direction: row; align-items: center; margin: 0 8px; }

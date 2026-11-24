@@ -1,3 +1,4 @@
+using OpenSkylines.Core.Localization;
 using System.Globalization;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Cameras;
@@ -94,7 +95,9 @@ namespace OpenSkylines.Presentation.Terrain
             MapDefinition definition = MapDefinition.Create(width, length);
             definition.Tide = Tide.WithRange(2f);
             var map = new TerrainMap(definition, new ProceduralHeightSource(ProceduralSettings.Default(seed)));
-            MapSession.Open(map, $"Invented {seed}");
+            // Named for the year the city starts; the seed is in the map's settings, not its name.
+            int year = Core.Calendar.GameCalendar.YearOf(Core.Setup.GameSetup.Current.StartCalendarMs);
+            MapSession.Open(map, Translations.T("Established {0}", year));
         }
 
         /// <summary>Spirals out from the centre until it finds dry land that is not steep.</summary>
