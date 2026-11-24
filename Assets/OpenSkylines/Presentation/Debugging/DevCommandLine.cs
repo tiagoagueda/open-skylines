@@ -88,7 +88,7 @@ namespace OpenSkylines.Presentation.Debugging
             // A level corridor first: a railway climbs only a few in a thousand, and the ground here falls to the coast.
             for (int pass = 0; pass < 6; pass++)
             {
-                for (float x = 280f; x <= 880f; x += 40f)
+                for (float x = 120f; x <= 880f; x += 40f)
                 {
                     CommandQueue.Enqueue(new TerraformCommand(new OpenSkylines.Core.Terrain.TerraformBrush
                     {
@@ -100,11 +100,13 @@ namespace OpenSkylines.Presentation.Debugging
 
             CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(450f, 160f), P(650f, 160f)), context, Preset(railway)));
             CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(650f, 160f), P(850f, 160f)), context, Preset(railway)));
-            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(650f, 90f), P(650f, 230f)), context,
+            // A street crossing the railway on the level at 60 degrees, not square: barriers follow each arm.
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(610f, 90f), P(690f, 230f)), context,
                 Preset(OpenSkylines.Core.Roads.Lanes.RoadPresets.LocalStreet)));
-            // West of the line's end: on straight, and a branch curving away through the switch.
+            // West of the line's end: on straight, and a branch curving away through the switch (650 m radius at its tightest,
+            // as a commuter line's least is 190 m).
             CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(450f, 160f), P(320f, 160f)), context, Preset(railway)));
-            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.FromQuadratic(P(450f, 160f), P(370f, 160f), P(300f, 230f)), context, Preset(railway)));
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.FromQuadratic(P(450f, 160f), P(300f, 160f), P(130f, 230f)), context, Preset(railway)));
             // Tram track on grass carrying on from the west end of the wire demo's tram street.
             CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.FromQuadratic(P(500f, -40f), P(420f, -40f), P(400f, 40f)), context,
                 Preset(OpenSkylines.Core.Roads.Lanes.RoadPresets.TramTrack)));

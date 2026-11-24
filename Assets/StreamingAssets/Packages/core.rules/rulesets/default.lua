@@ -225,6 +225,8 @@ return {
     telephone = 1880, dial_up = 1991, adsl = 1999, adsl2 = 2004, vdsl = 2008, fibre = 2007,
     analog_tv = 1936, analog_tv_until = 2012, dvb_t = 2009, iptv = 2006,
     gsm = 1991, umts = 2001, lte = 2009, nr = 2019,
+    cable_tv = 1980, docsis = 1998,
+    satellite_tv = 1989, satellite_broadband = 2011, leo_broadband = 2021,   -- Astra, KA-SAT, low-orbit constellations
   },
 
   rail = {

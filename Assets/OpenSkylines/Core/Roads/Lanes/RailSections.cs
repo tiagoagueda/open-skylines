@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Rail;
+using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Roads.Lanes
 {
@@ -63,6 +64,46 @@ namespace OpenSkylines.Core.Roads.Lanes
             return empty;
         }
 
+        /// <summary>How far a platform's edge stands from the middle of a railway, metres: 1.7 m beyond the outer track's centre.</summary>
+        public static float PlatformEdge(CrossSection section)
+        {
+            float outer = 0f;
+            for (int i = 0; i < section.Lanes.Count; i++)
+            {
+                if (section.Lanes[i].Type != LaneType.Rail) continue;
+                float2 edges = section.LaneEdges(i);
+                outer = math.max(outer, math.abs((edges.x + edges.y) * 0.5f));
+            }
+
+            return outer + 1.7f;
+        }
+
+        /// <summary>
+        /// The tightest radius of a curve on the ground plan, metres (sampled:
+        /// the circle through each three neighbouring points); infinity for a
+        /// straight line.
+        /// </summary>
+        public static float MinRadius(in Bezier3 curve, int samples = 32)
+        {
+            float least = float.PositiveInfinity;
+            float2 a = curve.Position(0f).xz, b = curve.Position(1f / samples).xz;
+            for (int i = 2; i <= samples; i++)
+            {
+                float2 c = curve.Position((float)i / samples).xz;
+                float ab = math.distance(a, b), bc = math.distance(b, c), ca = math.distance(c, a);
+                float twiceArea = math.abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
+                if (twiceArea > 1e-5f)
+                {
+                    least = math.min(least, ab * bc * ca / (2f * twiceArea));
+                }
+
+                a = b;
+                b = c;
+            }
+
+            return least;
+        }
+
         public static CrossSection FromRail(RailCrossSection rail)
         {
             var lanes = new List<LaneSpec>();
@@ -73,8 +114,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                     {
                         TrackDirection.Forward => LaneDirection.Forward,
                         TrackDirection.Backward => LaneDirection.Backward,
-                        // A single or reversible track: one way for now, until trains run both ways on one track.
-                        _ => LaneDirection.Forward,
+                        // A single or reversible track: trains run it either way (one lane, a traffic lane each way).
+                        _ => LaneDirection.Both,
                     }, strip.Width, Surface.Ballast)
                     : new LaneSpec(LaneType.Buffer, LaneDirection.Both, strip.Width, Surface.Ballast));
             }

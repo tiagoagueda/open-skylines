@@ -308,7 +308,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityKind.Sewage => Features.Sewage,
             UtilityKind.Storm => Features.Sewage,
             UtilityKind.Gas => Features.Gas,
-            UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Radio => Features.Telecom,
+            UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Coax or UtilityKind.Radio => Features.Telecom,
             UtilityKind.Heating => Features.Heating,
             _ => Features.Electricity,
         };

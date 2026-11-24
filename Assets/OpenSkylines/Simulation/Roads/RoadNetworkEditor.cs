@@ -264,6 +264,18 @@ namespace OpenSkylines.Simulation.Roads
                 return plan;
             }
 
+            // A railway curves no tighter than its kind's least radius (a train slows for any curve too tight for its line speed).
+            if (RailSections.RailOf(section) is Core.Rail.RailCrossSection railway)
+            {
+                plan.Radius = RailSections.MinRadius(curve);
+                plan.LeastRadius = Core.Rail.RailRules.Current.MinCurveRadius(railway.Kind, 0f, railway.GaugeMm);
+                if (plan.Radius < plan.LeastRadius)
+                {
+                    plan.Issue = RoadPlan.Problem.TooTightCurve;
+                    return plan;
+                }
+            }
+
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
             if (curve.Length() < RoadSpec.MinSegmentLength)
             {

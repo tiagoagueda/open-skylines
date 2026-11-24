@@ -196,6 +196,12 @@ namespace OpenSkylines.Core.Assets
         /// <summary>TV, radio and mobile services it transmits ([broadcast]); null when none.</summary>
         public BroadcastSpec Broadcast;
 
+        /// <summary>Lamps and beacons that glow at night ([lights]), in model axes; empty when none.</summary>
+        public List<AssetLight> Lights = new List<AssetLight>();
+
+        /// <summary>A structure's real speed limits for the traffic across it ([structure]); null when it sets none.</summary>
+        public StructureSpec Structure;
+
         /// <summary>What a vehicle can be for. Traffic uses car, van, lorry, bus and bicycle so far.</summary>
         public static readonly string[] VehicleRoles =
         {
@@ -392,6 +398,24 @@ namespace OpenSkylines.Core.Assets
                 Service("mobile", "mobile_operators", b.Mobile);
             }
 
+            if (Structure != null && Structure.IsSet)
+            {
+                w.Table("structure");
+                if (Structure.RoadSpeedKmh > 0) w.Set("road_speed_kmh", Structure.RoadSpeedKmh);
+                if (Structure.RoadAdvisorySpeedKmh > 0) w.Set("road_advisory_speed_kmh", Structure.RoadAdvisorySpeedKmh);
+                if (Structure.RailSpeedKmh > 0) w.Set("rail_speed_kmh", Structure.RailSpeedKmh);
+            }
+
+            if (Lights.Count > 0)
+            {
+                w.Table("lights");
+                foreach ((AssetLightKind kind, string key) in new[] { (AssetLightKind.Warm, "warm"), (AssetLightKind.Beacon, "beacon") })
+                {
+                    List<AssetLight> of = Lights.FindAll(l => l.Kind == kind);
+                    if (of.Count > 0) w.Set(key, of.Select(l => (Round(l.X), Round(l.Y), Round(l.Z))));
+                }
+            }
+
             return w.ToString();
         }
 
@@ -544,6 +568,41 @@ namespace OpenSkylines.Core.Assets
                     Radio = Service(BroadcastKind.Radio, "radio", "radio_stations"),
                     Mobile = Service(BroadcastKind.Mobile, "mobile", "mobile_operators"),
                 };
+            }
+
+            if (t.ContainsKey("structure"))
+            {
+                Dictionary<string, object> st = Table(a.Id, t, "structure");
+                a.Structure = new StructureSpec
+                {
+                    RoadSpeedKmh = Num(a.Id, st, "road_speed_kmh", 0),
+                    RoadAdvisorySpeedKmh = Num(a.Id, st, "road_advisory_speed_kmh", 0),
+                    RailSpeedKmh = Num(a.Id, st, "rail_speed_kmh", 0),
+                };
+            }
+
+            if (t.ContainsKey("lights"))
+            {
+                Dictionary<string, object> lights = Table(a.Id, t, "lights");
+                foreach ((string key, AssetLightKind kind) in new[] { ("warm", AssetLightKind.Warm), ("beacon", AssetLightKind.Beacon) })
+                {
+                    if (!lights.TryGetValue(key, out object list)) continue;
+                    if (!(list is List<object> points))
+                    {
+                        throw new ModException($"{a.Id}: [lights] {key} must be a list of [x, y, z] points");
+                    }
+
+                    foreach (object p in points)
+                    {
+                        if (!(p is List<object> xyz) || xyz.Count != 3 || !xyz.TrueForAll(IsNumber))
+                        {
+                            throw new ModException($"{a.Id}: [lights] {key} must be a list of [x, y, z] points");
+                        }
+
+                        a.Lights.Add(new AssetLight((float)Convert.ToDouble(xyz[0], CultureInfo.InvariantCulture),
+                            (float)Convert.ToDouble(xyz[1], CultureInfo.InvariantCulture), (float)Convert.ToDouble(xyz[2], CultureInfo.InvariantCulture), kind));
+                    }
+                }
             }
 
             // Vehicles stand on the ground (or float, or fly): nothing of them is underground.

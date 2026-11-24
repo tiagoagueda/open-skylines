@@ -248,8 +248,8 @@ game uses: `police`, `fire`, `health`, `education_primary`,
 `deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
 `prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
 `medium`, `low`), `gas` (`transmission`: city gate stations and high-pressure pipelines,
-`distribution`: mains in the streets), `telecom` (`backbone`: fibre and telephone exchanges, `access`: fibre and
-telephone cables, `radio`: television transmitters and mobile masts, which the player asks for wherever its owner is), `heating` (`production`: district heating plants, which the municipality may build whoever
+`distribution`: mains in the streets), `telecom` (`backbone`: fibre and telephone exchanges and cable television headends, `access`: fibre,
+telephone and cable television cables, `radio`: television transmitters and mobile masts, which the player asks for wherever its owner is), `heating` (`production`: district heating plants, which the municipality may build whoever
 owns the rest, `distribution`: its pipes), `water` (`sources`, `bulk`, `distribution`), `sewage` (`treatment`:
 works and interceptors, `collection`: street sewers and lift stations, `storm`: storm drains,
 outfalls and retention basins), `waste`, `rail` (`heavy`, `commuter`, `high_speed`, `metro`, `light_rail`, `tram`),
@@ -317,7 +317,7 @@ road_costs = {
   footway_structure = 25,              -- under pavements, verges, medians, per m²
   surfaces = { asphalt = { cost = 45, upkeep = 1.2 }, setts = { cost = 120, upkeep = 1.0 } },   -- per m², upkeep a year
   planting = 150,                      -- street trees, per m² of planted strip
-  lines = { water = 450, gas = 250, fibre = 80, low_voltage = 150, medium_voltage = 300, sewer = 900, storm = 800, heating = 1800 },   -- per metre
+  lines = { water = 450, gas = 250, fibre = 80, telephone = 60, cable_tv = 60, low_voltage = 150, medium_voltage = 300, sewer = 900, storm = 800, heating = 1800 },   -- per metre
   tram_track = 1500, tram_wire = 600,  -- per metre of track
   trolleybus_wire = 400,               -- per metre and direction
   chargers = { ac7 = 3000, ac22 = 6000, dc50 = 35000, dc150 = 90000 },   -- per charge point
@@ -399,7 +399,9 @@ telecom = {
 
 Defaults: `telephone` 1880, `dial_up` 1991, `adsl` 1999, `adsl2` 2004,
 `vdsl` 2008, `fibre` 2007, `analog_tv` 1936 until 2012, `dvb_t` 2009,
-`iptv` 2006, `gsm` 1991, `umts` 2001, `lte` 2009, `nr` 2019.
+`iptv` 2006, `gsm` 1991, `umts` 2001, `lte` 2009, `nr` 2019, `cable_tv`
+1980, `docsis` 1998, `satellite_tv` 1989, `satellite_broadband` 2011 and
+`leo_broadband` 2021.
 
 ### Railways
 

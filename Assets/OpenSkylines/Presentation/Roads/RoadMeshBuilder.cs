@@ -201,6 +201,38 @@ namespace OpenSkylines.Presentation.Roads
             }
         }
 
+        /// <summary>
+        /// Track through a junction along a turn's own curve, so it follows the
+        /// track's direction however the roads meet it: two rails, on sleepers
+        /// where the junction is all railway (<paramref name="onBallast"/>), flush
+        /// with crossing panels a little wider than the track where it crosses a
+        /// road (<paramref name="crossing"/>).
+        /// </summary>
+        const float CrossingPanelLift = 0.06f;
+
+        public void AddTrackThrough(in Bezier3 curve, float gaugeMetres, bool onBallast, bool crossing)
+        {
+            float length = math.max(0.1f, curve.Length());
+            if (onBallast)
+            {
+                for (float d = SleeperSpacing * 0.5f; d < length; d += SleeperSpacing)
+                {
+                    AddOffsetStrip(curve, (d - SleeperHalfDepth) / length, (d + SleeperHalfDepth) / length, 0f, SleeperLength * 0.5f, AsphaltY + 0.06f, PavementSubMesh);
+                }
+            }
+            else if (crossing)
+            {
+                // A little proud of the junction's plate: it is draped at its corners only, so it can rise between them.
+                AddOffsetStrip(curve, 0f, 1f, 0f, gaugeMetres * 0.5f + 0.6f, AsphaltY + CrossingPanelLift, PavementSubMesh, length);
+            }
+
+            float railTop = AsphaltY + (onBallast ? RailHeight : CrossingPanelLift + 0.02f);
+            foreach (float side in new[] { -0.5f, 0.5f })
+            {
+                AddOffsetStrip(curve, 0f, 1f, side * gaugeMetres, RailHalfWidth, railTop, RailSubMesh, length);
+            }
+        }
+
         /// <summary>A flat strip along part of a curve (t0 to t1), offset sideways, at a height above the road's base.</summary>
         void AddOffsetStrip(in Bezier3 centre, float t0, float t1, float offset, float halfWidth, float y, int subMesh, float length = 0f)
         {

@@ -447,6 +447,34 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ALineItsDepotCannotReachIsRefusedAndSuspended()
+        {
+            var sim = new TrafficSim(Avenue());
+            BusLineInput good = AvenueLine(LineShape.Loop, Timetable.Every(60), 1);
+            Assert.That(BusService.Reachable(sim, good, out _, out _), Is.True, "every avenue stop is on the avenue");
+
+            // A stop far from any road: the leg to it is cut, and named.
+            var cut = new BusLineInput { Number = 1, Shape = LineShape.Loop, Timetable = Timetable.Every(60), Depot = (1, new float2(-280, 20)), Buses = 1 };
+            cut.Stops.Add((2, new float2(-200, 12)));
+            cut.Stops.Add((9, new float2(5000, 5000)));
+            Assert.That(BusService.Reachable(sim, cut, out long from, out long to), Is.False);
+            Assert.That((from, to), Is.EqualTo((2L, 9L)), "from the first stop to the unreachable one");
+
+            var buses = new BusService();
+            buses.Rebuild(sim, new[] { cut }, 0);
+            Assert.That(buses.Lines[0].Suspended, Is.True);
+            ulong tick = 0;
+            for (int i = 0; i < 3 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                sim.Step(++tick);
+                buses.Update(tick, Noon);
+            }
+
+            Assert.That(buses.Stats.Legs, Is.Zero, "a suspended line sends nothing out");
+            Assert.That(sim.Active.Count, Is.Zero);
+        }
+
+        [Test]
         public void ABusStandingAtAStopKeepsItsPlaceWhenTheRoadsChange()
         {
             var sim = new TrafficSim(Avenue());
@@ -629,6 +657,50 @@ namespace OpenSkylines.Tests
         }
 
         Entity Depot(float x = 0f) => Place("bus.depot", new float3(x, 0, 60), math.PI).Placed;
+
+        [Test]
+        public void TrainLinesNeedPlatformsAsLongAsTheTrainsAndADepotThatReachesEveryStation()
+        {
+            var lanes = m_World.CreateSystemManaged<LaneNetworkSystem>();
+            var traffic = m_World.CreateSystemManaged<TrafficSystem>();
+            string commuter = Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Commuter, 2, Core.Rail.Electrification.Overhead, Core.Rail.RailRules.Current);
+            Apply(new BuildRoadCommand(Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0)), Lanes.RoadPresets.Get(commuter)));
+            // A second railway, not joined to the first.
+            Apply(new BuildRoadCommand(Bezier3.Line(new float3(-400, 0, 600), new float3(400, 0, 600)), Lanes.RoadPresets.Get(commuter)));
+            lanes.Update();
+            traffic.Update();
+            Assert.That(traffic.FollowsRoads, Is.True);
+
+            Entity Beside(string type, float3 near)
+            {
+                Assert.That(TransportEditor.BesideNearestRoad(Em, TransportCatalog.Type(type), near, 80f, out float3 at, out float yaw), Is.True);
+                var c = new PlaceTransportFacilityCommand(type, at, yaw, 0, editor: true);
+                Apply(c);
+                Assert.That(c.Placed, Is.Not.EqualTo(Entity.Null), c.Reason);
+                return c.Placed;
+            }
+
+            float3 At(Entity e) => Em.GetComponentData<TransportFacility>(e).Position;
+            Entity depot = Beside("rail.depot", new float3(-250, 0, -40));
+            Entity west = Beside("rail.station", new float3(-60, 0, 30));
+            Entity east = Beside("rail.station", new float3(250, 0, 30));
+            Entity away = Beside("rail.station", new float3(0, 0, 630));
+
+            var line = new AddBusLineCommand(At(depot), new[] { At(west), At(east) }, 1, 5f, editor: true);
+            Apply(line);
+            Assert.That(line.Line, Is.Not.EqualTo(Entity.Null), line.Reason);
+
+            // 200 m high-speed trains do not fit 160 m platforms.
+            var longer = new SetBusLineServiceCommand(line.Number, vehicleType: "highspeed.8car");
+            Apply(longer);
+            Assert.That(longer.Reason, Does.Contain("platform"));
+
+            // A station the depot's trains cannot get to: the leg to it is named.
+            var cut = new AddBusLineCommand(At(depot), new[] { At(west), At(away) }, 1, 5f, editor: true);
+            Apply(cut);
+            Assert.That(cut.Line, Is.EqualTo(Entity.Null));
+            Assert.That(cut.Reason, Does.Contain("stop 1").And.Contain("stop 2"));
+        }
 
         [Test]
         public void LinesRunFromADepotThroughStopsWithTheBusesItHasRoomFor()

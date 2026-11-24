@@ -10,6 +10,20 @@ namespace OpenSkylines.Tests
     {
         static readonly TelecomEras Eras = TelecomEras.Default();
 
+        /// <summary>The default eras without satellites, for what the ground networks alone give.</summary>
+        static readonly TelecomEras Ground = WithoutSatellites();
+
+        static TelecomEras WithoutSatellites()
+        {
+            TelecomEras e = TelecomEras.Default();
+            foreach (TelecomTechnology t in new[] { TelecomTechnology.SatelliteTv, TelecomTechnology.SatelliteBroadband, TelecomTechnology.LeoBroadband })
+            {
+                e.Set(t, 9999, 0);
+            }
+
+            return e;
+        }
+
         static TelecomPremises Home(float x, float z, long lines = 1) => new TelecomPremises { X = x, Z = z, Lines = lines, CopperMetres = long.MaxValue };
 
         [Test]
@@ -58,7 +72,7 @@ namespace OpenSkylines.Tests
                 new TelecomPremises { X = 10, Z = 0, Lines = 1, Copper = true, CopperMetres = 300 },
                 Home(20, 0),
             };
-            TelecomAccess[] got = Telecom.Solve(2020, premises, new TelecomMast[0], Eras);
+            TelecomAccess[] got = Telecom.Solve(2020, premises, new TelecomMast[0], Ground);
             Assert.That(got[0].Data, Is.EqualTo(TelecomTechnology.Fibre));
             Assert.That(got[0].DataKbps, Is.EqualTo(1_000_000L));
             Assert.That(got[1].Data, Is.EqualTo(TelecomTechnology.Vdsl));
@@ -74,13 +88,17 @@ namespace OpenSkylines.Tests
 
             Assert.That(Telecom.Solve(2015, new[] { Home(2_500, 0) }, mast, Eras)[0].Data, Is.EqualTo(TelecomTechnology.Umts), "3G reaches farther than 4G");
             Assert.That(Telecom.Solve(2021, new[] { Home(500, 0) }, mast, Eras)[0].Data, Is.EqualTo(TelecomTechnology.Nr));
-            Assert.That(Telecom.Solve(2021, new[] { Home(1_500, 0) }, mast, Eras)[0].Data, Is.EqualTo(TelecomTechnology.Lte), "5G has a short range");
+            Assert.That(Telecom.Solve(2021, new[] { Home(1_500, 0) }, mast, Ground)[0].Data, Is.EqualTo(TelecomTechnology.Lte), "5G has a short range");
+            Assert.That(Telecom.Solve(2021, new[] { Home(1_500, 0) }, mast, Eras)[0].Data, Is.EqualTo(TelecomTechnology.Lte),
+                "4G gives over half the 100 Mbit/s people expect by then: no dish");
+            Assert.That(Telecom.Solve(2021, new[] { Home(2_500, 0) }, mast, Eras)[0].Data, Is.EqualTo(TelecomTechnology.LeoBroadband),
+                "far out, with only 3G, well short of what people expect: a low-orbit dish");
             Assert.That(Telecom.Solve(1995, new[] { Home(100, 0) }, mast, Eras)[0].Data, Is.EqualTo(TelecomTechnology.None), "GSM before GPRS: voice only");
             Assert.That(Telecom.Solve(1995, new[] { Home(100, 0) }, mast, Eras)[0].Telephone, Is.True);
 
             var small = new[] { new TelecomMast { X = 0, Z = 0, SmallCell = true } };
             Assert.That(Telecom.Solve(2021, new[] { Home(200, 0) }, small, Eras)[0].Data, Is.EqualTo(TelecomTechnology.Nr));
-            Assert.That(Telecom.Solve(2021, new[] { Home(400, 0) }, small, Eras)[0].Data, Is.EqualTo(TelecomTechnology.None), "a small cell serves its street only");
+            Assert.That(Telecom.Solve(2021, new[] { Home(400, 0) }, small, Ground)[0].Data, Is.EqualTo(TelecomTechnology.None), "a small cell serves its street only");
         }
 
         [Test]
@@ -91,13 +109,54 @@ namespace OpenSkylines.Tests
             Assert.That(Telecom.Solve(2010, new[] { Home(1_000, 0) }, transmitter, Eras)[0].Television, Is.EqualTo(TelecomTechnology.DigitalTv));
             Assert.That(Telecom.Solve(2010, new[] { Home(50_000, 0) }, transmitter, Eras)[0].Television, Is.EqualTo(TelecomTechnology.AnalogTv),
                 "beyond digital's range, analogue until the switch-off");
-            TelecomAccess after = Telecom.Solve(2013, new[] { Home(50_000, 0) }, transmitter, Eras)[0];
-            Assert.That(after.Television, Is.EqualTo(TelecomTechnology.None), "then nothing");
-            Assert.That(Telecom.NoTelevision(after, 2013, Eras), Is.True);
+            TelecomAccess after = Telecom.Solve(2013, new[] { Home(50_000, 0) }, transmitter, Ground)[0];
+            Assert.That(after.Television, Is.EqualTo(TelecomTechnology.None), "then nothing on the ground");
+            Assert.That(Telecom.NoTelevision(after, 2013, Ground), Is.True);
+            Assert.That(Telecom.Solve(2013, new[] { Home(50_000, 0) }, transmitter, Eras)[0].Television, Is.EqualTo(TelecomTechnology.SatelliteTv),
+                "but a dish gets it from space");
             Assert.That(Telecom.NoTelevision(default, 1940, Eras), Is.False, "nobody misses television in its first years");
 
             var fibre = new[] { new TelecomPremises { X = 0, Z = 0, Lines = 1, Fibre = true } };
             Assert.That(Telecom.Solve(2013, fibre, new TelecomMast[0], Eras)[0].Television, Is.EqualTo(TelecomTechnology.Iptv), "television over fibre");
+        }
+
+        [Test]
+        public void CableCarriesTelevisionThenBroadband()
+        {
+            var cable = new[] { new TelecomPremises { X = 0, Z = 0, Lines = 1, Coax = true, CopperMetres = long.MaxValue } };
+            Assert.That(Telecom.Solve(1985, cable, new TelecomMast[0], Ground)[0].Television, Is.EqualTo(TelecomTechnology.CableTv));
+            Assert.That(Telecom.Solve(1985, cable, new TelecomMast[0], Ground)[0].Data, Is.EqualTo(TelecomTechnology.None), "television only before DOCSIS");
+            TelecomAccess docsis = Telecom.Solve(2012, cable, new TelecomMast[0], Ground)[0];
+            Assert.That(docsis.Data, Is.EqualTo(TelecomTechnology.Docsis));
+            Assert.That(docsis.DataKbps, Is.EqualTo(200_000L * Telecom.DocsisBusyHourPermille / 1000), "DOCSIS 3.0, shared at the busy hour");
+            Assert.That(docsis.Telephone, Is.True, "a telephone over the cable");
+            Assert.That(Telecom.DocsisKbps(2020, Eras), Is.GreaterThan(Telecom.DocsisKbps(2012, Eras)), "DOCSIS 3.1");
+
+            var both = new[] { new TelecomPremises { X = 0, Z = 0, Lines = 1, Coax = true, Fibre = true } };
+            Assert.That(Telecom.Solve(2020, both, new TelecomMast[0], Ground)[0].Data, Is.EqualTo(TelecomTechnology.Fibre), "fibre still beats cable");
+        }
+
+        [Test]
+        public void SatellitesServeWhereNothingElseReachesButFillUpInTown()
+        {
+            Assert.That(Eras.Available(TelecomTechnology.SatelliteTv, 1988), Is.False);
+            Assert.That(Eras.Available(TelecomTechnology.SatelliteTv, 1990), Is.True, "Astra, from 1989");
+
+            TelecomAccess farm = Telecom.Solve(2015, new[] { Home(0, 0) }, new TelecomMast[0], Eras)[0];
+            Assert.That(farm.Data, Is.EqualTo(TelecomTechnology.SatelliteBroadband));
+            Assert.That(farm.DataKbps, Is.EqualTo(20_000L));
+            Assert.That(Telecom.NoBroadband(farm, 2015), Is.True, "the geostationary lag: 20 Mbit/s that feels like 5");
+
+            TelecomAccess leo = Telecom.Solve(2022, new[] { Home(0, 0) }, new TelecomMast[0], Eras)[0];
+            Assert.That(leo.Data, Is.EqualTo(TelecomTechnology.LeoBroadband));
+            Assert.That(Telecom.NoBroadband(leo, 2022), Is.False, "low orbit: fast and without the lag");
+
+            TelecomAccess town = Telecom.Solve(2022, new[] { Home(0, 0, 5_000) }, new TelecomMast[0], Eras)[0];
+            Assert.That(town.DataKbps, Is.LessThan(leo.DataKbps), "a whole town under one cell shares it");
+            Assert.That(Telecom.NoBroadband(town, 2022), Is.True);
+
+            var fibre = new[] { new TelecomPremises { X = 0, Z = 0, Lines = 1, Fibre = true } };
+            Assert.That(Telecom.Solve(2022, fibre, new TelecomMast[0], Eras)[0].Data, Is.EqualTo(TelecomTechnology.Fibre), "nobody takes a dish over fibre");
         }
 
         [Test]

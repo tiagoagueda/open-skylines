@@ -55,6 +55,7 @@ ICONS = sorted(set("""
     tram-front battery-charging repeat arrow-left-right hourglass chevron-up chevron-down
     chevron-left chevron-right copy rabbit
     headphones sparkles
+    radio-tower satellite-dish phone tv
 """.split()))
 
 

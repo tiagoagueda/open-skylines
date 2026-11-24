@@ -66,6 +66,8 @@ namespace OpenSkylines.Presentation.Terrain
                 }
 
                 MapSession.Open(MapStorage.Load(output, out string loadedName), loadedName, output);
+                int placed = OpenSkylines.Commands.PlaceAssetsCommand.EnqueueRealWorld();
+                if (placed > 0) Debug.Log($"OpenSkylines: placing {placed} real-world landmark(s) on '{loadedName}'");
                 return;
             }
 
@@ -75,6 +77,9 @@ namespace OpenSkylines.Presentation.Terrain
                 TerrainMap loaded = MapStorage.Load(folder, out string name);
                 MapSession.Open(loaded, name, folder);
                 Debug.Log($"OpenSkylines: opened map '{name}' ({loaded.Definition.Width / 1000f:0.#} x {loaded.Definition.Length / 1000f:0.#} km)");
+                // A new game on this map, as from the menu: its real landmarks stand where they stand in reality.
+                int landmarks = OpenSkylines.Commands.PlaceAssetsCommand.EnqueueRealWorld();
+                if (landmarks > 0) Debug.Log($"OpenSkylines: placing {landmarks} real-world landmark(s) on '{name}'");
                 return;
             }
 

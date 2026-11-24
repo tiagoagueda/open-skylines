@@ -937,6 +937,15 @@ msgid "'{0}' points outside the model's folder; export as .glb or keep its files
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
+msgid "Businesses shut by outages"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
+#, csharp-format
+msgid "{0} businesses cannot open for want of power or water, and {1} more work less. They lose sales and wages until it comes back."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
 #, csharp-format
 msgid "{0} went bankrupt"
 msgstr ""
@@ -2110,6 +2119,14 @@ msgid "Fibre optic ducts"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
+msgid "Telephone cables"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Cable television"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs
 msgid "Low-voltage cable"
 msgstr ""
 
@@ -2460,9 +2477,12 @@ msgstr ""
 msgid "Tram depot, 12 trams"
 msgstr ""
 
-#. name of the asset core.europe-transit/rail-station.
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
-msgid "Small rail station"
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Rail station, 160 m platform"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Main rail station, 240 m platform"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
@@ -2629,6 +2649,22 @@ msgstr ""
 msgid "5G (NR)"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Cable broadband (DOCSIS)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Satellite television"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Satellite broadband"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/Telecom.cs
+msgid "Low-orbit satellite broadband"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Low-voltage cable, 400 V"
 msgstr ""
@@ -2676,6 +2712,16 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 #, csharp-format
 msgid "Overhead telephone line, {0} pairs"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Cable television cable, {0} taps"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Cable television trunk, {0} taps"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -2783,6 +2829,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Telephone exchange, 10 000 lines"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Cable television headend, 20 000 homes"
 msgstr ""
 
 #. name of the asset core.europe-utilities/radio-tv-transmitter.
@@ -3329,6 +3379,11 @@ msgid "High-speed lines, metros and third-rail lines cannot cross a street on th
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Too tight a curve for this railway: {0} radius, the least is {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "A bridge's pier stands in the way."
 msgstr ""
 
@@ -3440,6 +3495,14 @@ msgid "Fibre duct"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
+msgid "Telephone cable"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Cable television cable"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
 msgid "Utility line"
 msgstr ""
 
@@ -3511,6 +3574,14 @@ msgid "Click or drag along roads to lay fibre ducts under them (Shift takes them
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay telephone cables under them (Shift takes them out)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click or drag along roads to lay cable television cable under them (Shift takes it out)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "Click or drag along roads to lay district heating pipes under them (Shift takes them out)."
 msgstr ""
 
@@ -3528,6 +3599,42 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Roads/RoadUpkeepSystem.cs
 msgid "Roads and streets"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "trains"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "trams"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "buses"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+#, csharp-format
+msgid "The depot has no room for that many {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+#, csharp-format
+msgid "The trains are {0} long; the platform at stop {1} is {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "the depot"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+#, csharp-format
+msgid "stop {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+#, csharp-format
+msgid "The line's {0} cannot get from {1} to {2}."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -3606,10 +3713,6 @@ msgstr ""
 msgid "A line needs at least two stops."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
-msgid "The depot has no room for that many buses."
-msgstr ""
-
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "There is no such line."
 msgstr ""
@@ -3647,6 +3750,21 @@ msgid "A day's service ends by midnight."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+#, csharp-format
+msgid "Suspended: its {0} cannot get from {1} to {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+#, csharp-format
+msgid "Line {0} suspended"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+#, csharp-format
+msgid "Line {0} is running again"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "Car parks, bus depots and stops"
 msgstr ""
 
@@ -3672,6 +3790,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
 msgid "Runs into something below ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityCostSystem.cs
+msgid "Utility networks: upkeep"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityCostSystem.cs
+msgid "Utility works: staff, energy and fuel"
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -5079,7 +5205,7 @@ msgid "Line {0} will be run by {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove."
+msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station|main-station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -5496,7 +5622,7 @@ msgid "Shows the wells and how far pumping has lowered and sewage has polluted t
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
-msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power, water, sewers and storm drains."
+msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, shows what the networks cost the city a month (upkeep, staff, energy, fuel), or builds a small demo town with power, water, sewers and storm drains."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -7430,10 +7556,6 @@ msgid "Train depot"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Rail station"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Bus line"
 msgstr ""
 
@@ -7572,9 +7694,22 @@ msgstr ""
 msgid "Telephone line"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Telephone cables under roads"
+msgstr ""
+
 #. name of the asset core.europe-utilities/copper-exchange.
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/copper-exchange/asset.toml
 msgid "Telephone exchange"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Cable television under roads"
+msgstr ""
+
+#. name of the asset core.europe-utilities/coax-headend.
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/coax-headend/asset.toml
+msgid "Cable television headend"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -7612,6 +7747,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
+msgid "Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel; {4} in all. The city pays for {5} lines and works; {6} are another level's or a concessionaire's."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
 msgid "Gas: {0} burned of {1} available; {2} of {3} buildings supplied, {4} cut, {5} not connected."
 msgstr ""
 
@@ -7627,7 +7767,7 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
-msgid "Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on a mobile cell {6}; average {7}. Telephone lines: {8} pairs in use of {9} the exchanges have, {10} over capacity. Television: {11} analogue, {12} digital, {13} over broadband, {14} without."
+msgid "Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on cable {6}, on a mobile cell {7}, on a satellite dish {8}; average {9}. Telephone lines: {10} pairs in use of {11} the exchanges have, {12} over capacity. Television: {13} analogue, {14} digital, {15} over broadband, {16} on cable, {17} by satellite, {18} without."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -11557,6 +11697,11 @@ msgstr ""
 msgid "A 20 m section of an island platform, 6 m wide and 0.55 m high, with white edges, tactile strips, lamps, benches and a bin. Sections join end to end."
 msgstr ""
 
+#. name of the asset core.europe-transit/rail-station.
+#: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
+msgid "Small rail station"
+msgstr ""
+
 #. description of the asset core.europe-transit/rail-station.
 #: Assets/StreamingAssets/Packages/core.europe-transit/assets/rail-station/asset.toml
 msgid "A one-storey station building with a pitched roof, a booking hall and waiting room, the station clock, and a steel canopy over the platform side."
@@ -11740,6 +11885,11 @@ msgstr ""
 #. description of the asset core.europe-underground/water-valve-cover.
 #: Assets/StreamingAssets/Packages/core.europe-underground/assets/water-valve-cover/asset.toml
 msgid "The small cast iron surface box over a buried valve on a water main: a spindle tube down to the valve key on a DN150 main 1.2 m below."
+msgstr ""
+
+#. description of the asset core.europe-utilities/coax-headend.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/coax-headend/asset.toml
+msgid "The headend of a cable television network: an equipment building where the channels come in by satellite dish and over the air, and go out on the coaxial cable to the streets."
 msgstr ""
 
 #. description of the asset core.europe-utilities/copper-exchange.
@@ -12805,4 +12955,14 @@ msgstr ""
 #. description of the asset core.landmarks-portugal/monte-da-virgem-telecom-tower.
 #: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/monte-da-virgem-telecom-tower/asset.toml
 msgid "The tallest structure in Portugal, on the Monte da Virgem hill in Gaia, across the Douro from Porto: a 126 m concrete shaft with a viewing room 104 m up, and a 51 m steel mast. It broadcasts digital TV and radio to the north of Portugal and carries mobile and microwave links."
+msgstr ""
+
+#. name of the asset core.landmarks-portugal/ponte-25-de-abril.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/ponte-25-de-abril/asset.toml
+msgid "25 de Abril Bridge"
+msgstr ""
+
+#. description of the asset core.landmarks-portugal/ponte-25-de-abril.
+#: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/ponte-25-de-abril/asset.toml
+msgid "Lisbon's suspension bridge over the Tagus, from Alcântara to Almada: a 1013 m main span between red towers 190 m high, 70 m above the river. The motorway runs on the upper deck, three lanes each way; the double-track electrified railway to the south bank runs on the lower deck inside the truss, carried since 1999 by a second pair of main cables."
 msgstr ""

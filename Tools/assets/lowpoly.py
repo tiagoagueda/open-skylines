@@ -44,6 +44,9 @@ MATERIALS = {
     "aluminium": (0.78, 0.79, 0.80, 0.8, 0.35),
     "green_paint": (0.12, 0.30, 0.20, 0.3, 0.5),
     "red_paint": (0.75, 0.08, 0.07, 0.2, 0.4),
+    "bridge_red": (0.70, 0.15, 0.20, 0.3, 0.5),   # the crimson of Lisbon's 25 de Abril bridge
+    "light_warm": (1.00, 0.90, 0.74, 0.0, 0.3),   # lamp heads: glow warm at night in the game (light_*)
+    "beacon_red": (0.90, 0.06, 0.04, 0.0, 0.3),   # aviation obstruction lights: flash red at night (beacon_*)
     "yellow_paint": (0.90, 0.72, 0.10, 0.2, 0.5),
     "blue_paint": (0.12, 0.30, 0.62, 0.2, 0.5),
     "awning_red": (0.70, 0.16, 0.14, 0.0, 0.8),

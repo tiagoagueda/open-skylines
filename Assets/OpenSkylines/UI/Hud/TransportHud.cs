@@ -41,7 +41,8 @@ namespace OpenSkylines.UI
             Place("bus.shelter", buses, 41, Translations.Mark("Bus stop with a shelter"), IconKind.BusShelter, Features.Bus);
             Place("tram.depot", buses, 41, Translations.Mark("Tram depot"), IconKind.TramDepot, Features.Tram);
             Place("rail.depot", buses, 41, Translations.Mark("Train depot"), IconKind.Warehouse, Features.Rail);
-            Place("rail.station", buses, 41, Translations.Mark("Rail station"), IconKind.Train, Features.Rail);
+            Place("rail.station", buses, 41, Translations.Mark("Rail station, 160 m platform"), IconKind.Train, Features.Rail);
+            Place("rail.station.main", buses, 41, Translations.Mark("Main rail station, 240 m platform"), IconKind.Train, Features.Rail);
             HudRegistry.Register(new HudTool
             {
                 Id = "transport.bus.line", Group = buses, Order = 41, Name = Translations.Mark("Bus line"), Icon = IconKind.BusLine, Feature = Features.Bus,

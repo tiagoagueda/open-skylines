@@ -45,7 +45,9 @@ namespace OpenSkylines.Presentation
             AddIfMissing<WaterLineRenderer>(city);
             AddIfMissing<RoadMeshPresenter>(city);
             AddIfMissing<OverheadWirePresenter>(city);
+            AddIfMissing<LevelCrossingPresenter>(city);
             AddIfMissing<TrafficPresenter>(city);
+            AddIfMissing<RailSignalPresenter>(city);
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);
             AddIfMissing<LandUseTool>(city);

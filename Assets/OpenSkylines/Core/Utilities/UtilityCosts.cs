@@ -1,0 +1,211 @@
+using System;
+using System.Collections.Generic;
+using OpenSkylines.Core.Roads;
+
+namespace OpenSkylines.Core.Utilities
+{
+    /// <summary>What a facility did at the last solve, for its running costs.</summary>
+    public struct FacilityRun
+    {
+        public FacilityType Type;
+
+        /// <summary>Electricity it draws (pumps, treatment, desalination), watts.</summary>
+        public long PowerDrawW;
+
+        /// <summary>What it gives out: watts of power or heat, millilitres per second of water.</summary>
+        public long Output;
+    }
+
+    /// <summary>A month of the utilities the municipality pays for, in euro cents.</summary>
+    public struct UtilityMonthlyCosts
+    {
+        /// <summary>Upkeep of lines and facilities: a share of what they cost to build.</summary>
+        public long UpkeepCents;
+
+        /// <summary>The people who run the works.</summary>
+        public long StaffCents;
+
+        /// <summary>Electricity for pumping, treatment and desalination.</summary>
+        public long EnergyCents;
+
+        /// <summary>Fuel for heating plants.</summary>
+        public long FuelCents;
+
+        /// <summary>Lines and facilities paid for, and those other levels or a concessionaire pay for.</summary>
+        public int Paid, NotPaid;
+
+        public readonly long RunningCents => StaffCents + EnergyCents + FuelCents;
+        public readonly long TotalCents => UpkeepCents + RunningCents;
+    }
+
+    /// <summary>
+    /// What the utility networks cost the municipality to keep and to run,
+    /// a month at a time. The city pays for what it owns and runs itself: the
+    /// layers the ruleset gives the municipality, run directly (a
+    /// concessionaire pays its own way and pays the city rent instead), and
+    /// what it builds on a layer another level owns where it may (municipal
+    /// solar, a town well). Lines and facilities of state or regional
+    /// networks, and the outside connections where those reach the map, cost
+    /// it nothing; neither does the bulk supply bought through them, which
+    /// the tariffs pass on to the customers.
+    /// <list type="bullet">
+    /// <item>Upkeep, a year: drawn lines the ruleset's <c>road_costs.upkeep.utilities</c> share of their
+    /// building cost (1 %, as for mains under roads); facilities a share by role (<see cref="UpkeepBp"/>).</item>
+    /// <item>Staff: people on the works (<see cref="Staff"/>) at <see cref="StaffCentsPerYear"/> each.</item>
+    /// <item>Energy: what pumps, treatment and desalination draw, at <see cref="ElectricityCentsPerKwh"/>.</item>
+    /// <item>Fuel: heat from gas boilers and biomass plants, through their efficiency. A waste-to-energy
+    /// plant burns the city's waste, which costs it nothing more.</item>
+    /// </list>
+    /// </summary>
+    public static class UtilityCosts
+    {
+        /// <summary>Hours in an average month.</summary>
+        public const double HoursPerMonth = 730.0;
+
+        /// <summary>A worker on the utilities, with overheads, a year.</summary>
+        public const long StaffCentsPerYear = 4_500_000;
+
+        /// <summary>Electricity bought by the utilities, a kWh.</summary>
+        public const long ElectricityCentsPerKwh = 15;
+
+        /// <summary>Natural gas for heating plants, a kWh of fuel.</summary>
+        public const long GasCentsPerKwh = 6;
+
+        /// <summary>Wood chips for biomass plants, a kWh of fuel.</summary>
+        public const long BiomassCentsPerKwh = 3;
+
+        /// <summary>Heat out for fuel in: gas boilers and biomass plants.</summary>
+        public const double GasBoilerEfficiency = 0.92;
+        public const double BiomassEfficiency = 0.85;
+
+        /// <summary>A facility's yearly upkeep, basis points of its building cost.</summary>
+        public static int UpkeepBp(FacilityType f) => f.Role switch
+        {
+            FacilityRole.Producer => 300,
+            FacilityRole.Treatment => 300,
+            FacilityRole.Pump => 250,
+            FacilityRole.Transmitter => 300,
+            FacilityRole.Transformer => 150,
+            FacilityRole.Reservoir => 100,
+            FacilityRole.Basin => 100,
+            FacilityRole.Outfall => 100,
+            _ => 0,
+        };
+
+        /// <summary>People who run a facility, full-time equivalents (a share for those that are only visited).</summary>
+        public static double Staff(FacilityType f) => f.Id switch
+        {
+            "power.waste_to_energy" => 25,
+            "power.solar" => 1,
+            "power.small_hydro" => 2,
+            "water.river_works" => 8,
+            "water.desalination" => 10,
+            "water.well" => 0.2,
+            "water.wellfield" => 0.5,
+            "sewage.treatment_small" => 5,
+            "sewage.treatment_large" => 15,
+            "heat.boiler_plant" => 6,
+            "heat.biomass_plant" => 5,
+            "fibre.exchange" or "copper.exchange" => 2,
+            "gas.city_gate" => 1,
+            _ => f.Role switch
+            {
+                FacilityRole.Pump => 0.3,
+                FacilityRole.Reservoir or FacilityRole.Basin => 0.2,
+                FacilityRole.Transmitter => 0.1,
+                _ => 0,
+            },
+        };
+
+        /// <summary>
+        /// Whether the municipality pays for what stands on a layer: it owns
+        /// the layer and runs it itself, or another level owns it but the city
+        /// may build its own there. Never for outside connections or stand-ins.
+        /// </summary>
+        public static bool CityPays(UtilityLayer layer, FacilityRole role, UtilityRules rules, Func<UtilityLayer, UtilityOperator> operatorOf)
+        {
+            if (role == FacilityRole.OutsideConnection || role == FacilityRole.Consumer)
+            {
+                return false;
+            }
+
+            UtilityLayerRule rule = rules.Layer(layer);
+            if (rule.Owner == UtilityOwner.Municipal)
+            {
+                return (operatorOf?.Invoke(layer) ?? UtilityOperator.Direct) == UtilityOperator.Direct;
+            }
+
+            return rule.MunicipalMayBuild && role != FacilityRole.Transformer;
+        }
+
+        /// <summary>A line's upkeep a month, cents.</summary>
+        public static long LineUpkeepCents(LineType line, double metres, RoadCostRules roadRules) =>
+            (long)Math.Round(line.CostCentsPerKm * metres / 1000.0 * roadRules.UtilitiesUpkeepBp / RoadCostRules.BasisPoints / 12.0);
+
+        /// <summary>A facility's month: upkeep, staff, energy and fuel, cents.</summary>
+        public static UtilityMonthlyCosts FacilityMonth(in FacilityRun run)
+        {
+            FacilityType f = run.Type;
+            double kwh(long watts) => Math.Max(0, watts) / 1000.0 * HoursPerMonth;
+            double fuel = f.Id switch
+            {
+                "heat.boiler_plant" => kwh(run.Output) / GasBoilerEfficiency * GasCentsPerKwh,
+                "heat.biomass_plant" => kwh(run.Output) / BiomassEfficiency * BiomassCentsPerKwh,
+                _ => 0,
+            };
+
+            return new UtilityMonthlyCosts
+            {
+                UpkeepCents = (long)Math.Round(f.CostCents * (double)UpkeepBp(f) / 10_000.0 / 12.0),
+                StaffCents = (long)Math.Round(Staff(f) * StaffCentsPerYear / 12.0),
+                EnergyCents = (long)Math.Round(kwh(run.PowerDrawW) * ElectricityCentsPerKwh),
+                FuelCents = (long)Math.Round(fuel),
+            };
+        }
+
+        /// <summary>
+        /// The month the municipality pays for everything drawn and placed:
+        /// <paramref name="lines"/> as (type, metres), <paramref name="facilities"/>
+        /// as they ran at the last solve.
+        /// </summary>
+        public static UtilityMonthlyCosts Month(IEnumerable<(LineType type, double metres)> lines, IEnumerable<FacilityRun> facilities,
+            UtilityRules rules, RoadCostRules roadRules, Func<UtilityLayer, UtilityOperator> operatorOf)
+        {
+            var total = new UtilityMonthlyCosts();
+            foreach ((LineType type, double metres) in lines)
+            {
+                if (type == null) continue;
+                if (!CityPays(type.Layer, FacilityRole.Producer, rules, operatorOf) || !OwnsLine(type.Layer, rules))
+                {
+                    total.NotPaid++;
+                    continue;
+                }
+
+                total.UpkeepCents += LineUpkeepCents(type, metres, roadRules);
+                total.Paid++;
+            }
+
+            foreach (FacilityRun run in facilities)
+            {
+                if (run.Type == null) continue;
+                if (!CityPays(run.Type.Layer, run.Type.Role, rules, operatorOf))
+                {
+                    if (run.Type.Role != FacilityRole.Consumer) total.NotPaid++;
+                    continue;
+                }
+
+                UtilityMonthlyCosts m = FacilityMonth(run);
+                total.UpkeepCents += m.UpkeepCents;
+                total.StaffCents += m.StaffCents;
+                total.EnergyCents += m.EnergyCents;
+                total.FuelCents += m.FuelCents;
+                total.Paid++;
+            }
+
+            return total;
+        }
+
+        /// <summary>Lines are the layer owner's: the city may build its own plant on another's layer, not its lines.</summary>
+        static bool OwnsLine(UtilityLayer layer, UtilityRules rules) => rules.Layer(layer).Owner == UtilityOwner.Municipal;
+    }
+}

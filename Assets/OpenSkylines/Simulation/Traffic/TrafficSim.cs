@@ -115,6 +115,22 @@ namespace OpenSkylines.Simulation.Traffic
         readonly int[] m_TurnUsers;
         readonly List<int>[] m_Waiting;
         readonly SortedSet<int> m_BusyJunctions = new();
+
+        /// <summary>Level crossings whose barriers are down: road users wait, trains pass (set by the trains' service each step).</summary>
+        readonly HashSet<int> m_ClosedCrossings = new();
+
+        /// <summary>Lowers or raises a level crossing's barriers. While down, nobody but trains may go into the junction.</summary>
+        public void SetCrossingClosed(int junction, bool closed)
+        {
+            if (closed ? m_ClosedCrossings.Add(junction) : m_ClosedCrossings.Remove(junction))
+            {
+                // Those waiting at it ask again.
+                m_BusyJunctions.Add(junction);
+            }
+        }
+
+        /// <summary>Whether a level crossing's barriers are down.</summary>
+        public bool IsCrossingClosed(int junction) => m_ClosedCrossings.Contains(junction);
         readonly MinHeap<ulong, (int agent, int generation)> m_Events = new();
         long m_EventSequence;
         float[] m_Accel = Array.Empty<float>();
@@ -1208,6 +1224,12 @@ namespace OpenSkylines.Simulation.Traffic
             if (turn.Kind == TurnKind.SidewalkCorner)
             {
                 return WaitReason.None;
+            }
+
+            // Barriers down: road users and people on foot wait for the train.
+            if (agent.Mode != TravelMode.Train && m_ClosedCrossings.Contains(junction))
+            {
+                return WaitReason.Barrier;
             }
 
             // Away from lights: without priority, people cross only in a gap.

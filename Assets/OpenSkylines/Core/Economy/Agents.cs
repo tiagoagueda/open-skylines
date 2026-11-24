@@ -86,6 +86,16 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Months in a row it could not find workers or sell.</summary>
         public int IdleMonths { get; internal set; }
 
+        /// <summary>
+        /// Share of its usual work it does today, thousandths, after the
+        /// utilities at its premises (<see cref="FirmOutages"/>): 1000 with
+        /// everything, 0 when an outage shuts it. Set each morning; not saved.
+        /// </summary>
+        public int WorkPermille { get; internal set; } = FirmOutages.Full;
+
+        /// <summary>What holds it back today ("no power", "no water", "slow broadband"), English, or null.</summary>
+        public string Hindered { get; internal set; }
+
         /// <summary>Tax relief granted when it was founded under an incentive, in bp of its business taxes, and until when.</summary>
         public int TaxReliefBp { get; internal set; }
         public long TaxReliefUntilMs { get; internal set; }

@@ -3,7 +3,11 @@ using NUnit.Framework;
 using OpenSkylines.Core.Rail;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Transit;
 using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Transport;
+using SimConstants = OpenSkylines.Core.SimConstants;
 using LaneKind = OpenSkylines.Core.Traffic.LaneKind;
 using TrafficNetwork = OpenSkylines.Core.Traffic.TrafficNetwork;
 using TravelMode = OpenSkylines.Core.Traffic.TravelMode;
@@ -110,6 +114,211 @@ namespace OpenSkylines.Tests
                     finder.Find(TravelMode.Train, 20f, from.Id, 0f, to.Id, to.Length - 1f) != null);
                 Assert.That(any, Is.True, $"a train on lane {from.Id} gets across");
             }
+        }
+
+        /// <summary>A straight double-track railway from x = -300 to +300 through a node at the origin, ending at buffers both ends.</summary>
+        static TrafficNetwork StraightRailway(string preset = null)
+        {
+            preset ??= Commuter;
+            var input = new NetworkInput();
+            float3[] at = { new float3(-300, 0, 0), float3.zero, new float3(300, 0, 0) };
+            foreach (float3 p in at) input.Nodes.Add(new NetworkInput.Node { Position = p });
+            for (int i = 0; i < 2; i++)
+            {
+                input.Segments.Add(new NetworkInput.Segment
+                {
+                    Key = (ulong)(i + 1), Start = i, End = i + 1, Curve = Bezier3.Line(at[i], at[i + 1]), Section = RoadPresets.Get(preset),
+                });
+            }
+
+            input.ShapeJunctions();
+            return TrafficNetworkAdapter.Build(LaneNetworkBuilder.Build(input)).Network;
+        }
+
+        [Test]
+        public void ASingleTrackIsWorkedBothWays()
+        {
+            string single = RailPresets.DefaultId(RailKind.Commuter, 1, Electrification.Overhead, RailRules.Current);
+            CrossSection section = RoadPresets.Get(single);
+            Assert.That(section.Validate(), Is.Empty);
+            Assert.That(section.Lanes.Count(l => l.Type == LaneType.Rail), Is.EqualTo(1));
+
+            TrafficNetwork network = StraightRailway(single);
+            Assert.That(network.Lanes.Count(l => l.Kind == LaneKind.Rail), Is.EqualTo(4), "one track per segment, a traffic lane each way");
+
+            var sim = new TrafficSim(network);
+            var line = new BusLineInput
+            {
+                Number = 1, Shape = LineShape.Loop, Timetable = Timetable.Every(120), VehicleType = "commuter.emu4",
+                Depot = (1, new float2(-280, 6)), Buses = 1, Powered = true,
+            };
+            line.Stops.Add((2, new float2(-150, 6)));
+            line.Stops.Add((3, new float2(250, 6)));
+            Assert.That(BusService.Reachable(sim, line, out long from, out long to), Is.True, $"cut from {from} to {to}");
+
+            var trains = new BusService();
+            trains.Rebuild(sim, new[] { line }, 0);
+            ulong tick = 0;
+            for (int i = 0; i < 20 * 60 * SimConstants.TicksPerSecond && trains.Stats.StopCalls < 3; i++)
+            {
+                sim.Step(++tick);
+                trains.Update(tick, GameCalendar.ToMilliseconds(2027, 4, 14, 12));
+            }
+
+            Assert.That(trains.Stats.NoRoute, Is.Zero);
+            Assert.That(trains.Stats.StopCalls, Is.GreaterThanOrEqualTo(3), "out and back on the one track");
+        }
+
+        [Test]
+        public void TrainsKeepToABlockEachAndNeverShareAPlatform()
+        {
+            TrafficNetwork network = StraightRailway();
+            var sim = new TrafficSim(network);
+            var line = new BusLineInput
+            {
+                Number = 1, Shape = LineShape.Loop, Timetable = Timetable.Every(60), VehicleType = "commuter.emu4",
+                Depot = (1, new float2(-280, 12)), Buses = 3, Powered = true,
+            };
+            line.Stops.Add((2, new float2(-150, 12)));
+            line.Stops.Add((3, new float2(250, 12)));
+
+            var trains = new BusService();
+            trains.Rebuild(sim, new[] { line }, 0);
+            ulong tick = 0;
+            for (int i = 0; i < 25 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                sim.Step(++tick);
+                trains.Update(tick, GameCalendar.ToMilliseconds(2027, 4, 14, 12));
+
+                // Every train in a block of its own: standing at its platform, or on the lane it runs on.
+                var blocks = new System.Collections.Generic.HashSet<long>();
+                foreach (BusService.Run run in trains.Lines[0].Runs)
+                {
+                    int lane = run.Agent >= 0 ? (sim.Network.IsTurnTraversable(sim.Agents[run.Agent].CurrentStep.Traversable) ? -1 : sim.Agents[run.Agent].CurrentStep.Traversable)
+                        : run.At >= 0 ? run.Lane : -1;
+                    if (lane < 0 || (run.Agent >= 0 && sim.Agents[run.Agent].Finished)) continue;
+                    if (!blocks.Add(BusService.BlockOf(sim.Network.Lanes[lane])))
+                    {
+                        string state = string.Join("; ", trains.Lines[0].Runs.Select(r =>
+                            $"agent {r.Agent} at {r.At} lane {r.Lane} blocks [{string.Join(",", r.Blocks)}] step {(r.Agent >= 0 ? sim.Agents[r.Agent].Step : -1)} " +
+                            $"lanes [{(r.Agent >= 0 ? string.Join(",", sim.Agents[r.Agent].Route.Steps.Select(st => st.Traversable)) : "")}]"));
+                        Assert.Fail($"two trains in one block at tick {tick}; held {trains.HeldBlocks}: {state}; lane count {sim.Network.Lanes.Count}; lane 1 kind {sim.Network.Lanes[1].Kind} road {sim.Network.Lanes[1].RoadId} block {BusService.BlockOf(sim.Network.Lanes[1])} travel {trains.Lines[0].Travel} powered {trains.Lines[0].Powered}");
+                    }
+                }
+            }
+
+            Assert.That(trains.Stats.StopCalls, Is.GreaterThanOrEqualTo(4), "the trains still go round, one after another");
+            Assert.That(trains.Stats.NoRoute, Is.Zero);
+        }
+
+        [Test]
+        public void ASkewedLevelCrossingClosesForTheTrainAndHoldsTheRoad()
+        {
+            // The road crosses the railway at 60 degrees.
+            float3 skew = new float3(math.cos(math.radians(60f)), 0f, math.sin(math.radians(60f)));
+            NetworkInput input = Junction(
+                (new float3(1, 0, 0), Commuter), (new float3(-1, 0, 0), Commuter),
+                (skew, RoadPresets.LocalStreet), (-skew, RoadPresets.LocalStreet));
+            TrafficNetwork network = TrafficNetworkAdapter.Build(LaneNetworkBuilder.Build(input)).Network;
+            var crossings = BusService.LevelCrossings(network);
+            Assert.That(crossings.Count, Is.EqualTo(1), "one level crossing");
+            int crossing = crossings.First();
+
+            var sim = new TrafficSim(network);
+            var line = new BusLineInput
+            {
+                Number = 1, Shape = LineShape.Loop, Timetable = Timetable.Every(300), VehicleType = "commuter.emu4",
+                Depot = (1, new float2(-185, 10)), Buses = 1, Powered = true,
+            };
+            line.Stops.Add((2, new float2(-120, 10)));
+            line.Stops.Add((3, new float2(150, 10)));
+            Assert.That(BusService.Reachable(sim, line, out long from, out long to), Is.True, $"cut from {from} to {to}");
+            var trains = new BusService();
+            trains.Rebuild(sim, new[] { line }, 0);
+
+            // A car along the road, across the crossing.
+            Core.Traffic.Lane carFrom = network.Lanes.First(l => l.Kind == LaneKind.Driving && math.dot(l.Path.PointAt(0f).xz, skew.xz) < -50f &&
+                                                             math.dot(l.Path.PointAt(l.Length).xz, skew.xz) > math.dot(l.Path.PointAt(0f).xz, skew.xz));
+            Core.Traffic.Lane carTo = network.Lanes.First(l => l.Kind == LaneKind.Driving && math.dot(l.Path.PointAt(l.Length).xz, skew.xz) > 50f &&
+                                                           math.dot(l.Path.PointAt(l.Length).xz, skew.xz) > math.dot(l.Path.PointAt(0f).xz, skew.xz));
+
+            bool closedOnce = false, openedAfter = false, carHeld = false;
+            ulong tick = 0;
+            int carsAdded = 0;
+            for (int i = 0; i < 12 * 60 * SimConstants.TicksPerSecond && !openedAfter; i++)
+            {
+                sim.Step(++tick);
+                trains.Update(tick, GameCalendar.ToMilliseconds(2027, 4, 14, 12));
+                bool closed = sim.IsCrossingClosed(crossing);
+                if (closed && carsAdded < 6 && tick % (ulong)(3 * SimConstants.TicksPerSecond) == 0)
+                {
+                    // While the barriers are down, send cars at the crossing from just short of it.
+                    sim.AddTrip(TravelMode.Car, carFrom.Id, math.max(1f, carFrom.Length - 30f), carTo.Id, carTo.Length - 1f, tick);
+                    carsAdded++;
+                }
+
+                closedOnce |= closed;
+                openedAfter |= closedOnce && !closed && trains.Stats.StopCalls >= 2;
+                foreach (int id in sim.Active)
+                {
+                    carHeld |= sim.Agents[id].Mode == TravelMode.Car && sim.Agents[id].Waiting == WaitReason.Barrier;
+                }
+            }
+
+            Assert.That(closedOnce, Is.True, "the barriers came down for the train");
+            Assert.That(openedAfter, Is.True, "and went up once it had passed");
+            Assert.That(carHeld, Is.True, "a car waited at the barrier");
+        }
+
+        [Test]
+        public void TrainsSlowForCurvesTooTightForTheLineSpeed()
+        {
+            // A circle of 400 m radius has the radius it should.
+            Bezier3 arc = Bezier3.FromQuadratic(new float3(0, 0, 0), new float3(400, 0, 0), new float3(400, 0, 400));
+            Assert.That(RailSections.MinRadius(Bezier3.Line(float3.zero, new float3(100, 0, 0))), Is.EqualTo(float.PositiveInfinity));
+            Assert.That(RailSections.MinRadius(arc), Is.InRange(250f, 500f));
+
+            // On a 300 m curve a 160 km/h commuter line is run slower; on the straight at line speed.
+            var input = new NetworkInput();
+            input.Nodes.Add(new NetworkInput.Node { Position = float3.zero });
+            input.Nodes.Add(new NetworkInput.Node { Position = new float3(300, 0, 300) });
+            input.Nodes.Add(new NetworkInput.Node { Position = new float3(-300, 0, 0) });
+            input.Segments.Add(new NetworkInput.Segment { Key = 1, Start = 0, End = 1, Curve = Bezier3.FromQuadratic(float3.zero, new float3(300, 0, 0), new float3(300, 0, 300)), Section = RoadPresets.Get(Commuter) });
+            input.Segments.Add(new NetworkInput.Segment { Key = 2, Start = 2, End = 0, Curve = Bezier3.Line(new float3(-300, 0, 0), float3.zero), Section = RoadPresets.Get(Commuter) });
+            input.ShapeJunctions();
+            TrafficNetwork network = TrafficNetworkAdapter.Build(LaneNetworkBuilder.Build(input)).Network;
+            float line = RoadPresets.Get(Commuter).SpeedLimit;
+            float curved = network.Lanes.Where(l => l.Kind == LaneKind.Rail && l.Path.PointAt(l.Length * 0.5f).z > 30f).Min(l => l.SpeedLimit);
+            float straight = network.Lanes.Where(l => l.Kind == LaneKind.Rail && l.Path.PointAt(l.Length * 0.5f).x < -30f).Min(l => l.SpeedLimit);
+            Assert.That(straight, Is.EqualTo(line).Within(0.01f));
+            Assert.That(curved, Is.LessThan(line - 1f), "slower round the curve");
+        }
+
+        [Test]
+        public void TrainsChangeEndsToComeBackAlongADoubleTrack()
+        {
+            var sim = new TrafficSim(StraightRailway());
+            // Depot at the west end, stations near each end: there and back needs the trains to change ends at the east station.
+            var line = new BusLineInput
+            {
+                Number = 1, Shape = LineShape.Loop, Timetable = Timetable.Every(120), VehicleType = "commuter.emu4",
+                Depot = (1, new float2(-280, 12)), Buses = 1, Powered = true,
+            };
+            line.Stops.Add((2, new float2(-150, 12)));
+            line.Stops.Add((3, new float2(250, 12)));
+            Assert.That(BusService.Reachable(sim, line, out long from, out long to), Is.True, $"cut from {from} to {to}");
+
+            var trains = new BusService();
+            trains.Rebuild(sim, new[] { line }, 0);
+            ulong tick = 0;
+            for (int i = 0; i < 20 * 60 * SimConstants.TicksPerSecond && trains.Stats.StopCalls < 3; i++)
+            {
+                sim.Step(++tick);
+                trains.Update(tick, GameCalendar.ToMilliseconds(2027, 4, 14, 12));
+            }
+
+            Assert.That(trains.Stats.NoRoute, Is.Zero, "every leg found its way");
+            Assert.That(trains.Stats.StopCalls, Is.GreaterThanOrEqualTo(3), "out to the far station and back again");
         }
 
         [Test]

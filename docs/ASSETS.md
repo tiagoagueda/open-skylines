@@ -328,6 +328,26 @@ mobile_erp_kw = 0.0
 mobile_operators = 3     # operators sharing the site
 ```
 
+**Lights and structures.** Two more optional tables:
+
+```toml
+[lights]                 # points in the model's axes that glow at night
+warm = [[11.1, 93.9, -1126.3], [-11.1, 93.9, -1101.3]]   # street lamps, floodlights: a warm halo
+beacon = [[12.2, 191.1, -506.4]]                         # aviation obstruction lights: a red flash, 40 a minute
+
+[structure]              # a structure that carries traffic: its real limits, km/h
+road_speed_kmh = 70      # the speed limit across it (god mode may change it)
+road_advisory_speed_kmh = 40   # the speed drivers are asked to keep, below the limit
+rail_speed_kmh = 90      # trains across it
+```
+
+At dusk each light gets a halo, the street lamps' glow, so it shows from
+far off, and beacons flash. Materials named `light_*` or `beacon_*` in the
+model (the generators' `light_warm` and `beacon_red`) glow the same way
+close to, so a lamp's head lights up as well as its halo. The structure's
+speeds become the lanes' limits when traffic runs across a structure asset
+(#34); until then they are its data.
+
 **Unique.** A real building exists once. `PlaceAssetsCommand` refuses a
 unique asset that already stands on the map (`Placed = -3`) and places only
 the first copy of a row. Removing it with the props tool frees it to be

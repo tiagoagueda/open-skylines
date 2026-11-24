@@ -76,6 +76,9 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>The lane after the junction is full: going now would block the box.</summary>
         NoRoom,
+
+        /// <summary>A level crossing's barriers are down for a train.</summary>
+        Barrier,
     }
 
     /// <summary>

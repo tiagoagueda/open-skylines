@@ -66,6 +66,15 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Trains a rail depot holds.</summary>
         public int TrainBays;
 
+        /// <summary>Rail stations: the platform's length beside the track, metres; the longest train its lines may run.</summary>
+        public float PlatformMetres;
+
+        /// <summary>A platform's width (the rail-platform sections), and the gap between it and the station building, metres.</summary>
+        public const float PlatformWidth = 6f, PlatformGap = 0.5f;
+
+        /// <summary>How much further from the track the building stands for its platform.</summary>
+        public float PlatformSetBack => PlatformMetres > 0f ? PlatformWidth + PlatformGap : 0f;
+
         /// <summary>People working there.</summary>
         public int Jobs;
 
@@ -150,8 +159,13 @@ namespace OpenSkylines.Core.Transport
             },
             new TransportFacilityType
             {
-                Id = "rail.station", CostKey = "rail_station", Name = Translations.Mark("Small rail station"), Kind = TransportFacilityKind.RailStation,
-                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6,
+                Id = "rail.station", CostKey = "rail_station", Name = Translations.Mark("Rail station, 160 m platform"), Kind = TransportFacilityKind.RailStation,
+                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 160f,
+            },
+            new TransportFacilityType
+            {
+                Id = "rail.station.main", CostKey = "rail_station_main", Name = Translations.Mark("Main rail station, 240 m platform"), Kind = TransportFacilityKind.RailStation,
+                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 240f,
             },
             new TransportFacilityType
             {

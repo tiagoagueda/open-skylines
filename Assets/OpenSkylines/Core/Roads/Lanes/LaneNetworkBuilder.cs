@@ -310,6 +310,31 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         static bool IsOutgoing(in NetLane lane, int node) => lane.FromJunction == node && lane.Direction != LaneDirection.Both;
 
+        /// <summary>A single or reversible railway track: one lane that trains run either way (the traffic gets a lane each way).</summary>
+        public static bool IsTwoWayTrack(in NetLane lane) => lane.Type == LaneType.Rail && lane.Direction == LaneDirection.Both && lane.FromJunction != lane.ToJunction;
+
+        /// <summary>Whether a lane comes into the node, and its curve as driven that way (a two-way track comes in from either end).</summary>
+        static bool Arrives(in NetLane lane, int node, out Bezier3 curve)
+        {
+            curve = lane.Curve;
+            if (IsIncoming(lane, node)) return true;
+            if (!IsTwoWayTrack(lane)) return false;
+            if (lane.ToJunction == node) return true;
+            curve = lane.Curve.Reversed();
+            return lane.FromJunction == node;
+        }
+
+        /// <summary>Whether a lane leaves the node, and its curve as driven that way (a two-way track leaves by either end).</summary>
+        static bool Leaves(in NetLane lane, int node, out Bezier3 curve)
+        {
+            curve = lane.Curve;
+            if (IsOutgoing(lane, node)) return true;
+            if (!IsTwoWayTrack(lane)) return false;
+            if (lane.FromJunction == node) return true;
+            curve = lane.Curve.Reversed();
+            return lane.ToJunction == node;
+        }
+
         static void MakeVehicleTurns(int node, List<ArmInfo> armList, List<NetLane> lanes, List<float2> outline, List<NetTurn> output)
         {
             int drivingArms = 0;
@@ -333,7 +358,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 foreach (int src in armList[sa].LanesAway)
                 {
                     NetLane from = lanes[src];
-                    if (!from.Type.IsForMovingVehicles() || !IsIncoming(from, node))
+                    if (!from.Type.IsForMovingVehicles() || !Arrives(from, node, out Bezier3 fromCurve))
                     {
                         continue;
                     }
@@ -348,7 +373,13 @@ namespace OpenSkylines.Core.Roads.Lanes
                         foreach (int dst in armList[da].LanesAway)
                         {
                             NetLane to = lanes[dst];
-                            if (!to.Type.IsForMovingVehicles() || !IsOutgoing(to, node))
+                            if (!to.Type.IsForMovingVehicles() || !Leaves(to, node, out Bezier3 toCurve) || (src == dst && IsTwoWayTrack(from)))
+                            {
+                                continue;
+                            }
+
+                            // A train never U-turns at a junction: it changes ends at a stop instead.
+                            if (from.Type == LaneType.Rail && sa == da)
                             {
                                 continue;
                             }
@@ -356,7 +387,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                             // Track joins only track of its own kind, and railway track only through a
                             // switch: a turn of at most SwitchDegrees (trains do not turn street corners).
                             if ((from.Type.IsTrack() || to.Type.IsTrack()) &&
-                                (from.Type != to.Type || (from.Type == LaneType.Rail && sa != da && TurnDegrees(from.Curve, to.Curve) > SwitchDegrees)))
+                                (from.Type != to.Type || (from.Type == LaneType.Rail && sa != da && TurnDegrees(fromCurve, toCurve) > SwitchDegrees)))
                             {
                                 continue;
                             }
@@ -376,13 +407,13 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                             // Two roads in line meet without a junction box: the turn between them has
                             // no length, but it is still the way through (and where tolls and lights act).
-                            if (math.distancesq(from.Curve.D.xz, to.Curve.A.xz) < 1e-6f && sa == da)
+                            if (math.distancesq(fromCurve.D.xz, toCurve.A.xz) < 1e-6f && sa == da)
                             {
                                 continue;
                             }
 
                             TurnType type = sa == da ? TurnType.UTurn : TurnTypeBetween(armList, sa, da);
-                            Bezier3 curve = CurveyTurn(from.Curve, to.Curve, outline);
+                            Bezier3 curve = CurveyTurn(fromCurve, toCurve, outline);
                             all.Add((new NetTurn
                             {
                                 Junction = node,

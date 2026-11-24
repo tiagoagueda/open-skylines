@@ -176,6 +176,9 @@ namespace OpenSkylines.Presentation.Utilities
                 _ => UtilityKind.None,
             };
 
+            // The telecom map mode shows the telephone lines and the cable television network.
+            bool Shows(UtilityKind kind) => kind == overlayKind || (Overlay == UtilityOverlay.Telecom && kind == UtilityKind.Coax);
+
             // Facilities.
             using (var query = em.CreateEntityQuery(typeof(UtilityFacility)))
             using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
@@ -266,7 +269,7 @@ namespace OpenSkylines.Presentation.Utilities
                         bool shown = overlay && Overlay == UtilityOverlay.Power;
                         AddOverheadLine(m_Builder, Pole, a, b, type.Rating, h, shown ? LoadBucket(st) : Wire, shown ? 1.5f : 0.15f, !shown);
                     }
-                    else if (overlay && type.Kind == overlayKind)
+                    else if (overlay && Shows(type.Kind))
                     {
                         int bucket = BucketOf(type.Kind, st);
                         float halfWidth = type.Kind == UtilityKind.Power ? 1.2f : 1.2f + type.Rating / 400f;
@@ -289,7 +292,6 @@ namespace OpenSkylines.Presentation.Utilities
             // Modules under roads, in the overlay.
             if (overlay && overlayKind != UtilityKind.None)
             {
-                UtilityKind wanted = overlayKind;
                 using var query = em.CreateEntityQuery(typeof(RoadSegment), typeof(SegmentUndergroundModule));
                 using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
                 using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
@@ -298,7 +300,8 @@ namespace OpenSkylines.Presentation.Utilities
                     DynamicBuffer<SegmentUndergroundModule> modules = em.GetBuffer<SegmentUndergroundModule>(entities[i], true);
                     foreach (SegmentUndergroundModule m in modules)
                     {
-                        if (m.Module.Kind != wanted)
+                        UtilityKind wanted = m.Module.Kind;
+                        if (!Shows(wanted))
                         {
                             continue;
                         }
@@ -387,7 +390,7 @@ namespace OpenSkylines.Presentation.Utilities
 
         static int BucketOf(UtilityKind kind, in LineStatus st) => kind switch
         {
-            UtilityKind.Power or UtilityKind.Gas or UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Heating => LoadBucket(st),
+            UtilityKind.Power or UtilityKind.Gas or UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Coax or UtilityKind.Heating => LoadBucket(st),
             UtilityKind.Water => PressureBucket(st),
             _ => DrainBucket(st),
         };

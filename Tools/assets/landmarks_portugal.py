@@ -26,6 +26,24 @@ both from the measurements of each:
   concrete shaft and a 51 m steel mast; viewing room 104 m above the ground;
   built 1993-1995 (ISEP, Open House Porto, Altice Labs). Ground about 208 m.
 
+The third is Lisbon's suspension bridge over the Tagus, the Ponte 25 de
+Abril (opened 1966 as Ponte Salazar; David B. Steinman's office designed it,
+and the American Bridge Company built it): a 1012.88 m main span and two side
+spans of 483.42 m, 2277.64 m between its ends, towers 190.47 m above the
+river and 70 m of navigation clearance under a Warren stiffening truss
+10.67 m deep and 21 m wide. The motorway (A2, three lanes each way) runs on
+the upper deck; in 1999 a second pair of main cables, laid above the first,
+was added to carry a double-track electrified railway (Iberian gauge, 25 kV)
+on a lower deck inside the truss. Its towers are portal frames of two legs,
+braced between horizontal struts. The Alcântara approach viaduct beyond the
+north anchorage is not part of the model. Position: the middle of the main
+span, between the two tower foundations as the Copernicus GLO-30 elevation
+model shows them in the river (caisson tops about 2 m above the water,
+1015 m apart at its 8 m cells against the real 1012.88 m), bearing 170.2
+degrees from the Lisbon tower to the Almada one. The OSM road (way 10073105)
+is no guide to the axis: it includes the curving Alcântara viaduct. Outline
+OSM way 485215103.
+
 What the sources do not give (shaft diameters, the shape of the equipment
 head, the order of the platforms) is drawn in the usual stylised way, true
 to scale. Original work, MIT like the rest of the repository; no real
@@ -62,14 +80,14 @@ def coord(v):
 
 
 def landmark(id, name, description, real_name, location, broadcast=None, storeys=1, jobs=0, visitors=0,
-             basement_levels=1, depth_m=None, icon="landmark"):
+             basement_levels=1, depth_m=None, icon="landmark", structure=None):
     def wrap(fn):
         PACK["assets"].append(dict(
             id=id, name=name, description=description, type="landmark", zones=[], storeys=storeys,
             households=0, jobs=jobs, visitors=visitors, basement_levels=basement_levels,
             depth_m=depth_m if depth_m is not None else basement_levels * 3.5 + 1.5,
             footing=None, icon=icon, centred=False, recentre=False, build=fn,
-            real_name=real_name, location=location, broadcast=broadcast))
+            real_name=real_name, location=location, broadcast=broadcast, structure=structure))
         return fn
     return wrap
 
@@ -250,6 +268,224 @@ def monte_da_virgem(m):
 
 
 # =============================================================================
+# Ponte 25 de Abril
+# =============================================================================
+
+def prism(m, mat, p0, p1, w0, d0, w1, d1):
+    """A tapered vertical box from p0 (centre of the base) to p1 (centre of the
+    top), w across x and d along z at each end: a tower leg that leans."""
+    (x0, y0, z0), (x1, y1, z1) = p0, p1
+    pts = [(x0 - w0 / 2, y0, z0 - d0 / 2), (x0 + w0 / 2, y0, z0 - d0 / 2), (x0 + w0 / 2, y0, z0 + d0 / 2), (x0 - w0 / 2, y0, z0 + d0 / 2),
+           (x1 - w1 / 2, y1, z1 - d1 / 2), (x1 + w1 / 2, y1, z1 - d1 / 2), (x1 + w1 / 2, y1, z1 + d1 / 2), (x1 - w1 / 2, y1, z1 + d1 / 2)]
+    m.solid(mat, pts, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+
+
+BRIDGE = dict(
+    main=1012.88, side=483.42, total=2277.64,
+    tower_top=190.47, clearance=70.0, truss_depth=10.67,
+    truss_x=11.0,           # the two stiffening trusses, 22 m apart (21 m deck plus chords)
+    cable_x=12.2,           # main cables over the tower legs
+    saddle=189.0,           # cable at the top of each tower
+    sag_low=84.5,           # the cable's lowest point, mid-span, just above the road
+    side_sag=9.0,           # side-span cables between tower and anchorage
+    anchor_z=980.0, anchor_y=87.0,   # where the cables enter their housings beside the road
+    panel=12.66,            # truss panels and hanger spacing
+)
+
+
+def cable_y(z):
+    """Height of the original main cables at z (0 at mid-span)."""
+    b = BRIDGE
+    t = b["main"] / 2
+    az = abs(z)
+    if az <= t:
+        return b["sag_low"] + (b["saddle"] - b["sag_low"]) * (az / t) ** 2
+    u = (az - t) / (b["anchor_z"] - t)
+    return b["saddle"] + (b["anchor_y"] - b["saddle"]) * u - 4 * b["side_sag"] * u * (1 - u)
+
+
+# Lights each model declares for the game ([lights]): asset id -> [(kind, x, y, z)].
+LIGHTS = {}
+
+
+def ponte_25_de_abril(m):
+    b = BRIDGE
+    lights = LIGHTS.setdefault("ponte-25-de-abril", [])
+    lights.clear()
+    half_main, half_total = b["main"] / 2, b["total"] / 2
+    bottom = b["clearance"]
+    top = bottom + b["truss_depth"]
+    road = top + 0.6
+    tx, cx = b["truss_x"], b["cable_x"]
+
+    # Towers: caisson caps in the river, two leaning legs, a strut under the deck, then
+    # struts from just over the road to the top with an X in every panel between them.
+    def leg_x(y):
+        return 15.0 + (cx - 15.0) * (y - 4.0) / (b["tower_top"] - 4.0)
+
+    for zt in (-half_main, half_main):
+        m.cbox("concrete", 0, zt, 46.0, 24.0, -8.0, 4.0)
+        for s in (-1, 1):
+            prism(m, "bridge_red", (s * 15.0, 4.0, zt), (s * cx, b["tower_top"], zt), 7.0, 10.0, 4.2, 6.0)
+            # Aviation obstruction lights: on top of each leg and on its outer face half way up.
+            m.cbox("beacon_red", s * cx, zt, 1.0, 1.0, b["tower_top"], b["tower_top"] + 1.2)
+            lights.append(("beacon", s * cx, b["tower_top"] + 0.6, zt))
+            ym = 126.0
+            xo = s * (leg_x(ym) + 2.5)
+            m.box("beacon_red", xo - 0.5, xo + 0.5, ym, ym + 1.0, zt - 0.5, zt + 0.5)
+            lights.append(("beacon", xo, ym + 0.5, zt))
+        struts = [bottom - 7.0, road + 15.0, 126.0, 156.0, b["tower_top"] - 6.0]
+        for y in struts:
+            w = leg_x(y)
+            m.box("bridge_red", -w, w, y, y + 4.5, zt - 2.5, zt + 2.5)
+        for ya, yb in zip(struts[1:], struts[2:]):
+            wa, wb = leg_x(ya + 4.5), leg_x(yb)
+            for s in (-1, 1):
+                m.beam("bridge_red", (s * wa, ya + 4.5, zt), (-s * wb, yb, zt), 1.4)
+        for s in (-1, 1):
+            m.cbox("paint_grey", s * cx, zt, 3.0, 8.0, b["tower_top"] - 1.5, b["tower_top"])  # cable saddles
+
+    # Anchorages: concrete under the deck; the cables come down beside the road into red
+    # housings with an arch for each, joined by a portal beam over the carriageway.
+    for sz in (-1, 1):
+        z0, z1 = sz * (b["anchor_z"] - 6.0), sz * (b["anchor_z"] + 60.0)
+        m.box("concrete", -24.0, 24.0, -2.0, bottom - 1.0, min(z0, z1), max(z0, z1))
+        h0, h1 = sz * (b["anchor_z"] - 4.0), sz * (b["anchor_z"] + 14.0)
+        for s in (-1, 1):
+            xa, xb = sorted((s * (tx + 0.8), s * (tx + 4.4)))
+            m.box("bridge_red", xa, xb, road - 0.5, road + 11.0, min(h0, h1), max(h0, h1))
+            m.box("paint_black", xa - 0.02, xb + 0.02, road, road + 6.0, sz * b["anchor_z"] - 1.8, sz * b["anchor_z"] + 1.8)  # the arch
+        zb = sz * (b["anchor_z"] + 5.0)
+        m.box("bridge_red", -tx - 4.4, tx + 4.4, road + 9.0, road + 11.0, zb - 1.2, zb + 1.2)
+
+    # Main cables: the 1966 pair and, laid above them in 1999, the second pair.
+    steps = 90
+    for lift in (0.0, 1.9):
+        for s in (-1, 1):
+            zs = [-b["anchor_z"] + 2 * b["anchor_z"] * k / steps for k in range(steps + 1)]
+            zs = sorted(set([round(z, 3) for z in zs] + [-half_main, half_main]))
+            for za, zb in zip(zs, zs[1:]):
+                m.tube("bridge_red", (s * cx, cable_y(za) + lift, za), (s * cx, cable_y(zb) + lift, zb), 0.33, 0.33, seg=6)
+
+    # Hangers, a pair of ropes at every panel point of the suspended spans.
+    n = int(b["anchor_z"] // b["panel"])
+    for k in range(-n + 1, n):
+        z = k * b["panel"]
+        if abs(abs(z) - half_main) < b["panel"] * 0.6:
+            continue
+        for s in (-1, 1):
+            m.beam("paint_grey", (s * cx, cable_y(z), z), (s * tx, top, z), 0.12)
+
+    # Stiffening trusses: chords, verticals and Warren diagonals, end to end.
+    for s in (-1, 1):
+        x = s * tx
+        m.box("bridge_red", x - 0.5, x + 0.5, top - 1.0, top, -half_total, half_total)
+        m.box("bridge_red", x - 0.5, x + 0.5, bottom, bottom + 1.0, -half_total, half_total)
+    panels = int(b["total"] // b["panel"])
+    z0 = -panels * b["panel"] / 2
+    for k in range(panels + 1):
+        z = z0 + k * b["panel"]
+        for s in (-1, 1):
+            x = s * tx
+            m.beam("bridge_red", (x, bottom + 1.0, z), (x, top - 1.0, z), 0.45)
+            if k < panels:
+                za, zb = (z, z + b["panel"]) if k % 2 == 0 else (z + b["panel"], z)
+                m.beam("bridge_red", (x, bottom + 1.0, za), (x, top - 1.0, zb), 0.55)
+        if k % 2 == 0:
+            m.box("bridge_red", -tx, tx, bottom, bottom + 0.8, z - 0.4, z + 0.4)  # floor beams under the railway
+
+    # Upper deck: the motorway, three lanes each way, a steel guardrail between the
+    # carriageways, red railings at the edges, lane marks.
+    m.box("asphalt", -tx - 0.6, tx + 0.6, top, road, -half_total, half_total)
+    m.box("paint_silver", -0.3, 0.3, road, road + 0.35, -half_total, half_total)
+    m.box("paint_silver", -0.12, 0.12, road + 0.35, road + 0.8, -half_total, half_total)
+    for s in (-1, 1):
+        xr = s * (tx + 0.4)
+        m.box("bridge_red", xr - 0.08, xr + 0.08, road + 1.0, road + 1.15, -half_total, half_total)   # top rail
+        m.box("bridge_red", xr - 0.06, xr + 0.06, road + 0.5, road + 0.58, -half_total, half_total)   # middle rail
+        z = -half_total
+        while z <= half_total:
+            m.box("bridge_red", xr - 0.07, xr + 0.07, road, road + 1.15, z - 0.07, z + 0.07)
+            z += 5.0
+        for lane in (4.05, 7.5):
+            x = s * lane
+            z = -half_total + 2.0
+            while z + 4.5 < half_total:
+                m.box("paint_white", x - 0.08, x + 0.08, road, road + 0.02, z, z + 4.5)
+                z += 12.0
+        for edge in (0.75, 10.9):
+            x = s * edge
+            m.box("paint_white", x - 0.08, x + 0.08, road, road + 0.02, -half_total, half_total)
+
+    # Street lamps: a tall post at each edge every 50 m, staggered from side to side,
+    # with one arm reaching over the carriageway to its lamp.
+    post_h, reach = 12.0, 2.6
+    for s in (-1, 1):
+        xp = s * (tx + 0.1)
+        z = -half_total + (12.5 if s < 0 else 37.5)
+        while z < half_total:
+            m.frustum("paint_grey", xp, z, 0.16, 0.11, road, road + post_h, seg=8)
+            m.beam("paint_grey", (xp, road + post_h, z), (xp - s * reach, road + post_h + 0.9, z), 0.12)
+            xh = xp - s * (reach + 0.35)
+            m.box("paint_grey", xh - 0.45, xh + 0.45, road + post_h + 0.75, road + post_h + 1.0, z - 0.2, z + 0.2)
+            m.box("light_warm", xh - 0.4, xh + 0.4, road + post_h + 0.65, road + post_h + 0.75, z - 0.16, z + 0.16)
+            lights.append(("warm", xh, road + post_h + 0.6, z))
+            z += 50.0
+
+    # Lane-control gantries every 400 m: an arrow or cross over each lane, both ways.
+    z = -half_total + 150.0
+    while z < half_total - 100.0:
+        for s in (-1, 1):
+            m.beam("paint_grey", (s * (tx + 0.2), road, z), (s * (tx + 0.2), road + 7.2, z), 0.35)
+        m.box("paint_grey", -tx - 0.2, tx + 0.2, road + 6.6, road + 7.4, z - 0.3, z + 0.3)
+        for face in (-1, 1):
+            for lane in (2.3, 5.75, 9.2):
+                for s in (-1, 1):
+                    x = s * lane
+                    m.box("sign_black", x - 0.55, x + 0.55, road + 5.6, road + 6.6, z + face * 0.3, z + face * 0.45)
+                    m.box("sign_green", x - 0.25, x + 0.25, road + 5.85, road + 6.35, z + face * 0.45, z + face * 0.5)
+        z += 400.0
+
+    # Lower deck: the double-track railway inside the truss, Iberian gauge, with its catenary.
+    rail = bottom + 1.4
+    m.box("concrete_dark", -6.2, 6.2, bottom + 0.8, rail, -half_total, half_total)
+    gauge = 1.668 + 0.07
+    for track in (-2.1, 2.1):
+        for r in (-1, 1):
+            x = track + r * gauge / 2
+            m.box("steel", x - 0.04, x + 0.04, rail, rail + 0.17, -half_total, half_total)
+        m.box("iron", track - 0.03, track + 0.03, rail + 5.5, rail + 5.56, -half_total, half_total)
+        m.box("iron", track - 0.03, track + 0.03, rail + 6.6, rail + 6.66, -half_total, half_total)
+    z = -half_total + 25.0
+    while z < half_total:
+        for s in (-1, 1):
+            m.beam("paint_grey", (s * 6.0, rail, z), (s * 6.0, rail + 7.4, z), 0.22)
+        m.beam("paint_grey", (-6.0, rail + 7.4, z), (6.0, rail + 7.4, z), 0.22)
+        z += 50.0
+
+    # Approach piers between each anchorage and the bridge's end.
+    for sz in (-1, 1):
+        for zp in (b["anchor_z"] + 70.0, b["anchor_z"] + 120.0):
+            if zp < half_total:
+                for s in (-1, 1):
+                    m.cbox("concrete", s * tx, sz * zp, 3.0, 4.0, -2.0, bottom)
+                m.box("concrete", -tx, tx, bottom - 3.0, bottom, sz * zp - 2.0, sz * zp + 2.0)
+
+
+@landmark("ponte-25-de-abril", "25 de Abril Bridge",
+          "Lisbon's suspension bridge over the Tagus, from Alcântara to Almada: a 1013 m main span between red towers 190 m high, 70 m above the river. The motorway runs on the upper deck, three lanes each way; the double-track electrified railway to the south bank runs on the lower deck inside the truss, carried since 1999 by a second pair of main cables.",
+          "Ponte 25 de Abril",
+          dict(latitude=38.6894977, longitude=-9.1770581, heading_deg=170.2, elevation_m=0.0, osm="way/485215103"),
+          storeys=1, jobs=30, basement_levels=0, depth_m=8.0, icon="landmark",
+          # Road: limited to 70 km/h with 40 km/h recommended (OSM way 10073105 tags the 40 as
+          # minspeed; it is advisory). Rail: 60 km/h across the bridge (the Diretorio da Rede 2024
+          # refers to specific regulations for it and gives no figure; 60 from local knowledge).
+          structure=dict(road_speed_kmh=70, road_advisory_speed_kmh=40, rail_speed_kmh=60))
+def ponte(m):
+    ponte_25_de_abril(m)
+
+
+# =============================================================================
 # Writing
 # =============================================================================
 
@@ -280,6 +516,21 @@ def asset_toml(a, lo, hi):
             if key in b:
                 v = b[key]
                 lines.append(f"{key} = {v if isinstance(v, int) else num(v)}")
+        lines.append("")
+    st = a.get("structure")
+    if st:
+        lines.append("[structure]")
+        for key in ("road_speed_kmh", "road_advisory_speed_kmh", "rail_speed_kmh"):
+            if key in st:
+                lines.append(f"{key} = {st[key]}")
+        lines.append("")
+    pts = LIGHTS.get(a["id"])
+    if pts:
+        lines.append("[lights]")
+        for kind in ("warm", "beacon"):
+            of = [p for p in pts if p[0] == kind]
+            if of:
+                lines.append(f"{kind} = [" + ", ".join(f"[{num(x)}, {num(y)}, {num(z)}]" for _, x, y, z in of) + "]")
         lines.append("")
     return text + "\n" + "\n".join(lines)
 

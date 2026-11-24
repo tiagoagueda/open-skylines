@@ -132,6 +132,11 @@ return {
     water = { bulk = "intermunicipal", distribution = "intermunicipal" },
     sewage = { treatment = "intermunicipal", collection = "intermunicipal" },
     waste = { treatment = "intermunicipal", collection = "intermunicipal" },
+    -- Exchanges and the backbone are the operators' (Orange and the rest); the
+    -- public fibre networks (réseaux d'initiative publique) are built by groups
+    -- of communes and départements; masts and transmitters are the operators'
+    -- and broadcasters' (TDF).
+    telecom = { backbone = "private", access = "intermunicipal", radio = "private" },
     rail = { heavy = "state", metro = "intermunicipal", light_rail = "intermunicipal", tram = "intermunicipal" },
     -- The intercommunalité is usually the transport authority (AOM).
     transit = { authority = "intermunicipal", integrated_fares = "intermunicipal", bus = "intermunicipal" },

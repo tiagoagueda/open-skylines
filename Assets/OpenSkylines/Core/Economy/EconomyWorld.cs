@@ -13,6 +13,7 @@ namespace OpenSkylines.Core.Economy
         public IFirmSites Sites = new VirtualSites();
         public IFreightCarrier Freight = new DirectFreight();
         public ITravelTimes Travel = new StraightLineTravel();
+        public ISiteServices Utilities = new AllServices();
         /// <summary>Null until the networks report their connections (the simulation fills it from roads at the map edge).</summary>
         public IExternalConnections Connections;
     }
@@ -348,6 +349,8 @@ namespace OpenSkylines.Core.Economy
                 AdjustPrices(f);
             }
 
+            CheckOutages();
+
             foreach (ExternalRegion r in m_Regions)
             {
                 Array.Clear(r.BoughtToday, 0, r.BoughtToday.Length);
@@ -443,6 +446,48 @@ namespace OpenSkylines.Core.Economy
             }
         }
 
+        /// <summary>Firms working less today for want of power, water or broadband at their premises, and those shut.</summary>
+        public int FirmsHindered { get; private set; }
+        public int FirmsShut { get; private set; }
+
+        /// <summary>
+        /// Each morning: how much each firm can work with the utilities at its
+        /// premises. Tells the player when outages begin to shut firms (once,
+        /// until every firm works again).
+        /// </summary>
+        void CheckOutages()
+        {
+            int hindered = 0, shut = 0;
+            MapPoint? where = null;
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active) continue;
+                SiteServices s = Services.Utilities.TryGetServices(f.SiteId, out SiteServices found) ? found : SiteServices.All;
+                int before = f.WorkPermille;
+                f.WorkPermille = FirmOutages.WorkPermille(f.Industry, s);
+                f.Hindered = FirmOutages.Reason(f.Industry, s);
+                if (f.WorkPermille < FirmOutages.Full) hindered++;
+                if (f.WorkPermille == 0)
+                {
+                    shut++;
+                    where ??= f.Position;
+                }
+
+                // A shop that opens or shuts changes where people can buy.
+                if ((before == 0) != (f.WorkPermille == 0)) m_OfferingDirty = true;
+            }
+
+            if (shut > 0 && FirmsShut == 0)
+            {
+                m_Events.Add(new EconomyEvent(2, Translations.Mark("Businesses shut by outages"),
+                    Translations.Mark("{0} businesses cannot open for want of power or water, and {1} more work less. They lose sales and wages until it comes back."),
+                    where, shut, hindered - shut));
+            }
+
+            FirmsHindered = hindered;
+            FirmsShut = shut;
+        }
+
         // ---------------- Firms: production, buying, selling ----------------
 
         void Produce(Firm f)
@@ -458,6 +503,9 @@ namespace OpenSkylines.Core.Economy
                 long need = r.MuPerWorkerDay * workers;
                 if (need > 0) factor = Math.Min(factor, f.Stock[r.Good] * 1000 / need);
             }
+
+            // An outage at its premises: it makes only the share it can work today.
+            factor = factor * f.WorkPermille / FirmOutages.Full;
 
             bool roomForAny = false;
             foreach (GoodRate r in f.Industry.Outputs)
@@ -745,6 +793,7 @@ namespace OpenSkylines.Core.Economy
                 foreach (Firm s in m_Offering[g.Index])
                 {
                     if (s.Industry.Kind != IndustryKind.Retail && s.Industry.Kind != IndustryKind.Service || s.Stock[g.Index] <= 0) continue;
+                    if (s.WorkPermille == 0) continue; // shut by an outage
                     long d = s.Position.DistanceTo(h.Home);
                     if (d > Tuning.MaxShoppingDistanceM) continue;
                     long score = s.Price[g.Index] * (20_000 + d) / 20_000; // 5 % per km of the way

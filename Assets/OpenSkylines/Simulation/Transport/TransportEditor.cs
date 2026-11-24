@@ -6,6 +6,7 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
@@ -141,6 +142,77 @@ namespace OpenSkylines.Simulation.Transport
         }
 
         /// <summary>Spare bus bays of a depot: its bays less the buses its lines run.</summary>
+        /// <summary>What a depot's lines run, for messages: "buses", "trams" or "trains".</summary>
+        static string VehiclesOf(EntityManager em, Entity depot)
+        {
+            TransportFacilityKind? kind = em.Exists(depot) && em.HasComponent<TransportFacility>(depot)
+                ? TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString())?.Kind : null;
+            return kind == TransportFacilityKind.RailDepot ? Translations.T("trains") : kind == TransportFacilityKind.TramDepot ? Translations.T("trams") : Translations.T("buses");
+        }
+
+        /// <summary>Why the depot cannot take that many vehicles, naming them.</summary>
+        static string NoRoom(EntityManager em, Entity depot) => Translations.T("The depot has no room for that many {0}.", VehiclesOf(em, depot));
+
+        /// <summary>Null when every station of a train line has a platform as long as its trains, else which is too short.</summary>
+        static string PlatformsTooShort(EntityManager em, IReadOnlyList<Entity> stops, string vehicleTypeId)
+        {
+            TransitVehicleType type = TransitVehicleCatalog.Type(vehicleTypeId);
+            if (type == null || TrainRoutes.KindOf(type.Mode) == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < stops.Count; i++)
+            {
+                TransportFacilityType station = em.HasComponent<TransportFacility>(stops[i])
+                    ? TransportCatalog.Type(em.GetComponentData<TransportFacility>(stops[i]).Type.ToString()) : null;
+                if (station != null && station.PlatformMetres > 0f && type.LengthMetres > station.PlatformMetres + 0.5f)
+                {
+                    return Translations.T("The trains are {0} long; the platform at stop {1} is {2}.",
+                        DisplayUnits.Length(type.LengthMetres), i + 1, DisplayUnits.Length(station.PlatformMetres));
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Null when the depot's vehicles of <paramref name="vehicleTypeId"/> can
+        /// serve every stop in turn and get back (<see cref="BusService.Reachable"/>),
+        /// else which leg is cut. Checked on the traffic's lanes; while those lag
+        /// a road change it passes, and the running line is suspended later if cut.
+        /// </summary>
+        static string CannotReach(EntityManager em, Entity depot, IReadOnlyList<Entity> stops, string vehicleTypeId, LineShape shape)
+        {
+            Traffic.TrafficSystem traffic = em.World?.GetExistingSystemManaged<Traffic.TrafficSystem>();
+            if (traffic == null || !traffic.FollowsRoads || !em.Exists(depot) || !em.HasComponent<TransportFacility>(depot))
+            {
+                return null;
+            }
+
+            TransportFacility facility = em.GetComponentData<TransportFacility>(depot);
+            TransportFacilityType depotType = TransportCatalog.Type(facility.Type.ToString());
+            if (depotType == null)
+            {
+                return null;
+            }
+
+            // Keys for the check alone: 0 the depot, then each stop by its place in the line, from 1.
+            var input = new BusLineInput { Number = 0, Shape = shape, VehicleType = vehicleTypeId, Depot = (0, facility.Entrance(depotType)), Buses = 1 };
+            for (int i = 0; i < stops.Count; i++)
+            {
+                input.Stops.Add((i + 1, em.GetComponentData<TransportFacility>(stops[i]).Position.xz));
+            }
+
+            if (BusService.Reachable(traffic.Sim, input, out long from, out long to))
+            {
+                return null;
+            }
+
+            string Name(long key) => key == 0 ? Translations.T("the depot") : Translations.T("stop {0}", key);
+            return Translations.T("The line's {0} cannot get from {1} to {2}.", VehiclesOf(em, depot), Name(from), Name(to));
+        }
+
         public static int FreeBays(EntityManager em, Entity depot, Entity exceptLine = default)
         {
             if (depot == Entity.Null || !em.Exists(depot) || !em.HasComponent<TransportFacility>(depot))
@@ -209,7 +281,11 @@ namespace OpenSkylines.Simulation.Transport
 
             float3 at = em.GetComponentData<RoadSegment>(segment).Curve.Position(t);
             float2 away = math.normalizesafe(p.xz - at.xz, new float2(0f, 1f));
-            float2 xz = at.xz + away * (SegmentCrossSection.HalfWidth(em, segment) + 1f + type.Depth * 0.5f);
+            // A station stands behind its platform, which runs along the track 1.7 m beyond the outer rails.
+            float setBack = type.PlatformMetres > 0f
+                ? RailSections.PlatformEdge(SegmentCrossSection.Read(em, segment)) + type.PlatformSetBack
+                : SegmentCrossSection.HalfWidth(em, segment) + 1f;
+            float2 xz = at.xz + away * (setBack + type.Depth * 0.5f);
             position = new float3(xz.x, GroundAt(new float3(xz.x, 0f, xz.y)), xz.y);
             yaw = math.atan2(-away.x, -away.y);
             return true;
@@ -583,7 +659,15 @@ namespace OpenSkylines.Simulation.Transport
             int free = FreeBays(em, depot);
             if (buses < 1 || buses > free)
             {
-                reason = Translations.Mark("The depot has no room for that many buses.");
+                reason = NoRoom(em, depot);
+                return Entity.Null;
+            }
+
+            TransitMode mode = rail ? TransitMode.CommuterRail : tram ? TransitMode.Tram : TransitMode.Bus;
+            reason = PlatformsTooShort(em, stops, TransitVehicleCatalog.DefaultFor(mode).Id) ??
+                     CannotReach(em, depot, stops, TransitVehicleCatalog.DefaultFor(mode).Id, LineShape.Loop);
+            if (reason != null)
+            {
                 return Entity.Null;
             }
 
@@ -591,7 +675,6 @@ namespace OpenSkylines.Simulation.Transport
             TransportNetworks n = em.GetComponentData<TransportNetworks>(networks);
             Entity line = em.CreateEntity(typeof(BusLine));
             PersistentIds.Assign(em, line);
-            TransitMode mode = rail ? TransitMode.CommuterRail : tram ? TransitMode.Tram : TransitMode.Bus;
             em.SetComponentData(line, new BusLine
             {
                 Number = n.NextLineNumber, Depot = depot, Buses = buses, Shape = (byte)LineShape.Loop,
@@ -636,7 +719,7 @@ namespace OpenSkylines.Simulation.Transport
             BusLine line = em.GetComponentData<BusLine>(e);
             if (buses < 1 || buses > FreeBays(em, line.Depot, e))
             {
-                return Translations.Mark("The depot has no room for that many buses.");
+                return NoRoom(em, line.Depot);
             }
 
             line.Buses = buses;
@@ -722,6 +805,18 @@ namespace OpenSkylines.Simulation.Transport
                 if (em.HasBuffer<BusLinePeriod>(e))
                 {
                     em.GetBuffer<BusLinePeriod>(e).Clear();
+                }
+            }
+
+            if (shape.HasValue || vehicleType != null)
+            {
+                var current = new List<Entity>();
+                foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true)) current.Add(s.Stop);
+                string cut = PlatformsTooShort(em, current, line.VehicleType.ToString()) ??
+                             CannotReach(em, line.Depot, current, line.VehicleType.ToString(), (LineShape)line.Shape);
+                if (cut != null)
+                {
+                    return cut;
                 }
             }
 
@@ -818,6 +913,14 @@ namespace OpenSkylines.Simulation.Transport
             if (stops.Count < 2)
             {
                 return Translations.Mark("A line needs at least two stops.");
+            }
+
+            BusLine current = em.GetComponentData<BusLine>(e);
+            string cut = PlatformsTooShort(em, stops, current.VehicleType.ToString()) ??
+                         CannotReach(em, current.Depot, stops, current.VehicleType.ToString(), (LineShape)current.Shape);
+            if (cut != null)
+            {
+                return cut;
             }
 
             DynamicBuffer<BusLineStop> buffer = em.GetBuffer<BusLineStop>(e);

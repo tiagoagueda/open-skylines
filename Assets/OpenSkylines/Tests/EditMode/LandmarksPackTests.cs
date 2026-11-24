@@ -18,6 +18,7 @@ namespace OpenSkylines.Tests
         const string Pack = "core.landmarks-portugal";
         const string Monsanto = "monsanto-telecom-tower";
         const string Virgem = "monte-da-virgem-telecom-tower";
+        const string Ponte = "ponte-25-de-abril";
 
         static string PackageFolder(string id)
         {
@@ -93,21 +94,27 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void ARealMapOfLisbonPlacesMonsantoAndNotGaia()
+        public void ARealMapOfLisbonPlacesItsLandmarksAndNotGaia()
         {
             using ModPackage package = ModPackage.Open(PackageFolder(Pack));
             AssetCatalog catalog = AssetCatalog.Build(new[] { package });
-            Assert.That(catalog.Landmarks.Count, Is.EqualTo(2));
-            Assert.That(catalog.Located.Count, Is.EqualTo(2));
+            Assert.That(catalog.Landmarks.Count, Is.EqualTo(3));
+            Assert.That(catalog.Located.Count, Is.EqualTo(3));
 
             // The Lisbon sandbox: 40 x 30 km around Baixa.
             var placed = catalog.LocatedOn(38.7110, -9.1370, 40_000, 30_000);
-            Assert.That(placed.Select(p => p.Asset.Definition.Id), Is.EqualTo(new[] { Monsanto }));
-            (CatalogAsset _, double x, double z, double heading) = placed[0];
+            Assert.That(placed.Select(p => p.Asset.Definition.Id), Is.EquivalentTo(new[] { Monsanto, Ponte }));
+            (CatalogAsset _, double x, double z, double heading) = placed.Single(p => p.Asset.Definition.Id == Monsanto);
             // Monsanto is about 4.5 km west and 1.8 km north of Baixa.
             Assert.That(x, Is.InRange(-5_000, -4_000));
             Assert.That(z, Is.InRange(1_600, 2_000));
             Assert.That(heading, Is.EqualTo(0));
+
+            // The bridge's main span is about 3.4 km west and 2.4 km south of Baixa, running south-south-east to Almada.
+            (CatalogAsset _, double bx, double bz, double bridgeHeading) = placed.Single(p => p.Asset.Definition.Id == Ponte);
+            Assert.That(bx, Is.InRange(-3_700, -3_100));
+            Assert.That(bz, Is.InRange(-2_600, -2_200));
+            Assert.That(bridgeHeading, Is.EqualTo(170.2).Within(0.01));
 
             // A map of Porto finds Gaia's tower, and a small map that misses it finds nothing.
             Assert.That(catalog.LocatedOn(41.1496, -8.6110, 20_000, 20_000).Single().Asset.Definition.Id, Is.EqualTo(Virgem));
@@ -222,7 +229,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(Pack), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Pack));
-                Assert.That(AssetDefinition.ReadAll(packed).Count(a => a.Unique && a.Location != null), Is.EqualTo(2));
+                Assert.That(AssetDefinition.ReadAll(packed).Count(a => a.Unique && a.Location != null), Is.EqualTo(3));
             }
             finally
             {

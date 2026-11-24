@@ -1,6 +1,6 @@
 # Landmarks to generate
 
-A backlog of 100 real European structures to build as unique landmark
+A backlog of 102 real European structures to build as unique landmark
 assets, the way `core.landmarks-portugal` builds the Monsanto and Monte da
 Virgem towers (see [ASSETS.md](ASSETS.md), "Landmarks, real-world location
 and broadcasting"). Each one is:
@@ -27,13 +27,13 @@ both Portuguese towers:
 | --- | --- | --- |
 | `transmitter_tower` (exists) | Concrete TV towers: shaft, head with platforms or a restaurant drum, steel mast | 25 |
 | `lattice_tower` | Steel lattice towers and masts, from a frame of legs, rings and bracing | 5 |
-| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans | 20 |
+| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans. A first suspension bridge exists (`ponte_25_de_abril`: towers, main cables on a parabola, hangers, a Warren stiffening truss, road and rail decks, anchorages), to be generalised into per-structure measurements | 22 |
 | `church` | Naves, transepts, apses, towers, spires and domes from a plan | 16 |
 | `historic` | Castles, palaces, gates, arches, amphitheatres and temples | 15 |
 | `modern` | Skyscrapers, stadiums and unusual modern buildings, each mostly its own shape | 14 |
 | `infrastructure` | Dams, lighthouses, storm barriers, statues | 7 |
 
-The counts add up to 102 because two structures need two generators. The **G** column of each table names the generator.
+The counts add up to 104 because two structures need two generators. The **G** column of each table names the generator.
 
 ## Priority
 
@@ -94,10 +94,12 @@ are marked †.
 
 | # | Structure | Place | Country | Size | G |
 |---|---|---|---|---|---|
-| 31 | Ponte 25 de Abril (suspension) ★ | Lisbon | PT | 2 277 m, towers 190 m | bridge |
+| 31 | Ponte 25 de Abril (suspension) (done) ★ | Lisbon | PT | 2 277 m, towers 190 m | bridge |
 | 32 | Ponte Vasco da Gama ★ | Lisbon | PT | 12.3 km, with its viaducts 17 km | bridge |
 | 33 | Ponte Luís I (two-deck iron arch) ★ | Porto | PT | 385 m, arch 172 m | bridge |
 | 34 | Ponte da Arrábida (concrete arch) ★ | Porto | PT | 614 m, arch 270 m | bridge |
+| 101 | Ponte Infante D. Henrique (flat concrete arch) ★ | Porto | PT | 371 m, arch 280 m | bridge |
+| 102 | Ponte de São João (railway, concrete box girder) ★ | Porto | PT | 1 028 m, main span 250 m | bridge |
 | 35 | Puente del Alamillo (cable-stayed) ★ | Seville | ES | pylon 142 m | bridge |
 | 36 | Aqueduct of Segovia ★ | Segovia | ES | 28 m high | bridge |
 | 37 | Tower Bridge | London | UK | 244 m, towers 65 m | bridge |

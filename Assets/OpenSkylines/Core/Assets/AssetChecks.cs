@@ -49,6 +49,12 @@ namespace OpenSkylines.Core.Assets
         public const double MaxStoreyMetres = 6.0;
         /// <summary>Taller than any real building today, with room to spare.</summary>
         public const double MaxPlausibleMetres = 1200;
+
+        /// <summary>Landmarks can be long structures (a suspension bridge, a dam, a breakwater): this long at most.</summary>
+        public const double MaxLandmarkMetres = 5000;
+
+        /// <summary>The largest believable size of an asset of this type, in its largest dimension.</summary>
+        public static double MaxSize(BuildingType type) => type == BuildingType.Landmark ? MaxLandmarkMetres : MaxPlausibleMetres;
         /// <summary>The smallest believable building, in its largest dimension.</summary>
         public const double MinBuildingMetres = 2.0;
         /// <summary>The smallest believable prop (a bollard, a bin), in its largest dimension.</summary>
@@ -171,7 +177,7 @@ namespace OpenSkylines.Core.Assets
         static void CheckUnits(AssetDefinition asset, Bounds3 m, Action<CheckSeverity, string, string> add)
         {
             double tallest = Math.Max(m.Height, Math.Max(m.Width, m.Depth));
-            if (tallest > MaxPlausibleMetres || tallest < MinSize(asset.Type))
+            if (tallest > MaxSize(asset.Type) || tallest < MinSize(asset.Type))
             {
                 ModelUnits? better = SuggestUnits(asset, m);
                 string size = T("At {0} by {1} and {2} tall, this is not a real building size.", Metres(m.Width), Metres(m.Depth), Metres(m.Height));
@@ -200,7 +206,7 @@ namespace OpenSkylines.Core.Assets
                 double largest = b.Largest;
                 double perStorey = b.Height / Math.Max(1, asset.Storeys);
                 bool storeysFit = asset.Storeys < 1 || (perStorey >= MinStoreyMetres * 0.75 && perStorey <= MaxStoreyMetres * 3);
-                if (largest >= MinSize(asset.Type) && largest <= MaxPlausibleMetres && storeysFit)
+                if (largest >= MinSize(asset.Type) && largest <= MaxSize(asset.Type) && storeysFit)
                 {
                     return u == asset.Units ? (ModelUnits?)null : u;
                 }

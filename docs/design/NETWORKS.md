@@ -155,10 +155,10 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
     line of each rail kind; `road <rail preset id>` picks any rail preset.
     `-osraildemo` lays a railway with a level crossing and a branch, and
     tram track carrying on from a tram street.
-  - Not yet: single and reversible tracks are laid one-way; rails are not
-    drawn across junctions; railway masts are the street span poles;
-    level crossings have no barriers or lights; no minimum curve radius is
-    enforced; no signals.
+  - Since: single and reversible tracks are worked both ways, rails run
+    across junctions, railways have their own masts, level crossings have
+    barriers and lights, curves keep to a least radius and there are signals
+    (see "Trains, stations and depots" below).
 - **Trains, stations and depots (24 November 2026).**
   - **Which train runs where** (`Core/Transit/TrainRoutes`): high-speed
     trains run on high-speed lines and on main and commuter lines of their
@@ -198,9 +198,53 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
   - **Standing vehicles and road edits:** a bus, tram or train standing at a
     stop keeps its lane when the roads change (found again by the lane's
     road key), so it stays drawn there through its wait.
-  - Not yet: trains do not keep apart (two may stand at one platform);
-    stations have no platforms of the train's length; a train cannot reverse
-    at a terminus, so a line needs a way round; signals.
+  - **Lines and depots (#33):** a line is refused when made or changed if
+    its depot's vehicles cannot get from the depot to every stop in turn and
+    back (`BusService.Reachable`, the pathfinder on the line's own profile:
+    road or track, gauge, wires, grades), and the message names the cut leg.
+    A line a later road edit cuts off is suspended (nothing sets off) with a
+    warning in the news and its panel, and runs again when the way is open.
+    A depot's vehicle limit is shared by its lines; "no room" names buses,
+    trams or trains.
+  - **Changing ends (#13):** a train that cannot go on forwards from a stop
+    changes ends and leaves on the track the other way from the same place,
+    so a line between two stations on a plain double track runs there and
+    back. Trains never U-turn at a junction.
+  - **Single and reversible tracks (#18):** one lane in the lane network
+    (drawn once, one block), and a traffic lane each way on the same rails
+    (the reverse one keyed apart with `TrafficNetworkAdapter.ReverseKeyBit`).
+  - **Blocks (#12):** one train per block, a block being a stretch of track
+    between two junctions (the same block both ways on a single track). A
+    train sets off only when every block on its way, its platform too, is
+    free or already its own; it lets go of blocks as it passes them and keeps
+    its platform while it stands. Held at a signal, it waits and tries again
+    every 5 s. Two trains facing each other on a single track with no passing
+    place can still wait on each other for good.
+  - **Signals (#14):** a rail-signal model at the entrance of every block,
+    beside the track on the right of the trains coming up to it: red while
+    the block is held, amber while the next one is, green otherwise.
+  - **Level crossings (#15):** a train closes every level crossing within
+    300 m ahead on its route, and keeps it closed until its last car is
+    clear, along its own path through the junction whatever the angle.
+    While closed, road vehicles and people wait at it (`WaitReason.Barrier`).
+    Each road arm has its own barrier: the post on the side traffic comes up
+    on, 1.5 m back from the junction, the boom square to the arm and across
+    its carriageway, lowering over 6 s; red lights flash in turn. Concrete
+    panels and flush rails cross the road along the track's direction.
+  - **Platforms (#20):** a station has a 160 m platform (`rail.station`) or a
+    240 m one (`rail.station.main`) on each side of the line, 1.7 m beyond the
+    outer rails, with canopies over the middle third; the building stands
+    behind. Trains stop centred on the platform, and a line may not run
+    trains longer than its shortest platform.
+  - **Curves (#19):** a railway curve tighter than its kind's least radius is
+    refused (`RoadPlan.Problem.TooTightCurve`); one tighter than its line
+    speed allows is run slower (`RailRules.CurveSpeed` on that lane).
+  - **Through junctions and masts (#17):** rails (on sleepers at railway
+    junctions) follow each railway turn's own curve through the junction;
+    railways hang their wires from cantilever masts beside each track, not
+    street span poles.
+  - Not yet: metro underground (#16, on hold); passing loops are not
+    planned for, so single-track lines should have one train per section.
 
 ## Public transport
 
@@ -523,13 +567,54 @@ transmitters and mobile masts; map mode "Internet and television"; console
   ten years after the first transmitters: 3 points of quality of life and 1 %
   of land value, felt within a week). Older saves load with it at zero.
 - **Models** in `core.europe-utilities`: telephone exchange, television
-  transmitter, mobile mast, small cell.
-- Not yet: masts and exchanges need no power; mobile phones in the street
-  (people, not buildings) are not counted; cable television (coax) and
-  satellite are not modelled; telephone cables cannot yet be laid as ducts
-  under roads (only drawn); 2G and 3G are never switched off by default (a
-  ruleset can, with `gsm_until`, `umts_until`); the player pays for masts as
-  for any facility.
+  transmitter, mobile mast, small cell, cable television headend.
+- Not yet: mobile phones in the street (people, not buildings) are not
+  counted; 2G and 3G are never switched off by default (a ruleset can, with
+  `gsm_until`, `umts_until`); the player pays for masts as for any facility.
+
+#### Power, cable television, satellites and ducts under roads (24 November 2026)
+
+- **Telecom sites need power** (`FacilityType.PowerWatts`): a telephone
+  exchange draws 40 kW, a fibre exchange 30, a cable headend 25, a television
+  transmitter 60, a mobile mast 5 and a small cell 0.3, from medium or low
+  voltage within 120 m of the site, like a water plant. Without it an
+  exchange or headend supplies nothing (its source joins the solve with no
+  capacity once the power is solved), and a mast or transmitter is off the
+  air, so the buildings they serve lose that service and fall back on
+  whatever else reaches them. The facility's status shows it unpowered.
+- **Cable television** is a fourth wired medium (`UtilityKind.Coax`, a flow
+  network like copper): a headend (20 000 homes), a street cable (500 taps)
+  and a trunk (5 000), a tap per premises. It carries **cable television**
+  from 1980 and **cable broadband** (DOCSIS) from 1998: 10 Mbit/s, 200 from
+  2010 (DOCSIS 3.0), a gigabit from 2016 (3.1), of which the street gets 60 %
+  at the busy hour (`Telecom.DocsisBusyHourPermille`). Fibre still beats it.
+- **Satellites** need no network: a dish on the building.
+  - Satellite television from 1989 (Astra) for any building that gets no
+    television on the ground.
+  - Broadband from a geostationary satellite from 2011 (20 Mbit/s); its lag
+    makes it feel like a quarter of that (`Telecom.Felt`,
+    `SatelliteLagPermille`), so it never quite counts as broadband.
+  - Low-orbit broadband from 2021 (200 Mbit/s, little lag).
+  - A dish is a last resort: only a building whose lines give less than half
+    the broadband people expect that year takes one (a dish costs more and
+    lags; a VDSL line near its exchange keeps its customers), and only if it
+    would do better.
+  - Everyone in a 5 km square shares the beam's capacity (300 Mbit/s
+    geostationary, 2 Gbit/s low orbit), so a dish serves farms and villages
+    but fills up in a town.
+- **Television, the best in reach:** cable where it is lit, else a
+  transmitter in range, else television over a fast enough line, else a
+  satellite dish.
+- **Telephone cables and cable television under roads.** Both are road
+  supplements (`RoadSupplement.Telephone`, `CableTv`; console `road telephone
+  on`, `road cable-tv on`) and road-module tools in the Telecommunications
+  menu, laid under the pavements beside the fibre (100 or 600 pairs; 500 or
+  5 000 taps), and priced in the road costs (`lines.telephone`,
+  `lines.cable_tv`, €60 a metre by default). The telecom map mode shows the
+  telephone and cable television lines.
+- **Icons:** masts and transmitters have the Lucide radio tower, telephone
+  lines a phone, cable television a television and the headend a satellite
+  dish (the generator `Tools/lucide/generate_icons.py` fetched them).
 
 ### Automatic service connections (24 November 2026)
 
@@ -548,6 +633,41 @@ transmitters and mobile masts; map mode "Internet and television"; console
 - No service line is drawn. Capacity, trips, cuts and rotas apply as for any
   consumer, and the order is the consumers' as before, so it stays
   deterministic. Stand-in demand blocks still connect from their middle.
+
+### What the utilities cost to keep and run (24 November 2026)
+
+Lines and works cost the city every month, not only to build
+(`Core/Utilities/UtilityCosts.cs`, booked by `UtilityCostSystem` after each
+solve as two recurring budget lines, "Utility networks: upkeep" and
+"Utility works: staff, energy and fuel"; console `utility costs`).
+
+- **Who pays:** the city, for the layers the ruleset gives the municipality
+  and runs directly, and for what it builds itself on a layer another level
+  owns (municipal solar, a town well). A concessionaire pays its own way;
+  state and regional lines and works, and outside connections, cost the
+  city nothing; so does bulk supply bought through them, which tariffs pass
+  on to customers.
+- **Upkeep, a year:** drawn lines the ruleset's `road_costs.upkeep.utilities`
+  share of their building cost (1 %, as for mains under roads); works by
+  role: plants, treatment works and masts 3 %, pumps 2.5 %, substations and
+  transformers 1.5 %, reservoirs, basins and outfalls 1 %.
+- **Staff:** people on each works at €45 000 a year with overheads, from a
+  waste-to-energy plant's 25 to a fifth of a person for a well that is only
+  visited.
+- **Energy:** what pumps, treatment and desalination drew at the last
+  solve, at 15 cents a kWh.
+- **Fuel:** heat from gas boilers (92 % efficient, 6 cents a kWh of gas) and
+  biomass plants (85 %, 3 cents); a waste-to-energy plant burns the city's
+  waste.
+
+### Outages at workplaces (24 November 2026)
+
+A firm whose premises lose power, water or broadband works less, or shuts,
+until the service returns (see ECONOMY.md, "Firms", and `FirmOutages`).
+Each building's `UtilityService` after the last solve is judged as for
+homes: power must be on (no grid within reach is a cut too), water is cut
+only for a building on the mains that gets none, and broadband is missing
+when slower than people expect that year.
 
 ### Floods and sewage reaching traffic and people (21 November 2026)
 

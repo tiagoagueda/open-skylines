@@ -374,4 +374,14 @@ namespace OpenSkylines.Core.Economy
 
         public long TaxDue(string taxId, long baseCents, int rateBp) => Math.Max(0, EconomyMath.ApplyBp(baseCents, rateBp));
     }
+
+    /// <summary>Stand-in until the utilities answer: every site has power, water and broadband.</summary>
+    public sealed class AllServices : ISiteServices
+    {
+        public bool TryGetServices(int siteId, out SiteServices services)
+        {
+            services = SiteServices.All;
+            return false;
+        }
+    }
 }

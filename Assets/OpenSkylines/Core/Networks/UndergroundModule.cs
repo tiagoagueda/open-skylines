@@ -75,6 +75,8 @@ namespace OpenSkylines.Core.Networks
             UtilityKind.Water => 4.5f,      // under the right pavement
             UtilityKind.Power => -4.5f,     // under the left pavement
             UtilityKind.Fibre => -5.2f,     // beside power, in its own duct
+            UtilityKind.Copper => -5.8f,    // telephone cables beside the fibre
+            UtilityKind.Coax => 5.8f,       // cable television beside the gas, on the other pavement
             UtilityKind.Gas => 5.2f,        // beside water, apart from power
             UtilityKind.Heating => 2.5f,
             UtilityKind.Sewage => 0f,       // under the carriageway's centre
@@ -88,6 +90,8 @@ namespace OpenSkylines.Core.Networks
             UtilityKind.Water => 1.0f,      // below frost and traffic load
             UtilityKind.Power => 0.8f,      // low and medium voltage cables
             UtilityKind.Fibre => 0.6f,
+            UtilityKind.Copper => 0.6f,
+            UtilityKind.Coax => 0.6f,
             UtilityKind.Gas => 0.8f,
             UtilityKind.Heating => 1.0f,
             UtilityKind.Sewage => 2.5f,     // deep, so house drains fall into it
@@ -105,6 +109,8 @@ namespace OpenSkylines.Core.Networks
             UtilityKind.Gas => 0.4f,
             UtilityKind.Power => 0.3f,
             UtilityKind.Fibre => 0.2f,
+            UtilityKind.Copper => 0.2f,
+            UtilityKind.Coax => 0.2f,
             _ => 0.3f,
         };
     }

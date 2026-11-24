@@ -111,16 +111,7 @@ namespace OpenSkylines.UI
         /// docs/ASSETS.md "Real-world location"). Only for a new game: a saved
         /// game keeps what the player left standing.
         /// </summary>
-        static void PlaceRealWorldAssets()
-        {
-            if (!MapSession.HasMap) return;
-            MapDefinition d = MapSession.Current.Definition;
-            if (!d.IsGeographic) return;
-            foreach ((CatalogAsset asset, double x, double z, double heading) in AssetCatalog.Current.LocatedOn(d.CentreLatitude, d.CentreLongitude, d.Width, d.Length))
-            {
-                CommandQueue.Enqueue(new PlaceAssetsCommand(asset.FullId, new float2((float)x, (float)z), (float)heading));
-            }
-        }
+        static void PlaceRealWorldAssets() => PlaceAssetsCommand.EnqueueRealWorld();
 
         /// <summary>Leaves the city for the start menu, throwing the world away.</summary>
         public static void ReturnToMenu() => ReturnToMenu(null);

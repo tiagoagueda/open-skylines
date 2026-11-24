@@ -136,6 +136,9 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        /// <summary>Whether the traffic is on the current roads' lanes (false for a frame or so after a road change, and with the demo network).</summary>
+        public bool FollowsRoads => Sim != null && !DemoActive && m_Lanes != null && m_Lanes == LaneNetworkSystem.Get(EntityManager)?.Network;
+
         // The lane network is replaced (never edited) after each road change, so a new reference means new roads.
         // Who goes first is built into the traffic network, so a change of those rules rebuilds it too.
         void FollowRoads()

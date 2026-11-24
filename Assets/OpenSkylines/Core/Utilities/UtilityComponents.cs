@@ -154,6 +154,9 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Its telephone line: served, cut (the exchange or a cable over capacity), or not connected.</summary>
         public PowerService Copper;
 
+        /// <summary>Its cable television line: served, cut (the headend down or a cable over capacity), or not connected.</summary>
+        public PowerService Coax;
+
         /// <summary>Telecommunications: what its internet comes over and how fast it is at the busy hour, kbit/s.</summary>
         public TelecomTechnology Data;
         public long DataKbps;

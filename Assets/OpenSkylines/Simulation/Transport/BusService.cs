@@ -86,6 +86,9 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>How far a depot's gate or a stop may be from a lane buses use, metres.</summary>
         public const float StopReach = 30f;
+
+        /// <summary>How often a train held at a signal (its way's block taken) tries again.</summary>
+        public const int BlockWaitTicks = 5 * SimConstants.TicksPerSecond;
         public const float DepotReach = 60f;
 
         /// <summary>A place a bus drives to: a lane and metres along it.</summary>
@@ -137,6 +140,9 @@ namespace OpenSkylines.Simulation.Transport
             public float NextDistance;
 
             public readonly VehicleLoad Load = new VehicleLoad();
+
+            /// <summary>Trains: the blocks of track it holds (<see cref="BlockOf"/>): those ahead on its leg, and its platform while it stands.</summary>
+            public readonly List<long> Blocks = new List<long>();
         }
 
         public sealed class Line
@@ -171,6 +177,18 @@ namespace OpenSkylines.Simulation.Transport
 
             public List<int> Termini;
             public readonly List<Run> Runs = new List<Run>();
+
+            /// <summary>
+            /// Set when the depot cannot reach every stop with the line's vehicles
+            /// (<see cref="Reachable"/>): the line is suspended, no vehicle sets
+            /// off, and this is the first cut leg (input keys; the depot's for the depot).
+            /// </summary>
+            public (long from, long to)? CutLeg;
+
+            public bool Suspended => CutLeg.HasValue;
+
+            /// <summary>The cut leg in words, for the line's panel and the news (set by the transport system, which knows the stops' names).</summary>
+            public string CutReason;
 
             /// <summary>Tick a bus last left each terminus.</summary>
             public readonly Dictionary<int, ulong> LastDeparture = new Dictionary<int, ulong>();
@@ -358,6 +376,9 @@ namespace OpenSkylines.Simulation.Transport
             m_Lines.Clear();
             m_ByAgent.Clear();
             m_Ended.Clear();
+            m_Blocks.Clear();
+            m_Crossings.Clear();
+            if (sim != null) m_Crossings.UnionWith(LevelCrossings(sim.Network));
             m_LastMinute = -1;
             var kept = new HashSet<int>();
             if (sim != null)
@@ -367,6 +388,10 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     Line line = Build(locator, input);
                     line.Powered = input.Powered || !line.Type.UsesWire;
+                    if (!Reachable(sim, input, out long cutFrom, out long cutTo))
+                    {
+                        line.CutLeg = (cutFrom, cutTo);
+                    }
                     old.TryGetValue(input.Number, out Line before);
                     bool same = before != null && SameRound(before, line);
                     if (same)
@@ -419,6 +444,28 @@ namespace OpenSkylines.Simulation.Transport
                             Point stop = line.Round[run.At];
                             run.Lane = stays ? stoodOn : stop.Lane;
                             run.Distance = stays ? stoodAt : stop.Distance;
+                        }
+
+                        // Blocks are held afresh on the new lanes: a standing train keeps its platform; a moving one holds the rest of its way.
+                        run.Blocks.Clear();
+                        if (line.Travel == TravelMode.Train)
+                        {
+                            if (run.Agent >= 0 && m_ByAgent.ContainsKey(run.Agent))
+                            {
+                                TrafficAgent moving = sim.Agents[run.Agent];
+                                var ahead = new List<long>();
+                                for (int k = moving.Step; k < moving.Route.Steps.Count; k++)
+                                {
+                                    int t = moving.Route.Steps[k].Traversable;
+                                    if (!sim.Network.IsTurnTraversable(t)) ahead.Add(BlockOf(sim.Network.Lanes[t]));
+                                }
+
+                                Hold(run, ahead);
+                            }
+                            else if (run.Agent < 0 && run.Lane >= 0)
+                            {
+                                Hold(run, new List<long> { BlockOf(sim.Network.Lanes[run.Lane]) });
+                            }
                         }
 
                         line.Runs.Add(run);
@@ -475,6 +522,90 @@ namespace OpenSkylines.Simulation.Transport
             return true;
         }
 
+        /// <summary>
+        /// Whether a line's vehicles can serve it: from the depot to its first
+        /// stop, along every leg of its round (which wraps back to the first
+        /// stop), and from its last stop back to the depot, on what they can
+        /// use (road or track, gauge, wires or third rail, grades). The way is
+        /// followed as a vehicle would: it leaves a stop from the lane it
+        /// pulled in on, except that a train may change ends there and leave
+        /// from the track the other way (<see cref="ReverseHere"/>). False with
+        /// the first cut leg's ends (input keys; the depot's for the depot).
+        /// </summary>
+        public static bool Reachable(TrafficSim sim, BusLineInput input, out long fromKey, out long toKey)
+        {
+            fromKey = toKey = 0;
+            if (sim == null || input.Stops.Count == 0)
+            {
+                return true;
+            }
+
+            Line line = Build(new LaneLocator(sim.Network), input);
+            List<long> keys = line.Def.RoundStops();
+            int n = line.Round.Count;
+
+            bool Leg(Point from, IEnumerable<(int lane, float along)> starts, Point to, HashSet<(int, float)> arrivals)
+            {
+                foreach ((int lane, float along) s in starts)
+                {
+                    foreach ((int lane, float along) q in to.Candidates)
+                    {
+                        if (arrivals.Contains(q)) continue;
+                        if (Routes(sim, line, s.lane, s.along, q.lane, q.along)) arrivals.Add(q);
+                    }
+                }
+
+                return arrivals.Count > 0;
+            }
+
+            IEnumerable<(int, float)> StartsAt(Point p, HashSet<(int, float)> arrived, bool stuck) =>
+                stuck && ReverseHere(line) ? p.Candidates : arrived;
+
+            // Depot to the first stop.
+            var arrivals = new HashSet<(int, float)>[n];
+            for (int i = 0; i < n; i++) arrivals[i] = new HashSet<(int, float)>();
+            if (!Leg(line.Depot, line.Depot.Candidates, line.Round[0], arrivals[0]))
+            {
+                fromKey = input.Depot.key;
+                toKey = keys[0];
+                return false;
+            }
+
+            // Round the line twice, so arrivals that only come round the loop count too.
+            for (int step = 0; step < 2 * n; step++)
+            {
+                int i = step % n, j = (i + 1) % n;
+                bool any = Leg(line.Round[i], arrivals[i], line.Round[j], arrivals[j]) ||
+                           (ReverseHere(line) && Leg(line.Round[i], StartsAt(line.Round[i], arrivals[i], true), line.Round[j], arrivals[j]));
+                if (!any)
+                {
+                    fromKey = keys[i];
+                    toKey = keys[j];
+                    return false;
+                }
+            }
+
+            // And back to the depot from the last stop.
+            Point last = line.Round[n - 1];
+            var home = new HashSet<(int, float)>();
+            if (!Leg(last, arrivals[n - 1], line.Depot, home) && !(ReverseHere(line) && Leg(last, last.Candidates, line.Depot, home)))
+            {
+                fromKey = keys[n - 1];
+                toKey = input.Depot.key;
+                return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether the line's vehicles may change ends at a stop and leave on the track the other way: trains (double-ended, or a locomotive running round).</summary>
+        static bool ReverseHere(Line line) => line.Travel == TravelMode.Train;
+
+        /// <summary>Whether a vehicle of the line can get from one place to another: on its own profile, or a trolleybus on its battery.</summary>
+        static bool Routes(TrafficSim sim, Line line, int fromLane, float fromAlong, int toLane, float toAlong) =>
+            sim.Pathfinder.Find(line.Travel, line.Profile.MaxSpeed, fromLane, fromAlong, toLane, toAlong, null, line.Profile.LaneFilter) != null ||
+            (line.OffWire != null && sim.Pathfinder.Find(line.Travel, line.OffWire.MaxSpeed, fromLane, fromAlong, toLane, toAlong, null, line.OffWire.LaneFilter) != null);
+
         static Line Build(LaneLocator locator, BusLineInput input)
         {
             var def = new TransitLine
@@ -512,7 +643,20 @@ namespace OpenSkylines.Simulation.Transport
             List<long> round = def.RoundStops();
             foreach (long key in round)
             {
-                line.Round.Add(Locate(locator, line, key, positions[key], StopReach));
+                Point stop = Locate(locator, line, key, positions[key], StopReach);
+                if (line.Travel == TravelMode.Train)
+                {
+                    // A train stands along the platform, centred on the station: its front half its length past it.
+                    for (int c = 0; c < stop.Candidates.Count; c++)
+                    {
+                        (int lane, float along) = stop.Candidates[c];
+                        stop.Candidates[c] = (lane, math.min(along + line.Profile.Length * 0.5f, locator.Network.Lanes[lane].Length));
+                    }
+
+                    if (stop.Candidates.Count > 0) stop.Distance = stop.Candidates[0].along;
+                }
+
+                line.Round.Add(stop);
             }
 
             float dwell = DwellModel.PlannedSeconds(type);
@@ -648,6 +792,175 @@ namespace OpenSkylines.Simulation.Transport
         /// trolleybus keeps to the wires; with no way under them (or the wires
         /// dead) it goes on its battery if the charge lasts the way.
         /// </summary>
+        // ---------------------------------------------------------------- blocks
+
+        /// <summary>Who holds each block of railway track: one train per block, so trains keep apart and share a single track safely.</summary>
+        readonly Dictionary<long, Run> m_Blocks = new Dictionary<long, Run>();
+
+        /// <summary>Set by <see cref="AddLeg"/> when a train could go but its way is held by another: it waits, it is not lost.</summary>
+        bool m_HeldBack;
+
+        /// <summary>Not a block: a lane off the railway (block ids are lane keys, so any other value, negative ones too, is a block).</summary>
+        public const long NoBlock = long.MinValue;
+
+        /// <summary>The block a railway lane is part of: the stretch of track between two junctions, the same block both ways on a single track; <see cref="NoBlock"/> off the railway.</summary>
+        public static long BlockOf(Lane lane) =>
+            lane.Kind == LaneKind.Rail ? (long)((ulong)lane.RoadId & ~Core.Roads.Lanes.TrafficNetworkAdapter.ReverseKeyBit) : NoBlock;
+
+        /// <summary>Blocks held now, for tests and the debug overlay.</summary>
+        public int HeldBlocks => m_Blocks.Count;
+
+        /// <summary>Whether a block is held by another train than <paramref name="run"/>.</summary>
+        public bool BlockHeld(long block, Run run = null) => m_Blocks.TryGetValue(block, out Run holder) && holder != run;
+
+        /// <summary>The blocks a route runs through (lanes only; turns are inside junctions), in order.</summary>
+        List<long> BlocksOn(Route route)
+        {
+            var blocks = new List<long>();
+            TrafficNetwork network = m_Sim.Network;
+            foreach (RouteStep step in route.Steps)
+            {
+                if (network.IsTurnTraversable(step.Traversable)) continue;
+                long b = BlockOf(network.Lanes[step.Traversable]);
+                if (b != NoBlock && !blocks.Contains(b)) blocks.Add(b);
+            }
+
+            return blocks;
+        }
+
+        void Hold(Run run, List<long> blocks)
+        {
+            foreach (long b in blocks)
+            {
+                if (b == NoBlock) continue;
+                m_Blocks[b] = run;
+                if (!run.Blocks.Contains(b)) run.Blocks.Add(b);
+            }
+        }
+
+        /// <summary>Lets go of a train's blocks, all but <paramref name="keep"/> (its platform while it stands).</summary>
+        void Release(Run run, long keep = NoBlock)
+        {
+            for (int i = run.Blocks.Count - 1; i >= 0; i--)
+            {
+                long b = run.Blocks[i];
+                if (b == keep) continue;
+                if (m_Blocks.TryGetValue(b, out Run holder) && holder == run) m_Blocks.Remove(b);
+                run.Blocks.RemoveAt(i);
+            }
+        }
+
+        /// <summary>A moving train lets go of the blocks it has left behind (none of its route from the step it is on).</summary>
+        void ReleasePassed(Run run, TrafficAgent agent)
+        {
+            // Not yet on the track, or pulling in: its arrival hands the blocks over (all but the platform).
+            if (run.Blocks.Count == 0 || !agent.Spawned || agent.Finished || agent.Route == null) return;
+            var ahead = new HashSet<long>();
+            TrafficNetwork network = m_Sim.Network;
+            // The platform it is heading for stays its own until it has pulled in (the trip ends a tick after its last step).
+            int lastStep = agent.Route.Steps.Count - 1;
+            if (lastStep >= 0 && !network.IsTurnTraversable(agent.Route.Steps[lastStep].Traversable))
+            {
+                ahead.Add(BlockOf(network.Lanes[agent.Route.Steps[lastStep].Traversable]));
+            }
+
+            for (int i = agent.Step; i < agent.Route.Steps.Count; i++)
+            {
+                int t = agent.Route.Steps[i].Traversable;
+                if (!network.IsTurnTraversable(t)) ahead.Add(BlockOf(network.Lanes[t]));
+            }
+
+            for (int i = run.Blocks.Count - 1; i >= 0; i--)
+            {
+                long b = run.Blocks[i];
+                if (ahead.Contains(b)) continue;
+                if (m_Blocks.TryGetValue(b, out Run holder) && holder == run) m_Blocks.Remove(b);
+                run.Blocks.RemoveAt(i);
+            }
+        }
+
+        // ---------------------------------------------------------------- level crossings
+
+        /// <summary>How far ahead of a train its level crossings close, metres (about half a minute at line speed).</summary>
+        public const float CrossingApproachMetres = 300f;
+
+        /// <summary>Junctions where railway track and roads cross on the level.</summary>
+        readonly HashSet<int> m_Crossings = new HashSet<int>();
+        readonly HashSet<int> m_ClosedNow = new HashSet<int>();
+
+        /// <summary>The level crossings of a network: junctions with both railway turns and road vehicles' turns.</summary>
+        public static HashSet<int> LevelCrossings(TrafficNetwork network)
+        {
+            var rail = new HashSet<int>();
+            var road = new HashSet<int>();
+            foreach (Turn turn in network.Turns)
+            {
+                if (turn.IsWalking) continue;
+                bool track = network.Lanes[turn.FromLane].Kind == LaneKind.Rail;
+                (track ? rail : road).Add(turn.Intersection);
+            }
+
+            rail.IntersectWith(road);
+            return rail;
+        }
+
+        /// <summary>
+        /// Lowers the barriers of every level crossing a train is coming up to
+        /// (within <see cref="CrossingApproachMetres"/> on its way) or still
+        /// crossing (its last car not yet clear), along its own route through the
+        /// junction, whatever the angle; raises the rest.
+        /// </summary>
+        void KeepCrossings()
+        {
+            if (m_Crossings.Count == 0) return;
+            m_ClosedNow.Clear();
+            TrafficNetwork network = m_Sim.Network;
+            foreach (KeyValuePair<int, (Line line, Run run)> moving in m_ByAgent)
+            {
+                if (moving.Value.line.Travel != TravelMode.Train || moving.Key >= m_Sim.Agents.Count) continue;
+                TrafficAgent agent = m_Sim.Agents[moving.Key];
+                if (agent.Finished || agent.Route == null) continue;
+                List<RouteStep> steps = agent.Route.Steps;
+                float along = m_Sim.CurrentDistance(agent);
+
+                // Ahead: from the front to each crossing turn on the way.
+                float ahead = -along;
+                for (int i = agent.Step; i < steps.Count && ahead <= CrossingApproachMetres; i++)
+                {
+                    int t = steps[i].Traversable;
+                    if (network.IsTurnTraversable(t))
+                    {
+                        int j = network.Turns[network.TurnOf(t)].Intersection;
+                        if (m_Crossings.Contains(j)) m_ClosedNow.Add(j);
+                    }
+
+                    ahead += network.LengthOf(t);
+                }
+
+                // Behind: crossings the train's length still spans.
+                float behind = along;
+                for (int i = agent.Step - 1; i >= 0 && behind < agent.Profile.Length; i--)
+                {
+                    int t = steps[i].Traversable;
+                    if (network.IsTurnTraversable(t))
+                    {
+                        int j = network.Turns[network.TurnOf(t)].Intersection;
+                        if (m_Crossings.Contains(j)) m_ClosedNow.Add(j);
+                    }
+
+                    behind += network.LengthOf(t);
+                }
+            }
+
+            foreach (int j in m_Crossings)
+            {
+                m_Sim.SetCrossingClosed(j, m_ClosedNow.Contains(j));
+            }
+        }
+
+        /// <summary>Whether a level crossing's barriers are down now.</summary>
+        public bool CrossingClosed(int junction) => m_Sim != null && m_Sim.IsCrossingClosed(junction);
+
         int AddLeg(Line line, Run run, int fromLane, float fromDistance, Point to, ulong tick, out int endLane, out float endDistance)
         {
             endLane = -1;
@@ -661,6 +974,23 @@ namespace OpenSkylines.Simulation.Transport
             if (line.Powered)
             {
                 Route wired = Best(line.Travel, line.Profile, fromLane, fromDistance, to, out endLane, out endDistance);
+                if (wired != null && line.Travel == TravelMode.Train)
+                {
+                    // One train per block: set off only when every block on the way, the platform too, is free or already its own.
+                    List<long> blocks = BlocksOn(wired);
+                    foreach (long b in blocks)
+                    {
+                        if (BlockHeld(b, run))
+                        {
+                            m_HeldBack = true;
+                            endLane = -1;
+                            return -1;
+                        }
+                    }
+
+                    Hold(run, blocks);
+                }
+
                 if (wired != null)
                 {
                     if (line.Type.UsesWire)
@@ -819,6 +1149,7 @@ namespace OpenSkylines.Simulation.Transport
                     run.FromDepot = false;
                     run.At = next;
                     run.Lane = run.NextLane;
+                    Release(run, run.Lane >= 0 ? BlockOf(m_Sim.Network.Lanes[run.Lane]) : NoBlock);
                     run.Distance = run.NextDistance;
                     Serve(line, run, next, tick, hour);
                 }
@@ -829,11 +1160,23 @@ namespace OpenSkylines.Simulation.Transport
                     run.At = -1;
                     run.Lane = -1;
                     run.ReadyTick = tick + (ulong)RetryTicks;
+                    Release(run);
                     Stats.Lost++;
                 }
             }
 
             m_Ended.Clear();
+
+            // Moving trains let go of the blocks behind them.
+            foreach (KeyValuePair<int, (Line line, Run run)> moving in m_ByAgent)
+            {
+                if (moving.Value.line.Travel == TravelMode.Train && moving.Key < m_Sim.Agents.Count)
+                {
+                    ReleasePassed(moving.Value.run, m_Sim.Agents[moving.Key]);
+                }
+            }
+
+            KeepCrossings();
 
             if (tick % (ulong)SimConstants.TicksPerSecond == 0)
             {
@@ -886,6 +1229,13 @@ namespace OpenSkylines.Simulation.Transport
 
         void Depart(Line line, Run run, ulong tick, int hour)
         {
+            if (line.Suspended)
+            {
+                // The depot cannot reach every stop: nothing sets off until the way is open again.
+                run.ReadyTick = tick + (ulong)RetryTicks;
+                return;
+            }
+
             if (line.Mode == TransitMode.Tram && !line.Powered)
             {
                 // No power on the wires: the trams stand where they are until it comes back.
@@ -939,7 +1289,26 @@ namespace OpenSkylines.Simulation.Transport
                 run.FromDepot = false;
             }
 
+            m_HeldBack = false;
             int agent = fromLane >= 0 && to.Reachable ? AddLeg(line, run, fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance) : -1;
+            if (agent < 0 && to.Reachable && ReverseHere(line))
+            {
+                // A train that cannot go on forwards changes ends and leaves on the track the other way, from the same place.
+                Point here = run.At < 0 ? line.Depot : line.Round[run.At];
+                foreach ((int lane, float along) in here.Candidates)
+                {
+                    if (lane == fromLane) continue;
+                    agent = AddLeg(line, run, lane, along, to, tick, out run.NextLane, out run.NextDistance);
+                    if (agent >= 0) break;
+                }
+            }
+
+            if (agent < 0 && m_HeldBack)
+            {
+                // The way is clear but another train holds a block of it: wait where it stands and try again shortly.
+                run.ReadyTick = tick + (ulong)BlockWaitTicks;
+                return;
+            }
             if (agent < 0)
             {
                 // Skip the stop it cannot reach, so one bad stop does not stop the line; its riders are set down here.
@@ -1084,6 +1453,7 @@ namespace OpenSkylines.Simulation.Transport
             m_Lines.Clear();
             m_ByAgent.Clear();
             m_Ended.Clear();
+            m_Blocks.Clear();
             Queues.Clear();
             Graph = new TransitGraph();
         }

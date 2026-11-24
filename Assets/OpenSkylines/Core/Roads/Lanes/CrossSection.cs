@@ -332,7 +332,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                 }
 
                 bool directed = lane.Type.IsForMovingVehicles() || lane.Type == LaneType.Parking;
-                if (directed && lane.Direction == LaneDirection.Both)
+                // A railway track may be worked both ways (a single or reversible track).
+                if (directed && lane.Direction == LaneDirection.Both && lane.Type != LaneType.Rail)
                 {
                     problems.Add($"lane {i} ({lane.Type}) needs a direction");
                 }

@@ -24,7 +24,7 @@ namespace OpenSkylines.Presentation.Transport
         static readonly Color ParkedColor = new(0.55f, 0.58f, 0.62f);
         static readonly Color FallbackColor = new(0.6f, 0.6f, 0.62f);
 
-        readonly List<(Vector3 position, float yaw, string type)> m_Facilities = new();
+        readonly List<(Vector3 position, float yaw, string type, float platformEdge)> m_Facilities = new();
         readonly List<Matrix4x4> m_Parked = new();
         readonly Matrix4x4[] m_Buffer = new Matrix4x4[Batch];
         Mesh m_Cube;
@@ -51,20 +51,64 @@ namespace OpenSkylines.Presentation.Transport
                 m_Facilities.Clear();
                 foreach ((Entity _, TransportFacility f) in TransportEditor.Facilities(em))
                 {
-                    m_Facilities.Add((f.Position, math.degrees(f.Yaw), f.Type.ToString()));
+                    // A station's platforms stand either side of the railway it faces: how far each edge is from its middle.
+                    TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                    float edge = -1f;
+                    if (type != null && type.PlatformMetres > 0f)
+                    {
+                        Entity rail = Simulation.Roads.RoadNetworkEditor.FindSegment(em, f.Position, 60f, out _, Core.Roads.Lanes.TrackNetwork.Rail);
+                        if (rail != Entity.Null) edge = Core.Roads.Lanes.RailSections.PlatformEdge(Core.Roads.SegmentCrossSection.Read(em, rail));
+                    }
+
+                    m_Facilities.Add((f.Position, math.degrees(f.Yaw), f.Type.ToString(), edge));
                 }
             }
 
-            foreach ((Vector3 position, float yaw, string typeId) in m_Facilities)
+            foreach ((Vector3 position, float yaw, string typeId, float edge) in m_Facilities)
             {
-                DrawFacility(position, yaw, TransportCatalog.Type(typeId));
+                TransportFacilityType type = TransportCatalog.Type(typeId);
+                if (type != null && type.PlatformMetres > 0f)
+                {
+                    // The platform in front of the building, and (on a railway with tracks each way) its twin across the line.
+                    float near = type.Depth * 0.5f + TransportFacilityType.PlatformGap + TransportFacilityType.PlatformWidth * 0.5f;
+                    DrawPlatform(position, yaw, type, near);
+                    if (edge > 0f) DrawPlatform(position, yaw, type, near + TransportFacilityType.PlatformWidth + 2f * edge);
+                }
+
+                DrawFacility(position, yaw, type);
             }
 
             DrawParked(TransportSystem.Of(world), em);
         }
 
+        public const string PlatformModel = "core.europe-transit/rail-platform", CanopyModel = "core.europe-transit/platform-canopy";
+
+        /// <summary>
+        /// A rail station's platform: 20 m sections along the building's front
+        /// (between it and the track), its whole length, with a canopy over the
+        /// middle third.
+        /// </summary>
+        static void DrawPlatform(Vector3 position, float yaw, TransportFacilityType type, float z)
+        {
+            const float section = 20f;
+            int sections = Mathf.Max(1, Mathf.CeilToInt(type.PlatformMetres / section));
+            Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
+            for (int i = 0; i < sections; i++)
+            {
+                float x = (i + 0.5f) * section - sections * section * 0.5f;
+                Vector3 at = position + turn * new Vector3(x, 0f, z);
+                at.y = MapSession.GroundHeight(at.x, at.z);
+                AssetModels.Draw(PlatformModel, at, yaw);
+                if (i >= sections / 3 && i < sections - sections / 3)
+                {
+                    AssetModels.Draw(CanopyModel, at, yaw);
+                }
+            }
+        }
+
         void DrawFacility(Vector3 position, float yaw, TransportFacilityType type)
         {
+
             if (type == null || AssetModels.Draw(type.AssetId, position, yaw))
             {
                 return;

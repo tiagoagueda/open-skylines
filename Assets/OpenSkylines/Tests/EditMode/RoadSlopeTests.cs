@@ -151,6 +151,28 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ARailwayCurveTighterThanItsKindAllowsIsRefused()
+        {
+            Open(20f, 0f);
+            var rules = Core.Rail.RailRules.Current;
+            CrossSection commuter = RoadPresets.Get(Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Commuter, 2, Core.Rail.Electrification.Overhead, rules));
+
+            // A quarter turn in 120 m: about 80 m radius, under a commuter line's 190 m.
+            Bezier3 tight = Bezier3.FromQuadratic(new float3(0, 0, 0), new float3(80, 0, 0), new float3(80, 0, 80));
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, tight, commuter, RoadVerticalMode.FollowTerrain, TerraformContext.Game);
+            Assert.That(plan.Issue, Is.EqualTo(RoadPlan.Problem.TooTightCurve));
+            Assert.That(plan.Radius, Is.LessThan(plan.LeastRadius));
+            Assert.That(plan.LeastRadius, Is.EqualTo(rules.Kind(Core.Rail.RailKind.Commuter).AbsoluteMinRadius).Within(0.01f));
+
+            // The same turn over 600 m is fine, and so is a street as tight as the first.
+            Bezier3 gentle = Bezier3.FromQuadratic(new float3(0, 0, 0), new float3(400, 0, 0), new float3(400, 0, 400));
+            Assert.That(RoadNetworkEditor.Plan(Em, gentle, commuter, RoadVerticalMode.FollowTerrain, TerraformContext.Game).Issue,
+                Is.Not.EqualTo(RoadPlan.Problem.TooTightCurve));
+            Assert.That(RoadNetworkEditor.Plan(Em, tight, null, RoadVerticalMode.FollowTerrain, TerraformContext.Game).Issue,
+                Is.Not.EqualTo(RoadPlan.Problem.TooTightCurve));
+        }
+
+        [Test]
         public void AConstantSlopeSteeperThanTheLimitIsRefused()
         {
             Open(20f, 40f);

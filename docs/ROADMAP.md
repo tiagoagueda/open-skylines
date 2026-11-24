@@ -209,9 +209,26 @@ pieces that make it up. Names in **bold** are other systems in this list.
   **Electricity**), long-distance coach (needs **External connections**),
   tram (shares road space, own rails), taxi. Lines, stops, depots,
   timetables or headways, fares.
+- **Lines and depots (noted 24 November 2026).** Every transport line has a
+  depot. A line runs from its first stop to its last, through whatever stops
+  between, and every one of them must be reachable from the depot by the
+  line's vehicles (their kind of road or track, gauge, power, grades), or the
+  line cannot be served: refused when made or changed, and suspended with a
+  reason when a later edit cuts it off. Every depot has a vehicle limit shared
+  by its lines: a depot for 100 vehicles serves, say, 10 lines of 10. The
+  limit is in place (`TransportEditor.FreeBays`); the reachability check is
+  not (#33).
 - **Rail.** Track network (its own graph, gradients and curve radii at 1:1),
   signalling, stations. Commuter rail, light rail, metro (needs
   **Underground**), heavy rail passenger and cargo, high-speed rail.
+- **Shared structures (noted 24 November 2026).** Bridges and tunnels that
+  carry more than one kind of transport: road and rail side by side or on
+  two decks (road above, rail below), trams and trolleybuses in tunnels with
+  their wires hung from the roof. Today a section is either a road or a
+  railway, and the wires know nothing of tunnels (#34). The player can build
+  under and over bridges, viaducts and landmark structures as long as the
+  clearance between them is kept: refused only where something meets a pier,
+  tower, anchorage or the deck, or would come too close beneath it (#35).
 - **Sea and inland water.** Ferries, cargo ships, cruise ships, fishing
   boats. Ports, piers, shipping lanes on the OSM water already in the map.
 - **Air.** Airports, heliports, flight paths, planes, helicopters, hot-air
@@ -248,6 +265,11 @@ underground. One shared network framework, many utility types.
   office demand.
 - **Oil and gas pipelines.** From **Natural resources** or
   **External connections** to industry, power plants and homes.
+- **Rooftop solar (noted 24 November 2026).** High-income households, and
+  medium- or low-income ones with a subsidy the city or the state funds, put
+  panels on their roofs: less electricity from the grid by day, and with a
+  heat pump and solar water heating, no gas. Spreads from the 2000s as panels
+  get cheaper (#36).
 
 ### People and city life
 

@@ -303,6 +303,7 @@ namespace OpenSkylines.Simulation.Utilities
                 [UtilityKind.Heating] = new Builder(UtilityKind.Heating, em),
                 [UtilityKind.Fibre] = new Builder(UtilityKind.Fibre, em),
                 [UtilityKind.Copper] = new Builder(UtilityKind.Copper, em),
+                [UtilityKind.Coax] = new Builder(UtilityKind.Coax, em),
             };
             Builder BuilderOf(UtilityKind k) => k == UtilityKind.Power ? power : k == UtilityKind.Water ? water : flows[k];
             var lineLink = new Dictionary<Entity, (UtilityKind kind, int link)>();
@@ -407,12 +408,20 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             // Gas, district heating and fibre: their sources (city gates, plants, exchanges) and the buildings within reach.
+            // Exchanges and headends that run on electricity join once the power is solved: without it they supply nothing.
             var flowSource = new Dictionary<Entity, (UtilityKind kind, int source)>();
+            var poweredSources = new List<(FacilityRef f, int pa)>();
             foreach (FacilityRef f in facilities)
             {
                 if (!UtilityCatalog.IsFlow(f.Type.Kind) || !Point(f.Data.PointA, pointIndex, out int pa) ||
                     (f.Type.Role != FacilityRole.OutsideConnection && f.Type.Role != FacilityRole.Producer))
                 {
+                    continue;
+                }
+
+                if (f.Type.PowerWatts > 0)
+                {
+                    poweredSources.Add((f, pa));
                     continue;
                 }
 
@@ -428,6 +437,7 @@ namespace OpenSkylines.Simulation.Utilities
             var fibreConsumer = new int[consumers.Length];
             var copperConsumer = new int[consumers.Length];
             var copperNode = new int[consumers.Length];
+            var coaxConsumer = new int[consumers.Length];
             for (int i = 0; i < consumers.Length; i++)
             {
                 UtilityConsumer c = consumers[i];
@@ -444,6 +454,10 @@ namespace OpenSkylines.Simulation.Utilities
                 // A telephone pair per premises, like fibre.
                 copperNode[i] = flows[UtilityKind.Copper].Attach(c.ServicePoint, ServiceReach, e => e.Service);
                 copperConsumer[i] = copperNode[i] < 0 ? -1 : flows[UtilityKind.Copper].Graph.AddConsumer(copperNode[i],
+                    math.max(1, DemandModel.FibrePremises(c.Category, c.Units)), c.Priority, tag: consumerEntities[i].Index);
+                // And a cable television tap per premises.
+                int coaxNode = flows[UtilityKind.Coax].Attach(c.ServicePoint, ServiceReach, e => e.Service);
+                coaxConsumer[i] = coaxNode < 0 ? -1 : flows[UtilityKind.Coax].Graph.AddConsumer(coaxNode,
                     math.max(1, DemandModel.FibrePremises(c.Category, c.Units)), c.Priority, tag: consumerEntities[i].Index);
             }
 
@@ -463,13 +477,14 @@ namespace OpenSkylines.Simulation.Utilities
             var plantDraw = new Dictionary<Entity, long>();
             foreach (FacilityRef f in facilities)
             {
-                if (f.Type.WhPerM3 <= 0)
+                if (f.Type.WhPerM3 <= 0 && f.Type.PowerWatts <= 0)
                 {
                     continue;
                 }
 
+                // Water plants draw by the water they handle; telecom sites a steady load.
                 long flow = m_PlantFlow.TryGetValue(f.Entity, out long last) ? last : f.Type.Capacity / 2;
-                long watts = flow * f.Type.WhPerM3 * 3600 / 1_000_000;
+                long watts = f.Type.WhPerM3 > 0 ? flow * f.Type.WhPerM3 * 3600 / 1_000_000 : f.Type.PowerWatts;
                 plantDraw[f.Entity] = watts;
                 int node = power.Attach(f.Data.Position, f.Type.Size * 0.5f + PlantPowerReach, e => e.Rating <= PlantMaxRating);
                 plantConsumer[f.Entity] = node < 0 ? -1 : power.Graph.AddConsumer(node, math.max(1, watts), priority: 5, tag: f.Entity.Index);
@@ -564,6 +579,15 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
+
+            // Exchanges and headends supply only while they have power; in a cut their lines go dead.
+            foreach ((FacilityRef f, int pa) in poweredSources)
+            {
+                Builder b = flows[f.Type.Kind];
+                long cap = !Powered(f.Entity) ? 0 : f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
+                flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(b.NodeOf(f.Data.PointA, points[pa]), cap, 0, f.Entity.Index));
+            }
+
             var flowResult = new Dictionary<UtilityKind, PowerResult>();
             foreach (KeyValuePair<UtilityKind, Builder> kv in flows)
             {
@@ -585,13 +609,15 @@ namespace OpenSkylines.Simulation.Utilities
                     Fibre = FlowService(UtilityKind.Fibre, fibreConsumer[i]) == PowerService.On,
                     Copper = FlowService(UtilityKind.Copper, copperConsumer[i]) == PowerService.On,
                     CopperMetres = copperNode[i] < 0 ? long.MaxValue : copperMetres[copperNode[i]],
+                    Coax = FlowService(UtilityKind.Coax, coaxConsumer[i]) == PowerService.On,
                 };
             }
 
+            // Masts and transmitters on the air: those with power.
             var masts = new List<TelecomMast>();
             foreach (FacilityRef f in facilities)
             {
-                if (f.Type.Role == FacilityRole.Transmitter)
+                if (f.Type.Role == FacilityRole.Transmitter && (f.Type.PowerWatts <= 0 || Powered(f.Entity)))
                 {
                     masts.Add(new TelecomMast { X = f.Data.Position.x, Z = f.Data.Position.z, Television = f.Type.Television, SmallCell = f.Type.SmallCell });
                 }
@@ -783,7 +809,8 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityTotals gasTotals = FlowTotals(flowResult[UtilityKind.Gas], consumers.Length),
                 heatTotals = FlowTotals(flowResult[UtilityKind.Heating], consumers.Length),
                 fibreTotals = FlowTotals(flowResult[UtilityKind.Fibre], consumers.Length),
-                copperTotals = FlowTotals(flowResult[UtilityKind.Copper], consumers.Length);
+                copperTotals = FlowTotals(flowResult[UtilityKind.Copper], consumers.Length),
+                coaxTotals = FlowTotals(flowResult[UtilityKind.Coax], consumers.Length);
             var telecomTotals = new TelecomTotals { Year = year, ExpectedKbps = Telecom.ExpectedKbps(year), Buildings = consumers.Length };
             int heatCuts = 0;
             for (int i = 0; i < consumers.Length; i++)
@@ -802,12 +829,14 @@ namespace OpenSkylines.Simulation.Utilities
                 s.Heat = FlowService(UtilityKind.Heating, heatConsumer[i]);
                 s.Fibre = FlowService(UtilityKind.Fibre, fibreConsumer[i]);
                 s.Copper = FlowService(UtilityKind.Copper, copperConsumer[i]);
+                s.Coax = FlowService(UtilityKind.Coax, coaxConsumer[i]);
                 s.Data = telecom[i].Data;
                 s.DataKbps = telecom[i].DataKbps;
                 s.Television = telecom[i].Television;
                 s.BroadbandShort = noBroadband[i];
                 telecomTotals.Add(telecom[i], noBroadband[i], noTelevision[i]);
                 Tally(ref copperTotals, s.Copper);
+                Tally(ref coaxTotals, s.Coax);
                 Tally(ref gasTotals, s.Gas);
                 Tally(ref heatTotals, s.Heat);
                 Tally(ref fibreTotals, s.Fibre);
@@ -841,7 +870,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Facilities.Clear();
             foreach (FacilityRef f in facilities)
             {
-                var st = new FacilityStatus { NeedsPower = f.Type.WhPerM3 > 0 };
+                var st = new FacilityStatus { NeedsPower = f.Type.WhPerM3 > 0 || f.Type.PowerWatts > 0 };
                 st.Powered = !st.NeedsPower || Powered(f.Entity);
                 st.PowerDraw = st.Powered && plantDraw.TryGetValue(f.Entity, out long draw) ? draw : 0;
                 available.TryGetValue(f.Entity, out st.Available);
@@ -927,6 +956,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Heat = heatTotals;
             UtilityStatus.Fibre = fibreTotals;
             UtilityStatus.Copper = copperTotals;
+            UtilityStatus.Coax = coaxTotals;
             UtilityStatus.Telecom = telecomTotals;
             UtilityStatus.HeatCut = heatCuts;
             var chargerTotals = new ChargerTotals();

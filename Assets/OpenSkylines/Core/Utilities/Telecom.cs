@@ -13,6 +13,10 @@ namespace OpenSkylines.Core.Utilities
         Fibre,
         /// <summary>Radio from a mast or transmitter: no line to the building.</summary>
         Air,
+        /// <summary>Coaxial cable from a cable television headend.</summary>
+        Coax,
+        /// <summary>A dish on the building, pointed at a satellite: no network on the ground.</summary>
+        Satellite,
     }
 
     /// <summary>
@@ -50,6 +54,16 @@ namespace OpenSkylines.Core.Utilities
         Lte,
         /// <summary>5G (NR): hundreds of Mbit/s with a large cell capacity, but short range.</summary>
         Nr,
+        /// <summary>Cable television over coaxial cable from a headend: many channels, a clean picture.</summary>
+        CableTv,
+        /// <summary>Cable broadband (DOCSIS) on the same coax: fast, faster with each generation, shared by the street at the busy hour.</summary>
+        Docsis,
+        /// <summary>Satellite television to a dish: anywhere the sky is open, no network needed.</summary>
+        SatelliteTv,
+        /// <summary>Broadband from a geostationary satellite: anywhere, but slow, and the long way up and down makes it lag.</summary>
+        SatelliteBroadband,
+        /// <summary>Broadband from a low-orbit constellation: fast and with little lag, but a cell's capacity is shared by everyone under it.</summary>
+        LeoBroadband,
     }
 
     /// <summary>What a technology can do: its speed, its cell, its reach.</summary>
@@ -169,14 +183,14 @@ namespace OpenSkylines.Core.Utilities
 
         public int Buildings;
 
-        /// <summary>Buildings whose internet comes over fibre, a telephone line (dial-up or DSL), or a mobile cell.</summary>
-        public int OnFibre, OnCopper, OnMobile;
+        /// <summary>Buildings whose internet comes over fibre, a telephone line (dial-up or DSL), a mobile cell, cable or a satellite dish.</summary>
+        public int OnFibre, OnCopper, OnMobile, OnCable, OnSatellite;
 
         /// <summary>Buildings slower than expected (or with nothing), and with no television though it is expected.</summary>
         public int Short, NoTelevision;
 
-        /// <summary>Buildings watching analogue, digital or broadband television.</summary>
-        public int AnalogTv, DigitalTv, Iptv;
+        /// <summary>Buildings watching analogue, digital, broadband, cable or satellite television.</summary>
+        public int AnalogTv, DigitalTv, Iptv, CableTv, SatelliteTv;
 
         /// <summary>Sum of every building's speed, kbit/s, for the average.</summary>
         public long TotalKbps;
@@ -189,6 +203,8 @@ namespace OpenSkylines.Core.Utilities
             if (a.Data == TelecomTechnology.Fibre) OnFibre++;
             else if (spec != null && spec.Medium == TelecomMedium.Copper) OnCopper++;
             else if (spec != null && spec.Medium == TelecomMedium.Air) OnMobile++;
+            else if (spec != null && spec.Medium == TelecomMedium.Coax) OnCable++;
+            else if (spec != null && spec.Medium == TelecomMedium.Satellite) OnSatellite++;
             if (shortOfBroadband) Short++;
             if (noTelevision) NoTelevision++;
             switch (a.Television)
@@ -196,6 +212,8 @@ namespace OpenSkylines.Core.Utilities
                 case TelecomTechnology.AnalogTv: AnalogTv++; break;
                 case TelecomTechnology.DigitalTv: DigitalTv++; break;
                 case TelecomTechnology.Iptv: Iptv++; break;
+                case TelecomTechnology.CableTv: CableTv++; break;
+                case TelecomTechnology.SatelliteTv: SatelliteTv++; break;
             }
 
             TotalKbps += a.DataKbps;
@@ -230,6 +248,9 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Length of its copper line from the exchange, metres (along the cables).</summary>
         public long CopperMetres;
+
+        /// <summary>Its cable television line is lit (connected to a working headend).</summary>
+        public bool Coax;
     }
 
     /// <summary>
@@ -272,7 +293,29 @@ namespace OpenSkylines.Core.Utilities
             Spec(TelecomTechnology.Umts, TelecomMedium.Air, Translations.Mark("3G (UMTS)"), "umts", 2001, 0, 7_000, 21_000, 3_000),
             Spec(TelecomTechnology.Lte, TelecomMedium.Air, Translations.Mark("4G (LTE)"), "lte", 2009, 0, 75_000, 300_000, 2_000),
             Spec(TelecomTechnology.Nr, TelecomMedium.Air, Translations.Mark("5G (NR)"), "nr", 2019, 0, 1_000_000, 3_000_000, 800),
+            Spec(TelecomTechnology.CableTv, TelecomMedium.Coax, Translations.Mark("Cable television"), "cable_tv", 1980, 0, 0, 0, 0, tv: true),
+            Spec(TelecomTechnology.Docsis, TelecomMedium.Coax, Translations.Mark("Cable broadband (DOCSIS)"), "docsis", 1998, 0, 1_000_000, 0, 0),
+            Spec(TelecomTechnology.SatelliteTv, TelecomMedium.Satellite, Translations.Mark("Satellite television"), "satellite_tv", 1989, 0, 0, 0, 0, tv: true),
+            Spec(TelecomTechnology.SatelliteBroadband, TelecomMedium.Satellite, Translations.Mark("Satellite broadband"), "satellite_broadband", 2011, 0, 20_000, 300_000, SatelliteCellM),
+            Spec(TelecomTechnology.LeoBroadband, TelecomMedium.Satellite, Translations.Mark("Low-orbit satellite broadband"), "leo_broadband", 2021, 0, 200_000, 2_000_000, SatelliteCellM),
         };
+
+        /// <summary>Cable broadband at the busy hour gives this share of its peak, thousandths: the street shares the coax.</summary>
+        public const int DocsisBusyHourPermille = 600;
+
+        /// <summary>Side of the square of ground under one satellite beam or cell, metres: its users share its capacity.</summary>
+        public const int SatelliteCellM = 5_000;
+
+        /// <summary>
+        /// A geostationary link lags (some 600 ms there and back), so it feels
+        /// like this share of its speed, thousandths, when people judge their
+        /// broadband (<see cref="NoBroadband"/>).
+        /// </summary>
+        public const int SatelliteLagPermille = 250;
+
+        /// <summary>Cable broadband's peak in a year: DOCSIS 1 and 2 (10 Mbit/s), 3.0 from 2010 (200 Mbit/s), 3.1 from 2016 (a gigabit).</summary>
+        public static long DocsisKbps(int year, TelecomEras eras) =>
+            !eras.Available(TelecomTechnology.Docsis, year) ? 0 : year < 2010 ? 10_000 : year < 2016 ? 200_000 : SpecOf(TelecomTechnology.Docsis).PeakKbps;
 
         static TelecomTechnologySpec Spec(TelecomTechnology t, TelecomMedium m, string name, string key, int from, int until, long peakKbps, long cellKbps, int rangeM, bool tv = false) =>
             new TelecomTechnologySpec { Technology = t, Medium = m, Name = name, Key = key, FromYear = from, UntilYear = until, PeakKbps = peakKbps, CellKbps = cellKbps, RangeM = rangeM, Television = tv };
@@ -407,6 +450,15 @@ namespace OpenSkylines.Core.Utilities
                         a.DataKbps = kbps;
                     }
                 }
+
+                // Cable broadband where its coax is lit and it beats the line (it carries a telephone too).
+                long cable = p.Coax ? DocsisKbps(year, eras) * DocsisBusyHourPermille / 1000 : 0;
+                if (cable > a.DataKbps)
+                {
+                    a.Data = TelecomTechnology.Docsis;
+                    a.DataKbps = cable;
+                    a.Telephone = true;
+                }
             }
 
             // Mobile: each premises picks its best cell (mast, technology), if it beats the line.
@@ -475,10 +527,58 @@ namespace OpenSkylines.Core.Utilities
                 }
             }
 
-            // Television: a broadcast in reach, else over the line.
+            // Satellite broadband: a dish where the ground falls short, the beam's capacity shared by its square of ground.
+            TelecomTechnology dish = eras.Available(TelecomTechnology.LeoBroadband, year) ? TelecomTechnology.LeoBroadband
+                : eras.Available(TelecomTechnology.SatelliteBroadband, year) ? TelecomTechnology.SatelliteBroadband : TelecomTechnology.None;
+            if (dish != TelecomTechnology.None)
+            {
+                TelecomTechnologySpec spec = SpecOf(dish);
+                var onDish = new bool[premises.Count];
+                var square = new (long, long)[premises.Count];
+                var dishUsers = new Dictionary<(long, long), long>();
+                for (int i = 0; i < premises.Count; i++)
+                {
+                    // A last resort: only where the ground gives less than half of what people expect (a dish
+                    // costs more and lags; a VDSL line near its exchange keeps its customers), and the dish would do better.
+                    long felt = Felt(result[i].Data, result[i].DataKbps);
+                    if (felt * 2 >= ExpectedKbps(year) || Felt(dish, spec.PeakKbps) <= felt)
+                    {
+                        continue;
+                    }
+
+                    onDish[i] = true;
+                    square[i] = ((long)Math.Floor(premises[i].X / spec.RangeM), (long)Math.Floor(premises[i].Z / spec.RangeM));
+                    dishUsers.TryGetValue(square[i], out long u);
+                    dishUsers[square[i]] = u + Math.Max(1, premises[i].Lines);
+                }
+
+                for (int i = 0; i < premises.Count; i++)
+                {
+                    if (!onDish[i])
+                    {
+                        continue;
+                    }
+
+                    long active = Math.Max(1, (dishUsers[square[i]] * BusyHourPermille + 999) / 1000);
+                    long share = Math.Min(spec.PeakKbps, spec.CellKbps / active);
+                    if (Felt(dish, share) > Felt(result[i].Data, result[i].DataKbps))
+                    {
+                        result[i].Data = dish;
+                        result[i].DataKbps = share;
+                    }
+                }
+            }
+
+            // Television, the best in reach: over the line (cable, then broadband), a broadcast, else a satellite dish.
             for (int i = 0; i < premises.Count; i++)
             {
                 TelecomPremises p = premises[i];
+                if (p.Coax && eras.Available(TelecomTechnology.CableTv, year))
+                {
+                    result[i].Television = TelecomTechnology.CableTv;
+                    continue;
+                }
+
                 for (int m = 0; m < masts.Count; m++)
                 {
                     if (!masts[m].Television)
@@ -506,6 +606,12 @@ namespace OpenSkylines.Core.Utilities
                 {
                     result[i].Television = TelecomTechnology.Iptv;
                 }
+
+                // Nothing on the ground: a dish, wherever the sky is open.
+                if (result[i].Television == TelecomTechnology.None && eras.Available(TelecomTechnology.SatelliteTv, year))
+                {
+                    result[i].Television = TelecomTechnology.SatelliteTv;
+                }
             }
 
             return result;
@@ -519,8 +625,16 @@ namespace OpenSkylines.Core.Utilities
             _ => SpecOf(technology)?.PeakKbps ?? 0,
         };
 
-        /// <summary>Whether a premises falls short of what people expect of broadband in a year.</summary>
-        public static bool NoBroadband(in TelecomAccess access, int year) => access.DataKbps < ExpectedKbps(year);
+        /// <summary>
+        /// Whether a premises falls short of what people expect of broadband in
+        /// a year. A geostationary satellite's lag makes it feel slower than it
+        /// is (<see cref="SatelliteLagPermille"/>).
+        /// </summary>
+        public static bool NoBroadband(in TelecomAccess access, int year) => Felt(access.Data, access.DataKbps) < ExpectedKbps(year);
+
+        /// <summary>How fast a link feels, kbit/s: its speed, less for a geostationary satellite's lag. People choose and judge by it.</summary>
+        public static long Felt(TelecomTechnology technology, long kbps) =>
+            technology == TelecomTechnology.SatelliteBroadband ? kbps * SatelliteLagPermille / 1000 : kbps;
 
         /// <summary>Whether a premises lacks the television people expect in a year.</summary>
         public static bool NoTelevision(in TelecomAccess access, int year, TelecomEras eras = null) =>

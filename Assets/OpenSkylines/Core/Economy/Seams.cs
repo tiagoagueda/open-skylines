@@ -121,6 +121,29 @@ namespace OpenSkylines.Core.Economy
         void Vacate(int siteId);
     }
 
+    /// <summary>The utilities at a firm's premises now.</summary>
+    public struct SiteServices
+    {
+        public bool Power;
+        public bool Water;
+
+        /// <summary>Internet as fast as businesses expect this year.</summary>
+        public bool Broadband;
+
+        public static SiteServices All => new SiteServices { Power = true, Water = true, Broadband = true };
+    }
+
+    /// <summary>
+    /// What reaches each site: power, water and broadband. Owned by the
+    /// utilities. A firm whose premises lose one works less or not at all
+    /// (<see cref="FirmOutages"/>); a site it cannot answer for (not a real
+    /// building) has everything.
+    /// </summary>
+    public interface ISiteServices
+    {
+        bool TryGetServices(int siteId, out SiteServices services);
+    }
+
     // ---------------- Traffic and freight ----------------
 
     public enum TransportMode : byte

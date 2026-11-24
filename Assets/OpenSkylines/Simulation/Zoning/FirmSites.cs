@@ -167,6 +167,12 @@ namespace OpenSkylines.Simulation.Zoning
                 services.Sites = new FirmSites(EntityManager);
             }
 
+            // Outages at their premises slow or shut the firms there.
+            if (services.Utilities is AllServices || services.Utilities == null)
+            {
+                services.Utilities = new FirmSiteServices(EntityManager);
+            }
+
             m_HookedUp = services;
         }
     }

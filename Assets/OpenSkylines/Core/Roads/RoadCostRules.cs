@@ -390,6 +390,8 @@ namespace OpenSkylines.Core.Roads
             r.LinePerMetreCents[(UtilityKind.Water, false)] = 45_000;
             r.LinePerMetreCents[(UtilityKind.Gas, false)] = 25_000;
             r.LinePerMetreCents[(UtilityKind.Fibre, false)] = 8_000;
+            r.LinePerMetreCents[(UtilityKind.Copper, false)] = 6_000;
+            r.LinePerMetreCents[(UtilityKind.Coax, false)] = 6_000;
             r.LinePerMetreCents[(UtilityKind.Power, false)] = 15_000;
             r.LinePerMetreCents[(UtilityKind.Power, true)] = 30_000;
             r.LinePerMetreCents[(UtilityKind.Sewage, false)] = 90_000;
@@ -406,10 +408,11 @@ namespace OpenSkylines.Core.Roads
         /// <summary>Ruleset keys of the road classes in <see cref="Owners"/> and the class tables.</summary>
         public static string Key(RoadClass c) => c.ToString().ToLowerInvariant();
 
-        /// <summary>Ruleset keys of utility lines: water, gas, fibre, low_voltage, medium_voltage, sewer, storm, heating.</summary>
+        /// <summary>Ruleset keys of utility lines: water, gas, fibre, telephone, cable_tv, low_voltage, medium_voltage, sewer, storm, heating.</summary>
         public static readonly (string key, UtilityKind kind, bool medium)[] LineKeys =
         {
             ("water", UtilityKind.Water, false), ("gas", UtilityKind.Gas, false), ("fibre", UtilityKind.Fibre, false),
+            ("telephone", UtilityKind.Copper, false), ("cable_tv", UtilityKind.Coax, false),
             ("low_voltage", UtilityKind.Power, false), ("medium_voltage", UtilityKind.Power, true), ("sewer", UtilityKind.Sewage, false),
             ("storm", UtilityKind.Storm, false), ("heating", UtilityKind.Heating, false),
         };

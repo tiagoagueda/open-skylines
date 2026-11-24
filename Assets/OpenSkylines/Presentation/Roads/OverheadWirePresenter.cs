@@ -58,6 +58,10 @@ namespace OpenSkylines.Presentation.Roads
         /// Plain boxes when the pack is missing.
         /// </summary>
         const string MastModel = "core.europe-catenary/trolleybus-span-pole";
+
+        /// <summary>A railway's masts: an H-beam beside each track, its cantilever reaching <see cref="CantileverReach"/> over to the wires.</summary>
+        const string RailMastModel = "core.europe-catenary/rail-cantilever-mast";
+        const float CantileverReach = 3f;
         const float MastBehindOrigin = 0.125f, EyeBeforeMast = 0.6f;
 
         const int Wire = 0, Mast = 1, Buckets = 2;
@@ -72,7 +76,9 @@ namespace OpenSkylines.Presentation.Roads
         uint m_BuiltTerrain = uint.MaxValue;
         int m_BuiltCatalog = -1;
         uint m_MastKey;
+        uint m_RailMastKey;
         readonly List<(Vector3 position, float yaw)> m_Masts = new List<(Vector3, float)>();
+        readonly List<(Vector3 position, float yaw)> m_RailMasts = new List<(Vector3, float)>();
 
         void Awake()
         {
@@ -108,6 +114,11 @@ namespace OpenSkylines.Presentation.Roads
                 AssetModels.Draw(m_MastKey, position, yaw);
             }
 
+            foreach ((Vector3 position, float yaw) in m_RailMasts)
+            {
+                AssetModels.Draw(m_RailMastKey, position, yaw);
+            }
+
             if (m_Mesh.subMeshCount < Buckets) return;
             if (m_Mesh.GetSubMesh(Wire).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_WireMaterial), m_Mesh, Wire, Matrix4x4.identity);
             if (m_Mesh.GetSubMesh(Mast).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_MastMaterial), m_Mesh, Mast, Matrix4x4.identity);
@@ -117,8 +128,10 @@ namespace OpenSkylines.Presentation.Roads
         {
             m_Builder.Clear();
             m_Masts.Clear();
+            m_RailMasts.Clear();
             CatalogAsset mast = AssetCatalog.Current?.Find(MastModel);
             m_MastKey = mast?.Key ?? 0;
+            m_RailMastKey = AssetCatalog.Current?.Find(RailMastModel)?.Key ?? 0;
             using EntityQuery query = em.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
@@ -146,10 +159,16 @@ namespace OpenSkylines.Presentation.Roads
             }
 
             List<float> stations = Stations(curve, lines);
+            if (section.Network == TrackNetwork.Rail)
+            {
+                AddRailMasts(curve, section, stations);
+            }
+
             float2 kerbs = section.CarriagewayEdges();
             float left = kerbs.x - MastFromKerb, right = kerbs.y + MastFromKerb;
             foreach (float t in stations)
             {
+                if (section.Network == TrackNetwork.Rail) break; // A railway hangs its wires from its own masts, no span wires.
                 float3 centre = curve.Position(t);
                 float3 across = curve.Right(t);
                 float yaw = math.atan2(across.z, -across.x);
@@ -174,6 +193,36 @@ namespace OpenSkylines.Presentation.Roads
                         float3 next = F(OverheadSpans.WireAt(from, to, p / (float)WirePieces, OverheadSpans.TractionTautness));
                         m_Builder.AddSpan(Wire, previous, next, 0.02f, true);
                         previous = next;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// A railway's masts at each station: one beside every track, on the
+        /// outside of the formation (the right of a single track), its
+        /// cantilever reaching back over the track to the wires.
+        /// </summary>
+        void AddRailMasts(in Bezier3 curve, CrossSection section, List<float> stations)
+        {
+            foreach (float t in stations)
+            {
+                float3 centre = curve.Position(t);
+                float3 across = curve.Right(t);
+                for (int i = 0; i < section.Lanes.Count; i++)
+                {
+                    if (section.Lanes[i].Type != LaneType.Rail) continue;
+                    float offset = section.LaneOffset(i);
+                    float side = offset >= 0f ? 1f : -1f;
+                    float3 foot = centre + across * (offset + side * CantileverReach);
+                    float3 toward = -across * side;
+                    if (m_RailMastKey != 0)
+                    {
+                        m_RailMasts.Add((new Vector3(foot.x, centre.y, foot.z), AssetModels.YawOf(toward.xz)));
+                    }
+                    else
+                    {
+                        m_Builder.AddBoxAt(Mast, foot, centre.y, math.atan2(across.z, -across.x), new float3(0.3f, MastHeight, 0.3f));
                     }
                 }
             }

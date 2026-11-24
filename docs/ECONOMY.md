@@ -127,6 +127,16 @@ and the purchase shows as room for a local shop.
   workers; **move** to bigger premises when they outgrow theirs.
 - **Close** after four idle months, three loss-making months with no cash,
   or debts above three months of wages.
+- **Outages** at their premises slow or shut them (`FirmOutages`), checked
+  every morning through `ISiteServices`. Without power, factories, shops,
+  services and offices stop; farms carry on at 70 %, quarries and forestry
+  at 50 %. Without water, services (restaurants, clinics) shut, factories run
+  at half, farms at 80 %, shops and offices at 90 %. With broadband slower
+  than expected that year, offices work at half, shops and services at
+  90 %, producers at 95 %. Failures multiply. A firm makes only its share
+  (`Firm.WorkPermille`, with the reason in `Firm.Hindered`); a shop or
+  service at 0 is shut, so households shop elsewhere. When outages first
+  shut firms, the player hears of it once, until every firm works again.
 
 ## Labour
 
@@ -218,6 +228,7 @@ economy uses until the real systems plug in through
 | `IFreightCarrier`: `Dispatch(shipment)`, `CollectDelivered(now, ids)` | Traffic | `DirectFreight`: arrival after the trip time at typical speeds plus 30 minutes of loading |
 | `ITravelTimes`: commute seconds between two points | Traffic, pathfinding | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |
 | `IExternalConnections`: links out of the map, with mode, region and capacity | Networks | `RoadEdgeConnections`: every road end within 40 m of the map edge leads to the outside world |
+| `ISiteServices`: power, water and broadband at a site now | Utilities (`FirmSiteServices`, from each building's `UtilityService` after the last solve; a building off the water mains uses its own well) | `AllServices`: everything everywhere |
 | `IFiscalRules` | Rules | `RulesetFiscalRules` over the ruleset and its fiscal profile; `FixedFiscalRules` in tests |
 
 A service that also implements `IEconomyMonthListener` hears when a month

@@ -335,6 +335,15 @@ namespace OpenSkylines.UI
             head.Add(Ui.IconButton(IconKind.Remove, "Close this line", () => CommandQueue.Enqueue(new RemoveBusLineCommand(number))));
             m_Detail.Add(head);
 
+            // A line its depot cannot reach every stop of runs nothing: say which leg is cut.
+            if (info.Running?.CutReason != null)
+            {
+                var cut = Ui.Box("os-row", "os-lines-section");
+                cut.Add(new Icon(IconKind.Warning).Classes("os-lead-sm"));
+                cut.Add(Ui.Raw(info.Running.CutReason, "os-error"));
+                m_Detail.Add(cut);
+            }
+
             // Vehicles: what each would need and cost on this line.
             m_Detail.Add(SectionTitle(IconKind.Transport, "Vehicle: what each needs and costs a year on this line's timetable"));
             var cards = Ui.Box("os-row", "os-lines-cards");

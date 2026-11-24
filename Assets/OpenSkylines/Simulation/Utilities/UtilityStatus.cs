@@ -116,6 +116,9 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>Telephone lines (pairs in use), as for fibre.</summary>
         public static UtilityTotals Copper;
 
+        /// <summary>Cable television taps in use, as for fibre.</summary>
+        public static UtilityTotals Coax;
+
         /// <summary>What buildings get from the telecommunications network as a whole: by technology, speed and television.</summary>
         public static TelecomTotals Telecom;
 
@@ -173,7 +176,7 @@ namespace OpenSkylines.Simulation.Utilities
             ChargerPower.Clear();
             Sewage = default;
             Storm = default;
-            Gas = Heat = Fibre = Copper = default;
+            Gas = Heat = Fibre = Copper = Coax = default;
             Telecom = default;
             HeatCut = 0;
             SewageBackedUp = SewageNoOutlet = FloodedBuildings = 0;

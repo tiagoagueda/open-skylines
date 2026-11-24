@@ -135,6 +135,14 @@ namespace OpenSkylines.UI
         DistrictHeat,
         /// <summary>Fibre and the internet.</summary>
         Fibre,
+        /// <summary>Television transmitters and mobile phone masts.</summary>
+        RadioTower,
+        /// <summary>Satellite dishes (television and broadband from space).</summary>
+        SatelliteDish,
+        /// <summary>Telephone lines and exchanges.</summary>
+        Phone,
+        /// <summary>Television: cable television networks.</summary>
+        Television,
         RoadModule,
         Transformer,
         Connection,
@@ -352,6 +360,10 @@ namespace OpenSkylines.UI
             [IconKind.Gas] = "flame",
             [IconKind.DistrictHeat] = "heater",
             [IconKind.Fibre] = "globe",
+            [IconKind.RadioTower] = "radio-tower",
+            [IconKind.SatelliteDish] = "satellite-dish",
+            [IconKind.Phone] = "phone",
+            [IconKind.Television] = "tv",
             [IconKind.RoadModule] = "rows-3",
             [IconKind.Transformer] = "plug-zap",
             [IconKind.Connection] = "plug",

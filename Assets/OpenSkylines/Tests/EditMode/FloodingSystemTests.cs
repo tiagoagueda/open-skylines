@@ -259,6 +259,20 @@ namespace OpenSkylines.Tests
             Apply(new BuildUtilityLineCommand("gas.pipe_200", new float3(-300, 0, -100), new float3(-100, 0, -100), editor: true));
             Apply(new PlaceUtilityFacilityCommand("fibre.exchange", new float3(-300, 0, 0), 0f, editor: true));
             Apply(new BuildUtilityLineCommand("fibre.cable_288", new float3(-300, 0, 0), new float3(-100, 0, 0), editor: true));
+            TelecomPower();
+        }
+
+        /// <summary>
+        /// A 15 kV line past the telecom sites the tests place: down x = -360
+        /// (the exchanges at x = -300, the transmitter at -300, -300) and along
+        /// z = 150 (the small cell at 80, 40). The houses are on 400 V, so it
+        /// does not reach them.
+        /// </summary>
+        void TelecomPower()
+        {
+            Apply(new PlaceUtilityFacilityCommand("power.grid_mv", new float3(-360, 0, -380), 0f, editor: true));
+            Apply(new BuildUtilityLineCommand("power.mv_overhead", new float3(-360, 0, -380), new float3(-360, 0, 150), editor: true));
+            Apply(new BuildUtilityLineCommand("power.mv_overhead", new float3(-360, 0, 150), new float3(150, 0, 150), editor: true));
         }
 
         static readonly WeatherSample Winter = new WeatherSample(40, 600);
@@ -319,11 +333,88 @@ namespace OpenSkylines.Tests
                 "the water main under the street it fronts serves it, though its middle is beyond reach");
         }
 
-        /// <summary>A telephone exchange west of the grid and a 600-pair cable along the middle street.</summary>
-        void TelephoneLine()
+        /// <summary>A telephone exchange west of the grid and a 600-pair cable along the middle street; with <paramref name="power"/>, a feeder for the exchange.</summary>
+        void TelephoneLine(bool power = true)
         {
             Apply(new PlaceUtilityFacilityCommand("copper.exchange", new float3(-300, 0, 0), 0f, editor: true));
             Apply(new BuildUtilityLineCommand("copper.cable_600", new float3(-300, 0, 0), new float3(100, 0, 0), editor: true));
+            if (power) TelecomPower();
+        }
+
+        [Test]
+        public void AnExchangeWithoutPowerLeavesItsLinesDead()
+        {
+            Town();
+            TelephoneLine(power: false);
+            Entity flats = Flats(new float2(50f, 20f));
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Hours(1, Dry);
+            Assert.That(Em.GetComponentData<UtilityService>(flats).Copper, Is.Not.EqualTo(PowerService.On), "no power at the exchange, no dial tone");
+            Assert.That(Em.GetComponentData<UtilityService>(flats).Data, Is.Not.EqualTo(TelecomTechnology.Vdsl));
+
+            TelecomPower();
+            Hours(1, Dry);
+            Assert.That(Em.GetComponentData<UtilityService>(flats).Copper, Is.EqualTo(PowerService.On), "fed, it serves again");
+        }
+
+        [Test]
+        public void ACableNetworkCarriesTelevisionAndBroadband()
+        {
+            Town();
+            foreach (float line in new[] { -100f, 0f, 100f })
+            {
+                foreach (float mid in new[] { -50f, 50f })
+                {
+                    foreach (float3 p in new[] { new float3(mid, 0, line), new float3(line, 0, mid) })
+                    {
+                        Apply(new LayRoadUtilityCommand(p, UtilityKind.Coax, 500));
+                    }
+                }
+            }
+
+            Apply(new PlaceUtilityFacilityCommand("coax.headend", new float3(-300, 0, 0), 0f, editor: true));
+            Apply(new BuildUtilityLineCommand("coax.trunk", new float3(-300, 0, 0), new float3(-100, 0, 0), editor: true));
+            TelecomPower();
+            Entity flats = Flats(new float2(50f, 20f));
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Hours(1, Dry);
+            UtilityService s = Em.GetComponentData<UtilityService>(flats);
+            Assert.That(s.Coax, Is.EqualTo(PowerService.On), "a tap on the cable under its street");
+            Assert.That(s.Television, Is.EqualTo(TelecomTechnology.CableTv));
+            Assert.That(s.Data, Is.EqualTo(TelecomTechnology.Docsis), "and cable broadband");
+            Assert.That(UtilityStatus.Telecom.OnCable, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ABuildingOnACurvedStreetIsServedAlongTheCurve()
+        {
+            Town();
+            // A street bowing south from the grid's south-west corner to its south-east one, 80 m out at its middle.
+            var curve = Bezier3.FromQuadratic(new float3(-100, 0, -100), new float3(0, 0, -260), new float3(100, 0, -100));
+            var road = new BuildRoadCommand(curve, Core.Terrain.TerraformContext.ScenarioEditor);
+            Apply(road);
+            float3 apex = curve.Position(0.5f);
+            Assume.That(StreetAt(apex), Is.Not.EqualTo(Entity.Null), "the curved street is built");
+            Apply(new LayRoadUtilityCommand(apex, UtilityKind.Water, 150));
+
+            // A house on the outside of the bend, its plot's front facing the street's middle.
+            Entity e = Em.CreateEntity();
+            float2 middle = new float2(apex.x, apex.z - 35f);
+            Em.AddComponentData(e, new Core.Zoning.Building
+            {
+                Plot = new Core.Zoning.Rect2(middle, new float2(0f, 1f), new float2(10f, 20f)),
+                Footprint = new Core.Zoning.Rect2(middle, new float2(0f, 1f), new float2(6f, 5f)),
+                Floors = 2, GroundFloorHeight = 3f, UpperFloorHeight = 3f, HousingArea = 200f, Homes = 2,
+            });
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            UtilityConsumer c = Em.GetComponentData<UtilityConsumer>(e);
+            Assert.That(c.HasFront, Is.True);
+            Assert.That(math.abs(c.Front.z - (-100f)), Is.GreaterThan(UtilitySystem.ServiceReach),
+                "the straight line between the junctions is beyond reach of its front: only the curve can serve it");
+
+            Hours(1, Dry);
+            Assert.That(Em.GetComponentData<UtilityService>(e).Water, Is.Not.EqualTo(WaterService.NotConnected),
+                "the main follows the street's curve to its door");
         }
 
         [Test]

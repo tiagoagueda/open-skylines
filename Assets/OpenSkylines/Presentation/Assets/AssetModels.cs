@@ -186,8 +186,109 @@ namespace OpenSkylines.Presentation.Assets
                 list.Add(m);
             }
 
+            List<AssetLight> lights = model.Asset.Definition.Lights;
+            for (int i = 0; i < lights.Count; i++)
+            {
+                AssetLight l = lights[i];
+                // glTF is right-handed and the importer turns it into Unity's left-handed space by negating X; so do the light points.
+                Vector3 at = world.MultiplyPoint3x4(new Vector3(-l.X, l.Y, l.Z));
+                (l.Kind == AssetLightKind.Beacon ? s_Beacons : s_Lamps).Add(Matrix4x4.TRS(at, Quaternion.identity,
+                    Vector3.one * (l.Kind == AssetLightKind.Beacon ? BeaconHalo : LampHalo)));
+            }
+
             AssetModelRenderer.EnsureExists();
             return true;
+        }
+
+        // ------------------------------------------------------------ night lights
+
+        /// <summary>Halo radius of a lamp and of an aviation beacon, metres: a beacon shows from far off.</summary>
+        const float LampHalo = 2.2f, BeaconHalo = 9f;
+
+        /// <summary>Medium-intensity red obstruction lights flash 20 to 60 times a minute (ICAO Annex 14): 40, each flash a third of the beat.</summary>
+        const float BeaconPeriod = 1.5f, BeaconOn = 0.5f;
+
+        static readonly List<Matrix4x4> s_Lamps = new List<Matrix4x4>();
+        static readonly List<Matrix4x4> s_Beacons = new List<Matrix4x4>();
+        static readonly List<(Material material, Color colour, bool beacon)> s_Glowing = new List<(Material, Color, bool)>();
+        static Material s_LampHalo, s_BeaconHalo;
+        static Mesh s_HaloQuad;
+        static readonly int StreetLightsId = Shader.PropertyToID("_OsStreetLights");
+
+        /// <summary>Whether a model material glows at night: named light_* (a lamp) or beacon_* (an aviation light) by its generator.</summary>
+        static bool GlowsAtNight(string name, out bool beacon)
+        {
+            beacon = name != null && name.StartsWith("beacon_", StringComparison.Ordinal);
+            return beacon || (name != null && name.StartsWith("light_", StringComparison.Ordinal));
+        }
+
+        /// <summary>0 or 1 for a beacon's flash now, with a short fade so it reads as a lamp rather than a switch.</summary>
+        static float BeaconFlash()
+        {
+            float t = Mathf.Repeat(Time.time, BeaconPeriod);
+            return Mathf.Clamp01(Mathf.Min(t, BeaconOn - t) * 20f);
+        }
+
+        /// <summary>Lamp heads and beacons glow as the street lamps do, by the sky's street-light level; beacons flash.</summary>
+        static void UpdateGlow()
+        {
+            float night = Shader.GetGlobalFloat(StreetLightsId);
+            float flash = BeaconFlash();
+            for (int i = s_Glowing.Count - 1; i >= 0; i--)
+            {
+                (Material material, Color colour, bool beacon) = s_Glowing[i];
+                if (material == null)
+                {
+                    s_Glowing.RemoveAt(i);
+                    continue;
+                }
+
+                material.SetColor("_EmissionColor", colour * (night * (beacon ? 6f * flash : 3f)));
+            }
+
+            if (s_HaloQuad == null)
+            {
+                s_HaloQuad = new Mesh { name = "Light halo" };
+                s_HaloQuad.SetVertices(new[] { new Vector3(-1, -1, 0), new Vector3(1, -1, 0), new Vector3(1, 1, 0), new Vector3(-1, 1, 0) });
+                s_HaloQuad.SetUVs(0, new[] { new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1) });
+                s_HaloQuad.SetTriangles(new[] { 0, 2, 1, 0, 3, 2 }, 0);
+                s_HaloQuad.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
+                Shader glow = Resources.Load<Shader>("Shaders/LampGlow");
+                s_LampHalo = Halo(glow, "Lamp halo", new Color(1f, 0.86f, 0.66f), 1.6f);
+                s_BeaconHalo = Halo(glow, "Beacon halo", new Color(1f, 0.12f, 0.06f), 2.5f);
+            }
+
+            s_BeaconHalo.SetFloat("_Intensity", 2.5f * flash);
+        }
+
+        static Material Halo(Shader shader, string name, Color colour, float intensity)
+        {
+            var m = new Material(shader) { name = name, enableInstancing = true };
+            m.SetColor("_Color", colour);
+            m.SetFloat("_Intensity", intensity);
+            m.SetFloat("_Billboard", 1f);
+            m.SetFloat("_Falloff", 2.5f);
+            return m;
+        }
+
+        static void FlushHalos(List<Matrix4x4> halos, Material material)
+        {
+            if (halos.Count == 0 || material == null)
+            {
+                halos.Clear();
+                return;
+            }
+
+            var parameters = new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false };
+            for (int start = 0; start < halos.Count; start += Batch)
+            {
+                int count = Mathf.Min(Batch, halos.Count - start);
+                halos.CopyTo(start, s_Buffer, 0, count);
+                parameters.worldBounds = Rendering.InstanceBounds.Of(s_HaloQuad, s_Buffer, 0, count);
+                Graphics.RenderMeshInstanced(parameters, s_HaloQuad, 0, s_Buffer, count);
+            }
+
+            halos.Clear();
         }
 
         /// <summary>A moving part's own motion, in its node's space (about its origin).</summary>
@@ -247,6 +348,9 @@ namespace OpenSkylines.Presentation.Assets
         /// <summary>Draws everything queued this frame. Called once a frame by <see cref="AssetModelRenderer"/>.</summary>
         internal static void Flush()
         {
+            UpdateGlow();
+            FlushHalos(s_Lamps, s_LampHalo);
+            FlushHalos(s_Beacons, s_BeaconHalo);
             foreach (var pair in s_Queue)
             {
                 List<Matrix4x4> matrices = pair.Value;
@@ -435,6 +539,13 @@ namespace OpenSkylines.Presentation.Assets
                 if (texture != null) m.SetTexture("_BaseMap", texture);
                 m.SetFloat("_Smoothness", smoothness * 0.6f);
                 m.SetFloat("_Metallic", metallic);
+                if (GlowsAtNight(name, out bool beacon))
+                {
+                    m.EnableKeyword("_EMISSION");
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                    m.SetColor("_EmissionColor", Color.black);
+                    s_Glowing.Add((m, colour, beacon));
+                }
                 if (cutout)
                 {
                     m.SetFloat("_AlphaClip", 1f);

@@ -98,8 +98,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "utility",
-                Usage = "operator [<layer> direct|concession] | demo",
-                Help = "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, or builds a small demo town with power, water, sewers and storm drains.",
+                Usage = "operator [<layer> direct|concession] | costs | demo",
+                Help = "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, shows what the networks cost the city a month (upkeep, staff, energy, fuel), or builds a small demo town with power, water, sewers and storm drains.",
                 Run = Run,
             });
         }
@@ -108,13 +108,15 @@ namespace OpenSkylines.UI
         {
             if (args.Length == 0)
             {
-                return "Usage: utility operator [<layer> direct|concession] | demo";
+                return "Usage: utility operator [<layer> direct|concession] | costs | demo";
             }
 
             switch (args[0].ToLowerInvariant())
             {
                 case "operator":
                     return args.Length < 3 ? Operators() : SetOperator(args[1], args[2]);
+                case "costs":
+                    return UtilityHud.CostsSummary();
                 case "demo":
                     return Demo();
                 default:

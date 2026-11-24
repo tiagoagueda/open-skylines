@@ -227,6 +227,8 @@ return {
     telephone = 1882, dial_up = 1995, adsl = 2001, adsl2 = 2005, fibre = 2009, iptv = 2008,
     analog_tv = 1957, analog_tv_until = 2012, dvb_t = 2009,
     gsm = 1992, umts = 2004, lte = 2012, nr = 2021,
+    cable_tv = 1994, docsis = 1999,   -- TV Cabo from 1994, cable internet (Netcabo) from 1999
+    satellite_tv = 1989, satellite_broadband = 2011, leo_broadband = 2021,
   },
 
   rail = {

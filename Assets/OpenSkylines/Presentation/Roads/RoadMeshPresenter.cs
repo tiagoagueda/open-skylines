@@ -95,6 +95,12 @@ namespace OpenSkylines.Presentation.Roads
                 m_BuiltVersion = 0;
             }
 
+            // The lanes are rebuilt a frame after a road edit: when they change, the junctions draw their track again.
+            if (LaneNetworkSystem.Get(em)?.Network != m_LanesFor)
+            {
+                m_BuiltVersion = 0;
+            }
+
             if (!m_NetworkQuery.TryGetSingleton(out RoadNetwork network) || network.Version == m_BuiltVersion)
             {
                 return;
@@ -160,6 +166,12 @@ namespace OpenSkylines.Presentation.Roads
                 view.Seen = false;
             }
 
+            // New lanes: draw every junction again, for the track through it.
+            if (RefreshJunctions(em))
+            {
+                foreach (View view in m_Nodes.Values) view.Revision = 0;
+            }
+
             for (int i = 0; i < entities.Length; i++)
             {
                 View view = GetOrCreate(m_Nodes, entities[i], m_NodeRoot, "Junction");
@@ -199,11 +211,68 @@ namespace OpenSkylines.Presentation.Roads
                 float3 at = nodes[i].Position;
                 bool inTheAir = at.y - MapSession.GroundHeight(at.x, at.z) >= 2f;
                 m_Builder.AddJunction(at, m_Arms, deck: inTheAir);
+                AddTrackThrough(entities[i]);
                 m_Builder.ToMesh(view.Mesh);
                 view.Revision = math.max(1u, nodes[i].Revision);
             }
 
             RemoveUnseen(m_Nodes);
+        }
+
+        LaneNetwork m_LanesFor;
+        readonly Dictionary<Entity, int> m_JunctionOf = new Dictionary<Entity, int>();
+
+        /// <summary>The lane network's junction for each road node, refreshed when the lanes are rebuilt (they lag a road edit by a frame).</summary>
+        bool RefreshJunctions(EntityManager em)
+        {
+            LaneNetworkSingleton lanes = LaneNetworkSystem.Get(em);
+            if (lanes?.Network == m_LanesFor)
+            {
+                return false;
+            }
+
+            m_LanesFor = lanes?.Network;
+            m_JunctionOf.Clear();
+            if (m_LanesFor != null && lanes.Nodes != null)
+            {
+                for (int j = 0; j < m_LanesFor.Junctions.Length; j++)
+                {
+                    int node = m_LanesFor.Junctions[j].Node;
+                    if (node >= 0 && node < lanes.Nodes.Length) m_JunctionOf[lanes.Nodes[node]] = j;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Rails (and sleepers, or crossing panels) along every railway and tram turn through the node's junction.</summary>
+        void AddTrackThrough(Entity node)
+        {
+            if (m_LanesFor == null || !m_JunctionOf.TryGetValue(node, out int j))
+            {
+                return;
+            }
+
+            NetJunction junction = m_LanesFor.Junctions[j];
+            bool anyRoad = false;
+            for (int t = junction.TurnStart; t < junction.TurnStart + junction.TurnCount; t++)
+            {
+                NetTurn turn = m_LanesFor.Turns[t];
+                anyRoad |= !m_LanesFor.Lanes[turn.From].Type.IsTrack() && m_LanesFor.Lanes[turn.From].Type.IsForMovingVehicles();
+            }
+
+            for (int t = junction.TurnStart; t < junction.TurnStart + junction.TurnCount; t++)
+            {
+                NetTurn turn = m_LanesFor.Turns[t];
+                NetLane from = m_LanesFor.Lanes[turn.From];
+                if (!from.Type.IsTrack() || m_LanesFor.Lanes[turn.To].Type != from.Type)
+                {
+                    continue;
+                }
+
+                float gauge = (from.GaugeMm > 0 ? from.GaugeMm : 1435) / 1000f;
+                m_Builder.AddTrackThrough(turn.Curve, gauge, onBallast: from.Type == LaneType.Rail && !anyRoad, crossing: from.Type == LaneType.Rail && anyRoad);
+            }
         }
 
         View GetOrCreate(Dictionary<Entity, View> views, Entity entity, Transform parent, string label)

@@ -112,12 +112,16 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] FibreExchanges = { "fibre.exchange" };
         public static readonly string[] CopperCables = { "copper.cable_100", "copper.cable_600", "copper.overhead_20" };
         public static readonly string[] CopperExchanges = { "copper.exchange" };
+        public static readonly string[] CoaxCables = { "coax.cable", "coax.trunk" };
+        public static readonly string[] CoaxHeadends = { "coax.headend" };
         public static readonly string[] TvTransmitters = { "radio.tv_transmitter" };
         public static readonly string[] MobileMasts = { "radio.cell_mast", "radio.small_cell" };
         public static readonly string[] HeatPipes = { "heat.pipe_100", "heat.pipe_200", "heat.pipe_300", "heat.pipe_400" };
         public static readonly string[] HeatPlants = { "heat.boiler_plant", "heat.biomass_plant" };
         public static readonly ushort[] GasModules = { 110, 63, 200 };
         public static readonly ushort[] FibreModules = { 1, 288 };
+        public static readonly ushort[] CopperModules = { 100, 600 };
+        public static readonly ushort[] CoaxModules = { 500, 5_000 };
         public static readonly ushort[] HeatModules = { 200, 100 };
         public static readonly ushort[] SewerModules = { 300, 200, 400, 600 };
         public static readonly ushort[] StormModules = { 400, 300, 600, 800 };
@@ -130,6 +134,8 @@ namespace OpenSkylines.Presentation.Utilities
             UtilityKind.Storm => StormModules,
             UtilityKind.Gas => GasModules,
             UtilityKind.Fibre => FibreModules,
+            UtilityKind.Copper => CopperModules,
+            UtilityKind.Coax => CoaxModules,
             UtilityKind.Heating => HeatModules,
             _ => WaterModules,
         };
@@ -142,7 +148,7 @@ namespace OpenSkylines.Presentation.Utilities
             UtilityKind.Storm => UtilityOverlay.Storm,
             UtilityKind.Gas => UtilityOverlay.Gas,
             UtilityKind.Fibre => UtilityOverlay.Fibre,
-            UtilityKind.Copper or UtilityKind.Radio => UtilityOverlay.Telecom,
+            UtilityKind.Copper or UtilityKind.Coax or UtilityKind.Radio => UtilityOverlay.Telecom,
             UtilityKind.Heating => UtilityOverlay.Heating,
             _ => UtilityOverlay.Power,
         };
@@ -509,6 +515,8 @@ namespace OpenSkylines.Presentation.Utilities
                         UtilityKind.Storm => Translations.T("Click or drag along roads to lay a storm drain under them (Shift takes it out). Rain runs downhill."),
                         UtilityKind.Gas => Translations.T("Click or drag along roads to lay a gas main under them (Shift takes it out)."),
                         UtilityKind.Fibre => Translations.T("Click or drag along roads to lay fibre ducts under them (Shift takes them out)."),
+                        UtilityKind.Copper => Translations.T("Click or drag along roads to lay telephone cables under them (Shift takes them out)."),
+                        UtilityKind.Coax => Translations.T("Click or drag along roads to lay cable television cable under them (Shift takes it out)."),
                         UtilityKind.Heating => Translations.T("Click or drag along roads to lay district heating pipes under them (Shift takes them out)."),
                         _ => Translations.T("Click or drag along roads to lay a water main under them (Shift takes it out)."),
                     } + " " + (ModuleKind == UtilityKind.Power ? UtilityCatalog.Voltage(ModuleRating) : LineName(UtilityCatalog.ForModule(ModuleKind, ModuleRating)));

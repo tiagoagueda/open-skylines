@@ -481,6 +481,18 @@ def copper_exchange(m, h):
     m.cbox("paint_grey", 6.5, 6.5, 3.0, 2.0, 0.0, 2.2)                             # battery and rectifier hut
 
 
+@works("coax.headend", "Cable television headend", "The headend of a cable television network: an equipment building where the channels come in by satellite dish and over the air, and go out on the coaxial cable to the streets.", 20.0, jobs=3, basement_levels=0, depth_m=2.0, icon="tv")
+def coax_headend(m, h):
+    yard(m, h, mat="concrete", gate=4.0)
+    building(m, -2.5, -3.0, 11.0, 8.0, 5.5, wall="concrete_light", rows=[1.5])
+    m.cbox("concrete_dark", -2.5, -3.0, 11.4, 8.4, 5.5, 5.8)                       # flat roof parapet
+    for x, z in ((5.5, -5.5), (5.5, 0.5), (-5.0, 5.5)):                            # receiving dishes on their posts
+        m.frustum("steel", x, z, 0.15, 0.12, 0.0, 2.6, seg=6)
+        m.frustum("trim_white", x, z, 0.35, 1.9, 2.6, 3.3, seg=12)
+    m.frustum("steel", 2.0, 6.5, 0.12, 0.08, 0.0, 12.0, seg=6)                     # mast for the channels off the air
+    m.cbox("concrete_dark", 0.0, 7.6, 1.2, 0.8, 0.08, 0.12)                        # cable chamber cover
+
+
 def lattice_tower(m, height, base, top, mat="steel", bands=0):
     """A four-legged steel lattice tower, legs leaning in from base to top, braced every eighth of its height;
     with bands, the top part painted in that many red and white aviation bands."""

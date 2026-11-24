@@ -85,10 +85,14 @@ namespace OpenSkylines.UI
             Family("fibre.cable", telecom, 35, Translations.Mark("Fibre cable"), IconKind.Fibre, null, UtilityTool.FibreCables);
             Modules("fibre.road", telecom, 35, Translations.Mark("Fibre ducts under roads"), UtilityKind.Fibre);
             Family("fibre.exchange", telecom, 35, Translations.Mark("Fibre exchange"), IconKind.Connection, null, UtilityTool.FibreExchanges);
-            Family("copper.cable", telecom, 35, Translations.Mark("Telephone line"), IconKind.PowerLine, null, UtilityTool.CopperCables);
+            Family("copper.cable", telecom, 35, Translations.Mark("Telephone line"), IconKind.Phone, null, UtilityTool.CopperCables);
+            Modules("copper.road", telecom, 35, Translations.Mark("Telephone cables under roads"), UtilityKind.Copper);
             Family("copper.exchange", telecom, 35, Translations.Mark("Telephone exchange"), IconKind.Connection, null, UtilityTool.CopperExchanges);
-            Family("radio.tv", telecom, 35, Translations.Mark("Television transmitter"), IconKind.Display, null, UtilityTool.TvTransmitters);
-            Family("radio.mobile", telecom, 35, Translations.Mark("Mobile phone mast or small cell"), IconKind.Megaphone, null, UtilityTool.MobileMasts);
+            Family("coax.cable", telecom, 35, Translations.Mark("Cable television cable"), IconKind.Television, null, UtilityTool.CoaxCables);
+            Modules("coax.road", telecom, 35, Translations.Mark("Cable television under roads"), UtilityKind.Coax);
+            Family("coax.headend", telecom, 35, Translations.Mark("Cable television headend"), IconKind.SatelliteDish, null, UtilityTool.CoaxHeadends);
+            Family("radio.tv", telecom, 35, Translations.Mark("Television transmitter"), IconKind.RadioTower, null, UtilityTool.TvTransmitters);
+            Family("radio.mobile", telecom, 35, Translations.Mark("Mobile phone mast or small cell"), IconKind.RadioTower, null, UtilityTool.MobileMasts);
 
             Family("heat.pipe", heating, 36, Translations.Mark("District heating pipe"), IconKind.DistrictHeat, null, UtilityTool.HeatPipes);
             Modules("heat.road", heating, 36, Translations.Mark("District heating under roads"), UtilityKind.Heating);
@@ -183,6 +187,15 @@ namespace OpenSkylines.UI
                 Watts(p.Served), Watts(p.Capacity), p.Ok, p.Consumers, UtilityStatus.Tripped, UtilityStatus.Shed, p.NotConnected);
         }
 
+        /// <summary>What the utilities cost the city a month (<see cref="UtilityCosts"/>), as booked on the budget.</summary>
+        public static string CostsSummary()
+        {
+            UtilityMonthlyCosts c = UtilityCostSystem.Last;
+            return Translations.T("Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel; {4} in all. The city pays for {5} lines and works; {6} are another level's or a concessionaire's.",
+                Core.Economy.MunicipalBudget.Money(c.UpkeepCents), Core.Economy.MunicipalBudget.Money(c.StaffCents), Core.Economy.MunicipalBudget.Money(c.EnergyCents),
+                Core.Economy.MunicipalBudget.Money(c.FuelCents), Core.Economy.MunicipalBudget.Money(c.TotalCents), c.Paid, c.NotPaid);
+        }
+
         public static string GasSummary()
         {
             UtilityTotals g = UtilityStatus.Gas;
@@ -204,14 +217,14 @@ namespace OpenSkylines.UI
                 f.Served, f.Capacity, f.Ok, f.Consumers, f.Problems, f.NotConnected);
         }
 
-        /// <summary>Telecommunications as a whole: fibre, telephone lines, masts; speeds against what people expect this year; television.</summary>
+        /// <summary>Telecommunications as a whole: fibre, telephone lines, cable, masts and dishes; speeds against what people expect this year; television.</summary>
         public static string TelecomSummary()
         {
             TelecomTotals t = UtilityStatus.Telecom;
             UtilityTotals c = UtilityStatus.Copper;
-            return Translations.T("Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on a mobile cell {6}; average {7}. Telephone lines: {8} pairs in use of {9} the exchanges have, {10} over capacity. Television: {11} analogue, {12} digital, {13} over broadband, {14} without.",
-                t.Year, Speed(t.ExpectedKbps), t.Short, t.Buildings, t.OnFibre, t.OnCopper, t.OnMobile, Speed(t.AverageKbps),
-                c.Served, c.Capacity, c.Problems, t.AnalogTv, t.DigitalTv, t.Iptv, t.NoTelevision);
+            return Translations.T("Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on cable {6}, on a mobile cell {7}, on a satellite dish {8}; average {9}. Telephone lines: {10} pairs in use of {11} the exchanges have, {12} over capacity. Television: {13} analogue, {14} digital, {15} over broadband, {16} on cable, {17} by satellite, {18} without.",
+                t.Year, Speed(t.ExpectedKbps), t.Short, t.Buildings, t.OnFibre, t.OnCopper, t.OnCable, t.OnMobile, t.OnSatellite, Speed(t.AverageKbps),
+                c.Served, c.Capacity, c.Problems, t.AnalogTv, t.DigitalTv, t.Iptv, t.CableTv, t.SatelliteTv, t.NoTelevision);
         }
 
         /// <summary>A data speed: kbit/s, Mbit/s or Gbit/s.</summary>

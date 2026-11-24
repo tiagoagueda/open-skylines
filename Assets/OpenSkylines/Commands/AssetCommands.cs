@@ -50,6 +50,27 @@ namespace OpenSkylines.Commands
         }
 
         /// <summary>Whether an asset may be placed by hand.</summary>
+        /// <summary>
+        /// Queues every asset whose [location] lies on the open map, where it
+        /// stands in reality (a landmark on a map made from its real place,
+        /// docs/ASSETS.md "Real-world location"). For a new game only: a saved
+        /// game keeps what the player left standing. Returns how many.
+        /// </summary>
+        public static int EnqueueRealWorld()
+        {
+            if (!MapSession.HasMap || AssetCatalog.Current == null) return 0;
+            MapDefinition d = MapSession.Current.Definition;
+            if (!d.IsGeographic) return 0;
+            int count = 0;
+            foreach ((CatalogAsset asset, double x, double z, double heading) in AssetCatalog.Current.LocatedOn(d.CentreLatitude, d.CentreLongitude, d.Width, d.Length))
+            {
+                CommandQueue.Enqueue(new PlaceAssetsCommand(asset.FullId, new float2((float)x, (float)z), (float)heading));
+                count++;
+            }
+
+            return count;
+        }
+
         public static bool CanPlace(AssetDefinition d) =>
             d.Type != BuildingType.Vehicle && !AssetDefinition.IsGrowable(d.Type);
 

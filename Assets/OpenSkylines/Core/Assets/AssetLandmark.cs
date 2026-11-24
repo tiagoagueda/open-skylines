@@ -174,3 +174,60 @@ namespace OpenSkylines.Core.Assets
             distanceKm >= 0 && distanceKm <= EffectiveRangeKm(kind, siteAboveSurroundingsMetres);
     }
 }
+
+namespace OpenSkylines.Core.Assets
+{
+    /// <summary>What a light on an asset is: a lamp that glows warm at night, or a red aviation beacon that flashes.</summary>
+    public enum AssetLightKind : byte
+    {
+        Warm,
+        Beacon,
+    }
+
+    /// <summary>
+    /// A light on an asset ([lights] in asset.toml), in the model's axes:
+    /// drawn as a glowing halo at night, so lamps and beacons show from afar.
+    /// The lamp heads themselves glow through their material (named
+    /// <c>light_*</c> or <c>beacon_*</c>).
+    /// <code>
+    /// [lights]
+    /// warm = [[11.5, 92.0, -1100.0], ...]    # street lamps, floodlights
+    /// beacon = [[12.2, 192.0, -506.4], ...]  # aviation obstruction lights
+    /// </code>
+    /// </summary>
+    public readonly struct AssetLight
+    {
+        public readonly float X, Y, Z;
+        public readonly AssetLightKind Kind;
+
+        public AssetLight(float x, float y, float z, AssetLightKind kind)
+        {
+            X = x;
+            Y = y;
+            Z = z;
+            Kind = kind;
+        }
+    }
+
+    /// <summary>
+    /// A structure that carries traffic ([structure] in asset.toml): its real
+    /// speed limits, km/h; 0 where it sets none. The limit becomes that of the
+    /// lanes across it when traffic runs over it (#34), and god mode may change
+    /// it; the advisory speed is what drivers are asked to keep (a bridge in
+    /// wind), below the limit.
+    /// <code>
+    /// [structure]
+    /// road_speed_kmh = 70
+    /// road_advisory_speed_kmh = 40
+    /// rail_speed_kmh = 90
+    /// </code>
+    /// </summary>
+    public sealed class StructureSpec
+    {
+        public double RoadSpeedKmh;
+        public double RoadAdvisorySpeedKmh;
+        public double RailSpeedKmh;
+
+        public bool IsSet => RoadSpeedKmh > 0 || RoadAdvisorySpeedKmh > 0 || RailSpeedKmh > 0;
+    }
+}

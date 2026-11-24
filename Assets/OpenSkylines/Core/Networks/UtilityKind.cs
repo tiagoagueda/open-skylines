@@ -19,5 +19,7 @@ namespace OpenSkylines.Core.Networks
         Copper = 8,
         /// <summary>Radio and television masts: telecommunications over the air, with no lines.</summary>
         Radio = 9,
+        /// <summary>Cable television: coaxial cable from a headend (television, then cable broadband over DOCSIS).</summary>
+        Coax = 10,
     }
 }

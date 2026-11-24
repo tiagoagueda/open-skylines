@@ -35,6 +35,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// roundabout gives way to traffic on it; false for the old rule where the ring
         /// gives way to entries, whatever <paramref name="priority"/> says.
         /// </param>
+        /// <summary>Set in the key of a two-way track's lane the other way, so a rebuild finds each again (<see cref="Lane.RoadId"/>).</summary>
+        public const ulong ReverseKeyBit = 1UL << 62;
+
         public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true,
             bool roundaboutEntriesGiveWay = true)
         {
@@ -50,20 +53,37 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
 
             var trafficLane = new int[lanes.Lanes.Length];
+            // A two-way track's lane the other way (End to Start), -1 for every other lane.
+            var reverseLane = new int[lanes.Lanes.Length];
             var roadLane = new List<int>();
             for (int i = 0; i < lanes.Lanes.Length; i++)
             {
                 NetLane lane = lanes.Lanes[i];
+                reverseLane[i] = -1;
                 if (!KindOf(lane.Type, out LaneKind kind) || lane.FromJunction < 0 || lane.ToJunction < 0)
                 {
                     trafficLane[i] = -1;
                     continue;
                 }
 
+                // Rail vehicles run on their rails whatever lies between them, and slow for curves too tight for the line speed.
+                float speed = lane.SpeedLimit * (lane.Type.IsTrack() ? 1f : SurfaceInfo.Of(lane.Surface).SpeedFactor);
+                if (kind == LaneKind.Rail && lane.RailKind > 0)
+                {
+                    speed = math.min(speed, Rail.RailRules.Current.CurveSpeed((Rail.RailKind)(lane.RailKind - 1), RailSections.MinRadius(lane.Curve, 16)));
+                }
+
+                if (LaneNetworkBuilder.IsTwoWayTrack(lane))
+                {
+                    // A single or reversible track: a traffic lane each way on the same rails (the other way keyed apart).
+                    reverseLane[i] = builder.AddLane(kind, lane.ToJunction, lane.FromJunction, ToPolyline(lane.Curve.Reversed(), lane.Length),
+                        speed, (long)(lane.Key | ReverseKeyBit));
+                    builder.SetTraction(reverseLane[i], (lane.Overhead & OverheadWires.RailCatenary) != 0, lane.GaugeMm);
+                    builder.SetRailway(reverseLane[i], lane.RailKind, (lane.Overhead & OverheadWires.ThirdRail) != 0, lane.GaugeChanger);
+                }
+
                 // Sidewalks run Start to End; vehicle lanes run in their travel direction. Both match From and To.
-                trafficLane[i] = builder.AddLane(kind, lane.FromJunction, lane.ToJunction, ToPolyline(lane.Curve, lane.Length),
-                    // Rail vehicles run on their rails whatever lies between them.
-                    lane.SpeedLimit * (lane.Type.IsTrack() ? 1f : SurfaceInfo.Of(lane.Surface).SpeedFactor), (long)lane.Key);
+                trafficLane[i] = builder.AddLane(kind, lane.FromJunction, lane.ToJunction, ToPolyline(lane.Curve, lane.Length), speed, (long)lane.Key);
                 if (kind == LaneKind.Parking)
                 {
                     builder.SetKerbParking(trafficLane[i], lane.Kerb);
@@ -90,8 +110,9 @@ namespace OpenSkylines.Core.Roads.Lanes
             for (int t = 0; t < lanes.Turns.Length; t++)
             {
                 NetTurn turn = lanes.Turns[t];
-                int from = trafficLane[turn.From];
-                int to = trafficLane[turn.To];
+                // A two-way track arrives by the lane that ends at the junction and leaves by the one that starts there.
+                int from = reverseLane[turn.From] >= 0 && lanes.Lanes[turn.From].FromJunction == turn.Junction ? reverseLane[turn.From] : trafficLane[turn.From];
+                int to = reverseLane[turn.To] >= 0 && lanes.Lanes[turn.To].ToJunction == turn.Junction ? reverseLane[turn.To] : trafficLane[turn.To];
                 trafficTurn[t] = -1;
                 if (from < 0 || to < 0)
                 {

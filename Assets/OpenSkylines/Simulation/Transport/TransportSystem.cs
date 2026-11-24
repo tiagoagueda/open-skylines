@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
@@ -65,6 +66,7 @@ namespace OpenSkylines.Simulation.Transport
             Buses.TimeScale = TransitSampling.Factor(clock.CalendarMsPerTick, 1);
             KeepTraction();
             Buses.Update(tick, clock.CalendarMs);
+            NotifyCuts(clock.CalendarMs);
             KeepUpkeep();
             PayTransit();
         }
@@ -139,6 +141,66 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             Buses.Rebuild(sim, lines, tick);
+            DescribeCuts(keys);
+        }
+
+        readonly HashSet<int> m_Cut = new HashSet<int>();
+        readonly List<(int line, string reason)> m_NewlyCut = new List<(int, string)>();
+        readonly List<int> m_Restored = new List<int>();
+
+        /// <summary>
+        /// Puts a suspended line's cut leg in words (the depot, or a stop by its
+        /// place in the line) and notes which lines were cut or opened again by
+        /// this rebuild, for the news on the next update.
+        /// </summary>
+        void DescribeCuts(Dictionary<Entity, long> keys)
+        {
+            EntityManager em = EntityManager;
+            var cutNow = new HashSet<int>();
+            foreach ((Entity e, BusLine line) in TransportEditor.Lines(em))
+            {
+                BusService.Line running = Buses.LineByNumber(line.Number);
+                if (running == null || !running.Suspended)
+                {
+                    continue;
+                }
+
+                var stops = new List<long>();
+                foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true)) stops.Add(keys.TryGetValue(s.Stop, out long k) ? k : 0);
+                long depotKey = keys.TryGetValue(line.Depot, out long dk) ? dk : 0;
+                string Name(long key) => key == depotKey ? Translations.T("the depot") : Translations.T("stop {0}", stops.IndexOf(key) + 1);
+                (long from, long to) = running.CutLeg.Value;
+                TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleTypeId);
+                string vehicles = type == null ? Translations.T("buses") : TrainRoutes.KindOf(type.Mode) != null ? Translations.T("trains") : type.Mode == TransitMode.Tram ? Translations.T("trams") : Translations.T("buses");
+                running.CutReason = Translations.T("Suspended: its {0} cannot get from {1} to {2}.", vehicles, Name(from), Name(to));
+                cutNow.Add(line.Number);
+                if (!m_Cut.Contains(line.Number)) m_NewlyCut.Add((line.Number, running.CutReason));
+            }
+
+            foreach (int n in m_Cut)
+            {
+                if (!cutNow.Contains(n) && Buses.LineByNumber(n) != null) m_Restored.Add(n);
+            }
+
+            m_Cut.Clear();
+            m_Cut.UnionWith(cutNow);
+        }
+
+        /// <summary>News of lines cut off by a road change, and of lines running again.</summary>
+        void NotifyCuts(long now)
+        {
+            foreach ((int line, string reason) in m_NewlyCut)
+            {
+                NotificationFeed.Post(now, NotificationArea.Transport, Importance.Warning, Translations.T("Line {0} suspended", line), reason);
+            }
+
+            foreach (int line in m_Restored)
+            {
+                NotificationFeed.Post(now, NotificationArea.Transport, Importance.Info, Translations.T("Line {0} is running again", line));
+            }
+
+            m_NewlyCut.Clear();
+            m_Restored.Clear();
         }
 
         readonly Dictionary<int, Entity> m_LineDepot = new Dictionary<int, Entity>();

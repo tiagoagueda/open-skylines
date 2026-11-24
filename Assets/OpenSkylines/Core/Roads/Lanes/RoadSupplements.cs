@@ -29,6 +29,10 @@ namespace OpenSkylines.Core.Roads.Lanes
         Trees,
         TramTracks,
         TrolleybusWires,
+        /// <summary>Telephone cables (copper pairs) in ducts under the pavement.</summary>
+        Telephone,
+        /// <summary>Cable television (coax) under the pavement.</summary>
+        CableTv,
     }
 
     /// <summary>
@@ -54,7 +58,8 @@ namespace OpenSkylines.Core.Roads.Lanes
         public static readonly RoadSupplement[] Utilities =
         {
             RoadSupplement.WaterMain, RoadSupplement.Sewer, RoadSupplement.StormDrain, RoadSupplement.LowVoltage,
-            RoadSupplement.MediumVoltage, RoadSupplement.GasMain, RoadSupplement.Fibre, RoadSupplement.DistrictHeating,
+            RoadSupplement.MediumVoltage, RoadSupplement.GasMain, RoadSupplement.Fibre, RoadSupplement.Telephone,
+            RoadSupplement.CableTv, RoadSupplement.DistrictHeating,
         };
 
         /// <summary>Surface supplements (lanes, pavements, trees, wires), in the order the HUD shows them.</summary>
@@ -70,6 +75,8 @@ namespace OpenSkylines.Core.Roads.Lanes
             RoadSupplement.WaterMain => (UtilityKind.Water, 150),          // 150 mm distribution main
             RoadSupplement.GasMain => (UtilityKind.Gas, 110),              // 110 mm polyethylene, medium pressure
             RoadSupplement.Fibre => (UtilityKind.Fibre, 1),                // one duct bank
+            RoadSupplement.Telephone => (UtilityKind.Copper, 100),         // a 100-pair cable
+            RoadSupplement.CableTv => (UtilityKind.Coax, 500),             // street distribution cable
             RoadSupplement.LowVoltage => (UtilityKind.Power, 4),           // 400 V
             RoadSupplement.MediumVoltage => (UtilityKind.Power, 150),      // 15 kV
             RoadSupplement.Sewer => (UtilityKind.Sewage, 300),             // 300 mm sewer
@@ -255,6 +262,8 @@ namespace OpenSkylines.Core.Roads.Lanes
             RoadSupplement.WaterMain => "droplet",
             RoadSupplement.GasMain => "flame",
             RoadSupplement.Fibre => "cable",
+            RoadSupplement.Telephone => "phone",
+            RoadSupplement.CableTv => "tv",
             RoadSupplement.LowVoltage => "plug",
             RoadSupplement.MediumVoltage => "zap",
             RoadSupplement.Sewer => "waves",
@@ -277,6 +286,8 @@ namespace OpenSkylines.Core.Roads.Lanes
             RoadSupplement.WaterMain => Translations.Mark("Water main"),
             RoadSupplement.GasMain => Translations.Mark("Gas main"),
             RoadSupplement.Fibre => Translations.Mark("Fibre optic ducts"),
+            RoadSupplement.Telephone => Translations.Mark("Telephone cables"),
+            RoadSupplement.CableTv => Translations.Mark("Cable television"),
             RoadSupplement.LowVoltage => Translations.Mark("Low-voltage cable"),
             RoadSupplement.MediumVoltage => Translations.Mark("Medium-voltage cable"),
             RoadSupplement.Sewer => Translations.Mark("Sewer"),
@@ -301,6 +312,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case "water": supplement = RoadSupplement.WaterMain; return true;
                 case "gas": supplement = RoadSupplement.GasMain; return true;
                 case "fibre": case "fiber": supplement = RoadSupplement.Fibre; return true;
+                case "telephone": case "phone": case "copper": supplement = RoadSupplement.Telephone; return true;
+                case "cable-tv": case "cabletv": case "coax": supplement = RoadSupplement.CableTv; return true;
                 case "lv": case "low-voltage": case "power": supplement = RoadSupplement.LowVoltage; return true;
                 case "mv": case "medium-voltage": supplement = RoadSupplement.MediumVoltage; return true;
                 case "sewer": case "sewage": supplement = RoadSupplement.Sewer; return true;
