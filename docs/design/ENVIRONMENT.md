@@ -46,7 +46,8 @@ and how other systems read the weather.
 ## Disaster realism (decided 19 November 2026)
 
 - **Floods** come from rainfall over the real terrain and river network,
-  and from the sea (storm surge, tides).
+  and from the sea (storm surge, tides). Dams hold back flood peaks and can
+  overtop or break; see [dams](DAMS.md).
 - **Earthquake** damage depends on geology (soft ground amplifies shaking)
   and on building codes from the ruleset, so newer buildings survive
   better.
