@@ -5,6 +5,7 @@ using GLTFast;
 using GLTFast.Logging;
 using GLTFast.Materials;
 using GLTFast.Schema;
+using OpenSkylines.Core;
 using OpenSkylines.Core.Assets;
 using Unity.Mathematics;
 using UnityEngine;
@@ -25,21 +26,61 @@ namespace OpenSkylines.Presentation.Assets
             /// <summary>Model space to the part, units already converted to metres.</summary>
             public readonly Matrix4x4 Local;
 
-            public Part(Mesh mesh, int subMesh, Material material, Matrix4x4 local)
+            /// <summary>How the part moves (from its glTF node's name), and by how much: a wheel's radius in metres, a door leaf's slide in its own units.</summary>
+            public readonly PartMotion Motion;
+            public readonly float Amount;
+
+            public Part(Mesh mesh, int subMesh, Material material, Matrix4x4 local, PartMotion motion = PartMotion.None, float amount = 0f)
             {
                 Mesh = mesh;
                 SubMesh = subMesh;
                 Material = material;
                 Local = local;
+                Motion = motion;
+                Amount = amount;
             }
         }
 
         public CatalogAsset Asset { get; }
+
+        /// <summary>Whether any part moves (wheels, doors), so a pose changes how it is drawn.</summary>
+        public bool HasMovingParts { get; internal set; }
         public IReadOnlyList<Part> Parts => m_Parts;
         internal readonly List<Part> m_Parts = new List<Part>();
         internal GltfImport Import;
 
         public AssetModel(CatalogAsset asset) => Asset = asset;
+    }
+
+    /// <summary>
+    /// The state of a model's moving parts for one instance: how far it has
+    /// travelled (its wheels turn and a person's legs swing by it), how open
+    /// its doors are, 0 to 1, and how fully a person's limbs swing, 0
+    /// (standing) to 1 (<see cref="ModelMotion.Gait"/>). The default is wheels
+    /// at rest, doors shut and people standing still.
+    /// </summary>
+    public readonly struct ModelPose
+    {
+        public readonly double Travelled;
+        public readonly float DoorsOpen;
+        public readonly float Gait;
+
+        /// <summary>Seconds of the movement clock (swings, roundabouts and sails turn with it) and how open the place is, 0 to 1 (gates; swings rest while it is shut).</summary>
+        public readonly double Seconds;
+        public readonly float PlaceOpen;
+
+        public ModelPose(double travelled, float doorsOpen, float gait = 0f, double seconds = 0, float placeOpen = 0f)
+        {
+            Travelled = travelled;
+            DoorsOpen = doorsOpen;
+            Gait = gait;
+            Seconds = seconds;
+            PlaceOpen = placeOpen;
+        }
+
+        /// <summary>The pose of things standing in the city at this moment: parks open by day (<see cref="ModelMotion.PlaceOpen"/>), sails turning with the movement clock.</summary>
+        public static ModelPose Standing(in SimClock clock) =>
+            new ModelPose(0, 0f, 0f, clock.Tick / (double)SimConstants.TicksPerSecond, ModelMotion.PlaceOpen(clock.CalendarMs));
     }
 
     /// <summary>
@@ -127,23 +168,72 @@ namespace OpenSkylines.Presentation.Assets
         /// its footprint, on the ground) at <paramref name="world"/>. False when
         /// the model is unknown or not loaded yet.
         /// </summary>
-        public static bool Draw(uint key, in Matrix4x4 world)
+        public static bool Draw(uint key, in Matrix4x4 world) => Draw(key, world, default);
+
+        /// <summary>
+        /// Queues one instance with its moving parts posed: wheels turned by the
+        /// distance travelled, door leaves slid open (<see cref="ModelMotion"/>).
+        /// </summary>
+        public static bool Draw(uint key, in Matrix4x4 world, in ModelPose pose)
         {
             if (!TryGet(key, out AssetModel model)) return false;
             foreach (AssetModel.Part part in model.Parts)
             {
                 var k = (part.Mesh, part.SubMesh, part.Material);
                 if (!s_Queue.TryGetValue(k, out List<Matrix4x4> list)) s_Queue[k] = list = new List<Matrix4x4>();
-                list.Add(world * part.Local);
+                Matrix4x4 m = world * part.Local;
+                if (part.Motion != PartMotion.None) m *= Moved(part, pose);
+                list.Add(m);
             }
 
             AssetModelRenderer.EnsureExists();
             return true;
         }
 
+        /// <summary>A moving part's own motion, in its node's space (about its origin).</summary>
+        static Matrix4x4 Moved(in AssetModel.Part part, in ModelPose pose)
+        {
+            switch (part.Motion)
+            {
+                case PartMotion.Wheel:
+                    // Rolling forwards (+Z) turns the top of the wheel forwards: positive about X.
+                    if (pose.Travelled == 0) return Matrix4x4.identity;
+                    return Matrix4x4.Rotate(Quaternion.Euler(ModelMotion.WheelAngle(pose.Travelled, part.Amount) * Mathf.Rad2Deg, 0f, 0f));
+                case PartMotion.DoorPlusZ:
+                    return pose.DoorsOpen > 0f ? Matrix4x4.Translate(new Vector3(0f, 0f, part.Amount * pose.DoorsOpen)) : Matrix4x4.identity;
+                case PartMotion.DoorMinusZ:
+                    return pose.DoorsOpen > 0f ? Matrix4x4.Translate(new Vector3(0f, 0f, -part.Amount * pose.DoorsOpen)) : Matrix4x4.identity;
+                case PartMotion.LegLeft:
+                case PartMotion.LegRight:
+                case PartMotion.ArmLeft:
+                case PartMotion.ArmRight:
+                case PartMotion.PedalLeft:
+                case PartMotion.PedalRight:
+                    // A limb swings about X through its node's origin (the hip or the shoulder).
+                    float swing = ModelMotion.SwingDegrees(part.Motion, pose.Travelled, pose.Gait);
+                    return swing != 0f ? Matrix4x4.Rotate(Quaternion.Euler(swing, 0f, 0f)) : Matrix4x4.identity;
+                case PartMotion.DoorPlusY:
+                    return pose.DoorsOpen > 0f ? Matrix4x4.Translate(new Vector3(0f, part.Amount * pose.DoorsOpen, 0f)) : Matrix4x4.identity;
+                case PartMotion.Swing:
+                    return Matrix4x4.Rotate(Quaternion.Euler(ModelMotion.TurnDegrees(part.Motion, pose.Seconds, pose.PlaceOpen), 0f, 0f));
+                case PartMotion.Spin:
+                case PartMotion.GateLeft:
+                case PartMotion.GateRight:
+                    return Matrix4x4.Rotate(Quaternion.Euler(0f, ModelMotion.TurnDegrees(part.Motion, pose.Seconds, pose.PlaceOpen), 0f));
+                case PartMotion.Rotor:
+                    return Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, ModelMotion.TurnDegrees(part.Motion, pose.Seconds, pose.PlaceOpen)));
+                default:
+                    return Matrix4x4.identity;
+            }
+        }
+
         /// <summary>Queues an instance standing at <paramref name="position"/>, its front (+Z) turned <paramref name="yawDegrees"/> clockwise from north (+Z).</summary>
         public static bool Draw(uint key, Vector3 position, float yawDegrees) =>
             Draw(key, Matrix4x4.TRS(position, Quaternion.Euler(0f, yawDegrees, 0f), Vector3.one));
+
+        /// <summary>Queues a posed instance standing at <paramref name="position"/>, turned <paramref name="yawDegrees"/>.</summary>
+        public static bool Draw(uint key, Vector3 position, float yawDegrees, in ModelPose pose) =>
+            Draw(key, Matrix4x4.TRS(position, Quaternion.Euler(0f, yawDegrees, 0f), Vector3.one), pose);
 
         public static bool Draw(string fullId, Vector3 position, float yawDegrees)
         {
@@ -230,12 +320,18 @@ namespace OpenSkylines.Presentation.Assets
                     if (mesh == null || renderer == null) continue;
                     Material[] materials = renderer.sharedMaterials;
                     Matrix4x4 local = units * toModel * filter.transform.localToWorldMatrix;
+                    PartMotion motion = MotionOf(filter.transform, holder.transform);
+                    // A wheel turns by its radius in metres; a door leaf slides its own depth, in its node's units.
+                    float amount = motion == PartMotion.Wheel ? mesh.bounds.extents.y * local.lossyScale.y
+                        : motion == PartMotion.DoorPlusY ? mesh.bounds.size.y
+                        : motion != PartMotion.None ? mesh.bounds.size.z : 0f;
+                    if (motion != PartMotion.None) slot.Model.HasMovingParts = true;
                     for (int s = 0; s < mesh.subMeshCount; s++)
                     {
                         Material m = materials.Length == 0 ? null : materials[Mathf.Min(s, materials.Length - 1)];
                         if (m == null) continue;
                         m.enableInstancing = true;
-                        slot.Model.m_Parts.Add(new AssetModel.Part(mesh, s, m, local));
+                        slot.Model.m_Parts.Add(new AssetModel.Part(mesh, s, m, local, motion, amount));
                     }
                 }
 
@@ -260,6 +356,18 @@ namespace OpenSkylines.Presentation.Assets
                     Version++;
                 }
             }
+        }
+
+        /// <summary>The motion of the nearest node, from the mesh's own up to the model's root, whose name asks for one.</summary>
+        static PartMotion MotionOf(Transform node, Transform root)
+        {
+            for (Transform t = node; t != null && t != root; t = t.parent)
+            {
+                PartMotion motion = ModelMotion.FromNodeName(t.name);
+                if (motion != PartMotion.None) return motion;
+            }
+
+            return PartMotion.None;
         }
 
         static Transform Root()

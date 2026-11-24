@@ -38,7 +38,7 @@ PACK = dict(
     description="Vertical traffic signs after the Vienna Convention: warnings, priority, prohibitions, mandatory directions and information, each on its own post, at true size.",
     comment="Vertical traffic signs after the Vienna Convention, each on its own post.",
     assets=[])
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SCRIPT = "Tools/assets/europe_signs.py"
 
 # Dimensions, metres.
@@ -158,6 +158,24 @@ class Face:
         x0 = x - step * (len(chars) - 1) / 2
         for i, ch in enumerate(chars):
             glyph(self, mat, ch, x0 + i * step, y, w, height, t, layer)
+
+
+class MirroredFace(Face):
+    """A face drawn mirrored left to right: the same sign for traffic on the
+    other side of the road (a roundabout's arrows chasing clockwise)."""
+
+    def plate(self, mat, points, layer):
+        super().plate(mat, [(-x, y) for x, y in points], layer)
+
+
+def mirrored(f):
+    return MirroredFace(f.m, f.cy)
+
+
+def traffic_side(side):
+    """Marks the sign just registered as the one for traffic on that side
+    (asset.toml traffic_side), where the other side has its own version."""
+    PACK["assets"][-1]["traffic_side"] = side
 
 
 SEGMENTS = {
@@ -303,9 +321,7 @@ def warning_crossing(m):
     walker(f, "sign_black", 3, 0.0, -0.01, 0.95)
 
 
-@sign("warning-roundabout", "Roundabout ahead", "A warning triangle with three arrows chasing round a circle.")
-def warning_roundabout(m):
-    f = warning(m)
+def roundabout_arrows_ahead(f):
     for start in (100.0, 220.0, 340.0):
         f.ring("sign_black", 0.13, 0.095, 3, a0=start, a1=start + 85.0, seg=36, cy=-0.02)
         end = math.radians(start + 85.0)
@@ -313,6 +329,22 @@ def warning_roundabout(m):
         tx, ty = -math.sin(end), math.cos(end)   # anticlockwise, as in a keep-right country
         nx, ny = math.cos(end), math.sin(end)
         f.plate("sign_black", [(cx + tx * 0.07, cy + ty * 0.07), (cx + nx * 0.045, cy + ny * 0.045), (cx - nx * 0.045, cy - ny * 0.045)], 3)
+
+
+@sign("warning-roundabout", "Roundabout ahead", "A warning triangle with three arrows chasing round a circle.")
+def warning_roundabout(m):
+    roundabout_arrows_ahead(warning(m))
+
+
+traffic_side("right")
+
+
+@sign("warning-roundabout-lh", "Roundabout ahead (left-hand traffic)", "A warning triangle with three arrows chasing clockwise round a circle, where traffic drives on the left.")
+def warning_roundabout_lh(m):
+    roundabout_arrows_ahead(mirrored(warning(m)))
+
+
+traffic_side("left")
 
 
 @sign("warning-bend-right", "Bend to the right", "A warning triangle with an arrow bending right: a dangerous bend ahead.")
@@ -448,15 +480,21 @@ def turn_left(m):
     bent_arrow(f, "sign_white", 2, right=False)
 
 
-@sign("keep-right", "Keep right", "A white arrow pointing down to the right on a blue disc: pass on the right of an island.")
-def keep_right(m):
-    f = mandatory(m)
+def keep_arrow(f):
     f.arrow("sign_white", -0.14, 0.14, 0.15, -0.15, 0.07, 0.13, 2)
 
 
-@sign("roundabout", "Roundabout", "Three white arrows chasing round on a blue disc: a roundabout, go round anticlockwise.")
-def roundabout(m):
-    f = mandatory(m)
+@sign("keep-right", "Keep right", "A white arrow pointing down to the right on a blue disc: pass on the right of an island.")
+def keep_right(m):
+    keep_arrow(mandatory(m))
+
+
+@sign("keep-left", "Keep left", "A white arrow pointing down to the left on a blue disc: pass on the left of an island, the usual island sign where traffic drives on the left.")
+def keep_left(m):
+    keep_arrow(mirrored(mandatory(m)))
+
+
+def roundabout_arrows(f):
     for start in (100.0, 220.0, 340.0):
         f.ring("sign_white", 0.19, 0.14, 2, a0=start, a1=start + 85.0, seg=36)
         end = math.radians(start + 85.0)
@@ -464,6 +502,22 @@ def roundabout(m):
         tx, ty = -math.sin(end), math.cos(end)
         nx, ny = math.cos(end), math.sin(end)
         f.plate("sign_white", [(cx + tx * 0.09, cy + ty * 0.09), (cx + nx * 0.06, cy + ny * 0.06), (cx - nx * 0.06, cy - ny * 0.06)], 2)
+
+
+@sign("roundabout", "Roundabout", "Three white arrows chasing round on a blue disc: a roundabout, go round anticlockwise.")
+def roundabout(m):
+    roundabout_arrows(mandatory(m))
+
+
+traffic_side("right")
+
+
+@sign("roundabout-lh", "Roundabout (left-hand traffic)", "Three white arrows chasing clockwise on a blue disc: a roundabout where traffic drives on the left, go round clockwise.")
+def roundabout_lh(m):
+    roundabout_arrows(mirrored(mandatory(m)))
+
+
+traffic_side("left")
 
 
 @sign("footpath", "Footpath", "A white person walking on a blue disc: for people on foot only.")
@@ -529,6 +583,14 @@ kind = ["assets"]
 """
 
 
+def with_side(text, a):
+    """Adds traffic_side, a top-level key before the first table, to a sign that has a version for each side of the road."""
+    if not a.get("traffic_side"):
+        return text
+    head, sep, tail = text.partition("\n[")
+    return head + 'traffic_side = "' + a["traffic_side"] + '"\n' + sep + tail
+
+
 def write_pack(out, listing):
     assets_dir = os.path.join(out, "assets")
     os.makedirs(assets_dir, exist_ok=True)
@@ -550,7 +612,7 @@ def write_pack(out, listing):
         os.makedirs(folder, exist_ok=True)
         write_glb(m, os.path.join(folder, "model.glb"), a["id"])
         with open(os.path.join(folder, "asset.toml"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(asset_toml(a, lo, hi, SCRIPT))
+            f.write(with_side(asset_toml(a, lo, hi, SCRIPT), a))
         if listing:
             print(f"{a['id']:28} {hi[0]-lo[0]:5.2f} x {hi[2]-lo[2]:5.2f} x {hi[1]-max(0, lo[1]):5.2f} m  {m.triangles():5d} tris")
     write_metas(out)

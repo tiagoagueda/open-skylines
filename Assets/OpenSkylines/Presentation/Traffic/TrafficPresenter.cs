@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Terrain;
@@ -15,7 +16,12 @@ namespace OpenSkylines.Presentation.Traffic
     /// <summary>
     /// Draws the traffic: vehicles and pedestrians as instanced boxes, the lanes of
     /// a network that has no road meshes of its own (the demo grid), and the
-    /// signal heads. Reads the simulation only.
+    /// signal heads. Vehicle models turn their wheels by the distance each has
+    /// travelled, and buses and trams standing at a stop are drawn there with
+    /// their doors opening and closing over the dwell. Pedestrians are people
+    /// models (props whose id starts with <c>walker-</c>) whose legs and arms
+    /// swing as they walk, and cyclists ride on their bicycles (<c>rider-</c>);
+    /// boxes stand in while none is loaded. Reads the simulation only.
     /// </summary>
     public sealed class TrafficPresenter : MonoBehaviour
     {
@@ -39,6 +45,18 @@ namespace OpenSkylines.Presentation.Traffic
         readonly Dictionary<AgentProfile, CatalogAsset[]> m_Models = new();
         int m_ModelsFor = -1;
         CatalogAsset[] m_Electric;
+
+        /// <summary>People models for pedestrians and cyclists, by id prefix, built for <see cref="m_ModelsFor"/>.</summary>
+        CatalogAsset[] m_Walkers = System.Array.Empty<CatalogAsset>();
+        CatalogAsset[] m_Riders = System.Array.Empty<CatalogAsset>();
+        public const string WalkerPrefix = "walker-", RiderPrefix = "rider-";
+
+        /// <summary>Distance each vehicle has travelled since it was first drawn, and where it was last frame: turns its wheels.</summary>
+        Dictionary<int, (double travelled, float3 last)> m_Odometers = new();
+        Dictionary<int, (double travelled, float3 last)> m_OdometersNext = new();
+
+        /// <summary>A jump longer than this between two frames is a vehicle put somewhere else (a rebuilt network), not driven.</summary>
+        const float LongestStep = 40f;
         Simulation.Transport.ParkingTraffic m_Parking;
         TrafficNetwork m_MeshNetwork;
         Mesh m_LaneMesh;
@@ -66,6 +84,7 @@ namespace OpenSkylines.Presentation.Traffic
             }
 
             m_Parking = World.DefaultGameObjectInjectionWorld.GetExistingSystemManaged<Simulation.Transport.TransportSystem>()?.Parking;
+            RefreshModels();
 
             // The player's roads draw themselves; only the demo grid needs its lanes drawn.
             if (system.DemoActive)
@@ -92,16 +111,29 @@ namespace OpenSkylines.Presentation.Traffic
                 if (agent.IsVehicle)
                 {
                     // A package model of the right kind; a box while none fits or it loads.
-                    if (DrawModel(agent, position, direction)) continue;
+                    var pose = new ModelPose(Travelled(agent.Id, position), 0f, ModelMotion.Gait(agent.Speed));
+                    if (DrawModel(agent.Profile, agent.Id, position, direction, pose, out Vector3 at, out float yaw))
+                    {
+                        // A cyclist on the bicycle: the rider is modelled in the bicycle's own coordinates.
+                        if (agent.Mode == TravelMode.Bike) DrawPerson(m_Riders, agent.Id, at, yaw, pose);
+                        continue;
+                    }
+
                     var size = new Vector3(1.8f, 1.5f, agent.Profile.Length);
                     Vector3 centre = (Vector3)position - heading * Vector3.forward * (agent.Profile.Length * 0.5f) + Vector3.up * 0.75f;
                     (agent.Ticked ? m_Cars : m_EventCars).Add(Matrix4x4.TRS(centre, heading, size));
                 }
                 else
                 {
+                    var pose = new ModelPose(Travelled(agent.Id, position), 0f, ModelMotion.Gait(agent.Speed));
+                    if (DrawPerson(m_Walkers, agent.Id, position, AssetModels.YawOf(math.normalizesafe(direction.xz, new float2(0f, 1f))), pose)) continue;
                     m_People.Add(Matrix4x4.TRS((Vector3)position + Vector3.up * 0.9f, heading, new Vector3(0.5f, 1.8f, 0.5f)));
                 }
             }
+
+            (m_Odometers, m_OdometersNext) = (m_OdometersNext, m_Odometers);
+            m_OdometersNext.Clear();
+            DrawStanding(sim);
 
             Draw(m_Cars, CityMaterials.Lit(CarColor));
             Draw(m_EventCars, CityMaterials.Lit(CarEventColor));
@@ -110,34 +142,124 @@ namespace OpenSkylines.Presentation.Traffic
         }
 
         /// <summary>
+        /// A person model picked from the agent's id (so they keep their look
+        /// the whole way), standing at <paramref name="at"/>. False while none
+        /// is loaded: the caller draws the stand-in.
+        /// </summary>
+        bool DrawPerson(CatalogAsset[] people, int id, Vector3 at, float yaw, in ModelPose pose)
+        {
+            RefreshModels();
+            if (people.Length == 0) return false;
+            CatalogAsset person = people[(int)(math.hash(new int2(id, 0x9E0)) % (uint)people.Length)];
+            return AssetModels.Draw(person.Key, at, yaw, pose);
+        }
+
+        /// <summary>
+        /// The people models of the catalog, by id prefix in any package, so a
+        /// mod adds people by naming them the same way. Wheelchair users and
+        /// people with a pushchair are each a quarter as likely as other walkers.
+        /// </summary>
+        public static CatalogAsset[] PeopleFor(string prefix)
+        {
+            var result = new List<CatalogAsset>();
+            foreach (CatalogAsset a in AssetCatalog.Current.Props)
+            {
+                string id = a.Definition.Id;
+                if (!id.StartsWith(prefix, System.StringComparison.Ordinal)) continue;
+                bool rare = id.Contains("wheelchair") || id.Contains("pushchair");
+                for (int k = rare ? 1 : 4; k > 0; k--) result.Add(a);
+            }
+
+            return result.ToArray();
+        }
+
+        /// <summary>The road traffic side the models were picked for: buses board on the kerb side (<see cref="AssetCatalog.ForSide"/>).</summary>
+        Core.Setup.TrafficSide m_ModelsSide;
+
+        static Core.Setup.TrafficSide RoadSide => Core.Setup.GameSetup.Current?.TrafficSides.Road ?? Core.Setup.TrafficSide.Right;
+
+        void RefreshModels()
+        {
+            if (m_ModelsFor == AssetCatalog.Generation && m_ModelsSide == RoadSide) return;
+            m_ModelsSide = RoadSide;
+            m_Models.Clear();
+            m_Electric = null;
+            m_Walkers = PeopleFor(WalkerPrefix);
+            m_Riders = PeopleFor(RiderPrefix);
+            m_ModelsFor = AssetCatalog.Generation;
+        }
+
+        /// <summary>How far a vehicle has gone, for its wheels: kept from frame to frame while it is drawn, starting at a different turn for each.</summary>
+        double Travelled(int id, float3 position)
+        {
+            double travelled = (math.hash(new int2(id, 0x0D0)) % 1000u) * 0.01;
+            if (m_Odometers.TryGetValue(id, out (double travelled, float3 last) odometer))
+            {
+                float step = math.distance(odometer.last, position);
+                travelled = odometer.travelled + (step < LongestStep ? step : 0f);
+            }
+
+            m_OdometersNext[id] = (travelled, position);
+            return travelled;
+        }
+
+        /// <summary>
+        /// Buses, trolleybuses and trams standing at a stop: out of traffic while
+        /// they dwell, drawn where they pulled in, front at the stop, with their
+        /// doors open from a moment after they stop until just before they leave.
+        /// </summary>
+        void DrawStanding(TrafficSim sim)
+        {
+            Simulation.Transport.BusService buses = World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<Simulation.Transport.TransportSystem>()?.Buses;
+            if (buses == null) return;
+            IReadOnlyList<Lane> lanes = sim.Network.Lanes;
+            foreach (Simulation.Transport.BusService.Line line in buses.Lines)
+            {
+                for (int i = 0; i < line.Runs.Count; i++)
+                {
+                    Simulation.Transport.BusService.Run run = line.Runs[i];
+                    if (run.Agent >= 0 || run.At < 0 || run.Lane < 0 || run.Lane >= lanes.Count || sim.Tick >= run.ReadyTick) continue;
+                    Polyline path = lanes[run.Lane].Path;
+                    float d = math.clamp(run.Distance, 0f, path.Length);
+                    float3 front = path.PointAt(d);
+                    float ground = MapSession.GroundHeight(front.x, front.z);
+                    front.y = front.y - ground > RoadEngineering.ViaductFrom * 0.5f ? front.y : ground;
+                    float doors = ModelMotion.DoorOpening(sim.Tick, run.ArrivedTick, run.ReadyTick, SimConstants.TicksPerSecond);
+                    DrawModel(line.Profile, line.Number * 1000 + i, front, path.DirectionAt(d), new ModelPose(0, doors), out _, out _);
+                }
+            }
+        }
+
+        /// <summary>
         /// Draws a vehicle as a package model of the right kind (<see cref="RoleFor"/>)
         /// at its real size, its front at the agent's front. The model is picked from the
         /// agent's id, so a car keeps its look for the whole trip. False when no model
-        /// fits or it is still loading: the caller draws the stand-in box.
+        /// fits or it is still loading: the caller draws the stand-in box. Gives where the
+        /// model's origin stands and its yaw, for a rider to sit on it.
         /// </summary>
-        bool DrawModel(TrafficAgent agent, float3 front, float3 direction)
+        bool DrawModel(AgentProfile profile, int id, float3 front, float3 direction, in ModelPose pose, out Vector3 at, out float yaw)
         {
-            if (m_ModelsFor != AssetCatalog.Generation)
+            RefreshModels();
+            at = default;
+            yaw = 0f;
+            if (profile.AssetKey != null && AssetCatalog.Current.Find(profile.AssetKey) is CatalogAsset found)
             {
-                m_Models.Clear();
-                m_Electric = null;
-                m_ModelsFor = AssetCatalog.Generation;
-            }
-
-            if (agent.Profile.AssetKey != null && AssetCatalog.Current.Find(agent.Profile.AssetKey) is CatalogAsset exact)
-            {
+                // A line keeps its base vehicle; where traffic keeps left, its left-hand version is drawn.
+                CatalogAsset exact = AssetCatalog.Current.ForSide(found, m_ModelsSide);
                 float3 f = math.normalizesafe(new float3(direction.x, 0f, direction.z), new float3(0f, 0f, 1f));
                 float3 c = front - f * (float)(exact.Definition.DepthMetres * 0.5);
-                return AssetModels.Draw(exact.Key, new Vector3(c.x, front.y, c.z), AssetModels.YawOf(f.xz));
+                at = new Vector3(c.x, front.y, c.z);
+                yaw = AssetModels.YawOf(f.xz);
+                return AssetModels.Draw(exact.Key, at, yaw, pose);
             }
 
-            if (!m_Models.TryGetValue(agent.Profile, out CatalogAsset[] models))
+            if (!m_Models.TryGetValue(profile, out CatalogAsset[] models))
             {
-                m_Models[agent.Profile] = models = ModelsFor(agent.Profile);
+                m_Models[profile] = models = ModelsFor(profile);
             }
 
             // Electric cars on their battery (see ParkingTraffic) are drawn as battery cars.
-            if (agent.Profile == AgentProfile.Car && m_Parking != null && m_Parking.IsElectric(agent.Id))
+            if (profile == AgentProfile.Car && m_Parking != null && m_Parking.IsElectric(id))
             {
                 m_Electric ??= System.Array.FindAll(models, m => m.Definition.Spec != null && m.Definition.Spec.Primary == EnergySource.Battery);
                 if (m_Electric.Length > 0)
@@ -147,11 +269,12 @@ namespace OpenSkylines.Presentation.Traffic
             }
 
             if (models.Length == 0) return false;
-            CatalogAsset model = models[(int)(math.hash(new int2(agent.Id, 0x5EED)) % (uint)models.Length)];
+            CatalogAsset model = models[(int)(math.hash(new int2(id, 0x5EED)) % (uint)models.Length)];
             float3 forward = math.normalizesafe(new float3(direction.x, 0f, direction.z), new float3(0f, 0f, 1f));
             float3 centre = front - forward * (float)(model.Definition.DepthMetres * 0.5);
-            float yaw = AssetModels.YawOf(forward.xz);
-            return AssetModels.Draw(model.Key, new Vector3(centre.x, front.y, centre.z), yaw);
+            yaw = AssetModels.YawOf(forward.xz);
+            at = new Vector3(centre.x, front.y, centre.z);
+            return AssetModels.Draw(model.Key, at, yaw, pose);
         }
 
         /// <summary>
@@ -174,7 +297,7 @@ namespace OpenSkylines.Presentation.Traffic
             {
                 foreach (CatalogAsset v in AssetCatalog.Current.VehiclesFor(role))
                 {
-                    if (v.Definition.DepthMetres <= longest) result.Add(v);
+                    if (v.Definition.DepthMetres <= longest && AssetCatalog.FitsSide(v, RoadSide)) result.Add(v);
                 }
             }
 

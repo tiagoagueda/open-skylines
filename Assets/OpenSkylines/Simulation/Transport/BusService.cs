@@ -118,6 +118,9 @@ namespace OpenSkylines.Simulation.Transport
             /// <summary>Movement-clock tick it may leave.</summary>
             public ulong ReadyTick;
 
+            /// <summary>Movement-clock tick it pulled in at the place it stands at (doors open from then until <see cref="ReadyTick"/>; display only, not saved).</summary>
+            public ulong ArrivedTick;
+
             /// <summary>Tick it left on the leg it is on, and the dwell before it.</summary>
             public ulong LegStart;
             public float DwellSeconds;
@@ -909,6 +912,7 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             RecordBoarding(line, index, tick, hour, call, m_Boarded, includeLeg: true);
+            run.ArrivedTick = tick;
             run.DwellSeconds = call.DwellSeconds;
             run.ReadyTick = tick + (ulong)math.ceil(call.DwellSeconds * SimConstants.TicksPerSecond);
             if (line.IsTerminus(index))

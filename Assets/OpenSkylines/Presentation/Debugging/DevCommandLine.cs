@@ -157,6 +157,11 @@ namespace OpenSkylines.Presentation.Debugging
                 yield return TransportDemo(Terrain.MapBootstrap.StartPoint);
             }
 
+            if (Has("-osmotiondemo"))
+            {
+                gameObject.AddComponent<MotionDemo>();
+            }
+
             if (Has("-oswiredemo"))
             {
                 WireDemo(Terrain.MapBootstrap.StartPoint);

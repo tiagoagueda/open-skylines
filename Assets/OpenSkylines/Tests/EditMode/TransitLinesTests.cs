@@ -51,7 +51,9 @@ namespace OpenSkylines.Tests
             {
                 if (a.Type == BuildingType.Vehicle && AssetCatalog.RoleOf(a) == "bus" && a.Passengers > 0)
                 {
-                    Assert.That(inTable.Contains(AssetDefinition.FullId(package.Id, a.Id)), Is.True, $"{a.Id} is a bus the base table lacks");
+                    // A left-hand traffic version (city-bus-lh) runs as its right-hand counterpart's type.
+                    string id = a.TrafficSide == "left" && a.Id.EndsWith("-lh") ? a.Id.Substring(0, a.Id.Length - 3) : a.Id;
+                    Assert.That(inTable.Contains(AssetDefinition.FullId(package.Id, id)), Is.True, $"{a.Id} is a bus the base table lacks");
                 }
             }
 
@@ -75,7 +77,8 @@ namespace OpenSkylines.Tests
             {
                 if (TransitVehicleCatalog.ModeOfRole(AssetCatalog.RoleOf(a.Definition)) != null && a.Definition.Passengers > 0)
                 {
-                    Assert.That(assets.Contains(a.FullId), Is.True, $"{a.FullId} can run a line");
+                    CatalogAsset type = catalog.ForSide(a, Core.Setup.TrafficSide.Right);
+                    Assert.That(assets.Contains(type.FullId), Is.True, $"{a.FullId} can run a line (as {type.FullId})");
                 }
             }
 

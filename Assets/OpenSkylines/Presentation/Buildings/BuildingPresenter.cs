@@ -128,9 +128,10 @@ namespace OpenSkylines.Presentation.Buildings
             }
 
             // Buildings grown from package models: drawn as the models themselves.
+            ModelPose pose = ModelPose.Standing(clock);
             foreach ((uint key, Matrix4x4 model) in m_Models)
             {
-                AssetModels.Draw(key, model);
+                AssetModels.Draw(key, model, pose);
             }
 
             // The site kit: cabins, plant and materials, when their package is loaded.

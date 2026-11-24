@@ -179,6 +179,81 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void WheelsTurnAndTransitDoorsSlide()
+        {
+            Dictionary<PartMotion, int> Moving(string id)
+            {
+                GltfInfo glb = GltfInfo.ReadFile(Path.Combine(PackageFolder(), "assets", id, "model.glb"));
+                return glb.NodeNames.Select(ModelMotion.FromNodeName).GroupBy(m => m).ToDictionary(g => g.Key, g => g.Count());
+            }
+
+            int Count(Dictionary<PartMotion, int> parts, PartMotion m) => parts.TryGetValue(m, out int n) ? n : 0;
+
+            foreach ((string id, int wheels) in new[] { ("hatchback", 4), ("bicycle", 2), ("city-bus", 4), ("articulated-lorry", 12), ("tram", 8), ("metro-car", 8) })
+            {
+                Assert.That(Count(Moving(id), PartMotion.Wheel), Is.EqualTo(wheels), $"{id}: every wheel turns");
+            }
+
+            foreach ((string id, int doors) in new[] { ("city-bus", 2), ("articulated-bus", 3), ("trolleybus", 2), ("tram", 6), ("metro-car", 8), ("commuter-train-car", 4) })
+            {
+                Dictionary<PartMotion, int> parts = Moving(id);
+                Assert.That(Count(parts, PartMotion.DoorPlusZ), Is.EqualTo(doors), $"{id}: a leaf sliding forwards for each door");
+                Assert.That(Count(parts, PartMotion.DoorMinusZ), Is.EqualTo(doors), $"{id}: and one sliding back");
+            }
+
+            Assert.That(Count(Moving("hatchback"), PartMotion.DoorPlusZ), Is.Zero, "cars have no sliding doors");
+        }
+
+        /// <summary>The glTF JSON of a vehicle's model, parsed.</summary>
+        static object GlbJson(string id)
+        {
+            byte[] bytes = File.ReadAllBytes(Path.Combine(PackageFolder(), "assets", id, "model.glb"));
+            int length = BitConverter.ToInt32(bytes, 12);
+            return JsonLite.Parse(System.Text.Encoding.UTF8.GetString(bytes, 20, length));
+        }
+
+        /// <summary>The x of every door leaf's node: which side of the vehicle its doors are on.</summary>
+        static List<double> DoorSides(string id) =>
+            JsonLite.Arr(GlbJson(id), "nodes")
+                .Where(n => (JsonLite.Str(n, "name") ?? "").StartsWith("door", StringComparison.Ordinal))
+                .Select(n => JsonLite.Numbers(n, "translation")[0])
+                .ToList();
+
+        static string TrafficSide(string id) =>
+            File.ReadAllLines(Path.Combine(PackageFolder(), "assets", id, "asset.toml"))
+                .Where(l => l.StartsWith("traffic_side", StringComparison.Ordinal))
+                .Select(l => l.Split('"')[1])
+                .FirstOrDefault();
+
+        [Test]
+        public void LeftHandTrafficHasBusesWithTheirDoorsOnTheLeft()
+        {
+            using ModPackage package = ModPackage.Open(PackageFolder());
+            Dictionary<string, AssetDefinition> v = ReadAssets(package).ToDictionary(a => a.Id);
+            foreach (string id in new[] { "city-bus", "articulated-bus", "electric-midibus", "trolleybus" })
+            {
+                string lh = id + "-lh";
+                Assert.That(v.ContainsKey(lh), Is.True, $"{id} has a left-hand version");
+                Assert.That(v[lh].WidthMetres, Is.EqualTo(v[id].WidthMetres), $"{lh}: the same bus");
+                Assert.That(v[lh].DepthMetres, Is.EqualTo(v[id].DepthMetres), lh);
+                Assert.That(v[lh].Passengers, Is.EqualTo(v[id].Passengers), lh);
+                Assert.That(AssetCatalog.RoleOf(v[lh]), Is.EqualTo(AssetCatalog.RoleOf(v[id])), lh);
+                Assert.That(v[lh].Spec.PriceEuros, Is.EqualTo(v[id].Spec.PriceEuros), lh);
+
+                // glTF: a vehicle facing +Z has its right-hand side at -x.
+                List<double> right = DoorSides(id), left = DoorSides(lh);
+                Assert.That(right, Is.Not.Empty, id);
+                Assert.That(right.All(x => x < 0), Is.True, $"{id}: doors on the right, for driving on the right");
+                Assert.That(left.Count, Is.EqualTo(right.Count), $"{lh}: as many doors");
+                Assert.That(left.All(x => x > 0), Is.True, $"{lh}: doors on the left, for driving on the left");
+                Assert.That(TrafficSide(id), Is.EqualTo("right"), id);
+                Assert.That(TrafficSide(lh), Is.EqualTo("left"), lh);
+            }
+
+            Assert.That(TrafficSide("hatchback"), Is.Null, "a car is the same on either side of the road");
+        }
+
+        [Test]
         public void ThePackageGoesIntoAnOsmodThatReadsBack()
         {
             string temp = Path.Combine(Path.GetTempPath(), "osmod-" + Guid.NewGuid().ToString("N"));

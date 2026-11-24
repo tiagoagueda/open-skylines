@@ -11,6 +11,7 @@ width_m = 2.56
 depth_m = 12.05
 height_m = 3.05
 storeys = 1
+traffic_side = "right"
 
 [vehicle]
 mode = "road"

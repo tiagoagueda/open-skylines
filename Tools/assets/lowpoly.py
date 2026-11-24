@@ -121,6 +121,15 @@ class Mesh:
 
     def __init__(self):
         self.parts = {}  # material -> ([positions], [normals], [indices])
+        self.children = []  # (node name, (x, y, z) origin, Mesh): moving parts
+
+    def child(self, name, origin):
+        """A moving part: a mesh of its own, drawn about its own origin at
+        `origin`, written as a child node called `name` (the game moves nodes
+        named wheel..., door+z..., door-z...; see docs/ASSETS.md)."""
+        m = Mesh()
+        self.children.append((name, tuple(float(c) for c in origin), m))
+        return m
 
     def _part(self, mat):
         if mat not in MATERIALS:
@@ -309,17 +318,26 @@ class Mesh:
             self.box(mat, -half_w - proud, -half_w + back, y0, y1, a0, a1)
 
     def triangles(self):
-        return sum(len(idx) // 3 for _, _, idx in self.parts.values())
+        return sum(len(idx) // 3 for _, _, idx in self.parts.values()) + sum(c.triangles() for _, _, c in self.children)
+
+    def points(self):
+        """Every vertex, children moved to their origins."""
+        pts = [p for pos, _, _ in self.parts.values() for p in pos]
+        for _, o, c in self.children:
+            pts.extend((p[0] + o[0], p[1] + o[1], p[2] + o[2]) for p in c.points())
+        return pts
 
     def bounds(self):
-        pts = [p for pos, _, _ in self.parts.values() for p in pos]
+        pts = self.points()
         return (tuple(min(p[i] for p in pts) for i in range(3)), tuple(max(p[i] for p in pts) for i in range(3)))
 
 
 def write_glb(mesh, path, name):
-    """Writes the mesh as one node with one primitive per material."""
+    """Writes the mesh as one node with one primitive per material; its
+    moving parts (Mesh.child) as child nodes, identical ones sharing a mesh."""
     bin_data = bytearray()
-    views, accessors, primitives, materials = [], [], [], []
+    views, accessors, materials, meshes = [], [], [], []
+    material_index = {}
 
     def add_view(data, target):
         while len(bin_data) % 4:
@@ -328,28 +346,64 @@ def write_glb(mesh, path, name):
         bin_data.extend(data)
         return len(views) - 1
 
-    for mat in sorted(mesh.parts):
-        pos, nor, idx = mesh.parts[mat]
+    def all_materials(m):
+        found = set(m.parts)
+        for _, _, c in m.children:
+            found |= all_materials(c)
+        return found
+
+    for mat in sorted(all_materials(mesh)):
         r, g, b, metal, rough = MATERIALS[mat]
+        material_index[mat] = len(materials)
         materials.append({"name": mat, "pbrMetallicRoughness": {"baseColorFactor": [r, g, b, 1.0], "metallicFactor": metal, "roughnessFactor": rough}})
-        pv = add_view(b"".join(struct.pack("<3f", *p) for p in pos), 34962)
-        nv = add_view(b"".join(struct.pack("<3f", *n) for n in nor), 34962)
-        wide = len(pos) > 65535
-        iv = add_view(b"".join(struct.pack("<I" if wide else "<H", i) for i in idx), 34963)
-        lo = [min(p[k] for p in pos) for k in range(3)]
-        hi = [max(p[k] for p in pos) for k in range(3)]
-        accessors.append({"bufferView": pv, "componentType": 5126, "count": len(pos), "type": "VEC3", "min": lo, "max": hi})
-        accessors.append({"bufferView": nv, "componentType": 5126, "count": len(nor), "type": "VEC3"})
-        accessors.append({"bufferView": iv, "componentType": 5125 if wide else 5123, "count": len(idx), "type": "SCALAR"})
-        n = len(accessors)
-        primitives.append({"attributes": {"POSITION": n - 3, "NORMAL": n - 2}, "indices": n - 1, "material": len(materials) - 1, "mode": 4})
+
+    def add_mesh(m, mesh_name):
+        primitives = []
+        for mat in sorted(m.parts):
+            pos, nor, idx = m.parts[mat]
+            pv = add_view(b"".join(struct.pack("<3f", *p) for p in pos), 34962)
+            nv = add_view(b"".join(struct.pack("<3f", *n) for n in nor), 34962)
+            wide = len(pos) > 65535
+            iv = add_view(b"".join(struct.pack("<I" if wide else "<H", i) for i in idx), 34963)
+            lo = [min(p[k] for p in pos) for k in range(3)]
+            hi = [max(p[k] for p in pos) for k in range(3)]
+            accessors.append({"bufferView": pv, "componentType": 5126, "count": len(pos), "type": "VEC3", "min": lo, "max": hi})
+            accessors.append({"bufferView": nv, "componentType": 5126, "count": len(nor), "type": "VEC3"})
+            accessors.append({"bufferView": iv, "componentType": 5125 if wide else 5123, "count": len(idx), "type": "SCALAR"})
+            n = len(accessors)
+            primitives.append({"attributes": {"POSITION": n - 3, "NORMAL": n - 2}, "indices": n - 1, "material": material_index[mat], "mode": 4})
+        meshes.append({"name": mesh_name, "primitives": primitives})
+        return len(meshes) - 1
+
+    nodes = [{"name": name}]
+    if mesh.parts:
+        nodes[0]["mesh"] = add_mesh(mesh, name)
+    shared = {}  # identical moving parts (every wheel of a size) share one mesh
+
+    def add_children(parent, m):
+        kids = []
+        for child_name, origin, c in m.children:
+            key = repr(sorted((k, v) for k, v in c.parts.items()))
+            node = {"name": child_name, "translation": [round(v, 4) for v in origin]}
+            if c.parts:
+                if key not in shared:
+                    shared[key] = add_mesh(c, child_name)
+                node["mesh"] = shared[key]
+            nodes.append(node)
+            index = len(nodes) - 1
+            kids.append(index)
+            add_children(nodes[index], c)
+        if kids:
+            parent["children"] = kids
+
+    add_children(nodes[0], mesh)
 
     doc = {
         "asset": {"version": "2.0", "generator": "OpenSkylines Tools/assets (MIT)"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
-        "nodes": [{"name": name, "mesh": 0}],
-        "meshes": [{"name": name, "primitives": primitives}],
+        "nodes": nodes,
+        "meshes": meshes,
         "materials": materials,
         "accessors": accessors,
         "bufferViews": views,

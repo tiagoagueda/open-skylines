@@ -162,6 +162,14 @@ namespace OpenSkylines.Core.Assets
         public string Icon = string.Empty;
 
         /// <summary>
+        /// "left" or "right" for an asset made for one road traffic side (a bus
+        /// with its doors on the kerb side, a roundabout sign); empty for both.
+        /// Its counterpart is the same id with or without "-lh"
+        /// (<see cref="AssetCatalog.ForSide"/>).
+        /// </summary>
+        public string TrafficSide = string.Empty;
+
+        /// <summary>
         /// Landmarks: at most one on a map ([landmark] unique). A real building
         /// exists once; placing it again is refused (PlaceAssetsCommand).
         /// </summary>
@@ -303,6 +311,7 @@ namespace OpenSkylines.Core.Assets
             w.Set("height_m", Round(HeightMetres));
             w.Set("storeys", Storeys);
             if (!string.IsNullOrEmpty(Icon)) w.Set("icon", Icon);
+            if (!string.IsNullOrEmpty(TrafficSide)) w.Set("traffic_side", TrafficSide);
 
             if (Type == BuildingType.Vehicle)
             {
@@ -423,6 +432,12 @@ namespace OpenSkylines.Core.Assets
             if (a.Icon.Length > 0 && !Regex.IsMatch(a.Icon, "^[a-z0-9-]{1,40}$"))
             {
                 throw new ModException($"{a.Id}: icon '{a.Icon}' must be a Lucide icon name such as \"trees\"");
+            }
+
+            a.TrafficSide = Str(t, "traffic_side") ?? string.Empty;
+            if (a.TrafficSide.Length > 0 && a.TrafficSide != "left" && a.TrafficSide != "right")
+            {
+                throw new ModException($"{a.Id}: traffic_side '{a.TrafficSide}' must be \"left\" or \"right\"");
             }
 
             Dictionary<string, object> capacity = Table(a.Id, t, "capacity");

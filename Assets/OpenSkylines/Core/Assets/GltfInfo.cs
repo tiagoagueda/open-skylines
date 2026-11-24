@@ -85,6 +85,10 @@ namespace OpenSkylines.Core.Assets
         /// <summary>Problems found while reading; empty for a clean file.</summary>
         public IReadOnlyList<string> Problems => m_Problems;
 
+        /// <summary>The names of the nodes in the default scene, in the order they are reached (moving parts are found by name: <see cref="ModelMotion"/>).</summary>
+        public IReadOnlyList<string> NodeNames => m_NodeNames;
+        readonly List<string> m_NodeNames = new List<string>();
+
         readonly List<string> m_External = new List<string>();
         readonly List<string> m_Required = new List<string>();
         readonly List<string> m_Problems = new List<string>();
@@ -224,6 +228,8 @@ namespace OpenSkylines.Core.Assets
                 }
 
                 object node = nodes[index];
+                string nodeName = JsonLite.Str(node, "name");
+                if (!string.IsNullOrEmpty(nodeName)) m_NodeNames.Add(nodeName);
                 double[] world = Matrix.Multiply(parent, Matrix.Local(node));
                 int mesh = JsonLite.Int(node, "mesh");
                 if (mesh >= 0 && mesh < meshes.Count)

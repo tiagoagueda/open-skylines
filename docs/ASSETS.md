@@ -639,6 +639,90 @@ sizes, the `.osmod` reads back).
 Each has a review page made from the generated models and tests like the
 other packs (checks without warnings, sizes, the `.osmod` reads back).
 
+## The base game's people, services, parks, waste, workplaces, ports, airports, railways and landmarks
+
+- **`core.europe-people`** (`Tools/assets/europe_people.py`): 22 people at
+  true size, all `prop`: 14 walkers (`walker-*`: adults of 1.55 to 1.90 m,
+  a teenager, a child, an older man with a stick, people with a bag, a
+  briefcase or a backpack, a parent with a pushchair, a wheelchair user),
+  three cyclists (`rider-*`, modelled in the coordinates of
+  `core.europe-vehicles/bicycle` and drawn at its origin), and people
+  standing (`waiting-*`) or sitting on a 0.49 m bench seat (`seated-*`).
+  Traffic draws pedestrians as any `walker-*` prop and cyclists as a
+  `rider-*` on their bicycle, so a mod adds people by naming them that way;
+  wheelchair users and pushchairs are each a quarter as likely. Their limbs
+  walk and pedal (Moving parts, below). Props need a 0.3 m footing to pass
+  the checks, so each person declares a token one. Waiting passengers and
+  people on benches are not drawn yet.
+- **`core.europe-services`** (`europe_services.py`): public services beside
+  those of `core.europe-city`: secondary school, university faculty and
+  research block, medical clinic, pharmacy, care home, post office,
+  courthouse, prison, cemetery with chapel, a modern church, a small
+  chapel, a mosque and a synagogue (generic, original), small and large fire
+  stations (bay doors that rise, `door+y`) and police stations. Type
+  `service`, centred, front (+Z) to the street. Nothing maps them to service
+  coverage yet.
+- **`core.europe-parks`** (`europe_parks.py`): playground (swings and a
+  roundabout that move by day), football pitch, five-a-side cage,
+  basketball and tennis courts, skate park, fountain, bandstand, allotments,
+  pond, square paving (granite and Portuguese wave) and steps, park railing
+  and gates (open by day), picnic table, and trees: lime, horse chestnut and
+  cherry in summer, autumn and winter (cherry also in blossom), birch in
+  autumn and winter, a row of cypresses, an old umbrella pine, an olive and
+  two palms. The seasons of a species share one skeleton, as separate
+  models; the game cannot swap them by season yet (it would need `season`
+  and `variant_of` keys). All `prop`.
+- **`core.europe-waste`** (`europe_waste.py`): landfill, household recycling
+  centre, materials recovery facility, transfer station, composting site and
+  refuse depot (type `service`), and street containers (`prop`): bring banks
+  for four waste streams, underground containers, wheelie and communal bins,
+  a recycling litter bin, a clothes bank, a hooklift container. The game has
+  no waste service yet.
+- **`core.europe-workplaces`** (`europe_workplaces.py`): growable
+  workplaces: supermarket, retail park unit, service station, EV charging
+  hub, two hotels, covered market, garden centre, a café row with flats
+  above; small, mid-rise and headquarters offices and a coworking
+  warehouse; three warehouses, a factory with chimneys, food plant, quarry
+  and concrete plants, harbour warehouses; vineyard and winery, orchard,
+  dairy, olive mill and polytunnels. The generator runs the game's fit test
+  (`PackBuildings.TryFit`, with parking) over every plot size of the default
+  ruleset and refuses a model that fits none, so farm models are compact
+  yards (farmland covers at most 5 % of a plot). Chimneys and vents are
+  named in `[animation-points]` for the planned smoke.
+- **`core.europe-ports`**, **`core.europe-airports`**, **`core.europe-railways`**
+  (`europe_ports.py`, `europe_airports.py`, `europe_railways.py`, sharing
+  `infra.py`): quay sections, a ship-to-shore container crane and a harbour
+  crane, container stacks, ferry terminal and linkspan, marina pontoons,
+  lighthouse and bollards (quay edge along X, water on +Z); two terminals,
+  a hangar, a control tower, an airport fire station, a jet bridge, a
+  windsock, and stand, taxiway, runway and threshold pieces; a rail depot,
+  goods shed, freight sidings, a level crossing with half barriers,
+  signals, a signal gantry, a buffer stop, a footbridge and a signal box
+  (track along X). Their cranes, barriers, hangar doors and windsock are
+  named moving parts the game does not move yet (see Moving parts). Nothing
+  places them: there are no ports, airports or railways in play yet.
+- **`core.europe-landmarks`** (`europe_landmarks.py`): fourteen original,
+  generic landmarks for any map, placed by hand: gothic cathedral,
+  romanesque church, ruined abbey, hilltop castle, town walls and gate,
+  baroque palace, town hall with belfry, clock tower, triumphal arch, opera
+  house, a 30 000-seat stadium, lighthouse on a headland, tower windmill
+  (its sails turn, `rotor`) and war memorial. They stand for nothing real:
+  none is unique or has a location.
+- **Left-hand traffic.** Buses board on the kerb side, so
+  `core.europe-vehicles` has each bus with doors twice: the base model with
+  its doors on the right (-x in glTF) and an `-lh` version with them on the
+  left (`city-bus-lh`, `articulated-bus-lh`, `electric-midibus-lh`,
+  `trolleybus-lh`), with the same figures and role. `core.europe-signs` has
+  `roundabout-lh` and `warning-roundabout-lh` (clockwise) and `keep-left`.
+  An asset made for one side says so with `traffic_side = "right"` or
+  `"left"`; its counterpart is the same id with or without `-lh`
+  (`AssetCatalog.ForSide`). Traffic draws the version for the rules' road
+  side, a line keeps its base vehicle (the `-lh` buses are not extra line
+  types), and role picks leave out the other side's models. The props menu
+  does not filter by side yet.
+
+Each has a review page and tests like the other packs.
+
 ## The base game's landmarks
 
 `core.landmarks-portugal` holds the first unique landmarks, each at its
@@ -726,9 +810,10 @@ days), `UnderDemolition` in `Core/Zoning/Building.cs`,
 
 ## Asset animations
 
-Assets will animate in three kinds. Only the first exists; the other two
-are designed here so that the asset format, the simulation and the view
-leave room for them. All three follow the same rules: driven by
+Assets will animate in three kinds. The first exists, and so do the first
+moving parts of the second (wheels and doors, below); the rest is designed
+here so that the asset format, the simulation and the view leave room for
+it. All three follow the same rules: driven by
 simulation state (never by chance in the view), so every player sees the
 same city; cheap enough for thousands of buildings (state changes rebuild a
 mesh or swap a material, per-frame motion only for a few nearby objects);
@@ -742,7 +827,8 @@ asset gets them for free; later an asset may ship its own site stages
 **Living** (planned): what an asset does while it is in use.
 
 - Chimney smoke and steam (industry, heating plants), heat shimmer.
-- Turning parts: fans, wind turbines, port and site cranes, a water wheel.
+- Turning parts: fans, wind turbines, port and site cranes, a water wheel
+  (vehicle wheels and doors are built: see Moving parts).
 - Doors and roller shutters opening with opening hours, barriers at car
   parks, level crossings.
 - Lit windows and signs by time of day and occupancy, from the
@@ -751,6 +837,41 @@ asset gets them for free; later an asset may ship its own site stages
   following the weather.
 - Seasonal looks: leaves turning and falling, snow on roofs (with the
   weather's snow cover).
+
+**Moving parts** (built): any model can have parts that move, found by
+the name of their glTF node, so a model made in Blender only needs its
+parts named. The part's mesh sits on that node, about the node's origin.
+
+| Node name | Moves | Driven by |
+|---|---|---|
+| `wheel` (also `wheel.001`, `wheel_front`...) | Turns about its own X axis (the axle) through its origin, forwards as the vehicle goes forwards | The distance the vehicle has travelled; its radius is the mesh's half height |
+| `door+z`, `door-z` | Slides by its own depth along +Z or -Z (a door leaf; two leaves make a double door) | Doors open over 1.5 s once a bus, trolleybus or tram has stopped, and are shut by the time it leaves (`ModelMotion.DoorOpening`) |
+| `door+y` | Rises its own height (a sectional bay door) | Nothing yet (a fire station's engines leaving, when there is a fire service); shut |
+| `leg-l`, `leg-r`, `arm-l`, `arm-r` | Swing about X at the hip or shoulder, left and right in opposite phase, arms against legs | Distance walked, one stride per 1.5 m, scaled by walking speed (`ModelMotion.SwingDegrees`) |
+| `pedal-l`, `pedal-r` | A cyclist's legs rise and fall about the hip | Distance ridden, one pedal turn per 4.4 m |
+| `swing` | A pendulum about X through its origin (the top bar), 25° each way | The movement clock, while the place is open (7:00 to 21:00) |
+| `spin` | Turns about Y, a turn every 3.5 s | The movement clock, while the place is open |
+| `gate-left`, `gate-right` | Hinged at the origin, turn 90° about Y, the two leaves opposite ways | Open by day, shut at night (`ModelMotion.PlaceOpen`) |
+| `rotor` | Turns about Z (the shaft) through the hub, 12 turns a minute | The movement clock |
+
+`AssetModels.Draw` takes a `ModelPose` (distance travelled, doors open 0
+to 1); a model without moving parts draws as before. The traffic view keeps
+an odometer per vehicle for its wheels and draws buses and trams standing
+at a stop, where they used to vanish while they dwelt. In
+`core.europe-vehicles` every wheel turns (a lighter cross on each face
+shows it) and the buses, trolleybuses, trams, metro and commuter cars have
+sliding doors, flush with the side so the vehicles keep their legal width;
+bus doors are on the right-hand side (-x in the generator, glTF), for
+driving on the right. The generator refuses a door whose leaves would open
+beyond the body. `-osmotiondemo` shows them all at rest and moving.
+Not yet: rail vehicles do not run, so their doors open only in the demo.
+Named in `core.europe-ports`, `-airports` and `-railways` but not moved
+yet (no port, airport or railway runs): `boom`, `jib`, `ramp`, `barrier`
+(hinge about the horizontal axis through the origin, positive raises the
+tip), `slew` and `vane` (turn about Y), `trolley` (slides along its boom;
+nested inside it) and `door+x`, `door-x` (slide their own width along X).
+The wind does not turn sails or windsocks yet: there is no wind in the
+weather.
 
 **Degradation** (planned): what happens to an asset.
 
@@ -774,7 +895,7 @@ packages (not read by the game yet; planned keys):
 living = ["smoke:chimney", "lights:windows"]   # generic effects at named points
 degradation = ["fire", "flood", "ageing"]       # which generic states it shows (default: all)
 
-[animation.points]
+[animation-points]
 chimney = [4.0, 34.6, -14.0]                    # model-space anchor points, metres
 ```
 
@@ -830,7 +951,7 @@ achievement that allows asset mods.
 | `Core/Assets/AssetLandmark.cs` | `AssetLocation` (real-world position, projection onto a map) and `BroadcastSpec` (TV, radio and mobile services, radio horizon) |
 | `UI/GameFlow.cs` | `PlaceRealWorldAssets`: a new game on a real map places the landmarks that stand on it |
 | `Tests/EditMode/LandmarksPackTests.cs` | The Portuguese landmarks, unique placement data, locations, coverage and their checks |
-| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city`, `core.europe-construction`, `core.europe-signs`, `core.europe-utilities`, `core.europe-blocks`, `core.europe-transit`, `core.europe-catenary`, `core.europe-underground` and `core.landmarks-portugal` |
+| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city`, `core.europe-construction`, `core.europe-signs`, `core.europe-utilities`, `core.europe-blocks`, `core.europe-transit`, `core.europe-catenary`, `core.europe-underground`, `core.europe-people`, `core.europe-services`, `core.europe-parks`, `core.europe-waste`, `core.europe-workplaces`, `core.europe-ports`, `core.europe-airports`, `core.europe-railways`, `core.europe-landmarks` and `core.landmarks-portugal` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
 shader graphs are added to the always-included shaders for the asset

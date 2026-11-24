@@ -267,6 +267,7 @@ Given to the game's executable, for scripted checks.
 | `-oszoningdemo` | With `-osdemo`: plan, zone and build up the demo town, some buildings still being built |
 | `-ossitedemo` | With `-osdemo`: the zoning demo, then every third building demolished and the sites moved on, to show every stage of building and demolition sites |
 | `-ospropdemo` | With `-osdemo`: rows of trees, street lamps, benches and bins beside a street of the demo town, and a traffic demo grid (3 by 3, 600 trips) 700 m west of the start point |
+| `-osmotiondemo` | 650 m east and 220 m south of the start point: buses, trams, trains, a car and a lorry at rest and with doors open and wheels turning; people standing and walking, and cyclists riding; a playground, park gates, a windmill and a fire station shut and moving |
 | `-oswiredemo` | A tram street over a raised hump and a trolleybus avenue, 500 to 800 m east of the start point, to see the overhead wires, their sag and the extra mast pair at the crest |
 | `-ostunneldemo` | A hill 600 m west of the start point, raised through layer 1, with a road tunnel through it and a street over the top |
 | `-osunderground xray` or `-osunderground slice,depth` | Start in the underground view: see through the ground, or cut it away to a depth in metres |

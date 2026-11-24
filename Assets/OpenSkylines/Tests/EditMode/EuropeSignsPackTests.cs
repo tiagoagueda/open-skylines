@@ -105,6 +105,52 @@ namespace OpenSkylines.Tests
             Assert.That(a["stop"].WidthMetres, Is.EqualTo(0.6).Within(0.02), "600 mm octagon");
         }
 
+        /// <summary>The x extent (min, max) of a sign's geometry in one material, from its glTF accessor bounds.</summary>
+        static (double min, double max) XExtent(string id, string material)
+        {
+            byte[] bytes = File.ReadAllBytes(Path.Combine(PackageFolder(), "assets", id, "model.glb"));
+            int length = BitConverter.ToInt32(bytes, 12);
+            object gltf = JsonLite.Parse(System.Text.Encoding.UTF8.GetString(bytes, 20, length));
+            List<object> materials = JsonLite.Arr(gltf, "materials");
+            int index = materials.FindIndex(m => JsonLite.Str(m, "name") == material);
+            Assert.That(index, Is.GreaterThanOrEqualTo(0), $"{id} has {material}");
+            object primitive = JsonLite.Arr(gltf, "meshes").SelectMany(m => JsonLite.Arr(m, "primitives")).First(p => JsonLite.Int(p, "material") == index);
+            object accessor = JsonLite.Arr(gltf, "accessors")[JsonLite.Int(JsonLite.Obj(primitive, "attributes"), "POSITION")];
+            return (JsonLite.Numbers(accessor, "min")[0], JsonLite.Numbers(accessor, "max")[0]);
+        }
+
+        static string TrafficSide(string id) =>
+            File.ReadAllLines(Path.Combine(PackageFolder(), "assets", id, "asset.toml"))
+                .Where(l => l.StartsWith("traffic_side", StringComparison.Ordinal))
+                .Select(l => l.Split('"')[1])
+                .FirstOrDefault();
+
+        [Test]
+        public void LeftHandTrafficHasItsOwnRoundaboutSignsAndKeepLeft()
+        {
+            Dictionary<string, AssetDefinition> a = Assets();
+            foreach ((string id, string symbol) in new[] { ("roundabout", "sign_white"), ("warning-roundabout", "sign_black") })
+            {
+                string lh = id + "-lh";
+                Assert.That(a.ContainsKey(lh), Is.True, $"{id} has a left-hand version");
+                Assert.That(a[lh].WidthMetres, Is.EqualTo(a[id].WidthMetres), lh);
+                Assert.That(a[lh].HeightMetres, Is.EqualTo(a[id].HeightMetres), lh);
+                Assert.That(TrafficSide(id), Is.EqualTo("right"), $"{id}: anticlockwise, for driving on the right");
+                Assert.That(TrafficSide(lh), Is.EqualTo("left"), $"{lh}: clockwise, for driving on the left");
+
+                // The arrows are the right-hand sign's, mirrored left to right.
+                (double min, double max) right = XExtent(id, symbol), left = XExtent(lh, symbol);
+                Assert.That(left.min, Is.EqualTo(-right.max).Within(1e-4), lh);
+                Assert.That(left.max, Is.EqualTo(-right.min).Within(1e-4), lh);
+            }
+
+            Assert.That(a.ContainsKey("keep-left"), Is.True, "the island sign where traffic drives on the left");
+            (double min, double max) keepRight = XExtent("keep-right", "sign_white"), keepLeft = XExtent("keep-left", "sign_white");
+            Assert.That(keepLeft.min, Is.EqualTo(-keepRight.max).Within(1e-4), "keep left is keep right mirrored");
+            Assert.That(TrafficSide("keep-left"), Is.Null, "both signs are used on both sides of the road");
+            Assert.That(TrafficSide("stop"), Is.Null, "most signs are the same on both sides");
+        }
+
         [Test]
         public void ThePackageGoesIntoAnOsmodThatReadsBack()
         {

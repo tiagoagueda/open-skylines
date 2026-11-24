@@ -23,7 +23,7 @@ from lowpoly import Mesh, write_glb  # noqa: E402
 from europe_starter import REPO, num, quote, write_metas  # noqa: E402
 
 PACKAGE_ID = "core.europe-vehicles"
-PACKAGE_VERSION = "1.2.0"
+PACKAGE_VERSION = "1.3.0"
 DEFAULT_OUT = os.path.join(REPO, "Assets", "StreamingAssets", "Packages", PACKAGE_ID)
 
 VEHICLES = []
@@ -41,11 +41,41 @@ def vehicle(id, name, description, mode, speed, passengers=0, cargo=0.0):
 # Shared parts
 # =============================================================================
 
+def spin_wheel(m, mat, x, y, z, r, width, seg=10):
+    """A wheel that turns: a child node called "wheel" at its axle centre
+    (the game spins it about its X axis by the distance travelled), with a
+    lighter cross on each face so the turning shows."""
+    w = m.child("wheel", (x, y, z))
+    w.tube(mat, (-width / 2, 0, 0), (width / 2, 0, 0), r, r, seg)
+    hub = "steel" if mat == "tyre" else "paint_black"
+    t = max(0.03, r * 0.16)
+    w.box(hub, -width / 2 - 0.006, width / 2 + 0.006, -r * 0.62, r * 0.62, -t / 2, t / 2)
+    w.box(hub, -width / 2 - 0.006, width / 2 + 0.006, -t / 2, t / 2, -r * 0.62, r * 0.62)
+
+
 def wheels(m, w, axles, r, tyre_w=0.22, mat="tyre"):
     """Pairs of wheels at the given Z positions, track w (outer faces)."""
     for z in axles:
         for sx in (-1, 1):
-            m.wheel(mat, sx * (w / 2 - tyre_w / 2), r, z, r, tyre_w)
+            spin_wheel(m, mat, sx * (w / 2 - tyre_w / 2), r, z, r, tyre_w)
+
+
+def door(m, face_x, zc, width, y0, y1, leaf="glass", frame="paint_grey"):
+    """A sliding double door in a side face at x = face_x (its sign says which
+    side): a dark doorway on the body, and two leaves flush with the side
+    (at most 5 mm proud, so the vehicle keeps its legal width), child nodes
+    "door-z" and "door+z" that the game slides apart along the body, each by
+    its own width, while the vehicle stands at a stop. The right-hand side
+    of a vehicle facing +Z is -x (glTF)."""
+    s = 1 if face_x > 0 else -1
+    x = abs(face_x)
+    m.box("paint_black", s * (x - 0.03), s * (x + 0.002), y0, y1, zc - width / 2, zc + width / 2)
+    half = width / 2
+    h = (y1 - y0) / 2
+    for sz, name in ((-1, "door-z"), (1, "door+z")):
+        c = m.child(name, (s * x, (y0 + y1) / 2, zc + sz * half / 2))
+        c.box(frame, s * -0.012, s * 0.0035, -h, h, -half / 2, half / 2)
+        c.box(leaf, s * -0.01, s * 0.005, -h + 0.12, h - 0.15, -half / 2 + 0.07, half / 2 - 0.07)
 
 
 def car(m, length, width, height, paint, rear="hatch", roof=None):
@@ -94,7 +124,7 @@ def bogie(m, z, gauge_w=1.5, r=0.46, base=2.5):
     m.box("paint_black", -1.1, 1.1, 0.35, 0.85, z - base / 2 - 0.3, z + base / 2 + 0.3)
     for dz in (-base / 2, base / 2):
         for sx in (-1, 1):
-            m.wheel("steel", sx * gauge_w / 2, r, z + dz, r, 0.14, seg=10)
+            spin_wheel(m, "steel", sx * gauge_w / 2, r, z + dz, r, 0.14, seg=10)
 
 
 def rail_body(m, z0, z1, paint, width=2.9, floor=1.1, height=3.9, cab_front=False, cab_rear=False, nose=0.0, windows="glass"):
@@ -187,25 +217,32 @@ def articulated_lorry(m):
 
 
 @vehicle("city-bus", "City bus", "A 12 m low-floor city bus.", "road", 80, passengers=90)
-def city_bus(m):
+def city_bus(m, side=-1):
     hl = 6.0
     bus_body(m, -hl, hl, "paint_teal")
+    door(m, side * 1.275, hl - 1.2, 1.1, 0.35, 2.75)  # front door: open, its leaves stay on the body
+    door(m, side * 1.275, -0.4, 1.25, 0.35, 2.75)
     wheels(m, 2.55, (-hl + 3.3, hl - 2.7), 0.5, 0.3)
 
 
 @vehicle("articulated-bus", "Articulated bus", "An 18 m bendy bus for busy routes.", "road", 80, passengers=140)
-def articulated_bus(m):
+def articulated_bus(m, side=-1):
     hl = 9.0
     bus_body(m, hl - 11.0, hl, "paint_teal", rear=False)
     m.box("rubber", -1.2, 1.2, 0.5, 2.9, hl - 11.6, hl - 11.0)
     bus_body(m, -hl, hl - 11.6, "paint_teal", front=False)
+    door(m, side * 1.275, hl - 1.2, 1.1, 0.35, 2.75)
+    for zc in (hl - 5.6, -hl + 3.6):
+        door(m, side * 1.275, zc, 1.25, 0.35, 2.75)
     wheels(m, 2.55, (hl - 2.7, hl - 8.6, -hl + 2.2), 0.5, 0.3)
 
 
 @vehicle("electric-midibus", "Electric midibus", "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets.", "road", 70, passengers=55)
-def electric_midibus(m):
+def electric_midibus(m, side=-1):
     hl = 4.25
     bus_body(m, -hl, hl, "paint_white", width=2.35, height=3.0)
+    door(m, side * 1.175, hl - 1.1, 1.0, 0.35, 2.7)
+    door(m, side * 1.175, -0.6, 1.1, 0.35, 2.7)
     for sx in (-1, 1):
         m.box("paint_teal", sx * 1.175 - 0.03, sx * 1.175 + 0.03, 0.45, 1.05, -hl + 0.1, hl - 0.1)
     m.box("paint_grey", -0.9, 0.9, 3.0, 3.25, -2.6, 1.0)  # roof battery pack
@@ -228,9 +265,11 @@ def electric_minibus(m):
 
 
 @vehicle("trolleybus", "Trolleybus", "A 12 m electric bus fed by two poles from overhead wires.", "road", 70, passengers=90)
-def trolleybus(m):
+def trolleybus(m, side=-1):
     hl = 6.0
     bus_body(m, -hl, hl, "paint_orange")
+    door(m, side * 1.275, hl - 1.2, 1.1, 0.35, 2.75)  # front door: open, its leaves stay on the body
+    door(m, side * 1.275, -0.4, 1.25, 0.35, 2.75)
     m.box("paint_grey", -0.8, 0.8, 3.05, 3.35, -1.0, 2.0)
     for x in (-0.3, 0.3):
         m.beam("paint_black", (x, 3.4, -1.0), (x, 3.95, -5.9), 0.07)
@@ -291,7 +330,7 @@ def refuse_truck(m):
 def bicycle(m):
     r = 0.35
     for z in (-0.53, 0.53):
-        m.wheel("tyre", 0, r, z, r, 0.04, seg=14)
+        spin_wheel(m, "tyre", 0, r, z, r, 0.04, seg=14)
     seat, bars = (0, 0.95, -0.2), (0, 1.0, 0.42)
     crank = (0, 0.3, -0.05)
     m.beam("blue_paint", (0, r, -0.53), crank, 0.035)
@@ -307,7 +346,7 @@ def bicycle(m):
 def motorcycle(m):
     r = 0.32
     for z in (-0.72, 0.72):
-        m.wheel("tyre", 0, r, z, r, 0.16, seg=12)
+        spin_wheel(m, "tyre", 0, r, z, r, 0.16, seg=12)
     m.taper("paint_black", 0.35, 0.3, 0.35, 0.75, -0.4, 0.45, -0.3, 0.35)  # engine
     m.taper("red_paint", 0.38, 0.28, 0.75, 1.0, -0.2, 0.5, -0.1, 0.35)  # tank
     m.box("paint_black", -0.15, 0.15, 0.8, 0.9, -0.75, -0.2)  # seat
@@ -330,7 +369,10 @@ def tram(m):
             m.box("awning_red", sx * W / 2 - 0.03, sx * W / 2 + 0.03, 0.35, 0.7, z0 + 0.2, z1 - 0.2)
         for z in (z0 + 2.0, z1 - 2.0) if i != 1 else ():
             for sx in (-1, 1):
-                m.wheel("steel", sx * 0.72, 0.33, z, 0.33, 0.12)
+                spin_wheel(m, "steel", sx * 0.72, 0.33, z, 0.33, 0.12)
+    for zc in (11.0, 0.0, -11.0):
+        for sx in (-1, 1):
+            door(m, sx * W / 2, zc, 1.3, 0.32, 2.65)
     m.taper("glass", W - 0.3, W - 0.6, 0.9, 3.1, 14.85, 15.0, 14.6, 14.75)
     m.taper("glass", W - 0.3, W - 0.6, 0.9, 3.1, -15.0, -14.85, -14.75, -14.6)
     pantograph(m, 0.0, 3.9, H)
@@ -377,7 +419,7 @@ def heritage_tram(m, L, W, gauge_mm, lower, upper, bogies=False, roof_h=3.25):
         m.box("paint_black", -W / 2 + 0.3, W / 2 - 0.3, 0.3, 0.55, -2.0, 2.0)  # truck frame
         for z in (-1.5, 1.5):
             for sx in (-1, 1):
-                m.wheel("steel", sx * track / 2, r, z, r, 0.12)
+                spin_wheel(m, "steel", sx * track / 2, r, z, r, 0.12)
 
 
 @vehicle("heritage-tram", "Heritage tram", "A 9 m single-car, two-axle tram with a trolley pole and open-feel wooden interior, on standard-gauge street track.", "rail", 40, passengers=50)
@@ -400,7 +442,7 @@ def metro_car(m):
     rail_body(m, -9.0, 9.0, "paint_silver", width=2.8, floor=1.0, height=3.55, cab_front=True)
     for sx in (-1, 1):
         for z in (-5.5, -1.8, 1.8, 5.5):
-            m.box("paint_grey", sx * 1.4 - 0.05, sx * 1.4 + 0.05, 1.0, 2.95, z - 0.65, z + 0.65)
+            door(m, sx * 1.4, z, 1.3, 1.0, 2.95, leaf="paint_silver")
     m.box("yellow_paint", -1.2, 1.2, 1.1, 1.5, 8.97, 9.03)
     bogie(m, -6.0, 1.435, 0.42, 2.2)
     bogie(m, 6.0, 1.435, 0.42, 2.2)
@@ -412,7 +454,7 @@ def commuter_train_car(m):
     for sx in (-1, 1):
         m.box("blue_paint", sx * 1.45 - 0.03, sx * 1.45 + 0.03, 1.2, 1.7, -12.4, 12.4)
         for z in (-6.0, 4.0):
-            m.box("paint_grey", sx * 1.45 - 0.05, sx * 1.45 + 0.05, 1.15, 3.1, z - 0.7, z + 0.7)
+            door(m, sx * 1.45, z, 1.4, 1.15, 3.1)
     m.box("yellow_paint", -1.3, 1.3, 1.3, 2.0, 12.47, 12.53)
     pantograph(m, -8.0, 4.6, 3.95)
     bogie(m, -9.0)
@@ -585,10 +627,10 @@ def narrow_body_airliner(m):
         m.tube("paint_grey", (sx * 5.75, yc - 2.2, 3.6), (sx * 5.75, yc - 2.2, -0.6), 1.05, 0.8, seg=12)
         swept_wing(m, "paint_white", -hl + 4.5, 3.6, 1.5, 6.3, 3.0, yc + 0.2, yc + 0.8, 0.25, sx)
         m.box("paint_grey", sx * 2.6 - 0.15, sx * 2.6 + 0.15, 0.0, yc - 1.4, -1.6, -0.6)
-        m.wheel("tyre", sx * 2.6, 0.58, -1.1, 0.58, 0.4)
+        spin_wheel(m, "tyre", sx * 2.6, 0.58, -1.1, 0.58, 0.4)
     fin(m, "paint_navy", -hl + 6.0, 5.5, 2.0, 7.0, 5.0, yc + 0.8)
     m.box("paint_grey", -0.1, 0.1, 0.0, yc - 1.0, hl - 5.6, hl - 5.2)
-    m.wheel("tyre", 0, 0.38, hl - 5.4, 0.38, 0.3)
+    spin_wheel(m, "tyre", 0, 0.38, hl - 5.4, 0.38, 0.3)
 
 
 @vehicle("regional-turboprop", "Regional turboprop", "A high-wing twin turboprop for short regional flights, about 70 seats.", "air", 510, passengers=70, cargo=1.0)
@@ -607,12 +649,12 @@ def regional_turboprop(m):
         m.box("paint_black", sx * 4.1 - 1.95, sx * 4.1 + 1.95, yc + 0.8, yc + 1.0, 3.45, 3.55)
         m.box("paint_black", sx * 4.1 - 0.1, sx * 4.1 + 0.1, yc - 1.05, yc + 2.85, 3.45, 3.55)
         m.box("paint_grey", sx * 1.3 - 0.2, sx * 1.3 + 0.2, 0.0, yc - 0.8, -0.8, 0.2)
-        m.wheel("tyre", sx * 1.4, 0.45, -0.3, 0.45, 0.3)
+        spin_wheel(m, "tyre", sx * 1.4, 0.45, -0.3, 0.45, 0.3)
     fin(m, "awning_blue", -hl + 5.0, 4.2, 2.6, 4.6, 2.4, yc + 0.7)
     for sx in (-1, 1):
         swept_wing(m, "paint_white", -hl + 3.0, 2.4, 1.4, 4.0, 1.0, yc + 5.0, yc + 5.1, 0.2, sx)
     m.box("paint_grey", -0.1, 0.1, 0.0, yc - 0.8, hl - 3.4, hl - 3.0)
-    m.wheel("tyre", 0, 0.3, hl - 3.2, 0.3, 0.25)
+    spin_wheel(m, "tyre", 0, 0.3, hl - 3.2, 0.3, 0.25)
 
 
 @vehicle("helicopter", "Helicopter", "A light twin-engine helicopter for air ambulance or police work.", "air", 280, passengers=6)
@@ -642,6 +684,35 @@ def hot_air_balloon(m):
     m.frustum("balloon_red", 0, 0, 2.0, 5.5, 5.5, 9.0, seg=16)
     m.frustum("balloon_yellow", 0, 0, 5.5, 8.4, 9.0, 13.5, seg=16)
     m.ellipsoid("balloon_red", 0, 15.8, 0, 8.5, 9.2, 8.5, seg=16, rings=8)
+
+
+# =============================================================================
+# Left-hand traffic
+# =============================================================================
+
+# Buses board on the kerb side: the right in most of Europe (the models above,
+# doors at -x), the left where traffic drives on the left (UK, Ireland, Malta,
+# Cyprus). These are the same buses with their doors on the left (+x); their
+# figures are the right-hand bus's. asset.toml says which side each is for
+# (traffic_side), and the game picks by the rules' traffic side.
+LEFT_HAND = {}
+SIDED = set()
+
+
+def left_hand(base_id, builder):
+    base = next(v for v in VEHICLES if v["id"] == base_id)
+    lid = base_id + "-lh"
+    LEFT_HAND[lid] = base_id
+    SIDED.update((base_id, lid))
+    VEHICLES.append(dict(base, id=lid, name=base["name"] + " (left-hand traffic)",
+                         description=base["description"] + " Doors on the left, for driving on the left.",
+                         build=lambda m: builder(m, side=1)))
+
+
+left_hand("city-bus", city_bus)
+left_hand("articulated-bus", articulated_bus)
+left_hand("electric-midibus", electric_midibus)
+left_hand("trolleybus", trolleybus)
 
 
 # =============================================================================
@@ -844,7 +915,7 @@ def fnum(v):
 
 def spec_toml(v):
     """The [vehicle] keys after role, and the [vehicle_*] tables."""
-    vid = v["id"]
+    vid = LEFT_HAND.get(v["id"], v["id"])
     (seats, standing, wheelchair, crew, cargo_m3, cargo_kind, doors, boarding, step_free, loading, units) = CAPACITY[vid]
     if seats + standing != v["passengers"]:
         sys.exit(f"{vid}: seats + standing must equal passengers")
@@ -955,13 +1026,14 @@ def vehicle_toml(v, lo, hi):
         f"depth_m = {num(hi[2] - lo[2])}",
         f"height_m = {num(hi[1] - max(0.0, lo[1]))}",
         "storeys = 1",
+    ] + ([f"traffic_side = {quote('left' if v['id'] in LEFT_HAND else 'right')}"] if v["id"] in SIDED else []) + [
         "",
         "[vehicle]",
         f"mode = {quote(v['mode'])}",
         f"max_speed_kmh = {num(v['speed'])}",
         f"passengers = {v['passengers']}",
         f"cargo_t = {num(v['cargo'])}",
-        f"role = {quote(ROLES[v['id']])}",
+        f"role = {quote(ROLES[LEFT_HAND.get(v['id'], v['id'])])}",
     ] + spec_toml(v) + [""]
     return "\n".join(lines)
 
@@ -976,6 +1048,20 @@ version = "{PACKAGE_VERSION}"
 game = ">=0.1"
 kind = ["assets"]
 """
+
+
+def check_doors(vid, m):
+    """Refuses a model whose door leaves, slid fully open, would leave the
+    body (the game slides each leaf its own depth along Z)."""
+    lo, hi = m.bounds()
+    for name, origin, c in m.children:
+        if name not in ("door+z", "door-z"):
+            continue
+        clo, chi = c.bounds()
+        shift = (chi[2] - clo[2]) * (1 if name == "door+z" else -1)
+        z0, z1 = origin[2] + clo[2] + shift, origin[2] + chi[2] + shift
+        if z0 < lo[2] - 1e-3 or z1 > hi[2] + 1e-3:
+            raise SystemExit(f"{vid}: door leaf {name} at z {origin[2]:.2f} opens beyond the body ({z0:.2f} to {z1:.2f})")
 
 
 def main():
@@ -1001,6 +1087,7 @@ def main():
     for v in VEHICLES:
         m = Mesh()
         v["build"](m)
+        check_doors(v["id"], m)
         lo, hi = m.bounds()
         folder = os.path.join(assets_dir, v["id"])
         os.makedirs(folder, exist_ok=True)

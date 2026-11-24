@@ -225,6 +225,13 @@ namespace OpenSkylines.Core.Transit
                         continue;
                     }
 
+                    // A left-hand traffic version (city-bus-lh) is the same type drawn for the other side, not a type of its own.
+                    if (a.Definition.TrafficSide == "left" && a.FullId.EndsWith("-lh", StringComparison.Ordinal) &&
+                        catalog.Find(a.FullId.Substring(0, a.FullId.Length - 3)) != null)
+                    {
+                        continue;
+                    }
+
                     string id = CutToBytes(a.Definition.Id, MaxIdBytes);
                     for (int n = 2; ids.Contains(id); n++)
                     {

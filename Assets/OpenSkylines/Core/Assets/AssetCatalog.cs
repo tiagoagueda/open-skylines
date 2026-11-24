@@ -78,6 +78,25 @@ namespace OpenSkylines.Core.Assets
             return matches.Count == 1 ? matches[0] : null;
         }
 
+        /// <summary>Whether an asset suits a road traffic side: made for both, or for that one (<see cref="AssetDefinition.TrafficSide"/>).</summary>
+        public static bool FitsSide(CatalogAsset asset, Setup.TrafficSide side) =>
+            asset.Definition.TrafficSide.Length == 0 || asset.Definition.TrafficSide == (side == Setup.TrafficSide.Left ? "left" : "right");
+
+        /// <summary>
+        /// The version of an asset for a road traffic side: itself when it suits
+        /// it, else its counterpart, the same id with "-lh" added (left-hand
+        /// traffic) or taken off (right-hand), when there is one that suits.
+        /// </summary>
+        public CatalogAsset ForSide(CatalogAsset asset, Setup.TrafficSide side)
+        {
+            if (asset == null || FitsSide(asset, side)) return asset;
+            const string Lh = "-lh";
+            string other = side == Setup.TrafficSide.Left ? asset.FullId + Lh
+                : asset.FullId.EndsWith(Lh, StringComparison.Ordinal) ? asset.FullId.Substring(0, asset.FullId.Length - Lh.Length) : null;
+            CatalogAsset counterpart = Find(other);
+            return counterpart != null && FitsSide(counterpart, side) ? counterpart : asset;
+        }
+
         /// <summary>Road vehicles for a role ("car", "bus"...), in load order.</summary>
         public List<CatalogAsset> VehiclesFor(string role, VehicleMode mode = VehicleMode.Road) =>
             Vehicles.Where(v => v.Definition.Mode == mode && RoleOf(v.Definition) == role).ToList();

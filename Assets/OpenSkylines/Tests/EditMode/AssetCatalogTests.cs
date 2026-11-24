@@ -52,7 +52,14 @@ namespace OpenSkylines.Tests
                 Assert.That(errors, Is.Empty, string.Join("\n", errors));
                 Assert.That(c.Growables.Count, Is.GreaterThanOrEqualTo(12));
                 Assert.That(c.Props.Count, Is.GreaterThanOrEqualTo(15));
-                Assert.That(c.Vehicles.Count, Is.EqualTo(38));
+                Assert.That(c.Vehicles.Count, Is.EqualTo(42), "38 vehicles and the left-hand traffic versions of 4 buses");
+                CatalogAsset bus = c.Find("core.europe-vehicles/city-bus"), busLh = c.Find("core.europe-vehicles/city-bus-lh");
+                Assert.That(c.ForSide(bus, Core.Setup.TrafficSide.Left), Is.SameAs(busLh), "doors on the kerb side where traffic keeps left");
+                Assert.That(c.ForSide(busLh, Core.Setup.TrafficSide.Right), Is.SameAs(bus));
+                Assert.That(c.ForSide(bus, Core.Setup.TrafficSide.Right), Is.SameAs(bus));
+                CatalogAsset car = c.Find("core.europe-vehicles/hatchback");
+                Assert.That(c.ForSide(car, Core.Setup.TrafficSide.Left), Is.SameAs(car), "the same on either side");
+                Assert.That(AssetCatalog.FitsSide(busLh, Core.Setup.TrafficSide.Right), Is.False);
                 Assert.That(c.All.Select(a => a.Key).Distinct().Count(), Is.EqualTo(c.All.Count));
                 Assert.That(c.All.All(a => a.Key != 0));
                 CatalogAsset plane = c.Find("core.europe-starter/tree-plane");

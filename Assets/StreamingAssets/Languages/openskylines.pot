@@ -6960,7 +6960,8 @@ msgstr ""
 msgid "Basic school"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#. name of the asset core.europe-services/secondary-school.
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/StreamingAssets/Packages/core.europe-services/assets/secondary-school/asset.toml
 msgid "Secondary school"
 msgstr ""
 
@@ -8413,6 +8414,116 @@ msgstr ""
 msgid "needs a newer version of the game"
 msgstr ""
 
+#. name of the asset core.europe-airports/aircraft-stand.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/aircraft-stand/asset.toml
+msgid "Aircraft stand"
+msgstr ""
+
+#. description of the asset core.europe-airports/aircraft-stand.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/aircraft-stand/asset.toml
+msgid "A concrete stand for one narrow-body airliner, 45 by 50 m: the yellow lead-in line and stop bar, the red safety lines that keep vehicles clear of the wingtips, and the stand number box."
+msgstr ""
+
+#. name of the asset core.europe-airports/airport-fire-station.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/airport-fire-station/asset.toml
+msgid "Airport fire station"
+msgstr ""
+
+#. description of the asset core.europe-airports/airport-fire-station.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/airport-fire-station/asset.toml
+msgid "The airport's rescue and fire-fighting station: four tall bays for crash tenders opening onto the apron, crew quarters, and a watch room above with a view of the runway."
+msgstr ""
+
+#. name of the asset core.europe-airports/control-tower.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/control-tower/asset.toml
+msgid "Control tower"
+msgstr ""
+
+#. description of the asset core.europe-airports/control-tower.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/control-tower/asset.toml
+msgid "A 44 m air traffic control tower: an operations building at its foot, a round concrete shaft and the glazed cab leaning out for a clear view of the runway, with its antennas."
+msgstr ""
+
+#. name of the asset core.europe-airports/hangar.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/hangar/asset.toml
+msgid "Hangar"
+msgstr ""
+
+#. description of the asset core.europe-airports/hangar.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/hangar/asset.toml
+msgid "A maintenance hangar for one narrow-body airliner: 76 m clear across under a curved roof, with a 16 m high door of four leaves that slide out into steel door pockets."
+msgstr ""
+
+#. name of the asset core.europe-airports/jet-bridge.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/jet-bridge/asset.toml
+msgid "Jet bridge"
+msgstr ""
+
+#. description of the asset core.europe-airports/jet-bridge.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/jet-bridge/asset.toml
+msgid "A passenger boarding bridge: a rotunda on its column at the terminal's bridgehead and a 20 m tunnel on a wheeled drive leg, with the cab and its canopy that dock at an aircraft's front door."
+msgstr ""
+
+#. name of the asset core.europe-airports/runway-section.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/runway-section/asset.toml
+msgid "Runway section"
+msgstr ""
+
+#. description of the asset core.europe-airports/runway-section.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/runway-section/asset.toml
+msgid "A 60 m straight of runway, 45 m wide with shoulders: the dashed white centre line, edge lines and white edge lights every 60 m."
+msgstr ""
+
+#. name of the asset core.europe-airports/runway-threshold.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/runway-threshold/asset.toml
+msgid "Runway threshold"
+msgstr ""
+
+#. description of the asset core.europe-airports/runway-threshold.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/runway-threshold/asset.toml
+msgid "The end of a runway, 60 m: the threshold bar and the piano-key stripes that mark where landing aircraft may touch down, with green threshold lights across the end."
+msgstr ""
+
+#. name of the asset core.europe-airports/taxiway-section.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/taxiway-section/asset.toml
+msgid "Taxiway section"
+msgstr ""
+
+#. description of the asset core.europe-airports/taxiway-section.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/taxiway-section/asset.toml
+msgid "A 50 m straight of taxiway, 23 m wide with paved shoulders: the yellow centre line, double edge lines and blue edge lights."
+msgstr ""
+
+#. name of the asset core.europe-airports/terminal-large.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/terminal-large/asset.toml
+msgid "Passenger terminal"
+msgstr ""
+
+#. description of the asset core.europe-airports/terminal-large.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/terminal-large/asset.toml
+msgid "A 240 m terminal under a vaulted roof for a large airport: a landside hall with check-in and a canopied forecourt, security, and six contact gates 40 m apart with bridgeheads for jet bridges."
+msgstr ""
+
+#. name of the asset core.europe-airports/terminal-small.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/terminal-small/asset.toml
+msgid "Regional terminal"
+msgstr ""
+
+#. description of the asset core.europe-airports/terminal-small.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/terminal-small/asset.toml
+msgid "An 80 m terminal for a regional airport: check-in and arrivals on the ground floor, the departure lounge above with its glass wall onto the apron, and walk-out gates to aircraft on the stands."
+msgstr ""
+
+#. name of the asset core.europe-airports/windsock.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/windsock/asset.toml
+msgid "Windsock"
+msgstr ""
+
+#. description of the asset core.europe-airports/windsock.
+#: Assets/StreamingAssets/Packages/core.europe-airports/assets/windsock/asset.toml
+msgid "A windsock on a 6 m mast beside the runway: an orange and white striped cone on a swivelling hoop that turns with the wind."
+msgstr ""
+
 #. name of the asset core.europe-blocks/corner-block-left.
 #: Assets/StreamingAssets/Packages/core.europe-blocks/assets/corner-block-left/asset.toml
 msgid "Corner block (left-hand corner)"
@@ -8744,7 +8855,8 @@ msgid "A fire station with four engine bays, crew quarters and a drill tower."
 msgstr ""
 
 #. name of the asset core.europe-city/fountain.
-#: Assets/StreamingAssets/Packages/core.europe-city/assets/fountain/asset.toml
+#. name of the asset core.europe-parks/fountain.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/fountain/asset.toml Assets/StreamingAssets/Packages/core.europe-parks/assets/fountain/asset.toml
 msgid "Fountain"
 msgstr ""
 
@@ -8884,7 +8996,8 @@ msgid "A 23-storey glass office tower of about 1 400 workplaces, with three leve
 msgstr ""
 
 #. name of the asset core.europe-city/office-villa.
-#: Assets/StreamingAssets/Packages/core.europe-city/assets/office-villa/asset.toml
+#. name of the asset core.europe-workplaces/office-small.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/office-villa/asset.toml Assets/StreamingAssets/Packages/core.europe-workplaces/assets/office-small/asset.toml
 msgid "Small office building"
 msgstr ""
 
@@ -8914,7 +9027,8 @@ msgid "Four pumps under a canopy and a small shop, with fuel tanks buried beneat
 msgstr ""
 
 #. name of the asset core.europe-city/picnic-table.
-#: Assets/StreamingAssets/Packages/core.europe-city/assets/picnic-table/asset.toml
+#. name of the asset core.europe-parks/picnic-table.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/picnic-table/asset.toml Assets/StreamingAssets/Packages/core.europe-parks/assets/picnic-table/asset.toml
 msgid "Picnic table"
 msgstr ""
 
@@ -8934,7 +9048,8 @@ msgid "A concrete planter box with shrubs, used to green a square or calm traffi
 msgstr ""
 
 #. name of the asset core.europe-city/playground.
-#: Assets/StreamingAssets/Packages/core.europe-city/assets/playground/asset.toml
+#. name of the asset core.europe-parks/playground.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/playground/asset.toml Assets/StreamingAssets/Packages/core.europe-parks/assets/playground/asset.toml
 msgid "Playground"
 msgstr ""
 
@@ -9084,7 +9199,8 @@ msgid "A three-aspect traffic light on a post with a push button for pedestrians
 msgstr ""
 
 #. name of the asset core.europe-city/tree-lime.
-#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-lime/asset.toml
+#. name of the asset core.europe-parks/tree-lime.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-lime/asset.toml Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-lime/asset.toml
 msgid "Lime tree"
 msgstr ""
 
@@ -9104,7 +9220,8 @@ msgid "A broad oak of parks and fields across Europe. About 20 m."
 msgstr ""
 
 #. name of the asset core.europe-city/tree-olive.
-#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-olive/asset.toml
+#. name of the asset core.europe-parks/tree-olive.
+#: Assets/StreamingAssets/Packages/core.europe-city/assets/tree-olive/asset.toml Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-olive/asset.toml
 msgid "Olive tree"
 msgstr ""
 
@@ -9233,6 +9350,1066 @@ msgstr ""
 msgid "An open 8 m³ skip for rubble and waste."
 msgstr ""
 
+#. name of the asset core.europe-landmarks/baroque-palace.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/baroque-palace/asset.toml
+msgid "Baroque palace"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/baroque-palace.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/baroque-palace/asset.toml
+msgid "A baroque palace of three storeys with a 90 m front: a domed central pavilion with a pediment, two wings around a paved court of honour, gilded gates, and a formal parterre garden with a fountain."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/clock-tower.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/clock-tower/asset.toml
+msgid "Clock tower"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/clock-tower.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/clock-tower/asset.toml
+msgid "A free-standing brick clock tower of about 55 m with stone quoins, a clock on each face, an open bell stage with corner pinnacles and a copper spire."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/football-stadium.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/football-stadium/asset.toml
+msgid "Football stadium"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/football-stadium.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/football-stadium/asset.toml
+msgid "A 30,000-seat football stadium: four covered stands closed at the corners around a 105 x 68 m pitch, with a cantilevered roof, concourses below the stands and floodlight masts."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/gothic-cathedral.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/gothic-cathedral/asset.toml
+msgid "Gothic cathedral"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/gothic-cathedral.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/gothic-cathedral/asset.toml
+msgid "A great gothic cathedral of about 110 m: a 30 m high nave with aisles and flying buttresses, a transept, an apse with its ambulatory, and a west front with a rose window between two towers with 90 m spires."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/headland-lighthouse.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/headland-lighthouse/asset.toml
+msgid "Lighthouse on a headland"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/headland-lighthouse.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/headland-lighthouse/asset.toml
+msgid "A white masonry lighthouse with red bands on a rocky headland: a 30 m tower with its gallery and lantern, and the keeper's cottage beside it."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/hilltop-castle.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/hilltop-castle/asset.toml
+msgid "Hilltop castle"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/hilltop-castle.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/hilltop-castle/asset.toml
+msgid "A medieval castle on its rock: a curtain wall with round corner towers, a gatehouse reached by a ramp, a square keep of about 30 m and a great hall inside the walls."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/opera-house.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/opera-house/asset.toml
+msgid "Opera house"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/opera-house.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/opera-house/asset.toml
+msgid "A grand opera house: a colonnaded front with gilded figures on its attic, a domed auditorium for about 1,800, a tall fly tower over the stage and the workshops behind."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/romanesque-church.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/romanesque-church/asset.toml
+msgid "Romanesque church"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/romanesque-church.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/romanesque-church/asset.toml
+msgid "A small romanesque church of rough stone: a nave with low aisles, a round apse, round-arched windows and a square bell tower with a pyramid roof, as found in villages and old town quarters."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/ruined-abbey.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/ruined-abbey/asset.toml
+msgid "Ruined abbey"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/ruined-abbey.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/ruined-abbey/asset.toml
+msgid "The roofless ruin of a medieval abbey church: broken nave walls with empty lancet windows, a west gable, the stumps of the crossing tower and fragments of the cloister arcade, standing in grass."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/tower-windmill.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/tower-windmill/asset.toml
+msgid "Tower windmill"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/tower-windmill.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/tower-windmill/asset.toml
+msgid "A whitewashed stone tower mill on a low mound with a turning timber cap, four lattice sails with cloth and a tail pole; the sails turn with the wind."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/town-hall-belfry.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/town-hall-belfry/asset.toml
+msgid "Town hall with belfry"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/town-hall-belfry.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/town-hall-belfry/asset.toml
+msgid "A gothic town hall on its market square: an arcaded ground floor, a steep roof with stepped gables, and a 70 m belfry with a clock, an open lantern and a gilded weathervane."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/town-walls-gate.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/town-walls-gate/asset.toml
+msgid "Town walls and gate"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/town-walls-gate.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/town-walls-gate/asset.toml
+msgid "A stretch of medieval town walls with a wall walk and battlements, two round towers, and a gatehouse flanked by drum towers over an arched road gate."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/triumphal-arch.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/triumphal-arch/asset.toml
+msgid "Triumphal arch"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/triumphal-arch.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/triumphal-arch/asset.toml
+msgid "A monumental stone arch of about 50 m: a great central archway, engaged columns and relief panels on both faces, a cornice and an attic carrying a bronze chariot group."
+msgstr ""
+
+#. name of the asset core.europe-landmarks/war-memorial.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/war-memorial/asset.toml
+msgid "War memorial"
+msgstr ""
+
+#. description of the asset core.europe-landmarks/war-memorial.
+#: Assets/StreamingAssets/Packages/core.europe-landmarks/assets/war-memorial/asset.toml
+msgid "A stone memorial obelisk on a stepped plinth with bronze inscription plates and wreaths, in a small paved enclosure with bollards and chains."
+msgstr ""
+
+#. name of the asset core.europe-parks/allotments.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/allotments/asset.toml
+msgid "Allotments"
+msgstr ""
+
+#. description of the asset core.europe-parks/allotments.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/allotments/asset.toml
+msgid "Six allotment plots of 250 m² each on grass paths, with vegetable beds, sheds, water butts, bean poles, a compost bin and a small greenhouse, behind a hedge."
+msgstr ""
+
+#. name of the asset core.europe-parks/bandstand.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/bandstand/asset.toml
+msgid "Bandstand"
+msgstr ""
+
+#. description of the asset core.europe-parks/bandstand.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/bandstand/asset.toml
+msgid "An octagonal Victorian-style bandstand on a raised plinth, with slender iron columns, a railing and a pointed roof. 9 m across."
+msgstr ""
+
+#. name of the asset core.europe-parks/basketball-court.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/basketball-court/asset.toml
+msgid "Basketball court"
+msgstr ""
+
+#. description of the asset core.europe-parks/basketball-court.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/basketball-court/asset.toml
+msgid "An outdoor basketball court, 28 x 15 m within its lines, with keys, three-point arcs and two hoops."
+msgstr ""
+
+#. name of the asset core.europe-parks/five-a-side-pitch.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/five-a-side-pitch/asset.toml
+msgid "Five-a-side pitch"
+msgstr ""
+
+#. description of the asset core.europe-parks/five-a-side-pitch.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/five-a-side-pitch/asset.toml
+msgid "A small artificial-turf pitch in a fenced cage, 40 x 20 m, for five-a-side football in a neighbourhood park."
+msgstr ""
+
+#. name of the asset core.europe-parks/football-pitch.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/football-pitch/asset.toml
+msgid "Football pitch"
+msgstr ""
+
+#. description of the asset core.europe-parks/football-pitch.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/football-pitch/asset.toml
+msgid "A full-size grass football pitch, 105 x 68 m within its lines, with goals and a run-off, mown in stripes."
+msgstr ""
+
+#. description of the asset core.europe-parks/fountain.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/fountain/asset.toml
+msgid "A round stone fountain with a tiered centre and a jet of water, the heart of a square or a park. 8 m across."
+msgstr ""
+
+#. name of the asset core.europe-parks/park-gate.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/park-gate/asset.toml
+msgid "Park gates"
+msgstr ""
+
+#. description of the asset core.europe-parks/park-gate.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/park-gate/asset.toml
+msgid "A pair of iron park gates between stone piers, 4 m wide, open in the day and locked at night."
+msgstr ""
+
+#. name of the asset core.europe-parks/park-railing.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/park-railing/asset.toml
+msgid "Park railing"
+msgstr ""
+
+#. description of the asset core.europe-parks/park-railing.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/park-railing/asset.toml
+msgid "A 10 m length of park railing: iron bars with spear tops on a stone plinth, between posts with ball finials. 1.8 m high."
+msgstr ""
+
+#. description of the asset core.europe-parks/picnic-table.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/picnic-table/asset.toml
+msgid "A timber picnic table with its benches joined on, for six."
+msgstr ""
+
+#. description of the asset core.europe-parks/playground.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/playground/asset.toml
+msgid "A fenced children's playground on a safety surface: a two-seat swing, a roundabout, a slide, a climbing frame, a sandpit and benches for the parents. 20 x 15 m."
+msgstr ""
+
+#. name of the asset core.europe-parks/plaza-paving-granite.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-paving-granite/asset.toml
+msgid "Granite paving"
+msgstr ""
+
+#. description of the asset core.europe-parks/plaza-paving-granite.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-paving-granite/asset.toml
+msgid "A 10 x 10 m piece of square paving in light and dark granite slabs, laid in courses. Lay several to pave a square."
+msgstr ""
+
+#. name of the asset core.europe-parks/plaza-paving-wave.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-paving-wave/asset.toml
+msgid "Wave pavement"
+msgstr ""
+
+#. description of the asset core.europe-parks/plaza-paving-wave.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-paving-wave/asset.toml
+msgid "A 10 x 10 m piece of hand-laid stone pavement, white limestone with black basalt waves, in the manner of Portuguese squares and promenades."
+msgstr ""
+
+#. name of the asset core.europe-parks/plaza-planter-bench.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-planter-bench/asset.toml
+msgid "Planter bench"
+msgstr ""
+
+#. description of the asset core.europe-parks/plaza-planter-bench.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-planter-bench/asset.toml
+msgid "A square concrete planter with a young lime tree, timber seats along two sides. 3 x 3 m."
+msgstr ""
+
+#. name of the asset core.europe-parks/plaza-steps.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-steps/asset.toml
+msgid "Plaza steps"
+msgstr ""
+
+#. description of the asset core.europe-parks/plaza-steps.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/plaza-steps/asset.toml
+msgid "A 10 m flight of three granite steps between two levels of a square, 0.45 m in all."
+msgstr ""
+
+#. name of the asset core.europe-parks/pond.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/pond/asset.toml
+msgid "Park pond"
+msgstr ""
+
+#. description of the asset core.europe-parks/pond.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/pond/asset.toml
+msgid "An oval park pond 18 x 12 m with a stone edge, reeds at one end and water lilies."
+msgstr ""
+
+#. name of the asset core.europe-parks/pond-edge.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/pond-edge/asset.toml
+msgid "Pond edge"
+msgstr ""
+
+#. description of the asset core.europe-parks/pond-edge.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/pond-edge/asset.toml
+msgid "A 6 m straight stretch of pond or canal edge: a stone kerb, a strip of water and a clump of reeds. Lay several to edge a larger water."
+msgstr ""
+
+#. name of the asset core.europe-parks/skate-park.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/skate-park/asset.toml
+msgid "Skate park"
+msgstr ""
+
+#. description of the asset core.europe-parks/skate-park.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/skate-park/asset.toml
+msgid "A concrete skate park: two quarter pipes facing each other, a funbox, a pyramid, a ledge and a grind rail. 30 x 20 m."
+msgstr ""
+
+#. name of the asset core.europe-parks/tennis-court.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tennis-court/asset.toml
+msgid "Tennis court"
+msgstr ""
+
+#. description of the asset core.europe-parks/tennis-court.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tennis-court/asset.toml
+msgid "A hard tennis court, 23.77 x 10.97 m within its doubles lines, with its run-off, net and a 3 m wire fence."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-birch-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-birch-autumn/asset.toml
+msgid "Silver birch in autumn"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-birch-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-birch-autumn/asset.toml
+msgid "A white-barked silver birch. About 13 m, its leaves turned gold (in summer: core.europe-starter's Silver birch)."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-birch-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-birch-winter/asset.toml
+msgid "Silver birch in winter"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-birch-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-birch-winter/asset.toml
+msgid "A white-barked silver birch. About 13 m, bare, its white bark showing."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-cherry.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry/asset.toml
+msgid "Ornamental cherry"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-cherry.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry/asset.toml
+msgid "A spreading ornamental cherry, planted along streets and in parks for its spring blossom. About 8 m tall and as wide, in summer leaf."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-cherry-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry-autumn/asset.toml
+msgid "Ornamental cherry in autumn"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-cherry-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry-autumn/asset.toml
+msgid "A spreading ornamental cherry, planted along streets and in parks for its spring blossom. About 8 m tall and as wide, its leaves turned red."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-cherry-blossom.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry-blossom/asset.toml
+msgid "Ornamental cherry in blossom"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-cherry-blossom.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry-blossom/asset.toml
+msgid "A spreading ornamental cherry, planted along streets and in parks for its spring blossom. About 8 m tall and as wide, covered in pink blossom in spring."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-cherry-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry-winter/asset.toml
+msgid "Ornamental cherry in winter"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-cherry-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cherry-winter/asset.toml
+msgid "A spreading ornamental cherry, planted along streets and in parks for its spring blossom. About 8 m tall and as wide, bare."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-cypress-row.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cypress-row/asset.toml
+msgid "Row of cypresses"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-cypress-row.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-cypress-row/asset.toml
+msgid "Three tall Italian cypresses 4 m apart, as they line cemetery walks and country drives in the south. About 16 m."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-date-palm.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-date-palm/asset.toml
+msgid "Canary date palm"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-date-palm.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-date-palm/asset.toml
+msgid "A stout palm with a thick trunk and a great crown of arching fronds, on southern promenades and squares. About 12 m."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-fan-palm.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-fan-palm/asset.toml
+msgid "Fan palm"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-fan-palm.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-fan-palm/asset.toml
+msgid "A tall, slender fan palm with a small round head, lining seafront avenues. About 15 m."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-horse-chestnut.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-horse-chestnut/asset.toml
+msgid "Horse chestnut"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-horse-chestnut.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-horse-chestnut/asset.toml
+msgid "A broad horse chestnut on heavy limbs, the park and school-yard tree. About 20 m, in leaf and in flower."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-horse-chestnut-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-horse-chestnut-autumn/asset.toml
+msgid "Horse chestnut in autumn"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-horse-chestnut-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-horse-chestnut-autumn/asset.toml
+msgid "A broad horse chestnut on heavy limbs, the park and school-yard tree. About 20 m, its leaves turned orange and brown."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-horse-chestnut-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-horse-chestnut-winter/asset.toml
+msgid "Horse chestnut in winter"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-horse-chestnut-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-horse-chestnut-winter/asset.toml
+msgid "A broad horse chestnut on heavy limbs, the park and school-yard tree. About 20 m, bare."
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-lime.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-lime/asset.toml
+msgid "A tall common lime with a dense oval crown, the avenue tree of northern Europe. About 22 m, in summer leaf."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-lime-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-lime-autumn/asset.toml
+msgid "Lime tree in autumn"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-lime-autumn.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-lime-autumn/asset.toml
+msgid "A tall common lime with a dense oval crown, the avenue tree of northern Europe. About 22 m, its leaves turned yellow."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-lime-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-lime-winter/asset.toml
+msgid "Lime tree in winter"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-lime-winter.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-lime-winter/asset.toml
+msgid "A tall common lime with a dense oval crown, the avenue tree of northern Europe. About 22 m, bare."
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-olive.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-olive/asset.toml
+msgid "A gnarled old olive with a silvery crown, in Mediterranean squares and gardens. About 6 m."
+msgstr ""
+
+#. name of the asset core.europe-parks/tree-umbrella-pine-old.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-umbrella-pine-old/asset.toml
+msgid "Old umbrella pine"
+msgstr ""
+
+#. description of the asset core.europe-parks/tree-umbrella-pine-old.
+#: Assets/StreamingAssets/Packages/core.europe-parks/assets/tree-umbrella-pine-old/asset.toml
+msgid "A centuries-old umbrella pine on two leaning trunks, its flat crown 20 m across, the landmark of a Mediterranean park. About 18 m."
+msgstr ""
+
+#. name of the asset core.europe-people/rider-commuter.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/rider-commuter/asset.toml
+msgid "Cyclist in a jacket"
+msgstr ""
+
+#. description of the asset core.europe-people/rider-commuter.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/rider-commuter/asset.toml
+msgid "A commuter of 1.75 m in a navy jacket and grey trousers, riding the town bicycle."
+msgstr ""
+
+#. name of the asset core.europe-people/rider-helmet.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/rider-helmet/asset.toml
+msgid "Cyclist with a helmet"
+msgstr ""
+
+#. description of the asset core.europe-people/rider-helmet.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/rider-helmet/asset.toml
+msgid "A cyclist of 1.70 m in an orange jacket, black leggings and a white helmet."
+msgstr ""
+
+#. name of the asset core.europe-people/rider-summer.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/rider-summer/asset.toml
+msgid "Cyclist in summer clothes"
+msgstr ""
+
+#. description of the asset core.europe-people/rider-summer.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/rider-summer/asset.toml
+msgid "A cyclist of 1.66 m in a white T-shirt and denim shorts, riding upright."
+msgstr ""
+
+#. name of the asset core.europe-people/seated-bench.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/seated-bench/asset.toml
+msgid "Person sitting"
+msgstr ""
+
+#. description of the asset core.europe-people/seated-bench.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/seated-bench/asset.toml
+msgid "A man of 1.76 m sitting on a bench seat (0.49 m), hands on his knees."
+msgstr ""
+
+#. name of the asset core.europe-people/seated-reading.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/seated-reading/asset.toml
+msgid "Person reading on a bench"
+msgstr ""
+
+#. description of the asset core.europe-people/seated-reading.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/seated-reading/asset.toml
+msgid "A woman of 1.64 m sitting on a bench seat (0.49 m), reading a book."
+msgstr ""
+
+#. name of the asset core.europe-people/waiting-older.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/waiting-older/asset.toml
+msgid "Older woman waiting"
+msgstr ""
+
+#. description of the asset core.europe-people/waiting-older.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/waiting-older/asset.toml
+msgid "An older woman of 1.60 m in a purple coat with a shopping trolley, standing still."
+msgstr ""
+
+#. name of the asset core.europe-people/waiting-phone.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/waiting-phone/asset.toml
+msgid "Person looking at a phone"
+msgstr ""
+
+#. description of the asset core.europe-people/waiting-phone.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/waiting-phone/asset.toml
+msgid "A man of 1.78 m standing still in a green jacket, looking at his phone."
+msgstr ""
+
+#. name of the asset core.europe-people/waiting-standing.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/waiting-standing/asset.toml
+msgid "Person waiting"
+msgstr ""
+
+#. description of the asset core.europe-people/waiting-standing.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/waiting-standing/asset.toml
+msgid "A woman of 1.70 m standing still in a red coat with a shoulder bag, as at a stop."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-backpack.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-backpack/asset.toml
+msgid "Student with a backpack"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-backpack.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-backpack/asset.toml
+msgid "A young woman of 1.64 m in a sky-blue jacket and jeans, a backpack on her back."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-business.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-business/asset.toml
+msgid "Man in a suit with a briefcase"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-business.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-business/asset.toml
+msgid "A man of 1.85 m in a dark suit, carrying a briefcase."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-child.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-child/asset.toml
+msgid "Child"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-child.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-child/asset.toml
+msgid "A child of 1.20 m in an orange top and blue shorts, walking."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-man-casual.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-man-casual/asset.toml
+msgid "Man in a T-shirt and jeans"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-man-casual.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-man-casual/asset.toml
+msgid "A man of 1.76 m in a red T-shirt and jeans, walking."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-man-coat.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-man-coat/asset.toml
+msgid "Man in a winter coat"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-man-coat.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-man-coat/asset.toml
+msgid "A man of 1.80 m in a long navy coat and dark trousers, walking."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-man-tall.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-man-tall/asset.toml
+msgid "Tall man in a hoodie"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-man-tall.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-man-tall/asset.toml
+msgid "A man of 1.90 m in a grey hoodie and olive trousers, walking."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-older-stick.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-older-stick/asset.toml
+msgid "Older man with a walking stick"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-older-stick.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-older-stick/asset.toml
+msgid "An older man of 1.70 m in a camel jacket and a flat cap, a little stooped, walking with a stick."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-pushchair.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-pushchair/asset.toml
+msgid "Parent with a pushchair"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-pushchair.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-pushchair/asset.toml
+msgid "A man of 1.78 m pushing a pushchair: his hands on the handle, its wheels turning."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-shopping-bag.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-shopping-bag/asset.toml
+msgid "Woman with a shopping bag"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-shopping-bag.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-shopping-bag/asset.toml
+msgid "A woman of 1.72 m in a burgundy coat, carrying a canvas shopping bag."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-teen.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-teen/asset.toml
+msgid "Teenager in a cap"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-teen.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-teen/asset.toml
+msgid "A teenager of 1.62 m in a purple hoodie, a cap and black jeans, walking."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-wheelchair.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-wheelchair/asset.toml
+msgid "Wheelchair user"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-wheelchair.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-wheelchair/asset.toml
+msgid "A woman in a manual wheelchair, 1.30 m tall seated; the big wheels turn as she goes."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-woman-dress.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-woman-dress/asset.toml
+msgid "Woman in a summer dress"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-woman-dress.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-woman-dress/asset.toml
+msgid "A woman of 1.66 m in a short-sleeved dress and white trainers, walking."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-woman-short.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-woman-short/asset.toml
+msgid "Woman in a raincoat"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-woman-short.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-woman-short/asset.toml
+msgid "A woman of 1.55 m in a green raincoat and blue trousers, walking."
+msgstr ""
+
+#. name of the asset core.europe-people/walker-woman-trousers.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-woman-trousers/asset.toml
+msgid "Woman in a jacket and trousers"
+msgstr ""
+
+#. description of the asset core.europe-people/walker-woman-trousers.
+#: Assets/StreamingAssets/Packages/core.europe-people/assets/walker-woman-trousers/asset.toml
+msgid "A woman of 1.68 m in a mustard jacket and black trousers, hair in a bun, walking."
+msgstr ""
+
+#. name of the asset core.europe-ports/container-block.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/container-block/asset.toml
+msgid "Container block"
+msgstr ""
+
+#. description of the asset core.europe-ports/container-block.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/container-block/asset.toml
+msgid "A yard block of forty-foot containers, three long, five rows wide and up to four high, as straddle carriers and gantry cranes stack them."
+msgstr ""
+
+#. name of the asset core.europe-ports/container-crane.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/container-crane/asset.toml
+msgid "Container crane"
+msgstr ""
+
+#. description of the asset core.europe-ports/container-crane.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/container-crane/asset.toml
+msgid "A ship-to-shore container crane on a 30.5 m rail gauge: a portal over the quay lanes, a 38 m boom over the berth for feeder ships, a trolley with the driver's cab and the spreader. The boom lifts when the crane is idle."
+msgstr ""
+
+#. name of the asset core.europe-ports/container-row.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/container-row/asset.toml
+msgid "Container row"
+msgstr ""
+
+#. description of the asset core.europe-ports/container-row.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/container-row/asset.toml
+msgid "A short row of twenty-foot containers stacked two high, for a quay corner, a depot or a factory yard."
+msgstr ""
+
+#. name of the asset core.europe-ports/ferry-terminal.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/ferry-terminal/asset.toml
+msgid "Ferry terminal"
+msgstr ""
+
+#. description of the asset core.europe-ports/ferry-terminal.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/ferry-terminal/asset.toml
+msgid "A two-storey passenger terminal with ticket hall and waiting room, glazed towards the berth, and an enclosed walkway on columns to the ship's side door 10 m up."
+msgstr ""
+
+#. name of the asset core.europe-ports/harbour-crane.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/harbour-crane/asset.toml
+msgid "Harbour crane"
+msgstr ""
+
+#. description of the asset core.europe-ports/harbour-crane.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/harbour-crane/asset.toml
+msgid "A level-luffing harbour crane on a 10.5 m gauge portal for general cargo and bulk: the superstructure turns on its slewing ring and the lattice jib luffs in and out."
+msgstr ""
+
+#. name of the asset core.europe-ports/lighthouse.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/lighthouse/asset.toml
+msgid "Lighthouse"
+msgstr ""
+
+#. description of the asset core.europe-ports/lighthouse.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/lighthouse/asset.toml
+msgid "A 25 m harbour lighthouse: a white tapered tower with a red band, a gallery and lantern, and the old keeper's cottage at its foot."
+msgstr ""
+
+#. name of the asset core.europe-ports/linkspan.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/linkspan/asset.toml
+msgid "Ro-ro linkspan"
+msgstr ""
+
+#. description of the asset core.europe-ports/linkspan.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/linkspan/asset.toml
+msgid "A 28 m vehicle ramp for roll-on roll-off ferries, two lanes wide, hinged at the shore and hung from a lifting gantry at its seaward end so it meets the ship's stern door at any tide."
+msgstr ""
+
+#. name of the asset core.europe-ports/marina-pontoon.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/marina-pontoon/asset.toml
+msgid "Marina pontoon"
+msgstr ""
+
+#. description of the asset core.europe-ports/marina-pontoon.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/marina-pontoon/asset.toml
+msgid "A floating pontoon for leisure boats: a 40 m walkway on guide piles with six finger berths of 10 m, cleats and a hinged gangway up to the quay."
+msgstr ""
+
+#. name of the asset core.europe-ports/mooring-bollard.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/mooring-bollard/asset.toml
+msgid "Mooring bollard"
+msgstr ""
+
+#. description of the asset core.europe-ports/mooring-bollard.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/mooring-bollard/asset.toml
+msgid "A cast-iron bollard on a base plate, for a ship's mooring lines."
+msgstr ""
+
+#. name of the asset core.europe-ports/quay-section.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/quay-section/asset.toml
+msgid "Quay section"
+msgstr ""
+
+#. description of the asset core.europe-ports/quay-section.
+#: Assets/StreamingAssets/Packages/core.europe-ports/assets/quay-section/asset.toml
+msgid "A 50 m section of concrete quay: a deck for cargo handling, the rails of a container crane, mooring bollards and fenders, and the quay wall going 14 m down to the berth."
+msgstr ""
+
+#. name of the asset core.europe-railways/buffer-stop.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/buffer-stop/asset.toml
+msgid "Buffer stop"
+msgstr ""
+
+#. description of the asset core.europe-railways/buffer-stop.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/buffer-stop/asset.toml
+msgid "The end of a track: 10 m of rails ending at a friction buffer stop with its red-and-white beam, two buffers and a red lamp."
+msgstr ""
+
+#. name of the asset core.europe-railways/footbridge.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/footbridge/asset.toml
+msgid "Footbridge"
+msgstr ""
+
+#. description of the asset core.europe-railways/footbridge.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/footbridge/asset.toml
+msgid "A steel footbridge over two electrified tracks, its deck 7 m up behind lattice sides, with a stair at each end."
+msgstr ""
+
+#. name of the asset core.europe-railways/freight-sidings.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/freight-sidings/asset.toml
+msgid "Freight sidings"
+msgstr ""
+
+#. description of the asset core.europe-railways/freight-sidings.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/freight-sidings/asset.toml
+msgid "Four sidings 120 m long, 4.75 m apart, for sorting and holding goods wagons, each ending at a buffer stop, with a floodlight mast to work them at night."
+msgstr ""
+
+#. name of the asset core.europe-railways/goods-shed.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/goods-shed/asset.toml
+msgid "Goods shed"
+msgstr ""
+
+#. description of the asset core.europe-railways/goods-shed.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/goods-shed/asset.toml
+msgid "A 40 m goods shed with a loading platform at wagon-floor height on the track side, a canopy over it and roller doors on the road side, with its siding."
+msgstr ""
+
+#. name of the asset core.europe-railways/level-crossing.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/level-crossing/asset.toml
+msgid "Level crossing"
+msgstr ""
+
+#. description of the asset core.europe-railways/level-crossing.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/level-crossing/asset.toml
+msgid "A road crossing two tracks on rubber panels, with automatic half barriers that close the right-hand lane of each approach, red flashing lights and the St Andrew's cross on each side."
+msgstr ""
+
+#. name of the asset core.europe-railways/rail-signal.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/rail-signal/asset.toml
+msgid "Rail signal"
+msgstr ""
+
+#. description of the asset core.europe-railways/rail-signal.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/rail-signal/asset.toml
+msgid "A three-aspect colour-light main signal on its post, green, yellow and red, with the backboard, a ladder and a number plate, facing the trains that come up to it."
+msgstr ""
+
+#. name of the asset core.europe-railways/shunting-signal.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/shunting-signal/asset.toml
+msgid "Shunting signal"
+msgstr ""
+
+#. description of the asset core.europe-railways/shunting-signal.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/shunting-signal/asset.toml
+msgid "A dwarf ground signal beside the track for shunting moves: white and red lamps in a low black case."
+msgstr ""
+
+#. name of the asset core.europe-railways/signal-box.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/signal-box/asset.toml
+msgid "Signal box"
+msgstr ""
+
+#. description of the asset core.europe-railways/signal-box.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/signal-box/asset.toml
+msgid "A two-storey brick signal box beside the line: the operating floor upstairs, glazed on three sides for a view of the tracks, with its outside stair."
+msgstr ""
+
+#. name of the asset core.europe-railways/signal-gantry.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/signal-gantry/asset.toml
+msgid "Signal gantry"
+msgstr ""
+
+#. description of the asset core.europe-railways/signal-gantry.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/signal-gantry/asset.toml
+msgid "A steel gantry over two tracks carrying a colour-light signal over each, with a walkway, clear of the overhead wires."
+msgstr ""
+
+#. name of the asset core.europe-railways/train-depot.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/train-depot/asset.toml
+msgid "Train depot"
+msgstr ""
+
+#. description of the asset core.europe-railways/train-depot.
+#: Assets/StreamingAssets/Packages/core.europe-railways/assets/train-depot/asset.toml
+msgid "A three-road maintenance shed 120 m long for multiple units and locomotives: inspection pits between the rails, roof lights along the ridge and open ends where the trains run in."
+msgstr ""
+
+#. name of the asset core.europe-services/campus-research-block.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/campus-research-block/asset.toml
+msgid "Campus research block"
+msgstr ""
+
+#. description of the asset core.europe-services/campus-research-block.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/campus-research-block/asset.toml
+msgid "A four-storey research block of laboratories and offices around a planted courtyard, with a glazed atrium."
+msgstr ""
+
+#. name of the asset core.europe-services/care-home.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/care-home/asset.toml
+msgid "Care home"
+msgstr ""
+
+#. description of the asset core.europe-services/care-home.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/care-home/asset.toml
+msgid "A three-storey care home of about 90 rooms around a sheltered garden, with balconies and a day room."
+msgstr ""
+
+#. name of the asset core.europe-services/cemetery.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/cemetery/asset.toml
+msgid "Cemetery"
+msgstr ""
+
+#. description of the asset core.europe-services/cemetery.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/cemetery/asset.toml
+msgid "A walled town cemetery with rows of graves, gravel paths, cypresses and a small chapel at the end of the main avenue."
+msgstr ""
+
+#. name of the asset core.europe-services/courthouse.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/courthouse/asset.toml
+msgid "Courthouse"
+msgstr ""
+
+#. description of the asset core.europe-services/courthouse.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/courthouse/asset.toml
+msgid "A neoclassical three-storey courthouse with a columned portico and pediment, broad steps and courtrooms either side of a central hall."
+msgstr ""
+
+#. name of the asset core.europe-services/fire-station-large.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/fire-station-large/asset.toml
+msgid "Main fire station"
+msgstr ""
+
+#. description of the asset core.europe-services/fire-station-large.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/fire-station-large/asset.toml
+msgid "A city's main fire station: six engine bays, a four-storey wing for crews and control, a drill tower and a wide apron."
+msgstr ""
+
+#. name of the asset core.europe-services/fire-station-small.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/fire-station-small/asset.toml
+msgid "Volunteer fire station"
+msgstr ""
+
+#. description of the asset core.europe-services/fire-station-small.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/fire-station-small/asset.toml
+msgid "A small two-bay fire station for a village or suburb, with a clubroom above the bays and a hose-drying tower."
+msgstr ""
+
+#. name of the asset core.europe-services/medical-clinic.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/medical-clinic/asset.toml
+msgid "Medical clinic"
+msgstr ""
+
+#. description of the asset core.europe-services/medical-clinic.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/medical-clinic/asset.toml
+msgid "A two-storey outpatient clinic with consulting rooms, imaging and a covered drop-off."
+msgstr ""
+
+#. name of the asset core.europe-services/modern-church.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/modern-church/asset.toml
+msgid "Modern church"
+msgstr ""
+
+#. description of the asset core.europe-services/modern-church.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/modern-church/asset.toml
+msgid "A post-war parish church in brick and concrete: a tall nave under a steep single-pitch roof, a free-standing bell tower and a forecourt."
+msgstr ""
+
+#. name of the asset core.europe-services/mosque.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/mosque/asset.toml
+msgid "Mosque"
+msgstr ""
+
+#. description of the asset core.europe-services/mosque.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/mosque/asset.toml
+msgid "A community mosque for about 600: a square prayer hall under a central dome, a slender minaret and an arcaded courtyard with an ablution fountain."
+msgstr ""
+
+#. name of the asset core.europe-services/pharmacy.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/pharmacy/asset.toml
+msgid "Pharmacy"
+msgstr ""
+
+#. description of the asset core.europe-services/pharmacy.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/pharmacy/asset.toml
+msgid "A single-storey high-street pharmacy with a glazed shopfront, an awning and the green cross sign."
+msgstr ""
+
+#. name of the asset core.europe-services/police-headquarters.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/police-headquarters/asset.toml
+msgid "Police headquarters"
+msgstr ""
+
+#. description of the asset core.europe-services/police-headquarters.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/police-headquarters/asset.toml
+msgid "A city police headquarters: a seven-storey office slab on a two-storey podium with a garage, a public hall, a helipad and a radio mast."
+msgstr ""
+
+#. name of the asset core.europe-services/police-post.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/police-post/asset.toml
+msgid "Neighbourhood police post"
+msgstr ""
+
+#. description of the asset core.europe-services/police-post.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/police-post/asset.toml
+msgid "A small two-storey police post for a neighbourhood or a small town, with a public counter and a blue light over the door."
+msgstr ""
+
+#. name of the asset core.europe-services/post-office.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/post-office/asset.toml
+msgid "Post office"
+msgstr ""
+
+#. description of the asset core.europe-services/post-office.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/post-office/asset.toml
+msgid "A two-storey post office with a public counter hall on the street and a sorting yard with loading bays behind."
+msgstr ""
+
+#. name of the asset core.europe-services/prison.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/prison/asset.toml
+msgid "Prison"
+msgstr ""
+
+#. description of the asset core.europe-services/prison.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/prison/asset.toml
+msgid "A walled prison for about 400: three cell blocks, workshops, an exercise yard, watchtowers at the corners and a gatehouse."
+msgstr ""
+
+#. description of the asset core.europe-services/secondary-school.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/secondary-school/asset.toml
+msgid "A three-storey secondary school for about 900 pupils: a long classroom wing, a science wing, a gym and a sports court."
+msgstr ""
+
+#. name of the asset core.europe-services/small-chapel.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/small-chapel/asset.toml
+msgid "Small chapel"
+msgstr ""
+
+#. description of the asset core.europe-services/small-chapel.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/small-chapel/asset.toml
+msgid "A small whitewashed chapel with a bell gable over the door, for a village, a hillside or a quiet corner of town."
+msgstr ""
+
+#. name of the asset core.europe-services/synagogue.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/synagogue/asset.toml
+msgid "Synagogue"
+msgstr ""
+
+#. description of the asset core.europe-services/synagogue.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/synagogue/asset.toml
+msgid "A synagogue for about 300 with a tall hall, a gabled front between two towers under small domes, and a round window over the doors."
+msgstr ""
+
+#. name of the asset core.europe-services/university-faculty.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/university-faculty/asset.toml
+msgid "University faculty"
+msgstr ""
+
+#. description of the asset core.europe-services/university-faculty.
+#: Assets/StreamingAssets/Packages/core.europe-services/assets/university-faculty/asset.toml
+msgid "A five-storey faculty building with offices and seminar rooms, a glass entrance hall and a raked lecture theatre for about 400."
+msgstr ""
+
 #. name of the asset core.europe-signs/ahead-only.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/ahead-only/asset.toml
 msgid "Ahead only"
@@ -9281,6 +10458,16 @@ msgstr ""
 #. description of the asset core.europe-signs/give-way.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/give-way/asset.toml
 msgid "A white triangle, point down, with a red border: give way to traffic on the road ahead."
+msgstr ""
+
+#. name of the asset core.europe-signs/keep-left.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/keep-left/asset.toml
+msgid "Keep left"
+msgstr ""
+
+#. description of the asset core.europe-signs/keep-left.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/keep-left/asset.toml
+msgid "A white arrow pointing down to the left on a blue disc: pass on the left of an island, the usual island sign where traffic drives on the left."
 msgstr ""
 
 #. name of the asset core.europe-signs/keep-right.
@@ -9381,6 +10568,16 @@ msgstr ""
 #. description of the asset core.europe-signs/roundabout.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/roundabout/asset.toml
 msgid "Three white arrows chasing round on a blue disc: a roundabout, go round anticlockwise."
+msgstr ""
+
+#. name of the asset core.europe-signs/roundabout-lh.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/roundabout-lh/asset.toml
+msgid "Roundabout (left-hand traffic)"
+msgstr ""
+
+#. description of the asset core.europe-signs/roundabout-lh.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/roundabout-lh/asset.toml
+msgid "Three white arrows chasing clockwise on a blue disc: a roundabout where traffic drives on the left, go round clockwise."
 msgstr ""
 
 #. name of the asset core.europe-signs/speed-limit-100.
@@ -9546,6 +10743,16 @@ msgstr ""
 #. description of the asset core.europe-signs/warning-roundabout.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-roundabout/asset.toml
 msgid "A warning triangle with three arrows chasing round a circle."
+msgstr ""
+
+#. name of the asset core.europe-signs/warning-roundabout-lh.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-roundabout-lh/asset.toml
+msgid "Roundabout ahead (left-hand traffic)"
+msgstr ""
+
+#. description of the asset core.europe-signs/warning-roundabout-lh.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-roundabout-lh/asset.toml
+msgid "A warning triangle with three arrows chasing clockwise round a circle, where traffic drives on the left."
 msgstr ""
 
 #. name of the asset core.europe-signs/warning-traffic-signals.
@@ -10390,6 +11597,16 @@ msgstr ""
 msgid "An 18 m bendy bus for busy routes."
 msgstr ""
 
+#. name of the asset core.europe-vehicles/articulated-bus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/articulated-bus-lh/asset.toml
+msgid "Articulated bus (left-hand traffic)"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/articulated-bus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/articulated-bus-lh/asset.toml
+msgid "An 18 m bendy bus for busy routes. Doors on the left, for driving on the left."
+msgstr ""
+
 #. name of the asset core.europe-vehicles/articulated-lorry.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/articulated-lorry/asset.toml
 msgid "Articulated lorry"
@@ -10418,6 +11635,16 @@ msgstr ""
 #. description of the asset core.europe-vehicles/city-bus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/city-bus/asset.toml
 msgid "A 12 m low-floor city bus."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/city-bus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/city-bus-lh/asset.toml
+msgid "City bus (left-hand traffic)"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/city-bus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/city-bus-lh/asset.toml
+msgid "A 12 m low-floor city bus. Doors on the left, for driving on the left."
 msgstr ""
 
 #. name of the asset core.europe-vehicles/coach.
@@ -10478,6 +11705,16 @@ msgstr ""
 #. description of the asset core.europe-vehicles/electric-midibus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus/asset.toml
 msgid "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/electric-midibus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus-lh/asset.toml
+msgid "Electric midibus (left-hand traffic)"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/electric-midibus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/electric-midibus-lh/asset.toml
+msgid "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets. Doors on the left, for driving on the left."
 msgstr ""
 
 #. description of the asset core.europe-vehicles/electric-minibus.
@@ -10738,6 +11975,401 @@ msgstr ""
 #. description of the asset core.europe-vehicles/trolleybus.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/trolleybus/asset.toml
 msgid "A 12 m electric bus fed by two poles from overhead wires."
+msgstr ""
+
+#. name of the asset core.europe-vehicles/trolleybus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/trolleybus-lh/asset.toml
+msgid "Trolleybus (left-hand traffic)"
+msgstr ""
+
+#. description of the asset core.europe-vehicles/trolleybus-lh.
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/trolleybus-lh/asset.toml
+msgid "A 12 m electric bus fed by two poles from overhead wires. Doors on the left, for driving on the left."
+msgstr ""
+
+#. name of the asset core.europe-waste/clothes-bank.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/clothes-bank/asset.toml
+msgid "Clothes bank"
+msgstr ""
+
+#. description of the asset core.europe-waste/clothes-bank.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/clothes-bank/asset.toml
+msgid "A steel collection bank for clothes, shoes and household textiles, with a pull-down chute."
+msgstr ""
+
+#. name of the asset core.europe-waste/communal-bin.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/communal-bin/asset.toml
+msgid "Communal bin"
+msgstr ""
+
+#. description of the asset core.europe-waste/communal-bin.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/communal-bin/asset.toml
+msgid "An 1100-litre four-wheeled steel bin with a domed lid, for blocks of flats and shops."
+msgstr ""
+
+#. name of the asset core.europe-waste/composting-site.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/composting-site/asset.toml
+msgid "Composting site"
+msgstr ""
+
+#. description of the asset core.europe-waste/composting-site.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/composting-site/asset.toml
+msgid "An open-air composting pad for garden and food waste: long turned windrows, a shredder, a covered bay where the compost matures and a drainage lagoon."
+msgstr ""
+
+#. name of the asset core.europe-waste/hooklift-container.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/hooklift-container/asset.toml
+msgid "Hooklift container"
+msgstr ""
+
+#. description of the asset core.europe-waste/hooklift-container.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/hooklift-container/asset.toml
+msgid "A 30 m³ open roll-on, roll-off container of the kind recycling centres fill with rubble, wood or green waste and lorries carry away on a hook."
+msgstr ""
+
+#. name of the asset core.europe-waste/landfill.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/landfill/asset.toml
+msgid "Landfill"
+msgstr ""
+
+#. description of the asset core.europe-waste/landfill.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/landfill/asset.toml
+msgid "A lined landfill: a capped and grassed cell, the active cell where lorries tip and a compactor spreads the waste, a weighbridge and site office at the gate, a leachate tank and a gas flare."
+msgstr ""
+
+#. name of the asset core.europe-waste/litter-bin-dual.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/litter-bin-dual/asset.toml
+msgid "Recycling litter bin"
+msgstr ""
+
+#. description of the asset core.europe-waste/litter-bin-dual.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/litter-bin-dual/asset.toml
+msgid "A street litter bin in two halves under one rain hood: grey for general waste and yellow for bottles and cans."
+msgstr ""
+
+#. name of the asset core.europe-waste/materials-recovery-facility.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/materials-recovery-facility/asset.toml
+msgid "Materials recovery facility"
+msgstr ""
+
+#. description of the asset core.europe-waste/materials-recovery-facility.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/materials-recovery-facility/asset.toml
+msgid "A sorting plant for mixed recycling: a tipping hall and sorting shed with its conveyor, a two-storey office, and bales of paper, plastic and cans stacked in the yard for collection."
+msgstr ""
+
+#. name of the asset core.europe-waste/recycling-centre.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/recycling-centre/asset.toml
+msgid "Household recycling centre"
+msgstr ""
+
+#. description of the asset core.europe-waste/recycling-centre.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/recycling-centre/asset.toml
+msgid "A drop-off site where people bring bulky and sorted waste by car: a raised deck to tip from, a row of open containers below it, a covered bay for paint and batteries, bottle and clothes banks and a site cabin."
+msgstr ""
+
+#. name of the asset core.europe-waste/recycling-point.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/recycling-point/asset.toml
+msgid "Recycling point"
+msgstr ""
+
+#. description of the asset core.europe-waste/recycling-point.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/recycling-point/asset.toml
+msgid "Four side-loading street containers in a row on a paved bay: green for glass, blue for paper, yellow for packaging and brown for food and garden waste."
+msgstr ""
+
+#. name of the asset core.europe-waste/refuse-depot.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/refuse-depot/asset.toml
+msgid "Refuse depot"
+msgstr ""
+
+#. description of the asset core.europe-waste/refuse-depot.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/refuse-depot/asset.toml
+msgid "The depot the refuse lorries run from: a garage with six bays and a workshop, a wash bay, a fuel island, parking for the fleet and the crews' office."
+msgstr ""
+
+#. name of the asset core.europe-waste/transfer-station.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/transfer-station/asset.toml
+msgid "Waste transfer station"
+msgstr ""
+
+#. description of the asset core.europe-waste/transfer-station.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/transfer-station/asset.toml
+msgid "Where refuse lorries tip their loads to be pushed into big bulk trailers for the long haul to a landfill or plant: an open-fronted tipping hall with a push wall, a loading tunnel below it, a weighbridge and an office cabin."
+msgstr ""
+
+#. name of the asset core.europe-waste/underground-containers.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/underground-containers/asset.toml
+msgid "Underground containers"
+msgstr ""
+
+#. description of the asset core.europe-waste/underground-containers.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/underground-containers/asset.toml
+msgid "Three underground waste containers under a paved platform: only their steel inlet columns show, colour-banded for glass, paper and packaging; the 3 m³ containers sit in concrete pits below."
+msgstr ""
+
+#. name of the asset core.europe-waste/wheelie-bin.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/wheelie-bin/asset.toml
+msgid "Wheelie bin"
+msgstr ""
+
+#. description of the asset core.europe-waste/wheelie-bin.
+#: Assets/StreamingAssets/Packages/core.europe-waste/assets/wheelie-bin/asset.toml
+msgid "A 240-litre two-wheeled household bin, grey with a green lid, set out at the kerb on collection day."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/cafe-row.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/cafe-row/asset.toml
+msgid "Row of cafés and restaurants"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/cafe-row.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/cafe-row/asset.toml
+msgid "Three small cafés and restaurants side by side under awnings, with tables out front and three flats above, for town centres."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/concrete-plant.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/concrete-plant/asset.toml
+msgid "Concrete plant"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/concrete-plant.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/concrete-plant/asset.toml
+msgid "A ready-mixed concrete plant: a batching tower, cement silos, aggregate bins fed by a conveyor, and mixer lorries loading."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/covered-market.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/covered-market/asset.toml
+msgid "Covered market"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/covered-market.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/covered-market/asset.toml
+msgid "A modern covered market under a shell roof of folded concrete, open at the ends, with stalls for fruit, fish and meat."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/coworking-warehouse.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/coworking-warehouse/asset.toml
+msgid "Coworking in an old warehouse"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/coworking-warehouse.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/coworking-warehouse/asset.toml
+msgid "A three-storey brick warehouse turned into shared offices: steel-framed windows, a glass extension on the roof and a café at the door."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/dairy-farm.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/dairy-farm/asset.toml
+msgid "Dairy farm"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/dairy-farm.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/dairy-farm/asset.toml
+msgid "A dairy with a free-stall cow barn, a milking parlour, a silage clamp and a round slurry store."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/ev-charging-hub.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/ev-charging-hub/asset.toml
+msgid "EV charging hub"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/ev-charging-hub.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/ev-charging-hub/asset.toml
+msgid "Twelve fast-charging bays under a solar roof, with a small lounge and toilets for drivers waiting for their cars to charge."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/factory-chimneys.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/factory-chimneys/asset.toml
+msgid "Factory with chimneys"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/factory-chimneys.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/factory-chimneys/asset.toml
+msgid "A brick and steel manufacturing hall with a boiler house and two tall chimneys, the works of a textile, paper or ceramics firm."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/food-plant.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/food-plant/asset.toml
+msgid "Food processing plant"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/food-plant.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/food-plant/asset.toml
+msgid "A white-clad food factory with a cold store, steam vents, milk or juice silos and a tanker bay, for a dairy, brewery or cannery."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/garden-centre.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/garden-centre/asset.toml
+msgid "Garden centre"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/garden-centre.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/garden-centre/asset.toml
+msgid "A garden centre: a glazed sales hall, a covered plant area and rows of shrubs and trees outside."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/harbour-warehouses.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/harbour-warehouses/asset.toml
+msgid "Harbour-side warehouses"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/harbour-warehouses.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/harbour-warehouses/asset.toml
+msgid "A four-storey brick warehouse block of a working harbour, with loading doors on every floor, hoists under the gables and a crane on the quay."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/hotel-midrise.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/hotel-midrise/asset.toml
+msgid "Mid-rise hotel"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/hotel-midrise.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/hotel-midrise/asset.toml
+msgid "A five-storey city hotel of about 110 rooms with a restaurant on the ground floor, ribbon windows and a roof terrace."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/hotel-small.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/hotel-small/asset.toml
+msgid "Small hotel"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/hotel-small.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/hotel-small/asset.toml
+msgid "A four-storey hotel of about 40 rooms in cream render with a glazed lobby and a canopy over the door."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/office-headquarters.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/office-headquarters/asset.toml
+msgid "Glass headquarters"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/office-headquarters.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/office-headquarters/asset.toml
+msgid "A four-storey headquarters of glass and white fins around a planted atrium, with a cantilevered entrance and bike parking."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/office-midrise.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/office-midrise/asset.toml
+msgid "Mid-rise office block"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/office-midrise.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/office-midrise/asset.toml
+msgid "A six-storey office block of about 300 workplaces with bands of windows, a stone base and two levels of parking below."
+msgstr ""
+
+#. description of the asset core.europe-workplaces/office-small.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/office-small/asset.toml
+msgid "A three-storey office building in red brick with large windows, for an accountant, an architect or a few start-ups."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/olive-mill.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/olive-mill/asset.toml
+msgid "Olive grove and mill"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/olive-mill.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/olive-mill/asset.toml
+msgid "An olive mill in stone with a press hall, oil store and shop, among the first rows of old olive trees."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/orchard-packhouse.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/orchard-packhouse/asset.toml
+msgid "Orchard and packhouse"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/orchard-packhouse.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/orchard-packhouse/asset.toml
+msgid "An apple and pear farm: a packhouse with a cold store, bins stacked in the yard and the first rows of fruit trees."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/polytunnels.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/polytunnels/asset.toml
+msgid "Polytunnel range"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/polytunnels.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/polytunnels/asset.toml
+msgid "A range of plastic tunnels for strawberries, salads and flowers, with a packing shed and water tank."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/quarry-plant.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/quarry-plant/asset.toml
+msgid "Quarry crushing plant"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/quarry-plant.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/quarry-plant/asset.toml
+msgid "The works of a gravel and stone quarry: a primary crusher, screens on a steel frame, long conveyors, stockpiles of graded stone and a weighbridge."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/retail-park-unit.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/retail-park-unit/asset.toml
+msgid "Retail park unit"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/retail-park-unit.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/retail-park-unit/asset.toml
+msgid "A big steel shed split into two stores, for DIY, furniture or electricals, each with its own glazed entrance and sign."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/service-station.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/service-station/asset.toml
+msgid "Service station"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/service-station.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/service-station/asset.toml
+msgid "A roadside service station: six pumps under a long canopy, a shop with a café, air and water and a car wash, without a brand."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/supermarket.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/supermarket/asset.toml
+msgid "Supermarket"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/supermarket.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/supermarket/asset.toml
+msgid "A single-storey neighbourhood supermarket of about 700 m² of shop floor, a glazed front with a canopy, trolley bays and a delivery dock at the back."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/vineyard-winery.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/vineyard-winery/asset.toml
+msgid "Vineyard and winery"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/vineyard-winery.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/vineyard-winery/asset.toml
+msgid "A family winery in whitewashed stone with a cellar door and a terrace, its vines in rows running up to the yard."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/warehouse-large.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/warehouse-large/asset.toml
+msgid "Distribution warehouse"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/warehouse-large.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/warehouse-large/asset.toml
+msgid "A 72 m regional distribution centre with nine loading docks and a high-bay store for pallets."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/warehouse-medium.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/warehouse-medium/asset.toml
+msgid "Medium warehouse"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/warehouse-medium.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/warehouse-medium/asset.toml
+msgid "A 48 m warehouse with five loading docks, racking inside and a two-storey office, the common shed of every business park."
+msgstr ""
+
+#. name of the asset core.europe-workplaces/warehouse-small.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/warehouse-small/asset.toml
+msgid "Small warehouse"
+msgstr ""
+
+#. description of the asset core.europe-workplaces/warehouse-small.
+#: Assets/StreamingAssets/Packages/core.europe-workplaces/assets/warehouse-small/asset.toml
+msgid "A 30 m steel-clad warehouse with two loading docks and an office at the corner, for a builders' merchant or a parcel depot."
 msgstr ""
 
 #. name of the asset core.landmarks-portugal/monsanto-telecom-tower.

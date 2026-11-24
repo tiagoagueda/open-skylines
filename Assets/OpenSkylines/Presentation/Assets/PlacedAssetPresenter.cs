@@ -1,3 +1,4 @@
+using OpenSkylines.Core;
 using System.Collections.Generic;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Assets;
@@ -22,6 +23,9 @@ namespace OpenSkylines.Presentation.Assets
 
         public int Count => m_Instances.Count;
 
+        World m_ClockWorld;
+        EntityQuery m_Clock;
+
         void LateUpdate()
         {
             World world = World.DefaultGameObjectInjectionWorld;
@@ -36,9 +40,17 @@ namespace OpenSkylines.Presentation.Assets
                 m_NextRefresh = Time.unscaledTime + RefreshSeconds;
             }
 
+            // Swings, roundabouts, gates and sails move with the clock.
+            if (m_ClockWorld != world)
+            {
+                m_ClockWorld = world;
+                m_Clock = em.CreateEntityQuery(typeof(SimClock));
+            }
+
+            ModelPose pose = ModelPose.Standing(m_Clock.TryGetSingleton(out SimClock clock) ? clock : default);
             foreach ((uint key, Matrix4x4 m) in m_Instances)
             {
-                AssetModels.Draw(key, m);
+                AssetModels.Draw(key, m, pose);
             }
         }
 
