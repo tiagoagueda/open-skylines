@@ -12,6 +12,7 @@ depth_m = 42.6
 height_m = 33.0
 storeys = 4
 icon = "church"
+available = "1950"
 
 [capacity]
 households = 0

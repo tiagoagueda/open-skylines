@@ -12,6 +12,7 @@ depth_m = 3.0
 height_m = 3.31
 storeys = 1
 icon = "tram-front"
+available = "1990"
 
 [capacity]
 households = 0

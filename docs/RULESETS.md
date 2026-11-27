@@ -49,7 +49,7 @@ default. A ruleset's full id is `<package id>/<id>`.
 return {
   id = "portugal",
   name = "Portugal",
-  country = "PT",                  -- ISO code, or leave out for a generic ruleset
+  country = "PT",                  -- ISO code, or leave out for a generic ruleset; invented maps build in its regional style (design/LAND.md)
   description = "...",
   governance = "portugal",         -- the government hierarchy (GOVERNANCE.md); default core.rules/generic
   elections = { ... },

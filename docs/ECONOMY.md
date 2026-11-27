@@ -260,9 +260,11 @@ collection, gas distribution, district heating pipes): the city, as
 intermunicipal company (the rule for bulk supply); a concessionaire or the
 state's companies otherwise, and their part leaves the economy (a
 concessionaire's rent to the city is #243). Tariffs count as revenue for
-the debt limit. Households do not live in buildings yet, so each pays the
-typical home's bill: what the residential buildings used, shared equally
-over their homes (homes off a network bring the average down). Premises in a
+the debt limit. A household in a residential building pays its home's share
+of that building's meter (the meter over its homes, issue #257); one
+elsewhere (a stand-in flat, a flat above shops) pays the typical home's bill:
+what the residential buildings used, shared equally over their homes (homes
+off a network bring the average down). Premises in a
 block of homes are on the homes' meters. The bills are not saved: the next
 solve meters everyone again.
 
@@ -350,7 +352,11 @@ economy through `EconomyWorld.Write`: firms, regions, links, labour, goods
 figures, shipments on the way, the day's households and job seekers, and the
 budget with its history, loans and grants, and the monthly history (save
 version 2; a version 1 save opens with none), and the budget shares with
-each department's backlog (version 3; an older save has no shares). Goods and industries are written
+each department's backlog (version 3; an older save has no shares), the
+commuter capacity of each link (version 4), and the floor area firms
+looked for and did not find, by use (version 5, `PremisesWantedM2`, the
+demand developers build for: design/LAND.md, "Who builds: demand"; an older
+save starts with none). Goods and industries are written
 by id, so a save opens after a mod adds goods; a firm whose industry is gone
 stays closed. Stand-ins in use (the demo's households, sites, freight and
 links) are saved under their type name and come back on load; real systems

@@ -98,14 +98,19 @@ namespace OpenSkylines.Core.People
 
     /// <summary>
     /// The trip exchange between people and traffic, a singleton on the people
-    /// entity. Traffic sets <see cref="ExternalTraffic"/> when it starts, reads
-    /// and clears the <see cref="TripRequest"/> buffer every tick, and appends
-    /// to the <see cref="TripOutcome"/> buffer. Without traffic, a stand-in
-    /// completes every trip at once with a travel time from distance.
+    /// entity. The game's traffic (HouseholdTrafficSystem) takes the walking,
+    /// cycling and car trips it can carry from the <see cref="TripRequest"/>
+    /// buffer every tick and appends to the <see cref="TripOutcome"/> buffer
+    /// when each ends; a stand-in completes the rest at once with a travel
+    /// time from distance.
     /// </summary>
     public struct TripExchange : IComponentData
     {
-        /// <summary>1 when a traffic system consumes the requests; 0 lets the stand-in do it.</summary>
+        /// <summary>
+        /// 1 when some other consumer (a mod, a test) reads and clears the
+        /// requests itself: the game's traffic and the stand-in both stand aside.
+        /// 0 (the default) lets them do it.
+        /// </summary>
         public byte ExternalTraffic;
 
         /// <summary>Next scheduled trip to hand out.</summary>

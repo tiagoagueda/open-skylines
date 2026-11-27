@@ -22,8 +22,11 @@ namespace OpenSkylines.Simulation.People
     /// entities are owned here, so other sections (traffic, transit) can refer
     /// to them with <see cref="SaveWriter.WriteEntity"/>.</para>
     ///
-    /// <para>Homes are the housing market's numbers (<see cref="Household.HomeId"/>),
-    /// not building entities, while the stand-in market provides them.</para>
+    /// <para>Homes are the housing market's numbers (<see cref="Household.HomeId"/>)
+    /// and, from version 4, the zoned building as an entity reference
+    /// (<see cref="Household.HomeBuilding"/>). The zoned market itself is not
+    /// saved: it recounts its homes from the households after a load
+    /// (<see cref="ZonedHousingMarket"/>).</para>
     /// </summary>
     [SaveSection]
     public sealed class HouseholdSaveSection : SaveSection
@@ -32,9 +35,12 @@ namespace OpenSkylines.Simulation.People
         /// <summary>
         /// 2: trip outcomes keep their sampling weight. 3: households own a
         /// number of cars (and electric ones) instead of a yes/no, and the
-        /// statistics count them.
+        /// statistics count them. 4: households live in zoned buildings, saved
+        /// as a reference to the building after the cars. 5: the months of
+        /// notice an evicted household has left (<see cref="Household.NoticeMonths"/>),
+        /// one byte after the building.
         /// </summary>
-        public override int Version => 3;
+        public override int Version => 5;
 
         /// <summary>After the buildings (400 to 449) that homes will be.</summary>
         public override int Order => 450;
@@ -81,7 +87,10 @@ namespace OpenSkylines.Simulation.People
             foreach (Entity e in households)
             {
                 w.WriteOwned(e);
-                WriteHousehold(o, em.GetComponentData<Household>(e));
+                Household household = em.GetComponentData<Household>(e);
+                WriteHousehold(o, household);
+                w.WriteEntity(household.HomeBuilding);
+                o.Write(household.NoticeMonths);
                 DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
                 o.Write(members.Length);
                 for (int i = 0; i < members.Length; i++) WritePerson(o, members[i]);
@@ -151,6 +160,10 @@ namespace OpenSkylines.Simulation.People
             {
                 Entity e = r.ReadEntity();
                 Household h = ReadHousehold(i, r.Version);
+                // Before version 4 households only lived in stand-in flats.
+                h.HomeBuilding = r.Version >= 4 ? r.ReadEntity() : Entity.Null;
+                // Before version 5 nobody was on notice: homeless households were simply homeless.
+                h.NoticeMonths = r.Version >= 5 ? i.ReadByte() : (byte)0;
                 int people = i.ReadInt32();
                 var members = new Person[people];
                 for (int p = 0; p < people; p++) members[p] = ReadPerson(i);
@@ -239,7 +252,8 @@ namespace OpenSkylines.Simulation.People
             pyramid.Clear();
             for (int n = 0; n < AgePyramidBand.Count; n++) pyramid.Add(default);
 
-            if (CityMarkets.Housing is StubHousingMarket) CityMarkets.Housing = new StubHousingMarket();
+            // A fresh stand-in; the zoned market is put back around it and recounted on the next tick.
+            if (CityMarkets.Housing is StubHousingMarket || CityMarkets.Housing is ZonedHousingMarket) CityMarkets.Housing = new StubHousingMarket();
             if (CityMarkets.Jobs is StubJobMarket) CityMarkets.Jobs = new StubJobMarket();
         }
 
@@ -247,7 +261,8 @@ namespace OpenSkylines.Simulation.People
 
         static void WriteMarkets(BinaryWriter o)
         {
-            if (CityMarkets.Housing is StubHousingMarket homes)
+            // The stand-in flats, alone or as the zoned market's fallback; who lives in zoned homes is saved with the households.
+            if (CityMarkets.StubHousing is StubHousingMarket homes)
             {
                 o.Write(Stub);
                 o.Write(homes.Count);
@@ -255,7 +270,6 @@ namespace OpenSkylines.Simulation.People
             }
             else
             {
-                // Zoning's market saves its own homes.
                 o.Write(NotStub);
             }
 
@@ -293,6 +307,11 @@ namespace OpenSkylines.Simulation.People
                 homes.AddHomes(count);
                 for (int id = 0; id < count; id++) homes.Occupy(id, i.ReadUInt32());
                 CityMarkets.Housing = homes;
+            }
+            else
+            {
+                // Never keep a market counted before the load; the zoned one is put back and recounted on the next tick.
+                CityMarkets.Housing = new StubHousingMarket();
             }
 
             byte jobsKind = i.ReadByte();

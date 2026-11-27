@@ -276,6 +276,21 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>Passengers on a bus agent, or 0.</summary>
         public int LoadOf(int agent) => m_ByAgent.TryGetValue(agent, out (Line line, Run run) x) ? x.run.Load.Passengers : 0;
 
+        /// <summary>The line and run (its index in the line's runs) a vehicle agent drives; false when it is not a line's (read only).</summary>
+        public bool TryRunOf(int agent, out Line line, out int run)
+        {
+            if (m_ByAgent.TryGetValue(agent, out (Line line, Run run) x))
+            {
+                line = x.line;
+                run = x.line.Runs.IndexOf(x.run);
+                return run >= 0;
+            }
+
+            line = null;
+            run = -1;
+            return false;
+        }
+
         /// <summary>Riders who arrived or gave up since the last call, in order, with the tick.</summary>
         public List<(Rider rider, bool arrived, ulong tick)> TakeFinished()
         {

@@ -355,7 +355,12 @@ underground. One shared network framework, many utility types.
   the district map mode with the names over the map, and the district
   panel with residents, households, homes, jobs, buildings and area for
   the district picked and the whole municipality. Policies by district
-  are still to come.
+  are still to come. *The municipality boundary exists:* OpenStreetMap
+  administrative boundaries for real places (admin_level per country),
+  a default one for invented maps, the territory layer
+  (`TerrainMap.TerritoryCells`), the Municipality overlay, and planning
+  (zoning, land-use plan, districts) only inside it; see
+  [MAPS.md](MAPS.md#municipality-boundary-and-territory).
 - **Government hierarchy and playable roles** (Tiago, 21 November 2026).
   The tiers of government, their offices, who appoints and dismisses whom
   and what each office may do come from a governance script the ruleset
@@ -379,7 +384,8 @@ underground. One shared network framework, many utility types.
 - **Multiplayer.** Lockstep over the deterministic command stream. **Needs**
   save and load, and determinism kept everywhere. Late.
 - **Performance and scale.** Profiling targets for map size, agent count and
-  frame rate, owned per milestone rather than left to the end.
+  frame rate, owned per milestone rather than left to the end. Targets and
+  benchmarks in [PERFORMANCE.md](PERFORMANCE.md).
 - **Art, audio and localisation.** Asset pipeline at 1:1 scale, building
   styles, sound, translations.
 - **Asset animations.** Three kinds, all driven by simulation state so they
@@ -397,7 +403,10 @@ underground. One shared network framework, many utility types.
 
 ### To fix when possible (noted 24 November 2026)
 
-- Traffic: work out vehicle collisions (#11).
+- ~~Traffic: work out vehicle collisions (#11).~~ Done 28 November 2026:
+  vehicles never crash (hard following limit, room to appear, junction tails;
+  see "Collisions" in [design/TRAFFIC.md](design/TRAFFIC.md)). Crashes as
+  incidents remain open.
 
 ## Dependencies
 
@@ -552,8 +561,9 @@ From Tiago, 19 November 2026.
   (M2), the other utilities later.
 - **Map grid is 8 m by default,** tunable per map.
 - **Starting from a real place brings land and water only.** Importing the
-  existing city (OSM roads and buildings) is a separate option, mainly for
-  building scenarios.
+  existing city (OSM roads and buildings, and the census population in
+  them) is a separate option on the new-game screen, off by default, mainly
+  for building scenarios (#151).
 - **Neighbouring municipalities can belong to other players** in
   multiplayer, each the mayor of their own municipality.
 - **Losing an election is not game over.** The municipality keeps running

@@ -11,6 +11,8 @@ width_m = 6.1
 depth_m = 11.16
 height_m = 13.5
 storeys = 3
+available = "1550"
+discontinued = "1750"
 
 placement = "middle"
 [capacity]

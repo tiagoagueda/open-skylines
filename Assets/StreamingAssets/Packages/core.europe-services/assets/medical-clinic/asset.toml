@@ -12,6 +12,7 @@ depth_m = 27.1
 height_m = 8.1
 storeys = 2
 icon = "stethoscope"
+available = "1980"
 
 [capacity]
 households = 0

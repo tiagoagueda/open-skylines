@@ -12,6 +12,7 @@ depth_m = 1.95
 height_m = 8.05
 storeys = 1
 icon = "lamp-floor"
+available = "2010"
 
 [capacity]
 households = 0

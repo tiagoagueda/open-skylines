@@ -122,6 +122,82 @@ namespace OpenSkylines.UI
                 IsShown = () => tool != null && tool.ZoningShown,
                 Show = shown => tool.ShowZoning(shown),
             });
+
+            RegisterDemand(tool);
+        }
+
+        static MapLegend s_Demand;
+
+        /// <summary>
+        /// The demand indicator (issue #258): what developers are asked to
+        /// build, by use, shown while a zoning tool is in hand or the zoning
+        /// map is on (<see cref="DevelopmentSystem.LastDemand"/>, what is left
+        /// of today's demand after the sites started today).
+        /// </summary>
+        static void RegisterDemand(ZoningTool tool)
+        {
+            // Registered again (a new HUD or ruleset): the old indicator leaves the screen.
+            s_Demand?.Root.RemoveFromHierarchy();
+            bool closed = false, wasWanted = false;
+            var legend = new MapLegend(IconKind.Construction, "Demand", () => closed = true);
+            s_Demand = legend;
+
+            void Refresh()
+            {
+                bool wanted = tool != null && (tool.CurrentMode != ZoningTool.Mode.None || tool.ZoningShown);
+                if (wanted && !wasWanted) closed = false;
+                wasWanted = wanted;
+                legend.Root.SetShown(wanted && !closed);
+                if (!wanted || closed) return;
+                legend.SetEntries(DemandEntries(DevelopmentSystem.LastDemand));
+                legend.SetNote(DemandNote(DevelopmentSystem.LastDemand));
+            }
+
+            legend.Root.schedule.Execute(Refresh).Every(1000);
+            Refresh();
+            HudRegistry.Register(new HudPanel { Id = "zoning.demand", Root = legend.Root });
+        }
+
+        static readonly Color[] s_DemandColours =
+        {
+            new Color(0.35f, 0.75f, 0.35f), // homes
+            new Color(0.30f, 0.55f, 0.95f), // shops
+            new Color(0.35f, 0.85f, 0.90f), // offices
+            new Color(0.95f, 0.80f, 0.25f), // industry
+            new Color(0.65f, 0.50f, 0.30f), // farms
+        };
+
+        /// <summary>One row per use: its demand and what is still wanted.</summary>
+        public static IEnumerable<MapLegend.Entry> DemandEntries(DevelopmentDemand demand)
+        {
+            if (demand == null || demand.Unconstrained) yield break;
+            for (int u = 0; u < DevelopmentDemand.UseCount; u++)
+            {
+                // Farms only show when a farm looked for land.
+                if (u == DevelopmentDemand.Farming && demand.Wanted[u] == 0) continue;
+                string level = DisplayUnits.Permille(demand.Permille[u]);
+                string name = u switch
+                {
+                    DevelopmentDemand.Housing => Translations.T("Homes: {0} ({1} homes wanted)", level, DisplayUnits.Count(demand.Shortfall[u])),
+                    DevelopmentDemand.Shops => Translations.T("Shops: {0} ({1} wanted)", level, DisplayUnits.Area(demand.Shortfall[u])),
+                    DevelopmentDemand.Offices => Translations.T("Offices: {0} ({1} wanted)", level, DisplayUnits.Area(demand.Shortfall[u])),
+                    DevelopmentDemand.Industry => Translations.T("Industry: {0} ({1} wanted)", level, DisplayUnits.Area(demand.Shortfall[u])),
+                    _ => Translations.T("Farms: {0} ({1} wanted)", level, DisplayUnits.Area(demand.Shortfall[u])),
+                };
+                Color c = s_DemandColours[u];
+                // The swatch fades as the demand falls.
+                c.a = 0.15f + 0.85f * demand.Permille[u] / 1000f;
+                yield return new MapLegend.Entry { Colour = c, Name = name };
+            }
+        }
+
+        /// <summary>What the demand means, or why there is none to show.</summary>
+        public static string DemandNote(DevelopmentDemand demand)
+        {
+            if (demand == null) return Translations.T("Developers look at the city once a day.");
+            if (demand.Unconstrained) return Translations.T("Nobody lives here yet: developers build whatever the zones allow.");
+            return Translations.T("How much of what is wanted nothing yet supplies. Homes: {0} households would move in this month, plus the homeless and a few empty homes for moves, less the homes empty or being built. Businesses: the floor space firms looked for and did not find, and room to employ job seekers, less the premises empty or being built.",
+                DisplayUnits.Count(demand.WouldBeArrivals));
         }
 
         /// <summary>The pictogram the ruleset names for a zone, or one that fits its main use.</summary>
@@ -196,11 +272,22 @@ namespace OpenSkylines.UI
 
             ConsoleCommands.Register(new ConsoleCommand
             {
-                Name = "growth", Usage = "[on|off]", Help = "Turns developers building on zoned plots on or off on this computer (a stand-in until demand exists).",
+                Name = "growth", Usage = "[on|off]", Help = "Turns developers building on zoned plots on or off on this computer.",
                 Run = args =>
                 {
                     if (args.Length > 0) DevelopmentSystem.Enabled = args[0].ToLowerInvariant() != "off";
                     return DevelopmentSystem.Enabled ? Translations.T("Developers are building.") : Translations.T("Developers are not building.");
+                },
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "demand", Help = "Shows what developers are asked to build, by use.",
+                Run = _ =>
+                {
+                    DevelopmentDemand demand = DevelopmentSystem.LastDemand;
+                    string rows = string.Join("\n", ZoningHud.DemandEntries(demand).Select(e => e.Name));
+                    return rows.Length == 0 ? ZoningHud.DemandNote(demand) : rows;
                 },
             });
 

@@ -93,10 +93,17 @@ namespace OpenSkylines.Simulation.Transport
             TrafficTravelTimes driving = World.GetExistingSystemManaged<TrafficSystem>()?.TravelTimes;
             BufferLookup<Person> members = GetBufferLookup<Person>(true);
             long day = GameCalendar.DayNumber(clock.CalendarMs);
+            HouseholdTraffic inTraffic = HouseholdTrafficSystem.Of(World);
             m_Keep.Clear();
             for (int i = 0; i < outbox.Length; i++)
             {
                 TripRequest t = outbox[i];
+                if (t.Mode == TravelMode.None && t.Purpose == TripPurpose.Home && inTraffic != null && inTraffic.HasCarAway(t.HouseholdId, t.PersonId))
+                {
+                    // The car this person drove there is parked where they are: it comes home with them.
+                    t.Mode = TravelMode.Car;
+                }
+
                 if (t.Mode != TravelMode.None)
                 {
                     m_Keep.Add(t);

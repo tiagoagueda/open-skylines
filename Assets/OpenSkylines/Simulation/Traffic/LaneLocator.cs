@@ -24,6 +24,11 @@ namespace OpenSkylines.Simulation.Traffic
             m_Network = network;
             foreach (Lane lane in network.Lanes)
             {
+                if (lane.PocketOf >= 0)
+                {
+                    continue; // turn pockets lie over the lane they widen out of: trips start and end on that one
+                }
+
                 var seen = new HashSet<(int, int)>();
                 Polyline path = lane.Path;
                 for (float d = 0f; ; d += Cell * 0.5f)

@@ -4,13 +4,14 @@ id = "grain-silos"
 name = "Grain silos"
 description = "Four concrete silos with an elevator tower, at a feed mill or grain store."
 type = "industrial"
-zones = ["industrial", "agricultural"]
+zones = ["industrial"]
 model = "model.glb"
 model_units = "m"
 width_m = 17.38
 depth_m = 22.1
 height_m = 34.0
-storeys = 1
+storeys = 3
+available = "1900"
 
 [capacity]
 households = 0

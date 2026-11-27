@@ -12,6 +12,7 @@ depth_m = 15.6
 height_m = 5.12
 storeys = 1
 icon = "pill"
+available = "1960"
 
 [capacity]
 households = 0

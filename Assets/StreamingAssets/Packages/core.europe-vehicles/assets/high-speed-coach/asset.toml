@@ -11,6 +11,7 @@ width_m = 2.96
 depth_m = 26.0
 height_m = 3.9
 storeys = 1
+available = "2000"
 
 [vehicle]
 mode = "rail"

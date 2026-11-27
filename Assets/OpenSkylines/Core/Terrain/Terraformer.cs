@@ -262,5 +262,66 @@ namespace OpenSkylines.Core.Terrain
             result.Applied = true;
             return result;
         }
+
+        /// <summary>
+        /// Grades a building pad into the ground (issue #262): the samples
+        /// inside <paramref name="plot"/> move towards
+        /// <paramref name="groundLevel"/> under the footprint, with 1:1.5
+        /// batters back to the natural ground around it, as
+        /// <see cref="Zoning.SlopedSite.PadHeight"/> says. Nothing outside the
+        /// plot changes. Written to layer 1 and priced like any terraforming.
+        /// </summary>
+        public static TerraformResult GradePad(TerrainMap map, in Zoning.Rect2 plot, in Zoning.Rect2 footprint, float groundLevel,
+            TerraformContext context, double budget = double.PositiveInfinity, bool apply = true)
+        {
+            MapDefinition d = map.Definition;
+            float cell = d.CellSize;
+            float4 bounds = plot.Bounds();
+            int2 lo = math.max((int2)math.ceil((bounds.xy - d.Min) / cell), 0);
+            int2 hi = math.min((int2)math.floor((bounds.zw - d.Min) / cell), new int2(d.SamplesX - 1, d.SamplesZ - 1));
+            if (math.any(hi < lo))
+            {
+                return default;
+            }
+
+            var changes = new List<(int i, int j, float delta)>();
+            double volume = 0.0;
+            for (int j = lo.y; j <= hi.y; j++)
+            {
+                for (int i = lo.x; i <= hi.x; i++)
+                {
+                    float2 xz = d.Min + new float2(i, j) * cell;
+                    // Keep off the plot's street edge: the road graded that ground already.
+                    float2 rel = xz - plot.Centre;
+                    bool inPlot = plot.Contains(xz) && math.dot(rel, plot.Forward) < plot.HalfSize.y - 1f;
+                    if (!inPlot) continue;
+
+                    float2 local = xz - footprint.Centre;
+                    float2 off = math.abs(new float2(math.dot(local, footprint.Right), math.dot(local, footprint.Forward))) - footprint.HalfSize;
+                    float outside = math.length(math.max(off, 0f));
+                    float delta = map.Delta(i, j);
+                    float ground = map.BaseSample(0, i, j) + delta;
+                    float graded = Zoning.SlopedSite.PadHeight(ground, groundLevel, outside, true);
+                    if (math.abs(graded - ground) < 0.01f) continue;
+                    changes.Add((i, j, delta + graded - ground));
+                    volume += math.abs(graded - ground) * cell * cell;
+                }
+            }
+
+            var result = new TerraformResult { Volume = volume, Cost = Price(volume, context) };
+            if (!apply || result.Cost > budget || changes.Count == 0)
+            {
+                return result;
+            }
+
+            foreach ((int i, int j, float delta) in changes)
+            {
+                map.SetDelta(i, j, delta);
+            }
+
+            map.CommitDeltas(new float4(d.Min + (float2)lo * cell, d.Min + (float2)hi * cell));
+            result.Applied = true;
+            return result;
+        }
     }
 }

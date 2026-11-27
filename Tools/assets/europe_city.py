@@ -5,7 +5,11 @@
 
 core.europe-city: more buildings for every zone (small to large), public
 services, and more street furniture and trees, so a town does not look the
-same on every street.
+same on every street. Every growable model must grow on some plot of each
+zone group it lists under the default ruleset: the script runs the game's
+fit test over every plot size (growth(), with europe_workplaces.py's copy
+of PackBuildings.TryFit) and refuses to write one that fits none, except
+those in GROWS_NOWHERE.
 
 core.europe-construction: what stands on a building site or a demolition
 site: site cabins, a toilet, a skip, an excavator, a long-reach demolition
@@ -28,6 +32,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lowpoly import Mesh, write_glb  # noqa: E402
+from asset_dates import date_lines  # noqa: E402
 from europe_starter import REPO, num, quote, write_metas, sills, door  # noqa: E402
 
 PACKS = {
@@ -127,7 +132,7 @@ def alpine_chalet(m):
 
 @city("rowhouses-brick", "Brick row houses",
       "Six narrow post-war brick houses with big windows and front gardens, as in the Netherlands and Belgium.",
-      "residential", storeys=3, households=6, zones=["residential", "mixed"])
+      "residential", storeys=3, households=6, zones=["residential"])
 def rowhouses_brick(m):
     unit, d, st = 5.4, 10.0, 2.8
     w = 6 * unit
@@ -148,7 +153,7 @@ def rowhouses_brick(m):
 
 @city("georgian-townhouse", "Georgian townhouse",
       "A four-storey brick townhouse with tall sash windows and a fanlight door, as in Dublin, Bath and Edinburgh.",
-      "residential", storeys=4, households=4, zones=["residential", "mixed"])
+      "residential", storeys=4, households=4, zones=["residential"])
 def georgian_townhouse(m):
     w, d, st = 8.0, 14.0, 3.2
     hw, hd = w / 2, d / 2
@@ -188,10 +193,10 @@ def polykatoikia(m):
 
 
 @city("point-tower", "Residential tower",
-      "A sixteen-storey point block of flats around a lift core, a skyline marker of post-war estates.",
-      "residential", storeys=16, households=64, zones=["residential"], basement_levels=2)
+      "A ten-storey point block of flats around a lift core, a skyline marker of post-war estates.",
+      "residential", storeys=10, households=40, zones=["residential"], basement_levels=2)
 def point_tower(m):
-    w, d, st, n = 22.0, 22.0, 2.9, 16
+    w, d, st, n = 22.0, 22.0, 2.9, 10
     hw, hd = w / 2, d / 2
     top = n * st
     m.cbox("concrete", 0, 0, w, d, 0.0, top)
@@ -207,7 +212,7 @@ def point_tower(m):
 
 @city("timber-apartments", "Modern timber apartments",
       "Seven storeys of cross-laminated timber flats with larch cladding and recessed balconies, as now built from Oslo to Vienna.",
-      "residential", storeys=7, households=24, jobs=6, zones=["residential", "mixed"], basement_levels=1)
+      "residential", storeys=7, households=24, jobs=6, zones=["residential"], basement_levels=1)
 def timber_apartments(m):
     w, d, st, n = 24.0, 14.0, 3.1, 7
     hw, hd = w / 2, d / 2
@@ -229,7 +234,7 @@ def timber_apartments(m):
 
 @city("haussmann-block", "Grand boulevard block",
       "A seven-storey stone apartment block with iron balconies and a mansard roof over shops, the boulevard building of Paris, Brussels and Madrid.",
-      "residential", storeys=7, households=22, jobs=12, visitors=40, zones=["residential", "mixed"], basement_levels=1)
+      "residential", storeys=7, households=22, jobs=12, visitors=40, zones=["residential"], basement_levels=1)
 def haussmann_block(m):
     w, d, ground, st = 26.0, 16.0, 4.4, 3.2
     hw, hd = w / 2, d / 2
@@ -248,10 +253,10 @@ def haussmann_block(m):
 
 
 @city("courtyard-block", "Courtyard block",
-      "A whole six-storey block of flats around a green courtyard, with shops on the corners, as in Barcelona, Berlin and Copenhagen.",
-      "residential", storeys=6, households=96, jobs=20, visitors=60, zones=["residential", "mixed"], basement_levels=1)
+      "A six-storey block of flats around a green courtyard, with shops on the corners, as in Barcelona, Berlin and Copenhagen.",
+      "residential", storeys=6, households=60, jobs=14, visitors=40, zones=["residential"], basement_levels=1)
 def courtyard_block(m):
-    w, d, wing, st, n = 44.0, 44.0, 13.0, 3.1, 6
+    w, d, wing, st, n = 32.0, 32.0, 11.0, 3.1, 6
     hw, hd = w / 2, d / 2
     top = n * st
     ih = hw - wing
@@ -262,7 +267,7 @@ def courtyard_block(m):
         m.windows("window", side, hw, hd, sills(0, st, n)[1:], 1.2, 1.8, 3.0, frame="trim_white", shutters="shutter_green")
         m.windows("glass", side, hw, hd, [0.3], 3.0, 2.6, 7.0, margin=2.0)
     m.box("leaf_green", -ih, ih, 0.0, 0.3, -ih, ih)  # courtyard garden
-    for x, z in ((-6.0, -5.0), (5.0, 6.0), (4.0, -6.0)):
+    for x, z in ((-2.2, -1.8), (2.0, 2.2)):
         m.frustum("bark", x, z, 0.25, 0.2, 0.0, 4.0, seg=6)
         m.ellipsoid("leaf_green", x, 6.0, z, 2.8, 2.6, 2.8, seg=8, rings=4)
 
@@ -272,8 +277,8 @@ def courtyard_block(m):
 # =============================================================================
 
 @city("corner-cafe", "Corner café",
-      "A café with a terrace awning on the ground floor and a flat above.",
-      "commercial", storeys=2, households=1, jobs=6, visitors=40, zones=["commercial", "mixed", "residential"])
+      "A café with a terrace awning on the ground floor and two small flats above.",
+      "commercial", storeys=2, households=2, jobs=6, visitors=40, zones=["mixed"])
 def corner_cafe(m):
     w, d, st = 10.0, 10.0, 3.4
     hw, hd = w / 2, d / 2
@@ -291,7 +296,7 @@ def corner_cafe(m):
 
 @city("kiosk", "Newspaper kiosk",
       "A small kiosk selling papers, tickets and snacks, a fixture of squares across Europe.",
-      "commercial", storeys=1, jobs=1, visitors=3, zones=["commercial", "mixed"], basement_levels=0, depth_m=1.0)
+      "prop", basement_levels=0, depth_m=1.0, icon="store")
 def kiosk(m):
     m.frustum("green_paint", 0, 0, 1.6, 1.6, 0.0, 2.6, seg=8)
     m.frustum("glass", 0, 0, 1.62, 1.62, 1.0, 2.2, seg=8)
@@ -301,7 +306,7 @@ def kiosk(m):
 
 @city("petrol-station", "Petrol station",
       "Four pumps under a canopy and a small shop, with fuel tanks buried beneath the forecourt.",
-      "commercial", storeys=1, jobs=8, visitors=12, zones=["commercial", "industrial"], basement_levels=1, depth_m=4.0)
+      "commercial", storeys=1, jobs=8, visitors=12, zones=["commercial"], basement_levels=1, depth_m=4.0)
 def petrol_station(m):
     w, d = 30.0, 26.0
     hw, hd = w / 2, d / 2
@@ -323,9 +328,9 @@ def petrol_station(m):
 
 @city("market-hall", "Market hall",
       "A covered market of iron and glass over brick walls, with stalls inside, as in towns from Barcelona to Budapest.",
-      "commercial", storeys=2, jobs=80, visitors=600, zones=["commercial", "mixed"])
+      "commercial", storeys=2, jobs=75, visitors=560, zones=["commercial"])
 def market_hall(m):
-    w, d, h = 40.0, 28.0, 8.0
+    w, d, h = 38.0, 24.0, 8.0
     hw, hd = w / 2, d / 2
     m.cbox("brick_yellow", 0, 0, w, d, 0.0, h)
     m.gable_roof("zinc", -hw - 0.5, hw + 0.5, -hd - 0.5, hd + 0.5, h, 5.0, along="x")
@@ -341,10 +346,10 @@ def market_hall(m):
 
 
 @city("department-store", "Department store",
-      "Five floors of shopping behind a stone front with display windows, and two levels of stock rooms and parking below.",
-      "commercial", storeys=5, jobs=260, visitors=2000, zones=["commercial", "mixed"], basement_levels=2)
+      "Four floors of shopping behind a stone front with display windows, and two levels of stock rooms and parking below.",
+      "commercial", storeys=4, jobs=120, visitors=900, zones=["commercial"], basement_levels=2)
 def department_store(m):
-    w, d, st, n = 50.0, 36.0, 4.5, 5
+    w, d, st, n = 36.0, 20.0, 4.5, 4
     hw, hd = w / 2, d / 2
     top = n * st
     m.cbox("render_cream", 0, 0, w, d, 0.0, top)
@@ -358,20 +363,20 @@ def department_store(m):
             m.facade_box("render_cream", side, hw, hd, -half + 1.0, half - 1.0, i * st + 3.6, i * st + 4.5, 0.3)
     m.facade_box("awning_blue", "front", hw, hd, -8.0, 8.0, top - 3.0, top - 1.0, 0.3)  # name sign
     m.box("concrete_dark", -hw + 3.0, -hw + 10.0, 0.0, 4.0, -hd - 0.08, -hd + 0.02)  # deliveries
-    m.cbox("aluminium", 10.0, -6.0, 14.0, 10.0, top + 1.0, top + 4.0)
+    m.cbox("aluminium", 10.0, -3.0, 14.0, 10.0, top + 1.0, top + 4.0)
 
 
 @city("hotel", "City hotel",
-      "An eight-storey hotel of about 120 rooms with a glazed lobby and a canopy over the drop-off.",
-      "commercial", storeys=8, jobs=45, visitors=220, zones=["commercial", "mixed"], basement_levels=1)
+      "A five-storey hotel of about 60 rooms with a glazed lobby and a canopy over the drop-off.",
+      "commercial", storeys=5, jobs=25, visitors=110, zones=["commercial"], basement_levels=1)
 def hotel(m):
-    w, d, st, n = 40.0, 16.0, 3.1, 8
+    w, d, st, n = 30.0, 14.0, 3.1, 5
     hw, hd = w / 2, d / 2
     top = n * st + 1.4
     m.cbox("render_grey", 0, 0, w, d, 0.0, top)
     flat_top(m, w, d, top, parapet=0.8)
     m.box("glass", -hw + 1.0, hw - 1.0, 0.2, 4.2, hd - 0.02, hd + 0.08)
-    m.box("concrete_dark", -6.0, 6.0, 4.0, 4.4, hd, hd + 5.0)
+    m.box("concrete_dark", -6.0, 6.0, 4.0, 4.4, hd, hd + 3.0)
     for side in ("front", "back"):
         m.windows("window", side, hw, hd, [4.5 + 0.9 + i * st for i in range(n - 1)], 1.6, 1.6, 4.0, frame="concrete_light")
     for side in ("left", "right"):
@@ -385,7 +390,7 @@ def hotel(m):
 
 @city("office-villa", "Small office building",
       "A three-storey office building in a garden, for a practice, an agency or a small firm.",
-      "office", storeys=3, jobs=45, visitors=10, zones=["commercial", "mixed", "residential"])
+      "office", storeys=3, jobs=45, visitors=10, zones=["commercial"])
 def office_villa(m):
     w, d, st = 16.0, 12.0, 3.4
     hw, hd = w / 2, d / 2
@@ -399,9 +404,9 @@ def office_villa(m):
 
 @city("business-park-offices", "Business park offices",
       "A long four-storey office building with a glazed atrium, as on business parks at the edge of town.",
-      "office", storeys=4, jobs=420, visitors=30, zones=["commercial", "industrial", "mixed"], basement_levels=1)
+      "office", storeys=4, jobs=260, visitors=20, zones=["commercial"], basement_levels=1)
 def business_park(m):
-    w, d, st, n = 60.0, 22.0, 3.8, 4
+    w, d, st, n = 38.0, 18.0, 3.8, 4
     hw, hd = w / 2, d / 2
     top = n * st
     m.cbox("concrete_light", 0, 0, w, d, 0.0, top)
@@ -411,8 +416,8 @@ def business_park(m):
         for side in ("front", "back"):
             m.facade_box("glass", side, hw, hd, -hw + 0.8, hw - 0.8, y, y + 2.4, 0.08)
     m.box("glass", -5.0, 5.0, 0.0, top + 1.8, hd - 0.2, hd + 0.6)  # atrium
-    m.cbox("aluminium", -15.0, 0.0, 10.0, 8.0, top + 0.6, top + 2.8)
-    m.box("solar", 4.0, 26.0, top + 0.6, top + 0.8, -8.0, 8.0)
+    m.cbox("aluminium", -11.0, 0.0, 10.0, 8.0, top + 0.6, top + 2.8)
+    m.box("solar", 4.0, 17.0, top + 0.6, top + 0.8, -8.0, 8.0)
 
 
 @city("office-tower", "Office tower",
@@ -438,10 +443,10 @@ def office_tower(m):
 # =============================================================================
 
 @city("workshop", "Workshop and garage",
-      "A small brick workshop with one roller door: a car mechanic, a joiner or a print shop.",
-      "industrial", storeys=1, jobs=5, zones=["industrial", "mixed"])
+      "A small brick workshop with one roller door and a store and office upstairs: a car mechanic, a joiner or a print shop.",
+      "industrial", storeys=2, jobs=8, zones=["industrial"])
 def workshop(m):
-    w, d, h = 12.0, 14.0, 5.0
+    w, d, h = 14.0, 18.0, 6.0
     hw, hd = w / 2, d / 2
     m.cbox("brick_red", 0, 0, w, d, 0.0, h)
     m.gable_roof("zinc", -hw - 0.2, hw + 0.2, -hd - 0.2, hd + 0.2, h, 1.2, along="z")
@@ -491,7 +496,7 @@ def sawtooth_factory(m):
 
 @city("grain-silos", "Grain silos",
       "Four concrete silos with an elevator tower, at a feed mill or grain store.",
-      "industrial", storeys=1, jobs=12, zones=["industrial", "agricultural"], basement_levels=1)
+      "industrial", storeys=3, jobs=12, zones=["industrial"], basement_levels=1)
 def grain_silos(m):
     for x in (-4.5, 4.5):
         for z in (-4.5, 4.5):
@@ -535,17 +540,17 @@ def timber_barn(m):
 
 @city("glasshouse", "Glasshouse",
       "A Venlo-type glasshouse of sawtooth glass roofs for vegetables and flowers, as in the Netherlands and Almería.",
-      "agricultural", storeys=1, jobs=10, zones=["agricultural"], basement_levels=1, depth_m=2.5)
+      "agricultural", storeys=1, jobs=6, zones=["agricultural"], basement_levels=1, depth_m=2.5)
 def glasshouse(m):
-    w, d, h = 48.0, 32.0, 5.5
+    w, d, h = 24.0, 20.0, 5.5
     hw, hd = w / 2, d / 2
     m.cbox("glass", 0, 0, w, d, 0.0, h)
-    bays = 12
+    bays = 6
     bay = w / bays
     for i in range(bays):
         x0 = -hw + i * bay
         m.gable_roof("glass", x0, x0 + bay, -hd, hd, h, 0.9, along="z")
-    for x in [(-hw + i * 8.0) for i in range(7)]:
+    for x in [(-hw + i * 8.0) for i in range(4)]:
         m.box("aluminium", x - 0.05, x + 0.05, 0.0, h, hd - 0.02, hd + 0.04)
     m.box("concrete_light", -hw - 6.0, -hw, 0.0, 4.0, -6.0, 6.0)  # packing shed
 
@@ -1010,7 +1015,7 @@ def asset_toml(a, lo, hi, script):
         f"depth_m = {num(depth)}",
         f"height_m = {num(height)}",
         f"storeys = {a['storeys']}",
-    ] + ([f"icon = {quote(a['icon'])}"] if a["icon"] else []) + [
+    ] + ([f"icon = {quote(a['icon'])}"] if a["icon"] else []) + date_lines(a["id"]) + [
         "",
         "[capacity]",
         f"households = {a['households']}",
@@ -1049,12 +1054,66 @@ def recentre(m):
         pos[:] = [(round(x - dx, 4), y, round(z - dz, 4)) for x, y, z in pos]
 
 
+# Growables the default ruleset has no zone for yet, and why. Everything else
+# must grow on some plot of every zone group it lists (issue #30).
+GROWS_NOWHERE = {
+    "office-tower": "no zone of the default rules allows a mainly office building over 25 m; "
+                    "it waits for a high-rise business zone",
+}
+
+
+def growth(a, w, d, h):
+    """For each default-ruleset zone of the model's groups, the share of plot
+    sizes it grows on: the game's own test (PackBuildings.TryFit with parking),
+    as europe_workplaces.py runs it, over every plot size in 1 m steps, plus
+    in zones of attached buildings the plot cut to the model's own width."""
+    from europe_workplaces import ZONES, fits  # here: that module imports this one
+    result = {}
+    for zid, zone in ZONES.items():
+        if zone["group"] not in a["zones"]:
+            continue
+        f0, f1, d0, d1 = zone["plot"]
+        frontages = list(range(f0, f1 + 1))
+        if zone["set"][1] < 0.5 and w <= f1:
+            frontages.append(w)  # Plots.FrontageFor cuts attached plots to the models' widths
+        total = ok = 0
+        for frontage in frontages:
+            for depth in range(d0, d1 + 1):
+                total += 1
+                ok += fits(a, w, d, h, zone, frontage, depth)
+        result[zid] = ok / total
+    return result
+
+
+def refuse_what_never_grows(pack):
+    """Stops before writing when a growable model fits no plot of a zone group it lists."""
+    from europe_workplaces import ZONES
+    refused = []
+    for a in pack["assets"]:
+        if a["type"] not in ("residential", "commercial", "office", "industrial", "agricultural") or a["id"] in GROWS_NOWHERE:
+            continue
+        m = Mesh()
+        a["build"](m)
+        if a["recentre"]:
+            recentre(m)
+        lo, hi = m.bounds()
+        w, d, h = hi[0] - lo[0], hi[2] - lo[2], hi[1] - max(0.0, lo[1])
+        share = growth(a, w, d, h)
+        for group in a["zones"]:
+            if not any(v > 0 for z, v in share.items() if ZONES[z]["group"] == group):
+                refused.append(f"{a['id']}: {w:.1f} x {d:.1f} x {h:.1f} m, {a['storeys']} storeys, "
+                               f"fits no plot of the '{group}' zones under the default rules")
+    if refused:
+        sys.exit("\n".join(refused))
+
+
 def write_pack(pack_id, pack, out, listing):
     assets_dir = os.path.join(out, "assets")
     os.makedirs(assets_dir, exist_ok=True)
     wanted = {a["id"] for a in pack["assets"]}
     if len(wanted) != len(pack["assets"]):
         sys.exit(f"{pack_id}: duplicate asset ids")
+    refuse_what_never_grows(pack)
     for entry in sorted(os.listdir(assets_dir)):
         base = entry[:-5] if entry.endswith(".meta") else entry
         if base not in wanted:
@@ -1074,7 +1133,11 @@ def write_pack(pack_id, pack, out, listing):
         with open(os.path.join(folder, "asset.toml"), "w", encoding="utf-8", newline="\n") as f:
             f.write(asset_toml(a, lo, hi, "Tools/assets/europe_city.py"))
         if listing:
-            print(f"{a['id']:28} {hi[0]-lo[0]:6.2f} x {hi[2]-lo[2]:6.2f} x {hi[1]-max(0, lo[1]):6.2f} m  {m.triangles():6d} tris")
+            grows = ""
+            if a["zones"]:
+                share = growth(a, hi[0] - lo[0], hi[2] - lo[2], hi[1] - max(0, lo[1]))
+                grows = "  grows in " + (" ".join(f"{z}:{v:.0%}" for z, v in share.items() if v > 0) or "nothing")
+            print(f"{a['id']:28} {hi[0]-lo[0]:6.2f} x {hi[2]-lo[2]:6.2f} x {hi[1]-max(0, lo[1]):6.2f} m  {m.triangles():6d} tris{grows}")
     write_metas(out)
     print(f"{len(pack['assets'])} assets written to {os.path.relpath(out, REPO)}")
 

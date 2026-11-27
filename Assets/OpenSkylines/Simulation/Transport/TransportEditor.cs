@@ -664,8 +664,17 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             TransitMode mode = rail ? TransitMode.CommuterRail : tram ? TransitMode.Tram : TransitMode.Bus;
-            reason = PlatformsTooShort(em, stops, TransitVehicleCatalog.DefaultFor(mode).Id) ??
-                     CannotReach(em, depot, stops, TransitVehicleCatalog.DefaultFor(mode).Id, LineShape.Loop);
+            // A new line gets the first vehicle of its mode the calendar offers today.
+            TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
+            TransitVehicleType first = TryNow(em, out long now) ? TransitVehicleCatalog.DefaultFor(mode, now) : TransitVehicleCatalog.DefaultFor(mode);
+            if (first == null)
+            {
+                reason = Translations.Mark("No vehicle for this kind of line is made yet.");
+                return Entity.Null;
+            }
+
+            reason = PlatformsTooShort(em, stops, first.Id) ??
+                     CannotReach(em, depot, stops, first.Id, LineShape.Loop);
             if (reason != null)
             {
                 return Entity.Null;
@@ -678,7 +687,7 @@ namespace OpenSkylines.Simulation.Transport
             em.SetComponentData(line, new BusLine
             {
                 Number = n.NextLineNumber, Depot = depot, Buses = buses, Shape = (byte)LineShape.Loop,
-                VehicleType = new FixedString32Bytes(TransitVehicleCatalog.DefaultFor(mode).Id),
+                VehicleType = new FixedString32Bytes(first.Id),
                 Operator = new FixedString32Bytes(TransitRules.Current.DefaultOperatorFor(mode).Id),
             });
             DynamicBuffer<BusLineStop> buffer = em.AddBuffer<BusLineStop>(line);
@@ -707,6 +716,15 @@ namespace OpenSkylines.Simulation.Transport
             return Entity.Null;
         }
 
+        /// <summary>The calendar millisecond of the simulation, false when it has no clock yet (the calendar then gates nothing).</summary>
+        static bool TryNow(EntityManager em, out long calendarMs)
+        {
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Core.SimClock>());
+            bool has = q.TryGetSingleton(out Core.SimClock clock);
+            calendarMs = has ? clock.CalendarMs : 0;
+            return has;
+        }
+
         /// <summary>Sets how many buses a line runs; null, or why not.</summary>
         public static string SetLineBuses(EntityManager em, int number, int buses)
         {
@@ -720,6 +738,17 @@ namespace OpenSkylines.Simulation.Transport
             if (buses < 1 || buses > FreeBays(em, line.Depot, e))
             {
                 return NoRoom(em, line.Depot);
+            }
+
+            // More vehicles are new ones ordered: only of a model still made. Those running stay.
+            if (buses > line.Buses && TryNow(em, out long now))
+            {
+                TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
+                TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleType.ToString());
+                if (type != null && !TransitVehicleCatalog.Offered(type, now))
+                {
+                    return Translations.Mark("This line's vehicle is no longer made: choose another before ordering more.");
+                }
             }
 
             line.Buses = buses;
@@ -766,6 +795,12 @@ namespace OpenSkylines.Simulation.Transport
                 if (type == null)
                 {
                     return Translations.Mark("There is no such vehicle.");
+                }
+
+                // A new choice must be on the market today; keeping the one the line runs is always fine.
+                if (type.Id != line.VehicleType.ToString() && TryNow(em, out long now) && !TransitVehicleCatalog.Offered(type, now))
+                {
+                    return Translations.Mark("That vehicle cannot be ordered on this date: it is not made yet or no longer made.");
                 }
 
                 TransportFacilityKind? depotKind = em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot)

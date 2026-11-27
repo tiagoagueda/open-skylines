@@ -120,6 +120,7 @@ namespace OpenSkylines.Core.Modding
         /// Works out categories from what a package contains: a
         /// <c>map.json</c> makes it a map; scenarios, then rulesets,
         /// government, goods or fiscal files make it Scenarios and Rules;
+        /// road and rail presets (<c>roads</c>) make it Transport;
         /// C# or Lua with nothing else to say make it a plugin; its assets
         /// count by type (vehicles, props, transport, everything else
         /// buildings), the largest share first and any other with at least
@@ -151,6 +152,12 @@ namespace OpenSkylines.Core.Modding
             if (manifest.Rulesets.Count > 0 || manifest.Governance.Count > 0 || raw.ContainsKey("economy") || raw.ContainsKey("fiscal"))
             {
                 Add(ModCategory.Rules);
+            }
+
+            // Road and railway presets are transport content.
+            if (manifest.Roads.Count > 0)
+            {
+                Add(ModCategory.Transport);
             }
 
             bool scriptsSaidSomething = found.Contains(ModCategory.Scenarios) || found.Contains(ModCategory.Rules);

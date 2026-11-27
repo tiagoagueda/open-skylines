@@ -50,6 +50,7 @@ namespace OpenSkylines.Simulation.People
             {
                 Id = id,
                 HomeId = home.HomeId,
+                HomeBuilding = home.Building,
                 HomePosition = home.Position,
                 MovedInDay = today,
                 NextMemberSerial = nextSerial,
@@ -96,10 +97,12 @@ namespace OpenSkylines.Simulation.People
         }
 
         /// <summary>
-        /// Cars parked at each home, by the housing market's home number. There
-        /// are no residential bays in the parking model yet (only kerb bays and
-        /// car parks, see <c>ParkingSupply</c>), so owned cars stand at home as
-        /// counts rather than in bays; the cars out on a trip are not subtracted.
+        /// Cars parked at each home, by the housing market's home number: for
+        /// zoned homes one number per building (<see cref="HomeIds"/>), so this
+        /// is the cars at each residential building, as owned: the cars out on a
+        /// trip or left where their drivers went are not subtracted. Where each
+        /// car actually stands (a bay of the home building, a kerb nearby, or
+        /// away) is <c>HouseholdTraffic.CarsOf</c>.
         /// </summary>
         public static Dictionary<int, int> CarsAtHomes(EntityManager em)
         {
@@ -201,6 +204,107 @@ namespace OpenSkylines.Simulation.People
             }
 
             em.DestroyEntity(e);
+        }
+
+        /// <summary>
+        /// The household's home is gone: its building is being demolished, was
+        /// removed or can no longer be lived in (<see cref="ZonedHousingMarket"/>
+        /// finds these when the buildings change, in household id order).
+        /// Eviction (issue #266): the household gets
+        /// <see cref="HomeMoving.EvictionNoticeMonths"/> months of notice and
+        /// looks for another home in the city at once; if there is none it stays
+        /// homeless where it was, looks again every month
+        /// (<see cref="TryRehouse"/>) and does not leave while on notice. Returns
+        /// whether it found a home.
+        /// </summary>
+        public static bool LoseHome(EntityManager em, Entity e) => LoseHome(em, e, CityMarkets.Housing);
+
+        /// <inheritdoc cref="LoseHome(EntityManager, Entity)"/>
+        public static bool LoseHome(EntityManager em, Entity e, IHousingMarket market)
+        {
+            Household h = em.GetComponentData<Household>(e);
+            h.HomeId = -1;
+            h.HomeBuilding = Entity.Null;
+            h.MonthlyRentCents = 0;
+            h.NoticeMonths = (byte)HomeMoving.EvictionNoticeMonths;
+            em.SetComponentData(e, h);
+            return market != null && TryRehouse(em, e, market, Today(em, h.MovedInDay));
+        }
+
+        /// <summary>
+        /// A homeless household looks for a home in the city: the smallest it
+        /// needs that its income (or its savings, a year's rent) can pay, near
+        /// where it works. Returns whether it moved in.
+        /// </summary>
+        public static bool TryRehouse(EntityManager em, Entity e, IHousingMarket market, int today)
+        {
+            Household h = em.GetComponentData<Household>(e);
+            if (!h.IsHomeless)
+            {
+                return false;
+            }
+
+            DynamicBuffer<Person> members = em.GetBuffer<Person>(e);
+            if (members.Length == 0)
+            {
+                return false;
+            }
+
+            var search = new HomeSearch
+            {
+                HouseholdId = h.Id,
+                MaxRentCents = HomeMoving.AffordableRent(h.MonthlyIncomeCents, h.CashCents),
+                MinBedrooms = HouseholdRules.BedroomsNeeded(members.AsNativeArray(), today),
+            };
+            search.HasNearPosition = TryWorkPosition(members, out search.NearPosition);
+            if (!market.TryMoveIn(search, out HomeOffer home))
+            {
+                return false;
+            }
+
+            MoveInto(ref h, members, home, today);
+            em.SetComponentData(e, h);
+            return true;
+        }
+
+        /// <summary>
+        /// The household moves into <paramref name="home"/> (already reserved
+        /// from the housing market; the old home, if any, given back by the
+        /// caller): its home, building, position, rent and moving day, and the
+        /// shops, leisure and schools near the new home.
+        /// </summary>
+        public static void MoveInto(ref Household h, DynamicBuffer<Person> members, in HomeOffer home, int today)
+        {
+            h.HomeId = home.HomeId;
+            h.HomeBuilding = home.Building;
+            h.HomePosition = home.Position;
+            h.MonthlyRentCents = home.RentCents;
+            h.MovedInDay = today;
+            h.NoticeMonths = 0;
+            UsePlaces(ref h, members);
+        }
+
+        /// <summary>Where the household works: the workplace of its first member with a job.</summary>
+        public static bool TryWorkPosition(DynamicBuffer<Person> members, out float3 position)
+        {
+            for (int i = 0; i < members.Length; i++)
+            {
+                if (members[i].Activity == Activity.Working && members[i].Work.IsSet)
+                {
+                    position = members[i].Work.Position;
+                    return true;
+                }
+            }
+
+            position = default;
+            return false;
+        }
+
+        /// <summary>Today's day number from the clock, or <paramref name="fallback"/> in a world without one.</summary>
+        static int Today(EntityManager em, int fallback)
+        {
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            return query.CalculateEntityCount() == 1 ? (int)query.GetSingleton<SimClock>().DayNumber : fallback;
         }
 
         /// <summary>Removes households nobody is left in (after deaths or moves), giving their homes back.</summary>

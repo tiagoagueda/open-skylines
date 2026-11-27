@@ -12,6 +12,7 @@ depth_m = 20.4
 height_m = 7.3
 storeys = 2
 icon = "shield"
+available = "1950"
 
 [capacity]
 households = 0

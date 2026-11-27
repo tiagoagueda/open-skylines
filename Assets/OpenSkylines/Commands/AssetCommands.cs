@@ -25,7 +25,7 @@ namespace OpenSkylines.Commands
         public readonly float2[] Positions;
         public readonly float[] Yaws;
 
-        /// <summary>Copies placed; -1 when the asset is unknown, -2 when it cannot be placed by hand, -3 when it is unique and already on the map.</summary>
+        /// <summary>Copies placed; -1 when the asset is unknown, -2 when it cannot be placed by hand, -3 when it is unique and already on the map, -4 when the calendar does not offer it today (not yet available, or discontinued).</summary>
         public int Placed { get; private set; }
 
         /// <summary>Id of the first copy placed, 0 when none.</summary>
@@ -81,6 +81,7 @@ namespace OpenSkylines.Commands
             if (!CanPlace(asset.Definition)) { Placed = -2; return; }
             bool unique = asset.Definition.Unique;
             if (unique && IsOnMap(entityManager, asset.Key)) { Placed = -3; return; }
+            if (!OfferedNow(entityManager, asset)) { Placed = -4; return; }
 
             float2 min = new float2(float.MinValue), max = new float2(float.MaxValue);
             if (MapSession.HasMap)
@@ -100,6 +101,13 @@ namespace OpenSkylines.Commands
             }
         }
 
+        /// <summary>
+        /// Whether the game calendar offers the asset today (<see cref="AssetAvailability"/>).
+        /// True when there is no clock yet.
+        /// </summary>
+        public static bool OfferedNow(EntityManager entityManager, CatalogAsset asset) =>
+            !AssetCalendar.TryNow(entityManager, out long now) || AssetAvailability.IsAvailable(asset, now);
+
         /// <summary>Whether a copy of the asset already stands on the map.</summary>
         public static bool IsOnMap(EntityManager entityManager, uint assetKey)
         {
@@ -109,6 +117,44 @@ namespace OpenSkylines.Commands
             }
 
             return false;
+        }
+    }
+
+    /// <summary>
+    /// The game calendar for the pickers and tools that offer assets
+    /// (<see cref="AssetAvailability"/>): what is offered today. Before a game
+    /// has a clock everything is offered.
+    /// </summary>
+    public static class AssetCalendar
+    {
+        public static bool TryNow(EntityManager entityManager, out long calendarMs)
+        {
+            using EntityQuery q = entityManager.CreateEntityQuery(ComponentType.ReadOnly<Core.SimClock>());
+            bool has = q.TryGetSingleton(out Core.SimClock clock);
+            calendarMs = has ? clock.CalendarMs : 0;
+            return has;
+        }
+
+        /// <summary>The calendar millisecond of the running game, or null when there is none.</summary>
+        public static long? Now()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return null;
+            return TryNow(world.EntityManager, out long now) ? now : (long?)null;
+        }
+
+        /// <summary>Whether the running game's calendar offers the asset today.</summary>
+        public static bool Offered(CatalogAsset asset)
+        {
+            long? now = Now();
+            return !now.HasValue || AssetAvailability.IsAvailable(asset, now.Value);
+        }
+
+        /// <summary>The assets the running game's calendar offers today, in their order.</summary>
+        public static System.Collections.Generic.List<CatalogAsset> Offered(System.Collections.Generic.IEnumerable<CatalogAsset> assets)
+        {
+            long? now = Now();
+            return now.HasValue ? AssetAvailability.Filter(assets, now.Value) : new System.Collections.Generic.List<CatalogAsset>(assets);
         }
     }
 

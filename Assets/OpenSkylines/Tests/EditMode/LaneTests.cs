@@ -299,8 +299,9 @@ namespace OpenSkylines.Tests
         [Test]
         public void LeftTurnsBetweenTwoLaneRoadsMatchLanesInOrder()
         {
-            CrossSection avenue = RoadPresets.Get(RoadPresets.Avenue);
-            LaneNetwork network = LaneNetworkBuilder.Build(Cross(avenue, avenue));
+            // Two lanes each way and no median: an avenue's median would give it turn pockets (TurnPocketTests).
+            CrossSection wide = RoadPresets.Get(RoadPresets.WideStreet);
+            LaneNetwork network = LaneNetworkBuilder.Build(Cross(wide, wide));
             List<NetTurn> left = TurnsAt(network, 0).Where(t => t.Type == TurnType.Left && network.Lanes[t.From].Type == LaneType.Driving && network.Lanes[t.To].Type == LaneType.Driving).ToList();
             // Two lanes into two lanes on each of four approaches: matched pairs, no crossing over.
             Assert.That(left.Count, Is.EqualTo(8));

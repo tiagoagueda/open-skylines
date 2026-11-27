@@ -172,5 +172,115 @@ namespace OpenSkylines.Tests
             Assert.That(c.Props.Select(x => x.FullId), Is.EqualTo(new[] { "test.props/a" }));
             Assert.That(errors.Single(), Does.Contain("test.props/b"));
         }
+
+        static string Prop(string id, string dates) =>
+            $"id = \"{id}\"\ntype = \"prop\"\nmodel = \"model.glb\"\nwidth_m = 1\ndepth_m = 1\nheight_m = 1\n{dates}";
+
+        /// <summary>A package of props with dates: always, from 1966, from August 1966, until 1990, and 1950 to 1980.</summary>
+        static AssetCatalog DatedProps(out ModPackage package)
+        {
+            var files = new Dictionary<string, string>
+            {
+                ["assets/always/asset.toml"] = Prop("always", ""),
+                ["assets/from1966/asset.toml"] = Prop("from1966", "available = \"1966\"\n"),
+                ["assets/from1966-08/asset.toml"] = Prop("from1966-08", "available = \"1966-08\"\n"),
+                ["assets/until1990/asset.toml"] = Prop("until1990", "discontinued = \"1990\"\n"),
+                ["assets/fifties/asset.toml"] = Prop("fifties", "available = \"1950-03-15\"\ndiscontinued = \"1980\"\n"),
+            };
+            foreach (string id in new[] { "always", "from1966", "from1966-08", "until1990", "fifties" }) files[$"assets/{id}/model.glb"] = "x";
+            package = ModPackage.FromMemory("id = \"test.dated\"\nname = \"t\"\nversion = \"1.0.0\"\n", files);
+            return AssetCatalog.Build(new[] { package }, new List<string>());
+        }
+
+        static string[] OfferedOn(AssetCatalog c, int year, int month, int day) =>
+            AssetAvailability.Filter(c.Props, Core.Calendar.GameCalendar.ToMilliseconds(year, month, day)).Select(a => a.Definition.Id).OrderBy(x => x, System.StringComparer.Ordinal).ToArray();
+
+        [Test]
+        public void TheCalendarOffersOnlyAssetsAvailableAndNotDiscontinued()
+        {
+            AssetAvailability.ClearRules();
+            AssetCatalog c = DatedProps(out ModPackage p);
+            using (p)
+            {
+                Assert.That(OfferedOn(c, 1950, 3, 14), Is.EqualTo(new[] { "always", "until1990" }));
+                Assert.That(OfferedOn(c, 1950, 3, 15), Is.EqualTo(new[] { "always", "fifties", "until1990" }));
+                // A bare year counts from its first day; a month from its first day.
+                Assert.That(OfferedOn(c, 1966, 1, 1), Is.EqualTo(new[] { "always", "fifties", "from1966", "until1990" }));
+                Assert.That(OfferedOn(c, 1966, 7, 31), Has.No.Member("from1966-08"));
+                Assert.That(OfferedOn(c, 1966, 8, 1), Has.Member("from1966-08"));
+                // Discontinued in a year: gone from its first day.
+                Assert.That(OfferedOn(c, 1979, 12, 31), Has.Member("fifties"));
+                Assert.That(OfferedOn(c, 1980, 1, 1), Has.No.Member("fifties"));
+                Assert.That(OfferedOn(c, 1989, 12, 31), Has.Member("until1990"));
+                Assert.That(OfferedOn(c, 2026, 1, 1), Is.EqualTo(new[] { "always", "from1966", "from1966-08" }));
+
+                long early = Core.Calendar.GameCalendar.ToMilliseconds(1960, 1, 1);
+                Assert.That(AssetAvailability.WhyNot(c.FindLoose("from1966"), early), Is.EqualTo(new AssetDateBlock(AssetDateBlockKind.NotYet, new AssetDate(1966))));
+                long late = Core.Calendar.GameCalendar.ToMilliseconds(1995, 6, 1);
+                Assert.That(AssetAvailability.WhyNot(c.FindLoose("until1990"), late), Is.EqualTo(new AssetDateBlock(AssetDateBlockKind.Discontinued, new AssetDate(1990))));
+                Assert.That(AssetAvailability.WhyNot(c.FindLoose("always"), late), Is.Null);
+            }
+        }
+
+        sealed class AllowOne : IAssetDateRule
+        {
+            public string Id;
+            public AssetDateVerdict Verdict = AssetDateVerdict.Allow;
+            public AssetDateVerdict Judge(CatalogAsset asset, Core.Calendar.CalendarDate today) => asset.Definition.Id == Id ? Verdict : AssetDateVerdict.Calendar;
+        }
+
+        [Test]
+        public void DateRulesOverrideTheCalendarAndRefreshCachedLists()
+        {
+            AssetAvailability.ClearRules();
+            AssetCatalog c = DatedProps(out ModPackage p);
+            using (p)
+            {
+                long ms = Core.Calendar.GameCalendar.ToMilliseconds(1960, 6, 1);
+                IReadOnlyList<CatalogAsset> before = AssetAvailability.FilterCached(c.Props, ms);
+                Assert.That(before.Select(a => a.Definition.Id), Has.No.Member("from1966"));
+                Assert.That(AssetAvailability.FilterCached(c.Props, ms + 1000), Is.SameAs(before), "the same day reuses the list");
+
+                var allow = new AllowOne { Id = "from1966" };
+                var deny = new AllowOne { Id = "always", Verdict = AssetDateVerdict.Deny };
+                try
+                {
+                    AssetAvailability.AddRule(allow);
+                    AssetAvailability.AddRule(deny);
+                    IReadOnlyList<CatalogAsset> after = AssetAvailability.FilterCached(c.Props, ms);
+                    Assert.That(after.Select(a => a.Definition.Id), Has.Member("from1966"));
+                    Assert.That(after.Select(a => a.Definition.Id), Has.No.Member("always"));
+                    Assert.That(AssetAvailability.WhyNot(c.FindLoose("always"), ms)?.Kind, Is.EqualTo(AssetDateBlockKind.Rule));
+                    // A rule's word is final: the calendar is not asked.
+                    Assert.That(AssetAvailability.ByDates(c.FindLoose("from1966").Definition, Core.Calendar.GameCalendar.ToDate(ms)), Is.False);
+                }
+                finally
+                {
+                    AssetAvailability.ClearRules();
+                }
+
+                Assert.That(AssetAvailability.FilterCached(c.Props, ms).Select(a => a.Definition.Id), Has.Member("always"));
+            }
+        }
+
+        [Test]
+        public void LinesOrderOnlyVehiclesTheCalendarOffers()
+        {
+            AssetAvailability.ClearRules();
+            var files = new Dictionary<string, string>
+            {
+                ["assets/city-bus/asset.toml"] = "id = \"city-bus\"\ntype = \"vehicle\"\nmodel = \"model.glb\"\navailable = \"2030\"\n[vehicle]\nmode = \"road\"\nrole = \"bus\"\n",
+                ["assets/city-bus/model.glb"] = "x",
+            };
+            using ModPackage p = ModPackage.FromMemory($"id = \"{Core.Transit.TransitVehicleCatalog.VehiclesPack}\"\nname = \"t\"\nversion = \"1.0.0\"\n", files);
+            AssetCatalog c = AssetCatalog.Build(new[] { p }, new List<string>());
+            Core.Transit.TransitVehicleType city = Core.Transit.TransitVehicleCatalog.BaseTypes.First(t => t.Id == "bus.city");
+            long y2026 = Core.Calendar.GameCalendar.ToMilliseconds(2026, 1, 1), y2030 = Core.Calendar.GameCalendar.ToMilliseconds(2030, 1, 1);
+            Assert.That(Core.Transit.TransitVehicleCatalog.Offered(city, y2026, c), Is.False);
+            Assert.That(Core.Transit.TransitVehicleCatalog.Offered(city, y2030, c), Is.True);
+            // A model the catalog lacks has no dates: offered.
+            Assert.That(Core.Transit.TransitVehicleCatalog.Offered(Core.Transit.TransitVehicleCatalog.BaseTypes.First(t => t.Id == "bus.midi"), y2026, c), Is.True);
+            Assert.That(Core.Transit.TransitVehicleCatalog.DefaultFor(Core.Transit.TransitMode.Bus, y2026, c).Id, Is.Not.EqualTo("bus.city"));
+        }
     }
 }

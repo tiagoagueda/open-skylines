@@ -21,6 +21,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\UtilityTariffsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FirmOutagesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HookupTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\RedevelopmentTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BridgeDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DrainageModelTests.cs" />
@@ -49,24 +50,31 @@
     <Compile Include="$(OsDir)Tests\EditMode\OverheadSpansTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeStarterPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeVehiclesPackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\BasePackDatesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModelMotionTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LandmarksPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModdingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModCategoryTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AchievementTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TutorialTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ParallelLayoutTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SiteStagesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\SlopedSiteTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DevelopmentDemandTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SkyTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\NightSkyTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\MapClimateTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadSnowTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PoliticsModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\HomeMovingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\OpinionMapTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\MajorityBonusTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RailPresetTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\RoadPresetFileTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SingleTrackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransportModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\KerbParkingTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ParkingCruiseTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadCostRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadCurveTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadSpeedRulesTests.cs" />
@@ -94,9 +102,24 @@
     <Compile Include="$(OsDir)Tests\EditMode\ScenarioEndTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TrafficFlowMapTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GridlockLogTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DetailViewsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LaneChangeRulesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LaneCongestionTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GridSpacingTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\OsmStreetsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\CityImportTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\OsmBuildingsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\RealPlotsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\CensusTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\InspectTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\FootprintOutlineTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\VehicleInspectTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\HouseholdInspectTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DistrictSetTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\BuildingStylesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TerritorySetTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\Benchmark.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\CoreBenchmarks.cs" />
   </ItemGroup>
 
   <ItemGroup>

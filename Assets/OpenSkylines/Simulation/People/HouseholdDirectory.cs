@@ -107,7 +107,7 @@ namespace OpenSkylines.Simulation.People
                     Persons = Em.GetBuffer<Person>(e, true).Length,
                     CashCents = h.CashCents,
                     MonthlyIncomeCents = h.MonthlyIncomeCents,
-                    // Homes are rented in the stand-in housing market; the landlord pays property tax.
+                    // Homes are rented (zoned buildings or stand-in flats); the landlord pays property tax.
                     HomeAssessedValueCents = 0,
                 });
             }

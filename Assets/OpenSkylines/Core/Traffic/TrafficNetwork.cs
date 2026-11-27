@@ -115,6 +115,13 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Parking lanes: how the bays are laid out and which are reserved.</summary>
         public OpenSkylines.Core.Transport.KerbParking Kerb { get; internal set; }
 
+        /// <summary>
+        /// A turn pocket: the lane it widens out of before the junction, -1 for every
+        /// other lane. Both start at the same place and share the way until the taper,
+        /// so turns into either merge. Nothing starts or ends a trip on a pocket.
+        /// </summary>
+        public int PocketOf { get; internal set; } = -1;
+
         public float Length => Path.Length;
 
         /// <summary>Turns attached at this lane's start.</summary>
@@ -143,6 +150,22 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>A gauge changer: only variable-gauge trains pass, changing from one of their gauges to the other.</summary>
         public bool GaugeChanger { get; internal set; }
+
+        /// <summary>
+        /// The lane just to its left (seen the way it runs) on the same carriageway, going
+        /// the same way between the same junctions, that a vehicle could change into; -1
+        /// for none. Driving and bus lanes only. Worked out by <see cref="TrafficNetworkBuilder.Build"/>.
+        /// </summary>
+        public int LeftLane { get; internal set; } = -1;
+
+        /// <summary>The lane just to its right, as <see cref="LeftLane"/>; -1 for none.</summary>
+        public int RightLane { get; internal set; } = -1;
+
+        /// <summary>
+        /// Vehicles may not change into or out of this lane (a solid line: tunnels).
+        /// Routes then keep to the lane they entered it by.
+        /// </summary>
+        public bool NoLaneChange { get; internal set; }
 
         /// <summary>
         /// Steepest slope along the lane, rise per thousand, measured over
@@ -635,6 +658,70 @@ namespace OpenSkylines.Core.Traffic
             _ => false,
         };
 
+        /// <summary>Whether any lane has a neighbour to change into (else traffic skips lane changing).</summary>
+        public bool HasLaneChanges { get; internal set; }
+
+        /// <summary>Modes that change lanes: cars, vans and lorries, and buses (trams, trains, bikes and people keep to theirs).</summary>
+        public static bool ChangesLanes(TravelMode mode) => mode == TravelMode.Car || mode == TravelMode.Bus;
+
+        /// <summary>
+        /// Whether a vehicle of <paramref name="mode"/> may change from lane <paramref name="from"/>
+        /// straight into <paramref name="to"/>: they are neighbours, neither forbids changing,
+        /// and the mode may use the lane it goes to.
+        /// </summary>
+        public bool MayChange(int from, int to, TravelMode mode)
+        {
+            if (from < 0 || to < 0 || !ChangesLanes(mode))
+            {
+                return false;
+            }
+
+            Lane a = LaneList[from];
+            Lane b = LaneList[to];
+            return (a.LeftLane == to || a.RightLane == to) && !a.NoLaneChange && !b.NoLaneChange && Allows(b.Kind, mode);
+        }
+
+        /// <summary>
+        /// The neighbour of <paramref name="from"/> to change into on the way to <paramref name="to"/>,
+        /// a lane of the same carriageway, or -1 when <paramref name="to"/> cannot be reached by
+        /// changing lanes (another carriageway, a lane in between the mode may not use, a solid line).
+        /// </summary>
+        public int ChangeToward(int from, int to, TravelMode mode)
+        {
+            if (from == to)
+            {
+                return -1;
+            }
+
+            for (int side = 0; side < 2; side++)
+            {
+                int at = from;
+                int first = -1;
+                for (int hops = 0; hops < 16; hops++)
+                {
+                    int next = side == 0 ? LaneList[at].LeftLane : LaneList[at].RightLane;
+                    if (!MayChange(at, next, mode))
+                    {
+                        break;
+                    }
+
+                    if (first < 0)
+                    {
+                        first = next;
+                    }
+
+                    if (next == to)
+                    {
+                        return first;
+                    }
+
+                    at = next;
+                }
+            }
+
+            return -1;
+        }
+
         /// <summary>Whether <paramref name="mode"/> may use <paramref name="turn"/>.</summary>
         public bool Allows(Turn turn, TravelMode mode)
         {
@@ -720,8 +807,14 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Sets how a parking lane's bays are laid out and reserved.</summary>
         public void SetKerbParking(int lane, OpenSkylines.Core.Transport.KerbParking kerb) => m_Network.LaneList[lane].Kerb = kerb;
 
+        /// <summary>Marks a lane as the turn pocket that widens out of <paramref name="parentLane"/> (see <see cref="Lane.PocketOf"/>).</summary>
+        public void SetPocket(int lane, int parentLane) => m_Network.LaneList[lane].PocketOf = parentLane;
+
         /// <summary>Sets the lower limit heavy goods vehicles and buses keep to on a lane, m/s (0: the lane's own).</summary>
         public void SetHeavySpeedLimit(int lane, float speedLimit) => m_Network.LaneList[lane].HeavySpeedLimit = math.max(0f, speedLimit);
+
+        /// <summary>Forbids changing lanes into or out of a lane (a solid line, as in tunnels).</summary>
+        public void SetNoLaneChange(int lane, bool noChange = true) => m_Network.LaneList[lane].NoLaneChange = noChange;
 
         /// <summary>Marks a lane as under a live wire, and its track gauge (0: standard).</summary>
         public void SetTraction(int lane, bool wired, int gaugeMm = 0)
@@ -806,7 +899,7 @@ namespace OpenSkylines.Core.Traffic
                     {
                         Turn ta = network.TurnList[turns[a]];
                         Turn tb = network.TurnList[turns[b]];
-                        if (Conflict(ta, tb))
+                        if (Conflict(network, ta, tb))
                         {
                             ta.ConflictSet.Add(tb.Id);
                             tb.ConflictSet.Add(ta.Id);
@@ -815,7 +908,87 @@ namespace OpenSkylines.Core.Traffic
                 }
             }
 
+            FindLaneNeighbours(network);
             return network;
+        }
+
+        /// <summary>Widest gap between the middles of two lanes side by side, in metres (a lane is about 3 to 3.75 m wide).</summary>
+        const float MaxNeighbourSpacing = 5.5f;
+
+        /// <summary>
+        /// Sets each driving and bus lane's <see cref="Lane.LeftLane"/> and <see cref="Lane.RightLane"/>:
+        /// among the lanes running the same way between the same two junctions, the nearest to
+        /// either side, measured across at the middle of the lane.
+        /// </summary>
+        static void FindLaneNeighbours(TrafficNetwork network)
+        {
+            var groups = new Dictionary<(int, int), List<int>>();
+            foreach (Lane lane in network.LaneList)
+            {
+                if (lane.Kind != LaneKind.Driving && lane.Kind != LaneKind.Bus || lane.Length < 1f)
+                {
+                    continue;
+                }
+
+                if (!groups.TryGetValue((lane.From, lane.To), out List<int> list))
+                {
+                    groups[(lane.From, lane.To)] = list = new List<int>();
+                }
+
+                list.Add(lane.Id);
+            }
+
+            foreach (List<int> group in groups.Values)
+            {
+                if (group.Count < 2)
+                {
+                    continue;
+                }
+
+                foreach (int id in group)
+                {
+                    Lane lane = network.LaneList[id];
+                    float3 mid = lane.Path.PointAt(lane.Length * 0.5f);
+                    float3 dir = lane.Path.DirectionAt(lane.Length * 0.5f);
+                    float bestLeft = float.PositiveInfinity, bestRight = float.PositiveInfinity;
+                    foreach (int other in group)
+                    {
+                        if (other == id)
+                        {
+                            continue;
+                        }
+
+                        Lane o = network.LaneList[other];
+                        if (math.dot(o.Path.DirectionAt(o.Length * 0.5f).xz, dir.xz) < 0.9f)
+                        {
+                            continue;
+                        }
+
+                        float3 rel = o.Path.PointAt(o.Length * 0.5f) - mid;
+                        float along = math.abs(math.dot(rel.xz, dir.xz));
+                        // Positive to the left of the way the lane runs (x east, z north).
+                        float across = dir.x * rel.z - dir.z * rel.x;
+                        float side = math.abs(across);
+                        if (along > 3f || side < 0.5f || side > MaxNeighbourSpacing)
+                        {
+                            continue;
+                        }
+
+                        if (across > 0f && side < bestLeft)
+                        {
+                            bestLeft = side;
+                            lane.LeftLane = other;
+                        }
+                        else if (across < 0f && side < bestRight)
+                        {
+                            bestRight = side;
+                            lane.RightLane = other;
+                        }
+                    }
+
+                    network.HasLaneChanges |= lane.LeftLane >= 0 || lane.RightLane >= 0;
+                }
+            }
         }
 
         /// <summary>
@@ -824,7 +997,7 @@ namespace OpenSkylines.Core.Traffic
         /// lane never conflict (vehicles on it go one after the other), and
         /// pedestrians never block each other.
         /// </summary>
-        static bool Conflict(Turn a, Turn b)
+        static bool Conflict(TrafficNetwork network, Turn a, Turn b)
         {
             if (a.IsWalking && b.IsWalking)
             {
@@ -843,7 +1016,8 @@ namespace OpenSkylines.Core.Traffic
                     return false;
                 }
 
-                if (a.ToLane == b.ToLane)
+                // Into the same lane, or into a lane and its turn pocket, which start as one.
+                if (EntryOf(network, a.ToLane) == EntryOf(network, b.ToLane))
                 {
                     return true;
                 }
@@ -851,6 +1025,9 @@ namespace OpenSkylines.Core.Traffic
 
             return Polyline.Crosses(a.Path, b.Path);
         }
+
+        static int EntryOf(TrafficNetwork network, int lane) =>
+            network.LaneList[lane].PocketOf >= 0 ? network.LaneList[lane].PocketOf : lane;
 
         /// <summary>Kind of turn from the heading in to the heading out, on the ground plane.</summary>
         public static TurnKind Classify(float2 headingIn, float2 headingOut)

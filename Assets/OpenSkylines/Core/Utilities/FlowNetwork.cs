@@ -15,21 +15,31 @@ namespace OpenSkylines.Core.Utilities
     /// </summary>
     public sealed class FlowNetwork
     {
-        readonly List<int> m_To = new List<int>();
-        readonly List<long> m_Cap = new List<long>();
-        readonly List<long> m_Original = new List<long>();
-        readonly List<int> m_Next = new List<int>();
-        readonly List<int> m_Head = new List<int>();
+        // Arcs and nodes in plain arrays (grown by doubling), not lists: the
+        // search loops below read them millions of times a solve (issue #143).
+        int[] m_To = new int[16];
+        long[] m_Cap = new long[16];
+        long[] m_Original = new long[16];
+        int[] m_Next = new int[16];
+        int m_Arcs;
+        int[] m_Head = new int[16];
+        int m_Nodes;
 
         int[] m_Level = Array.Empty<int>();
         int[] m_Iter = Array.Empty<int>();
+        int[] m_Queue = Array.Empty<int>();
 
-        public int NodeCount => m_Head.Count;
+        public int NodeCount => m_Nodes;
 
         public int AddNode()
         {
-            m_Head.Add(-1);
-            return m_Head.Count - 1;
+            if (m_Nodes == m_Head.Length)
+            {
+                Array.Resize(ref m_Head, m_Nodes * 2);
+            }
+
+            m_Head[m_Nodes] = -1;
+            return m_Nodes++;
         }
 
         /// <summary>Adds an arc and returns its id. With <paramref name="reverseCapacity"/> equal to <paramref name="capacity"/> the arc carries flow both ways (an undirected pipe or line).</summary>
@@ -40,7 +50,7 @@ namespace OpenSkylines.Core.Utilities
                 throw new ArgumentOutOfRangeException(nameof(capacity), "capacities cannot be negative");
             }
 
-            int id = m_To.Count;
+            int id = m_Arcs;
             Push(from, to, capacity);
             Push(to, from, reverseCapacity);
             return id;
@@ -48,11 +58,21 @@ namespace OpenSkylines.Core.Utilities
 
         void Push(int from, int to, long cap)
         {
-            m_To.Add(to);
-            m_Cap.Add(cap);
-            m_Original.Add(cap);
-            m_Next.Add(m_Head[from]);
-            m_Head[from] = m_To.Count - 1;
+            if (m_Arcs == m_To.Length)
+            {
+                int size = m_Arcs * 2;
+                Array.Resize(ref m_To, size);
+                Array.Resize(ref m_Cap, size);
+                Array.Resize(ref m_Original, size);
+                Array.Resize(ref m_Next, size);
+            }
+
+            m_To[m_Arcs] = to;
+            m_Cap[m_Arcs] = cap;
+            m_Original[m_Arcs] = cap;
+            m_Next[m_Arcs] = m_Head[from];
+            m_Head[from] = m_Arcs;
+            m_Arcs++;
         }
 
         /// <summary>Net flow along an arc, in its forward direction (negative when it runs backwards on a two-way arc).</summary>
@@ -64,11 +84,12 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Pushes as much more flow as fits from source to sink; returns the extra amount.</summary>
         public long Augment(int source, int sink)
         {
-            int n = m_Head.Count;
+            int n = m_Nodes;
             if (m_Level.Length < n)
             {
                 m_Level = new int[n];
                 m_Iter = new int[n];
+                m_Queue = new int[n];
             }
 
             long total = 0;
@@ -96,19 +117,30 @@ namespace OpenSkylines.Core.Utilities
                 m_Level[i] = -1;
             }
 
-            var queue = new Queue<int>();
+            // Nodes as far from the source as the sink, or further, are never
+            // expanded: no path through them reaches the sink one level up, so
+            // the search below would only find dead ends there. The paths found,
+            // and so the flows, are the same; the search is much shorter when the
+            // sink is close to most nodes (every consumer has an arc to it).
+            int head = 0, tail = 0;
             m_Level[source] = 0;
-            queue.Enqueue(source);
-            while (queue.Count > 0)
+            m_Queue[tail++] = source;
+            while (head < tail)
             {
-                int v = queue.Dequeue();
+                int v = m_Queue[head++];
+                int next = m_Level[v] + 1;
+                if (m_Level[sink] >= 0 && next > m_Level[sink])
+                {
+                    break; // breadth first: every node left is at least this far
+                }
+
                 for (int e = m_Head[v]; e >= 0; e = m_Next[e])
                 {
                     int w = m_To[e];
                     if (m_Cap[e] > 0 && m_Level[w] < 0)
                     {
-                        m_Level[w] = m_Level[v] + 1;
-                        queue.Enqueue(w);
+                        m_Level[w] = next;
+                        m_Queue[tail++] = w;
                     }
                 }
             }
@@ -148,7 +180,7 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Nodes still reachable from the source through arcs with capacity left: the source side of a minimum cut.</summary>
         public bool[] ReachableFrom(int source)
         {
-            var seen = new bool[m_Head.Count];
+            var seen = new bool[m_Nodes];
             var stack = new Stack<int>();
             seen[source] = true;
             stack.Push(source);

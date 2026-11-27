@@ -169,10 +169,17 @@ namespace OpenSkylines.Core.People
         /// <summary>Unique for the whole game, never reused.</summary>
         public uint Id;
 
-        /// <summary>The home, or -1 when homeless. Owned by the housing market (<see cref="IHousingMarket"/>).</summary>
+        /// <summary>
+        /// The home, or -1 when homeless. Owned by the housing market
+        /// (<see cref="IHousingMarket"/>); every home of one zoned building has
+        /// the same number (<see cref="HomeIds"/>).
+        /// </summary>
         public int HomeId;
 
-        /// <summary>Where the home is.</summary>
+        /// <summary>The zoned building the household lives in, or <see cref="Entity.Null"/> (homeless, or in a stand-in flat).</summary>
+        public Entity HomeBuilding;
+
+        /// <summary>Where the home is: its building's footprint centre at ground level.</summary>
         public float3 HomePosition;
 
         public HouseholdKind Kind;
@@ -215,10 +222,20 @@ namespace OpenSkylines.Core.People
         /// <summary>How many of <see cref="Cars"/> are electric.</summary>
         public byte ElectricCars;
 
+        /// <summary>
+        /// Months of notice left after an eviction (issue #266): while homeless
+        /// and on notice the household keeps looking for a home in the city and
+        /// does not leave. 0 otherwise. See <c>HomeMoving.EvictionNoticeMonths</c>.
+        /// </summary>
+        public byte NoticeMonths;
+
         /// <summary>Whether the household owns a car at all.</summary>
         public readonly bool HasCar => Cars > 0;
 
         public readonly bool IsHomeless => HomeId < 0;
+
+        /// <summary>Homeless after an eviction and still looking in the city.</summary>
+        public readonly bool OnNotice => HomeId < 0 && NoticeMonths > 0;
     }
 
     /// <summary>

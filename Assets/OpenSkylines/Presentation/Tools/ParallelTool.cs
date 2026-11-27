@@ -181,7 +181,7 @@ namespace OpenSkylines.Presentation.Tools
             StrandKind.Road => RoadPresets.Ids.ToList(),
             StrandKind.Rail => RailPresets.Ids.ToList(),
             StrandKind.Utility => UtilityCatalog.Lines.Select(l => l.Id).ToList(),
-            _ => AssetCatalog.Current.Props.Select(a => a.FullId).ToList(),
+            _ => AssetCalendar.Offered(AssetCatalog.Current.Props).Select(a => a.FullId).ToList(), // only what the calendar offers today
         };
 
         /// <summary>Adds a strand of a kind, just right of the rightmost one, and selects it.</summary>

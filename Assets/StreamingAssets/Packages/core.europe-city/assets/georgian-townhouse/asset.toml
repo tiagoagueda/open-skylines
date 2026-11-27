@@ -4,13 +4,15 @@ id = "georgian-townhouse"
 name = "Georgian townhouse"
 description = "A four-storey brick townhouse with tall sash windows and a fanlight door, as in Dublin, Bath and Edinburgh."
 type = "residential"
-zones = ["residential", "mixed"]
+zones = ["residential"]
 model = "model.glb"
 model_units = "m"
 width_m = 8.2
 depth_m = 14.2
 height_m = 16.4
 storeys = 4
+available = "1714"
+discontinued = "1837"
 
 [capacity]
 households = 4

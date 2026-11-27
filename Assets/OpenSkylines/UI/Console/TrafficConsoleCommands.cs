@@ -20,7 +20,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "traffic",
-                Usage = "trips [count]|demo [size] [trips]|detail all|none|view|stats|clear",
+                Usage = "trips [count]|demo [size] [trips]|detail all|none|view|camera|stats|clear",
                 Help = "Traffic: random trips on your roads, a demo street grid, where traffic moves every tick, statistics.",
                 Run = Run,
             });
@@ -59,8 +59,12 @@ namespace OpenSkylines.UI
                             return Translations.T("Traffic moves every tick within {0} m of where the camera looks, by events elsewhere.", ViewHalfSize);
                         }
 
+                        case "camera":
+                            CommandQueue.Enqueue(new SetTrafficDetailCommand(DetailMode.Views));
+                            return Translations.T("Traffic moves every tick wherever the players' cameras look, and follows them; by events elsewhere.");
+
                         default:
-                            return Translations.T("Use: traffic detail all, traffic detail none or traffic detail view.");
+                            return Translations.T("Use: traffic detail all, traffic detail none, traffic detail view or traffic detail camera.");
                     }
                 }
 

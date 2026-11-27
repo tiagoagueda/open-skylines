@@ -23,6 +23,7 @@ fiscal = ["economy/fiscal.lua"]       # fiscal profiles: fees, transfers, grants
 scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides
 governance = ["governance/portugal.lua"]  # government hierarchies (see GOVERNANCE.md)
 plugins = ["plugins/hello.lua"]       # general Lua plugins, run in load order (see "Plugins")
+roads = ["roads/presets.toml"]       # road and railway presets (see "Road and rail presets")
 
 [dependencies]
 "core.rail" = ">=1.0"
@@ -42,6 +43,9 @@ plugins = ["plugins/hello.lua"]       # general Lua plugins, run in load order (
   for an unmodded game). A package defines achievements in TOML files listed
   under `achievements = ["achievements/city.toml"]`; the format, the
   conditions and how they are tracked are in [ACHIEVEMENTS.md](ACHIEVEMENTS.md).
+- **Tutorials**: one TOML file per tutorial, listed under
+  `tutorials = ["tutorials/first-town.toml"]`: its steps, what each lights
+  up on the HUD and when it is done. See [TUTORIALS.md](TUTORIALS.md).
 - **Translations**: a package may carry gettext PO files in `languages/`
   (`languages/pt-PT.po`). Once the package is part of a game they translate
   its own text and may add to the game's, after the game's own files and
@@ -84,6 +88,55 @@ plugins = ["plugins/hello.lua"]       # general Lua plugins, run in load order (
   missing.
 
 Code: `Assets/OpenSkylines/Core/Modding/`.
+
+**Road and rail presets.** A package adds or replaces road and railway
+presets with TOML files listed under `roads`; the base game's road presets are
+the package `core.roads` (`roads/presets.toml`). Every new game forgets the
+previous game's presets and registers each package's in load order, so a later
+package replaces a preset with the same id (`RoadPresetLoader`, called by
+`GameContent.StartGame`). A broken preset is left out and reported, not the
+package. One table per preset, named by its id:
+
+```toml
+["someone.boulevard"]
+name = "Boulevard"                  # translated through the package's languages
+class = "arterial"                  # local, collector, arterial, rural, motorway, footway, trunk
+speed = 50                          # signed limit, km/h (a class's usual limit takes the ruleset's)
+lanes = [                           # left to right looking forward, right-hand traffic
+  "sidewalk both 4 calcada",        # <type> <direction> <width m> [surface]
+  "driving backward 3.5",
+  "median both 2",
+  "driving forward 3.5",
+  "sidewalk both 4 calcada",
+]
+supplements = ["water", "trees"]    # optional: road menu supplements switched on in order
+overhead = ["trolleybus"]           # optional: trolleybus, tram, rail, third-rail
+gauge = 1000                        # optional: tram track gauge, mm (default standard)
+
+["someone.rail.heritage"]
+network = "rail"                    # a railway preset (default "road")
+name = "Heritage line"
+kind = "heavy"                      # light-rail, metro, commuter, heavy, high-speed
+electrification = "none"            # none, overhead, third-rail
+power = "25kV 50Hz"                 # when electrified (default: the ruleset's for the kind)
+speed = 60                          # line speed, km/h
+clearance = 4.8                     # metres above the rails
+strips = ["cess 3", "track both main 4 1000", "cess 3"]  # track <direction> <role> <width> <gauge>[+<second gauge>]
+```
+
+Lane types: `driving`, `parking`, `sidewalk`, `shoulder`, `biking`, `bus`,
+`shared-left-turn`, `construction`, `buffer`, `median`, `light-rail`,
+`planting`; directions `forward`, `backward`, `both`; surfaces `asphalt`,
+`concrete`, `setts`, `calcada`, `gravel`, `dirt`, `pavers`, `grass`,
+`ballast`. Supplements take the `road` console words (`water`, `gas`, `fibre`,
+`low-voltage`, `sewer`, `storm`, `parking`, `bike`, `bus`, `trees`, `tram`,
+`trolleybus`...). Track roles: `main`, `fast`, `slow`, `reversible`. The
+game's railway presets are not in `core.roads`: they are composed from the
+ruleset's engineering rules for every kind, track count, electrification,
+power system and gauge (`RailPresets`, rail rules in [RULESETS.md](RULESETS.md)), and package
+railway presets follow them. A package that declares no category and lists
+`roads` is sorted under Transport. Not yet: turn markings and kerb parking
+layouts per lane in the file.
 
 **Sounds and music.** A package adds or replaces sounds and music tracks with
 an `audio.toml` at its root; the base game's are the package `core.audio`.

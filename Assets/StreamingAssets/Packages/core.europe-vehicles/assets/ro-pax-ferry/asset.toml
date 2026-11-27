@@ -11,6 +11,7 @@ width_m = 20.04
 depth_m = 110.0
 height_m = 24.0
 storeys = 1
+available = "1980"
 
 [vehicle]
 mode = "water"

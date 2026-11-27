@@ -4,13 +4,14 @@ id = "office-villa"
 name = "Small office building"
 description = "A three-storey office building in a garden, for a practice, an agency or a small firm."
 type = "office"
-zones = ["commercial", "mixed", "residential"]
+zones = ["commercial"]
 model = "model.glb"
 model_units = "m"
 width_m = 17.0
 depth_m = 13.9
 height_m = 13.4
 storeys = 3
+available = "1960"
 
 [capacity]
 households = 0

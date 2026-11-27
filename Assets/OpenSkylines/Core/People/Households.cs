@@ -231,6 +231,58 @@ namespace OpenSkylines.Core.People
             return adults * (long)random.NextInt(migrant ? 1500 : 3000, migrant ? 9000 : 30000) * 100;
         }
 
+        /// <summary>
+        /// Fills <paramref name="people"/> with a resident household drawn from
+        /// a census (<see cref="CensusHouseholds.Draw"/>: roles and ages); the
+        /// rest (sex, education, work, health, religion) as for any resident.
+        /// Grown-up children stay children of the household. Returns its
+        /// starting savings, in cents.
+        /// </summary>
+        public static long FromCensus(uint householdId, int today, List<CensusMember> members, in PeopleSettings settings, ref Random random, List<Person> people)
+        {
+            people.Clear();
+            ushort serial = 0;
+            Sex headSex = random.NextBool() ? Sex.Male : Sex.Female;
+            bool hasPartner = false;
+            foreach (CensusMember m in members) hasPartner |= m.Role == CensusRole.Partner;
+            if (!hasPartner && members.Count > 1 && members[1].Role == CensusRole.Child)
+            {
+                headSex = random.NextInt(0, 100) < 85 ? Sex.Female : Sex.Male;
+            }
+
+            bool religious = false;
+            int adults = 0;
+            foreach (CensusMember m in members)
+            {
+                Person p;
+                switch (m.Role)
+                {
+                    case CensusRole.Head:
+                        p = Adult(householdId, ++serial, m.Age, headSex, HouseholdRole.Head, today, settings, ref random);
+                        religious = p.IsReligious;
+                        break;
+                    case CensusRole.Partner:
+                        Sex partnerSex = random.NextInt(0, 100) < 98 ? (headSex == Sex.Male ? Sex.Female : Sex.Male) : headSex;
+                        p = Adult(householdId, ++serial, m.Age, partnerSex, HouseholdRole.Partner, today, settings, ref random);
+                        break;
+                    case CensusRole.Child when m.Age < Demography.AdultAge:
+                        p = Child(householdId, ++serial, m.Age, today, religious, ref random);
+                        break;
+                    case CensusRole.Child:
+                        p = Adult(householdId, ++serial, m.Age, random.NextBool() ? Sex.Male : Sex.Female, HouseholdRole.Child, today, settings, ref random);
+                        break;
+                    default:
+                        p = Adult(householdId, ++serial, m.Age, random.NextBool() ? Sex.Male : Sex.Female, HouseholdRole.Other, today, settings, ref random);
+                        break;
+                }
+
+                if (p.Role != HouseholdRole.Child) adults++;
+                people.Add(p);
+            }
+
+            return math.max(1, adults) * (long)random.NextInt(3000, 30000) * 100;
+        }
+
         /// <summary>Weights of ten-year bands from 25 for people living alone or as a couple without children (Portugal, census 2021): older than average.</summary>
         static readonly int[] s_ResidentBands = { 12, 13, 14, 18, 20, 16, 7 };
 

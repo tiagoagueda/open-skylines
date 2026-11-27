@@ -9,8 +9,8 @@ namespace OpenSkylines.Core.Terrain.Import
 {
     /// <summary>
     /// Makes a map of a real place in one step: works out which Copernicus
-    /// GLO-30 tiles and which OpenStreetMap water the rectangle needs,
-    /// downloads what is not cached yet, and imports it.
+    /// GLO-30 tiles and which OpenStreetMap water, land use and municipal
+    /// boundaries the rectangle needs, downloads what is not cached yet, and imports it.
     ///
     /// Downloads are cached (by default under the game's data folder), so a
     /// second map of the same area needs no network. Blocks until done and
@@ -89,7 +89,7 @@ namespace OpenSkylines.Core.Terrain.Import
         /// </summary>
         public string Build(string name, double latitude, double longitude, float width, float length,
             string outputFolder, float cellSize = GridSpacing.Default, bool includeWater = true, bool includeLandUse = true, Action<float> progress = null, float? tideRange = null,
-            CancellationToken cancel = default)
+            CancellationToken cancel = default, bool includeBoundary = true, bool includeBuildings = true, bool includeStreets = true, bool includePlots = true)
         {
             // Any positive spacing works downstream (map.json records it; layers scale with it),
             // but the sample count is bounded: see GridSpacing.
@@ -162,10 +162,211 @@ namespace OpenSkylines.Core.Terrain.Import
                 }
             }
 
+            string boundary = null;
+            if (includeBoundary)
+            {
+                string folder = Path.Combine(CacheFolder, "osm");
+                Directory.CreateDirectory(folder);
+                string path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture,
+                    "boundaries_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}_{4:0.0000}_{5:0.0000}.osm", bounds.x, bounds.y, bounds.z, bounds.w, latitude, longitude));
+                if (!File.Exists(path))
+                {
+                    Status?.Invoke("Downloading municipal boundaries from OpenStreetMap");
+                    try
+                    {
+                        DownloadOverpass(Territory.AdminBoundaries.OverpassQuery(bounds.x, bounds.y, bounds.z, bounds.w, latitude, longitude), path, cancel);
+                    }
+                    catch (IOException e)
+                    {
+                        // Not worth failing the map over: without boundaries the whole map is governed.
+                        Status?.Invoke($"No municipal boundaries ({e.GetBaseException().Message}); the whole map is governed");
+                    }
+                }
+
+                if (File.Exists(path)) boundary = path;
+            }
+
             Status?.Invoke($"Building {name}");
-            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse, tideRange);
+            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse, tideRange, boundary);
+            if (includeBuildings)
+            {
+                ImportBuildings(bounds, definition, latitude, longitude, outputFolder, cancel);
+            }
+
+            if (includeStreets)
+            {
+                ImportStreets(bounds, outputFolder, cancel);
+            }
+
+            if (includePlots)
+            {
+                ImportPlots(bounds, definition, latitude, longitude, outputFolder, cancel);
+            }
+
             Status?.Invoke($"{name} is ready");
             return outputFolder;
+        }
+
+        /// <summary>
+        /// Downloads the place's building footprints from OpenStreetMap in
+        /// squares of <see cref="OsmBuildings.TileDegrees"/> (a whole city in
+        /// one query is too much for Overpass), each cached on its own, and
+        /// stores those on the map in its folder (<see cref="OsmBuildings.FileName"/>).
+        /// A square that cannot be downloaded is skipped: the map is still
+        /// worth having with fewer buildings.
+        /// </summary>
+        void ImportBuildings(double4 bounds, in MapDefinition definition, double latitude, double longitude, string outputFolder, CancellationToken cancel)
+        {
+            string folder = Path.Combine(CacheFolder, "osm");
+            Directory.CreateDirectory(folder);
+            var files = new List<string>();
+            var tiles = OsmBuildings.Tiles(bounds.x, bounds.y, bounds.z, bounds.w);
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                string path = Path.Combine(folder, OsmBuildings.TileFileName(tiles[i]));
+                if (!File.Exists(path))
+                {
+                    Status?.Invoke($"Downloading buildings from OpenStreetMap ({i + 1} of {tiles.Count})");
+                    try
+                    {
+                        (double west, double south, double east, double north) = tiles[i];
+                        DownloadOverpass(OsmBuildings.OverpassQuery(west, south, east, north), path, cancel);
+                    }
+                    catch (IOException e)
+                    {
+                        Status?.Invoke($"Some buildings are missing ({e.GetBaseException().Message})");
+                    }
+                }
+
+                if (File.Exists(path)) files.Add(path);
+            }
+
+            Status?.Invoke("Placing buildings");
+            int count = OsmBuildings.Convert(files, outputFolder, latitude, longitude, definition.Min.x, definition.Min.y, definition.Max.x, definition.Max.y);
+            Status?.Invoke($"{count} buildings");
+        }
+
+        /// <summary>
+        /// Downloads the place's streets from OpenStreetMap in squares of
+        /// <see cref="Roads.Osm.OsmStreetNetwork.TileDegrees"/>, each cached on
+        /// its own, and stores them on the map in its folder
+        /// (<see cref="Roads.Osm.OsmStreetNetwork.FileName"/>), which a new game
+        /// that imports the existing city builds (<c>ImportStreetsCommand</c>).
+        /// A square that cannot be downloaded is skipped.
+        /// </summary>
+        void ImportStreets(double4 bounds, string outputFolder, CancellationToken cancel)
+        {
+            string folder = Path.Combine(CacheFolder, "osm");
+            Directory.CreateDirectory(folder);
+            var files = new List<string>();
+            var tiles = Roads.Osm.OsmStreetNetwork.Tiles(bounds.x, bounds.y, bounds.z, bounds.w);
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                (double west, double south, double east, double north) = tiles[i];
+                string path = Path.Combine(folder, Roads.Osm.OsmStreetNetwork.TileFileName(west, south));
+                if (!File.Exists(path))
+                {
+                    Status?.Invoke($"Downloading streets from OpenStreetMap ({i + 1} of {tiles.Count})");
+                    try
+                    {
+                        DownloadOverpass(Roads.Osm.OsmStreetNetwork.OverpassQuery(west, south, east, north), path, cancel);
+                    }
+                    catch (IOException e)
+                    {
+                        Status?.Invoke($"Some streets are missing ({e.GetBaseException().Message})");
+                    }
+                }
+
+                if (File.Exists(path)) files.Add(path);
+            }
+
+            int ways = Roads.Osm.OsmStreetNetwork.Merge(files, Path.Combine(outputFolder, Roads.Osm.OsmStreetNetwork.FileName));
+            Status?.Invoke($"{ways} streets");
+        }
+
+        /// <summary>
+        /// Downloads the place's land parcels (issue #261): OpenStreetMap's in
+        /// the same squares as buildings (<c>Cache/osm/plots1_*.osm</c>) and,
+        /// where a known cadastre covers the place (<see cref="RealPlots.Cadastres"/>),
+        /// its parcels page by page in smaller squares (<c>Cache/cadastre/</c>),
+        /// each page cached on its own so a second map of the area needs no
+        /// network. Stores those on the map in its folder (<see cref="RealPlots.FileName"/>)
+        /// with the attributions the sources' licences ask for. What cannot be
+        /// downloaded is skipped: generated plots cover the rest.
+        /// </summary>
+        void ImportPlots(double4 bounds, in MapDefinition definition, double latitude, double longitude, string outputFolder, CancellationToken cancel)
+        {
+            var files = new List<string>();
+            string osmFolder = Path.Combine(CacheFolder, "osm");
+            Directory.CreateDirectory(osmFolder);
+            var tiles = RealPlots.Tiles(bounds.x, bounds.y, bounds.z, bounds.w, RealPlots.TileDegrees);
+            for (int i = 0; i < tiles.Count; i++)
+            {
+                string path = Path.Combine(osmFolder, RealPlots.TileFileName(tiles[i]));
+                if (!File.Exists(path))
+                {
+                    Status?.Invoke($"Downloading plots from OpenStreetMap ({i + 1} of {tiles.Count})");
+                    try
+                    {
+                        (double west, double south, double east, double north) = tiles[i];
+                        DownloadOverpass(RealPlots.OverpassQuery(west, south, east, north), path, cancel);
+                    }
+                    catch (IOException e)
+                    {
+                        Status?.Invoke($"Some plots are missing ({e.GetBaseException().Message})");
+                    }
+                }
+
+                if (File.Exists(path)) files.Add(path);
+            }
+
+            var attributions = new List<string>();
+            foreach (CadastreSource source in RealPlots.CadastresFor(latitude, longitude))
+            {
+                string folder = Path.Combine(CacheFolder, "cadastre");
+                Directory.CreateDirectory(folder);
+                var squares = RealPlots.Tiles(bounds.x, bounds.y, bounds.z, bounds.w, source.TileDegrees);
+                bool any = false, failed = false;
+                for (int i = 0; i < squares.Count && !failed; i++)
+                {
+                    for (int page = 0; page < source.MaxPages; page++)
+                    {
+                        string path = Path.Combine(folder, RealPlots.CadastreFileName(source, squares[i], page));
+                        if (!File.Exists(path))
+                        {
+                            Status?.Invoke($"Downloading cadastral plots ({source.Name}, {i + 1} of {squares.Count})");
+                            try
+                            {
+                                (double west, double south, double east, double north) = squares[i];
+                                if (!Download(source.Url(west, south, east, north, page), null, path, cancel, 120)) break;
+                            }
+                            catch (IOException e)
+                            {
+                                // The service is down or has moved: OSM plots and generated ones will do.
+                                Status?.Invoke($"No cadastral plots ({e.GetBaseException().Message})");
+                                failed = true;
+                                break;
+                            }
+                        }
+
+                        if (!File.Exists(path)) break;
+                        int count = RealPlots.FeatureCount(File.ReadAllText(path));
+                        if (count > 0)
+                        {
+                            files.Add(path);
+                            any = true;
+                        }
+
+                        if (count < source.PageSize) break;
+                    }
+                }
+
+                if (any) attributions.Add(source.Attribution);
+            }
+
+            Status?.Invoke("Laying plots");
+            int plots = RealPlots.Convert(files, outputFolder, latitude, longitude, definition.Min.x, definition.Min.y, definition.Max.x, definition.Max.y, attributions);
+            Status?.Invoke($"{plots} plots");
         }
 
         /// <summary>
@@ -316,7 +517,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 }
             }
 
-            throw new IOException("Could not download water from OpenStreetMap.", last);
+            throw new IOException("Could not download from OpenStreetMap.", last);
         }
     }
 }

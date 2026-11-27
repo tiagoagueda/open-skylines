@@ -12,6 +12,7 @@ depth_m = 74.0
 height_m = 2.45
 storeys = 1
 icon = "trophy"
+available = "1863"
 
 [capacity]
 households = 0

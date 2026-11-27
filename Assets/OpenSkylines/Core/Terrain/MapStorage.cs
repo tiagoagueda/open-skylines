@@ -190,6 +190,80 @@ namespace OpenSkylines.Core.Terrain
 
             /// <summary>The station climate a generated map was made with ("Porto"); empty for the default.</summary>
             public string Climate;
+
+            /// <summary>
+            /// "default" for invented maps, which get TerritorySet.Default;
+            /// empty for real maps (their boundaries are in territory.json and
+            /// the territory layer) and for maps made before boundaries, governed everywhere.
+            /// </summary>
+            public string Territory;
+        }
+
+        public const string TerritoryFileName = "territory.json";
+        const string DefaultTerritory = "default";
+
+        [Serializable]
+        class TerritoryFile
+        {
+            public int Version = FormatVersion;
+            public string Country;
+            public int AdminLevel;
+            public string Attribution;
+            public MunicipalityEntry[] Municipalities;
+        }
+
+        [Serializable]
+        class MunicipalityEntry
+        {
+            public int Number;
+            public string Name;
+            public long OsmId;
+            public int AdminLevel;
+        }
+
+        /// <summary>
+        /// Writes a real map's municipalities: the territory layer's tiles,
+        /// filled from their outlines, and their names and numbers in territory.json.
+        /// </summary>
+        public static void WriteTerritory(string folder, in MapDefinition definition, Territory.TerritorySet territory)
+        {
+            using (var layer = new CategoryLayer(Territory.TerritorySet.LayerName, definition, Territory.TerritorySet.CellFactor, new TerritorySource(territory)))
+            {
+                WriteCategoryLayer(folder, layer, territory.Attribution);
+            }
+
+            var file = new TerritoryFile
+            {
+                Country = territory.Country, AdminLevel = territory.AdminLevel, Attribution = territory.Attribution,
+                Municipalities = new MunicipalityEntry[territory.Count],
+            };
+            int i = 0;
+            foreach (Territory.Municipality m in territory.All)
+            {
+                file.Municipalities[i++] = new MunicipalityEntry { Number = m.Number, Name = m.Name, OsmId = m.OsmId, AdminLevel = m.AdminLevel };
+            }
+
+            File.WriteAllText(Path.Combine(folder, TerritoryFileName), JsonUtility.ToJson(file, prettyPrint: true));
+        }
+
+        /// <summary>A map folder's municipalities from territory.json (names only: where they are is the layer); null when it has none.</summary>
+        public static Territory.TerritorySet ReadTerritory(string folder)
+        {
+            string path = folder != null ? Path.Combine(folder, TerritoryFileName) : null;
+            if (path == null || !File.Exists(path)) return null;
+            TerritoryFile file = JsonUtility.FromJson<TerritoryFile>(File.ReadAllText(path));
+            if (file == null || file.Version > FormatVersion || file.Municipalities == null) return null;
+            var set = new Territory.TerritorySet
+            {
+                Kind = Territory.TerritoryKind.Imported, Country = file.Country ?? string.Empty, AdminLevel = file.AdminLevel, Attribution = file.Attribution,
+            };
+            foreach (MunicipalityEntry e in file.Municipalities)
+            {
+                if (e.Number < 1 || e.Number > Territory.TerritorySet.LastNeighbour) continue;
+                set.Add(new Territory.Municipality { Number = (byte)e.Number, Name = e.Name ?? string.Empty, OsmId = e.OsmId, AdminLevel = e.AdminLevel });
+            }
+
+            return set.GovernedMunicipality != null ? set : null;
         }
 
         public static string DefaultMapsFolder => Path.Combine(Application.persistentDataPath, "Maps");
@@ -208,6 +282,7 @@ namespace OpenSkylines.Core.Terrain
             {
                 Name = name, Definition = definition, Source = "procedural", Procedural = settings,
                 TimeZone = PlaceTimeZone(definition), Climate = climate != null ? climate.Name : null,
+                Territory = DefaultTerritory,
             });
             if (climate != null)
             {
@@ -315,7 +390,11 @@ namespace OpenSkylines.Core.Terrain
         public static string Describe(TerrainMap map, string name)
         {
             // Keeps the zone and chosen climate, so a save rebuilds the same sky; a climate edited into a folder needs the folder.
-            var file = new MapFile { Name = name, Definition = map.Definition, TimeZone = map.TimeZoneId, Climate = map.ClimateName };
+            var file = new MapFile
+            {
+                Name = name, Definition = map.Definition, TimeZone = map.TimeZoneId, Climate = map.ClimateName,
+                Territory = map.Territory.Kind == Territory.TerritoryKind.Default ? DefaultTerritory : null,
+            };
             switch (map.Source)
             {
                 case ProceduralHeightSource procedural:
@@ -370,6 +449,12 @@ namespace OpenSkylines.Core.Terrain
                 TimeZoneId = string.IsNullOrEmpty(file.TimeZone) ? null : file.TimeZone,
                 ClimateName = string.IsNullOrEmpty(file.Climate) ? null : file.Climate,
             };
+
+            // Real maps' municipalities are in territory.json (and the layer, read below); invented ones get the default.
+            Territory.TerritorySet territory = ReadTerritory(folder);
+            if (territory != null) map.Territory = territory;
+            else if (file.Territory == DefaultTerritory) map.Territory = Territory.TerritorySet.Default(file.Definition.Width, file.Definition.Length);
+
             if (folder != null)
             {
                 map.Climate = ReadClimate(folder);

@@ -12,6 +12,7 @@ depth_m = 0.09
 height_m = 2.8
 storeys = 1
 icon = "signpost"
+available = "1968"
 traffic_side = "right"
 
 [capacity]

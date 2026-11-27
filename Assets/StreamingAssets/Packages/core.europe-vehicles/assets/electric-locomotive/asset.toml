@@ -11,6 +11,7 @@ width_m = 3.08
 depth_m = 19.04
 height_m = 4.7
 storeys = 1
+available = "1996"
 
 [vehicle]
 mode = "rail"

@@ -148,6 +148,7 @@ namespace OpenSkylines.Core.Zoning
 
         readonly List<Plot> m_Plots = new List<Plot>();
         readonly List<Rect2> m_Roads = new List<Rect2>();
+        readonly List<ulong> m_RoadKeys = new List<ulong>();
         readonly Dictionary<long, List<int>> m_RoadGrid = new Dictionary<long, List<int>>();
         readonly Dictionary<long, List<int>> m_PlotGrid = new Dictionary<long, List<int>>();
         readonly List<RoadEdge> m_Edges = new List<RoadEdge>();
@@ -164,12 +165,15 @@ namespace OpenSkylines.Core.Zoning
         /// <param name="bounds">The map, as (min.x, min.z, max.x, max.z).</param>
         /// <param name="seed">World seed.</param>
         /// <param name="widthsFor">The widths of the models that can grow in a zone, to cut plots to fit them; null for random frontages within the zone's rules.</param>
+        /// <param name="real">Real parcels of an imported map (OSM or cadastre, see <see cref="PlaceReal"/>), in key order; laid before generated plots.</param>
         public void Build(IRoadFrontageSource roads, Func<float2, byte> zoneAt, Func<byte, ZoneRules> zoneOf,
-            IReadOnlyList<Plot> occupied, float4 bounds, uint seed, Func<ZoneRules, PlotWidths> widthsFor = null)
+            IReadOnlyList<Plot> occupied, float4 bounds, uint seed, Func<ZoneRules, PlotWidths> widthsFor = null,
+            IReadOnlyList<(ulong key, Rect2 area)> real = null)
         {
             m_WidthsFor = widthsFor;
             m_Plots.Clear();
             m_Roads.Clear();
+            m_RoadKeys.Clear();
             m_RoadGrid.Clear();
             m_PlotGrid.Clear();
             m_Edges.Clear();
@@ -186,6 +190,14 @@ namespace OpenSkylines.Core.Zoning
                 foreach (Plot p in occupied)
                 {
                     AddPlot(p);
+                }
+            }
+
+            if (real != null)
+            {
+                foreach ((ulong key, Rect2 area) in real)
+                {
+                    PlaceReal(key, area, zoneAt, zoneOf, bounds);
                 }
             }
 
@@ -237,15 +249,100 @@ namespace OpenSkylines.Core.Zoning
             return ends;
         }
 
-        bool RoadAt(float2 p)
+        bool RoadAt(float2 p) => RoadPieceAt(p) >= 0;
+
+        /// <summary>The road piece containing a point, or -1.</summary>
+        int RoadPieceAt(float2 p)
         {
-            if (!m_RoadGrid.TryGetValue(CellKey(GridCellOf(p)), out List<int> list)) return false;
+            if (!m_RoadGrid.TryGetValue(CellKey(GridCellOf(p)), out List<int> list)) return -1;
             foreach (int k in list)
             {
-                if (m_Roads[k].Contains(p)) return true;
+                if (m_Roads[k].Contains(p)) return k;
             }
 
-            return false;
+            return -1;
+        }
+
+        /// <summary>How far from a real parcel a road may be for the parcel to face it, metres.</summary>
+        public const float RealStreetReach = 12f;
+
+        /// <summary>A real parcel wider than this many times the zone's widest frontage is left to generated plots.</summary>
+        public const float RealMaxFrontageFactor = 3f;
+
+        /// <summary>How much of a real parcel's street side may be given up where the road model is wider than the street was, metres.</summary>
+        public const float RealMaxFrontTrim = 6f;
+
+        /// <summary>
+        /// Lays a plot on a real parcel (issue #261; docs/design/LAND.md
+        /// "Plots"): where the zone at its middle allows buildings, facing the
+        /// nearest road within <see cref="RealStreetReach"/> of one of its
+        /// sides, no narrower than half the zone's narrowest frontage nor wider
+        /// than <see cref="RealMaxFrontageFactor"/> times its widest, and no
+        /// shallower than half its shallowest. A parcel deeper than the zone's
+        /// deepest plot keeps its front part; one that overlaps the road gives
+        /// up to <see cref="RealMaxFrontTrim"/> of its front. It must lie in
+        /// the one zone and overlap no road and no other plot (a building
+        /// standing on it already holds it); otherwise generated plots cover
+        /// the land as before.
+        /// </summary>
+        void PlaceReal(ulong key, in Rect2 parcel, Func<float2, byte> zoneAt, Func<byte, ZoneRules> zoneOf, float4 bounds)
+        {
+            byte zone = zoneAt(parcel.Centre);
+            ZoneRules rules = zone == 0 ? null : zoneOf(zone);
+            if (rules == null || !rules.AllowsBuildings) return;
+            if (!FacingStreet(parcel, out Rect2 area, out ulong roadKey)) return;
+            float frontage = area.HalfSize.x * 2f;
+            if (frontage < rules.MinFrontage * 0.5f || frontage > rules.MaxFrontage * RealMaxFrontageFactor) return;
+            float depth = math.min(area.HalfSize.y * 2f, rules.MaxDepth);
+            float2 front = area.Centre + area.Forward * area.HalfSize.y;
+            float minDepth = math.max(3f, rules.MinDepth * 0.5f);
+            for (float trim = 0f; trim <= RealMaxFrontTrim; trim += 1f)
+            {
+                float d = depth - trim;
+                if (d < minDepth) return;
+                // The back stays where it is; the street side moves back by the trim.
+                float2 back = front - area.Forward * depth;
+                var a = new Rect2(back + area.Forward * (d * 0.5f), area.Forward, new float2(area.HalfSize.x, d * 0.5f));
+                if (Fits(a, zone, zoneAt, bounds))
+                {
+                    AddPlot(new Plot { Area = a, Zone = zone, RoadKey = roadKey, Key = key });
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Turns a parcel's rectangle to face the road nearest to one of its
+        /// four sides (probed at the side's middle and quarter points, a metre
+        /// at a time out to <see cref="RealStreetReach"/>); the nearest wins,
+        /// then the first side in the order forward, back, right, left.
+        /// </summary>
+        bool FacingStreet(in Rect2 parcel, out Rect2 area, out ulong roadKey)
+        {
+            area = parcel;
+            roadKey = 0;
+            float best = float.MaxValue;
+            for (int k = 0; k < 4; k++)
+            {
+                float2 dir = k == 0 ? parcel.Forward : k == 1 ? -parcel.Forward : k == 2 ? parcel.Right : -parcel.Right;
+                float2 half = k < 2 ? parcel.HalfSize : parcel.HalfSize.yx;
+                float2 across = new float2(dir.y, -dir.x);
+                bool found = false;
+                for (float d = 0.5f; d <= RealStreetReach && d < best && !found; d += 1f)
+                {
+                    for (int s = -1; s <= 1 && !found; s++)
+                    {
+                        int piece = RoadPieceAt(parcel.Centre + dir * (half.y + d) + across * (s * half.x * 0.5f));
+                        if (piece < 0) continue;
+                        best = d;
+                        area = new Rect2(parcel.Centre, dir, half);
+                        roadKey = m_RoadKeys[piece];
+                        found = true;
+                    }
+                }
+            }
+
+            return best < float.MaxValue;
         }
 
         /// <summary>The plot containing a point, or -1.</summary>
@@ -274,6 +371,7 @@ namespace OpenSkylines.Core.Zoning
                 // A little shorter than the road is wide, so a plot may touch the pavement's edge.
                 var piece = new Rect2((a.xz + b.xz) * 0.5f, dir / len, new float2(edge.HalfWidth - 0.25f, len * 0.5f + edge.HalfWidth * 0.5f));
                 m_Roads.Add(piece);
+                m_RoadKeys.Add(edge.Key);
                 Insert(m_RoadGrid, piece.Bounds(), m_Roads.Count - 1);
             }
         }

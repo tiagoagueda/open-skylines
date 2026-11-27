@@ -53,6 +53,7 @@ namespace OpenSkylines.UI
             Ui.LocaliseTooltip(households, "Households");
             header.Add(households);
             header.Add(Ui.Box("os-grow"));
+            header.Add(Ui.IconButton(IconKind.Eye, "Look inside a household (again for the next one)", () => HouseholdInspector.OpenNext(), "os-tool"));
             header.Add(Ui.IconButton(IconKind.Close, "Close", () => SetOpen(false), "os-tool"));
             Root.Add(header);
 

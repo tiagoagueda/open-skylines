@@ -12,6 +12,7 @@ depth_m = 0.84
 height_m = 3.17
 storeys = 1
 icon = "fence"
+available = "1800"
 
 [capacity]
 households = 0

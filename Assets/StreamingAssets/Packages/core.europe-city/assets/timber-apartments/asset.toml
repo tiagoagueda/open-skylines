@@ -4,13 +4,14 @@ id = "timber-apartments"
 name = "Modern timber apartments"
 description = "Seven storeys of cross-laminated timber flats with larch cladding and recessed balconies, as now built from Oslo to Vienna."
 type = "residential"
-zones = ["residential", "mixed"]
+zones = ["residential"]
 model = "model.glb"
 model_units = "m"
 width_m = 24.2
 depth_m = 14.2
 height_m = 22.4
 storeys = 7
+available = "2009"
 
 [capacity]
 households = 24

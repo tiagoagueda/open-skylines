@@ -1,8 +1,10 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.People;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
+using OpenSkylines.Simulation.People;
 using Unity.Collections;
 using Unity.Entities;
 
@@ -16,9 +18,11 @@ namespace OpenSkylines.Simulation.Utilities
     /// <item>Firms pay for their premises: the whole meter of a shop, office,
     /// factory or farm building with their site. Premises in a block of homes are
     /// on the homes' meters.</item>
-    /// <item>Households do not live in buildings yet (the stand-in housing
-    /// market), so each pays the typical home's bill: what all the homes on the
-    /// map used, shared equally (<see cref="UtilityTariffs.TypicalHome"/>).</item>
+    /// <item>A household in a zoned block of homes pays its share of that
+    /// building's meter (the meter over its homes, <see cref="Household.HomeBuilding"/>).
+    /// Households elsewhere (a stand-in flat, homes above shops) pay the typical
+    /// home's bill: what all the homes on the map used, shared equally
+    /// (<see cref="UtilityTariffs.TypicalHome"/>).</item>
     /// </list>
     /// Before the first solve nothing is metered and nobody is billed. Rebuilt
     /// after each solve, or when buildings come and go; nothing here is saved,
@@ -28,6 +32,11 @@ namespace OpenSkylines.Simulation.Utilities
     {
         readonly EntityManager m_EntityManager;
         readonly Dictionary<int, UtilityBill> m_BySite = new Dictionary<int, UtilityBill>();
+        readonly Dictionary<Entity, UtilityBill> m_ByBuilding = new Dictionary<Entity, UtilityBill>();
+        readonly Dictionary<int, Entity> m_HomeOf = new Dictionary<int, Entity>();
+        object m_HousingMarket;
+        uint m_HousingRevision;
+        int m_HouseholdOrder = -1;
         UtilityBill m_Home;
         bool m_HasHomes;
         uint m_Revision = uint.MaxValue;
@@ -40,8 +49,33 @@ namespace OpenSkylines.Simulation.Utilities
             bill = default;
             if (UtilityStatus.SolvedAtMs == 0) return false;
             Refresh();
+            RefreshHomes();
+            if (m_HomeOf.TryGetValue(householdId, out Entity building) && m_ByBuilding.TryGetValue(building, out bill))
+            {
+                return true;
+            }
+
             bill = m_Home;
             return m_HasHomes;
+        }
+
+        /// <summary>Which building each household lives in, again when someone moved since.</summary>
+        void RefreshHomes()
+        {
+            using EntityQuery query = m_EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Household>());
+            int order = query.GetCombinedComponentOrderVersion(false);
+            var market = CityMarkets.Housing as ZonedHousingMarket;
+            uint revision = market?.Revision ?? 0;
+            if (m_HouseholdOrder == order && ReferenceEquals(m_HousingMarket, market) && m_HousingRevision == revision) return;
+            m_HouseholdOrder = order;
+            m_HousingMarket = market;
+            m_HousingRevision = revision;
+            m_HomeOf.Clear();
+            using NativeArray<Household> households = query.ToComponentDataArray<Household>(Allocator.Temp);
+            foreach (Household h in households)
+            {
+                if (h.HomeBuilding != Entity.Null) m_HomeOf[(int)h.Id] = h.HomeBuilding;
+            }
         }
 
         public bool TryBillSite(int siteId, out UtilityBill bill)
@@ -60,6 +94,7 @@ namespace OpenSkylines.Simulation.Utilities
             m_Revision = UtilityStatus.Revision;
             m_Order = order;
             m_BySite.Clear();
+            m_ByBuilding.Clear();
 
             UtilityRules rules = UtilityRules.Current;
             RoadCostRules tariffs = RoadCostRules.Current;
@@ -80,6 +115,8 @@ namespace OpenSkylines.Simulation.Utilities
                 if (consumers[i].Category == ConsumerCategory.Residential)
                 {
                     homes.Add((services[i].Meter, consumers[i].Units));
+                    UtilityMeter each = UtilityTariffs.TypicalHome(new[] { (services[i].Meter, consumers[i].Units) }, out _);
+                    m_ByBuilding[entities[i]] = UtilityTariffs.Bill(each, tariffs, rules, OperatorOf);
                 }
                 else if (m_EntityManager.HasComponent<FirmSiteSlot>(entities[i]))
                 {

@@ -12,6 +12,7 @@ depth_m = 48.14
 height_m = 13.6
 storeys = 2
 icon = "factory"
+available = "1990"
 
 [capacity]
 households = 0

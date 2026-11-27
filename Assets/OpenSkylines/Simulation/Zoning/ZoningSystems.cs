@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Terrain.Import;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Simulation.Roads;
@@ -55,9 +57,43 @@ namespace OpenSkylines.Simulation.Zoning
         /// </summary>
         public static IRoadFrontageSource RoadsOverride;
 
+        /// <summary>
+        /// Real parcels to lay plots on, in key order (issue #261). Null means
+        /// the current map's own (<see cref="RealPlots.FileName"/> in its
+        /// folder; none for an invented map); tests may set a list instead.
+        /// </summary>
+        public static IReadOnlyList<(ulong key, Rect2 area)> RealOverride;
+
+        static string s_RealFolder;
+        static List<(ulong key, Rect2 area)> s_Real;
+
+        /// <summary>The real parcels of the map in a folder, read once per folder, as plot rectangles in key order.</summary>
+        public static IReadOnlyList<(ulong key, Rect2 area)> RealParcels(string folder)
+        {
+            if (s_Real != null && s_RealFolder == folder) return s_Real;
+            var list = new List<(ulong key, Rect2 area)>();
+            try
+            {
+                foreach (RealPlot p in RealPlots.Load(folder))
+                {
+                    list.Add((p.PlotKey, new Rect2(new float2(p.CentreX, p.CentreZ), new float2(p.ForwardX, p.ForwardZ), new float2(p.HalfWidth, p.HalfDepth))));
+                }
+            }
+            catch (System.IO.IOException e)
+            {
+                // A damaged plots file is not worth failing over: generated plots cover the land.
+                UnityEngine.Debug.LogWarning($"OpenSkylines: real plots not read ({e.Message})");
+            }
+
+            list.Sort((a, b) => a.key.CompareTo(b.key));
+            s_RealFolder = folder;
+            s_Real = list;
+            return list;
+        }
+
         static readonly PlotLayout s_Layout = new PlotLayout();
         static readonly List<Plot> s_Occupied = new List<Plot>();
-        static (TerrainMap map, uint roads, uint zoning, uint buildings, object zones, uint seed, int roadsSource, int catalog) s_Built;
+        static (TerrainMap map, uint roads, uint zoning, uint buildings, object zones, uint seed, int roadsSource, int catalog, object real) s_Built;
 
         /// <summary>How many times the plots were rebuilt, for tests.</summary>
         public static int Rebuilds { get; private set; }
@@ -71,8 +107,9 @@ namespace OpenSkylines.Simulation.Zoning
 
             IRoadFrontageSource roads = RoadsOverride ?? new EcsRoadFrontage(em);
             uint seed = TryGetClock(em, out SimClock clock) ? clock.WorldSeed : 0u;
+            IReadOnlyList<(ulong key, Rect2 area)> real = RealOverride ?? RealParcels(MapSession.Folder);
             var key = (map, roads.Version, map.Zoning.Revision, BuildingPlacement.Version(em), (object)ZoneCatalog.Zones, seed,
-                RoadsOverride == null ? 0 : RoadsOverride.GetHashCode(), Core.Assets.AssetCatalog.Generation);
+                RoadsOverride == null ? 0 : RoadsOverride.GetHashCode(), Core.Assets.AssetCatalog.Generation, (object)real);
             if (s_Built.Equals(key) && Rebuilds > 0)
             {
                 return s_Layout;
@@ -91,7 +128,7 @@ namespace OpenSkylines.Simulation.Zoning
             s_Occupied.Sort((a, b) => a.Key.CompareTo(b.Key));
             MapDefinition d = map.Definition;
             s_Widths.Clear();
-            s_Layout.Build(roads, p => map.Zoning.At(p), ZoneCatalog.FromValue, s_Occupied, new float4(d.Min, d.Max), seed, WidthsFor);
+            s_Layout.Build(roads, p => map.Zoning.At(p), ZoneCatalog.FromValue, s_Occupied, new float4(d.Min, d.Max), seed, WidthsFor, real);
             s_Built = key;
             Rebuilds++;
             return s_Layout;
@@ -158,6 +195,9 @@ namespace OpenSkylines.Simulation.Zoning
         public static void Clear()
         {
             RoadsOverride = null;
+            RealOverride = null;
+            s_Real = null;
+            s_RealFolder = null;
             s_Built = default;
             s_Occupied.Clear();
             s_Widths.Clear();
@@ -190,7 +230,7 @@ namespace OpenSkylines.Simulation.Zoning
         public const float MinFirmFloorArea = 20f;
 
         /// <summary>Changes the registry version; returns a new firm site id when asked for one, else 0.</summary>
-        static int Bump(EntityManager em, bool newSite = false)
+        internal static int Bump(EntityManager em, bool newSite = false)
         {
             using EntityQuery query = em.CreateEntityQuery(typeof(BuildingRegistry));
             if (!query.TryGetSingletonEntity<BuildingRegistry>(out Entity e))
@@ -219,22 +259,46 @@ namespace OpenSkylines.Simulation.Zoning
         /// has passed on the calendar. Returns Entity.Null when the zone allows
         /// nothing on the plot.
         /// </summary>
-        public static Entity Place(EntityManager em, in Plot plot, in SimClock clock, TerrainMap map)
+        public static Entity Place(EntityManager em, in Plot plot, in SimClock clock, TerrainMap map, float replacesFloorArea = 0f)
         {
             ZoneRules zone = ZoneCatalog.FromValue(plot.Zone);
             Random random = SimRandom.ForEntity(clock.WorldSeed, GenerateStream, clock.Tick, (int)(plot.Key ^ (plot.Key >> 32)));
             // A package model that fits the plot first; a generated building when none does.
-            if (!PackBuildings.TryPick(plot, zone, ZoneCatalog.Construction, Core.Assets.AssetCatalog.Current.Growables, ref random, out Building building) &&
-                !BuildingGenerator.TryGenerate(plot, zone, ZoneCatalog.Construction, ref random, out building))
+            // Only models the calendar offers today grow (docs/ASSETS.md "Dates"); what stands already stays.
+            IReadOnlyList<Core.Assets.CatalogAsset> growables = Core.Assets.AssetAvailability.FilterCached(Core.Assets.AssetCatalog.Current.Growables, clock.CalendarMs);
+            // A redevelopment (issue #259) builds bigger than what it replaces: RedevelopmentSystem.Bigger.
+            Building building;
+            if (replacesFloorArea > 0f
+                    ? !RedevelopmentSystem.Bigger(plot, zone, growables, replacesFloorArea, ref random, out building)
+                    : !PackBuildings.TryPick(plot, zone, ZoneCatalog.Construction, growables, ref random, out building) &&
+                      !BuildingGenerator.TryGenerate(plot, zone, ZoneCatalog.Construction, ref random, out building))
             {
                 return Entity.Null;
             }
 
-            building.GroundLevel = GroundLevel(map, building.Footprint);
+            // Not every building is a rectangle (issue #263): an L, or a block round a courtyard.
+            FootprintOutline outline = BuildingGenerator.Shape(ref building, plot, zone, ZoneCatalog.Construction,
+                replacesFloorArea > 0f ? replacesFloorArea * Redevelopment.MinGain : 0f);
+
+            // Slopes (docs/design/LAND.md "Slopes"): too steep a plot for this kind of building grows nothing;
+            // otherwise the entrance meets the street, a pad is graded into the plot (layer 1) and a plinth takes the rest.
+            if (map != null)
+            {
+                SlopeSurvey ground = Survey(map, building.Footprint);
+                if (!SlopedSite.Fits(ground, SlopedSite.MaxSlope((int)building.MainUse))) return Entity.Null;
+                building.GroundLevel = SlopedSite.GroundLevel(ground);
+                TerraformResult pad = Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game);
+                building.BuildDays += SlopedSite.EarthworksDays(pad.Volume);
+            }
+            else building.GroundLevel = 0f;
+
+            // The year it goes up picks its regional style's era (Core.Zoning.BuildingStyles).
+            building.BuiltYear = (short)math.clamp(Core.Calendar.GameCalendar.YearOf(clock.CalendarMs), 1, short.MaxValue);
             Entity e = em.CreateEntity(typeof(Building), typeof(UnderConstruction));
             // A stable id from the saved counter, so saves (and households' homes) refer to it the same on every replay.
             Core.Saving.PersistentIds.Assign(em, e);
             em.SetComponentData(e, building);
+            BuildingOutlines.Attach(em, e, outline);
             // The instant-construction cheat: the site finishes on the next check.
             long days = GameSetup.Current.Has(Cheats.InstantConstruction) ? 0 : building.BuildDays;
             em.SetComponentData(e, new UnderConstruction
@@ -267,9 +331,18 @@ namespace OpenSkylines.Simulation.Zoning
             using EntityQuery query = em.CreateEntityQuery(typeof(Building));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
-            for (int i = 0; i < buildings.Length; i++)
+            // Plots round real outlines can overlap (issue #263): the building actually under the point goes first.
+            int under = -1;
+            for (int i = 0; i < buildings.Length && under < 0; i++)
             {
                 if (!buildings[i].Plot.Contains(point)) continue;
+                FootprintOutline outline = BuildingOutlines.Of(em, entities[i]);
+                if (outline != null && outline.Contains(point.x, point.y)) under = i;
+            }
+
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                if (!buildings[i].Plot.Contains(point) || (under >= 0 && i != under)) continue;
                 Entity e = entities[i];
                 if (em.HasComponent<UnderDemolition>(e)) return false;
 
@@ -308,18 +381,46 @@ namespace OpenSkylines.Simulation.Zoning
         }
 
         /// <summary>The ground floor sits at the highest corner of the footprint; the basement makes up the slope.</summary>
-        public static float GroundLevel(TerrainMap map, in Rect2 footprint)
+        public static float GroundLevel(TerrainMap map, in Rect2 footprint) =>
+            map == null ? 0f : SlopedSite.GroundLevel(Survey(map, footprint));
+
+        /// <summary>The ground at a footprint's corners and centre, for building on slopes (<see cref="SlopedSite"/>).</summary>
+        public static SlopeSurvey Survey(TerrainMap map, in Rect2 footprint)
         {
-            if (map == null) return 0f;
             System.Span<float2> corners = stackalloc float2[4];
             footprint.Corners(corners);
-            float level = map.HeightAt(footprint.Centre);
-            foreach (float2 c in corners)
+            return new SlopeSurvey(map.HeightAt(corners[0]), map.HeightAt(corners[1]), map.HeightAt(corners[2]), map.HeightAt(corners[3]),
+                map.HeightAt(footprint.Centre), footprint.HalfSize.x * 2f, footprint.HalfSize.y * 2f);
+        }
+
+        /// <summary>
+        /// Adds buildings that already stand, finished (a real place's buildings
+        /// at the start of a game, issue #150), in the order given: each gets a
+        /// persistent id, and firm premises when it has a zone and floor area
+        /// for business (<paramref name="premises"/>). The registry changes
+        /// once, so plots and views rebuild once. Returns how many were added.
+        /// <paramref name="outlines"/>, when given, holds each one's real outline
+        /// (issue #263), or null for a rectangle.
+        /// </summary>
+        public static int AddStanding(EntityManager em, IReadOnlyList<Building> buildings, IReadOnlyList<bool> premises,
+            IReadOnlyList<FootprintOutline> outlines = null)
+        {
+            if (buildings.Count == 0) return 0;
+            for (int i = 0; i < buildings.Count; i++)
             {
-                level = math.max(level, map.HeightAt(c));
+                Entity e = em.CreateEntity(typeof(Building));
+                Core.Saving.PersistentIds.Assign(em, e);
+                em.SetComponentData(e, buildings[i]);
+                if (outlines != null) BuildingOutlines.Attach(em, e, outlines[i]);
+                if (premises[i] && ZoneCatalog.FromValue(buildings[i].Zone) != null &&
+                    buildings[i].FloorArea - buildings[i].HousingArea >= MinFirmFloorArea)
+                {
+                    em.AddComponentData(e, new FirmSiteSlot { Id = Bump(em, true), FirmId = -1 });
+                }
             }
 
-            return level;
+            Bump(em);
+            return buildings.Count;
         }
 
         /// <summary>Removes a building whose demolition is done, freeing its plot.</summary>
@@ -362,35 +463,50 @@ namespace OpenSkylines.Simulation.Zoning
             }
 
             CompleteDependency();
-            using EntityQuery query = EntityManager.CreateEntityQuery(typeof(UnderConstruction));
+            Run(EntityManager, clock, MapSession.HasMap ? MapSession.Current : null);
+        }
+
+        /// <summary>One check: finishes and clears the sites whose time has come.</summary>
+        public static void Run(EntityManager em, in SimClock clock, TerrainMap map)
+        {
+            using EntityQuery query = em.CreateEntityQuery(typeof(UnderConstruction));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<UnderConstruction> sites = query.ToComponentDataArray<UnderConstruction>(Allocator.Temp);
             for (int i = 0; i < sites.Length; i++)
             {
                 if (clock.CalendarMs >= sites[i].EndMs)
                 {
-                    BuildingPlacement.Finish(EntityManager, entities[i]);
+                    BuildingPlacement.Finish(em, entities[i]);
                 }
             }
 
-            using EntityQuery cleared = EntityManager.CreateEntityQuery(typeof(UnderDemolition));
+            using EntityQuery cleared = em.CreateEntityQuery(typeof(UnderDemolition));
             using NativeArray<Entity> doomed = cleared.ToEntityArray(Allocator.Temp);
             using NativeArray<UnderDemolition> works = cleared.ToComponentDataArray<UnderDemolition>(Allocator.Temp);
+            List<Entity> redeveloped = null;
             for (int i = 0; i < works.Length; i++)
             {
-                if (clock.CalendarMs >= works[i].EndMs)
-                {
-                    BuildingPlacement.Cleared(EntityManager, doomed[i]);
-                }
+                if (clock.CalendarMs < works[i].EndMs) continue;
+                // A redevelopment's bigger building goes up on the cleared plot at once (issue #259).
+                if (works[i].RedevelopZone != 0) (redeveloped ??= new List<Entity>()).Add(doomed[i]);
+                else BuildingPlacement.Cleared(em, doomed[i]);
             }
+
+            if (redeveloped != null) RedevelopmentSystem.Rebuild(em, redeveloped, clock, map);
         }
     }
 
     /// <summary>
-    /// Private developers building on zoned land. Until demand exists (M2),
-    /// a stand-in: once a calendar day, each free plot gets a small chance of a
-    /// new building site, up to a few a day, more or less likely with the
-    /// broadband around it as the zone's uses care (<see cref="BroadbandDemand"/>).
+    /// Private developers building on zoned land, as demand calls for (issue
+    /// #258, <see cref="DevelopmentDemand"/>): once a calendar day each free
+    /// plot gets a chance of a new building site, scaled by the demand for the
+    /// uses its zone allows (homes from vacancies and would-be arrivals, shops,
+    /// offices, industry and farms from firms looking for premises and from job
+    /// seekers) and by the broadband around it as those uses care
+    /// (<see cref="BroadbandDemand"/>). The plots drawn are built best first
+    /// (highest demand and broadband), up to a few a day, and each building
+    /// started takes what it supplies off the day's demand, so developers stop
+    /// when the need is met. With no people simulated, every use is wanted.
     /// Deterministic: plots in layout order, one random stream per day.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
@@ -400,8 +516,8 @@ namespace OpenSkylines.Simulation.Zoning
         /// <summary>Random stream id for development. Never reuse it for something else.</summary>
         public const uint Stream = 0x7A0E1002u;
 
-        /// <summary>Chance per day that a developer starts building on a given free plot.</summary>
-        public static float DailyChance = 1f / 60f;
+        /// <summary>Chance per day that a developer starts building on a given free plot whose uses are all in full demand.</summary>
+        public static float DailyChance = 1f / 30f;
 
         /// <summary>Most new building sites a day.</summary>
         public static int MaxStartsPerDay = 8;
@@ -433,30 +549,113 @@ namespace OpenSkylines.Simulation.Zoning
             if (layout == null) return 0;
 
             Random random = SimRandom.ForTick(clock.WorldSeed, Stream, clock.Tick);
-            var chosen = new List<Plot>();
+            var drawn = new List<(int index, float chance)>();
             IReadOnlyList<Plot> plots = layout.Plots;
             BroadbandMap broadband = Broadband(em);
             long expected = Utilities.UtilityStatus.Telecom.ExpectedKbps;
-            for (int i = PlotService.OccupiedCount; i < plots.Count && chosen.Count < MaxStartsPerDay; i++)
+            DevelopmentDemand demand = Demand(em);
+            LastDemand = demand;
+            var weights = new Dictionary<ZoneRules, long[]>();
+            long[] Weights(ZoneRules z)
             {
-                // Broadband around the plot draws developers of offices strongly, of shops less, of homes barely.
-                float chance = DailyChance;
+                if (z == null) return UseWeights(null);
+                if (!weights.TryGetValue(z, out long[] w)) weights[z] = w = UseWeights(z);
+                return w;
+            }
+
+            for (int i = PlotService.OccupiedCount; i < plots.Count; i++)
+            {
+                // Demand for what the zone allows, then broadband around the plot: it draws developers of offices strongly, of shops less, of homes barely.
+                ZoneRules zone = ZoneCatalog.FromValue(plots[i].Zone);
+                float chance = DailyChance * demand.ForMix(Weights(zone)) / 1000f;
                 if (broadband != null)
                 {
                     float2 c = plots[i].Area.Centre;
-                    chance = chance * broadband.FactorPermille(c.x, c.y, BroadbandSensitivity(ZoneCatalog.FromValue(plots[i].Zone)), expected) / 1000f;
+                    chance = chance * broadband.FactorPermille(c.x, c.y, BroadbandSensitivity(zone), expected) / 1000f;
                 }
 
-                if (random.NextFloat() < chance) chosen.Add(plots[i]);
+                if (random.NextFloat() < chance) drawn.Add((i, chance));
             }
 
+            // Developers take the plots that promise most first (stable: equal ones in layout order).
+            var chosen = new List<int>(drawn.Count);
+            foreach ((int index, float chance) d in System.Linq.Enumerable.OrderByDescending(drawn, d => d.chance)) chosen.Add(d.index);
+
+            // Developers may merge or split plots first (Core.Zoning.PlotChanges), from a stream of their own.
+            // A plot merged into one built on earlier today is gone: what is taken today is skipped.
+            Random changes = SimRandom.ForTick(clock.WorldSeed, PlotChangeStream, clock.Tick);
+            var taken = new List<Rect2>();
+            var absorbed = new List<int>();
             int started = 0;
-            foreach (Plot p in chosen)
+            foreach (int i in chosen)
             {
-                if (BuildingPlacement.Place(em, p, clock, map) != Entity.Null) started++;
+                if (started >= MaxStartsPerDay) break;
+                Plot original = plots[i];
+                if (Overlaps(taken, original.Area)) continue;
+                // Buildings started earlier today may have met the need this zone answers.
+                if (demand.ForMix(Weights(ZoneCatalog.FromValue(original.Zone))) == 0) continue;
+                Plot p = MergeAndSplit ? Reshape(layout, i, ref changes, taken, absorbed) : original;
+                Entity e = BuildingPlacement.Place(em, p, clock, map);
+                // Nothing grows on the merged or split plot: the developer builds on the plot as it was.
+                if (e == Entity.Null && !p.Area.Centre.Equals(original.Area.Centre))
+                {
+                    p = original;
+                    e = BuildingPlacement.Place(em, p, clock, map);
+                }
+
+                if (e == Entity.Null) continue;
+                started++;
+                taken.Add(p.Area);
+                Supply(demand, em.GetComponentData<Building>(e));
             }
 
             return started;
+        }
+
+        /// <summary>Random stream id for merging and splitting plots. Never reuse it for something else.</summary>
+        public const uint PlotChangeStream = 0x7A0E1004u;
+
+        /// <summary>Lets tests and the console keep plots as laid out.</summary>
+        public static bool MergeAndSplit = true;
+
+        /// <summary>
+        /// The plot a developer builds on: merged with the free plots beside it,
+        /// part of it when split, or as it is (<see cref="PlotChanges.Choose"/>).
+        /// Two numbers are drawn for every plot, whatever is chosen, so one
+        /// plot's choice never shifts the next one's.
+        /// </summary>
+        static Plot Reshape(PlotLayout layout, int index, ref Random random, List<Rect2> taken, List<int> absorbed)
+        {
+            IReadOnlyList<Plot> plots = layout.Plots;
+            Plot plot = plots[index];
+            ZoneRules zone = ZoneCatalog.FromValue(plot.Zone);
+            float roll = random.NextFloat(), share = random.NextFloat();
+            switch (PlotChanges.Choose(zone, plot, roll))
+            {
+                case PlotChange.Merge:
+                    if (PlotChanges.TryMergeRun(plot, zone, plots, layout.PlotAt,
+                            j => j >= PlotService.OccupiedCount && j != index && !Overlaps(taken, plots[j].Area), absorbed, out Plot merged))
+                    {
+                        return merged;
+                    }
+
+                    break;
+                case PlotChange.Split:
+                    if (PlotChanges.TrySplit(plot, zone, share, out Plot first, out _)) return first;
+                    break;
+            }
+
+            return plot;
+        }
+
+        static bool Overlaps(List<Rect2> taken, in Rect2 area)
+        {
+            foreach (Rect2 t in taken)
+            {
+                if (Rect2.Overlap(t, area)) return true;
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -479,24 +678,113 @@ namespace OpenSkylines.Simulation.Zoning
         }
 
         /// <summary>How much what a zone grows cares about broadband, thousandths: its uses weighed by the middle of their allowed shares.</summary>
-        public static int BroadbandSensitivity(ZoneRules zone)
+        public static int BroadbandSensitivity(ZoneRules zone) => zone == null ? 0 : BroadbandDemand.MixSensitivityPermille(UseWeights(zone));
+
+        /// <summary>What a zone grows, by use: the middle of each use's allowed share, thousandths (all zero for no zone).</summary>
+        public static long[] UseWeights(ZoneRules zone)
         {
-            if (zone == null) return 0;
             var weight = new long[ZoneRules.UseCount];
+            if (zone == null) return weight;
             foreach (UseShare u in zone.Uses)
             {
                 if ((int)u.Use < weight.Length) weight[(int)u.Use] += (u.MinMilli + u.MaxMilli) / 2;
             }
 
-            return BroadbandDemand.MixSensitivityPermille(weight);
+            return weight;
+        }
+
+        /// <summary>The demand developers answered on the last day they ran, for the HUD and the console (derived each day, not saved); null before.</summary>
+        public static DevelopmentDemand LastDemand { get; private set; }
+
+        /// <summary>
+        /// Today's demand by use (<see cref="DevelopmentDemand"/>), from the
+        /// people's statistics and settings, the homes and premises standing,
+        /// empty and going up, the housing and job markets, and the premises
+        /// firms could not find (<see cref="EconomyWorld.PremisesWantedM2"/>).
+        /// A world without people wants everything.
+        /// </summary>
+        public static DevelopmentDemand Demand(EntityManager em)
+        {
+            using EntityQuery people = em.CreateEntityQuery(ComponentType.ReadOnly<People.PeopleSingleton>(),
+                ComponentType.ReadOnly<Core.People.PopulationStats>(), ComponentType.ReadOnly<Core.People.PeopleSettings>());
+            if (!people.TryGetSingletonEntity<People.PeopleSingleton>(out Entity singleton)) return DevelopmentDemand.Everything();
+            Core.People.PopulationStats stats = em.GetComponentData<Core.People.PopulationStats>(singleton);
+            Core.People.PeopleSettings settings = em.GetComponentData<Core.People.PeopleSettings>(singleton);
+
+            var input = new DevelopmentDemand.Inputs
+            {
+                Households = stats.Households,
+                Homeless = stats.Homeless,
+                JobSeekers = stats.JobSeekers,
+                PremisesWantedM2 = new long[DevelopmentDemand.UseCount],
+                PremisesVacantM2 = new long[DevelopmentDemand.UseCount],
+                PremisesBuildingM2 = new long[DevelopmentDemand.UseCount],
+            };
+
+            // Homes and premises standing, empty, and going up (ones coming down count for nothing).
+            using (EntityQuery query = em.CreateEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Building>() },
+                None = new[] { ComponentType.ReadOnly<UnderDemolition>() },
+            }))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            using (NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp))
+            {
+                for (int i = 0; i < buildings.Length; i++)
+                {
+                    Building b = buildings[i];
+                    bool going = em.HasComponent<UnderConstruction>(entities[i]);
+                    if (going) input.HomesBuilding += b.Homes;
+                    else input.Homes += b.Homes;
+                    bool empty = !going && em.HasComponent<FirmSiteSlot>(entities[i]) && em.GetComponentData<FirmSiteSlot>(entities[i]).FirmId < 0;
+                    for (int u = DevelopmentDemand.Shops; u < DevelopmentDemand.UseCount; u++)
+                    {
+                        long area = (long)math.round(b.Area((BuildingUse)u));
+                        if (going) input.PremisesBuildingM2[u] += area;
+                        else if (empty) input.PremisesVacantM2[u] += area;
+                    }
+                }
+            }
+
+            Core.People.IHousingMarket housing = Core.People.CityMarkets.Housing;
+            input.VacantHomes = housing is People.ZonedHousingMarket zoned ? zoned.ZonedVacant : housing?.VacantHomes ?? 0;
+
+            int openJobs = 0;
+            if (Core.People.CityMarkets.Jobs != null)
+            {
+                for (int s = 0; s <= (int)SkillLevel.Expert; s++) openJobs += Core.People.CityMarkets.Jobs.OpenJobs((SkillLevel)s);
+            }
+
+            input.OpenJobs = openJobs;
+            // How newcomers judge the city (HouseholdMonthSystem.Attraction), with the households' satisfaction for the quality of life they feel.
+            int quality = stats.Households > 0 ? stats.AverageSatisfaction : settings.OutsideQualityOfLife;
+            input.Attraction = People.HouseholdMonthSystem.Attraction(settings, stats.UnemploymentPermille, quality, openJobs, stats.JobSeekers);
+
+            EconomyWorld economy = EconomySession.Current;
+            if (economy != null)
+            {
+                for (int u = DevelopmentDemand.Shops; u < DevelopmentDemand.UseCount; u++) input.PremisesWantedM2[u] = economy.PremisesWantedM2(u);
+            }
+
+            return DevelopmentDemand.Compute(input);
+        }
+
+        /// <summary>Takes what a building started supplies off the day's demand.</summary>
+        static void Supply(DevelopmentDemand demand, in Building b)
+        {
+            var area = new long[DevelopmentDemand.UseCount];
+            for (int u = DevelopmentDemand.Shops; u < DevelopmentDemand.UseCount; u++) area[u] = (long)math.round(b.Area((BuildingUse)u));
+            demand.Supply(b.Homes, area);
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
-            DailyChance = 1f / 60f;
+            DailyChance = 1f / 30f;
             MaxStartsPerDay = 8;
+            LastDemand = null;
             Enabled = true;
+            MergeAndSplit = true;
         }
     }
 }

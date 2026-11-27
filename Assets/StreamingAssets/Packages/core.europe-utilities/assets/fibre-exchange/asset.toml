@@ -12,6 +12,7 @@ depth_m = 20.0
 height_m = 9.5
 storeys = 1
 icon = "globe"
+available = "1995"
 
 [capacity]
 households = 0

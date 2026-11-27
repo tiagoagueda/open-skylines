@@ -107,9 +107,14 @@ namespace OpenSkylines.Simulation.People
                     // Cars: bought and sold as income and the family change, replaced by electric ones over the years.
                     HouseholdOps.SetCars(ref h, CarOwnership.MonthlyStep(new CarOwnership.Fleet(h.Cars, h.ElectricCars),
                         HouseholdOps.CarTarget(h, array, today), h.CashCents, year, CarOwnership.HouseholdSeed(h.Id), month));
+
+                    // Evicted households on notice keep looking here instead of leaving (issue #266); the notice runs down.
+                    bool onNotice = h.OnNotice;
+                    if (h.IsHomeless && h.NoticeMonths > 0) h.NoticeMonths--;
                     em.SetComponentData(e, h);
 
-                    if (random.NextInt(0, 10000) < HouseholdRules.LeaveChancePer10000(h.Satisfaction, h.IsHomeless))
+                    int leaveChance = HouseholdRules.LeaveChancePer10000(h.Satisfaction, h.IsHomeless);
+                    if (random.NextInt(0, 10000) < (onNotice ? 0 : leaveChance))
                     {
                         leaving.Add(e);
                         departures += members.Length;
@@ -130,6 +135,7 @@ namespace OpenSkylines.Simulation.People
 
             int moved = SettleMovers(em, movers, today, settings);
             HouseholdOps.RemoveEmptyHouseholds(em);
+            MoveHomes(em, today, seed, month, out int movedHome, out int rehoused);
 
             PopulationStats stats = em.GetComponentData<PopulationStats>(singleton);
             stats.DeparturesThisMonth += departures;
@@ -144,7 +150,11 @@ namespace OpenSkylines.Simulation.People
             stats.ArrivalsThisYear += arrived;
             stats.HouseholdsArrivedThisMonth += arrivedHouseholds;
             em.SetComponentData(singleton, stats);
-            LastMonth = new MonthReport { Departed = departures, Arrived = arrived, MovedOut = moved, HouseholdsArrived = arrivedHouseholds, HouseholdsLeft = leaving.Count };
+            LastMonth = new MonthReport
+            {
+                Departed = departures, Arrived = arrived, MovedOut = moved, HouseholdsArrived = arrivedHouseholds, HouseholdsLeft = leaving.Count,
+                MovedHome = movedHome, Rehoused = rehoused,
+            };
         }
 
         /// <summary>What the last month did, for tests and the console.</summary>
@@ -157,6 +167,12 @@ namespace OpenSkylines.Simulation.People
 
             /// <summary>Young adults and separated partners who moved into a home of their own.</summary>
             public int MovedOut;
+
+            /// <summary>Households that moved to a better home within the city (issue #266).</summary>
+            public int MovedHome;
+
+            /// <summary>Homeless households (evicted or not) that found a home in the city.</summary>
+            public int Rehoused;
         }
 
         public static MonthReport LastMonth;
@@ -258,6 +274,86 @@ namespace OpenSkylines.Simulation.People
                 Household h = em.GetComponentData<Household>(stays);
                 h.Kind = HouseholdKind.Couple;
                 em.SetComponentData(stays, h);
+            }
+        }
+
+        /// <summary>
+        /// Moving within the city (issue #266), in household id order after
+        /// the leavers have gone and before newcomers arrive, so residents get
+        /// first pick. Homeless households (evicted or not) look for a home
+        /// (<see cref="HouseholdOps.TryRehouse"/>). A household settled in its
+        /// home for half a year with a reason to move (<see cref="HomeMoving.Why"/>:
+        /// too few bedrooms, rent too high, a long commute) looks with a monthly
+        /// chance from its own random stream; it reserves the home the market
+        /// offers and moves only if that home is better for its reason,
+        /// otherwise it gives it back.
+        /// </summary>
+        public static void MoveHomes(EntityManager em, int today, uint seed, long month, out int moved, out int rehoused)
+        {
+            moved = rehoused = 0;
+            IHousingMarket market = CityMarkets.Housing;
+            using NativeArray<Entity> households = HouseholdOps.SortedHouseholds(em, Allocator.Temp);
+            foreach (Entity e in households)
+            {
+                Household h = em.GetComponentData<Household>(e);
+                if (h.IsHomeless)
+                {
+                    if (HouseholdOps.TryRehouse(em, e, market, today)) rehoused++;
+                    continue;
+                }
+
+                if (!HomeMoving.Settled(h.MovedInDay, today))
+                {
+                    continue;
+                }
+
+                HomeOffer current = market.Get(h.HomeId);
+                if (current.HomeId != h.HomeId || current.Bedrooms <= 0)
+                {
+                    continue;
+                }
+
+                DynamicBuffer<Person> members = em.GetBuffer<Person>(e);
+                int needed = HouseholdRules.BedroomsNeeded(members.AsNativeArray(), today);
+                bool hasWork = HouseholdOps.TryWorkPosition(members, out float3 work);
+                HomeMoving.Reason reason = HomeMoving.Why(current.Bedrooms, needed, h.MonthlyRentCents, h.MonthlyIncomeCents, h.CashCents, h.CommuteMinutes, hasWork);
+                if (reason == HomeMoving.Reason.None)
+                {
+                    continue;
+                }
+
+                Random random = SimRandom.ForKey(seed, HomeMoving.StreamId, month, h.Id);
+                if (random.NextInt(0, 10000) >= HomeMoving.ChancePer10000(reason))
+                {
+                    continue;
+                }
+
+                var search = new HomeSearch
+                {
+                    HouseholdId = h.Id,
+                    MaxRentCents = HomeMoving.MaxRentFor(reason, h.MonthlyRentCents, h.MonthlyIncomeCents, h.CashCents),
+                    MinBedrooms = reason == HomeMoving.Reason.Crowded ? current.Bedrooms + 1 : needed,
+                    NearPosition = work,
+                    HasNearPosition = hasWork,
+                };
+                if (!market.TryMoveIn(search, out HomeOffer offer))
+                {
+                    continue;
+                }
+
+                float distance = hasWork ? math.distance(current.Position.xz, work.xz) : 0f;
+                float offerDistance = hasWork ? math.distance(offer.Position.xz, work.xz) : 0f;
+                if (offer.HomeId == h.HomeId || !HomeMoving.IsBetter(reason, needed, current.Bedrooms, h.MonthlyRentCents, distance,
+                        offer.Bedrooms, offer.RentCents, offerDistance))
+                {
+                    market.MoveOut(offer.HomeId, h.Id);
+                    continue;
+                }
+
+                market.MoveOut(h.HomeId, h.Id);
+                HouseholdOps.MoveInto(ref h, members, offer, today);
+                em.SetComponentData(e, h);
+                moved++;
             }
         }
 

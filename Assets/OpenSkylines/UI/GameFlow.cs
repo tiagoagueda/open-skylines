@@ -87,7 +87,7 @@ namespace OpenSkylines.UI
             GameSpeed.Reset();
 
             MapSession.Open(map, mapName, mapFolder);
-            PlaceRealWorldAssets();
+            PlaceRealWorldAssets(setup);
             NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Notable,
                 Translations.T("Welcome to {0}", mapName),
                 editor
@@ -118,10 +118,20 @@ namespace OpenSkylines.UI
         /// <summary>
         /// On a map made from a real place, queues the placing of every asset
         /// whose [location] lies on it (a landmark where it stands in reality,
-        /// docs/ASSETS.md "Real-world location"). Only for a new game: a saved
-        /// game keeps what the player left standing.
+        /// docs/ASSETS.md "Real-world location"). When the new game imports the
+        /// existing city (<see cref="GameSetup.ImportExistingCity"/>, or the
+        /// developer switch -osimportcity), <see cref="CityImport"/> then builds
+        /// its streets, stands its buildings (after the landmarks, so a building
+        /// under one is left out) and settles the census population in their
+        /// homes, in batches with a progress panel (docs/MAPS.md "Importing the
+        /// existing city"). Only for a new game: a saved game keeps what the
+        /// player left standing.
         /// </summary>
-        static void PlaceRealWorldAssets() => PlaceAssetsCommand.EnqueueRealWorld();
+        static void PlaceRealWorldAssets(GameSetup setup)
+        {
+            PlaceAssetsCommand.EnqueueRealWorld();
+            if (setup.ImportExistingCity || Presentation.Debugging.DevCommandLine.Has("-osimportcity")) CityImport.Begin();
+        }
 
         /// <summary>Leaves the city for the start menu, throwing the world away.</summary>
         public static void ReturnToMenu() => ReturnToMenu(null);
@@ -368,6 +378,7 @@ namespace OpenSkylines.UI
 
         static void ResetSessionState()
         {
+            CityImport.Stop();
             CommandQueue.Clear();
             NotificationFeed.Clear();
             GameSession.IsScenarioEditor = false;

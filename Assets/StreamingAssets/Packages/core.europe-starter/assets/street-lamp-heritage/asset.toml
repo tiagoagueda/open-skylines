@@ -12,6 +12,7 @@ depth_m = 0.5
 height_m = 4.5
 storeys = 1
 icon = "lamp"
+available = "1850"
 
 [capacity]
 households = 0

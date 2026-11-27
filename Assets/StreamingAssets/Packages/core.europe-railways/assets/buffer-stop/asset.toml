@@ -12,6 +12,7 @@ depth_m = 4.0
 height_m = 2.18
 storeys = 1
 icon = "octagon"
+available = "1870"
 
 [capacity]
 households = 0

@@ -101,7 +101,10 @@ namespace OpenSkylines.Presentation.Terrain
 
             MapDefinition definition = MapDefinition.Create(width, length);
             definition.Tide = Tide.WithRange(2f);
-            var map = new TerrainMap(definition, new ProceduralHeightSource(ProceduralSettings.Default(seed)));
+            var map = new TerrainMap(definition, new ProceduralHeightSource(ProceduralSettings.Default(seed)))
+            {
+                Territory = Core.Territory.TerritorySet.Default(definition.Width, definition.Length),
+            };
             // Named for the year the city starts; the seed is in the map's settings, not its name.
             int year = Core.Calendar.GameCalendar.YearOf(Core.Setup.GameSetup.Current.StartCalendarMs);
             MapSession.Open(map, Translations.T("Established {0}", year));

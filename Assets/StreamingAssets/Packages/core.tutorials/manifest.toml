@@ -1,0 +1,11 @@
+# The game's own tutorials; see docs/TUTORIALS.md. Each file listed under
+# "tutorials" is one tutorial: its name at the top, then one [table] per step.
+id = "core.tutorials"
+name = "Tutorials"
+description = "Guided first steps: roads, zones, electricity and water, and a town that grows."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+kind = ["assets"]
+category = "scenarios"
+tutorials = ["tutorials/first-town.toml"]

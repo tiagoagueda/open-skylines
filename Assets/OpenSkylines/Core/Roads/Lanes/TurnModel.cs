@@ -129,6 +129,22 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// </summary>
         public float CurveSpeed;
 
+        /// <summary>
+        /// A turn pocket: the extra lane a road widens into before a junction, over
+        /// the median or shared turning lane, for the turns across the oncoming
+        /// traffic. <see cref="Curve"/> is its full-width stretch, <see cref="Index"/>
+        /// the strip it takes the room from, and it has no <see cref="FromJunction"/>:
+        /// vehicles reach it from <see cref="PocketParent"/>, the lane beside it,
+        /// over <see cref="PocketTaper"/> metres before it.
+        /// </summary>
+        public bool Pocket;
+
+        /// <summary>Turn pockets: the lane the pocket widens out of; -1 for every other lane.</summary>
+        public int PocketParent;
+
+        /// <summary>Turn pockets: length of the taper where the road widens, before <see cref="Curve"/>, in metres.</summary>
+        public float PocketTaper;
+
         /// <summary>Junction at the start and at the end of the lane in travel direction; -1 if none.</summary>
         public int FromJunction;
         public int ToJunction;

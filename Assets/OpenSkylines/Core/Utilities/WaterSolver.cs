@@ -326,35 +326,31 @@ namespace OpenSkylines.Core.Utilities
         static void Propagate(UtilityGraph graph, List<(int to, int link)>[] adjacency, List<(int node, long head)> seeds, long[] head, long[] flow)
         {
             // Dijkstra on the highest head: losses are never negative, so the
-            // first time a node is settled its head is final.
-            var queue = new SortedSet<(long negHead, int node)>();
+            // first time a node is settled its head is final. A binary heap with
+            // stale entries skipped when they come up (issue #143; a sorted set
+            // with removals was most of the solve): the heads are the same, as a
+            // node's final head does not depend on the order nodes are settled in.
+            var queue = new HeadHeap(head.Length);
             foreach ((int node, long h) in seeds)
             {
                 if (h > head[node])
                 {
-                    if (head[node] != long.MinValue)
-                    {
-                        queue.Remove((-head[node], node));
-                    }
-
                     head[node] = h;
-                    queue.Add((-h, node));
                 }
             }
 
-            // Nodes already settled by an earlier pass restart from their heads too.
+            // Seeds, and nodes already settled by an earlier pass, start from their heads.
             for (int i = 0; i < head.Length; i++)
             {
                 if (head[i] != long.MinValue)
                 {
-                    queue.Add((-head[i], i));
+                    queue.Push(-head[i], i);
                 }
             }
 
             while (queue.Count > 0)
             {
-                (long negHead, int v) = queue.Min;
-                queue.Remove(queue.Min);
+                (long negHead, int v) = queue.Pop();
                 if (-negHead < head[v] || adjacency[v] == null)
                 {
                     continue;
@@ -365,15 +361,81 @@ namespace OpenSkylines.Core.Utilities
                     long h = head[v] - Loss(graph.Links[link], flow[link]);
                     if (h > head[w])
                     {
-                        if (head[w] != long.MinValue)
-                        {
-                            queue.Remove((-head[w], w));
-                        }
-
                         head[w] = h;
-                        queue.Add((-h, w));
+                        queue.Push(-h, w);
                     }
                 }
+            }
+        }
+
+        /// <summary>A binary min-heap of (key, node), ordered by key then node, so ties pop in one fixed order.</summary>
+        sealed class HeadHeap
+        {
+            long[] m_Keys;
+            int[] m_Nodes;
+
+            public int Count { get; private set; }
+
+            public HeadHeap(int capacity)
+            {
+                m_Keys = new long[Math.Max(4, capacity)];
+                m_Nodes = new int[m_Keys.Length];
+            }
+
+            bool Less(int a, int b) => m_Keys[a] < m_Keys[b] || (m_Keys[a] == m_Keys[b] && m_Nodes[a] < m_Nodes[b]);
+
+            void Swap(int a, int b)
+            {
+                (m_Keys[a], m_Keys[b]) = (m_Keys[b], m_Keys[a]);
+                (m_Nodes[a], m_Nodes[b]) = (m_Nodes[b], m_Nodes[a]);
+            }
+
+            public void Push(long key, int node)
+            {
+                if (Count == m_Keys.Length)
+                {
+                    Array.Resize(ref m_Keys, Count * 2);
+                    Array.Resize(ref m_Nodes, Count * 2);
+                }
+
+                int i = Count++;
+                m_Keys[i] = key;
+                m_Nodes[i] = node;
+                while (i > 0)
+                {
+                    int parent = (i - 1) / 2;
+                    if (!Less(i, parent))
+                    {
+                        break;
+                    }
+
+                    Swap(i, parent);
+                    i = parent;
+                }
+            }
+
+            public (long key, int node) Pop()
+            {
+                (long, int) top = (m_Keys[0], m_Nodes[0]);
+                Count--;
+                m_Keys[0] = m_Keys[Count];
+                m_Nodes[0] = m_Nodes[Count];
+                int i = 0;
+                while (true)
+                {
+                    int l = 2 * i + 1, r = l + 1, least = i;
+                    if (l < Count && Less(l, least)) least = l;
+                    if (r < Count && Less(r, least)) least = r;
+                    if (least == i)
+                    {
+                        break;
+                    }
+
+                    Swap(i, least);
+                    i = least;
+                }
+
+                return top;
             }
         }
 

@@ -151,6 +151,208 @@ game starts on a map made from a real place that holds them, with the same
 projection as water and land use. See [ASSETS.md](ASSETS.md), "Landmarks,
 real-world location and broadcasting".
 
+### Buildings
+
+A real place comes with its buildings (issue #150). `RealMapBuilder` asks
+Overpass for every `building=*` way and multipolygon relation, in squares
+of 0.05 degrees (about 5 km) on a fixed grid, each cached on its own
+(`Cache/osm/buildings1_*.osm`), so a city is many small queries rather than
+one too big for the server, and overlapping maps share them; a square that
+cannot be downloaded is skipped. `OsmBuildings` reads them with the same
+projection as water and land use and writes those whose middle is on the
+map to `buildings.bin` in the map's folder (deflated; the outline, holes
+included, is kept for each). From local files:
+`-osimport-buildings a.osm,b.osm`; `-osrealmap` and the new-game screen
+download them. Polygons under 10 m² are left out, as are roofs, carports,
+ruins and buildings under construction.
+
+When a new game on the map imports the existing city (see Importing the
+existing city), each one becomes a finished building
+(`ImportOsmBuildingsCommand`, after the real landmarks; one standing where a
+landmark was placed is left out):
+
+| OSM | Becomes |
+| --- | --- |
+| Footprint | The polygon itself, courtyards and all (`FootprintOutline`, #263: cleaned, at most 64 points a ring, saved with the building); the building's footprint rectangle is its smallest bounding rectangle. A plain rectangle keeps no outline; an outline that cannot be used (a ring crossing itself) falls back to a rectangle of the polygon's area |
+| `building=house/detached/terrace/...`, `apartments`, `residential` | Homes |
+| `building=retail/supermarket`, `shop=*`, `amenity=restaurant/cafe/bank/...` | Shops; homes over a shop when the building is also residential |
+| `building=commercial/office`, `office=*` | Offices |
+| `building=industrial/warehouse/...`, `craft=*` | Industry |
+| `building=barn/cowshed/greenhouse/...` | Farming |
+| `building=school/church/hospital/...`, civic `amenity=*` | Drawn and kept, no homes, jobs or firm premises yet (services do not come from OSM yet) |
+| `building=garage/shed/hut/...` | Drawn and kept, nothing in them |
+| `building=yes` with nothing else | From the land-use plan where it stands: residential homes, commercial offices, industry, farmhouses; a house where the plan says nothing |
+| `building:use` | Overrides the `building` value |
+| `building:levels` | Storeys above ground; else `height` divided into storeys; else typical for the kind (a house 2, apartments 5, a shop 1) |
+| `height`, `roof:height` | With levels, the storeys stretch to the height |
+| `building:levels:underground` | Basement levels (else one; none for outbuildings) |
+| `roof:shape`, `roof:levels` | Flat or pitched roof and its height; untagged, low houses and farm buildings get a pitched roof |
+| `start_date` | The year it was built, for its style's era |
+
+Homes and jobs come from the floor area like a generated building's. Each
+takes the zone closest to its use and height (the lowest zone of its main
+use that allows its height), so firms rent its premises and services treat
+it like a zoned building; the zoning layer itself is not painted. Plots are
+its footprint (the outline's bounding rectangle), so zoned plots keep off
+it; where such plots overlap, demolishing picks the building whose outline
+is under the cursor, and so does clicking to inspect; parking is what it is (none
+required). Its plot key names the OSM element (`OsmBuildings.TryIdOf`). The
+buildings are part of the game from then on and saved with the rest
+(`zoning.buildings`); demolishing one frees its land.
+
+Not yet: sites graded to the slope (they sit on the
+highest corner like any building, the plinth takes the rest), services
+(schools, hospitals) from civic buildings, `building:part` and
+`min_level` (overhangs, towers on podiums), and splitting the land-use plan
+by each building. A big city has hundreds of thousands of buildings: every
+one is an entity, and the first build of the views takes a while.
+
+### Census (starting population)
+
+A real place whose existing city is imported starts with the people living
+in its buildings (issue #265): after the buildings, `SettleCensusCommand` settles households drawn from the
+place's census in their homes. See [PEOPLE.md](PEOPLE.md#starting-population)
+for how. The figures come from, in order:
+
+1. `census.csv` in the map's folder, if there is one: a small table for the
+   place, written by hand or fetched once from a statistics office (for
+   example Portugal's INE, Censos 2021, or France's INSEE, recensement de la
+   population, Licence Ouverte 2.0). Lines are `key,value`, `#` starts a
+   comment, numbers use a dot:
+
+   ```
+   area, Somewhere
+   country, FR
+   source, INSEE, recensement 2021
+   licence, Licence Ouverte 2.0
+   year, 2021
+   population, 12000
+   households, 5500            # or average_household_size, 2.2
+   household_size, 1, 38       # shares of households of 1, 2, 3, 4 and 5+ people
+   household_size, 2, 32
+   household_size, 3, 14
+   household_size, 4, 11
+   household_size, 5, 5
+   age, 0, 14, 16              # from, to (empty: and over), share of residents
+   age, 15, 29, 17
+   age, 30, 59, 38
+   age, 60, , 29
+   occupied_share, 0.82        # dwellings that are someone's usual residence
+   ```
+
+   What the table leaves out (sizes, ages, occupancy) comes from the shipped
+   country figures when there are some; a table that is still incomplete is
+   not used.
+2. The shipped figures (`CensusCatalog`): Portugal as a whole and 21 of its
+   larger municipalities, matched by the governed municipality's name in
+   `territory.json` (accents and case ignored), from INE, Censos 2021,
+   rounded (INE's terms allow reuse with attribution). A municipality has its
+   own population (and, for Lisboa and Porto, its smaller households); its
+   household sizes, ages and occupancy are the country's. Other Portuguese
+   places get the country's figures; a map whose territory has no country
+   code counts as Portugal when its centre is there.
+
+Invented maps, and real places outside Portugal without a `census.csv`,
+start empty as before.
+
+### Streets
+
+A real place comes with its streets too (issue #149), at lane level:
+`RealMapBuilder` asks Overpass for every `highway=*` way a street can be
+(paths and cycleways included), in the same 0.05-degree squares
+(`Cache/osm/streets_*.osm`), and merges them, each way once, into
+`streets.osm` in the map's folder. When a new game imports the existing
+city (below), `CityImport` reads it (`OsmStreetNetwork`,
+same projection as water and land use) and builds the streets through the
+road editor, as if drawn by hand. How tags become lanes and how bridges,
+tunnels and junctions are made is in [ROADS.md](ROADS.md#streets-from-openstreetmap).
+
+### Importing the existing city
+
+The new-game screen's real-place tab has **Import the existing city:
+streets, buildings and people** (issue #151; `GameSetup.ImportExistingCity`).
+It is **off by default**: a real place brings land and water only (a
+roadmap decision; the import is mainly for scenarios and for playing a city
+as it stands). The screen remembers the last choice; the other tabs never
+import. Developer switch: `-osimportcity` turns it on for any new game on a
+real place.
+
+When the game starts, the real landmarks are queued first, then
+`UI/CityImport.cs` reads `streets.osm` and `buildings.bin` off the main
+thread and feeds the simulation, in order: the streets
+(`ImportStreetsCommand`), the buildings (`ImportOsmBuildingsCommand`; one
+standing on a landmark is left out), then the census population
+(`SettleCensusCommand`, see [PEOPLE.md](PEOPLE.md#starting-population)),
+which needs the buildings' homes. Without the option, none of the three
+runs. A big city is tens of thousands of street pieces and hundreds of
+thousands of buildings, so the work goes in batches, one command whenever
+the command queue is empty (so at most one per tick): a street batch never
+splits a street between two junctions (`OsmStreetNetwork.NextBatch`), and
+batches grow by half while frames stay under 40 ms and halve when one takes
+over 100 ms. A panel at the top shows the stage, counts and a weighted
+progress bar (`CityImportProgress`: a street piece weighs as 20 buildings);
+while the game is paused it waits and says so. At the end a notification
+gives what was built and anything missing (a map made before streets or
+buildings were downloaded has neither: build the place again).
+
+Each batch is an ordinary command in the command log, so replays apply the
+same ones. Not yet: saving during the import keeps what is built so far and
+the rest is not resumed on load; street building slows as the network grows,
+since every street still searches the whole road network for joins and
+crossings (no spatial index: issue #143), so Lisbon's streets take minutes
+even in batches.
+
+### Plots
+
+A real place comes with its land parcels where they can be had (issue
+#261), so zoned buildings grow on real plots. `RealMapBuilder` asks
+Overpass for OpenStreetMap's parcels (`place=plot`, `boundary=lot`,
+`boundary=cadastral`; sparse in most places) in the 0.05-degree squares
+(`Cache/osm/plots1_*.osm`), and where a known cadastre covers the place's
+centre (`RealPlots.Cadastres`) its parcels too, as GeoJSON, page by page in
+0.01-degree squares, each page cached on its own (`Cache/cadastre/`), so a
+second map of the area needs no network:
+
+| Cadastre | Service | Licence (recorded in the map) |
+| --- | --- | --- |
+| France: plan cadastral informatisé (DGFiP) | IGN API Carto, `apicarto.ign.fr/api/cadastre/parcelle` (`_start`/`_limit` pages of 1000) | Licence Ouverte / Etalab 2.0 |
+| Portugal: cadastro predial (DGT) | DGT's INSPIRE cadastral parcels WFS (`cp:CadastralParcel`, GeoJSON in CRS:84) | CC BY 4.0 |
+
+The Portuguese endpoint was written from DGT's INSPIRE documentation and
+has not been tried against the live service yet; if it moves or refuses,
+the square is skipped with a message and OSM and generated plots cover the
+land. Much of urban Portugal is not in the geometric cadastre at all. A
+cadastre can also be given as local files, for offline use or one not in the
+table (France's Etalab files, `cadastre-<commune>-parcelles.json`, from
+cadastre.data.gouv.fr, work as they are):
+`-osimport-plots a.osm,b.json -osimport-plots-licence "Plots: ..."`.
+
+`RealPlots` reads both (GeoJSON Polygon and MultiPolygon features, the
+largest part of a multipolygon; coordinates that come latitude first are
+turned round), with the same projection as buildings, keeps parcels of 20 m²
+to 2 ha whose middle is on the map, drops an OSM parcel whose middle lies in a
+cadastral one, and writes them to `plots.bin` in the map's folder (deflated:
+each parcel's outline and an oriented rectangle of its area, lined up with
+its smallest bounding rectangle; the attributions of the sources used).
+
+In game, `PlotService` hands them to `PlotLayout` before it lays generated
+plots, in key order (see [design/LAND.md](design/LAND.md), "How it works
+now"): a parcel becomes a plot where its middle is zoned for buildings, it
+lies in that one zone, a road runs within 12 m of one of its sides (it faces
+the nearest), and it overlaps no road or other plot, so a parcel holding an
+imported building stays that building's. A parcel narrower than half the
+zone's narrowest frontage, wider than three times its widest, or shallower
+than half its shallowest is left out; a deeper one keeps its front, the
+zone's deepest plot; one reaching over the road gives up to 6 m of its front.
+Generated plots fill the rest of the frontage. The plot key names the parcel
+(`RealPlots.TryParseKey`). Plots stay derived data (nothing new in saves):
+the parcels are part of the map, the same on every machine.
+
+Not yet: plots in their real outline rather than a rectangle (#263),
+parcels that touch no street (inner courtyards, rear lots), more cadastres
+(Spain's Catastro and the Netherlands' BRK have INSPIRE services like
+Portugal's), and a choice on the new-game screen to leave them out.
+
 ## Water
 
 Water is part of the original map, beside layer 0: a water surface height for
@@ -236,6 +438,63 @@ editor (start menu › Scenario editor, or F9) a class picked in the legend can 
 mouse; in a game the plan changes only through politics, which does not exist
 yet, so painting is refused there.
 
+## Municipality boundary and territory
+
+The players govern one municipality; the land around it belongs to its
+neighbours. Code: `Core/Territory` (`TerritorySet`, `Municipality`,
+`AdminBoundaries`; Unity-free, tested in .NET by `TerritorySetTests`),
+`Core/Terrain/Layers/TerritoryLayer.cs` and `TerrainMap.Territory` /
+`TerrainMap.TerritoryCells`.
+
+- **The territory layer** (`territory`, 16 m cells like the land-use plan
+  and districts): 1 is the governed municipality, 2 to 254 a neighbour, 0
+  no known municipality (open sea, or past every boundary read). The
+  municipalities' names and numbers are `TerrainMap.Territory`.
+- **Real places** take OpenStreetMap's administrative boundaries
+  (`boundary=administrative` relations). `AdminBoundaries.OverpassQuery`
+  asks for the country around the centre (tags only) and every boundary of
+  admin_level 7 and 8 touching the map, with geometry; the answer is
+  cached in `Cache/osm/boundaries_*.osm` like the water and land use, so a
+  second map of the place needs no network. The municipal level is per
+  country (`AdminBoundaries.MunicipalityLevel`): 7 for Portugal's
+  concelhos (8 there is freguesias), 8 for French communes and the rest of
+  Europe, 8 where the country is not in the table. The governed
+  municipality is the one around the map's centre (another queried level
+  is tried when none of the country's is, then the nearest one); the
+  others of that level that reach into the map are its neighbours,
+  numbered by OSM relation id. The import writes `layers/territory/` and
+  `territory.json` (names, OSM ids, level, country, attribution). A
+  failed download does not fail the map: it is then governed everywhere.
+  Offline import from a file: `-osimport-boundary file.osm`.
+- **Invented maps** get `TerritorySet.Default`: the map less a margin all
+  round (15 % of the shorter side, 250 m to 4 km) with its corners cut,
+  and four unnamed neighbours (north, east, south, west) sharing the rest.
+  It is worked out from the map's size, so `map.json` only says
+  `"Territory": "default"`, and a save's description of an invented map
+  carries it.
+- **Older maps and saves** (no `territory.json`, no `"Territory"`) are
+  governed everywhere, so nothing they had becomes refused.
+- **Drawing it**: the scenario editor may redraw the boundary
+  (`PaintTerritoryCommand`, console `territory paint`); in a game it is
+  fixed. The changes are layer overrides, saved in `core.map` like the
+  land-use plan's.
+- **Where it applies**: outside the scenario editor, zoning
+  (`PaintZoneCommand`), changes to the land-use plan (`LandUsePlanning`,
+  a proposal included) and districts (`DistrictLayer.Paint`, also in the
+  editor: districts lie inside the municipality) act only on governed
+  cells; the rest of a brush stroke is left alone. Roads, rail, utility
+  lines and placed assets may still cross the boundary (the links to the
+  neighbours), and buildings follow zoning.
+- **Seeing it**: the Municipality overlay (`territory`) tints the governed
+  municipality lightly and each neighbour in its own colour; the
+  `territory` console command names the governed municipality, its
+  neighbours and the one under the camera.
+
+Not built yet: a brush tool for the boundary in the scenario editor (the
+console command stands in), neighbours simulated as municipalities,
+statistics for the governed municipality alone, boundary changes through
+politics, and sub-municipal territories (parishes) for governance.
+
 ## On disk
 
 A map is a folder: `map.json` (definition and source), plus for tile maps
@@ -243,7 +502,11 @@ A map is a folder: `map.json` (definition and source), plus for tile maps
 heights, and for imported water `water/L{level}/{x}_{z}.bin` (only tiles with
 water; raw 0 means dry) and `water/lines.bin`, and `layers/{name}/` with a `layer.json` and deflated byte
 tiles per level for each category layer (the land-use plan is
-`layers/landuse`). `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
+`layers/landuse`). A real place also has `buildings.bin`, its OpenStreetMap
+buildings (see "Buildings" above), `plots.bin`, its land parcels (see "Plots" above), optionally `census.csv` (see "Census"
+above), and `territory.json` with its
+municipalities (the territory layer is `layers/territory`; see "Municipality
+boundary and territory"). `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
 
 `map.json` also names the place's IANA time zone (`"TimeZone":
 "Europe/Lisbon"`) and, for a generated map, the station climate it was made

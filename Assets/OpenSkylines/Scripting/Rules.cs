@@ -75,6 +75,8 @@ namespace OpenSkylines.Scripting
             ImposedByScenario = imposedByScenario;
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
             Core.Utilities.TelecomEras.Current = ruleset?.Telecom?.Clone();
+            // Invented maps build in the style of the ruleset's country (real maps in their place's).
+            Core.Zoning.BuildingStyles.RulesetCountry = ruleset?.Country ?? string.Empty;
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
             Core.Rail.RailRules.Current = ruleset == null ? null : RailRulesOf(ruleset);
             Core.Roads.RoadCostRules.Current = ruleset == null ? null : RoadCostRulesOf(ruleset);

@@ -12,6 +12,7 @@ depth_m = 2.3
 height_m = 1.05
 storeys = 1
 icon = "boxes"
+available = "1950"
 
 [capacity]
 households = 0

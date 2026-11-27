@@ -4,20 +4,21 @@ id = "business-park-offices"
 name = "Business park offices"
 description = "A long four-storey office building with a glazed atrium, as on business parks at the edge of town."
 type = "office"
-zones = ["commercial", "industrial", "mixed"]
+zones = ["commercial"]
 model = "model.glb"
 model_units = "m"
-width_m = 60.2
-depth_m = 22.7
+width_m = 38.2
+depth_m = 18.7
 height_m = 18.0
 storeys = 4
+available = "1985"
 
 [capacity]
 households = 0
-jobs = 420
-visitors = 30
+jobs = 260
+visitors = 20
 
 [underground]
 basement_levels = 1
 depth_m = 5.0
-footprint = [[-30.1, -11.35], [30.1, -11.35], [30.1, 11.35], [-30.1, 11.35]]
+footprint = [[-19.1, -9.35], [19.1, -9.35], [19.1, 9.35], [-19.1, 9.35]]

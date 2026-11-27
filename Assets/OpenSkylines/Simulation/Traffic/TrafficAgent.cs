@@ -155,6 +155,23 @@ namespace OpenSkylines.Simulation.Traffic
         public bool Granted { get; internal set; }
         public WaitReason Waiting { get; internal set; }
 
+        /// <summary>
+        /// The lane it last changed from, or -1 (never changed, or put back after a road edit).
+        /// With <see cref="LaneChangeTick"/>, drawing slides it across, and it waits a while
+        /// before choosing to change again (<see cref="TrafficSim"/>, lane changes).
+        /// </summary>
+        public int LaneChangedFrom { get; internal set; } = -1;
+
+        /// <summary>The tick of its last lane change (meaningful while <see cref="LaneChangedFrom"/> is set).</summary>
+        public ulong LaneChangeTick { get; internal set; }
+
+        /// <summary>
+        /// The tick its trip ended (meaningful once <see cref="Finished"/>). A finished agent is
+        /// kept for <see cref="TrafficSim.FinishedKeptTicks"/> after it, then forgotten: its id
+        /// then reads as a bare finished agent (<see cref="TrafficSim.Agents"/>).
+        /// </summary>
+        public ulong FinishTick { get; internal set; }
+
         public RouteStep CurrentStep => Route.Steps[Step];
         public bool OnLastStep => Step == Route.Steps.Count - 1;
 

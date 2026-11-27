@@ -12,6 +12,7 @@ depth_m = 0.99
 height_m = 0.9
 storeys = 1
 icon = "droplet"
+available = "1900"
 
 [capacity]
 households = 0

@@ -12,6 +12,7 @@ depth_m = 54.4
 height_m = 20.8
 storeys = 4
 icon = "flask-conical"
+available = "1990"
 
 [capacity]
 households = 0

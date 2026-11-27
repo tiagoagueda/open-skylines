@@ -12,6 +12,7 @@ depth_m = 0.76
 height_m = 0.81
 storeys = 1
 icon = "bike"
+available = "1970"
 
 [capacity]
 households = 0

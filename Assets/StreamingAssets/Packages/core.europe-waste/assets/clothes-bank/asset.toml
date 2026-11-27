@@ -12,6 +12,7 @@ depth_m = 1.28
 height_m = 2.05
 storeys = 1
 icon = "shirt"
+available = "1980"
 
 [capacity]
 households = 0

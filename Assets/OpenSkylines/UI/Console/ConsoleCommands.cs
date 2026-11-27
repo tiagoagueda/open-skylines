@@ -299,6 +299,7 @@ namespace OpenSkylines.UI
             CameraCommands.Register();
             UtilityConsole.Register();
             GeologyConsole.Register();
+            TerritoryConsole.Register();
             GovernanceConsole.Register();
         }
 

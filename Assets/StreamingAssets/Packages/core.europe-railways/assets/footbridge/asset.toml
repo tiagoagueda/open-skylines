@@ -12,6 +12,7 @@ depth_m = 17.3
 height_m = 9.5
 storeys = 1
 icon = "footprints"
+available = "1900"
 
 [capacity]
 households = 0

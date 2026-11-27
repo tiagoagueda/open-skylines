@@ -153,6 +153,10 @@ namespace OpenSkylines.UI
 
         public bool IsOpen => m_Inspector != null;
 
+        /// <summary>The inspector filling the panel and what it shows (null and default while closed): views drawn over the city follow them.</summary>
+        public IInspector Inspector => m_Inspector;
+        public InspectTarget Target => m_Target;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
@@ -179,6 +183,7 @@ namespace OpenSkylines.UI
         void Start()
         {
             Register(BuildingInspector.Instance);
+            Register(VehicleInspector.Instance);
 
             m_Root = Ui.Box("os-panel", "os-inspect", "os-col", "os-hidden");
             var header = Ui.Box("os-row", "os-inspect-header");

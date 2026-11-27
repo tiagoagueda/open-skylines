@@ -3,7 +3,10 @@ using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Core.Advisors;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Politics;
+using OpenSkylines.Core.Traffic;
 
 namespace OpenSkylines.Tests
 {
@@ -258,6 +261,282 @@ namespace OpenSkylines.Tests
             Assert.That(water.Id, Is.Not.EqualTo(power.Id));
             r.Water = new UtilityReading { Demand = 1000, Served = 500, Capacity = 400 };
             Assert.That(water.Evaluate(r, out _), Is.True);
+        }
+
+        // ---- By area (issue #96) ----
+
+        [Test]
+        public void EveryAreaHasAnAdvisor()
+        {
+            List<AdvisorCheck> checks = AdvisorBoard.FirstChecks().ToList();
+            foreach (NotificationArea area in new[] { NotificationArea.Finance, NotificationArea.Planning, NotificationArea.Transport,
+                         NotificationArea.Utilities, NotificationArea.Services, NotificationArea.Politics })
+            {
+                Assert.That(checks.Select(c => c.Area), Has.Member(area));
+            }
+
+            foreach (AdvisorCheck c in checks)
+            {
+                Assert.That(c.Id, Does.StartWith(c.Area.ToString().ToLowerInvariant() + "."), "ids are area.topic");
+            }
+        }
+
+        [Test]
+        public void UncollectedCountsAgainstWhatWasDue()
+        {
+            var check = new UncollectedCheck();
+            var r = new AdvisorReadings { HasBudget = true, HasClosedMonth = true, LastMonthRevenueCents = 98_000_00, LastMonthUncollectedCents = 2_000_00 };
+            Assert.That(check.Evaluate(r, out _), Is.False, "2 % is the odd household");
+            r.LastMonthUncollectedCents = 10_000_00;
+            Assert.That(check.Evaluate(r, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            Assert.That(a.Fix, Is.Not.Empty);
+            r.LastMonthUncollectedCents = 30_000_00;
+            Assert.That(check.Evaluate(r, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+        }
+
+        static AdvisorReadings WithDepartment(DepartmentReading d)
+        {
+            var r = new AdvisorReadings { HasBudget = true };
+            r.Departments.Add(d);
+            return r;
+        }
+
+        [Test]
+        public void DepartmentAdviceWaitsForASecondMonthOver()
+        {
+            var roads = new DepartmentCheck(Departments.Roads);
+            Assert.That(roads.Area, Is.EqualTo(NotificationArea.Transport));
+            var d = new DepartmentReading
+            {
+                Id = Departments.Roads, Name = "Roads", Rule = OverrunRule.DeferMaintenance,
+                NeedCents = 10_000_00, AllocationCents = 6_000_00, BacklogCents = 12_000_00, Over = true, WasOver = false,
+            };
+            Assert.That(roads.Evaluate(WithDepartment(d), out _), Is.False, "the budget's own alert tells the first month");
+            d.WasOver = true;
+            Assert.That(roads.Evaluate(WithDepartment(d), out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            d.BacklogCents = 35_000_00;
+            Assert.That(roads.Evaluate(WithDepartment(d), out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2), "three months of upkeep behind");
+            d.BacklogCents = 4_000_00;
+            Assert.That(roads.Evaluate(WithDepartment(d), out _), Is.False, "less than a month behind");
+
+            var transport = new DepartmentCheck(Departments.Transport);
+            var t = new DepartmentReading
+            {
+                Id = Departments.Transport, Name = "Transport", Rule = OverrunRule.CutService,
+                NeedCents = 10_000_00, AllocationCents = 6_000_00, ServiceLevelBp = 6_000, Over = true, WasOver = true,
+            };
+            Assert.That(transport.Evaluate(WithDepartment(t), out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+            Assert.That(roads.Evaluate(WithDepartment(t), out _), Is.False, "each check reads its own department");
+
+            var services = new DepartmentCheck(Departments.Services);
+            Assert.That(services.Area, Is.EqualTo(NotificationArea.Services));
+            var s = new DepartmentReading
+            {
+                Id = Departments.Services, Name = "Services and administration", Rule = OverrunRule.Overspend,
+                NeedCents = 10_000_00, AllocationCents = 6_000_00, Over = true, WasOver = true,
+            };
+            Assert.That(services.Evaluate(WithDepartment(s), out a), Is.True);
+            Assert.That(a.Fix, Is.Not.Empty);
+            AdvisorReadings unlimited = WithDepartment(s);
+            unlimited.UnlimitedMoney = true;
+            Assert.That(services.Evaluate(unlimited, out _), Is.False);
+        }
+
+        [Test]
+        public void HousingAdviceNeedsHomelessAndFewEmptyHomes()
+        {
+            var check = new HousingCheck();
+            Assert.That(check.Evaluate(new AdvisorReadings { Households = 1000, HomelessHouseholds = 5 }, out _), Is.False);
+            Assert.That(check.Evaluate(new AdvisorReadings { Households = 1000, HomelessHouseholds = 30, VacantHomes = 40 }, out _), Is.False,
+                "empty homes enough: they are moving in");
+            Assert.That(check.Evaluate(new AdvisorReadings { Households = 1000, HomelessHouseholds = 30, VacantHomes = 2 }, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            Assert.That(check.Evaluate(new AdvisorReadings { Households = 1000, HomelessHouseholds = 80 }, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void EmptyHomesAndWorkerShortage()
+        {
+            var empty = new EmptyHomesCheck();
+            Assert.That(empty.Evaluate(new AdvisorReadings { Households = 1000, VacantHomes = 60 }, out _), Is.False, "6 % is a healthy spare");
+            Assert.That(empty.Evaluate(new AdvisorReadings { Households = 1000, VacantHomes = 250 }, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            Assert.That(empty.Evaluate(new AdvisorReadings { Households = 100, VacantHomes = 30 }, out _), Is.False, "too few to tell");
+
+            var workers = new WorkerShortageCheck();
+            Assert.That(workers.Evaluate(new AdvisorReadings { Workers = 1000, JobVacancies = 300, JobSeekers = 10 }, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            Assert.That(workers.Evaluate(new AdvisorReadings { Workers = 1000, JobVacancies = 300, JobSeekers = 200 }, out _), Is.False,
+                "as many looking as open jobs: a mismatch, not a shortage");
+            Assert.That(workers.Evaluate(new AdvisorReadings { Workers = 1000, JobVacancies = 50 }, out _), Is.False);
+        }
+
+        [Test]
+        public void SnowAdviceOnlyWhenTheServiceCanDoMore()
+        {
+            var check = new SnowCheck();
+            var r = new AdvisorReadings { RoadsSnowSlowed = 50, RoadsSnowBad = 5, WinterService = 1 };
+            Assert.That(check.Evaluate(r, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            r.RoadsSnowBad = 30;
+            Assert.That(check.Evaluate(r, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+            r.WinterService = 0;
+            Assert.That(check.Evaluate(r, out Advice none), Is.True);
+            Assert.That(none.Fix, Is.Not.EqualTo(a.Fix), "no service at all gets its own fix");
+            r.WinterService = r.WinterServiceTop;
+            Assert.That(check.Evaluate(r, out _), Is.False, "the full fleet already");
+            r.WinterService = 1;
+            r.RoadsSnowSlowed = 5;
+            Assert.That(check.Evaluate(r, out _), Is.False);
+        }
+
+        [Test]
+        public void TransitChecks()
+        {
+            var crowd = new TransitCrowdingCheck();
+            Assert.That(crowd.Evaluate(new AdvisorReadings { TransitBoardings = 10_000, TransitLeftBehind = 100 }, out _), Is.False);
+            Assert.That(crowd.Evaluate(new AdvisorReadings { TransitBoardings = 1_000, TransitLeftBehind = 100 }, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            Assert.That(crowd.Evaluate(new AdvisorReadings { TransitBoardings = 1_000, TransitLeftBehind = 400 }, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+
+            var quiet = new QuietLinesCheck();
+            Assert.That(quiet.Evaluate(new AdvisorReadings(), out _), Is.False);
+            Assert.That(quiet.Evaluate(new AdvisorReadings { TransitQuietLines = 2, TransitQuietestLine = 7, TransitQuietestLoadBp = 200 }, out a), Is.True);
+            Assert.That(a.Body, Does.Contain("7"));
+
+            var fares = new FareRecoveryCheck();
+            var r = new AdvisorReadings { HasBudget = true, HasClosedMonth = true, LastMonthTransitCostCents = 100_000_00, LastMonthFaresCents = 30_000_00 };
+            Assert.That(fares.Evaluate(r, out _), Is.False);
+            r.LastMonthFaresCents = 15_000_00;
+            Assert.That(fares.Evaluate(r, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            r.LastMonthFaresCents = 0;
+            Assert.That(fares.Evaluate(r, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+            r.LastMonthTransitCostCents = 500_00;
+            Assert.That(fares.Evaluate(r, out _), Is.False, "too small to bother");
+        }
+
+        [Test]
+        public void GasHeatAndBroadband()
+        {
+            var heat = new UtilityShortfallCheck(UtilityShortfallCheck.Utility.Heat);
+            var gas = new UtilityShortfallCheck(UtilityShortfallCheck.Utility.Gas);
+            Assert.That(heat.Id, Is.EqualTo("utilities.heat"));
+            Assert.That(gas.Id, Is.EqualTo("utilities.gas"));
+            var r = new AdvisorReadings { Heat = new UtilityReading { Demand = 1000, Served = 500, Capacity = 600 } };
+            Assert.That(heat.Evaluate(r, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+            Assert.That(gas.Evaluate(r, out _), Is.False, "each reads its own utility");
+
+            var broadband = new BroadbandCheck();
+            var b = new AdvisorReadings { BroadbandExpectedKbps = 10_000, BroadbandBuildings = 100, BroadbandShort = 10 };
+            Assert.That(broadband.Evaluate(b, out _), Is.False);
+            b.BroadbandShort = 30;
+            Assert.That(broadband.Evaluate(b, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            b.BroadbandShort = 60;
+            Assert.That(broadband.Evaluate(b, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+            b.BroadbandExpectedKbps = 0;
+            Assert.That(broadband.Evaluate(b, out _), Is.False, "before the web nobody expects any");
+        }
+
+        [Test]
+        public void PoliticsChecks()
+        {
+            var approval = new ApprovalCheck();
+            var r = new AdvisorReadings { HasPolitics = true, PlayerIsMayor = true, ApprovalBp = 4_500 };
+            Assert.That(approval.Evaluate(r, out _), Is.False);
+            r.ApprovalBp = 3_500;
+            r.WorstTopic = (int)Topic.Housing;
+            Assert.That(approval.Evaluate(r, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            Assert.That(a.Fix, Is.EqualTo(ApprovalCheck.FixFor((int)Topic.Housing)));
+            Assert.That(ApprovalCheck.FixFor((int)Topic.Taxes), Is.Not.EqualTo(a.Fix), "the fix follows what people mind");
+            r.InCampaign = true;
+            Assert.That(approval.Evaluate(r, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2), "an election is coming");
+            r.PlayerIsMayor = false;
+            Assert.That(approval.Evaluate(r, out _), Is.False, "someone else's approval");
+
+            var decisions = new DecisionsCheck();
+            var d = new AdvisorReadings { HasPolitics = true, PlayerIsMayor = true, DecisionsWaiting = 2, NearestDecisionDays = 10 };
+            Assert.That(decisions.Evaluate(d, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            d.NearestDecisionDays = 2;
+            Assert.That(decisions.Evaluate(d, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+            d.DecisionsWaiting = 0;
+            Assert.That(decisions.Evaluate(d, out _), Is.False);
+
+            var promises = new PromisesCheck();
+            var p = new AdvisorReadings { HasPolitics = true, PromisesDueSoon = 1, NearestPromise = "Build a park", NearestPromiseDays = 40 };
+            Assert.That(promises.Evaluate(p, out a), Is.True);
+            Assert.That(a.Body, Does.Contain("Build a park"));
+            Assert.That(a.Severity, Is.EqualTo(1));
+            p.NearestPromiseDays = 5;
+            Assert.That(promises.Evaluate(p, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void GatherReadsTheBudgetMonthAndDepartments()
+        {
+            var rules = new FixedFiscalRules();
+            rules.TransferList.Clear();
+            long now = Start;
+            var budget = new MunicipalBudget(rules, now);
+            budget.Receive("tax:income", 50_000_00);
+            budget.Receive(AdvisorGather.FareLine, 3_000_00);
+            budget.Pay("transit:operations", 8_000_00);
+            budget.Pay("transit:concessions", 1_000_00);
+            budget.NoteUncollected(4_000_00);
+            budget.CloseMonth(now += 31 * Day, 0, _ => true);
+
+            var r = new AdvisorReadings();
+            AdvisorGather.Budget(r, budget, new[] { true, false, false, false });
+            Assert.That(r.HasBudget && r.HasClosedMonth, Is.True);
+            Assert.That(r.LastMonthFaresCents, Is.EqualTo(3_000_00));
+            Assert.That(r.LastMonthTransitCostCents, Is.EqualTo(9_000_00));
+            Assert.That(r.LastMonthUncollectedCents, Is.EqualTo(4_000_00));
+            Assert.That(r.Departments, Has.Count.EqualTo(Departments.Count));
+            Assert.That(r.Departments[0].Id, Is.EqualTo(Departments.Roads));
+            Assert.That(r.Departments[0].WasOver, Is.True);
+            Assert.That(r.Departments[1].WasOver, Is.False);
+
+            AdvisorGather.Budget(r, null);
+            Assert.That(r.HasBudget, Is.False);
+            Assert.That(r.Departments, Is.Empty);
+        }
+
+        [Test]
+        public void GatherFindsTheWorstGridlockSpot()
+        {
+            var log = new GridlockLog();
+            log.Record(10f, 0f, 10f, false, 1);
+            log.Record(500f, 2f, 500f, false, 2);
+            log.Record(500f, 2f, 500f, true, 3);
+            var r = new AdvisorReadings();
+            AdvisorGather.Gridlocks(r, log);
+            Assert.That(r.WorstJam.HasValue, Is.True);
+            Assert.That(r.WorstJam.Value.X, Is.EqualTo(500f));
+
+            r.TripsEnded = 1_000;
+            r.TripsJammed = 100;
+            Assert.That(new TrafficJamCheck().Evaluate(r, out Advice a), Is.True);
+            Assert.That(a.Where.HasValue, Is.True, "the advice points at the worst junction");
+
+            AdvisorGather.Gridlocks(r, new GridlockLog());
+            Assert.That(r.WorstJam.HasValue, Is.False);
         }
     }
 }

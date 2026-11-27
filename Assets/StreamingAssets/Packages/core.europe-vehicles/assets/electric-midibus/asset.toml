@@ -12,6 +12,7 @@ depth_m = 8.55
 height_m = 3.25
 storeys = 1
 traffic_side = "right"
+available = "2013"
 
 [vehicle]
 mode = "road"

@@ -12,6 +12,7 @@ depth_m = 9.14
 height_m = 3.76
 storeys = 1
 icon = "truck"
+available = "1970"
 
 [capacity]
 households = 0

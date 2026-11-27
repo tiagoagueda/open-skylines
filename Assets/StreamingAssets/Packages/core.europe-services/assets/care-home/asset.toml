@@ -12,6 +12,7 @@ depth_m = 37.1
 height_m = 13.1
 storeys = 3
 icon = "heart-handshake"
+available = "1970"
 
 [capacity]
 households = 0

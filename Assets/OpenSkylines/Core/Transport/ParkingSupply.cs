@@ -10,6 +10,60 @@ namespace OpenSkylines.Core.Transport
         Kerb,
         /// <summary>A car park the player placed.</summary>
         CarPark,
+        /// <summary>
+        /// A building's own bays, in its yard (on the plot) or its basement
+        /// (<see cref="ParkingPlace.Basement"/>): private, for the people who
+        /// live, work or call there (<see cref="ParkingPlace.Private"/>).
+        /// </summary>
+        Building,
+    }
+
+    /// <summary>
+    /// The ground a building stands on, a rectangle turned to face its street,
+    /// in map metres: a destination inside it is that building's, so its bays
+    /// are the ones to park in.
+    /// </summary>
+    public readonly struct BuildingFootprint
+    {
+        public readonly double X, Z;
+        public readonly double ForwardX, ForwardZ;
+        public readonly double HalfWidth, HalfDepth;
+
+        /// <param name="forwardX">With <paramref name="forwardZ"/>: a unit vector towards the street.</param>
+        public BuildingFootprint(double x, double z, double forwardX, double forwardZ, double halfWidth, double halfDepth)
+        {
+            X = x;
+            Z = z;
+            ForwardX = forwardX;
+            ForwardZ = forwardZ;
+            HalfWidth = halfWidth;
+            HalfDepth = halfDepth;
+        }
+
+        /// <summary>Whether a point is on the footprint, or within <paramref name="margin"/> metres of it.</summary>
+        public bool Contains(double x, double z, double margin = 0)
+        {
+            double dx = x - X, dz = z - Z;
+            double along = dx * ForwardX + dz * ForwardZ;
+            double across = dx * ForwardZ - dz * ForwardX;
+            return Math.Abs(across) <= HalfWidth + margin && Math.Abs(along) <= HalfDepth + margin;
+        }
+    }
+
+    /// <summary>
+    /// What a building offers drivers (see <c>Building.ParkingSurface</c> and
+    /// <c>ParkingUnderground</c>, sized by the ruleset's parking norms by use
+    /// and floor area): bays in its yard and in its basement, reached from
+    /// <see cref="EntranceX"/>, <see cref="EntranceZ"/> at the front of the plot.
+    /// </summary>
+    public struct BuildingBays
+    {
+        /// <summary>The building's persistent id.</summary>
+        public ulong Building;
+        public BuildingFootprint Footprint;
+        public double EntranceX, EntranceZ;
+        public int Yard;
+        public int Basement;
     }
 
     /// <summary>
@@ -65,6 +119,16 @@ namespace OpenSkylines.Core.Transport
 
         /// <summary>Who may park here; private cars only use <see cref="BayUse.General"/> bays.</summary>
         public BayUse Use { get; set; }
+
+        /// <summary>A building's bays: the building's persistent id (0 for any other place), and whether these are the basement's (or the yard's).</summary>
+        public ulong Building { get; internal set; }
+        public bool Basement { get; internal set; }
+
+        /// <summary>A building's bays: the footprint whose visitors may use them.</summary>
+        public BuildingFootprint Footprint { get; internal set; }
+
+        /// <summary>Only for the people of one building (residents, workers, callers): searches for any free bay skip it.</summary>
+        public bool Private => Kind == ParkingPlaceKind.Building;
 
         /// <summary>Charging bays: the charger, and the parking lane's road lane key its power and load are booked under (<see cref="ChargingGrid"/>).</summary>
         public ChargerKind Charger { get; set; }
@@ -126,6 +190,65 @@ namespace OpenSkylines.Core.Transport
 
         public ParkingPlace ByKey(long key) => m_ByKey.TryGetValue(key, out ParkingPlace p) ? p : null;
 
+        /// <summary>Set in the key of a building's basement bays; persistent ids never come near it.</summary>
+        public const long BasementBit = 1L << 62;
+
+        /// <summary>
+        /// Farthest a building's entrance may be from a point on its footprint,
+        /// metres: how far <see cref="BuildingAt"/> looks.
+        /// </summary>
+        public const double BuildingReach = 150;
+
+        /// <summary>
+        /// Key of a building's yard or basement bays: its persistent id, with
+        /// <see cref="BasementBit"/> for the basement. From the same counter as
+        /// car parks' ids, so it never meets a car park's key. Kerb keys
+        /// (<see cref="KerbKey"/>) come from hashed road lane keys and may have
+        /// either sign; meeting one is as unlikely as two road lanes sharing a key.
+        /// </summary>
+        public static long BuildingKey(ulong building, bool basement) => (long)building | (basement ? BasementBit : 0L);
+
+        /// <summary>Adds a building's yard and basement bays (none for a part it lacks). Returns them, null for a missing part.</summary>
+        public (ParkingPlace yard, ParkingPlace basement) AddBuilding(in BuildingBays b)
+        {
+            ParkingPlace yard = null, basement = null;
+            if (b.Building == 0)
+            {
+                return (null, null);
+            }
+
+            if (b.Yard > 0)
+            {
+                yard = Add(ParkingPlaceKind.Building, BuildingKey(b.Building, false), b.EntranceX, b.EntranceZ, b.Yard);
+                yard.Building = b.Building;
+                yard.Footprint = b.Footprint;
+            }
+
+            if (b.Basement > 0)
+            {
+                basement = Add(ParkingPlaceKind.Building, BuildingKey(b.Building, true), b.EntranceX, b.EntranceZ, b.Basement);
+                basement.Building = b.Building;
+                basement.Basement = true;
+                basement.Footprint = b.Footprint;
+            }
+
+            return (yard, basement);
+        }
+
+        /// <summary>A building's yard or basement bays, or null when it has none there.</summary>
+        public ParkingPlace BuildingPlace(ulong building, bool basement) => building == 0 ? null : ByKey(BuildingKey(building, basement));
+
+        /// <summary>
+        /// The building with bays whose footprint holds a point (within
+        /// <paramref name="margin"/> metres), nearest entrance first, ties by
+        /// index; 0 when none: the point is not at a building that has parking.
+        /// </summary>
+        public ulong BuildingAt(double x, double z, double margin = 2)
+        {
+            ParkingPlace p = Nearest(x, z, BuildingReach, q => q.Kind == ParkingPlaceKind.Building && q.Footprint.Contains(x, z, margin));
+            return p?.Building ?? 0;
+        }
+
         public int Capacity { get { int n = 0; foreach (ParkingPlace p in m_Places) n += p.Capacity; return n; } }
         public int Parked { get { int n = 0; foreach (ParkingPlace p in m_Places) n += p.Parked; return n; } }
         public int Reserved { get { int n = 0; foreach (ParkingPlace p in m_Places) n += p.Reserved; return n; } }
@@ -137,11 +260,11 @@ namespace OpenSkylines.Core.Transport
         public int BaysFor(BayUse use) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Use == use) n += p.Capacity; return n; }
         public int ParkedIn(ParkingPlaceKind kind) { int n = 0; foreach (ParkingPlace p in m_Places) if (p.Kind == kind) n += p.Parked; return n; }
 
-        /// <summary>The nearest reachable place with a free bay within <paramref name="maxMetres"/>, or null.</summary>
-        public ParkingPlace NearestFree(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General);
+        /// <summary>The nearest reachable public place with a free bay within <paramref name="maxMetres"/>, or null (buildings' private bays are not offered).</summary>
+        public ParkingPlace NearestFree(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General && !p.Private);
 
-        /// <summary>The nearest reachable place with a parked car within <paramref name="maxMetres"/>, or null: where someone's car waits.</summary>
-        public ParkingPlace NearestParked(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Parked > 0 && p.Use == BayUse.General);
+        /// <summary>The nearest reachable public place with a parked car within <paramref name="maxMetres"/>, or null: where someone's car waits.</summary>
+        public ParkingPlace NearestParked(double x, double z, double maxMetres) => Nearest(x, z, maxMetres, p => p.Reachable && p.Parked > 0 && p.Use == BayUse.General && !p.Private);
 
         /// <summary>
         /// A charger to stop at on the way from one point to another: among the

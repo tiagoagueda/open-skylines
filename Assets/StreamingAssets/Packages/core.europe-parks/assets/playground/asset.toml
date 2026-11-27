@@ -12,6 +12,7 @@ depth_m = 15.08
 height_m = 2.46
 storeys = 1
 icon = "baby"
+available = "1900"
 
 [capacity]
 households = 0

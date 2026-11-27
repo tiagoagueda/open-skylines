@@ -13,11 +13,14 @@ namespace OpenSkylines.Simulation.People
     /// <list type="number">
     /// <item><see cref="PeopleCalendarSystem"/>: closes a month or year in the statistics.</item>
     /// <item><see cref="LifeCycleSystem"/> (daily): births, deaths, school, retirement.</item>
+    /// <item><see cref="HousingMarketSystem"/> (when buildings change): the zoned homes and who lives in them.</item>
     /// <item><see cref="HouseholdMonthSystem"/> (monthly): jobs, money, moving in, out and within.</item>
     /// <item><see cref="DayPlanSystem"/> (daily): every household plans its trips.</item>
     /// <item><see cref="PopulationStatsSystem"/> (daily): recounts the population.</item>
     /// <item><see cref="TripDispatchSystem"/> (every tick): hands due trips to traffic.</item>
-    /// <item><see cref="TripStandInSystem"/>, <see cref="TripOutcomeSystem"/> (every tick).</item>
+    /// <item>TransitDemandSystem (every tick): chooses each trip's mode; public transport trips ride.</item>
+    /// <item><see cref="HouseholdTrafficSystem"/> (every tick): walking, cycling and car trips go into traffic as agents.</item>
+    /// <item><see cref="TripStandInSystem"/> (every tick): settles what traffic could not carry; <see cref="TripOutcomeSystem"/>.</item>
     /// </list>
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
@@ -333,9 +336,11 @@ namespace OpenSkylines.Simulation.People
     }
 
     /// <summary>
-    /// Stands in for traffic until it exists (or when it is switched off): every
-    /// requested trip arrives at once, with a travel time from the distance.
-    /// Does nothing while <see cref="TripExchange.ExternalTraffic"/> is set.
+    /// Stands in for traffic where it can't carry a trip (no roads yet, no road
+    /// near either end, no route, or public transport not ridden): every trip
+    /// still requested arrives at once, with a travel time from the distance.
+    /// <see cref="HouseholdTrafficSystem"/> runs first and takes the trips
+    /// traffic carries. Does nothing while <see cref="TripExchange.ExternalTraffic"/> is set.
     /// </summary>
     [UpdateInGroup(typeof(PeopleSystemGroup))]
     [UpdateAfter(typeof(TripDispatchSystem))]

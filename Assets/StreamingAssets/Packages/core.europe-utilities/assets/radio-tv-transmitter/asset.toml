@@ -12,6 +12,7 @@ depth_m = 20.0
 height_m = 63.0
 storeys = 1
 icon = "monitor"
+available = "1950"
 
 [capacity]
 households = 0

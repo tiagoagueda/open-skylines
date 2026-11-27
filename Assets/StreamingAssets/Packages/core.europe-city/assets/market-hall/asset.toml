@@ -4,20 +4,22 @@ id = "market-hall"
 name = "Market hall"
 description = "A covered market of iron and glass over brick walls, with stalls inside, as in towns from Barcelona to Budapest."
 type = "commercial"
-zones = ["commercial", "mixed"]
+zones = ["commercial"]
 model = "model.glb"
 model_units = "m"
-width_m = 41.0
-depth_m = 29.0
+width_m = 39.0
+depth_m = 25.0
 height_m = 13.8
 storeys = 2
+available = "1850"
+discontinued = "1914"
 
 [capacity]
 households = 0
-jobs = 80
-visitors = 600
+jobs = 75
+visitors = 560
 
 [underground]
 basement_levels = 1
 depth_m = 5.0
-footprint = [[-20.5, -14.5], [20.5, -14.5], [20.5, 14.5], [-20.5, 14.5]]
+footprint = [[-19.5, -12.5], [19.5, -12.5], [19.5, 12.5], [-19.5, 12.5]]

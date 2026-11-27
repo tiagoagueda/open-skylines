@@ -11,7 +11,11 @@ namespace OpenSkylines.Simulation.Zoning
     /// asset, uses and storeys; the building or demolition site on it with its
     /// timers; its firm premises (the site id the economy's firms refer to, and
     /// the firm in it); when its power, water and sewage outages began; and
-    /// which of those networks ever reached it (version 2, <see cref="UtilityHookup"/>).
+    /// which of those networks ever reached it (version 2, <see cref="UtilityHookup"/>);
+    /// the year it went up, for its style's era (version 3, <see cref="Building.BuiltYear"/>);
+    /// for a redevelopment's demolition, the zone the bigger building goes up
+    /// under and the floor area it replaces (version 4, <see cref="UnderDemolition.RedevelopZone"/>);
+    /// its real outline when it is not a rectangle (version 5, <see cref="FootprintPoint"/>, issue #263).
     /// The registry's version and next site id come back too, so site ids stay
     /// unique and stable. Plots are derived from the buildings and rebuilt; the
     /// utility consumer is derived from the building and added again.
@@ -20,7 +24,7 @@ namespace OpenSkylines.Simulation.Zoning
     public sealed class BuildingSaveSection : SaveSection
     {
         public override string Id => "zoning.buildings";
-        public override int Version => 2;
+        public override int Version => 5;
 
         /// <summary>After the economy (400), whose firms name these buildings' premises by site id.</summary>
         public override int Order => 410;
@@ -65,6 +69,8 @@ namespace OpenSkylines.Simulation.Zoning
                     w.Out.Write(work.StartMs);
                     w.Out.Write(work.EndMs);
                     w.Out.Write(work.StandingHeight);
+                    w.Out.Write(work.RedevelopZone);
+                    w.Out.Write(work.RedevelopFromFloorArea);
                 }
 
                 bool premises = em.HasComponent<FirmSiteSlot>(e);
@@ -98,6 +104,20 @@ namespace OpenSkylines.Simulation.Zoning
                     w.Out.Write(h.Seen);
                     w.Out.Write(h.SinceMs);
                 }
+
+                // Its real outline when not a rectangle (version 5, issue #263): the points in ring order.
+                if (em.HasBuffer<FootprintPoint>(e))
+                {
+                    DynamicBuffer<FootprintPoint> outline = em.GetBuffer<FootprintPoint>(e, true);
+                    w.Out.Write(outline.Length);
+                    for (int k = 0; k < outline.Length; k++)
+                    {
+                        w.Write(outline[k].Position);
+                        w.Out.Write(outline[k].Ring);
+                        w.Out.Write(outline[k].Hole);
+                    }
+                }
+                else w.Out.Write(0);
             }
         }
 
@@ -129,6 +149,7 @@ namespace OpenSkylines.Simulation.Zoning
             w.Out.Write(b.StyleSeed);
             w.Out.Write(b.BuildDays);
             w.Out.Write(b.AssetKey);
+            w.Out.Write(b.BuiltYear);
         }
 
         static Building ReadBuilding(SaveReader r) => new Building
@@ -191,7 +212,10 @@ namespace OpenSkylines.Simulation.Zoning
             for (int i = 0; i < count; i++)
             {
                 Entity e = r.ReadEntity();
-                em.AddComponentData(e, ReadBuilding(r));
+                Building read = ReadBuilding(r);
+                // Version 2 and older saves have no build year: 0, styled by the game's start year.
+                if (r.Version >= 3) read.BuiltYear = r.In.ReadInt16();
+                em.AddComponentData(e, read);
 
                 if (r.In.ReadBoolean())
                 {
@@ -200,12 +224,21 @@ namespace OpenSkylines.Simulation.Zoning
 
                 if (r.In.ReadBoolean())
                 {
-                    em.AddComponentData(e, new UnderDemolition
+                    var work = new UnderDemolition
                     {
                         StartMs = r.In.ReadInt64(),
                         EndMs = r.In.ReadInt64(),
                         StandingHeight = r.In.ReadSingle(),
-                    });
+                    };
+
+                    // Version 3 and older saves have no redevelopments: every demolition leaves its plot free.
+                    if (r.Version >= 4)
+                    {
+                        work.RedevelopZone = r.In.ReadByte();
+                        work.RedevelopFromFloorArea = r.In.ReadSingle();
+                    }
+
+                    em.AddComponentData(e, work);
                 }
 
                 if (r.In.ReadBoolean())
@@ -234,6 +267,22 @@ namespace OpenSkylines.Simulation.Zoning
                         SinceMs = r.In.ReadInt64(),
                     };
                     em.AddComponentData(e, new UtilityHookup { State = state });
+                }
+
+                // Version 4 and older saves have no outlines: every building is its footprint rectangle.
+                if (r.Version >= 5)
+                {
+                    int points = r.In.ReadInt32();
+                    if (points > 0)
+                    {
+                        var outline = new FootprintPoint[points];
+                        for (int k = 0; k < points; k++)
+                        {
+                            outline[k] = new FootprintPoint { Position = r.ReadFloat2(), Ring = r.In.ReadUInt16(), Hole = r.In.ReadBoolean() };
+                        }
+
+                        BuildingOutlines.Attach(em, e, BuildingOutlines.FromPoints(outline));
+                    }
                 }
             }
         }

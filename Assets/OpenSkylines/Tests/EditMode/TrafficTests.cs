@@ -681,6 +681,83 @@ namespace OpenSkylines.Tests
             Assert.That(Bytes(back), Is.EqualTo(Bytes(a)), "and goes on exactly as the saved one");
         }
 
+        /// <summary>Issue #145: the detail area follows the players' views, sent as commands, kept in the state and saved.</summary>
+        [Test]
+        public void PlayersViewsDetailTheirLanesAndAreSaved()
+        {
+            byte[] Bytes(TrafficSim s)
+            {
+                using var stream = new System.IO.MemoryStream();
+                using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+                {
+                    s.WriteState(w);
+                }
+
+                return stream.ToArray();
+            }
+
+            TrafficSim a = BusyGrid(DetailMode.Views, default, 13);
+            TrafficSim b = BusyGrid(DetailMode.Views, default, 13);
+            int count = a.Network.TraversableCount;
+            for (int t = 0; t < count; t++)
+            {
+                Assert.That(a.IsDetailed(t), Is.False, "no views yet: nothing detailed");
+            }
+
+            var one = new DetailRect(-50, -50, 60, 60);
+            var two = new DetailRect(100, 100, 400, 400);
+            ulong tick = Run(a, 0, 20 * SimConstants.TicksPerSecond);
+            Run(b, 0, 20 * SimConstants.TicksPerSecond);
+            foreach (TrafficSim s in new[] { a, b })
+            {
+                s.SetView(1, new[] { one });
+                s.SetView(2, new[] { two });
+            }
+
+            int detailed = 0;
+            for (int t = 0; t < count; t++)
+            {
+                float3 mid = a.Network.PathOf(t).PointAt(a.Network.PathOf(t).Length * 0.5f);
+                bool inside = one.Contains(mid.x, mid.z) || two.Contains(mid.x, mid.z);
+                Assert.That(a.IsDetailed(t), Is.EqualTo(inside), $"lane or turn {t}: detailed in the union of both players' views");
+                detailed += inside ? 1 : 0;
+            }
+
+            Assert.That(detailed, Is.GreaterThan(0).And.LessThan(count));
+
+            // Saved and read back, the views and the detailed lanes are the same, and it goes on as the saved one.
+            byte[] saved = Bytes(a);
+            using var read = new System.IO.BinaryReader(new System.IO.MemoryStream(saved));
+            TrafficSim back = TrafficSim.ReadState(read, a.Network);
+            Assert.That(back.Detail, Is.EqualTo(DetailMode.Views));
+            Assert.That(back.Views.Of(1), Is.EqualTo(a.Views.Of(1)));
+            Assert.That(back.Views.Of(2), Is.EqualTo(a.Views.Of(2)));
+            Assert.That(Bytes(back), Is.EqualTo(saved));
+            for (int t = 0; t < count; t++)
+            {
+                Assert.That(back.IsDetailed(t), Is.EqualTo(a.IsDetailed(t)));
+            }
+
+            // A player looking away moves only their own view; the same commands give the same run.
+            for (int i = 0; i < 60 * SimConstants.TicksPerSecond; i++)
+            {
+                if (i == 600)
+                {
+                    a.SetView(2, null);
+                    b.SetView(2, null);
+                    back.SetView(2, null);
+                }
+
+                a.Step(++tick);
+                b.Step(tick);
+                back.Step(tick);
+            }
+
+            Assert.That(a.Views.Count, Is.EqualTo(1));
+            Assert.That(Bytes(b), Is.EqualTo(Bytes(a)));
+            Assert.That(Bytes(back), Is.EqualTo(Bytes(a)));
+        }
+
         [Test]
         public void ATrafficSaveOfVersionOneStillReads()
         {
@@ -689,20 +766,168 @@ namespace OpenSkylines.Tests
             using var stream = new System.IO.MemoryStream();
             using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
             {
-                sim.WriteState(w);
+                sim.WriteState(w, 4); // agents in the layout before version 5 (every id, no finish ticks)
             }
 
-            // Version 1 ended after the events: cut the version 2 tail (retries count, no retried trips, no spots).
-            byte[] v2 = stream.ToArray();
+            // Version 1 ended after the events: cut the version 2 tail (retries count, no retried trips, no spots)
+            // and the version 3 tail (no measure yet: its tick and no slowed lanes), and the version 4 tail
+            // (no lane changes on single lanes: two counts and no changed agents).
+            byte[] v3 = stream.ToArray();
             Assert.That(sim.Stats.GridlockRetries, Is.EqualTo(0));
-            byte[] v1 = new byte[v2.Length - 12];
-            System.Array.Copy(v2, v1, v1.Length);
+            Assert.That(sim.Congestion.SlowedLanes, Is.EqualTo(0));
+            byte[] v1 = new byte[v3.Length - 12 - 12 - 12];
+            System.Array.Copy(v3, v1, v1.Length);
             using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(v1));
             TrafficSim back = TrafficSim.ReadState(r, sim.Network, 1);
             Assert.That(r.BaseStream.Position, Is.EqualTo(v1.Length));
             Assert.That(back.LoadedExactly, Is.True);
             Assert.That(back.ActiveCount, Is.EqualTo(sim.ActiveCount));
             Assert.That(back.Gridlocks.Count, Is.EqualTo(0));
+        }
+
+        // ------------------------------------------------------------ live congestion in route costs
+
+        [Test]
+        public void ATrafficSaveOfVersionTwoReadsWithFreeFlowCosts()
+        {
+            TrafficSim sim = GridlockedRing(DetailMode.Everything);
+            Run(sim, 0, 5 * SimConstants.TicksPerSecond);
+            using var stream = new System.IO.MemoryStream();
+            using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                sim.WriteState(w, 4); // agents in the layout before version 5 (every id, no finish ticks)
+            }
+
+            byte[] v3 = stream.ToArray();
+            byte[] v2 = new byte[v3.Length - 12 - 12]; // less the version 3 and 4 tails
+            System.Array.Copy(v3, v2, v2.Length);
+            using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(v2));
+            TrafficSim back = TrafficSim.ReadState(r, sim.Network, 2);
+            Assert.That(r.BaseStream.Position, Is.EqualTo(v2.Length));
+            Assert.That(back.ActiveCount, Is.EqualTo(sim.ActiveCount));
+            Assert.That(back.Congestion.SlowedLanes, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void StandingTrafficIsMeasuredAtFixedTicksAndSaved()
+        {
+            TrafficSim sim = GridlockedRing(DetailMode.Everything);
+            ulong tick = Run(sim, 0, LaneCongestion.IntervalTicks - 1);
+            Assert.That(sim.Congestion.MeasuredTick, Is.EqualTo(0ul), "nothing measured between the fixed ticks");
+            tick = Run(sim, tick, 1);
+            Assert.That(sim.Congestion.MeasuredTick, Is.EqualTo((ulong)LaneCongestion.IntervalTicks));
+            Assert.That(sim.Congestion.SlowedLanes, Is.GreaterThan(0), "a ring of standing cars is slow");
+            Assert.That(sim.Congestion.ShareOf(sim.Network.Turns[0].FromLane), Is.LessThan(1f));
+
+            using var stream = new System.IO.MemoryStream();
+            using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                sim.WriteState(w);
+            }
+
+            stream.Position = 0;
+            using var r = new System.IO.BinaryReader(stream);
+            TrafficSim back = TrafficSim.ReadState(r, sim.Network);
+            Assert.That(back.Congestion.MeasuredTick, Is.EqualTo(sim.Congestion.MeasuredTick));
+            for (int l = 0; l < sim.Network.Lanes.Count; l++)
+            {
+                Assert.That(back.Congestion.ShareOf(l), Is.EqualTo(sim.Congestion.ShareOf(l)));
+            }
+        }
+
+        [Test]
+        public void RoutesGoRoundAMeasuredJam()
+        {
+            TrafficNetwork network = LongGrid();
+            var sim = new TrafficSim(network);
+            int start = GridNetwork.DrivingLane(network, West, Centre);
+            int jam = GridNetwork.DrivingLane(network, Centre, East);
+            int end = GridNetwork.DrivingLane(network, East, 8);
+            float speed = AgentProfile.For(TravelMode.Car).MaxSpeed;
+
+            Route free = sim.Pathfinder.Find(TravelMode.Car, speed, start, 100f, end, 50f);
+            Assert.That(free.Steps.Exists(s => s.Traversable == jam), Is.True, "the free-flow way goes straight on");
+
+            sim.Congestion.SetShare(jam, 0f);
+            Route round = sim.Pathfinder.Find(TravelMode.Car, speed, start, 100f, end, 50f);
+            Assert.That(round.Steps.Exists(s => s.Traversable == jam), Is.False, "the jammed lane is left out");
+            Assert.That(round.Seconds, Is.GreaterThan(free.Seconds));
+            Assert.That(sim.Pathfinder.SecondsAhead(TravelMode.Car, speed, free, 0, 100f), Is.GreaterThan(round.Seconds),
+                "the way straight on costs more than the way round now");
+
+            sim.Pathfinder.Congestion = null;
+            Route ignoring = sim.Pathfinder.Find(TravelMode.Car, speed, start, 100f, end, 50f);
+            Assert.That(ignoring.Seconds, Is.EqualTo(free.Seconds).Within(1e-3f), "without measures the costs are free-flow");
+        }
+
+        [TestCase(DetailMode.Everything)]
+        [TestCase(DetailMode.Nothing)]
+        public void DriversFacingAJamTakeAnotherWayAndArrive(DetailMode detail)
+        {
+            TrafficNetwork network = LongGrid();
+            var sim = new TrafficSim(network);
+            sim.SetDetail(detail, default);
+            int start = GridNetwork.DrivingLane(network, West, Centre);
+            int jam = GridNetwork.DrivingLane(network, Centre, East);
+            int end = GridNetwork.DrivingLane(network, East, 8);
+            int id = sim.AddTrip(TravelMode.Car, start, network.Lanes[start].Length - 60f, end, 50f, 0);
+            Assert.That(sim.Agents[id].Route.Steps.Exists(s => s.Traversable == jam), Is.True);
+
+            // A jam that stays: the lane is held slow every tick, as a queue on it would keep it.
+            Run(sim, 0, 3 * 60 * SimConstants.TicksPerSecond, s => s.Congestion.SetShare(jam, 0f));
+            TrafficAgent car = sim.Agents[id];
+            Assert.That(sim.JamReroutes, Is.EqualTo(1));
+            Assert.That(car.Route.Steps.Exists(s => s.Traversable == jam), Is.False);
+            Assert.That(car.Arrived, Is.True);
+        }
+
+        [Test]
+        public void JamReroutesAreTheSameAfterASave()
+        {
+            static byte[] Bytes(TrafficSim s)
+            {
+                using var stream = new System.IO.MemoryStream();
+                using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+                {
+                    s.WriteState(w);
+                }
+
+                return stream.ToArray();
+            }
+
+            TrafficNetwork network = LongGrid();
+            var a = new TrafficSim(network);
+            int start = GridNetwork.DrivingLane(network, West, Centre);
+            int straightOn = GridNetwork.DrivingLane(network, Centre, East);
+            int end = GridNetwork.DrivingLane(network, East, 8);
+            for (int i = 0; i < 12; i++)
+            {
+                a.AddTrip(TravelMode.Car, start, 20f + i * 25f, end, 50f, (ulong)(i * 15));
+            }
+
+            // Cars starting together on the lane straight on, so the measure finds traffic there.
+            for (int i = 0; i < 6; i++)
+            {
+                a.AddTrip(TravelMode.Car, straightOn, 10f + i * 12f, end, 50f, 0);
+            }
+
+            ulong tick = 0;
+            for (int i = 0; i < LaneCongestion.IntervalTicks + 30; i++)
+            {
+                a.Step(++tick);
+            }
+
+            byte[] saved = Bytes(a);
+            using var read = new System.IO.BinaryReader(new System.IO.MemoryStream(saved));
+            TrafficSim back = TrafficSim.ReadState(read, network);
+            for (int i = 0; i < 3 * LaneCongestion.IntervalTicks; i++)
+            {
+                a.Step(++tick);
+                back.Step(tick);
+            }
+
+            Assert.That(Bytes(back), Is.EqualTo(Bytes(a)), "measures and reroutes go on exactly as the saved traffic");
+            Assert.That(back.Congestion.MeasuredTick, Is.EqualTo(a.Congestion.MeasuredTick));
         }
 
         /// <summary>
@@ -901,6 +1126,101 @@ namespace OpenSkylines.Tests
             Assert.That(locator.TryNearest(new float2(100f + 1.75f, 50f), TravelMode.Walk, 100f, out lane, out _, out away), Is.True);
             Assert.That(network.Lanes[lane].Kind, Is.EqualTo(LaneKind.Sidewalk));
             Assert.That(away, Is.EqualTo(3.25f).Within(0.01f));
+        }
+    }
+
+    /// <summary>Finished agents are kept an hour, then forgotten; ids are never reused (issue #143).</summary>
+    public class TrafficAgentKeepingTests
+    {
+        static byte[] SavedBytes(TrafficSim s)
+        {
+            using var stream = new System.IO.MemoryStream();
+            using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                s.WriteState(w);
+            }
+
+            return stream.ToArray();
+        }
+
+        [Test]
+        public void FinishedAgentsAreForgottenAnHourOnAndSavesStayTheSame()
+        {
+            var sim = new TrafficSim(GridNetwork.Build(new GridNetwork.Options()));
+            var lanes = new List<int>();
+            foreach (Lane lane in sim.Network.Lanes)
+            {
+                if (lane.Kind == LaneKind.Driving && lane.Length > 30f) lanes.Add(lane.Id);
+            }
+
+            var ended = new List<int>();
+            sim.TripEnded += a => ended.Add(a.Id);
+            ulong tick = 0;
+            int trips = 0;
+
+            // A trip every minute for 80 minutes of the movement clock.
+            int first = -1;
+            for (int minute = 0; minute < 80; minute++)
+            {
+                int from = lanes[(minute * 5) % lanes.Count], to = lanes[(minute * 7 + 3) % lanes.Count];
+                if (from == to) to = lanes[(minute * 7 + 4) % lanes.Count];
+                int id = sim.AddTrip(TravelMode.Car, from, 10f, to, 10f, tick + 1);
+                Assert.That(id, Is.EqualTo(sim.Agents.Count - 1), "ids are handed out in order, never reused");
+                trips++;
+                if (first < 0) first = id;
+                for (int i = 0; i < 60 * SimConstants.TicksPerSecond; i++)
+                {
+                    sim.Step(++tick);
+                }
+
+                if (minute == 5)
+                {
+                    Assert.That(ended, Has.Member(first), "the first trip has ended");
+                    Assert.That(sim.Agents[first].Arrived, Is.True, "and is still kept");
+                    Assert.That(sim.Agents[first].Route, Is.Not.Null);
+                }
+            }
+
+            Assert.That(ended.Count, Is.GreaterThan(70), "nearly every trip got there");
+            Assert.That(sim.Agents.Count, Is.EqualTo(trips));
+            TrafficAgent gone = sim.Agents[first];
+            Assert.That(gone.Finished, Is.True, "a forgotten trip still reads as finished");
+            Assert.That(gone.Route, Is.Null, "but nothing else of it is kept");
+            Assert.That(gone.Id, Is.EqualTo(first));
+            Assert.That(sim.KeptCount, Is.LessThan(70), "only the last hour's trips are kept");
+            Assert.That(sim.KeptCount, Is.GreaterThan(50));
+            int recent = ended[ended.Count - 1];
+            Assert.That(sim.Agents[recent].Arrived, Is.True, "trips that ended lately are kept");
+
+            // Read back, the same bytes; and both go on to forget the same trips at the same ticks.
+            byte[] saved = SavedBytes(sim);
+            using var read = new System.IO.BinaryReader(new System.IO.MemoryStream(saved));
+            TrafficSim back = TrafficSim.ReadState(read, sim.Network);
+            Assert.That(back.LoadedExactly, Is.True);
+            Assert.That(SavedBytes(back), Is.EqualTo(saved), "read back, it writes the same bytes");
+            Assert.That(back.Agents.Count, Is.EqualTo(sim.Agents.Count), "ids handed out are kept");
+            Assert.That(back.KeptCount, Is.EqualTo(sim.KeptCount));
+            for (int minute = 0; minute < 20; minute++)
+            {
+                int from = lanes[(minute * 3) % lanes.Count], to = lanes[(minute * 11 + 1) % lanes.Count];
+                if (from == to) to = lanes[(minute * 11 + 2) % lanes.Count];
+                Assert.That(back.AddTrip(TravelMode.Car, from, 10f, to, 10f, tick + 1), Is.EqualTo(sim.AddTrip(TravelMode.Car, from, 10f, to, 10f, tick + 1)));
+                for (int i = 0; i < 60 * SimConstants.TicksPerSecond; i++)
+                {
+                    tick++;
+                    sim.Step(tick);
+                    back.Step(tick);
+                }
+            }
+
+            Assert.That(back.KeptCount, Is.EqualTo(sim.KeptCount));
+            Assert.That(SavedBytes(back), Is.EqualTo(SavedBytes(sim)), "the loaded game goes on as the saved one");
+
+            // After a road edit (the same roads), kept and forgotten agents stay as they were.
+            TrafficSim rebuilt = TrafficSim.Rebuild(sim, GridNetwork.Build(new GridNetwork.Options()));
+            Assert.That(rebuilt.Agents.Count, Is.EqualTo(sim.Agents.Count));
+            Assert.That(rebuilt.KeptCount, Is.EqualTo(sim.KeptCount));
+            Assert.That(rebuilt.Agents[first].Finished, Is.True);
         }
     }
 }

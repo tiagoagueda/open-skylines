@@ -452,6 +452,17 @@ namespace OpenSkylines.Tests
             Assert.That(Count<UnderConstruction>(a.Em), Is.GreaterThan(0), "one is being built");
             Assert.That(Count<UnderDemolition>(a.Em), Is.GreaterThan(0), "one is coming down");
 
+            // A redevelopment's plan for the cleared plot comes back too (issue #259).
+            foreach (Entity e in before.Values)
+            {
+                if (!a.Em.HasComponent<UnderDemolition>(e)) continue;
+                UnderDemolition work = a.Em.GetComponentData<UnderDemolition>(e);
+                work.RedevelopZone = 1;
+                work.RedevelopFromFloorArea = 123.5f;
+                a.Em.SetComponentData(e, work);
+                break;
+            }
+
             // A firm in a building's premises and an outage there come back too.
             Entity site = Entity.Null;
             foreach (Entity e in before.Values)

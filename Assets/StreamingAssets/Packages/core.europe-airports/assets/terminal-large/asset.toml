@@ -12,6 +12,7 @@ depth_m = 75.0
 height_m = 24.6
 storeys = 3
 icon = "plane-takeoff"
+available = "1990"
 
 [capacity]
 households = 0

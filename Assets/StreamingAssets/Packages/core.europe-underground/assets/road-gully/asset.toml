@@ -12,6 +12,7 @@ depth_m = 1.2
 height_m = 0.12
 storeys = 1
 icon = "cloud-rain"
+available = "1870"
 
 [capacity]
 households = 0

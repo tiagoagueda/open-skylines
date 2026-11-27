@@ -1,15 +1,43 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Utilities;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Core.People
 {
+    /// <summary>
+    /// Home numbers (<see cref="Household.HomeId"/>). Stand-in flats count from
+    /// 0; the homes of a zoned building all share one number, from the
+    /// building's persistent id above <see cref="ZonedBase"/>, so a number
+    /// names the same building across saves and replays.
+    /// </summary>
+    public static class HomeIds
+    {
+        /// <summary>First number of a zoned building's homes; stand-in flats stay below it.</summary>
+        public const int ZonedBase = 1 << 30;
+
+        public static bool IsZoned(int homeId) => homeId >= ZonedBase;
+
+        /// <summary>The number of the homes in a building with this persistent id, or -1 if it does not fit.</summary>
+        public static int ForBuilding(ulong persistentId) =>
+            persistentId == 0 || persistentId >= (ulong)(int.MaxValue - ZonedBase) ? -1 : ZonedBase + (int)persistentId;
+    }
+
+    /// <summary>A housing market that keeps the stand-in flats as a fallback (see <see cref="CityMarkets.StubHousing"/>).</summary>
+    public interface IStubHousingFallback
+    {
+        StubHousingMarket Fallback { get; }
+    }
+
     /// <summary>A home a household could move into.</summary>
     public struct HomeOffer
     {
         public int HomeId;
         public float3 Position;
+
+        /// <summary>The zoned building the home is in, or <see cref="Entity.Null"/> for a stand-in flat.</summary>
+        public Entity Building;
 
         /// <summary>Monthly rent, in cents.</summary>
         public int RentCents;
@@ -138,11 +166,17 @@ namespace OpenSkylines.Core.People
     /// Where the people simulation finds homes, jobs and services. Zoning and
     /// services set these when a city starts; until they exist the stubs are
     /// used, which have no homes and no jobs until a developer adds some with
-    /// the <c>people stub</c> console command.
+    /// the <c>people stub</c> console command. Homes are the zoned buildings'
+    /// (<c>Simulation.People.ZonedHousingMarket</c>, installed each tick by
+    /// <c>HousingMarketSystem</c>), with the stand-in flats kept only as a
+    /// fallback for a city without any.
     /// </summary>
     public static class CityMarkets
     {
         public static IHousingMarket Housing = new StubHousingMarket();
+
+        /// <summary>The stand-in flats: the housing market itself, or its fallback; null if there are none.</summary>
+        public static StubHousingMarket StubHousing => Housing as StubHousingMarket ?? (Housing as IStubHousingFallback)?.Fallback;
         public static IJobMarket Jobs = new StubJobMarket();
         public static ICityLife Life = new StubCityLife();
 
@@ -163,8 +197,9 @@ namespace OpenSkylines.Core.People
     }
 
     /// <summary>
-    /// Stand-in housing until zoning builds homes: a list of flats laid out on a
-    /// grid around the map centre, with rents that grow with size. Deterministic.
+    /// Stand-in housing for tests and developer demos (<c>people stub</c>), and
+    /// the fallback while a city has no zoned homes: a list of flats laid out on
+    /// a grid around the map centre, with rents that grow with size. Deterministic.
     /// </summary>
     public sealed class StubHousingMarket : IHousingMarket
     {

@@ -12,6 +12,7 @@ depth_m = 8.5
 height_m = 4.56
 storeys = 1
 icon = "shovel"
+available = "1960"
 
 [capacity]
 households = 0

@@ -106,6 +106,42 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Vans and lorries of shipments on the road (or loading to leave) right now.</summary>
         public int TrucksOnTheRoad => m_InTransit.Count;
 
+        /// <summary>What a van or lorry on the road carries, for the vehicle inspect panel (read only).</summary>
+        public readonly struct OnBoard
+        {
+            public readonly long Shipment;
+            public readonly DeliveryLoad Load;
+            public readonly CargoClass Cargo;
+
+            /// <summary>The buying firm, or -1; the external link it leaves the map by, or -1; where it unloads.</summary>
+            public readonly int ToFirm;
+            public readonly int LinkId;
+            public readonly MapPoint To;
+
+            public OnBoard(long shipment, DeliveryLoad load, CargoClass cargo, int toFirm, int linkId, MapPoint to)
+            {
+                Shipment = shipment;
+                Load = load;
+                Cargo = cargo;
+                ToFirm = toFirm;
+                LinkId = linkId;
+                To = to;
+            }
+        }
+
+        /// <summary>What the delivery vehicle driven by a traffic agent carries; false when the agent is not one.</summary>
+        public bool TryOnBoard(int agent, out OnBoard load)
+        {
+            if (m_InTransit.TryGetValue(agent, out Vehicle v))
+            {
+                load = new OnBoard(v.Shipment, v.Load, v.Cargo, v.ToFirm, v.LinkId, v.To);
+                return true;
+            }
+
+            load = default;
+            return false;
+        }
+
         public FreightStats Stats { get; } = new FreightStats();
 
         /// <summary>

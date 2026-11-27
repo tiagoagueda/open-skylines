@@ -11,6 +11,8 @@ width_m = 11.6
 depth_m = 14.3
 height_m = 13.6
 storeys = 3
+available = "1830"
+discontinued = "1939"
 
 placement = "corner-left"
 [capacity]

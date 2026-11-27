@@ -11,6 +11,7 @@ width_m = 6.58
 depth_m = 11.2
 height_m = 9.6
 storeys = 2
+available = "1850"
 
 placement = "end-left"
 [capacity]

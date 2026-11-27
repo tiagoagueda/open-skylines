@@ -6,7 +6,7 @@ using OpenSkylines.Core.Setup;
 
 namespace OpenSkylines.Core.Advisors
 {
-    // The first advisor checks (issue #95). The full set by area is #96.
+    // The first advisor checks (issue #95); more by area in AreaChecks.cs (#96).
     // Thresholds are constants here so tests and docs can name them.
 
     /// <summary>Finance: the last month closed in deficit. Says how long the cash lasts at that rate.</summary>
@@ -137,7 +137,8 @@ namespace OpenSkylines.Core.Advisors
                 Translations.T("Traffic jams"),
                 Translations.T("{0} trips yesterday were given up in gridlock: {1} of all trips.", DisplayUnits.Count(r.TripsJammed),
                     DisplayUnits.Permille((int)(shareBp / 10))),
-                Translations.T("Add lanes or a second route around the busiest roads, give crowded junctions signals or roundabouts, and offer public transport."));
+                Translations.T("Add lanes or a second route around the busiest roads, give crowded junctions signals or roundabouts, and offer public transport."),
+                r.WorstJam);
             return true;
         }
     }
@@ -149,6 +150,8 @@ namespace OpenSkylines.Core.Advisors
         {
             Power,
             Water,
+            Gas,
+            Heat,
         }
 
         /// <summary>Share of demand met, in basis points, below which there is advice, and below which it is urgent.</summary>
@@ -158,13 +161,25 @@ namespace OpenSkylines.Core.Advisors
 
         public UtilityShortfallCheck(Utility utility) => m_Utility = utility;
 
-        public override string Id => m_Utility == Utility.Power ? "utilities.power" : "utilities.water";
+        public override string Id => m_Utility switch
+        {
+            Utility.Power => "utilities.power",
+            Utility.Water => "utilities.water",
+            Utility.Gas => "utilities.gas",
+            _ => "utilities.heat",
+        };
         public override NotificationArea Area => NotificationArea.Utilities;
 
         public override bool Evaluate(AdvisorReadings r, out Advice advice)
         {
             advice = default;
-            UtilityReading u = m_Utility == Utility.Power ? r.Power : r.Water;
+            UtilityReading u = m_Utility switch
+            {
+                Utility.Power => r.Power,
+                Utility.Water => r.Water,
+                Utility.Gas => r.Gas,
+                _ => r.Heat,
+            };
 
             // A city that has built no supply of this kind (a town on wells, say) is not nagged.
             if (u.Demand <= 0 || u.Capacity <= 0)
@@ -195,6 +210,24 @@ namespace OpenSkylines.Core.Advisors
                     shortOfSupply
                         ? Translations.T("The plants cannot make enough: build more generation, or storage for the hours without sun or wind.")
                         : Translations.T("The plants make enough but the grid cannot carry it: upgrade overloaded lines or add another route."));
+            }
+            else if (m_Utility == Utility.Gas)
+            {
+                advice = new Advice(severity, Importance.Warning,
+                    Translations.T("Gas demand not met"),
+                    Translations.T("Only {0} of the gas the city burns for heat and cooking reaches it.", met),
+                    shortOfSupply
+                        ? Translations.T("The city gate stations cannot take in enough: build another gas city gate station.")
+                        : Translations.T("There is gas enough but the mains cannot carry it: lay larger gas mains or another route."));
+            }
+            else if (m_Utility == Utility.Heat)
+            {
+                advice = new Advice(severity, Importance.Warning,
+                    Translations.T("District heat demand not met"),
+                    Translations.T("Only {0} of the heat the district heating customers ask for reaches them.", met),
+                    shortOfSupply
+                        ? Translations.T("The heating plants cannot make enough: build another district heating plant.")
+                        : Translations.T("The plants make enough heat but the pipes cannot carry it: lay larger heating pipes or another route."));
             }
             else
             {

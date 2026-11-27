@@ -12,6 +12,7 @@ depth_m = 25.7
 height_m = 3.63
 storeys = 1
 icon = "triangle-alert"
+available = "1961"
 
 [capacity]
 households = 0

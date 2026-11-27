@@ -148,8 +148,10 @@ per bore) and the strip of lights in each bore's crown.
 
 - Tunnel stretches are not yet split from the approaches: the speed limit
   covers the whole road, and a tunnel under water needs its ends placed low.
-- The lane-change ban (`no_lane_changes`) and longer gaps in tunnels wait
-  for a lane-change model in traffic.
+- The lane-change ban (`no_lane_changes`): traffic changes lanes now and a
+  traffic lane can forbid it (`Lane.NoLaneChange`, set with
+  `TrafficNetworkBuilder.SetNoLaneChange`), but the road lanes do not yet
+  say which stretch is in a tunnel (#227). Longer gaps in tunnels are open.
 - Dangerous-goods categories, fire events, tunnel closures for works.
 - Shafts and cross-passages are counted and priced but not yet drawn or
   placed as works on the surface.

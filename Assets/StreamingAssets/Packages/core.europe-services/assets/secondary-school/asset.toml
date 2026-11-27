@@ -12,6 +12,7 @@ depth_m = 59.3
 height_m = 11.3
 storeys = 3
 icon = "graduation-cap"
+available = "1960"
 
 [capacity]
 households = 0

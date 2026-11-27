@@ -12,6 +12,7 @@ depth_m = 10.0
 height_m = 56.1
 storeys = 8
 icon = "clock"
+available = "1850"
 
 [capacity]
 households = 0

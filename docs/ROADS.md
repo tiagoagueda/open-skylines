@@ -77,7 +77,11 @@ with water, sewer, storm drain, low voltage and fibre under it), wide street
 trolleybus avenue (bus lanes and overhead wires), trunk road (90 km/h, wide
 shoulders), expressway (dual, 100 km/h), gravel road, unpaved track,
 cycle track (3 m, two ways) and footpath (2.4 m, gravel).
-Packages will register more (`RoadPresets.Register`). To lay several roads,
+They are data in the package `core.roads` (`roads/presets.toml`), loaded with
+every package's presets when a game starts (`RoadPresetLoader`); the same
+presets stay built in (`RoadPresets.BuiltIn`) for tests and an empty content
+folder. Mods add or replace presets the same way: the format is in
+[MODDING.md](MODDING.md), "Road and rail presets". To lay several roads,
 tracks, lines and rows of trees side by side along one path, see the parallel
 tool in [PARALLEL.md](PARALLEL.md).
 
@@ -399,6 +403,34 @@ NativeArrays or blobs for jobs.
   integer milliseconds of movement time; `StageAt(junction, ms)` gives the
   current stage. Each junction has an offset so they do not switch together.
 
+### Turn pockets
+
+Before a junction a road widens into a turn pocket for the turn across the
+oncoming traffic (left where traffic keeps right, right where it keeps left),
+where the cross-section has room for it: the innermost driving lane has a
+median or a shared turning lane beside it at least a driving lane wide
+(2.75 m: the avenue's median and the collector's turning lane, not the 2 m
+medians of the trolleybus avenue or the expressway). There is a pocket only
+where the junction has three roads or more, a road with driving lanes out to
+turn into on that side and another to carry on along, the lane's markings
+allow the turn, and the road is not a motorway (`LaneNetworkBuilder.Pockets.cs`).
+
+- **Geometry**: 15 m of taper, then 30 m at full width (`PocketTaperMetres`,
+  `PocketStorageMetres`), beside the parent lane over the median, ending at
+  the junction. A median serves both ends of its road, so each pocket takes at
+  most half the lane, minus a metre; under 20 m in all there is none.
+- **Lane** (`NetLane.Pocket`): a driving lane of its segment, listed after the
+  cross-section's own lanes (inside `SegmentLaneStart[s] .. [s + 1]`), with
+  `Index` the strip it takes the room from, `PocketParent` the lane it widens
+  out of, `PocketTaper`, no `FromJunction`, and a key of its own
+  (`LaneNetworkBuilder.PocketKey`). `Curve` is its full-width stretch.
+- **Turns**: the pocket takes the turns across the traffic, and the driving
+  lanes of its road going the same way lose them (bus lanes keep theirs). A
+  pocket with nothing to turn into after all keeps every turn, and a lane
+  keeps its turns if it would have none left.
+
+The road is not drawn any wider yet: the pocket lies over the median as drawn.
+
 ### Junction settings
 
 The player can change what the game chose, per junction (`JunctionSettings`,
@@ -459,6 +491,16 @@ the roundabout entries as give-way lanes, and the signal stages converted to
 ticks. `Result.TrafficLane` and
 `Result.RoadLane` map lanes between the two, and each traffic lane's `RoadId`
 is the road lane's `Key`.
+
+A turn pocket is a traffic lane of its own (`Lane.PocketOf` names the lane it
+widens out of) from the junction before, as its parent lane: its path follows
+the parent, drifts across over the taper and runs along the pocket. Every turn
+into the parent has a twin into the pocket, with the same path and green, so
+vehicles choose the pocket at the junction before; turns into a lane and into
+its pocket conflict as merging turns do. Trips never start or end on a pocket
+(`LaneLocator` leaves them out). Until vehicles change lanes into a pocket
+over its taper (#141 can do that from `PocketOf`), vehicles on the pocket and
+on its parent pass through each other before the taper.
 
 `lanes.Segments[s]` and `lanes.Nodes[j]` map back to the road entities. When
 the road version changes, match vehicles to their lanes again by `NetLane.Key`.
@@ -530,14 +572,90 @@ before earthworks and viaducts, which are priced as before (terraforming,
 - The scenario editor builds and removes for free.
 - `road cost [metres]` in the console prices the chosen road item by item.
 
+## Streets from OpenStreetMap
+
+A map of a real place keeps its streets in `streets.osm` (see
+[MAPS.md](MAPS.md#streets)); a new game that imports the existing city
+builds them with `ImportStreetsCommand` (Commands/StreetImportCommands.cs).
+The work is split in three, the first two free of Unity and tested in plain
+.NET (`OsmStreetsTests`):
+
+**Tags to lanes** (`OsmStreetTags`, after osm2streets' `lane_specs_ltr`).
+Each way gives a profile, every strip left to right looking along the way,
+laid out for the game's traffic side (forward lanes on the right, or on the
+left in left-hand traffic; `:left`/`:right` tags are sides of the drawn way):
+
+| OSM | Becomes |
+| --- | --- |
+| `highway` | The class: motorway, trunk, primary/secondary (arterial), tertiary (collector), residential/unclassified/service/living_street/busway (local), track (rural), pedestrian (footway). `*_link` take their road's class. Footways, paths, cycleways and bridleways only with `OsmStreetOptions.Paths`; parking aisles and driveways only with `Driveways`; steps never |
+| `oneway`, `junction=roundabout` | One-way (motorways and roundabouts are, unless `oneway=no`); `-1` runs against the way |
+| `lanes`, `lanes:forward/backward`, `lanes:both_ways` | Lanes each way (odd totals give forward the extra one); both_ways is a shared turn lane in the middle. Untagged: one each way (two on a two-way motorway, two one-way on motorways and trunk roads); one lane both ways is two narrow lanes |
+| `turn:lanes`, `:forward`, `:backward` | Turn markings per lane, in the drivers' order (so the backward list is reversed); ignored when the count does not match |
+| `busway`, `busway:left/right/both`, `bus:lanes`, `psv:lanes` | Bus lanes: the kerb lane on that side becomes one when there are others that way, else one is added; `opposite_lane` runs against a one-way street; `designated` lanes in `bus:lanes` |
+| `cycleway`, `cycleway:left/right/both` (+ `:oneway`, `:width`, `:surface`) | A bike lane beside the traffic, or a track behind parking and a kerb; `opposite_*` against a one-way street |
+| `parking:left/right/both` (+ `:orientation`), `parking:lane:*` | A parking strip, 2.2 m parallel, 4.5 m diagonal, 5 m perpendicular |
+| `sidewalk`, `sidewalk:left/right/both` (+ `:width`, `:surface`) | Sidewalks, outermost; `separate` keeps one, as the footway drawn beside the street is not imported. Untagged: both sides, except on motorways, trunk and rural roads, links, service roads, tracks and busways |
+| `shoulder` (+ `:width`) | Shoulders; motorways and trunk roads get them untagged (a hard shoulder on the kerb side) |
+| `width` | The carriageway: the motor lanes share what the fixed strips leave, never under a lane's least width |
+| `maxspeed` (numbers, mph, `PT:urban`-style zones, `zone30`, `walk`, `none`), `maxspeed:type`, `source:maxspeed` | The speed limit (capped at 130 km/h); untagged, by kind (120 motorway, 90 trunk, 50 in town, 20 living streets and service roads, 30 tracks) |
+| `surface` | The paving of every carriageway strip (`sett` setts, `paving_stones` pavers, `gravel`/`compacted` gravel, `dirt`/`ground` earth...) |
+| `bridge`, `tunnel` (not `building_passage`), `layer` | The street's level |
+
+Every imported street gets the cross-section id `osm.street`; streets
+with the same lanes share one (`OsmStreetSections`).
+
+**Ways to pieces** (`OsmStreetNetwork`). Ways are split where they share a
+node (OSM's junctions), clipped a metre inside the map (a cut is a dead
+end), and junctions closer than 9 m (the editor's least segment is 8 m)
+merged into one at their middle, as osm2streets collapses short roads; a
+loop is split half way round. Lines are simplified (Douglas–Peucker, 1 m),
+kept at least 9 m between points, and fitted with as few cubic curves as
+stay within 1 m of the OSM line and turn no more than 45 degrees in all
+along the curve; each keeps the line's direction at its ends, so streets run on
+smoothly. The junctions' shapes come from the cross-sections that meet, as
+for any road (see Junction shapes).
+
+A bridge that crosses another street without meeting it is **lifted**: its
+ends and points stand one level (the most clearance any road needs, the
+deck and half a metre, about 6.5 m by default) above the ground for each
+`layer`, and the streets leading to it climb to it. A tunnel under a street
+is sunk deep enough to be in a tunnel any road may cross. Lifted and sunk
+streets are built first, so streets crossing them later pass under or over;
+then the other bridges and tunnels (one even grade between their ends,
+which the editor carries on viaducts or digs where it runs high or deep);
+then everything else, main roads first.
+
+**Building** (`ImportStreetsCommand`). Each piece goes through
+`RoadNetworkEditor.BuildRoad` in the scenario-editor context (the city is
+already there: nothing is paid), with ends joining existing nodes only
+within 0.5 m (OSM's shared nodes land exactly on each other; streets drawn
+side by side, such as dual carriageways, stay apart). A curve the editor
+refuses (too tight for its class) is tried as straight pieces along the OSM
+line; a bridge or tunnel the editor will not take is laid on the ground; a
+street refused over water (an untagged bridge or culvert) becomes a
+viaduct. The command counts pieces built and refused. It needs the central
+government's permission (it builds state roads); a new game that imports
+the existing city queues it from the rules, in batches that never split a
+street (`UI/CityImport.cs`, [MAPS.md](MAPS.md#importing-the-existing-city)). The roads are ordinary roads from then on, saved as any.
+
+Not yet: dual carriageways stay two one-way roads (osm2streets merges
+them); `width:lanes`, `change:lanes`, `placement`, `divider` and medians;
+tram tracks in the street (`railway=tram` ways); street names; crossings
+(`highway=crossing` nodes) and traffic signals from OSM; building a large
+city is slow, as every piece searches the whole network (no spatial index
+in the editor yet).
+
 ## Not yet
 
 - Editing single lanes with pictograms in the HUD. The roads menu picks the
   preset and toggles supplements; single lanes and surfaces are still changed
   with the `road` console command.
 - Trams and trolleybuses running on their tracks and wires.
-- Presets as data in a `core.roads` package.
-- Turn lanes before junctions, tunnels. Roundabouts: spiral lane markings
+- Turn pockets: drawing the road wider (the median cut back, arrows on the
+  pocket), pockets on roads with no median or turning lane (the kerb moving
+  out), near-side turn lanes, lengths set per junction, and vehicles changing
+  into the pocket over its taper rather than choosing it at the junction before.
+- Tunnels. Roundabouts: spiral lane markings
   on two-lane rings, turbo roundabouts, signalised rings, and a drawn island
   (the ground shows through for now).
 - Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.

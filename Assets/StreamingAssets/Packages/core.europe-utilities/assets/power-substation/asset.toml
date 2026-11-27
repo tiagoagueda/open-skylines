@@ -12,6 +12,7 @@ depth_m = 50.0
 height_m = 14.0
 storeys = 1
 icon = "zap"
+available = "1930"
 
 [capacity]
 households = 0

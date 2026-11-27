@@ -12,6 +12,7 @@ depth_m = 0.54
 height_m = 3.6
 storeys = 1
 icon = "traffic-cone"
+available = "1950"
 
 [capacity]
 households = 0

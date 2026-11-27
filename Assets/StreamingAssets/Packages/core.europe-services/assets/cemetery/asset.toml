@@ -12,6 +12,7 @@ depth_m = 70.25
 height_m = 9.2
 storeys = 2
 icon = "flower"
+available = "1800"
 
 [capacity]
 households = 0

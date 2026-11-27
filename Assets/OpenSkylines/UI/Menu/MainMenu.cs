@@ -18,7 +18,7 @@ namespace OpenSkylines.UI
     ///
     /// Developer switches: any map switch of <see cref="DevCommandLine"/>
     /// (-osmap, -osnewmap, -osrealmap, -osdemo) skips the menu straight to the
-    /// city. -osuipage new|editor|load|mods|achievements|settings|credits opens a page, -osuitab
+    /// city. -osuipage new|editor|load|mods|achievements|tutorials|settings|credits opens a page, -osuitab
     /// real|generated|existing a new-game tab (graphics|sound|music a settings
     /// tab, licence|credits|thirdparty a credits tab), -osuiconsole "command" opens the console and runs it, -osuistart presses Start on
     /// it, and -osuishot file.png saves a screenshot after a few seconds and quits.
@@ -35,6 +35,7 @@ namespace OpenSkylines.UI
             Credits,
             ScenarioEditor,
             Achievements,
+            Tutorials,
         }
 
         VisualElement m_Root;
@@ -44,6 +45,7 @@ namespace OpenSkylines.UI
         NewGamePage.Source m_NewGameSource = NewGamePage.Source.RealPlace;
         NewGamePage m_NewGamePage;
         string m_PendingScenario;
+        string m_PendingTutorial;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -97,6 +99,7 @@ namespace OpenSkylines.UI
                 case "settings": Show(Page.Settings); break;
                 case "credits": Show(Page.Credits); break;
                 case "achievements": Show(Page.Achievements); break;
+                case "tutorials": Show(Page.Tutorials); break;
             }
         }
 
@@ -137,6 +140,7 @@ namespace OpenSkylines.UI
             sidebar.Add(Ui.Raw("Open<color=#F2B544>Skylines</color>", "os-title")); // i18n-ignore: the name
             sidebar.Add(Ui.Text("A city builder at real scale, on real places.", "os-subtitle"));
             AddNav(sidebar, Page.NewGame, "New game");
+            AddNav(sidebar, Page.Tutorials, "Tutorials");
             AddNav(sidebar, Page.ScenarioEditor, "Scenario editor");
             AddNav(sidebar, Page.Load, "Load");
             AddNav(sidebar, Page.Mods, "Content");
@@ -175,8 +179,9 @@ namespace OpenSkylines.UI
             switch (page)
             {
                 case Page.NewGame:
-                    m_NewGamePage = new NewGamePage(() => m_Root, m_NewGameSource, m_PendingScenario);
+                    m_NewGamePage = new NewGamePage(() => m_Root, m_NewGameSource, m_PendingScenario, tutorialId: m_PendingTutorial);
                     m_PendingScenario = null;
+                    m_PendingTutorial = null;
                     m_Content.Add(m_NewGamePage.Root);
                     break;
                 case Page.ScenarioEditor:
@@ -192,6 +197,15 @@ namespace OpenSkylines.UI
                     break;
                 case Page.Achievements:
                     m_Content.Add(AchievementsPage.Build());
+                    break;
+                case Page.Tutorials:
+                    // Start opens the new-game page with the tutorial chosen, on a generated map (quick, needs no download).
+                    m_Content.Add(TutorialsPage.Build(t =>
+                    {
+                        m_PendingTutorial = t.FullId;
+                        m_NewGameSource = NewGamePage.Source.Generated;
+                        Show(Page.NewGame);
+                    }));
                     break;
                 case Page.Settings:
                     SettingsPage.Tab? tab = DevCommandLine.Value("-osuitab") switch

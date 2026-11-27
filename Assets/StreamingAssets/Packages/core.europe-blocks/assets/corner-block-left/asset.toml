@@ -11,6 +11,7 @@ width_m = 19.11
 depth_m = 17.1
 height_m = 21.8
 storeys = 6
+available = "1860"
 
 placement = "corner-left"
 [capacity]

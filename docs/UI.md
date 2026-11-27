@@ -59,7 +59,7 @@ panels, no IMGUI). The design they follow is in
 | `Core/Localization` | `Translations.T/TC/N/Mark`, `[Localised]`, PO files, plural rules, language codes, the made-up test language. Plain C#, also built and tested in .NET by `DotNet/` |
 | `Core/Notifications/NotificationFeed.cs` | The one timeline: `NotificationFeed.Post(...)`, filter by importance and area |
 | `UI/Common` | Shared panel and stylesheet, builders (`Ui.Text`, `Ui.Button`...), vector icons, tooltips, charts (`Chart`, `ChartMaths`), user settings |
-| `UI/Menu` | Start menu: new game (real place, generated, existing map), scenario editor (the same page, opening the city in the editor), load, content (packages; `ModsPage`), settings, credits |
+| `UI/Menu` | Start menu: new game (real place, generated, existing map), scenario editor (the same page, opening the city in the editor), tutorials (`TutorialsPage`, see [TUTORIALS.md](TUTORIALS.md)), load, content (packages; `ModsPage`), achievements, settings, credits |
 | `Core/Licences/LicenceFiles.cs` | Which licence files ship (LICENSE, CREDITS.md, third-party notices), where the Credits page finds them |
 | `UI/Hud` | Top bar, toolbar, overlays, notification timeline, pause menu |
 | `UI/GameFlow.cs` | Menu to city and back |
@@ -171,6 +171,10 @@ ground from households' opinions and hosts its legend (a `MapLegend`) as a
 The Traffic map mode (`TrafficHud`, drawn by `TrafficFlowView`) colours
 road lanes by how fast their vehicles go against their free speed, with its
 legend as a `HudPanel` too (see [TRAFFIC.md](design/TRAFFIC.md), "The traffic map mode").
+The demand indicator (`ZoningHud`) is a `MapLegend` titled Demand, shown
+while a zoning tool is in hand or the zoning map is on: homes, shops,
+offices, industry (and farms when one looked for land), each with its
+demand and what is still wanted (see [LAND.md](design/LAND.md), "Who builds: demand").
 Parking and buses (`TransportHud`) are two more menus: surface, multi-storey
 and underground car parks; and bus depot, stop, stop with a shelter, tram
 depot (pictogram: tram front), bus line;
@@ -185,6 +189,11 @@ The team panel (`TeamHud`, the Team button in the Politics group, or a
 click on the player's role on the top bar) shows the offices, who holds
 them and what the player may do about it (see [GOVERNANCE.md](GOVERNANCE.md),
 "The team panel").
+
+A tutorial step can light up any tool, submenu option or panel by its id
+(`HudRegistry.Highlight`, gold outline `.os-highlight`; the overlay and speed
+buttons answer to `overlays` and `speed`), so new buttons can be pointed at
+without code; see [TUTORIALS.md](TUTORIALS.md).
 
 A system with a panel of its own (politics, budgets, advisors) registers it
 with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:
@@ -258,10 +267,64 @@ back, each utility with an outage told from a building never connected
 (`UtilityService`, `UtilityHookup.Missing`), heating, broadband and
 television, the land-use plan where it stands, quality of life and
 healthcare there, and the harm of sewage and floods nearby. The texts are in
-`BuildingFacts`, also Unity-free. Who lives in a building is not shown yet:
-households live in stand-in homes (`StubHousingMarket`, on a grid) that are
-not matched to buildings, so the panel says so. Noise and air pollution are
-not simulated yet.
+`BuildingFacts`, also Unity-free. Its homes list the households living
+there (`Household.HomeBuilding`, issue #257), each a link to the household
+panel. While households only live in stand-in homes (`StubHousingMarket`, on
+a grid, not in buildings) the panel says so. Noise
+and air pollution are not simulated yet.
+
+`HouseholdInspector` (issue #89) shows a household (`InspectTarget.Id` 0) or
+one of its people (`Id` = `Person.Id`). The household: its kind, members and
+the day it moved in, its home (a link to the building when there is one),
+last month's income, rent and its share of income, living costs, savings or
+debt, satisfaction, commute, cars, each member (role, age, what they do, a
+link to the person) and the day's trips. A person: sex and birthday, the
+household (a link back), what they do, health, education, skill and days
+worked, religion, the job (wage, shift start, the building they work in when
+the job market is not the stand-in) or months looking for work, school or
+university, and their own trips. The day's trips are planned again with
+`DayPlanner.Plan` (same seed, so the same plan as the morning's, every trip
+rather than only those driven at fast paces); those already begun are green.
+Texts and tones are in `HouseholdFacts` (Unity-free, `HouseholdInspectTests`).
+It opens from the building panel's residents, from the eye button on the
+population panel (each click the next household by id), and from its own
+links. It is not registered for clicks on the map: someone travelling is in
+a car or on foot in traffic, which the vehicle inspector picks; it can open
+the traveller's household with `HouseholdInspector.Open(household, personId)`.
+Not done yet: picking pedestrians, and showing each trip's chosen mode and
+real travel time (the panel estimates it from the distance).
+
+`VehicleInspector` (issue #90) picks vehicles in traffic by a ray against a
+box per vehicle (each car of a train along the way it came,
+`TrafficSim.GetPoseBehind`), plus a line's buses, trams and trains standing
+at a stop, where `TrafficPresenter` draws them. A traffic agent is kept by
+its id (`InspectTarget.Id` ≥ 0: a car, an electric car, a bicycle, a van or
+lorry); a line's vehicle by its line and run (`VehicleFacts.RunTarget`, below
+zero), since it leaves the traffic at every stop and each leg is a new agent.
+The panel closes when the trip ends. It shows the kind and the model drawn
+(picked the way the presenter picks it, or the line's vehicle type), the
+speed against the limit where it is for a vehicle like it (heavy vehicles,
+water on the street) or why it stands (a red light, giving way, a stop sign,
+crossing traffic, no room past the junction, a level crossing, a queue, a
+train held at a signal, a passing place), how far it still goes and how long
+it has been on its way. A line's vehicle adds the line and operator, the next
+stop and the terminus it heads for (stops numbered as in the lines panel),
+passengers against seats and capacity, and a trolleybus's battery; a car its
+parking where it goes and, electric, its battery (as it set off) and whether
+it stops to charge or runs flat; a delivery the goods and weight
+(`EconomyWorld.TryGetShipment`, else the cargo class) and the buying firm or
+the edge of the map. A button has the camera follow it
+(`VehicleCameraTarget`, found again every frame by the same id), and
+`VehicleRouteView` draws the rest of its route as a ribbon (in the line's
+colour for a line's vehicle) with a disc where it ends. The read-only hooks
+are `BusService.TryRunOf`, `ParkingTraffic.TryCarTrip` and
+`TrafficFreightCarrier.TryOnBoard`. Texts and tones are in `VehicleFacts`
+(Unity-free, `VehicleInspectTests`). Not done yet: who is in a car (car
+trips carry no household, so the panel cannot link to
+`HouseholdInspector`), the origin of a trip, the route of a line's vehicle
+standing at a stop (its next leg is not routed until it leaves), and
+following vehicles by clicking with the camera's own follow button (traffic
+is not yet an `ICameraTargetSource`).
 
 ## Statistics window
 
@@ -309,8 +372,8 @@ Rules of thumb: whole sentences, not pieces glued together (word order
 changes between languages); no text in images; leave room, since other
 languages run longer than English. Notification titles and bodies are
 translated when posted (`NotificationFeed.Post(..., Translations.T("..."))`).
-Developer-only text (logs, exceptions, the IMGUI fallback panels of the tools,
-console command names) stays in English.
+Developer-only text (logs, exceptions, the F3 debug overlay, console
+command names) stays in English.
 
 **Checks.** `dotnet test DotNet/OpenSkylines.Pure.sln` (plain .NET 8,
 no Unity) tests the localisation code and fails on:
@@ -377,7 +440,7 @@ closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 
 | Switch | Effect |
 | --- | --- |
-| `-osuipage new\|editor\|load\|content\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
+| `-osuipage new\|editor\|load\|content\|achievements\|tutorials\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
 | `-osuitab licence\|credits\|thirdparty` | Open a credits tab (with `-osuipage credits`) |

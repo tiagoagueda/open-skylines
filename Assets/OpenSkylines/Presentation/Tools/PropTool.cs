@@ -76,7 +76,7 @@ namespace OpenSkylines.Presentation.Tools
             if (tool != (object)this && CurrentMode != Mode.None) SetMode(Mode.None);
         }
 
-        /// <summary>The asset to place; the first prop of the packages until one is picked.</summary>
+        /// <summary>The asset to place; the first prop of the packages the calendar offers until one is picked.</summary>
         public CatalogAsset Asset
         {
             get
@@ -84,7 +84,7 @@ namespace OpenSkylines.Presentation.Tools
                 CatalogAsset a = AssetCatalog.Current.Find(AssetId);
                 if (a == null)
                 {
-                    a = AssetCatalog.Current.Props.FirstOrDefault();
+                    a = AssetCatalog.Current.Props.FirstOrDefault(p => AssetCalendar.Offered(p));
                     AssetId = a?.FullId;
                 }
 

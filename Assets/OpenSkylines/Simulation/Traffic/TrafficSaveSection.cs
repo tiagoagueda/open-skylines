@@ -19,7 +19,7 @@ namespace OpenSkylines.Simulation.Traffic
     public sealed class TrafficSaveSection : SaveSection
     {
         public override string Id => "traffic.agents";
-        /// <summary>2: trips queued to go again after a gridlock, and the gridlock spots (<see cref="TrafficSim.StateVersion"/>). Version 1 saves still load.</summary>
+        /// <summary>2: trips queued to go again after a gridlock, and the gridlock spots; 3: the measured lane speeds route costs use; 4: lane changes; 5: only the agents kept (on their way, or finished within the hour), by id (<see cref="TrafficSim.StateVersion"/>, issue #143). Versions 1 to 4 still load.</summary>
         public override int Version => TrafficSim.StateVersion;
 
         /// <summary>After the roads, junctions, facilities and lines, the economy and the rules it runs under.</summary>

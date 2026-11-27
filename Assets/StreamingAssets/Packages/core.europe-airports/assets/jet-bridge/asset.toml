@@ -12,6 +12,7 @@ depth_m = 26.1
 height_m = 7.0
 storeys = 1
 icon = "plane-landing"
+available = "1959"
 
 [capacity]
 households = 0

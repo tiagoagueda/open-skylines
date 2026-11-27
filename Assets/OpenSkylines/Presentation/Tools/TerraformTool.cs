@@ -39,7 +39,6 @@ namespace OpenSkylines.Presentation.Tools
         Mesh m_BrushMesh;
         readonly RoadMeshBuilder m_Builder = new RoadMeshBuilder();
         Material m_BrushMaterial;
-        Rect m_Panel;
 
         void Awake()
         {
@@ -182,42 +181,6 @@ namespace OpenSkylines.Presentation.Tools
             m_Builder.ToMesh(m_BrushMesh);
             var renderParams = new RenderParams(m_BrushMaterial) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
             Graphics.RenderMesh(renderParams, m_BrushMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
-        }
-
-        void OnGUI()
-        {
-            if (ToolCoordinator.GameUiShowsToolbar)
-            {
-                return;
-            }
-
-            const float width = 480f;
-            const float height = 84f;
-            m_Panel = new Rect(10f, Screen.height - 64f - 20f - height, width, height);
-            ToolCoordinator.SetPanel(this, m_Panel);
-
-            GUILayout.BeginArea(m_Panel, GUI.skin.box);
-            GUILayout.BeginHorizontal();
-            OperationButton("4 Raise", TerraformOperation.Raise);
-            OperationButton("5 Lower", TerraformOperation.Lower);
-            OperationButton("6 Flatten", TerraformOperation.Flatten);
-            OperationButton("7 Smooth", TerraformOperation.Smooth);
-            OperationButton("8 Restore", TerraformOperation.Restore);
-            GUILayout.EndHorizontal();
-
-            string mode = GameSession.IsScenarioEditor ? "Scenario editor: terraforming is free" : $"Game: {Terraformer.GameCostPerCubicMetre:0} per m³";
-            GUILayout.Label($"{mode} (F9 to switch). Spent {GameSession.TerraformSpent:N0}.");
-            GUILayout.Label(m_Active && m_HasHover
-                ? $"Brush {m_Radius:0} m ([ ]). Each step moves {m_Estimate.Volume:N0} m³ for {m_Estimate.Cost:N0}."
-                : "Pick an operation, then hold the left button on the ground.");
-            GUILayout.EndArea();
-        }
-
-        void OperationButton(string label, TerraformOperation operation)
-        {
-            bool on = GUILayout.Toggle(m_Active && m_Operation == operation, label, GUI.skin.button);
-            if (on && !(m_Active && m_Operation == operation)) Select(operation);
-            else if (!on && m_Active && m_Operation == operation) m_Active = false;
         }
     }
 }

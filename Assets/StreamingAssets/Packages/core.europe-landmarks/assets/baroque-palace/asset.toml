@@ -12,6 +12,7 @@ depth_m = 94.0
 height_m = 40.0
 storeys = 3
 icon = "crown"
+available = "1680"
 
 [capacity]
 households = 0

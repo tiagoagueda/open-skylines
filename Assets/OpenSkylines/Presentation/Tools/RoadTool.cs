@@ -26,7 +26,7 @@ namespace OpenSkylines.Presentation.Tools
     /// G slope mode, B bridge type, [ and ] the height of new road
     /// ends above the ground (Shift for 5 m steps).
     ///
-    /// The IMGUI toolbar is a stand-in until the UI Toolkit game UI exists.
+    /// The HUD shows the tool buttons and the hint (see Hint).
     /// </summary>
     public sealed class RoadTool : MonoBehaviour
     {
@@ -249,7 +249,6 @@ namespace OpenSkylines.Presentation.Tools
         Material m_SnapMaterial;
         Material m_BulldozeMaterial;
         Material m_StructureMaterial;
-        Rect m_ToolbarRect;
         Vector2 m_RightPressPosition;
 
         public Mode CurrentMode => m_Mode;
@@ -720,35 +719,6 @@ namespace OpenSkylines.Presentation.Tools
             Vector3 flat = ray.origin + ray.direction * distance;
             point = new float3(flat.x, 0f, flat.z);
             return true;
-        }
-
-        void OnGUI()
-        {
-            if (ToolCoordinator.GameUiShowsToolbar)
-            {
-                return;
-            }
-
-            const float width = 480f;
-            const float height = 64f;
-            m_ToolbarRect = new Rect(10f, Screen.height - height - 10f, width, height);
-            ToolCoordinator.SetPanel(this, m_ToolbarRect);
-            GUILayout.BeginArea(m_ToolbarRect, GUI.skin.box);
-            GUILayout.BeginHorizontal();
-            ToolButton("1 Road", Mode.StraightRoad);
-            ToolButton("2 Curved road", Mode.CurvedRoad);
-            ToolButton("3 Bulldoze", Mode.Bulldoze);
-            ToolButton("O Roundabout", Mode.Roundabout);
-            GUILayout.EndHorizontal();
-            GUILayout.Label(Hint());
-            GUILayout.EndArea();
-        }
-
-        void ToolButton(string label, Mode mode)
-        {
-            bool on = GUILayout.Toggle(m_Mode == mode, label, GUI.skin.button);
-            if (on && m_Mode != mode) SetMode(mode);
-            else if (!on && m_Mode == mode) SetMode(Mode.None);
         }
 
         /// <summary>One line telling the player what to do next with the current mode, translated.</summary>

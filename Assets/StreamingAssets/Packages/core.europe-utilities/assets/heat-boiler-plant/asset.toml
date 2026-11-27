@@ -12,6 +12,7 @@ depth_m = 40.0
 height_m = 35.0
 storeys = 1
 icon = "heater"
+available = "1950"
 
 [capacity]
 households = 0

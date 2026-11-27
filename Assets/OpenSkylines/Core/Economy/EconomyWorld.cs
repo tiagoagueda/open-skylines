@@ -136,6 +136,9 @@ namespace OpenSkylines.Core.Economy
         public IReadOnlyList<ExternalLink> Links => m_Links;
         public int ShipmentsInTransit => m_InTransit.Count;
 
+        /// <summary>A shipment to a firm still on its way, by id (what a delivery vehicle carries; read only).</summary>
+        public bool TryGetShipment(long id, out Shipment shipment) => m_InTransit.TryGetValue(id, out shipment);
+
         public SkillMarket[] Labour { get; } = new SkillMarket[GoodDef.SkillCount];
 
         /// <summary>This month so far, and last month, per good.</summary>
@@ -1179,6 +1182,7 @@ namespace OpenSkylines.Core.Economy
             }
 
             ChargeHouseholds();
+            ClearPremisesWanted(); // counted again by the moves and foundings below
             foreach (Firm f in m_Firms)
             {
                 if (f.State == FirmState.Active) Review(f);
@@ -1348,6 +1352,7 @@ namespace OpenSkylines.Core.Economy
             int area = f.TargetWorkers * f.Industry.FloorAreaPerWorkerM2;
             if (!Services.Sites.TryFindSite(f.Industry.LandUse, f.Industry.PollutionClass, area, ResourceNeeded(f.Industry), f.Position, out FirmSite site) || site.Id == f.SiteId)
             {
+                WantPremises(f.Industry, area);
                 return false;
             }
 
@@ -1479,7 +1484,12 @@ namespace OpenSkylines.Core.Economy
 
                 MapPoint near = PlaceFor(i, ref rng);
                 int area = i.StartWorkers * i.FloorAreaPerWorkerM2;
-                if (!Services.Sites.TryFindSite(i.LandUse, i.PollutionClass, area, ResourceNeeded(i), near, out FirmSite site)) continue;
+                if (!Services.Sites.TryFindSite(i.LandUse, i.PollutionClass, area, ResourceNeeded(i), near, out FirmSite site))
+                {
+                    WantPremises(i, area);
+                    continue;
+                }
+
                 Firm f = Found(i, site, incentive);
                 budget--;
                 m_Events.Add(new EconomyEvent(0, Translations.Mark("New firm: {0}"), null, f.Position, i.Name));

@@ -12,6 +12,7 @@ depth_m = 30.88
 height_m = 35.98
 storeys = 1
 icon = "construction"
+available = "1920"
 
 [capacity]
 households = 0

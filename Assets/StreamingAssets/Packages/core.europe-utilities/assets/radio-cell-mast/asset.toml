@@ -12,6 +12,7 @@ depth_m = 8.0
 height_m = 30.0
 storeys = 1
 icon = "megaphone"
+available = "1991"
 
 [capacity]
 households = 0

@@ -63,6 +63,14 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>Picks colours and details; never changes the simulation.</summary>
         public uint StyleSeed;
 
+        /// <summary>
+        /// The calendar year construction started, which picks the era of its
+        /// regional style (<see cref="BuildingStyles"/>); 0 when unknown (saves
+        /// from before it was kept): the game's start year is used then.
+        /// Presentation only.
+        /// </summary>
+        public short BuiltYear;
+
         /// <summary>Days construction takes, from the ruleset.</summary>
         public int BuildDays;
 
@@ -150,6 +158,16 @@ namespace OpenSkylines.Core.Zoning
 
         /// <summary>Height standing when demolition started: the whole building, or the frame of a part-built site.</summary>
         public float StandingHeight;
+
+        /// <summary>
+        /// A redevelopment (issue #259): the zone (zoning-layer value) a bigger
+        /// building goes up under on the same plot as soon as the site is
+        /// clear, or 0 for a plain demolition that leaves the plot free.
+        /// </summary>
+        public byte RedevelopZone;
+
+        /// <summary>Floor area of the building pulled down, m²: the new one should beat it.</summary>
+        public float RedevelopFromFloorArea;
 
         /// <summary>How far along the work is, 0 to 1.</summary>
         public readonly float Progress(long calendarMs) =>

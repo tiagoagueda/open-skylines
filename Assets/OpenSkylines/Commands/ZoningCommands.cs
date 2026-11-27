@@ -14,7 +14,8 @@ namespace OpenSkylines.Commands
 {
     /// <summary>
     /// Paints a zone (or removes zoning, with a null id) within a radius. Only
-    /// cells where the land-use plan allows the zone change.
+    /// cells where the land-use plan allows the zone change, and in a game
+    /// only inside the governed municipality.
     /// </summary>
     public sealed class PaintZoneCommand : ISimCommand
     {
@@ -29,11 +30,20 @@ namespace OpenSkylines.Commands
         /// <summary>Cells changed when applied; -1 when the zone id is unknown, -2 when the scenario has not unlocked it yet.</summary>
         public int CellsChanged { get; private set; }
 
+        /// <summary>Whether it was made in the scenario editor (which may zone outside the municipality), captured when the command was made so replays agree.</summary>
+        public readonly bool InScenarioEditor;
+
         public PaintZoneCommand(float2 centre, float radius, string zoneId)
+            : this(centre, radius, zoneId, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public PaintZoneCommand(float2 centre, float radius, string zoneId, bool inScenarioEditor)
         {
             Centre = centre;
             Radius = math.clamp(radius, 1f, MaxRadius);
             ZoneId = zoneId;
+            InScenarioEditor = inScenarioEditor;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -56,7 +66,7 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            CellsChanged = ZoningMap.Paint(MapSession.Current, Centre, Radius, zone);
+            CellsChanged = ZoningMap.Paint(MapSession.Current, Centre, Radius, zone, InScenarioEditor);
         }
     }
 
@@ -146,7 +156,7 @@ namespace OpenSkylines.Commands
                 }
                 else
                 {
-                    List<PlanCell> cells = LandUsePlanning.CellsToChange(map, Centres, Radius, Use);
+                    List<PlanCell> cells = LandUsePlanning.CellsToChange(map, Centres, Radius, Use, governedOnly: true);
                     if (cells.Count == 0)
                     {
                         return;

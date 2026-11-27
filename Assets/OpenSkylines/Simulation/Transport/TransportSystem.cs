@@ -6,8 +6,11 @@ using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Transit;
 using OpenSkylines.Core.Transport;
+using OpenSkylines.Core.Zoning;
 using OpenSkylines.Simulation.Traffic;
 using OpenSkylines.Simulation.Utilities;
+using OpenSkylines.Simulation.Zoning;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -28,6 +31,7 @@ namespace OpenSkylines.Simulation.Transport
     {
         TrafficSim m_Sim;
         uint m_Version = uint.MaxValue;
+        uint m_BuildingsVersion = uint.MaxValue;
         TransportRules m_Rules;
         MunicipalBudget m_Budget;
         long m_Upkeep = -1;
@@ -51,6 +55,7 @@ namespace OpenSkylines.Simulation.Transport
             TrafficSim sim = TrafficSystem.Of(World);
             uint version = TransportEditor.Version(EntityManager);
             TransportRules rules = TransportRules.Current;
+            uint buildings = BuildingPlacement.Version(EntityManager);
             if (sim != m_Sim || version != m_Version || rules != m_Rules || TransitVehicleCatalog.Types != m_Types)
             {
                 m_Types = TransitVehicleCatalog.Types;
@@ -59,6 +64,13 @@ namespace OpenSkylines.Simulation.Transport
                 m_Version = version;
                 m_Rules = rules;
                 m_Upkeep = -1;
+                m_BuildingsVersion = buildings;
+            }
+            else if (buildings != m_BuildingsVersion)
+            {
+                // A building went up or came down: only the parking changes (its yard and basement bays).
+                RebuildParking(sim, rules, null);
+                m_BuildingsVersion = buildings;
             }
 
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
@@ -83,14 +95,58 @@ namespace OpenSkylines.Simulation.Transport
             Rebuild(sim, tick, m_Rules);
             m_Sim = sim;
             m_Version = TransportEditor.Version(EntityManager);
+            m_BuildingsVersion = BuildingPlacement.Version(EntityManager);
             m_Upkeep = -1;
         }
 
-        void Rebuild(TrafficSim sim, ulong tick, TransportRules rules)
+        /// <summary>
+        /// The bays of every finished building with parking (<see cref="Building.ParkingSurface"/>
+        /// in the yard, <see cref="Building.ParkingUnderground"/> in the basement), in persistent-id
+        /// order, entered from the front of the plot.
+        /// </summary>
+        public static List<BuildingBays> BuildingBaysOf(EntityManager em)
+        {
+            var bays = new List<BuildingBays>();
+            using EntityQuery query = em.CreateEntityQuery(new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PersistentId>() },
+                None = new[] { ComponentType.ReadOnly<UnderConstruction>(), ComponentType.ReadOnly<UnderDemolition>() },
+            });
+            using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
+            using NativeArray<PersistentId> ids = query.ToComponentDataArray<PersistentId>(Allocator.Temp);
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                Building b = buildings[i];
+                if (b.ParkingSurface <= 0 && b.ParkingUnderground <= 0)
+                {
+                    continue;
+                }
+
+                // The driveway: the middle of the plot's front, a couple of metres in from the pavement.
+                Rect2 plot = b.Plot;
+                float2 entrance = plot.Centre + plot.Forward * math.max(0f, plot.HalfSize.y - 2f);
+                Rect2 f = b.Footprint;
+                bays.Add(new BuildingBays
+                {
+                    Building = ids[i].Value,
+                    Footprint = new BuildingFootprint(f.Centre.x, f.Centre.y, f.Forward.x, f.Forward.y, f.HalfSize.x, f.HalfSize.y),
+                    EntranceX = entrance.x,
+                    EntranceZ = entrance.y,
+                    Yard = math.max(0, b.ParkingSurface),
+                    Basement = math.max(0, b.ParkingUnderground),
+                });
+            }
+
+            bays.Sort((a, b) => a.Building.CompareTo(b.Building));
+            return bays;
+        }
+
+        /// <summary>The parking supply alone, on the same traffic: car parks, kerbs and buildings. Returns the car parks' keys by entity.</summary>
+        Dictionary<Entity, long> RebuildParking(TrafficSim sim, TransportRules rules, Dictionary<Entity, long> keys)
         {
             EntityManager em = EntityManager;
             var carParks = new List<(long, TransportFacility)>();
-            var keys = new Dictionary<Entity, long>();
+            keys ??= new Dictionary<Entity, long>();
             foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
             {
                 long key = (long)PersistentIds.Of(em, e);
@@ -98,7 +154,14 @@ namespace OpenSkylines.Simulation.Transport
                 carParks.Add((key, f));
             }
 
-            Parking.Rebuild(sim, carParks, rules);
+            Parking.Rebuild(sim, carParks, rules, BuildingBaysOf(em));
+            return keys;
+        }
+
+        void Rebuild(TrafficSim sim, ulong tick, TransportRules rules)
+        {
+            EntityManager em = EntityManager;
+            Dictionary<Entity, long> keys = RebuildParking(sim, rules, null);
             TrafficFreightCarrier freight = World.GetExistingSystemManaged<TrafficSystem>()?.Freight;
             if (freight != null && freight.Parking == null)
             {

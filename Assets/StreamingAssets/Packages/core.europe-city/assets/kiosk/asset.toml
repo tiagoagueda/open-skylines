@@ -3,19 +3,21 @@
 id = "kiosk"
 name = "Newspaper kiosk"
 description = "A small kiosk selling papers, tickets and snacks, a fixture of squares across Europe."
-type = "commercial"
-zones = ["commercial", "mixed"]
+type = "prop"
+zones = []
 model = "model.glb"
 model_units = "m"
 width_m = 3.51
 depth_m = 3.51
 height_m = 3.8
 storeys = 1
+icon = "store"
+available = "1860"
 
 [capacity]
 households = 0
-jobs = 1
-visitors = 3
+jobs = 0
+visitors = 0
 
 [underground]
 basement_levels = 0

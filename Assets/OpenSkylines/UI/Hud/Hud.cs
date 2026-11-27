@@ -517,6 +517,26 @@ namespace OpenSkylines.UI
                 },
             });
 
+            // The governed municipality and its neighbours (details: the territory console command).
+            HudRegistry.Register(new HudOverlay
+            {
+                Id = "territory", Name = "Municipality", Icon = IconKind.DrawArea,
+                IsShown = () => MapSession.HasMap && TerrainRenderer.Overlay == MapSession.Current.TerritoryCells,
+                Show = shown =>
+                {
+                    if (!MapSession.HasMap) return;
+                    if (shown)
+                    {
+                        TerrainRenderer.Overlay = MapSession.Current.TerritoryCells;
+                        TerrainRenderer.OverlayColours = TerritoryLayer.Colour;
+                    }
+                    else if (TerrainRenderer.Overlay == MapSession.Current.TerritoryCells)
+                    {
+                        TerrainRenderer.Overlay = null;
+                    }
+                },
+            });
+
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
@@ -1449,6 +1469,7 @@ namespace OpenSkylines.UI
                 }
 
                 button.EnableInClassList("os-on", tool.IsActive());
+                button.EnableInClassList("os-highlight", HudRegistry.IsHighlighted(tool.Id));
             }
 
             foreach ((HudMenu menu, Button button, Icon icon) in m_MenuButtons)
@@ -1457,6 +1478,9 @@ namespace OpenSkylines.UI
                 icon.Kind = active?.Icon ?? menu.Icon;
                 button.EnableInClassList("os-on", active != null);
                 button.EnableInClassList("os-open", m_OpenMenu == menu.Group);
+                // A tutorial pointing at a tool in this menu lights the menu until it is open.
+                button.EnableInClassList("os-highlight", m_OpenMenu != menu.Group && HudRegistry.Highlight != null &&
+                    HudRegistry.Tools.Any(t => t.Group == menu.Group && HudRegistry.IsHighlighted(t.Id)));
                 List<HudTool> groupTools = HudRegistry.Tools.Where(t => t.Group == menu.Group).ToList();
                 bool unlocked = groupTools.Any(t => Unlocked(t.Feature) && Allowed(t.Id));
                 if (button.ClassListContains("os-locked") == unlocked)
@@ -1483,12 +1507,15 @@ namespace OpenSkylines.UI
                 }
 
                 element.EnableInClassList("os-on", option.IsSelected != null && option.IsSelected());
+                element.EnableInClassList("os-highlight", HudRegistry.IsHighlighted(option.Id));
                 if (value != null) value.text = option.Value() ?? string.Empty;
             }
 
             m_Hint.text = hint ?? string.Empty;
             m_Hint.SetShown(!string.IsNullOrEmpty(hint));
             m_OverlayButton?.EnableInClassList("os-on", HudRegistry.Overlays.Any(o => o.Available && o.IsShown()));
+            m_OverlayButton?.EnableInClassList("os-highlight", HudRegistry.IsHighlighted("overlays"));
+            m_SpeedButton?.EnableInClassList("os-highlight", HudRegistry.IsHighlighted("speed"));
 
             RefreshSpeedButton();
 

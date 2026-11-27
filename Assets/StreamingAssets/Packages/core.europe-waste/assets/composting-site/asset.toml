@@ -12,6 +12,7 @@ depth_m = 44.14
 height_m = 6.75
 storeys = 1
 icon = "sprout"
+available = "1985"
 
 [capacity]
 households = 0

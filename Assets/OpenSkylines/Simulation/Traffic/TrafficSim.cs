@@ -17,6 +17,9 @@ namespace OpenSkylines.Simulation.Traffic
         Everything,
         Nothing,
         Area,
+
+        /// <summary>What the players look at: inside any of their views (<see cref="TrafficSim.Views"/>), sent by their cameras as commands.</summary>
+        Views,
     }
 
     /// <summary>Running totals, for overlays and tests.</summary>
@@ -34,6 +37,10 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Times a trip was taken off in a gridlock and queued to go again later (<see cref="GridlockLog"/>).</summary>
         public int GridlockRetries;
         public int StuckRemovals;
+
+        /// <summary>Lane changes made, and times a vehicle gave up waiting for a gap it needed and took another way (TrafficSim.LaneChanges.cs).</summary>
+        public int LaneChanges;
+        public int LaneChangeReroutes;
 
         /// <summary>Agents that found a flooded street ahead and took another way.</summary>
         public int FloodReroutes;
@@ -66,7 +73,8 @@ namespace OpenSkylines.Simulation.Traffic
     /// junction rules, so trips take about as long either way.</para>
     ///
     /// <para><b>Determinism.</b> The detail area is simulation state, changed only by
-    /// a command, never by where the camera happens to be; every loop runs in id
+    /// a command, never by where the camera happens to be (cameras send their views
+    /// as commands, <see cref="SetView"/>); every loop runs in id
     /// order; no clock but the movement tick.</para>
     /// </summary>
     public sealed partial class TrafficSim
@@ -111,7 +119,7 @@ namespace OpenSkylines.Simulation.Traffic
 
         readonly TrafficNetwork m_Network;
         readonly Pathfinder m_Pathfinder;
-        readonly List<TrafficAgent> m_Agents = new();
+        readonly AgentTable m_Agents = new(); // TrafficSim.Agents.cs
         readonly List<int> m_Active = new();
         readonly List<int> m_Pending = new();
         readonly List<int>[] m_Queues;
@@ -143,7 +151,7 @@ namespace OpenSkylines.Simulation.Traffic
         public TrafficSim(TrafficNetwork network)
         {
             m_Network = network ?? throw new ArgumentNullException(nameof(network));
-            m_Pathfinder = new Pathfinder(network);
+            m_Pathfinder = new Pathfinder(network) { Congestion = new LaneCongestion(network.Lanes.Count) };
             int traversables = network.TraversableCount;
             m_Queues = new List<int>[traversables];
             for (int i = 0; i < traversables; i++)
@@ -181,6 +189,9 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>The detail area (min X, min Z, max X, max Z) for <see cref="DetailMode.Area"/>.</summary>
         public float4 DetailArea { get; private set; }
 
+        /// <summary>Every player's views, for <see cref="DetailMode.Views"/> (kept, and saved, in any mode).</summary>
+        public DetailViews Views { get; } = new();
+
         /// <summary>
         /// Raised when a trip ends: the agent arrived (<see cref="TrafficAgent.Arrived"/>)
         /// or was taken off the network for good. Freight uses it to deliver. A trip taken
@@ -188,6 +199,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public event Action<TrafficAgent> TripEnded;
 
+        /// <summary>
+        /// Every agent by id (<see cref="Count"/> is the number of ids handed out). Finished agents
+        /// are forgotten <see cref="FinishedKeptTicks"/> after their trip ended; a forgotten id reads
+        /// as a bare finished agent (TrafficSim.Agents.cs).
+        /// </summary>
         public IReadOnlyList<TrafficAgent> Agents => m_Agents;
         public int ActiveCount => m_Active.Count;
         public int PendingCount => m_Pending.Count;
@@ -246,7 +262,6 @@ namespace OpenSkylines.Simulation.Traffic
 
             var agent = new TrafficAgent
             {
-                Id = m_Agents.Count,
                 Mode = mode,
                 Profile = profile,
                 Route = route,
@@ -254,7 +269,7 @@ namespace OpenSkylines.Simulation.Traffic
                 EndDistance = endDist,
                 DepartTick = departTick,
             };
-            m_Agents.Add(agent);
+            m_Agents.Add(agent); // gives it the next id
             m_Pending.Add(agent.Id);
             return agent.Id;
         }
@@ -274,6 +289,7 @@ namespace OpenSkylines.Simulation.Traffic
                 {
                     DetailMode.Everything => true,
                     DetailMode.Nothing => false,
+                    DetailMode.Views => InViews(m_Network.PathOf(t)),
                     _ => InArea(m_Network.PathOf(t), area),
                 };
             }
@@ -299,13 +315,28 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        /// <summary>
+        /// Replaces one player's views (none removes them); in <see cref="DetailMode.Views"/>
+        /// the detailed lanes follow at once. Call it only from a command, like
+        /// <see cref="SetDetail"/>.
+        /// </summary>
+        public void SetView(int viewer, IReadOnlyList<DetailRect> rects)
+        {
+            if (Views.Set(viewer, rects) && Detail == DetailMode.Views)
+            {
+                SetDetail(Detail, DetailArea);
+            }
+        }
+
         /// <summary>Runs one movement-clock tick.</summary>
         public void Step(ulong tick)
         {
             Tick = tick;
+            m_JamSearchesLeft = JamSearchesPerTick;
             SpawnPending();
             RunEvents();
             MoveTicked();
+            ChangeLanes(); // TrafficSim.LaneChanges.cs
             foreach (int id in m_Active)
             {
                 TrafficAgent agent = m_Agents[id];
@@ -322,6 +353,14 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             m_Active.RemoveAll(id => m_Agents[id].Finished);
+            ForgetFinished(); // TrafficSim.Agents.cs
+            if (LaneCongestion.IsDue(tick))
+            {
+                MeasureCongestion();
+            }
+
+            // Searches round jams happen only inside a step, so a save between steps loads the same.
+            m_JamSearchesLeft = 0;
         }
 
         /// <summary>Metres along the agent's current step, for either mode.</summary>
@@ -370,6 +409,8 @@ namespace OpenSkylines.Simulation.Traffic
                 position = path.PointAt(path.Length - d);
                 direction = -path.DirectionAt(path.Length - d);
             }
+
+            SlideAcross(agent, d, ref position); // just changed lanes: TrafficSim.LaneChanges.cs
         }
 
         /// <summary>
@@ -417,6 +458,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             var sim = new TrafficSim(network) { Tick = old.Tick, Stats = old.Stats, Gridlocks = old.Gridlocks };
             sim.SetWeather(old.WeatherSpeedFactor, old.WeatherHeadwayFactor);
+            sim.Views.CopyFrom(old.Views);
             sim.SetDetail(old.Detail, old.DetailArea);
             old.Predecessor = null;
             sim.Predecessor = old;
@@ -426,6 +468,9 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 byKey.TryAdd(lane.RoadId, lane.Id);
             }
+
+            // Lanes that are still there keep their measured speeds, before anyone looks for a new route.
+            sim.Congestion.CarryFrom(old.Congestion, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1);
 
             bool Map(int oldLane, float oldDistance, out int newLane, out float newDistance)
             {
@@ -441,7 +486,8 @@ namespace OpenSkylines.Simulation.Traffic
                 return true;
             }
 
-            foreach (TrafficAgent previous in old.m_Agents)
+            // Kept agents only, in id order; forgotten ones stay forgotten (TrafficSim.Agents.cs).
+            foreach (TrafficAgent previous in old.m_Agents.KeptAgents())
             {
                 var agent = new TrafficAgent
                 {
@@ -453,8 +499,9 @@ namespace OpenSkylines.Simulation.Traffic
                     GridlockRetries = previous.GridlockRetries,
                     Finished = true,
                     Arrived = previous.Arrived,
+                    FinishTick = previous.Finished ? previous.FinishTick : old.Tick,
                 };
-                sim.m_Agents.Add(agent);
+                sim.m_Agents.Put(agent);
                 if (previous.Finished)
                 {
                     continue;
@@ -503,6 +550,8 @@ namespace OpenSkylines.Simulation.Traffic
                 }
             }
 
+            sim.m_Agents.SetCount(old.m_Agents.Count);
+            sim.QueueFinishedKept();
             return sim;
         }
 
@@ -597,6 +646,10 @@ namespace OpenSkylines.Simulation.Traffic
                     {
                         return false;
                     }
+                }
+                else if (!ClearOfTurnsInto(trav, d - agent.Profile.Length))
+                {
+                    return false; // would appear on top of a vehicle coming off the junction (TrafficSim.Collisions.cs)
                 }
 
                 m_Reserved[trav] += footprint;
@@ -725,6 +778,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             agent.Finished = true;
             agent.EventGeneration++;
+            NoteFinished(agent); // forgotten an hour on: TrafficSim.Agents.cs
             TripEnded?.Invoke(agent);
         }
 
@@ -801,6 +855,13 @@ namespace OpenSkylines.Simulation.Traffic
                 // Vehicles park at their destination even if others are queued ahead of it.
                 agent.Distance = Target(agent);
                 Arrive(agent);
+                return;
+            }
+
+            int laneTarget = LaneChangeTarget(agent);
+            if (laneTarget >= 0)
+            {
+                ChangeLanesAtRunEnd(agent, laneTarget); // not yet in the lane of its turn: TrafficSim.LaneChanges.cs
                 return;
             }
 
@@ -900,28 +961,30 @@ namespace OpenSkylines.Simulation.Traffic
 
         void MoveTicked()
         {
-            if (m_Accel.Length < m_Agents.Count)
+            // Accelerations by place in the active list (ids keep growing; the list does not).
+            int count = m_Active.Count;
+            if (m_Accel.Length < count)
             {
-                m_Accel = new float[math.max(m_Agents.Count, m_Accel.Length * 2)];
+                m_Accel = new float[math.max(count, m_Accel.Length * 2)];
             }
 
             // Accelerations from everyone's positions at the start of the tick...
-            foreach (int id in m_Active)
+            for (int i = 0; i < count; i++)
             {
-                TrafficAgent agent = m_Agents[id];
+                TrafficAgent agent = m_Agents[m_Active[i]];
                 if (agent.Ticked && !agent.Finished)
                 {
-                    m_Accel[id] = agent.IsVehicle ? VehicleAccel(agent) : 0f;
+                    m_Accel[i] = agent.IsVehicle ? math.min(VehicleAccel(agent), LetInAccel(agent)) : 0f; // LetInAccel: TrafficSim.LaneChanges.cs
                 }
             }
 
-            // ...then everyone moves.
-            foreach (int id in m_Active)
+            // ...then everyone moves (moving never adds to or takes from the active list).
+            for (int i = 0; i < count; i++)
             {
-                TrafficAgent agent = m_Agents[id];
+                TrafficAgent agent = m_Agents[m_Active[i]];
                 if (agent.Ticked && !agent.Finished)
                 {
-                    MoveOne(agent, m_Accel[id]);
+                    MoveOne(agent, m_Accel[i]);
                 }
             }
         }
@@ -937,6 +1000,7 @@ namespace OpenSkylines.Simulation.Traffic
                 float v = math.clamp(agent.Speed + accel * Dt, 0f, v0);
                 dx = (agent.Speed + v) * 0.5f * Dt;
                 agent.Speed = v;
+                dx = KeepClear(agent, dx); // never into the vehicle ahead (TrafficSim.Collisions.cs)
             }
             else
             {
@@ -1131,9 +1195,24 @@ namespace OpenSkylines.Simulation.Traffic
 
         void Request(TrafficAgent agent)
         {
+            if (HoldForLaneChange(agent))
+            {
+                return;
+            }
+
             if (m_Network.WetLanes > 0 && !AvoidWater(agent))
             {
                 return;
+            }
+
+            if (!AvoidJams(agent))
+            {
+                return;
+            }
+
+            if (HoldForLaneChange(agent))
+            {
+                return; // a new way round that starts with a lane change
             }
 
             RouteStep next = agent.Route.Steps[agent.Step + 1];
@@ -1388,7 +1467,7 @@ namespace OpenSkylines.Simulation.Traffic
 
             foreach (int other in turn.Conflicts)
             {
-                if (m_TurnUsers[other] > 0)
+                if (m_TurnUsers[other] > 0 || TailOnTurn(other)) // in use, or a long vehicle's tail still on it
                 {
                     return WaitReason.Conflict;
                 }
@@ -1905,6 +1984,12 @@ namespace OpenSkylines.Simulation.Traffic
         {
             float3 mid = path.PointAt(path.Length * 0.5f);
             return mid.x >= area.x && mid.z >= area.y && mid.x <= area.z && mid.z <= area.w;
+        }
+
+        bool InViews(Polyline path)
+        {
+            float3 mid = path.PointAt(path.Length * 0.5f);
+            return Views.Contains(mid.x, mid.z);
         }
     }
 }

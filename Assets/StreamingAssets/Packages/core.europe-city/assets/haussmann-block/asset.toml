@@ -4,13 +4,15 @@ id = "haussmann-block"
 name = "Grand boulevard block"
 description = "A seven-storey stone apartment block with iron balconies and a mansard roof over shops, the boulevard building of Paris, Brussels and Madrid."
 type = "residential"
-zones = ["residential", "mixed"]
+zones = ["residential"]
 model = "model.glb"
 model_units = "m"
 width_m = 26.4
 depth_m = 17.2
 height_m = 24.4
 storeys = 7
+available = "1853"
+discontinued = "1914"
 
 [capacity]
 households = 22

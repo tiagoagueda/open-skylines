@@ -12,6 +12,7 @@ depth_m = 61.6
 height_m = 24.5
 storeys = 1
 icon = "warehouse"
+available = "1960"
 
 [capacity]
 households = 0

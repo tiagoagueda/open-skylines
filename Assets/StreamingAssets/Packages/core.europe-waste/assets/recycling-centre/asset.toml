@@ -12,6 +12,7 @@ depth_m = 36.14
 height_m = 3.65
 storeys = 1
 icon = "recycle"
+available = "1975"
 
 [capacity]
 households = 0

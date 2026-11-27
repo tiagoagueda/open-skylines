@@ -31,6 +31,7 @@ namespace OpenSkylines.Core.Modding
     /// scenarios = ["scenarios/river-town.lua"]
     /// governance = ["governance/portugal.lua"]
     /// plugins = ["plugins/hello.lua"]
+    /// roads = ["roads/presets.toml"]
     ///
     /// [dependencies]
     /// "core.rail" = "&gt;=1.0"
@@ -41,7 +42,9 @@ namespace OpenSkylines.Core.Modding
     /// There is no achievements flag: each achievement declares which kinds
     /// of packages it allows (see <see cref="ModResolution.ModdedKinds"/>).
     /// A package defines achievements in TOML files listed under
-    /// <c>achievements = ["achievements/city.toml"]</c> (docs/ACHIEVEMENTS.md).
+    /// <c>achievements = ["achievements/city.toml"]</c> (docs/ACHIEVEMENTS.md),
+    /// and tutorials, one per file, under <c>tutorials = ["tutorials/first-town.toml"]</c>
+    /// (docs/TUTORIALS.md).
     /// </summary>
     public sealed class ModManifest
     {
@@ -70,8 +73,12 @@ namespace OpenSkylines.Core.Modding
         public IReadOnlyList<string> Governance => m_Governance;
         /// <summary>TOML achievement files inside the package (paths relative to its root). See docs/ACHIEVEMENTS.md.</summary>
         public IReadOnlyList<string> Achievements => m_Achievements;
+        /// <summary>TOML tutorial files inside the package (paths relative to its root), one tutorial each. See docs/TUTORIALS.md.</summary>
+        public IReadOnlyList<string> Tutorials => m_Tutorials;
         /// <summary>General Lua plugin files inside the package (paths relative to its root), run in load order. See docs/MODDING.md ("Plugins").</summary>
         public IReadOnlyList<string> Plugins => m_Plugins;
+        /// <summary>TOML road and railway preset files inside the package (paths relative to its root). See docs/MODDING.md ("Road and rail presets").</summary>
+        public IReadOnlyList<string> Roads => m_Roads;
         public string Description { get; private set; } = string.Empty;
         public string Author { get; private set; } = string.Empty;
         /// <summary>Declared categories (<c>category</c>), the main one first; empty when the package does not say. Use <see cref="ModCategories.Of"/> to fall back on inference.</summary>
@@ -88,7 +95,9 @@ namespace OpenSkylines.Core.Modding
         readonly List<string> m_Scenarios = new List<string>();
         readonly List<string> m_Governance = new List<string>();
         readonly List<string> m_Achievements = new List<string>();
+        readonly List<string> m_Tutorials = new List<string>();
         readonly List<string> m_Plugins = new List<string>();
+        readonly List<string> m_Roads = new List<string>();
 
         ModManifest()
         {
@@ -190,11 +199,27 @@ namespace OpenSkylines.Core.Modding
                 }
             }
 
+            if (toml.TryGetValue("tutorials", out object tutorials))
+            {
+                foreach (string path in StringList(m.Id, "tutorials", tutorials))
+                {
+                    m.m_Tutorials.Add(ModPaths.Normalise(path));
+                }
+            }
+
             if (toml.TryGetValue("plugins", out object plugins))
             {
                 foreach (string path in StringList(m.Id, "plugins", plugins))
                 {
                     m.m_Plugins.Add(ModPaths.Normalise(path));
+                }
+            }
+
+            if (toml.TryGetValue("roads", out object roads))
+            {
+                foreach (string path in StringList(m.Id, "roads", roads))
+                {
+                    m.m_Roads.Add(ModPaths.Normalise(path));
                 }
             }
 

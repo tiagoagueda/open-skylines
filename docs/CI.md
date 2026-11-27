@@ -12,6 +12,7 @@ Forgejo starts nothing on push. The workflows wait in
 | --- | --- |
 | `DotNet/OpenSkylines.Pure.sln` | Builds the Unity-free game code as plain .NET and runs its tests with NUnit, including the string and translation checks. No Unity, no license, about a minute. |
 | `Tools/ci/unity.sh`, `Tools/ci/unity.ps1` | Run Unity in batch mode: edit-mode tests, or a Linux, Windows or macOS player. Same commands on every OS. |
+| `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSKYLINES_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs` | The build entry points the scripts and workflows call. |
 | `.forgejo/workflow-templates/dotnet-tests.yml` | Workflow: the plain .NET tests, on any runner. |

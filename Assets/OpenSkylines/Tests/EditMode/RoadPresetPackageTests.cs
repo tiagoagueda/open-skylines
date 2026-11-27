@@ -1,0 +1,147 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using NUnit.Framework;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Rail;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>
+    /// Road presets loaded from packages (#77): the base game's core.roads
+    /// package gives exactly the built-in presets, and a mod adds or replaces
+    /// road and railway presets until the next game. The file format itself is
+    /// tested in .NET (RoadPresetFileTests).
+    /// </summary>
+    public class RoadPresetPackageTests
+    {
+        [TearDown]
+        public void TearDown()
+        {
+            RoadPresets.ResetToBuiltIn();
+            RailPresets.ResetToBuiltIn();
+        }
+
+        static ModPackage CoreRoads() => ModPackage.Open(Path.Combine(ModPaths.BasePackagesFolder, "core.roads"));
+
+        static void AssertSame(CrossSection actual, CrossSection expected)
+        {
+            Assert.That(actual.Id, Is.EqualTo(expected.Id));
+            Assert.That(actual.Name, Is.EqualTo(expected.Name), expected.Id);
+            Assert.That(actual.Class, Is.EqualTo(expected.Class), expected.Id);
+            Assert.That(actual.SpeedLimit, Is.EqualTo(expected.SpeedLimit).Within(1e-5f), expected.Id);
+            Assert.That(actual.Lanes, Is.EqualTo(expected.Lanes), expected.Id);
+            Assert.That(actual.Modules, Is.EqualTo(expected.Modules), expected.Id);
+            Assert.That(actual.Overhead, Is.EqualTo(expected.Overhead), expected.Id);
+            Assert.That(actual.Kerb, Is.EqualTo(expected.Kerb), expected.Id);
+            Assert.That(actual.TrackGaugeMm, Is.EqualTo(expected.TrackGaugeMm), expected.Id);
+            Assert.That(actual.ToString(), Is.EqualTo(expected.ToString()), expected.Id);
+        }
+
+        [Test]
+        public void TheBasePackageGivesExactlyTheBuiltInPresets()
+        {
+            List<CrossSection> builtIn = RoadPresets.BuiltIn().ToList();
+            using ModPackage package = CoreRoads();
+            var roads = new List<RoadPresetData>();
+            var rails = new List<RailCrossSection>();
+            var errors = new List<string>();
+            RoadPresetFile.Parse("core.roads", package.ReadText("roads/presets.toml"), roads, rails, errors);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            Assert.That(roads.Select(r => r.Id), Is.EqualTo(builtIn.Select(b => b.Id)));
+            for (int i = 0; i < roads.Count; i++)
+            {
+                var problems = new List<string>();
+                CrossSection section = RoadPresetLoader.ToCrossSection(roads[i], problems);
+                Assert.That(problems, Is.Empty, roads[i].Id);
+                AssertSame(section, builtIn[i]);
+            }
+        }
+
+        [Test]
+        public void LoadingTheBasePackageKeepsEveryPresetIdInOrder()
+        {
+            List<string> before = RoadPresets.Ids.ToList();
+            int railCount = RailPresets.Ids.Count;
+            using ModPackage package = CoreRoads();
+            var errors = new List<string>();
+            Assert.That(RoadPresetLoader.Load(new[] { package }, errors), Is.EqualTo(before.Count));
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            Assert.That(RoadPresets.Ids, Is.EqualTo(before));
+            Assert.That(RailPresets.Ids.Count, Is.EqualTo(railCount));
+            foreach (CrossSection expected in RoadPresets.BuiltIn())
+            {
+                CrossSection loaded = RoadPresets.Get(expected.Id);
+                Assert.That(loaded.ToString(), Is.EqualTo(expected.ToString()), expected.Id);
+                Assert.That(loaded.Modules, Is.EqualTo(expected.Modules), expected.Id);
+            }
+        }
+
+        [Test]
+        public void AModAddsAndReplacesPresetsUntilTheNextGame()
+        {
+            using ModPackage core = CoreRoads();
+            using ModPackage mod = ModPackage.FromMemory("id = \"test.roads\"\nversion = \"1.0.0\"\nroads = [\"roads.toml\"]\n",
+                new Dictionary<string, string>
+                {
+                    ["roads.toml"] = @"
+[""test.boulevard""]
+name = ""Boulevard""
+class = ""arterial""
+speed = 50
+lanes = [""sidewalk both 4 calcada"", ""driving backward 3.5"", ""median both 2"", ""driving forward 3.5"", ""sidewalk both 4 calcada""]
+supplements = [""water"", ""trolleybus""]
+
+[""core.footpath""]
+name = ""Footpath""
+class = ""footway""
+speed = 6
+lanes = [""sidewalk both 1.5 pavers"", ""sidewalk both 1.5 pavers""]
+
+[""test.rail.heritage""]
+network = ""rail""
+kind = ""heavy""
+speed = 60
+strips = [""cess 3"", ""track both main 4 1000"", ""cess 3""]
+
+[""test.broken""]
+class = ""local""
+speed = 30
+lanes = [""driving both 3""]
+",
+                });
+
+            var errors = new List<string>();
+            Assert.That(RoadPresetLoader.Load(new[] { core, mod }, errors), Is.EqualTo(22 + 3));
+            Assert.That(errors.Single(), Does.StartWith("test.roads: roads.toml: test.broken: "));
+            Assert.That(RoadPresets.Ids.Last(), Is.EqualTo("test.boulevard"));
+            Assert.That(RoadPresets.Get("test.broken"), Is.Null);
+
+            CrossSection boulevard = RoadPresets.Get("test.boulevard");
+            Assert.That(boulevard.TotalWidth, Is.EqualTo(17f));
+            Assert.That(RoadSupplements.Has(boulevard, RoadSupplement.WaterMain), Is.True);
+            Assert.That(boulevard.Overhead, Is.EqualTo(OverheadWires.Trolleybus));
+            Assert.That(RoadPresets.Get(RoadPresets.Footpath).TotalWidth, Is.EqualTo(3f), "the later package wins");
+            Assert.That(RoadPresets.Get("test.rail.heritage").TrackGaugeMm, Is.EqualTo(1000), "railway presets are found as cross-sections too");
+            Assert.That(RoadPresets.Get("test.rail.heritage").Network, Is.EqualTo(TrackNetwork.Rail));
+
+            // The next game without the mod forgets it.
+            Assert.That(RoadPresetLoader.Load(new[] { core }, errors), Is.EqualTo(22));
+            Assert.That(RoadPresets.Get("test.boulevard"), Is.Null);
+            Assert.That(RailPresets.Get("test.rail.heritage"), Is.Null);
+            Assert.That(RoadPresets.Get(RoadPresets.Footpath).TotalWidth, Is.EqualTo(2.4f).Within(1e-5f));
+        }
+
+        [Test]
+        public void AMissingFileIsReported()
+        {
+            using ModPackage mod = ModPackage.FromMemory("id = \"test.roads\"\nversion = \"1.0.0\"\nroads = [\"nowhere.toml\"]\n");
+            var errors = new List<string>();
+            Assert.That(RoadPresetLoader.Load(new[] { mod }, errors), Is.EqualTo(0));
+            StringAssert.Contains("nowhere.toml is listed under roads but is not in the package", errors.Single());
+            Assert.That(RoadPresets.Get(RoadPresets.LocalStreet), Is.Not.Null, "the built-in presets stay");
+        }
+    }
+}

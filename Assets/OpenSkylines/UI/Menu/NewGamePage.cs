@@ -67,8 +67,10 @@ namespace OpenSkylines.UI
         /// in the scenario editor (a new scenario on the map, or an installed
         /// scenario's rules, date and money without its locks and objectives).
         /// </param>
-        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace, string scenarioId = null, bool editor = false)
+        /// <param name="tutorialId">A tutorial to start with chosen ("package/id"), or null for none.</param>
+        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace, string scenarioId = null, bool editor = false, string tutorialId = null)
         {
+            m_TutorialId = editor ? null : tutorialId;
             m_ModalHost = modalHost;
             m_Editor = editor;
             m_Setup = (m_Settings.LastSetup ?? new GameSetup()).Clone();
@@ -220,9 +222,10 @@ namespace OpenSkylines.UI
             water.RegisterValueChangedCallback(e => m_IncludeWater = e.newValue);
             var landUse = new Toggle { value = m_IncludeLandUse, text = Translations.T("Land-use plan seeded from OpenStreetMap") };
             landUse.RegisterValueChangedCallback(e => m_IncludeLandUse = e.newValue);
-            var city = new Toggle { value = false, text = Translations.T("Existing roads and buildings") };
-            city.SetEnabled(false);
-            city.tooltip = Translations.T("Importing the existing city comes later, mainly for scenarios. A real place brings land and water only.");
+            // Import the existing city (issue #151): off by default, remembered with the rest of the setup.
+            var city = new Toggle { value = m_Setup.ImportExistingCity, text = Translations.T("Import the existing city: streets, buildings and people") };
+            city.RegisterValueChangedCallback(e => m_Setup.ImportExistingCity = e.newValue);
+            city.tooltip = Translations.T("Starts with the place's streets and buildings from OpenStreetMap and its census population in their homes, mainly for scenarios. Off, a real place brings land and water only. A big city takes a while to import once the game opens; a panel shows how far it has got.");
             dataRow.Add(water);
             dataRow.Add(landUse);
             dataRow.Add(city);
@@ -410,6 +413,11 @@ namespace OpenSkylines.UI
 
         void BuildRules(VisualElement side)
         {
+            if (!m_Editor)
+            {
+                BuildTutorialChoice(side);
+            }
+
             side.Add(Ui.Text("GAME", "os-h3"));
             m_Scenarios = ScenarioCatalog.List();
             var scenarioPanel = Ui.Box("os-col");
@@ -555,6 +563,29 @@ namespace OpenSkylines.UI
         }
 
         List<ScenarioInfo> m_Scenarios = new List<ScenarioInfo>();
+        Core.Tutorials.TutorialCatalog m_Tutorials = Core.Tutorials.TutorialCatalog.Empty;
+        string m_TutorialId;
+
+        /// <summary>The tutorial to play in the new city: none, or one of the installed packages' (docs/TUTORIALS.md).</summary>
+        void BuildTutorialChoice(VisualElement side)
+        {
+            m_Tutorials = TutorialsPage.Installed(null);
+            if (m_Tutorials.Count == 0)
+            {
+                m_TutorialId = null;
+                return;
+            }
+
+            side.Add(Ui.Text("TUTORIAL", "os-h3"));
+            var choices = new List<(string id, string name)> { (null, Translations.T("None")) };
+            choices.AddRange(m_Tutorials.All.Select(t => (t.FullId, Translations.T(t.Name))));
+            int chosen = Math.Max(0, choices.FindIndex(c => c.id == m_TutorialId));
+            m_TutorialId = choices[chosen].id;
+            var dropdown = new DropdownField(choices.Select(c => c.name).ToList(), chosen) { name = "tutorial" };
+            dropdown.RegisterValueChangedCallback(_ => m_TutorialId = choices[dropdown.index].id);
+            side.Add(dropdown);
+            side.Add(Ui.Text("A guide that walks you through your first steps in the new city. The Tutorials page in the main menu shows how far you got.", "os-note"));
+        }
         Action m_ModeChanged;
         Action m_RefreshScenarioList;
 
@@ -720,6 +751,8 @@ namespace OpenSkylines.UI
             }
 
             setup.EnabledMods = m_Settings.LastSetup.EnabledMods ?? new string[0];
+            // The import option is shown on the real-place tab only.
+            if (m_Source != Source.RealPlace) setup.ImportExistingCity = false;
 
             try
             {
@@ -759,8 +792,12 @@ namespace OpenSkylines.UI
         void Launch(GameSetup setup, TerrainMap map, string name, string folder = null)
         {
             var errors = new List<string>();
+            // The city's tutorial panel takes it when the city opens (never in the editor).
+            Core.Tutorials.Tutorial tutorial = m_Editor ? null : m_Tutorials.Find(m_TutorialId);
+            TutorialSession.Next = tutorial;
             if (!GameFlow.StartGame(setup, map, name, errors, folder, m_Editor))
             {
+                TutorialSession.Next = null;
                 m_Error.text = Translations.T("Could not start: {0}", string.Join(" ", errors));
             }
         }

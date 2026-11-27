@@ -4,13 +4,14 @@ id = "rowhouses-brick"
 name = "Brick row houses"
 description = "Six narrow post-war brick houses with big windows and front gardens, as in the Netherlands and Belgium."
 type = "residential"
-zones = ["residential", "mixed"]
+zones = ["residential"]
 model = "model.glb"
 model_units = "m"
 width_m = 32.64
 depth_m = 11.3
 height_m = 8.8
 storeys = 3
+available = "1950"
 
 [capacity]
 households = 6

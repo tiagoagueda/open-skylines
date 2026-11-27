@@ -580,10 +580,25 @@ namespace OpenSkylines.UI
 
             ParkingSupply s = parking.Supply;
             ParkingStats st = parking.Stats;
-            return Translations.T(
+            string street = Translations.T(
                 "Kerb: {0} of {1} bays taken · car parks: {2} of {3} · {4} cars on their way to a bay · {5} parked so far, {6} found no bay near, {7} lost their bay · charges {8}",
                 s.ParkedIn(ParkingPlaceKind.Kerb), s.CapacityOf(ParkingPlaceKind.Kerb), s.ParkedIn(ParkingPlaceKind.CarPark), s.CapacityOf(ParkingPlaceKind.CarPark),
                 parking.CarsHeadingToBays, st.Parked, st.NoBayFound, st.BayLost, DisplayUnits.Money(st.FeesCents / 100.0));
+            Simulation.People.HouseholdTrafficStats households = Simulation.People.HouseholdTrafficSystem.Of(World)?.Stats;
+            if (households == null)
+            {
+                return street;
+            }
+
+            return street + "\n" + Translations.T(
+                "Buildings: {0} of {1} bays taken · households' cars parked so far: {2} in buildings, {3} in public bays, {4} found no bay, {5} lost their bay, {6} fetched home",
+                s.ParkedIn(ParkingPlaceKind.Building), s.CapacityOf(ParkingPlaceKind.Building),
+                households.ParkedInBuildings, households.ParkedPublic, households.NoBay, households.BayLost, households.CarsFetched)
+                + "\n" + Translations.T(
+                "Cruising for a space: {0} cars now · {1}% of car trips so far ({2}), {3} min and {4} each on average · {5} found a bay, {6} left at the roadside unlawfully",
+                Simulation.People.HouseholdTrafficSystem.Of(World)?.CruisingNow ?? 0, DisplayUnits.Number(households.CruiseShare * 100, "0.#"), households.Cruised,
+                DisplayUnits.Number(households.AverageCruiseSeconds / 60, "0.#"), DisplayUnits.Length(households.AverageCruiseMetres),
+                households.CruiseFoundBay, households.ParkedIllegally);
         }
 
         static string EvStats()

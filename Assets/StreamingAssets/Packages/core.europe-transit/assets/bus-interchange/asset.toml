@@ -12,6 +12,7 @@ depth_m = 4.5
 height_m = 3.67
 storeys = 1
 icon = "bus"
+available = "1970"
 
 [capacity]
 households = 0

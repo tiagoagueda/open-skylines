@@ -12,6 +12,7 @@ depth_m = 20.0
 height_m = 12.0
 storeys = 1
 icon = "tv"
+available = "1975"
 
 [capacity]
 households = 0

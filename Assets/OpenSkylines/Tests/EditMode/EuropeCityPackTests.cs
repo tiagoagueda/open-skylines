@@ -123,6 +123,58 @@ namespace OpenSkylines.Tests
             Assert.That(s["demolition-excavator"].HeightMetres, Is.InRange(18, 30));
         }
 
+        /// <summary>
+        /// Every growable model can grow somewhere in each zone group it lists
+        /// (issue #30): it is no wider, deeper or taller than some zone of the
+        /// group allows, and its floor area is within what that zone's plots
+        /// allow and at least the quarter of it a model must use
+        /// (PackBuildings.MinUseOfAllowedArea). These are the size limits of
+        /// the default ruleset (core.rules/rulesets/default.lua); the generator
+        /// runs the game's full fit test, uses and parking included.
+        /// </summary>
+        [Test]
+        public void EveryGrowableGrowsInEachZoneGroupItLists()
+        {
+            // group, max height, floor area ratio, site coverage, setbacks (front, side, rear), plot frontage and depth ranges.
+            var zones = new (string group, double h, double far, double cov, double front, double side, double rear, double f0, double f1, double d0, double d1)[]
+            {
+                ("residential", 10, 0.6, 0.4, 5, 3, 6, 12, 20, 25, 40),
+                ("residential", 20, 1.5, 0.6, 3, 0, 5, 8, 16, 20, 35),
+                ("residential", 60, 3.0, 0.5, 3, 5, 8, 25, 50, 30, 50),
+                ("mixed", 35, 3.0, 0.8, 0, 0, 4, 8, 20, 15, 35),
+                ("commercial", 25, 2.0, 0.7, 3, 0, 3, 15, 40, 25, 50),
+                ("industrial", 20, 1.0, 0.6, 10, 5, 5, 30, 60, 40, 80),
+                ("industrial", 45, 0.8, 0.6, 15, 10, 10, 50, 120, 60, 150),
+                ("agricultural", 10, 0.05, 0.05, 10, 10, 10, 40, 100, 80, 200),
+            };
+            // No zone of the default rules takes a mainly office building over 25 m yet.
+            var waiting = new HashSet<string> { "office-tower" };
+            var problems = new List<string>();
+            foreach (AssetDefinition d in Assets(City).Values.Where(a => AssetDefinition.IsGrowable(a.Type) && !waiting.Contains(a.Id)))
+            {
+                double footprint = d.WidthMetres * d.DepthMetres, floor = footprint * Math.Max(1, d.Storeys);
+                foreach (string group in d.Zones)
+                {
+                    bool grows = zones.Where(z => z.group == group).Any(z =>
+                    {
+                        // Zones of attached buildings cut plots to the models' widths.
+                        double minFrontage = z.side < 0.5 ? Math.Min(z.f0, d.WidthMetres) : Math.Max(z.f0, d.WidthMetres + 2 * z.side);
+                        double minDepth = Math.Max(z.d0, d.DepthMetres + z.front + z.rear);
+                        return d.WidthMetres <= z.f1 - 2 * z.side + 0.01 && d.DepthMetres <= z.d1 - z.front - z.rear + 0.01 &&
+                               d.HeightMetres <= z.h + 0.01 && footprint <= z.cov * z.f1 * z.d1 + 0.01 &&
+                               floor <= z.far * z.f1 * z.d1 + 0.01 && floor >= 0.25 * z.far * minFrontage * minDepth - 0.01;
+                    });
+                    if (!grows)
+                    {
+                        problems.Add($"{d.Id}: {d.WidthMetres} x {d.DepthMetres} x {d.HeightMetres} m, {d.Storeys} storeys, fits no '{group}' plot");
+                    }
+                }
+            }
+
+            Assert.That(problems, Is.Empty, string.Join("\n", problems));
+            Assert.That(Assets(City)["kiosk"].Type, Is.EqualTo(BuildingType.Prop), "a kiosk is too small for any plot: it is placed by hand");
+        }
+
         [Test]
         public void TheSiteKitHasWhatTheGameDrawsOnSites()
         {

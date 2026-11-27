@@ -12,6 +12,7 @@ depth_m = 1.07
 height_m = 3.0
 storeys = 1
 icon = "signpost"
+available = "1930"
 
 [capacity]
 households = 0

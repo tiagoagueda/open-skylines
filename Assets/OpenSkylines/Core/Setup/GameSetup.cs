@@ -131,6 +131,16 @@ namespace OpenSkylines.Core.Setup
         /// </summary>
         public bool ClimateChange;
 
+        /// <summary>
+        /// On a real place, the new game starts with the existing city from
+        /// OpenStreetMap: its streets, buildings and census population
+        /// (issue #151; docs/MAPS.md "Importing the existing city"). Off by
+        /// default (a real place brings land and water only: decided in the
+        /// roadmap); the new-game screen remembers the last choice. Read only
+        /// when the game starts, so not saved: what was imported is.
+        /// </summary>
+        public bool ImportExistingCity;
+
         /// <summary>Seed every random stream of the game derives from.</summary>
         public uint Seed = DefaultSeed;
 

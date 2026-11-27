@@ -11,6 +11,7 @@ width_m = 11.0
 depth_m = 13.7
 height_m = 3.5
 storeys = 1
+available = "1970"
 
 [vehicle]
 mode = "air"

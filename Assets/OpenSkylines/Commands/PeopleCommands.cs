@@ -6,9 +6,10 @@ using Unity.Entities;
 namespace OpenSkylines.Commands
 {
     /// <summary>
-    /// Adds homes and jobs to the stand-in housing and job markets, until
-    /// zoning builds real ones. Does nothing once zoning has replaced the
-    /// stubs (<see cref="CityMarkets"/>). A developer command.
+    /// Adds homes and jobs to the stand-in housing and job markets. The flats
+    /// are only offered while the city has no zoned homes (they are the
+    /// zoned market's fallback); jobs only while firms do not provide them
+    /// (<see cref="CityMarkets"/>). A developer command.
     /// </summary>
     public sealed class AddStubHomesAndJobsCommand : ISimCommand
     {
@@ -26,9 +27,11 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            bool homes = CityMarkets.Housing is StubHousingMarket;
+            // The stand-in flats are the zoned market's fallback: offered only while the city has no zoned homes.
+            StubHousingMarket stub = CityMarkets.StubHousing;
+            bool homes = stub != null;
             bool jobs = CityMarkets.Jobs is StubJobMarket;
-            if (homes && Homes > 0) ((StubHousingMarket)CityMarkets.Housing).AddHomes(Homes);
+            if (homes && Homes > 0) stub.AddHomes(Homes);
             if (jobs && Jobs > 0) ((StubJobMarket)CityMarkets.Jobs).AddJobs(Jobs);
             Applied = homes || jobs;
         }

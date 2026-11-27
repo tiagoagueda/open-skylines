@@ -4,6 +4,7 @@ using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Simulation.Zoning;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -31,8 +32,8 @@ namespace OpenSkylines.Presentation.Buildings
         }
 
         readonly Dictionary<long, Chunk> m_Chunks = new Dictionary<long, Chunk>();
-        readonly Dictionary<long, List<(Building building, SiteLook look)>> m_Groups =
-            new Dictionary<long, List<(Building, SiteLook)>>();
+        readonly Dictionary<long, List<(Building building, SiteLook look, FootprintOutline outline)>> m_Groups =
+            new Dictionary<long, List<(Building, SiteLook, FootprintOutline)>>();
 
         /// <summary>A tower crane's turning top: where its mast ends, which way it faces at rest, and how far the jib reaches.</summary>
         struct CraneTop
@@ -53,6 +54,10 @@ namespace OpenSkylines.Presentation.Buildings
         uint m_BuiltVersion = uint.MaxValue;
         long m_BuiltDay = long.MinValue;
         TerrainMap m_BuiltMap;
+        BuildingStyle m_BuiltStyle;
+        TerrainMap m_StyleMap;
+        string m_StyleCountry;
+        BuildingStyle m_Style;
         World m_World;
         EntityQuery m_Buildings;
         EntityQuery m_Clock;
@@ -118,9 +123,12 @@ namespace OpenSkylines.Presentation.Buildings
             uint version = m_Registry.TryGetSingleton(out BuildingRegistry registry) ? registry.Version : 0u;
             SimClock clock = m_Clock.TryGetSingleton(out SimClock c) ? c : default;
             long day = SiteCount > 0 ? clock.DayNumber : m_BuiltDay;
-            if (version != m_BuiltVersion || day != m_BuiltDay || MapSession.Current != m_BuiltMap || AssetModels.Version != m_BuiltModels)
+            BuildingStyle style = CurrentStyle();
+            if (version != m_BuiltVersion || day != m_BuiltDay || MapSession.Current != m_BuiltMap || AssetModels.Version != m_BuiltModels || style != m_BuiltStyle)
             {
                 m_BuiltModels = AssetModels.Version;
+                ApplyStyle(style);
+                m_BuiltStyle = style;
                 Rebuild(world.EntityManager, clock);
                 m_BuiltVersion = version;
                 m_BuiltDay = clock.DayNumber;
@@ -162,6 +170,47 @@ namespace OpenSkylines.Presentation.Buildings
         }
 
         static readonly int DarknessId = Shader.PropertyToID("_OsDarkness");
+
+        /// <summary>
+        /// The regional style of this map's buildings (<see cref="BuildingStyles"/>):
+        /// a real map's place, else the ruleset's country. Worked out again only
+        /// when the map or the ruleset's country changes.
+        /// </summary>
+        BuildingStyle CurrentStyle()
+        {
+            TerrainMap map = MapSession.Current;
+            string country = BuildingStyles.RulesetCountry ?? string.Empty;
+            if (m_Style == null || !ReferenceEquals(map, m_StyleMap) || country != m_StyleCountry)
+            {
+                MapDefinition d = map != null ? map.Definition : default;
+                bool geographic = map != null && d.IsGeographic;
+                m_Style = BuildingStyles.For(BuildingStyles.RegionFor(geographic, d.CentreLatitude, d.CentreLongitude, country));
+                m_StyleMap = map;
+                m_StyleCountry = country;
+            }
+
+            return m_Style;
+        }
+
+        /// <summary>Gives the mesh builder the style and recolours the wall and roof materials in its colours.</summary>
+        void ApplyStyle(BuildingStyle style)
+        {
+            m_Builder.Style = style;
+            m_Builder.StyleFallbackYear = Core.Calendar.GameCalendar.YearOf(Core.Setup.GameSetup.Current.StartCalendarMs);
+            for (int i = 0; i < BuildingMeshBuilder.WallSlots; i++)
+            {
+                m_Materials[i] = CityMaterials.Lit(ColourOf(style.Walls[i]), 0.1f);
+            }
+
+            m_Materials[BuildingMeshBuilder.TileRoof] = CityMaterials.Lit(ColourOf(style.TileRoof), 0.1f);
+            m_Materials[BuildingMeshBuilder.FlatRoof] = CityMaterials.Lit(ColourOf(style.FlatRoof), 0.1f);
+        }
+
+        static Color ColourOf(uint rgb)
+        {
+            (float r, float g, float b) = BuildingStyles.Rgb(rgb);
+            return new Color(r, g, b);
+        }
 
         /// <summary>
         /// Tower cranes slew back and forth over their sites, the trolley runs
@@ -299,8 +348,9 @@ namespace OpenSkylines.Presentation.Buildings
                 }
 
                 long key = ChunkKey(b.Footprint.Centre);
-                if (!m_Groups.TryGetValue(key, out var list)) m_Groups[key] = list = new List<(Building, SiteLook)>();
-                list.Add((b, look));
+                if (!m_Groups.TryGetValue(key, out var list)) m_Groups[key] = list = new List<(Building, SiteLook, FootprintOutline)>();
+                // Its real outline when it is not a rectangle (issue #263).
+                list.Add((b, look, BuildingOutlines.Of(em, entities[i])));
             }
 
             foreach (Chunk chunk in m_Chunks.Values) chunk.Used = false;
@@ -315,36 +365,27 @@ namespace OpenSkylines.Presentation.Buildings
                 }
 
                 m_Builder.Clear();
-                foreach (var (building, look) in pair.Value)
+                foreach (var (building, look, outline) in pair.Value)
                 {
-                    float lowest = LowestGround(map, building.Footprint);
+                    SlopeSurvey ground = BuildingPlacement.Survey(map, building.Footprint);
+                    float lowest = ground.Lowest;
                     bool site = look.Phase != SitePhase.Done || look.IsDemolition;
                     if (site) m_Builder.AddSite(building, look, lowest);
                     if (!look.ShowBuilding) continue;
                     if (building.AssetKey != 0 && AssetModels.TryGet(building.AssetKey, out _))
                     {
-                        // The model stands on the highest corner; a plinth fills the slope below it.
-                        if (building.GroundLevel - lowest > 0.05f)
-                            m_Builder.AddBox(building.Footprint, lowest, building.GroundLevel, BuildingMeshBuilder.Concrete);
+                        // The model stands at its ground floor level; a plinth or stepped base fills the slope below it.
+                        m_Builder.AddBase(building, ground, BuildingMeshBuilder.WallSlotOf(building, m_Builder.Style, m_Builder.StyleFallbackYear));
                         float2 c = building.Footprint.Centre;
                         m_Models.Add((building.AssetKey, Matrix4x4.TRS(new Vector3(c.x, building.GroundLevel, c.y),
                             Quaternion.Euler(0f, AssetModels.YawOf(building.Footprint.Forward), 0f), Vector3.one)));
                     }
-                    else m_Builder.AddBuilding(building, lowest);
+                    else m_Builder.AddBuilding(building, ground, outline);
                 }
 
                 m_Builder.ToMesh(chunk.Mesh);
                 chunk.Used = true;
             }
-        }
-
-        static float LowestGround(TerrainMap map, in Rect2 footprint)
-        {
-            System.Span<float2> corners = stackalloc float2[4];
-            footprint.Corners(corners);
-            float lowest = float.MaxValue;
-            foreach (float2 p in corners) lowest = math.min(lowest, map.HeightAt(p));
-            return lowest;
         }
 
         static long ChunkKey(float2 p)

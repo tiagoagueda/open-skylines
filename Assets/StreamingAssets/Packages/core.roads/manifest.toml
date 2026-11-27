@@ -1,0 +1,11 @@
+# The game's road presets, shipped as a package like any mod.
+# Mods add road and railway presets with their own "roads" files
+# (docs/MODDING.md, "Road and rail presets").
+id = "core.roads"
+name = "Roads"
+description = "Twenty-two road types, from footpath and unpaved track to avenue, tram track and motorway."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+category = "transport"
+roads = ["roads/presets.toml"]

@@ -44,7 +44,10 @@ namespace OpenSkylines.Simulation.Transport
     /// municipal car park or on a charged kerb). Without a free bay the car
     /// drives to the nearest road, as before parking existed, and is counted.
     /// Trips leave from the road nearest where they start: the car comes out
-    /// of a private garage or drive, until households keep their own cars.
+    /// of a private garage or drive. These trips never use buildings' own
+    /// bays (<see cref="ParkingPlaceKind.Building"/>, in the supply too):
+    /// households' cars do, through <c>People.HouseholdTraffic</c>, which keeps
+    /// each car where it was parked.
     ///
     /// Owned by <see cref="TransportSystem"/>, rebuilt with the traffic network
     /// and with car parks; parked cars and held bays carry across. Events from
@@ -137,6 +140,41 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>Whether a traffic agent is an electric car on a trip through parking (to draw it as one).</summary>
         public bool IsElectric(int agent) => m_Trips.TryGetValue(agent, out CarTrip t) && t.Car != null;
 
+        /// <summary>A car trip through parking, as the vehicle inspect panel shows it (read only).</summary>
+        public readonly struct CarTripView
+        {
+            /// <summary>Whether a bay is booked where it goes; where that is.</summary>
+            public readonly bool HasBay;
+            public readonly float2 Destination;
+
+            /// <summary>Electric cars: the car (null for a fuel car); a charging stop on the way; runs flat before the end.</summary>
+            public readonly EvCar Car;
+            public readonly bool ChargingStop;
+            public readonly bool Strands;
+
+            public CarTripView(bool hasBay, float2 destination, EvCar car, bool chargingStop, bool strands)
+            {
+                HasBay = hasBay;
+                Destination = destination;
+                Car = car;
+                ChargingStop = chargingStop;
+                Strands = strands;
+            }
+        }
+
+        /// <summary>The trip of a car agent driving through parking; false for other agents.</summary>
+        public bool TryCarTrip(int agent, out CarTripView trip)
+        {
+            if (m_Trips.TryGetValue(agent, out CarTrip t))
+            {
+                trip = new CarTripView(t.HasBay, t.Destination, t.Car, t.EnRoute, t.Strands);
+                return true;
+            }
+
+            trip = default;
+            return false;
+        }
+
         /// <summary>Electric cars plugged in at kerb chargers now.</summary>
         public int CarsCharging
         {
@@ -173,7 +211,8 @@ namespace OpenSkylines.Simulation.Transport
         /// one. <paramref name="sim"/> may be a rebuild of the last traffic
         /// (agents keep their ids) or new traffic altogether.
         /// </summary>
-        public void Rebuild(TrafficSim sim, IReadOnlyList<(long key, TransportFacility facility)> carParks, TransportRules rules)
+        public void Rebuild(TrafficSim sim, IReadOnlyList<(long key, TransportFacility facility)> carParks, TransportRules rules,
+            IReadOnlyList<BuildingBays> buildings = null)
         {
             if (m_Sim != null)
             {
@@ -183,10 +222,16 @@ namespace OpenSkylines.Simulation.Transport
             bool sameTraffic = sim != null && (sim == m_Sim || sim.Predecessor == m_Sim);
             m_Rules = rules ?? TransportRules.Default();
             ChargingGrid.Live = sim != null;
+
+            // The same traffic (only buildings or car parks changed): the lanes are the same, so is the locator.
+            if (sim == null || sim != m_Sim || m_Locator == null)
+            {
+                m_Locator = sim == null ? null : new LaneLocator(sim.Network);
+            }
+
             m_Sim = sim;
-            m_Locator = sim == null ? null : new LaneLocator(sim.Network);
             ParkingSupply old = Supply;
-            Supply = Build(sim?.Network, m_Locator, carParks, rules);
+            Supply = Build(sim?.Network, m_Locator, carParks, rules, buildings);
             if (m_SavedParked != null && sim != null)
             {
                 // A loaded game: the parked cars go back to the places they were saved in.
@@ -240,8 +285,18 @@ namespace OpenSkylines.Simulation.Transport
             }
         }
 
-        /// <summary>The kerbs of a traffic network's parking lanes, in stretches, and the car parks, with where each is reached.</summary>
-        public static ParkingSupply Build(TrafficNetwork network, LaneLocator locator, IReadOnlyList<(long key, TransportFacility facility)> carParks, TransportRules rules)
+        /// <summary>How far from a building's entrance (the front of its plot) its driveway may meet a road, and its door a sidewalk, metres.</summary>
+        public const float BuildingDriveReach = 30f;
+        public const float BuildingWalkReach = 40f;
+
+        /// <summary>
+        /// The kerbs of a traffic network's parking lanes, in stretches, the car
+        /// parks and the buildings' yards and basements (private: see
+        /// <see cref="ParkingPlace.Private"/>), with where each is reached.
+        /// <paramref name="buildings"/> are added in the order given (persistent id order keeps it the same on every run).
+        /// </summary>
+        public static ParkingSupply Build(TrafficNetwork network, LaneLocator locator, IReadOnlyList<(long key, TransportFacility facility)> carParks, TransportRules rules,
+            IReadOnlyList<BuildingBays> buildings = null)
         {
             var supply = new ParkingSupply();
             if (network == null)
@@ -318,6 +373,24 @@ namespace OpenSkylines.Simulation.Transport
                 place.Municipal = rules.ParkingOwner == TransportOwner.Municipal;
                 place.FeePerHourCents = rules.ParkingFeePerHourCents;
                 Locate(place, locator, entrance, TransportEditor.EntranceReach, 60f);
+            }
+
+            if (buildings != null)
+            {
+                foreach (BuildingBays b in buildings)
+                {
+                    (ParkingPlace yard, ParkingPlace basement) = supply.AddBuilding(b);
+                    var entrance = new float2((float)b.EntranceX, (float)b.EntranceZ);
+                    if (yard != null)
+                    {
+                        Locate(yard, locator, entrance, BuildingDriveReach, BuildingWalkReach);
+                    }
+
+                    if (basement != null)
+                    {
+                        Locate(basement, locator, entrance, BuildingDriveReach, BuildingWalkReach);
+                    }
+                }
             }
 
             return supply;
@@ -427,7 +500,7 @@ namespace OpenSkylines.Simulation.Transport
             // The nearest free bay may be on the far side of the road with no way to turn round: try the next ones.
             for (int attempt = 0; attempt < MaxBayAttempts && agent < 0; attempt++)
             {
-                place = Supply.Nearest(to.x, to.y, MaxWalkMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General && !tried.Contains(p.Key));
+                place = Supply.Nearest(to.x, to.y, MaxWalkMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General && !p.Private && !tried.Contains(p.Key));
                 if (place == null)
                 {
                     break;

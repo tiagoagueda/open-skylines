@@ -22,6 +22,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lowpoly import Mesh, write_glb  # noqa: E402
+from asset_dates import date_lines  # noqa: E402
 
 PACKAGE_ID = "core.europe-starter"
 PACKAGE_VERSION = "1.1.0"
@@ -953,7 +954,7 @@ def asset_toml(a, lo, hi):
         f"depth_m = {num(depth)}",
         f"height_m = {num(height)}",
         f"storeys = {a['storeys']}",
-    ] + ([f"icon = {quote(ICONS[a['id']])}"] if a["id"] in ICONS else []) + [
+    ] + ([f"icon = {quote(ICONS[a['id']])}"] if a["id"] in ICONS else []) + date_lines(a["id"]) + [
         "",
         "[capacity]",
         f"households = {a['households']}",

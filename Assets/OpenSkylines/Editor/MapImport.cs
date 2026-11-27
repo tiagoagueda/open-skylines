@@ -25,7 +25,14 @@ namespace OpenSkylines.Editor
     ///     -osimport-cell   8                metres between samples (optional)
     ///     -osimport-osm    file.osm         OpenStreetMap water to carve in (optional; Overpass XML with geometry)
     ///     -osimport-landuse file.osm        OpenStreetMap land use to seed the land-use plan and the geology hints (optional)
-    ///     -osimport-tide   3.6              spring tide range in metres (optional; by default the
+    ///     -osimport-boundary file.osm       OpenStreetMap administrative boundaries for the municipality and its
+    ///                                       neighbours (optional; Overpass XML with geometry, see AdminBoundaries.OverpassQuery)
+    ///     -osimport-buildings a.osm,b.osm   OpenStreetMap buildings to stand on the map in a new game (optional;
+    ///                                       Overpass XML with geometry, see OsmBuildings.OverpassQuery)
+    ///     -osimport-plots a.osm,b.json      land parcels to lay plots on (optional; OSM files from RealPlots.OverpassQuery,
+    ///                                       or cadastre GeoJSON such as an Etalab cadastre-*-parcelles.json)
+    ///     -osimport-plots-licence "Plots: ..." the attribution the cadastre's licence asks for (optional)
+    ///     -osimport-tide   3.6             spring tide range in metres (optional; by default the
     ///                                       tide comes from the shipped EOT20 table for the nearest coast)
     /// </summary>
     public static class MapImport
@@ -87,7 +94,23 @@ namespace OpenSkylines.Editor
                         lastPercent = percent;
                         Debug.Log($"OpenSkylines: import {percent}%");
                     }
-                }, osm, Arg("-osimport-landuse"), tide);
+                }, osm, Arg("-osimport-landuse"), tide, Arg("-osimport-boundary"));
+                if (Arg("-osimport-buildings") is string buildings)
+                {
+                    var definition = Core.Terrain.MapDefinition.Create((float)size[0], (float)size[1], cell);
+                    int count = Core.Terrain.Import.OsmBuildings.Convert(buildings.Split(','), output, centre[0], centre[1],
+                        definition.Min.x, definition.Min.y, definition.Max.x, definition.Max.y);
+                    Debug.Log($"OpenSkylines: {count} buildings");
+                }
+
+                if (Arg("-osimport-plots") is string plots)
+                {
+                    var definition = Core.Terrain.MapDefinition.Create((float)size[0], (float)size[1], cell);
+                    int count = Core.Terrain.Import.RealPlots.Convert(plots.Split(','), output, centre[0], centre[1],
+                        definition.Min.x, definition.Min.y, definition.Max.x, definition.Max.y, Arg("-osimport-plots-licence") is string licence ? new[] { licence } : null);
+                    Debug.Log($"OpenSkylines: {count} plots");
+                }
+
                 Debug.Log($"OpenSkylines: imported '{name}' to {output} in {watch.Elapsed.TotalSeconds:0.0} s");
             }
             catch (Exception e)

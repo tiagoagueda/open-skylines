@@ -12,6 +12,7 @@ depth_m = 36.3
 height_m = 18.0
 storeys = 3
 icon = "scale"
+available = "1800"
 
 [capacity]
 households = 0

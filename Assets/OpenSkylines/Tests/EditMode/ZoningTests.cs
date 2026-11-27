@@ -475,6 +475,104 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void SomeBuildingsAreLShapedWithTheirNumbersScaled()
+        {
+            ZoneRules zone = Blocks();
+            var construction = new ConstructionRules();
+            int shaped = 0;
+            for (uint seed = 1; seed < 60; seed++)
+            {
+                var random = new Unity.Mathematics.Random(seed);
+                Plot plot = PlotOf(20f, 30f, 2);
+                Assert.That(BuildingGenerator.TryGenerate(plot, zone, construction, ref random, out Building b), Is.True);
+                Building before = b;
+                FootprintOutline outline = BuildingGenerator.Shape(ref b, plot, zone, construction);
+                if (outline == null)
+                {
+                    Assert.That(b.FloorArea, Is.EqualTo(before.FloorArea), "a rectangle stays as it was");
+                    continue;
+                }
+
+                shaped++;
+                Assert.That(outline.HasHoles, Is.False, "no room for a courtyard on this plot");
+                Assert.That(outline.Area, Is.LessThan(before.Footprint.Area));
+                Assert.That(b.FloorArea, Is.EqualTo(before.FloorArea * outline.Area / before.Footprint.Area).Within(0.5f));
+                Assert.That(b.ParkingSurface + b.ParkingUnderground, Is.GreaterThanOrEqualTo(b.ParkingRequired));
+                Assert.That(b.BasementArea, Is.EqualTo(outline.Area * b.BasementLevels).Within(0.5f));
+                float[] ring = outline.Ring(0);
+                for (int i = 0; i + 1 < ring.Length; i += 2)
+                {
+                    Assert.That(b.Footprint.Contains(new float2(ring[i], ring[i + 1]), 0.01f), Is.True, "the outline stays in its footprint");
+                }
+
+                // The same building gets the same shape every time.
+                FootprintOutline again = BuildingGenerator.Shape(ref before, plot, zone, construction);
+                Assert.That(again.Area, Is.EqualTo(outline.Area));
+            }
+
+            Assert.That(shaped, Is.InRange(5, 40), "about a third are Ls");
+        }
+
+        [Test]
+        public void BigBlocksOnDeepPlotsGoRoundACourtyard()
+        {
+            ZoneRules zone = Blocks();
+            var construction = new ConstructionRules();
+            int yards = 0;
+            for (uint seed = 1; seed < 40; seed++)
+            {
+                var random = new Unity.Mathematics.Random(seed);
+                Plot plot = PlotOf(50f, 50f, 2);
+                if (!BuildingGenerator.TryGenerate(plot, zone, construction, ref random, out Building b)) continue;
+                FootprintOutline outline = BuildingGenerator.Shape(ref b, plot, zone, construction);
+                if (outline == null || !outline.HasHoles) continue;
+                yards++;
+                Assert.That(outline.Contains(b.Footprint.Centre.x, b.Footprint.Centre.y), Is.False, "the yard is open");
+                Assert.That(b.Footprint.HalfSize.y * 2f, Is.EqualTo(50f - zone.FrontSetback - zone.RearSetback).Within(0.01f), "back to the rear setback");
+                Assert.That(outline.Area, Is.LessThanOrEqualTo(zone.MaxSiteCoverage * plot.Area.Area + 0.5f));
+                Assert.That(b.FloorArea, Is.LessThanOrEqualTo(zone.MaxFloorAreaRatio * plot.Area.Area + 0.5f));
+                Assert.That(b.ParkingSurface + b.ParkingUnderground, Is.GreaterThanOrEqualTo(b.ParkingRequired));
+            }
+
+            Assert.That(yards, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void OutlinesAreSavedWithTheirBuildings()
+        {
+            FootprintOutline yard = FootprintOutline.Courtyard(100f, 50f, 0f, 1f, 20f, 15f, 8f, 5f);
+            List<Core.Saving.SaveChunk> chunks;
+            using (var a = new World("Zoning test"))
+            {
+                EntityManager em = a.EntityManager;
+                Entity plain = em.CreateEntity(typeof(Building));
+                em.SetComponentData(plain, new Building { Footprint = new Rect2(new float2(0f, 0f), new float2(0f, 1f), new float2(5f, 5f)), Floors = 1 });
+                Entity shaped = em.CreateEntity(typeof(Building));
+                em.SetComponentData(shaped, new Building { Footprint = new Rect2(new float2(100f, 50f), new float2(0f, 1f), new float2(20f, 15f)), Floors = 4 });
+                BuildingOutlines.Attach(em, shaped, yard);
+                chunks = Core.Saving.WorldSaver.Capture(em, new Core.Saving.SaveSection[] { new BuildingSaveSection() }, new List<string>());
+            }
+
+            using var b = new World("Zoning test");
+            Core.Saving.WorldSaver.Restore(b.EntityManager, chunks, new Core.Saving.SaveSection[] { new BuildingSaveSection() }, new List<string>());
+            using EntityQuery query = b.EntityManager.CreateEntityQuery(typeof(Building));
+            using NativeArray<Entity> loaded = query.ToEntityArray(Allocator.Temp);
+            Assert.That(loaded.Length, Is.EqualTo(2));
+            int withOutline = 0;
+            foreach (Entity e in loaded)
+            {
+                FootprintOutline outline = BuildingOutlines.Of(b.EntityManager, e);
+                if (outline == null) continue;
+                withOutline++;
+                Assert.That(outline.RingCount, Is.EqualTo(2));
+                Assert.That(outline.IsHole(1), Is.True);
+                Assert.That(outline.Area, Is.EqualTo(yard.Area));
+            }
+
+            Assert.That(withOutline, Is.EqualTo(1), "a rectangle has no outline");
+        }
+
+        [Test]
         public void NothingIsBuiltWhereTheZoneForbidsIt()
         {
             var random = new Unity.Mathematics.Random(3);

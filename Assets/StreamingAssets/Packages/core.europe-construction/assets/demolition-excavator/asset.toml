@@ -12,6 +12,7 @@ depth_m = 13.0
 height_m = 21.07
 storeys = 1
 icon = "hammer"
+available = "1985"
 
 [capacity]
 households = 0

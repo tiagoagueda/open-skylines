@@ -12,6 +12,7 @@ depth_m = 85.48
 height_m = 64.8
 storeys = 1
 icon = "package"
+available = "1959"
 
 [capacity]
 households = 0

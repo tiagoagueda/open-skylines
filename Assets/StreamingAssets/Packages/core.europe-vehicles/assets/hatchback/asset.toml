@@ -11,6 +11,7 @@ width_m = 1.79
 depth_m = 4.08
 height_m = 1.46
 storeys = 1
+available = "1965"
 
 [vehicle]
 mode = "road"

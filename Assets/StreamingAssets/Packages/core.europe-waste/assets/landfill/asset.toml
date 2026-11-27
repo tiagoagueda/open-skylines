@@ -12,6 +12,7 @@ depth_m = 72.14
 height_m = 9.4
 storeys = 2
 icon = "mountain"
+available = "1980"
 
 [capacity]
 households = 0

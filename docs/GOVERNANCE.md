@@ -216,6 +216,11 @@ For other systems:
 | A command that is the rules' doing | `CommandQueue.EnqueueFromRules(command)` |
 | The next game in co-op | `GovernanceSession.NextVacancies = VacancyPolicy.Ai` (the lobby, when it exists) |
 
-Not built yet: territory (a parish president acting only in their parish), assigning
+The municipality's own territory exists (the governed municipality and its
+neighbours, [MAPS.md](MAPS.md#municipality-boundary-and-territory)): outside
+the scenario editor, zoning, the land-use plan and districts change only
+inside it.
+
+Not built yet: sub-municipal territory (a parish president acting only in their parish), assigning
 elected sub-municipal offices to players, the AI acting in offices it runs,
 and public disagreement inside the team.

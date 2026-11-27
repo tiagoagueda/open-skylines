@@ -978,3 +978,25 @@
 .os-root .os-tab-view .unity-tab__header-underline { display: none; }
 .os-root .os-tab-view .unity-tab__header.os-selected { background-color: var(--os-on-dark); border-color: var(--os-on); }
 .os-root .os-tab-view .unity-tab__header.os-selected .unity-tab__header-label { color: #CFF5EA; }
+
+/* Tutorials (TutorialHud, docs/TUTORIALS.md): the step panel, bottom left above the toolbar,
+   and what a step lights up on the HUD (toolbar buttons, submenu options, panels). */
+.os-tutorial {
+    position: absolute;
+    left: 10px;
+    bottom: 110px;
+    width: 380px;
+    padding: 10px 12px;
+    border-color: var(--os-accent);
+}
+.os-tutorial-title { -unity-font-style: bold; font-size: 15px; color: var(--os-accent); }
+.os-tutorial-text { white-space: normal; margin-top: 6px; margin-bottom: 6px; }
+.os-tutorial-buttons { margin-top: 8px; align-items: center; }
+.os-root .os-highlight { border-width: 2px; border-color: var(--os-accent); }
+.os-root .unity-button.os-highlight,
+.os-root .unity-button.os-tool.os-highlight,
+.os-root .unity-button.os-icon-button.os-highlight {
+    border-width: 2px;
+    border-color: var(--os-accent);
+    background-color: var(--os-accent-dark);
+}

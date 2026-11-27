@@ -158,8 +158,8 @@ namespace OpenSkylines.Commands
         public static readonly IReadOnlyCollection<string> Ungoverned = new HashSet<string>
         {
             "AddRandomTripsCommand", "AddStubHomesAndJobsCommand", "AdvanceCalendarCommand", "AdvanceConstructionCommand",
-            "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand",
-            "PostNotificationCommand", "SetTrafficDetailCommand", "SettleHouseholdsCommand", "StartEconomyDemoCommand",
+            "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand", "PaintTerritoryCommand",
+            "PostNotificationCommand", "SetTrafficDetailCommand", "SetTrafficViewCommand", "SettleHouseholdsCommand", "SettleCensusCommand", "ImportOsmBuildingsCommand", "StartEconomyDemoCommand",
             "StartTrafficDemoCommand", "UnlockFeatureCommand", "PlayOnAfterScenarioCommand",
             "AppointCommand", "DismissCommand", "DelegateCommand", "ResignCommand",
         };

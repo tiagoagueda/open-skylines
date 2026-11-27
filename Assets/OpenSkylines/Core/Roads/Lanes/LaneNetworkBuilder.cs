@@ -18,7 +18,7 @@ using Unity.Mathematics;
 namespace OpenSkylines.Core.Roads.Lanes
 {
     /// <summary>Builds a <see cref="LaneNetwork"/> from a <see cref="NetworkInput"/>. Pure and deterministic.</summary>
-    public static class LaneNetworkBuilder
+    public static partial class LaneNetworkBuilder
     {
         /// <summary>Turn angle below which a movement counts as straight on, in degrees (A/B Street: 30).</summary>
         public const float StraightDegrees = 30f;
@@ -51,6 +51,7 @@ namespace OpenSkylines.Core.Roads.Lanes
         {
             var lanes = new List<NetLane>();
             var segmentStart = new int[input.Segments.Count + 1];
+            List<ArmInfo>[] sketch = SketchArms(input);
 
             // ---------------------------------------------------------------- lanes
             for (int s = 0; s < input.Segments.Count; s++)
@@ -106,8 +107,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                         CurveSpeed = spec.Type.IsTrack() ? float.PositiveInfinity : curveSpeed,
                         FromJunction = backward ? seg.End : seg.Start,
                         ToJunction = backward ? seg.Start : seg.End,
+                        PocketParent = -1,
                     });
                 }
+
+                // Turn pockets before its junctions, after the segment's own lanes (LaneNetworkBuilder.Pockets.cs).
+                AddPockets(input, s, sketch, lanes, segmentStart[s]);
             }
 
             segmentStart[input.Segments.Count] = lanes.Count;
@@ -294,6 +299,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                 arm.LanesAway.Add(segmentStart[s] + (atStart ? k : count - 1 - k));
             }
 
+            InsertPockets(arm, atStart ? seg.Start : seg.End, segmentStart[s], segmentStart[s] + count, segmentStart[s + 1], lanes);
+
             list.Add(arm);
         }
 
@@ -439,6 +446,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                     }
                 }
             }
+
+            // A turn pocket takes the turns across the oncoming traffic from the lanes beside it.
+            SplitForPockets(all, lanes, node);
 
             // Lane markings first, then no merging left and right turns; keep the result only if it orphans no lane.
             var filtered = all.FindAll(t => PermittedByLane(lanes[t.turn.From], t.turn.Type));

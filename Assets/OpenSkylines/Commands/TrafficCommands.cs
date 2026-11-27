@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Assets;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Traffic;
@@ -210,6 +211,28 @@ namespace OpenSkylines.Commands
         }
 
         public void Apply(EntityManager entityManager, ulong tick) => TrafficSystem.Of(entityManager.World)?.SetDetail(Mode, Area);
+    }
+
+    /// <summary>
+    /// What one player's cameras look at, for <see cref="DetailMode.Views"/>: up to
+    /// <see cref="DetailViews.MaxRectsPerViewer"/> rectangles, snapped
+    /// (<see cref="DetailViews.Snap"/>); none clears them. Sent by
+    /// <c>TrafficDetailFollower</c> when the views change, never read from a camera
+    /// inside the simulation, so every machine and every replay details the same lanes.
+    /// The issuer is the viewer, so each player only moves their own views.
+    /// </summary>
+    public sealed class SetTrafficViewCommand : ISimCommand, IIssuedCommand
+    {
+        public readonly DetailRect[] Rects;
+
+        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        public SetTrafficViewCommand(DetailRect[] rects)
+        {
+            Rects = rects ?? System.Array.Empty<DetailRect>();
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => TrafficSystem.Of(entityManager.World)?.SetView(Issuer, Rects);
     }
 
     /// <summary>Ends the demo grid, or empties the roads of traffic: traffic starts over on the player's roads.</summary>

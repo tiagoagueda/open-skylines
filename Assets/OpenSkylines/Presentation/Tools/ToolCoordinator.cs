@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -15,13 +14,13 @@ namespace OpenSkylines.Presentation.Tools
 
         /// <summary>
         /// Set by the game UI: whether a screen position (origin bottom left) is
-        /// over one of its panels. Tools ignore clicks there, as for IMGUI panels.
+        /// over one of its panels. Tools ignore clicks there.
         /// </summary>
         public static Func<Vector2, bool> PointerOverUi;
 
         /// <summary>
-        /// True when the game UI shows the tool buttons, so tools hide their
-        /// IMGUI stand-in toolbars.
+        /// True while the game UI (the HUD) is up. It shows the tool buttons and
+        /// each tool's hint; tools draw no IMGUI of their own.
         /// </summary>
         public static bool GameUiShowsToolbar;
 
@@ -38,31 +37,12 @@ namespace OpenSkylines.Presentation.Tools
         public static bool PlainKeys(Keyboard keyboard) =>
             keyboard != null && !keyboard.ctrlKey.isPressed && !keyboard.altKey.isPressed;
 
-        static readonly Dictionary<object, Rect> s_Panels = new Dictionary<object, Rect>();
-
         public static void Activate(object tool) => Activated?.Invoke(tool);
-
-        /// <summary>Records where a tool's panel is, in GUI coordinates (origin top left).</summary>
-        public static void SetPanel(object owner, Rect rect) => s_Panels[owner] = rect;
 
         /// <summary>Whether a screen position (origin bottom left, as the Input System reports it) is over a panel.</summary>
         public static bool IsOverPanel(Vector2 screen)
         {
-            if (PointerOverUi != null && PointerOverUi(screen))
-            {
-                return true;
-            }
-
-            var gui = new Vector2(screen.x, Screen.height - screen.y);
-            foreach (Rect rect in s_Panels.Values)
-            {
-                if (rect.Contains(gui))
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            return PointerOverUi != null && PointerOverUi(screen);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -72,7 +52,6 @@ namespace OpenSkylines.Presentation.Tools
             PointerOverUi = null;
             GameUiShowsToolbar = false;
             TextInputActive = false;
-            s_Panels.Clear();
         }
     }
 }

@@ -12,6 +12,7 @@ depth_m = 10.0
 height_m = 0.07
 storeys = 1
 icon = "layout-grid"
+available = "1849"
 
 [capacity]
 households = 0

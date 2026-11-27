@@ -12,6 +12,7 @@ depth_m = 1.64
 height_m = 0.77
 storeys = 1
 icon = "utensils"
+available = "1950"
 
 [capacity]
 households = 0

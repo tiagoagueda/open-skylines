@@ -21,8 +21,9 @@ namespace OpenSkylines.UI
     /// its premises and who works there, its utilities (an outage told from a
     /// building never connected), broadband, the land-use plan where it
     /// stands and what its surroundings do to the people in it.
-    /// Households are not matched to buildings yet: they live in stand-in
-    /// homes (<see cref="StubHousingMarket"/>), so the panel says so.
+    /// Its residents, each a link to the household panel
+    /// (<see cref="HouseholdInspector.Residents"/>); while households live in
+    /// stand-in homes (<see cref="StubHousingMarket"/>) the panel says so.
     /// </summary>
     public sealed class BuildingInspector : IInspector
     {
@@ -45,11 +46,18 @@ namespace OpenSkylines.UI
             {
                 Building b = buildings[i];
                 Rect2 f = b.Footprint;
-                float t = InspectMaths.RayBox(o.x, o.y, o.z, d.x, d.y, d.z, f.Centre.x, f.Centre.y, f.Forward.x, f.Forward.y,
-                    f.HalfSize.x, f.HalfSize.y, b.GroundLevel, b.GroundLevel + math.max(b.Height, MinPickHeight));
+                float top = b.GroundLevel + math.max(b.Height, MinPickHeight);
+                // A real outline (issue #263): the prism on it, so a courtyard or the yard of an L picks what is behind.
+                FootprintOutline outline = BuildingOutlines.Of(em, entities[i]);
+                bool finished = !em.HasComponent<UnderConstruction>(entities[i]) && !em.HasComponent<UnderDemolition>(entities[i]);
+                if (!finished) outline = null; // sites are drawn on the footprint rectangle
+                float t = outline != null
+                    ? InspectMaths.RayPrism(o.x, o.y, o.z, d.x, d.y, d.z, outline, b.GroundLevel, top)
+                    : InspectMaths.RayBox(o.x, o.y, o.z, d.x, d.y, d.z, f.Centre.x, f.Centre.y, f.Forward.x, f.Forward.y,
+                        f.HalfSize.x, f.HalfSize.y, b.GroundLevel, top);
 
                 // Missed the walls (a low site seen from above): the footprint under the cursor still counts.
-                if (t == InspectMaths.Miss && f.Contains(new float2(groundPoint.x, groundPoint.z)))
+                if (t == InspectMaths.Miss && outline == null && f.Contains(new float2(groundPoint.x, groundPoint.z)))
                 {
                     t = groundDistance;
                 }
@@ -144,7 +152,7 @@ namespace OpenSkylines.UI
             if (b.Homes > 0)
             {
                 view.Section(IconKind.Home, Translations.N(b.Homes, "{0} home", "{0} homes"));
-                view.Note(Translations.T("Who lives here is not known yet: households still live in stand-in homes that are not matched to buildings."));
+                HouseholdInspector.Residents(em, e, b, view);
             }
 
             if (b.Jobs <= 0 && !em.HasComponent<FirmSiteSlot>(e))

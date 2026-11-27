@@ -119,7 +119,7 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 | `zones` | Land-use groups it fits: `residential`, `commercial`, `industrial`, `mixed`, `agricultural`, `natural`, `protected` (the ruleset groups; a test keeps them in step) |
 | `placement` | Optional, for growables in zones of attached buildings (no side gap): where in a row it goes, left and right as seen from the street. `middle` (party walls both sides), `end-left`, `end-right` (the last of a row, its gable windowed on that side), `corner-left`, `corner-right` (a corner building, its second street front on that side). Empty: anywhere, detached or attached. Detached zones grow only models without one |
 | `traffic_side` | Optional: `right` or `left` for an asset made for one road traffic side (a bus with its doors on the kerb side); its counterpart is the same id with or without `-lh` |
-| `available`, `discontinued` | Optional: when the real thing first existed (a model's launch, a building type's first one) and when it stopped being made or built. A year, a year and month, or an ISO date, as a string: `"1966"`, `"1966-08"` or `"1966-08-06"` (a bare year `1966` is read too; the editor writes strings). Years have four digits. Only as precise as you know it: dates are compared at the precision both share, so `"1966"` and `"1966-08"` count as the same. Leave `discontinued` out while it is still made. The game does not use them yet to gate construction |
+| `available`, `discontinued` | Optional: when the real thing first existed (a model's launch, a building type's first one) and when it stopped being made or built. A year, a year and month, or an ISO date, as a string: `"1966"`, `"1966-08"` or `"1966-08-06"` (a bare year `1966` is read too; the editor writes strings). Years have four digits. Only as precise as you know it: dates are compared at the precision both share, so `"1966"` and `"1966-08"` count as the same. Leave `discontinued` out while it is still made. The game calendar gates growth, the pickers and orders by them (see "Dates" under "In the game") |
 | `model_units` | `m`, `cm`, `mm`, `in` or `ft`: what the file was made in. Converted to metres once, at load |
 | `width_m`, `depth_m`, `height_m` | Measured from the model; height is above ground |
 | `capacity` | Households, jobs, and visitors or places at once (shoppers, pupils, beds) |
@@ -428,8 +428,9 @@ a building on a plot, it first looks for a model that fits:
 Among the models that fit, one is picked from the plot's random stream, so
 the same plot, world seed and packages give the same building on every
 machine. The building gets the model's homes, jobs and basement levels,
-faces the street (the model's +Z towards the road) and stands on the
-highest corner of its footprint, with a plinth down a slope. When no model
+faces the street (the model's +Z towards the road) and stands at the
+street's level, with a plinth or stepped base down a slope (see "Slopes" in
+[design/LAND.md](design/LAND.md)). When no model
 fits, a building is generated as before.
 
 **Props and trees are placed by hand** with the props tool (toolbar button
@@ -445,6 +446,36 @@ the package keeps them, hidden, until it is back.
 lane space the agent takes (its length, plus 10 % and 0.5 m), picked from the
 agent's id, so a car looks the same for its whole trip; the front of the
 model is at the front of the agent.
+
+**Dates: the calendar gates what can be built and ordered**
+(`AssetAvailability`). On a game date an asset is offered only when its
+`available` date has come and its `discontinued` date has not. Dates
+compare at the precision both share: `available = "1966"` is offered from
+1 January 1966, `"1966-08"` from 1 August; `discontinued = "1990"` is no
+longer offered from 1 January 1990. An asset without dates is always
+offered. The calendar gates:
+
+- zoned growth: only offered models grow on new plots (filtered once a day);
+  plot widths are still laid out from every model, so the plots of a street
+  do not move when a model comes or goes;
+- the props menu (and its first prop), the prop presets of parallel strands,
+  the `prop` console command and `PlaceAssetsCommand` itself, which refuses
+  an asset not offered today (`Placed = -4`); so a new game on a real map
+  started before a landmark existed does not place it;
+- vehicle orders: a line's vehicle cards list only types whose model (and
+  middle cars' model) is offered, besides the one it runs; choosing another
+  type, a new line's first vehicle and ordering more vehicles of a model no
+  longer made are refused (`TransitVehicleCatalog.Offered`, `TransportEditor`).
+
+What already stands or runs stays: buildings, placed props and vehicles are
+never removed or changed by their dates, and a line keeps its discontinued
+vehicles until the player picks another. Traffic still draws every vehicle
+model of its role (households' cars are not ordered by the player).
+Overrides (a scenario, a cheat, a policy, a mod; issue #83) plug in as
+`IAssetDateRule`s with `AssetAvailability.AddRule`: the first rule with a
+say (`Allow` or `Deny`) decides, else the dates do. Rules must judge from the
+asset and the date alone, so every machine agrees; who may add them, and
+clearing them when a game ends, is #83's.
 
 **For other systems** (car parks, depots, stations): `AssetModels.Draw(fullId
 or key, position, yaw)` draws any asset's model for the frame and returns
@@ -479,6 +510,35 @@ to pack with errors, and the game can run it when loading packages.
 | `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers, cargo or other figures | |
 | `vehicle-capacity`, `vehicle-performance`, `vehicle-energy`, `vehicle-costs` | Implausible or inconsistent vehicle figures (see "Vehicles" above); a source the mode cannot use or a hybrid without a second source is an error | |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
+
+## The base packs' dates
+
+Every building and vehicle in the `core.europe-*` packs has an `available`
+date, and the styles and vehicles no longer made a `discontinued` one. The
+generators share one table, `Tools/assets/asset_dates.py`, so regenerating a
+pack keeps them; change the dates there, not in asset.toml. Nothing in the
+packs copies a real make or model, so each date is that of the kind of
+thing: the first 100 % low-floor tram (1990), battery midibuses (2013),
+cross-laminated timber flats (2009), Haussmann blocks (1853 to 1914),
+Georgian townhouses (1714 to 1837), two-axle trolley-pole trams (1895 to
+1930). Years only. Trees, people, ponds, plain paving, benches and
+fountains have none.
+
+The default start, 1 January 2026, must leave a sensible set:
+`BasePackDatesTests` checks that every building and vehicle has a date, that
+nothing is still to come on that day, that every zone still grows at least
+four models, that every place in a row (`placement`) is still filled, and that
+every vehicle role can be bought for either traffic side. So only styles that
+are truly gone are discontinued, and only where a current one takes their
+place: brick terraces stay current because they are the rows' only ends left
+once Flemish gables go. Landmarks and services are never discontinued (a city
+has them as it finds them), and the metre-gauge hill tram has no end date, as
+it is the only vehicle for those lines. Discontinued on the default start:
+canal houses, Georgian townhouses, Haussmann and Gründerzeit perimeter
+blocks, Flemish gabled terraces, Victorian terraced houses, corner pubs,
+1930s semis, prefabricated slab blocks, iron market halls, sawtooth and
+chimneyed factories, harbour warehouses, and the heritage tram and
+streetcar.
 
 ## The base game's starter assets
 
@@ -558,10 +618,10 @@ across Europe and none a copy of a real building:
 
 - **Homes:** semi-detached houses, Alpine chalet, Dutch and Belgian brick
   row houses, Georgian townhouse, Mediterranean balcony block
-  (polykatoikia), post-war residential tower (16 storeys), modern timber
-  apartments, grand boulevard block with a mansard, and a whole courtyard
-  block of 96 flats.
-- **Shops:** corner café, newspaper kiosk, petrol station (tanks below the
+  (polykatoikia), post-war residential tower (10 storeys), modern timber
+  apartments, grand boulevard block with a mansard, and a courtyard block
+  of 60 flats.
+- **Shops:** corner café (town centres), petrol station (tanks below the
   forecourt), market hall, department store, city hotel.
 - **Offices:** small office building, business park offices, a 23-storey
   office tower.
@@ -572,11 +632,26 @@ across Europe and none a copy of a real building:
   station, police station, town hall, public library, sports hall; and a
   parish church (`landmark`).
 - **Street and park:** fountain, playground, picnic table, planter, traffic
-  signal, statue, hedge; trees: English oak, lime, olive, Canary Island date
-  palm, Lombardy poplar.
+  signal, statue, newspaper kiosk, hedge; trees: English oak, lime, olive,
+  Canary Island date palm, Lombardy poplar.
 
-Each built-up zone has small and large models (from a kiosk or a workshop
-to a courtyard block or a warehouse), so a plot of any size finds one.
+Each built-up zone has small and large models (from a small office or a
+workshop to a courtyard block or a warehouse), so a plot of any size finds
+one. Every model grows on some plot of each zone group it lists under the
+default ruleset: the script runs the game's fit test (`PackBuildings.TryFit`
+with parking, as `europe_workplaces.py` does) over every plot size, plus
+attached plots cut to the model's width, refuses to write a model that fits
+none, and `--list` prints the share of plot sizes each one grows on.
+`EuropeCityPackTests` checks the size limits again. That is why the models
+were cut down to what the zones allow (issue #30): wider than 20 m never
+grows in a town centre (`mixed` plots are 8 to 20 m), wider than 40 m or
+taller than 25 m never in `commercial`, a model using less than a quarter
+of the floor area a plot allows never grows on it (so the kiosk is street
+furniture and the workshop has an upper floor), and farmland lets a
+building cover only 5 % of its plot. One exception remains: the 23-storey
+office tower fits no zone of the default rules (none allows a mainly office
+building over 25 m), so it does not grow until a high-rise business zone
+exists.
 
 `core.europe-construction` is the **site kit**: site cabin, portable
 toilet, skip, tracked excavator, long-reach demolition excavator, concrete
@@ -962,6 +1037,7 @@ achievement that allows asset packages.
 | --- | --- |
 | `Core/Assets/AssetDefinition.cs` | The schema, `Parse`, `ToToml`, `ReadAll(package)` |
 | `Core/Assets/AssetCatalog.cs` | The assets of a game's packages, keys and lookups |
+| `Core/Assets/AssetAvailability.cs` | What the calendar offers on a date (`available`, `discontinued`), and the hook for override rules |
 | `Core/Zoning/PackBuildings.cs` | Which models fit a plot, and the building they make |
 | `Simulation/Assets/PlacedAssets.cs` | Hand-placed props: component, add and remove, save section |
 | `Commands/AssetCommands.cs` | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand` |
@@ -983,6 +1059,7 @@ achievement that allows asset packages.
 | `Tests/EditMode/AssetEditorTests.cs` | Schema, measuring, checks and packing |
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
 | `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check and have plausible figures |
+| `Tests/EditMode/BasePackDatesTests.cs` | The base packs' dates leave every zone, row place and vehicle role offered on the default start date |
 | `Tests/EditMode/VehicleSpecTests.cs` | Vehicle tables, defaults, checks and the ageing arithmetic |
 | `Tests/EditMode/EuropeCityPackTests.cs` | The city assets and the site kit pass every check |
 | `Core/Zoning/SiteStages.cs` | The stages of building and demolition sites |

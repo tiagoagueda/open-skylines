@@ -6,6 +6,7 @@ using PlanInfo = OpenSkylines.Core.Terrain.Layers.LandUsePlan;
 using ZoningInfo = OpenSkylines.Core.Zoning.ZoningMap;
 using GeologyGen = OpenSkylines.Core.Geology.GeologyGenerator;
 using DistrictInfo = OpenSkylines.Core.Districts.DistrictSet;
+using TerritoryInfo = OpenSkylines.Core.Territory.TerritorySet;
 
 namespace OpenSkylines.Core.Terrain
 {
@@ -91,10 +92,50 @@ namespace OpenSkylines.Core.Terrain
                     layer = new CategoryLayer(name, Definition, factor, new UniformCategorySource());
                     m_Layers[name] = layer;
                 }
+                else if (name == TerritoryInfo.LayerName)
+                {
+                    // Not stored with the map: worked out from the outlines, or governed everywhere.
+                    ICategorySource source = Territory.HasShapes
+                        ? new TerritorySource(Territory)
+                        : new UniformCategorySource(TerritoryInfo.Governed);
+                    layer = new CategoryLayer(name, Definition, TerritoryInfo.CellFactor, source);
+                    m_Layers[name] = layer;
+                }
             }
 
             return layer;
         }
+
+        TerritoryInfo m_Territory = TerritoryInfo.Whole();
+
+        /// <summary>
+        /// The municipalities on the map: the governed one and its neighbours
+        /// (names, and for invented maps the outlines the territory layer is
+        /// worked out from). Set when the map is made or opened, before the
+        /// layer is first read; maps made before boundaries existed are governed everywhere.
+        /// </summary>
+        public TerritoryInfo Territory
+        {
+            get => m_Territory;
+            set
+            {
+                m_Territory = value ?? TerritoryInfo.Whole();
+                // A layer worked out from the old outlines goes; one read from the map's files stays.
+                if (m_Layers.TryGetValue(TerritoryInfo.LayerName, out CategoryLayer old) && !m_TerritoryFromFiles)
+                {
+                    old.Dispose();
+                    m_Layers.Remove(TerritoryInfo.LayerName);
+                }
+            }
+        }
+
+        bool m_TerritoryFromFiles;
+
+        /// <summary>
+        /// Which municipality each place is in (see <see cref="TerritoryLayer"/>):
+        /// players plan only inside the governed one. Every map has it.
+        /// </summary>
+        public CategoryLayer TerritoryCells => Layer(TerritoryInfo.LayerName);
 
         public CategoryLayer LandUsePlan => Layer(PlanInfo.LayerName);
 
@@ -153,7 +194,11 @@ namespace OpenSkylines.Core.Terrain
 
         public IEnumerable<CategoryLayer> AllLayers => m_Layers.Values;
 
-        internal void AddLayer(CategoryLayer layer) => m_Layers[layer.Name] = layer;
+        internal void AddLayer(CategoryLayer layer)
+        {
+            m_Layers[layer.Name] = layer;
+            if (layer.Name == TerritoryInfo.LayerName) m_TerritoryFromFiles = true;
+        }
 
         /// <summary>Rivers, canals and streams as centre lines with true widths and water levels (imported maps only).</summary>
         public IReadOnlyList<Import.WaterLine> WaterLines { get; internal set; } = Array.Empty<Import.WaterLine>();

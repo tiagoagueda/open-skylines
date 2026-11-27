@@ -12,6 +12,7 @@ depth_m = 1.65
 height_m = 3.1
 storeys = 1
 icon = "car-taxi-front"
+available = "1950"
 
 [capacity]
 households = 0

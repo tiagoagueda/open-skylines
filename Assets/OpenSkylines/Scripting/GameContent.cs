@@ -74,6 +74,12 @@ namespace OpenSkylines.Scripting
             Core.Assets.AssetCatalog.Use(Core.Assets.AssetCatalog.Build(resolution.LoadOrder, AssetErrors));
             foreach (string e in AssetErrors) Debug.LogWarning("OpenSkylines: " + e);
 
+            // Road and railway presets from every package (core.roads has the base game's), after the
+            // ruleset so railway presets are checked against its rules. A broken preset is left out and reported.
+            var presetErrors = new List<string>();
+            Core.Roads.Lanes.RoadPresetLoader.Load(resolution.LoadOrder, presetErrors);
+            foreach (string e in presetErrors) Debug.LogWarning("OpenSkylines: " + e);
+
             // Achievements from every package (docs/ACHIEVEMENTS.md). A broken file is left out and reported.
             var achievementErrors = new List<string>();
             Core.Achievements.AchievementCatalog.Current = Core.Achievements.AchievementCatalog.Build(resolution.LoadOrder, achievementErrors);

@@ -1,0 +1,80 @@
+# The first tutorial: a road, homes and jobs, electricity and water, and a
+# town that grows. See docs/TUTORIALS.md for the keys and the statistics
+# the conditions read.
+name = "Your first town"
+description = "Lay a few streets, zone homes and jobs, bring electricity and water, and watch the town grow."
+icon = "graduation-cap"
+order = 1
+
+[welcome]
+title = "Welcome"
+text = "This tutorial walks you through starting a town: streets, zones for homes and jobs, electricity and water. Move the camera with W, A, S and D, turn it with Q and E or by dragging with the right mouse button, and zoom with the wheel. Press Next when you are ready."
+
+[road-tool]
+title = "The road tool"
+text = "Open the Roads menu on the toolbar and pick the road (key 1)."
+highlight = "road.straight"
+tool = "road.straight"
+
+[roads]
+title = "Lay some streets"
+text = "Click where a street starts, then where it ends. Lay three streets or more, joined to each other, to make a small grid."
+highlight = "road.straight"
+condition = "roads_built >= 3"
+
+[homes]
+title = "Zone homes"
+text = "Open the Zoning menu and pick a residential zone, then paint along your streets. Houses grow only where the zone fronts a street."
+highlight = "zone:residential"
+condition = "home_zone_cells >= 40"
+
+[jobs]
+title = "Zone jobs"
+text = "People need work. Paint a zone for shops and offices or for industry along another street, a little away from the homes."
+highlight = ["zone:commercial", "zone:industrial"]
+condition = "job_zone_cells >= 20"
+
+[power-source]
+title = "Electricity"
+text = "Open the Electricity menu and place a connection to the national grid (or a power plant) close to your streets."
+highlight = ["power.connection", "power.plant"]
+condition = "power_facilities >= 1"
+
+[power-lines]
+title = "Power to the streets"
+text = "Buildings take electricity from cables under the street they front. Pick the power cable under roads and click your streets, starting from the one nearest the connection."
+highlight = ["power.road", "power.overhead"]
+condition = "power_lines >= 1"
+
+[water-source]
+title = "Water"
+text = "Open the Water menu and place a water source: an intake by a river or lake, or a well."
+highlight = "water.source"
+condition = "water_facilities >= 1"
+
+[water-mains]
+title = "Water to the streets"
+text = "Lay water mains under your streets, as you did with the cables, so every building can be connected."
+highlight = ["water.road", "water.main"]
+condition = "water_mains >= 1"
+
+[time]
+title = "Let time run"
+text = "Builders arrive once a zone has a street, power and water. Make time pass faster with the speed button and wait for the first building to be finished."
+highlight = "speed"
+condition = "buildings >= 1"
+
+[served]
+title = "Check the services"
+text = "The overlays show which buildings have electricity and water. A building that has neither is not connected to the mains under its street."
+highlight = "overlays"
+condition = "powered_buildings >= 1 and watered_buildings >= 1"
+
+[grow]
+title = "Watch the town grow"
+text = "People move in as homes are finished, and look for work in your shops and industry. Wait for a population of 50."
+condition = "population >= 50"
+
+[done]
+title = "Well done"
+text = "You have a town. From here, add more streets and zones, keep an eye on the budget, and open the other menus to see what else you can build. Press Next to finish."

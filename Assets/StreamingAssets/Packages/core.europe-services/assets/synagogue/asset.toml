@@ -12,6 +12,7 @@ depth_m = 32.4
 height_m = 19.0
 storeys = 3
 icon = "book-open"
+available = "1850"
 
 [capacity]
 households = 0

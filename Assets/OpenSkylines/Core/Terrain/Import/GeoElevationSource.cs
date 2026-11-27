@@ -257,9 +257,10 @@ namespace OpenSkylines.Core.Terrain.Import
         /// </summary>
         public static string Import(string elevationFolder, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
-            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null) =>
+            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null,
+            string osmBoundaryFile = null) =>
             Import(Directory.GetFiles(elevationFolder, "*.tif"), outputFolder, name, latitude, longitude, width, length,
-                cellSize, progress, osmWaterFile, osmLandUseFile, tideRange);
+                cellSize, progress, osmWaterFile, osmLandUseFile, tideRange, osmBoundaryFile);
 
         /// <summary>A coast this close to the map centre gives the map its tide; further inland there is none.</summary>
         public const double TideSearchKilometres = 150.0;
@@ -267,7 +268,8 @@ namespace OpenSkylines.Core.Terrain.Import
         /// <summary>The same, from a list of elevation files.</summary>
         public static string Import(IEnumerable<string> elevationFiles, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
-            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null)
+            Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null,
+            string osmBoundaryFile = null)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
@@ -323,7 +325,35 @@ namespace OpenSkylines.Core.Terrain.Import
                 using var geology = new Layers.CategoryLayer(Layers.GeologyLayer.LayerName, definition, Layers.GeologyLayer.CellFactor, hints);
                 MapStorage.WriteCategoryLayer(outputFolder, geology, LandUseFeatures.GeologyAttribution);
             }
+
+            if (osmBoundaryFile != null)
+            {
+                // The municipality the players govern, and its neighbours, from OpenStreetMap's administrative boundaries.
+                Territory.TerritorySet territory = ReadBoundaries(osmBoundaryFile, definition);
+                if (territory != null)
+                {
+                    UnityEngine.Debug.Log($"OpenSkylines: municipality {territory.GovernedMunicipality.Name} (admin_level {territory.AdminLevel}), {territory.Count - 1} neighbours");
+                    MapStorage.WriteTerritory(outputFolder, definition, territory);
+                }
+                else
+                {
+                    UnityEngine.Debug.LogWarning("OpenSkylines: no municipal boundaries found; the whole map is governed.");
+                }
+            }
+
             return outputFolder;
+        }
+
+        /// <summary>The municipalities in an Overpass answer (<see cref="Territory.AdminBoundaries.OverpassQuery"/>) for a map, or null when it has none.</summary>
+        public static Territory.TerritorySet ReadBoundaries(string osmBoundaryFile, MapDefinition definition)
+        {
+            using FileStream stream = File.OpenRead(osmBoundaryFile);
+            return Territory.AdminBoundaries.FromOsm(stream, (lon, lat) =>
+            {
+                double z = (lat - definition.CentreLatitude) * GeoElevationSource.MetresPerDegree;
+                double x = (lon - definition.CentreLongitude) * GeoElevationSource.MetresPerDegree * Math.Cos(lat * Math.PI / 180.0);
+                return new Territory.BoundaryPoint(x, z);
+            }, definition.HalfWidth, definition.HalfLength);
         }
     }
 

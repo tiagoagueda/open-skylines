@@ -49,8 +49,10 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>
         /// The building for a plot, or false when the zone allows none there
         /// (too small after setbacks, height or floor area ratio too low).
+        /// <paramref name="full"/> builds every storey the rules allow (a
+        /// redevelopment, issue #259) instead of 60 to 100 % of them.
         /// </summary>
-        public static bool TryGenerate(in Plot plot, ZoneRules zone, ConstructionRules construction, ref Random random, out Building building)
+        public static bool TryGenerate(in Plot plot, ZoneRules zone, ConstructionRules construction, ref Random random, out Building building, bool full = false)
         {
             building = default;
             if (zone == null || !zone.AllowsBuildings)
@@ -118,7 +120,9 @@ namespace OpenSkylines.Core.Zoning
             if (farmingShare > 0.5f) maxFloors = math.min(maxFloors, 2);
 
             // Developers build close to what the rules allow, with some variety.
+            // The number is drawn either way, so a redevelopment's building differs from a first one only in its storeys.
             int floors = math.clamp(random.NextInt((int)math.ceil(maxFloors * 0.6f), maxFloors + 1), 1, maxFloors);
+            if (full) floors = maxFloors;
             if (floors > 3 && roof == RoofKind.Gable) roof = RoofKind.Flat;
 
             var footprint = new Rect2(
@@ -146,6 +150,98 @@ namespace OpenSkylines.Core.Zoning
 
             building = default;
             return false;
+        }
+
+        /// <summary>Smallest width and depth for an L; the cut leaves wings at least <see cref="MinSide"/> wide.</summary>
+        public const float MinLWidth = 12f, MinLDepth = 10f;
+
+        /// <summary>Smallest block that may go round a courtyard, and how deep its wings are.</summary>
+        public const float MinCourtyardWidth = 32f, MinCourtyardDepth = 28f, CourtyardWing = 12f;
+
+        /// <summary>
+        /// Footprints that aren't rectangles (issue #263): turns a generated
+        /// building's rectangle into an L (a back corner cut away: a yard, a
+        /// rear wing) or, on a deep plot for a block of three or more floors, a
+        /// perimeter block round a courtyard back to the rear setback (within
+        /// the zone's site coverage and floor area ratio), and scales its floor
+        /// areas, homes, jobs, parking and build time to the outline's area.
+        /// Decided from the building's style
+        /// seed, so the random stream and everything drawn after it stay as
+        /// they were. Sheds, farm buildings and package models stay
+        /// rectangles; so does a building that would lose too much floor area
+        /// (below <paramref name="minFloorArea"/>) or could no longer park its
+        /// cars. The footprint becomes the outline's bounding rectangle. Returns the
+        /// outline, or null when the building stays a rectangle (unchanged).
+        /// </summary>
+        public static FootprintOutline Shape(ref Building building, in Plot plot, ZoneRules zone, ConstructionRules construction, float minFloorArea = 0f)
+        {
+            if (zone == null || building.AssetKey != 0) return null;
+            BuildingUse main = building.MainUse;
+            if (main == BuildingUse.Industry || main == BuildingUse.Farming) return null;
+
+            Rect2 f = building.Footprint;
+            float width = f.HalfSize.x * 2f, depth = f.HalfSize.y * 2f;
+            uint h = Mix(building.StyleSeed ^ 0x263u);
+            float Unit(int shift) => ((h >> shift) & 0xFFu) / 255f;
+            FootprintOutline outline = null;
+            Rect2 shaped = f;
+            float plotArea = plot.Area.Area;
+            float buildableDepth = plot.Depth - zone.FrontSetback - zone.RearSetback;
+            if (width >= MinCourtyardWidth && buildableDepth >= MinCourtyardDepth && building.Floors >= 3 && Unit(0) < 0.7f)
+            {
+                // A perimeter block: wings as deep as the building was, round a yard, back to the rear setback.
+                float wing = math.clamp(depth * 0.5f, 6f, CourtyardWing);
+                var block = new Rect2(plot.FrontMiddle - plot.Area.Forward * (zone.FrontSetback + buildableDepth * 0.5f), f.Forward,
+                    new float2(f.HalfSize.x, buildableDepth * 0.5f));
+                block.Centre += f.Right * math.dot(f.Centre - block.Centre, f.Right);
+                FootprintOutline yard = FootprintOutline.Courtyard(block.Centre.x, block.Centre.y, block.Forward.x, block.Forward.y,
+                    block.HalfSize.x, block.HalfSize.y, block.HalfSize.x - wing, block.HalfSize.y - wing);
+                if (yard != null && yard.HasHoles && yard.Area <= zone.MaxSiteCoverage * plotArea &&
+                    building.FloorArea * yard.Area / math.max(1f, f.Area) <= zone.MaxFloorAreaRatio * plotArea)
+                {
+                    outline = yard;
+                    shaped = block;
+                }
+            }
+
+            if (outline == null && width >= MinLWidth && depth >= MinLDepth && Unit(8) < 0.35f)
+            {
+                float cutWidth = math.min(width - MinSide, math.floor(width * (0.35f + 0.15f * Unit(16)) * 2f) * 0.5f);
+                float cutDepth = math.min(depth - MinSide, math.floor(depth * (0.35f + 0.2f * Unit(24)) * 2f) * 0.5f);
+                if (cutWidth >= 3f && cutDepth >= 3f)
+                {
+                    outline = FootprintOutline.LShape(f.Centre.x, f.Centre.y, f.Forward.x, f.Forward.y, f.HalfSize.x, f.HalfSize.y,
+                        cutWidth, cutDepth, (h & 0x80000000u) != 0);
+                }
+            }
+
+            if (outline == null) return null;
+            float share = outline.Area / math.max(1f, f.Area);
+            Building b = building;
+            b.Footprint = shaped;
+            b.HousingArea *= share;
+            b.ShopsArea *= share;
+            b.OfficesArea *= share;
+            b.IndustryArea *= share;
+            b.FarmingArea *= share;
+            if (b.FloorArea < minFloorArea) return null;
+            b.Homes = b.HousingArea <= 0f ? 0 : b.HousingArea <= SingleHomeMaxArea ? 1 : (int)math.floor(b.HousingArea / FlatArea);
+            b.Jobs = (int)math.round(b.ShopsArea / ShopAreaPerJob + b.OfficesArea / OfficeAreaPerJob +
+                                     b.IndustryArea / IndustryAreaPerJob + b.FarmingArea / FarmAreaPerJob);
+            Parking(ref b, plot, zone, construction, plotArea, 1, outline.Area);
+            if (b.ParkingSurface + b.ParkingUnderground < b.ParkingRequired) return null;
+            building = b;
+            return outline;
+        }
+
+        static uint Mix(uint x)
+        {
+            x ^= x >> 16;
+            x *= 0x7FEB352Du;
+            x ^= x >> 15;
+            x *= 0x846CA68Bu;
+            x ^= x >> 16;
+            return x;
         }
 
         static Building Fill(in Plot plot, ZoneRules zone, ConstructionRules construction, Rect2 footprint, int floors,
@@ -191,9 +287,11 @@ namespace OpenSkylines.Core.Zoning
         /// then the basement area and the build time. The caller checks whether
         /// <c>ParkingSurface + ParkingUnderground</c> reaches <c>ParkingRequired</c>.
         /// </summary>
-        public static void Parking(ref Building b, in Plot plot, ZoneRules zone, ConstructionRules construction, float plotArea, int minBasementLevels)
+        public static void Parking(ref Building b, in Plot plot, ZoneRules zone, ConstructionRules construction, float plotArea, int minBasementLevels,
+            float footprintArea = 0f)
         {
-            float footprintArea = b.Footprint.Area;
+            // The footprint rectangle's area, unless the building's outline (issue #263) covers less.
+            if (footprintArea <= 0f) footprintArea = b.Footprint.Area;
             b.ParkingRequired = (int)math.ceil(
                 zone.ParkingPerHome * b.Homes +
                 (zone.ParkingPer100m2Housing * b.HousingArea + zone.ParkingPer100m2Shops * b.ShopsArea + zone.ParkingPer100m2Offices * b.OfficesArea +

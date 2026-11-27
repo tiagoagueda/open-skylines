@@ -12,6 +12,7 @@ depth_m = 14.08
 height_m = 44.0
 storeys = 3
 icon = "eye"
+available = "1960"
 
 [capacity]
 households = 0

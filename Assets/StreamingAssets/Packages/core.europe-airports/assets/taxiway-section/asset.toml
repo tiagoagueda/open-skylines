@@ -12,6 +12,7 @@ depth_m = 38.0
 height_m = 0.46
 storeys = 1
 icon = "route"
+available = "1950"
 
 [capacity]
 households = 0

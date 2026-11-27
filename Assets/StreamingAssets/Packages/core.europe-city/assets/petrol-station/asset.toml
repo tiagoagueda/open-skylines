@@ -4,13 +4,14 @@ id = "petrol-station"
 name = "Petrol station"
 description = "Four pumps under a canopy and a small shop, with fuel tanks buried beneath the forecourt."
 type = "commercial"
-zones = ["commercial", "industrial"]
+zones = ["commercial"]
 model = "model.glb"
 model_units = "m"
 width_m = 30.0
 depth_m = 26.0
 height_m = 7.0
 storeys = 1
+available = "1950"
 
 [capacity]
 households = 0

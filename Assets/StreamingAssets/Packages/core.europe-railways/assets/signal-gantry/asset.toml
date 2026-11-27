@@ -12,6 +12,7 @@ depth_m = 12.1
 height_m = 9.27
 storeys = 1
 icon = "circle-dot"
+available = "1930"
 
 [capacity]
 households = 0

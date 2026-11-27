@@ -28,8 +28,9 @@ namespace OpenSkylines.Core.Economy
         /// 2: the monthly history (<see cref="History"/>) follows the stand-ins.
         /// 3: the budget shares per department follow the history.
         /// 4: each link's commuter capacity (<see cref="ExternalLinkView.CommutersPerDay"/>) follows the budget shares.
+        /// 5: the premises firms wanted and did not find (<see cref="PremisesWantedM2"/>) follow the commuter capacities.
         /// </summary>
-        public const int SaveVersion = 4;
+        public const int SaveVersion = 5;
 
         public void Write(BinaryWriter w)
         {
@@ -163,6 +164,7 @@ namespace OpenSkylines.Core.Economy
 
             w.Write(m_Links.Count);
             foreach (ExternalLink l in m_Links) w.Write(l.View.CommutersPerDay);
+            WritePremisesWanted(w);
         }
 
         const int ServiceSlots = 5;
@@ -381,6 +383,10 @@ namespace OpenSkylines.Core.Economy
                     if (i < m_Links.Count) m_Links[i].View.CommutersPerDay = commuters;
                 }
             }
+
+            // Saves from before premises demand (version 4 and older): nobody was looking.
+            if (version >= 5) ReadPremisesWanted(r);
+            else ClearPremisesWanted();
 
             CountLinkCommuters();
 

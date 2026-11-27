@@ -31,17 +31,24 @@ namespace OpenSkylines.Core.Terrain.Layers
 
         /// <summary>
         /// Paints district <paramref name="id"/> (or <see cref="DistrictSet.None"/>
-        /// to take land out of every district) within a radius. Returns the
-        /// cells changed, or -1 when no district has that number.
+        /// to take land out of every district) within a radius. Districts lie
+        /// inside the governed municipality, so a district is painted only on
+        /// its cells (<see cref="TerritoryLayer"/>); land comes out of districts
+        /// anywhere. Returns the cells changed, or -1 when no district has that number.
         /// </summary>
         public static int Paint(TerrainMap map, float2 centre, float radius, byte id)
         {
-            if (id != DistrictSet.None && !map.Districts.Contains(id))
+            if (id == DistrictSet.None)
+            {
+                return map.DistrictCells.Paint(centre, radius, id);
+            }
+
+            if (!map.Districts.Contains(id))
             {
                 return -1;
             }
 
-            return map.DistrictCells.Paint(centre, radius, id);
+            return map.DistrictCells.Paint(centre, radius, id, p => TerritoryLayer.IsGoverned(map, p));
         }
 
         /// <summary>Takes every cell of a district out of it. Returns the cells changed.</summary>

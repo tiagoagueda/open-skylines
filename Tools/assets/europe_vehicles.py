@@ -20,6 +20,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lowpoly import Mesh, write_glb  # noqa: E402
+from asset_dates import date_lines  # noqa: E402
 from europe_starter import REPO, num, quote, write_metas  # noqa: E402
 
 PACKAGE_ID = "core.europe-vehicles"
@@ -1026,7 +1027,7 @@ def vehicle_toml(v, lo, hi):
         f"depth_m = {num(hi[2] - lo[2])}",
         f"height_m = {num(hi[1] - max(0.0, lo[1]))}",
         "storeys = 1",
-    ] + ([f"traffic_side = {quote('left' if v['id'] in LEFT_HAND else 'right')}"] if v["id"] in SIDED else []) + [
+    ] + ([f"traffic_side = {quote('left' if v['id'] in LEFT_HAND else 'right')}"] if v["id"] in SIDED else []) + date_lines(v["id"]) + [
         "",
         "[vehicle]",
         f"mode = {quote(v['mode'])}",

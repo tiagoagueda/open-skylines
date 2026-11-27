@@ -39,6 +39,59 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>
+        /// Where a ray first enters an upright prism standing on a building's
+        /// real outline (<see cref="Core.Zoning.FootprintOutline"/>, courtyards
+        /// open), from height <paramref name="y0"/> up to <paramref name="y1"/>:
+        /// its walls, roof or floor. Same units and result as <see cref="RayBox"/>.
+        /// </summary>
+        public static float RayPrism(float ox, float oy, float oz, float dx, float dy, float dz,
+            Core.Zoning.FootprintOutline outline, float y0, float y1)
+        {
+            if (outline == null) return Miss;
+            float lo = Math.Min(y0, y1), hi = Math.Max(y0, y1);
+            if (oy >= lo && oy <= hi && outline.Contains(ox, oz)) return 0f;
+
+            float best = Miss;
+            void Consider(float t)
+            {
+                if (t >= 0f && (best == Miss || t < best)) best = t;
+            }
+
+            // Roof and floor.
+            if (Math.Abs(dy) > 1e-9f)
+            {
+                foreach (float y in new[] { lo, hi })
+                {
+                    float t = (y - oy) / dy;
+                    if (t >= 0f && outline.Contains(ox + dx * t, oz + dz * t)) Consider(t);
+                }
+            }
+
+            // Walls: where the ray crosses an edge in plan, within the height.
+            for (int r = 0; r < outline.RingCount; r++)
+            {
+                float[] ring = outline.Ring(r);
+                int n = ring.Length / 2;
+                for (int i = 0; i < n; i++)
+                {
+                    int j = (i + 1) % n;
+                    float ax = ring[2 * i], az = ring[2 * i + 1];
+                    float ex = ring[2 * j] - ax, ez = ring[2 * j + 1] - az;
+                    float denom = dx * ez - dz * ex;
+                    if (Math.Abs(denom) < 1e-9f) continue;
+                    float wx = ax - ox, wz = az - oz;
+                    float t = (wx * ez - wz * ex) / denom;
+                    float s = (wx * dz - wz * dx) / denom;
+                    if (t < 0f || s < 0f || s > 1f) continue;
+                    float y = oy + dy * t;
+                    if (y >= lo && y <= hi) Consider(t);
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
         /// Whether a hit at <paramref name="distance"/> along the ray is in view:
         /// not behind the ground the ray meets at <paramref name="groundDistance"/>
         /// (with a little slack, so a building on a slope is not hidden by its own plot).

@@ -14,7 +14,7 @@ namespace OpenSkylines.Presentation.Buildings
     /// scaffolding, crane mast, rubble).
     /// One submesh per material slot.
     /// </summary>
-    public sealed class BuildingMeshBuilder
+    public sealed partial class BuildingMeshBuilder
     {
         public const int WallSlots = 6;
         public const int ShopFront = WallSlots;
@@ -94,17 +94,38 @@ namespace OpenSkylines.Presentation.Buildings
             mesh.RecalculateBounds();
         }
 
-        /// <summary>A finished building. lowestGround is the lowest ground under it, for the plinth on slopes.</summary>
-        public void AddBuilding(in Building b, float lowestGround)
+        /// <summary>
+        /// The regional style generated buildings are drawn in (<see cref="BuildingStyles"/>),
+        /// and the year to style a building by when its build year is unknown.
+        /// Null: the generic look. The presenter sets both and recolours the wall and roof materials to match.
+        /// </summary>
+        public BuildingStyle Style;
+        public int StyleFallbackYear;
+
+        /// <summary>The era of <see cref="Style"/> a building belongs to, or null without a style.</summary>
+        BuildingStyleEra EraOf(in Building b) => Style?.EraFor(BuildingStyles.StyleYear(b.BuiltYear, StyleFallbackYear));
+
+        /// <summary>The wall material slot of a generated building, in its regional style's colours for its era when given one.</summary>
+        public static int WallSlotOf(in Building b, BuildingStyle style = null, int fallbackYear = 0)
+        {
+            BuildingUse main = b.MainUse;
+            if (main == BuildingUse.Industry) return Cladding;
+            if (main == BuildingUse.Farming) return WallSlots - 3;
+            if (style != null) return style.WallFor(b.StyleSeed, BuildingStyles.StyleYear(b.BuiltYear, fallbackYear));
+            return (int)(b.StyleSeed % WallSlots);
+        }
+
+        /// <summary>A finished building. ground is the ground under its footprint, for the base on slopes.</summary>
+        public void AddBuilding(in Building b, in SlopeSurvey groundUnder)
         {
             Rect2 f = b.Footprint;
             float ground = b.GroundLevel;
-            int wall = (int)(b.StyleSeed % WallSlots);
+            int wall = WallSlotOf(b, Style, StyleFallbackYear);
+            BuildingStyleEra era = EraOf(b);
             BuildingUse main = b.MainUse;
-            if (main == BuildingUse.Industry || main == BuildingUse.Farming) wall = main == BuildingUse.Industry ? Cladding : WallSlots - 3;
 
-            // Plinth down to the ground on slopes.
-            if (ground - lowestGround > 0.05f) AddBox(f, lowestGround, ground, Concrete);
+            // The plinth or stepped base down to the ground on slopes, and the steps up to the door.
+            AddBase(b, groundUnder, wall);
 
             BuildingUse groundUse = b.GroundFloorUse;
             bool shopFront = groundUse == BuildingUse.Shops || (groundUse == BuildingUse.Offices && main == BuildingUse.Housing);
@@ -130,7 +151,7 @@ namespace OpenSkylines.Presentation.Buildings
                     float y0 = ground + (floor == 0 ? 0f : b.GroundFloorHeight + (floor - 1) * b.UpperFloorHeight);
                     float h = floor == 0 ? b.GroundFloorHeight : b.UpperFloorHeight;
                     m_BandSeed = BandSeed(b.StyleSeed, floor);
-                    AddBox(proud, y0 + h * 0.3f, y0 + h * 0.75f, Windows, top: false, bottom: false);
+                    AddBox(proud, y0 + h * (era?.WindowSill ?? 0.3f), y0 + h * (era?.WindowHead ?? 0.75f), Windows, top: false, bottom: false);
                 }
 
                 m_WindowUse = 0f;
@@ -138,8 +159,84 @@ namespace OpenSkylines.Presentation.Buildings
             }
 
             float eaves = ground + b.WallHeight;
-            if (b.Roof == RoofKind.Gable) AddGable(f, eaves, b.RoofHeight, TileRoof, wall);
-            else AddBox(new Rect2(f.Centre, f.Forward, f.HalfSize), eaves, eaves + b.RoofHeight, FlatRoof);
+            AddRoof(b, f, eaves, wall, era);
+        }
+
+        /// <summary>
+        /// What a building stands on where the ground slopes
+        /// (<see cref="SlopedSite"/>): a plinth under a small fall, or a base
+        /// stepped down the slope in strips, each down to its own ground,
+        /// where a strip shows full storeys they are lower-ground floors in
+        /// the wall colour with windows; and steps from the pavement up to
+        /// the entrance on the street side when the door is above it.
+        /// Also drawn under buildings grown from package models.
+        /// </summary>
+        public void AddBase(in Building b, in SlopeSurvey groundUnder, int wallSlot)
+        {
+            Rect2 f = b.Footprint;
+            float level = b.GroundLevel;
+            if (SlopedSite.BaseFor(groundUnder, level) != SlopeBase.None)
+            {
+                System.Span<BaseStep> steps = stackalloc BaseStep[SlopedSite.MaxSteps];
+                int count = SlopedSite.Steps(groundUnder, level, steps);
+                BuildingUse main = b.MainUse;
+                bool windows = main != BuildingUse.Industry;
+                for (int k = 0; k < count; k++)
+                {
+                    BaseStep step = steps[k];
+                    Rect2 strip = Strip(f, step);
+                    float bottom = step.Bottom - 0.3f; // a little into the ground, so no gap shows
+                    int lower = SlopedSite.LowerFloors(step, level);
+                    if (lower == 0)
+                    {
+                        AddBox(strip, bottom, level, Concrete, top: false);
+                        continue;
+                    }
+
+                    float storeys = level - lower * SlopedSite.LowerStorey;
+                    AddBox(strip, storeys, level, wallSlot, top: false);
+                    if (storeys > bottom) AddBox(strip, bottom, storeys, Concrete, top: false);
+                    if (!windows) continue;
+
+                    m_WindowUse = (float)WindowUseOf(main);
+                    var proud = new Rect2(strip.Centre, strip.Forward, strip.HalfSize + 0.04f);
+                    for (int i = 0; i < lower; i++)
+                    {
+                        float y0 = level - (i + 1) * SlopedSite.LowerStorey;
+                        m_BandSeed = BandSeed(b.StyleSeed, 64 + i);
+                        AddBox(proud, y0 + SlopedSite.LowerStorey * 0.3f, y0 + SlopedSite.LowerStorey * 0.75f, Windows, top: false, bottom: false);
+                    }
+
+                    m_WindowUse = 0f;
+                    m_BandSeed = 0f;
+                }
+            }
+
+            // Steps up from the pavement to the door, in the middle of the street side, as many as fit in front.
+            Rect2 plot = b.Plot;
+            float room = plot.HalfSize.y - (math.dot(f.Centre - plot.Centre, plot.Forward) + f.HalfSize.y) - 0.2f;
+            int flight = SlopedSite.EntranceSteps(groundUnder, level, room);
+            if (flight > 0)
+            {
+                float pavement = groundUnder.FrontMiddle;
+                float riser = (level - pavement) / flight;
+                float half = math.min(1.1f, f.HalfSize.x);
+                for (int i = 0; i < flight; i++)
+                {
+                    float2 at = f.Point(new float2(0f, f.HalfSize.y + (i + 0.5f) * SlopedSite.Tread));
+                    AddBox(new Rect2(at, f.Forward, new float2(half, SlopedSite.Tread * 0.5f)), pavement - 0.2f, level - i * riser, Concrete);
+                }
+            }
+        }
+
+        /// <summary>One strip of a stepped base as a rectangle on the ground.</summary>
+        static Rect2 Strip(in Rect2 f, in BaseStep step)
+        {
+            float mid = step.From + step.To - 1f; // -1 at the back (or left), +1 at the front (or right)
+            float share = step.To - step.From;
+            return step.AlongDepth
+                ? new Rect2(f.Point(new float2(0f, f.HalfSize.y * mid)), f.Forward, new float2(f.HalfSize.x, f.HalfSize.y * share))
+                : new Rect2(f.Point(new float2(f.HalfSize.x * mid, 0f)), f.Forward, new float2(f.HalfSize.x * share, f.HalfSize.y));
         }
 
         /// <summary>
@@ -335,6 +432,80 @@ namespace OpenSkylines.Presentation.Buildings
             AddQuad(P(c, y0), P(d, y0), P(td, y1), P(tc, y1), slot);
             AddQuad(P(d, y0), P(a, y0), P(ta, y1), P(td, y1), slot);
             AddQuad(P(ta, y1), P(tb, y1), P(tc, y1), P(td, y1), slot);
+        }
+
+        /// <summary>
+        /// The roof of a generated building. A flat roof is the parapet box. A
+        /// pitched one is drawn the way the building's style and era say
+        /// (<see cref="StyleRoof"/>), never higher than the simulation's roof
+        /// height: ridge along the street, a gable to the street, hipped, or
+        /// flat behind a parapet.
+        /// </summary>
+        void AddRoof(in Building b, in Rect2 f, float eaves, int wall, BuildingStyleEra era)
+        {
+            var whole = new Rect2(f.Centre, f.Forward, f.HalfSize);
+            if (b.Roof != RoofKind.Gable)
+            {
+                AddBox(whole, eaves, eaves + b.RoofHeight, FlatRoof);
+                return;
+            }
+
+            StyleRoof form = era?.PitchedRoof ?? StyleRoof.AlongStreet;
+            float rise = b.RoofHeight * math.saturate(era?.RoofRise ?? 1f);
+            if (form == StyleRoof.Flat || rise < 0.3f)
+            {
+                AddBox(whole, eaves, eaves + math.min(b.RoofHeight, BuildingGenerator.ParapetHeight), FlatRoof);
+                return;
+            }
+
+            // The same rectangle turned a quarter: its width runs back from the street.
+            var turned = new Rect2(f.Centre, f.Right, new float2(f.HalfSize.y, f.HalfSize.x));
+            switch (form)
+            {
+                case StyleRoof.GableToStreet:
+                    AddGable(turned, eaves, rise, TileRoof, wall);
+                    break;
+                case StyleRoof.Hipped:
+                    // The ridge runs along the longer side.
+                    AddHipped(f.HalfSize.x >= f.HalfSize.y ? f : turned, eaves, rise, TileRoof);
+                    break;
+                default:
+                    AddGable(f, eaves, rise, TileRoof, wall);
+                    break;
+            }
+        }
+
+        /// <summary>A hipped roof: slopes to the front and back, hips at both ends, the ridge along the rectangle's width.</summary>
+        void AddHipped(Rect2 f, float eaves, float rise, int roofSlot)
+        {
+            const float overhang = 0.3f;
+            float hx = f.HalfSize.x + overhang, hy = f.HalfSize.y + overhang;
+            // Equal pitch all round: the ridge stops as far from each end as the eaves are from it.
+            float ridgeHalf = math.max(0f, hx - hy);
+            float drop = rise * overhang / math.max(0.1f, f.HalfSize.y);
+            float low = eaves - drop;
+            Vector3 P(float2 local, float y)
+            {
+                float2 p = f.Point(local);
+                return new Vector3(p.x, y, p.y);
+            }
+
+            Vector3 ridgeL = P(new float2(-ridgeHalf, 0f), eaves + rise), ridgeR = P(new float2(ridgeHalf, 0f), eaves + rise);
+            Vector3 frontL = P(new float2(-hx, hy), low), frontR = P(new float2(hx, hy), low);
+            Vector3 backL = P(new float2(-hx, -hy), low), backR = P(new float2(hx, -hy), low);
+            if (ridgeHalf > 0.01f)
+            {
+                AddQuad(frontL, frontR, ridgeR, ridgeL, roofSlot);
+                AddQuad(backR, backL, ridgeL, ridgeR, roofSlot);
+            }
+            else
+            {
+                AddTriangle(frontL, frontR, ridgeR, roofSlot);
+                AddTriangle(backR, backL, ridgeL, roofSlot);
+            }
+
+            AddTriangle(backL, frontL, ridgeL, roofSlot);
+            AddTriangle(frontR, backR, ridgeR, roofSlot);
         }
 
         void AddGable(in Rect2 f, float eaves, float rise, int roofSlot, int wallSlot)

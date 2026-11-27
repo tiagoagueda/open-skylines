@@ -63,7 +63,9 @@ namespace OpenSkylines.Core.Roads.Lanes
             {
                 NetLane lane = lanes.Lanes[i];
                 reverseLane[i] = -1;
-                if (!KindOf(lane.Type, out LaneKind kind) || lane.FromJunction < 0 || lane.ToJunction < 0)
+                // A turn pocket starts where its road does: traffic keeps to the lane it widens out of until the taper.
+                int fromJunction = lane.Pocket ? lanes.Lanes[lane.PocketParent].FromJunction : lane.FromJunction;
+                if (!KindOf(lane.Type, out LaneKind kind) || fromJunction < 0 || lane.ToJunction < 0)
                 {
                     trafficLane[i] = -1;
                     continue;
@@ -92,7 +94,13 @@ namespace OpenSkylines.Core.Roads.Lanes
                 }
 
                 // Sidewalks run Start to End; vehicle lanes run in their travel direction. Both match From and To.
-                trafficLane[i] = builder.AddLane(kind, lane.FromJunction, lane.ToJunction, ToPolyline(lane.Curve, lane.Length), speed, (long)lane.Key);
+                trafficLane[i] = builder.AddLane(kind, fromJunction, lane.ToJunction,
+                    lane.Pocket ? PocketPath(lanes, lane) : ToPolyline(lane.Curve, lane.Length), speed, (long)lane.Key);
+                if (lane.Pocket && trafficLane[lane.PocketParent] >= 0)
+                {
+                    builder.SetPocket(trafficLane[i], trafficLane[lane.PocketParent]);
+                }
+
                 if (kind == LaneKind.Parking)
                 {
                     builder.SetKerbParking(trafficLane[i], lane.Kerb);
@@ -121,10 +129,27 @@ namespace OpenSkylines.Core.Roads.Lanes
                 roadLane.Add(i);
             }
 
+            // Each lane's turn pocket with a traffic lane, -1 for none; and the twin of each turn into a lane with one.
+            var pocketOf = new int[lanes.Lanes.Length];
+            for (int i = 0; i < pocketOf.Length; i++)
+            {
+                pocketOf[i] = -1;
+            }
+
+            for (int i = 0; i < lanes.Lanes.Length; i++)
+            {
+                if (lanes.Lanes[i].Pocket && trafficLane[i] >= 0)
+                {
+                    pocketOf[lanes.Lanes[i].PocketParent] = i;
+                }
+            }
+
             var trafficTurn = new int[lanes.Turns.Length];
+            var pocketTwin = new int[lanes.Turns.Length];
             for (int t = 0; t < lanes.Turns.Length; t++)
             {
                 NetTurn turn = lanes.Turns[t];
+                pocketTwin[t] = -1;
                 // A two-way track arrives by the lane that ends at the junction and leaves by the one that starts there.
                 int from = reverseLane[turn.From] >= 0 && lanes.Lanes[turn.From].FromJunction == turn.Junction ? reverseLane[turn.From] : trafficLane[turn.From];
                 int to = reverseLane[turn.To] >= 0 && lanes.Lanes[turn.To].ToJunction == turn.Junction ? reverseLane[turn.To] : trafficLane[turn.To];
@@ -142,19 +167,27 @@ namespace OpenSkylines.Core.Roads.Lanes
                     TurnType.SidewalkCorner => builder.AddWalkingTurn(turn.Junction, from, to, TurnKind.SidewalkCorner, path),
                     _ => builder.AddTurn(from, to, path, KindOf(turn.Type)),
                 };
+
+                // Until vehicles change lanes, those for a turn pocket take it from the junction before,
+                // by the same way in as the lane it widens out of, and give way as that lane does.
+                if (!turn.Type.IsPedestrian() && pocketOf[turn.To] >= 0)
+                {
+                    pocketTwin[t] = builder.AddTurn(from, trafficLane[pocketOf[turn.To]], path, KindOf(turn.Type));
+                }
             }
 
             TrafficNetwork network = builder.Build();
 
             for (int j = 0; j < lanes.Junctions.Length; j++)
             {
-                ApplyControl(lanes, network, j, trafficLane, trafficTurn, roundaboutEntriesGiveWay);
+                ApplyControl(lanes, network, j, trafficLane, trafficTurn, pocketTwin, roundaboutEntriesGiveWay);
             }
 
             return new Result { Network = network, TrafficLane = trafficLane, RoadLane = roadLane.ToArray() };
         }
 
-        static void ApplyControl(LaneNetwork lanes, TrafficNetwork network, int j, int[] trafficLane, int[] trafficTurn, bool roundaboutEntriesGiveWay)
+        static void ApplyControl(LaneNetwork lanes, TrafficNetwork network, int j, int[] trafficLane, int[] trafficTurn, int[] pocketTwin,
+            bool roundaboutEntriesGiveWay)
         {
             NetJunction junction = lanes.Junctions[j];
             switch (junction.Control)
@@ -246,10 +279,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                             if ((stage.ProtectedMask & (1ul << bit)) != 0)
                             {
                                 trafficStage.Protected.Add(trafficTurn[t]);
+                                if (pocketTwin[t] >= 0) trafficStage.Protected.Add(pocketTwin[t]);
                             }
                             else if ((stage.YieldMask & (1ul << bit)) != 0)
                             {
                                 trafficStage.Permitted.Add(trafficTurn[t]);
+                                if (pocketTwin[t] >= 0) trafficStage.Permitted.Add(pocketTwin[t]);
                             }
                         }
 
@@ -300,6 +335,44 @@ namespace OpenSkylines.Core.Roads.Lanes
             TurnType.UTurn => TurnKind.UTurn,
             _ => TurnKind.Straight,
         };
+
+        /// <summary>
+        /// A turn pocket's path in traffic: along the lane it widens out of, drifting
+        /// across over the taper, then along the pocket to the junction.
+        /// </summary>
+        static Polyline PocketPath(LaneNetwork lanes, in NetLane pocket)
+        {
+            NetLane parent = lanes.Lanes[pocket.PocketParent];
+            float total = parent.Length;
+            float pocketStart = math.max(0f, total - pocket.Length);
+            float taperStart = math.max(0f, pocketStart - pocket.PocketTaper);
+            float across = math.dot((pocket.Curve.A - parent.Curve.Position(math.saturate(pocketStart / total))).xz,
+                parent.Curve.Right(math.saturate(pocketStart / total)).xz);
+            int steps = math.clamp((int)math.ceil(total / Spacing), 2, 128);
+            var points = new List<float3>(steps + 2);
+            bool inPocket = false;
+            for (int i = 0; i <= steps; i++)
+            {
+                float d = total * i / steps;
+                if (d >= pocketStart)
+                {
+                    if (!inPocket && d > pocketStart)
+                    {
+                        points.Add(pocket.Curve.A);
+                    }
+
+                    inPocket = true;
+                    points.Add(pocket.Curve.Position(math.saturate((d - pocketStart) / math.max(0.1f, total - pocketStart))));
+                    continue;
+                }
+
+                float t = d / total;
+                float ramp = pocketStart > taperStart ? math.smoothstep(taperStart, pocketStart, d) : 1f;
+                points.Add(parent.Curve.Position(t) + parent.Curve.Right(t) * (across * ramp));
+            }
+
+            return new Polyline(points.ToArray());
+        }
 
         static Polyline ToPolyline(in Bezier3 curve, float length)
         {

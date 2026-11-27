@@ -1,0 +1,295 @@
+# The base game's road presets: one table per preset, its id as the table
+# name. Lanes run left to right looking forward, written for right-hand
+# traffic (the game mirrors them for left-hand traffic):
+#   "<type> <direction> <width in metres> [surface]"
+# Types: driving, parking, sidewalk, shoulder, biking, bus, shared-left-turn,
+# construction, buffer, median, light-rail, planting. Directions: forward,
+# backward, both. Surfaces default to the lane type's own: asphalt, concrete,
+# setts, calcada, gravel, dirt, pavers, grass, ballast.
+# Speed is the signed limit in km/h; a road signed at its class's usual limit
+# takes the ruleset's limit for that class. Supplements are switched on in
+# order (the road menu's: water, sewer, storm, low-voltage, fibre, tram,
+# trolleybus, trees...); overhead adds wires (trolleybus, tram).
+# Railway presets are composed from the ruleset's engineering rules; a
+# package may add its own with network = "rail" (see docs/MODDING.md).
+
+# 12 m: the dimensions of the original single road type.
+["core.local-street"]
+name = "Local street"
+class = "local"
+speed = 50
+lanes = [
+  "sidewalk both 2.5",
+  "driving backward 3.5",
+  "driving forward 3.5",
+  "sidewalk both 2.5",
+]
+
+["core.local-street-parking"]
+name = "Local street with parking"
+class = "local"
+speed = 50
+lanes = [
+  "sidewalk both 2.5",
+  "parking backward 2.2",
+  "driving backward 3.25",
+  "driving forward 3.25",
+  "parking forward 2.2",
+  "sidewalk both 2.5",
+]
+
+["core.one-way-street"]
+name = "One-way street"
+class = "local"
+speed = 50
+lanes = [
+  "sidewalk both 2.5",
+  "driving forward 3.5",
+  "parking forward 2.2",
+  "sidewalk both 2.5",
+]
+
+["core.collector"]
+name = "Collector road"
+class = "collector"
+speed = 50
+lanes = [
+  "sidewalk both 3",
+  "biking backward 1.6",
+  "driving backward 3.5",
+  "shared-left-turn both 3",
+  "driving forward 3.5",
+  "biking forward 1.6",
+  "sidewalk both 3",
+]
+
+["core.avenue"]
+name = "Avenue"
+class = "arterial"
+speed = 50
+lanes = [
+  "sidewalk both 4 calcada",
+  "planting both 1.5",
+  "biking backward 1.8",
+  "buffer both 0.6",
+  "driving backward 3.25",
+  "driving backward 3.25",
+  "median both 3",
+  "driving forward 3.25",
+  "driving forward 3.25",
+  "buffer both 0.6",
+  "biking forward 1.8",
+  "planting both 1.5",
+  "sidewalk both 4 calcada",
+]
+
+["core.rural-road"]
+name = "Rural road"
+class = "rural"
+speed = 90
+lanes = [
+  "shoulder both 1",
+  "driving backward 3.5",
+  "driving forward 3.5",
+  "shoulder both 1",
+]
+
+["core.country-lane"]
+name = "Country lane"
+class = "rural"
+speed = 50
+lanes = [
+  "driving backward 2.75 gravel",
+  "driving forward 2.75 gravel",
+]
+
+["core.motorway"]
+name = "Motorway"
+class = "motorway"
+speed = 120
+lanes = [
+  "shoulder both 3",
+  "driving backward 3.75",
+  "driving backward 3.75",
+  "shoulder both 1",
+  "median both 3 concrete",
+  "shoulder both 1",
+  "driving forward 3.75",
+  "driving forward 3.75",
+  "shoulder both 3",
+]
+
+["core.pedestrian-street"]
+name = "Pedestrian street"
+class = "footway"
+speed = 10
+lanes = [
+  "sidewalk both 3 calcada",
+  "sidewalk both 3 calcada",
+]
+
+# 9 m: an old-town street, 30 km/h, setts.
+["core.narrow-street"]
+name = "Narrow street"
+class = "local"
+speed = 30
+lanes = [
+  "sidewalk both 1.5",
+  "driving backward 3 setts",
+  "driving forward 3 setts",
+  "sidewalk both 1.5",
+]
+
+# The local street with what a new urban street is usually built with underneath.
+["core.serviced-street"]
+name = "Local street with services"
+class = "local"
+speed = 50
+lanes = [
+  "sidewalk both 2.5",
+  "driving backward 3.5",
+  "driving forward 3.5",
+  "sidewalk both 2.5",
+]
+supplements = ["water", "sewer", "storm", "low-voltage", "fibre"]
+
+# 24.4 m: two lanes each way and parking, no median.
+["core.wide-street"]
+name = "Wide street"
+class = "arterial"
+speed = 50
+lanes = [
+  "sidewalk both 3",
+  "parking backward 2.2",
+  "driving backward 3.25",
+  "driving backward 3.25",
+  "driving forward 3.25",
+  "driving forward 3.25",
+  "parking forward 2.2",
+  "sidewalk both 3",
+]
+
+["core.tram-street"]
+name = "Street with tram"
+class = "collector"
+speed = 50
+lanes = [
+  "sidewalk both 3",
+  "driving backward 3.25",
+  "driving forward 3.25",
+  "sidewalk both 3",
+]
+supplements = ["tram"]
+
+["core.trolleybus-avenue"]
+name = "Avenue with trolleybus"
+class = "arterial"
+speed = 50
+lanes = [
+  "sidewalk both 3.5",
+  "planting both 1.5",
+  "bus backward 3.5",
+  "driving backward 3.25",
+  "median both 2",
+  "driving forward 3.25",
+  "bus forward 3.5",
+  "planting both 1.5",
+  "sidewalk both 3.5",
+]
+supplements = ["trolleybus"]
+
+# Tram track away from the streets: a reserved right of way, on grass in town, on ballast beyond.
+["core.tram-track"]
+name = "Tram track on grass"
+class = "local"
+speed = 50
+lanes = [
+  "planting both 0.8",
+  "light-rail backward 3.2 grass",
+  "light-rail forward 3.2 grass",
+  "planting both 0.8",
+]
+overhead = ["tram"]
+
+["core.tram-track-ballast"]
+name = "Tram track on ballast"
+class = "local"
+speed = 70
+lanes = [
+  "buffer both 0.8 ballast",
+  "light-rail backward 3.3 ballast",
+  "light-rail forward 3.3 ballast",
+  "buffer both 0.8 ballast",
+]
+overhead = ["tram"]
+
+# A national road between towns (Portugal's estrada nacional): wide lanes and paved shoulders.
+["core.trunk-road"]
+name = "Trunk road"
+class = "trunk"
+speed = 90
+lanes = [
+  "shoulder both 2.5",
+  "driving backward 3.75",
+  "driving forward 3.75",
+  "shoulder both 2.5",
+]
+
+# A dual-carriageway trunk road (itinerário complementar), 100 km/h.
+["core.expressway"]
+name = "Expressway"
+class = "trunk"
+speed = 100
+lanes = [
+  "shoulder both 2.5",
+  "driving backward 3.5",
+  "driving backward 3.5",
+  "shoulder both 0.75",
+  "median both 2 concrete",
+  "shoulder both 0.75",
+  "driving forward 3.5",
+  "driving forward 3.5",
+  "shoulder both 2.5",
+]
+
+["core.gravel-road"]
+name = "Gravel road"
+class = "rural"
+speed = 60
+lanes = [
+  "shoulder both 0.75 gravel",
+  "driving backward 3 gravel",
+  "driving forward 3 gravel",
+  "shoulder both 0.75 gravel",
+]
+
+# Unpaved: earth, 30 km/h, just wide enough for two cars to pass slowly.
+["core.dirt-track"]
+name = "Unpaved track"
+class = "rural"
+speed = 30
+lanes = [
+  "driving backward 2.75 dirt",
+  "driving forward 2.75 dirt",
+]
+
+# A two-way cycle track on its own alignment, 3 m: the parallel tool lays it beside streets.
+["core.cycle-track"]
+name = "Cycle track"
+class = "footway"
+speed = 30
+lanes = [
+  "biking backward 1.5",
+  "biking forward 1.5",
+]
+
+# A 2.4 m footpath, wide enough for two people to pass.
+["core.footpath"]
+name = "Footpath"
+class = "footway"
+speed = 6
+lanes = [
+  "sidewalk both 1.2 gravel",
+  "sidewalk both 1.2 gravel",
+]
+

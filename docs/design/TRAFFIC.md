@@ -70,11 +70,41 @@ scripting layer sets them.
 
 `Pathfinder` runs A* over lanes, with turns as edges. Costs are free-flow
 travel times plus small penalties (left turn 3 s, U-turn 20 s, signals 6 s,
-stop signs 4 s). Each travel mode uses its own lanes: cars driving lanes,
+stop signs 4 s, a lane change 2 s; see Lane changes). Each travel mode uses its own lanes: cars driving lanes,
 buses driving and bus lanes, bikes bike and driving lanes, pedestrians
 sidewalks and shoulders, walking either way. Ties break by state number, so a
 query always gives the same route. **Open:** a hierarchical layer for 200 km
-maps, live congestion in the costs, and mode choice per trip.
+maps, and mode choice per trip.
+
+### Live congestion (27 November 2026)
+
+Routes for cars, buses and bikes follow measured lane speeds
+(`Core/Traffic/LaneCongestion.cs`). Every 10 s of the movement clock
+(`LaneCongestion.IntervalTicks`, at the end of a step whose tick is a multiple
+of it) `TrafficSim` measures every road vehicle on a lane against the speed it
+could go there (the same free speed it drives to, weather and snow included):
+detailed vehicles by their speed, vehicles moved by events as stopped when
+queued and free on a free run. Each lane's share of free speed moves halfway
+from what it was to the new mean; a lane with nobody on it is free again. The
+pathfinder divides a lane's free-flow time by that share, never below 0.2 (a
+standing queue costs at most five times its free-flow time). Shares only slow
+lanes, so the A* estimate stays a lower bound. Trams, trains and people on foot
+keep free-flow costs. The measure reads only simulated state, never the traffic
+map mode or anything drawn, so it is the same on every machine; it is saved with
+the traffic (section version 3) and carried across road edits by lane key.
+
+Re-routing: at the end of a lane, before asking for its next turn (after the
+flood check), a road vehicle whose way ahead has a lane below half its free
+speed looks for another way from where it is, and takes it only when it is at
+least 15 % and 20 s quicker than the way ahead under the same costs, so drivers
+do not swap back and forth. At most 16 such searches run in one tick
+(`TrafficSim.JamSearchesPerTick`); the rest keep their way until their next
+junction. New trips, trips put back after a road edit and the economy's drive
+estimates use the same costs. **Open:** a red light stopping the queue at the
+moment of the measure counts as slow (the blend softens it; the signal penalty
+already counts waiting there); the share of slow lanes a driver is told about
+(all of them, now) could depend on radio or navigation; tuning the interval
+and thresholds against real counts.
 
 ## Movement: one model, two levels of detail
 
@@ -117,15 +147,41 @@ in heavy rain, 2 on snow). Cars, buses and bikes take the lower free speed
 (both detailed and coarse, so free runs take longer too) and multiply their
 IDM time headway by the headway factor. People on foot take half the speed
 loss and no headway change. Trams and trains run as on a dry day (on rails,
-signalled). Route estimates and the pathfinder still use dry-road speeds. The
+signalled). Route estimates and the pathfinder use dry-road speeds (slowed only by measured congestion, see Routes). The
 factors carry over a rebuild after a road edit; with no weather yet the roads
 are dry.
 
 **The detail area is simulation state.** It changes only through
 `SetTrafficDetailCommand`, never directly from the camera, so replays and a
 future lockstep multiplayer see the same choices at the same ticks.
-**Open:** whether the camera drives it automatically (through commands), and
-how several players' views combine.
+
+**The detail area follows the cameras** (issue #145) in the mode
+`DetailMode.Views` (console: `traffic detail camera`). Detailed and coarse
+movement give slightly different trip times, so where the camera is must not
+reach the simulation directly. Instead:
+
+- `Presentation/Traffic/TrafficDetailFollower` looks at this machine's
+  enabled game cameras twice a second (the main camera, photo mode, a follow
+  window: each gives one rectangle, up to four) and turns each into the
+  ground it sees, cut to 1.5 km around where it looks, grown by one 64 m
+  square and snapped outwards to whole squares (`Core/Traffic/DetailViews.Snap`).
+  Only when that changes does it send `SetTrafficViewCommand`, so a small pan
+  sends nothing and the command log stays short. A view the simulation has not
+  taken (paused, the traffic replaced by a demo) is sent again after 5 s.
+- The command carries its issuer, so each player only replaces their own
+  views. `TrafficSim.Views` keeps every player's rectangles, by player number;
+  a lane or turn is detailed when its middle is inside **any rectangle of any
+  player** (the union, not the bounding box, so two players far apart do not
+  detail the whole map between them).
+- The views are simulation state: saved with the traffic (flagged in the
+  saved mode's top bit, so the layout needs no new version), copied across a
+  road edit's rebuild, kept in every mode. Every machine applies the same
+  commands at the same ticks, so a replay or a lockstep peer details the same
+  lanes whatever its own camera shows.
+
+New games still start with everything detailed; switching to the camera
+(`traffic detail camera`) is a console choice until there is a setting or a
+size threshold for it (**open**).
 
 ## Junctions
 
@@ -203,6 +259,103 @@ trip, when they change. A traffic demo keeps the rules it was started with.
 vehicles, and the ruleset hooks for these; placing turn-on-red signs from
 the junction editor (the traffic network has them, the road data doesn't
 yet).
+
+## Collisions (28 November 2026)
+
+Decided: vehicles never crash. They keep out of each other at three levels
+(`Simulation/Traffic/TrafficSim.Collisions.cs`):
+
+- **Following on a lane.** The Intelligent Driver Model keeps the
+  comfortable gap (`MinGap` plus the time headway). Under it is a hard
+  limit: in a tick a vehicle never moves past the rear of the vehicle ahead
+  on its route, less 0.25 m (`TrafficSim.CollisionMargin`), looking along
+  its own lane or turn and the steps after it (`GapToVehicleAhead`). The
+  model alone brakes at most 9 m/s² and works from the start of the tick, so
+  this catches a stopped vehicle found too late: one that appeared just
+  ahead, came off a junction in front, or was coarse a moment ago. When the
+  limit holds a vehicle back it takes the speed of the one ahead, or stops
+  if they touch: an emergency stop, not a crash.
+- **Appearing.** A vehicle starts on a lane only with room behind the
+  vehicle ahead and in front of the one behind (its footprint), and not
+  across the start of the lane while someone is on a turn into it.
+- **In junctions.** Turns that cross or merge are never in use at once (the
+  conflict check in Junctions), and a turn stays in use until the tail of
+  the last vehicle off it has cleared it (`TailOnTurn`: the front is less
+  than its length, less 1 m, along the next lane), so nobody drives into
+  the back of a bus or lorry still in the box. Lanes shorter than the
+  vehicle don't hold the junction, or it could never clear.
+
+Coarse lanes keep the same order (the queues), and their drawn positions
+are never past the vehicle ahead on the same lane. Nothing new is saved:
+all of it is worked out from positions.
+
+**Open:** crashes as events (incidents that block a lane for a while, with
+police and ambulances), which would come with emergency services; the drawn positions of coarse vehicles across a junction (the tail of one
+can be drawn over the next for a moment).
+
+## Lane changes (28 November 2026)
+
+Cars, lorries and buses change lanes on a street with several lanes the same
+way (`Simulation/Traffic/TrafficSim.LaneChanges.cs`, rules in
+`Core/Traffic/LaneChangeRules.cs`). Trams, trains, bikes and people keep to
+their lanes.
+
+- **Neighbours.** `TrafficNetworkBuilder.Build` gives each driving and bus
+  lane its `LeftLane` and `RightLane`: the nearest lane to either side
+  (within 5.5 m, measured across at the middle) among those running the same
+  way between the same two junctions. A lane marked `NoLaneChange`
+  (`TrafficNetworkBuilder.SetNoLaneChange`, a solid line) is never changed
+  into or out of; nothing sets it from the roads yet (tunnels, #227). Cars
+  never cross a bus lane to reach the lane beyond.
+- **Routes.** The pathfinder adds an edge from each lane to its neighbours,
+  costing 2 s (10 s on lanes under 30 m), so a route can reach a turn that
+  leaves from another lane. A route still alternates lane, turn, lane: it
+  keeps the lane the vehicle came onto the street by, and the next turn's
+  `FromLane` says which lane the vehicle needs. Changes beside the start lane
+  use the lanes' second (backward, unused by vehicles) search states, so a
+  destination behind the vehicle on the lane beside still sends it round the
+  block. `Pathfinder.StayOnStartLane` forbids changes on the start lane.
+- **Changes the route needs** (mandatory). Within 150 m of the end of the
+  lane (`MandatoryLookahead`), a vehicle not in the lane of its next turn (or,
+  on its last lane, of its destination) tries every tick to move one lane
+  towards it. It asks for its turn only from the right lane, and treats the
+  line as a stop line until then. Gap acceptance (MOBIL's safety rule): room
+  ahead and behind on the other lane, and neither it nor its new follower
+  braking harder than a safe deceleration, 2 m/s² far from the line rising to
+  6 m/s² at it, with the least side gaps shrinking from the stopped gap to
+  0.5 m. Vehicles let in a vehicle just ahead on the next lane that must move
+  into theirs (they follow it as if it were in their lane, if that needs no
+  more than comfortable braking). Two vehicles stopped side by side at the
+  line, each needing the other's lane, swap places after 3 s. A vehicle
+  stopped at the line for 20 s (`PatienceSeconds`) looks for a way on from its
+  own lane (`TrafficStats.LaneChangeReroutes`); with none it keeps waiting.
+- **Changes by choice** (discretionary). Once a second each, a vehicle moved
+  every tick and more than 40 m from the end of its lane weighs moving to a
+  neighbour by MOBIL's incentive: its gain in acceleration, plus 0.3 times
+  what the followers in both lanes gain or lose, must beat 0.2 m/s², plus
+  0.3 to move away from the near side (less 0.3 to move back to it), plus 0.5
+  to move away from the lane its route needs (only with 190 m left to come
+  back), less 0.8 to move towards it, so drivers pass slow vehicles, keep to
+  the near side, and get into the lane of their turn early. If the new lane
+  has the same move onto the same lane, the route takes it. 4 s between
+  chosen changes.
+- **Doing it.** A change is instant: the vehicle leaves one queue and joins
+  the other in order, taking its room (reservation) with it, and its route's
+  current step becomes the new lane. Drawing slides it across over 1.5 s
+  (`GetPose`). Vehicles moved by events change only at the end of their free
+  run, onto the back of the other lane's queue if it has room, looking again
+  every second. Everything runs in agent id order.
+
+**Saved.** Section version 4 adds `TrafficStats.LaneChanges` and
+`LaneChangeReroutes` and each agent's last change (`LaneChangedFrom`, the
+lane, and `LaneChangeTick`), which time the choice cool-down and the slide.
+Routes are saved with their steps, so lanes changed into are kept. Older saves
+load with nobody having changed lately.
+
+**Open:** gaps longer in tunnels; indicators on the drawn vehicles; lane
+choice by turn arrows ahead of the street before (#137); merging where a lane
+ends mid-street (lanes end only at junctions now); weaving costs on motorways;
+cooperative merging at zips beyond the letting-in above.
 
 ## Gridlock
 
@@ -352,6 +505,16 @@ the city, rebuilt with the traffic network and whenever car parks change:
 - **Car parks** the player places (see below): their bays at the entrance,
   which drivers reach from the nearest driving lane and leave on foot from
   the nearest sidewalk.
+- **Buildings** (27 November 2026, issue #172): every finished building's
+  own bays, in its yard (`Building.ParkingSurface`) and its basement
+  (`ParkingUnderground`), sized when it is generated or placed from a package
+  model by the ruleset's parking norms (spaces per home and per 100 m² of
+  each use, see [LAND.md](LAND.md) and RULESETS.md); OSM buildings have none.
+  Both are entered from the front of the plot (a driveway within 30 m of a
+  driving lane) and keyed by the building's persistent id (the basement with
+  bit 62 set). They are private (`ParkingPlace.Private`): only the
+  building's residents, workers and callers park there, never the stand-in
+  car trips above. The supply is rebuilt when buildings go up or come down.
 
 A car trip (`Simulation/Transport/ParkingTraffic.cs`) holds the nearest free
 bay within 400 m of where it goes before it leaves, drives to it, parks
@@ -367,10 +530,56 @@ runs replay the same. After a road or car-park edit, parked cars and held
 bays carry across by a stable key (the road lane's key and stretch number, or
 the car park's persistent id); cars whose bay went are counted.
 
-**Open:** cars cruising for a bay instead of holding one before they leave;
-residents' own cars and the parking every building provides on its plot and
-in its basements ([LAND.md](LAND.md)); time limits, residents' permits and
-charges by zone; saving parked cars with the rest of traffic.
+**Households' cars** (issue #172, `Simulation/People/HouseholdTraffic.cs`):
+every car a household owns stands somewhere. At home it takes a bay in the
+home building's basement, then its yard, then the public bay nearest the
+door (within 400 m), else it stands at the door. A car trip starts from the
+bay its car stands in and holds a bay at or near where it goes: the
+destination building's own bays (found by the footprint the destination is
+on; going home, the basement first, elsewhere the yard first), then the
+nearest kerb or car park; the walks between bays and doors and the parking
+time count in the trip. The car waits there for its driver's trip home,
+which drives it back whatever mode was chosen (mode choice is skipped for
+it). Once a calendar day the cars are put in order: households that left
+take theirs, cars left out a whole day are fetched home, cars bought or sold
+appear or go, and cars follow a move. With no bay free near the door the car
+sets off for the road by the door anyway (`NoBay`) and cruises for a space.
+
+**Cruising for a space** (issue #173, `HouseholdTraffic.Cruise`,
+`Core/Transport/ParkingCruise.cs`): a car that reaches the door with no bay
+stops where its leg ended and, at the next update, looks again: the
+building's own bays, then the public bays nearest the door, within a walk
+that widens 100 m each loop (400 m at the door, at most 800 m). With a free
+bay it holds it, drives there and parks; the walk from that bay counts in
+the trip. With none it drives a loop: to the road nearest a point on a ring
+round the destination (120 m, then 80 m further out each loop, never beyond
+the search), one of eight compass points, three points further round each
+loop so eight loops pass every side; when no road leads there it tries the
+opposite side and then across. The first point comes from the trip's id, so
+runs replay the same. After 6 loops or 15 minutes of cruising (or with no
+loop to drive) the driver gives up and leaves the car at the roadside where
+it stopped, unlawfully (`ParkedIllegally`); the walk from there counts.
+(Turning back home was the other choice: leaving the car means the trip
+still happens, and gives fines (#176) and time limits (#183) something to
+act on; both hook in at `HouseholdTraffic.CruiseOn`, where a bay the driver
+will not pay for or may not stay in would be skipped.) Every leg is an
+ordinary car agent, so cruising cars take up lanes and slow traffic like any
+other; their time and distance are part of the trip's travel time. The
+totals (trips that cruised, of all car trips; average time and distance
+cruising; bays found; cars left unlawfully; cars cruising now) are in
+`parking stats`. Only household cars cruise: the stand-in kind of car trip
+in `ParkingTraffic` still drives to the road when no bay is near. Saved
+(`people.trips-in-traffic` version 3); after a road edit a car stopped
+between two loops gives up where it is.
+
+**Open:** sharper search (drivers who see a bay on the way take it; loops
+that follow the block rather than compass points); cruising for the
+stand-in kind of car trip; statistics and advisors reading the cruising
+share; residents keeping their own bay (today any free bay of the building);
+splitting a mixed building's bays between residents and callers; at faster
+paces only the sampled trips park away from home (one car for `Weight`), while
+every car stands at home; drawing cars in yards and basements; time limits,
+residents' permits and charges by zone.
 
 ## Buses (21 November 2026)
 
@@ -417,7 +626,10 @@ typical Portuguese and Western European prices. Underground car parks follow
 | Signal plans | `Core/Traffic/SignalPlan.cs` |
 | Demo and test street grid | `Core/Traffic/GridNetwork.cs` |
 | A* routes | `Simulation/Traffic/Pathfinder.cs` |
+| Measured lane speeds for route costs | `Core/Traffic/LaneCongestion.cs`, `Simulation/Traffic/TrafficSim.Congestion.cs` |
 | Engine | `Simulation/Traffic/TrafficSim.cs`, `TrafficAgent.cs` |
+| Keeping vehicles out of each other | `Simulation/Traffic/TrafficSim.Collisions.cs` |
+| Lane changes | `Core/Traffic/LaneChangeRules.cs`, `Simulation/Traffic/TrafficSim.LaneChanges.cs` |
 | Tick hook | `Simulation/Traffic/TrafficSystem.cs` |
 | Commands | `Commands/TrafficCommands.cs` |
 | Drawing | `Presentation/Traffic/TrafficPresenter.cs` |
@@ -425,7 +637,7 @@ typical Portuguese and Western European prices. Underground car parks follow
 | Nearest lane to a point | `Simulation/Traffic/LaneLocator.cs` |
 | Economy seams | `Simulation/Traffic/TrafficEconomy.cs` |
 | Saving | `Simulation/Traffic/TrafficSim.Saving.cs`, `TrafficSaveSection.cs`, `Simulation/Transport/TransitRunsSaveSection.cs` |
-| Tests | `Tests/EditMode/TrafficTests.cs`, `TrafficSaveTests.cs` |
+| Tests | `Tests/EditMode/TrafficTests.cs`, `TrafficSaveTests.cs`, `TrafficCollisionTests.cs`, `LaneChangeTests.cs`, `LaneChangeRulesTests.cs` (plain .NET too) |
 | Car parks, depots, stops: catalogue, owners and costs, parking supply | `Core/Transport/` |
 | Placing them, lines, saving | `Simulation/Transport/TransportEditor.cs`, `TransportSaveSection.cs`, `Commands/TransportCommands.cs` |
 | Car trips through parking, buses on lines | `Simulation/Transport/ParkingTraffic.cs`, `BusService.cs`, `TransportSystem.cs` |
@@ -438,6 +650,14 @@ junction requests and pending events, freight vehicles, parked cars and
 electric cars' charge; buses and their riders in `transport.runs`. A loaded
 game goes on as the saved one would have.
 
-Not yet: trips from households, passengers on buses,
-bikes on their own lanes in the demo, and a performance pass (the engine is
-plain C# objects, ready to move hot loops to Burst once the model settles).
+Finished agents are kept an hour of the movement clock after their trip
+ended (`TrafficSim.FinishedKeptTicks`), so whoever reads an ending late still
+sees it, then forgotten: ids are handed out in order and never reused, and a
+forgotten id reads as a bare finished agent. Memory and saves hold only the
+agents on their way and those that ended within the hour, however many trips a
+game makes (issue #143, `TrafficSim.Agents.cs`).
+
+Not yet: passengers on buses and bikes on their own lanes in the demo. The
+first performance pass (issue #143) found the step within its budget and kept
+the engine in plain C# objects; why the hot loops are not Burst jobs yet, and
+what moving them would take, is in [PERFORMANCE.md](../PERFORMANCE.md).

@@ -68,12 +68,14 @@ namespace OpenSkylines.Core.Zoning
 
         /// <summary>
         /// Paints a zone (or removes zoning, with null) within a radius, only on
-        /// cells where the land-use plan allows it. Returns the cells changed.
+        /// cells where the land-use plan allows it and, outside the scenario
+        /// editor, only inside the governed municipality (see
+        /// <see cref="TerritoryLayer"/>). Returns the cells changed.
         /// </summary>
-        public static int Paint(TerrainMap map, float2 centre, float radius, ZoneRules zone)
+        public static int Paint(TerrainMap map, float2 centre, float radius, ZoneRules zone, bool inScenarioEditor = false)
         {
             byte value = zone == null ? NotZoned : (byte)(zone.Index + 1);
-            return map.Zoning.Paint(centre, radius, value, p => Allowed(map, zone, p));
+            return map.Zoning.Paint(centre, radius, value, p => Allowed(map, zone, p) && TerritoryLayer.MayPlan(map, p, inScenarioEditor));
         }
 
         /// <summary>
@@ -152,7 +154,9 @@ namespace OpenSkylines.Core.Zoning
         public static int Change(TerrainMap map, float2 centre, float radius, LandUse use, PlanAuthority authority, bool isScenarioEditor)
         {
             if (!MayChange(authority, isScenarioEditor)) return -1;
-            int changed = map.LandUsePlan.Paint(centre, radius, (byte)use);
+            int changed = isScenarioEditor
+                ? map.LandUsePlan.Paint(centre, radius, (byte)use)
+                : map.LandUsePlan.Paint(centre, radius, (byte)use, p => TerritoryLayer.IsGoverned(map, p));
             if (changed > 0)
             {
                 ZoningMap.ClearDisallowed(map, new float4(centre - radius, centre + radius));
@@ -164,8 +168,10 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>
         /// The plan cells within <paramref name="radius"/> of any of the centres
         /// (a brush stroke) that are not of <paramref name="use"/> yet, each once.
+        /// With <paramref name="governedOnly"/>, only those inside the governed
+        /// municipality: a game's plan covers only its own territory.
         /// </summary>
-        public static List<PlanCell> CellsToChange(TerrainMap map, IReadOnlyList<float2> centres, float radius, LandUse use)
+        public static List<PlanCell> CellsToChange(TerrainMap map, IReadOnlyList<float2> centres, float radius, LandUse use, bool governedOnly = false)
         {
             CategoryLayer plan = map.LandUsePlan;
             var seen = new HashSet<int2>();
@@ -180,7 +186,9 @@ namespace OpenSkylines.Core.Zoning
                     for (int i = lo.x; i <= hi.x; i++)
                     {
                         var cell = new int2(i, j);
-                        if (math.distance(plan.CellPosition(0, i, j), centre) > radius || plan.Get(0, i, j) == (byte)use || !seen.Add(cell))
+                        float2 position = plan.CellPosition(0, i, j);
+                        if (math.distance(position, centre) > radius || plan.Get(0, i, j) == (byte)use ||
+                            (governedOnly && !TerritoryLayer.IsGoverned(map, position)) || !seen.Add(cell))
                         {
                             continue;
                         }
@@ -203,7 +211,7 @@ namespace OpenSkylines.Core.Zoning
             List<PlanCell> before = null)
         {
             if (!MayChange(authority, isScenarioEditor)) return -1;
-            return Set(map, CellsToChange(map, centres, radius, use), before);
+            return Set(map, CellsToChange(map, centres, radius, use, governedOnly: !isScenarioEditor), before);
         }
 
         /// <summary>

@@ -12,6 +12,7 @@ depth_m = 6.63
 height_m = 8.5
 storeys = 2
 icon = "train-front"
+available = "1860"
 
 [capacity]
 households = 0

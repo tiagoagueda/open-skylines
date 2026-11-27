@@ -37,14 +37,19 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Metres along the last step where the trip ends.</summary>
         public float EndOffset;
 
-        /// <summary>Free-flow travel time, in seconds, that the pathfinder estimated.</summary>
+        /// <summary>Travel time, in seconds, that the pathfinder estimated (free-flow, slowed by measured congestion for road vehicles).</summary>
         public float Seconds;
     }
 
     /// <summary>
     /// A* over the lane graph: states are lanes (and, for pedestrians, the way
-    /// they walk along them), edges are turns, costs are free-flow travel times
+    /// they walk along them), edges are turns (and, for cars and buses, lane changes
+    /// between neighbouring lanes of a street; see <see cref="TrafficSim"/>, lane
+    /// changes), costs are free-flow travel times
     /// plus small penalties for turning left, U-turns and controlled junctions.
+    /// For cars, buses and bikes a lane's time is divided by the share of its free
+    /// speed its traffic kept at the last measure (<see cref="Congestion"/>), so
+    /// routes go round jams.
     /// Water on a street slows it, and closes it to whoever cannot wade that
     /// deep (<see cref="TrafficNetwork.IsFloodedFor"/>).
     /// Ties are broken by state number, so the same query always gives the same
@@ -57,6 +62,13 @@ namespace OpenSkylines.Simulation.Traffic
         const float SignalPenalty = 6f;
         const float StopPenalty = 4f;
         const float GiveWayPenalty = 2f;
+
+        /// <summary>Seconds a lane change costs a route, so routes change only when it pays.</summary>
+        public const float LaneChangePenalty = 2f;
+
+        /// <summary>Changing on a lane shorter than this costs <see cref="ShortLaneChangePenalty"/> more: there is little room to find a gap.</summary>
+        const float ShortLaneMetres = 30f;
+        const float ShortLaneChangePenalty = 8f;
 
         readonly TrafficNetwork m_Network;
         readonly float[] m_Cost;
@@ -80,6 +92,19 @@ namespace OpenSkylines.Simulation.Traffic
             m_Stamp = new int[states];
             m_Closed = new bool[states];
         }
+
+        /// <summary>
+        /// Measured lane speeds that slow road vehicles' lane costs, or null for free-flow
+        /// costs. Set by the traffic simulation, which measures it at fixed ticks.
+        /// </summary>
+        public LaneCongestion Congestion { get; set; }
+
+        /// <summary>
+        /// When true, routes make no lane change on the lane they start on (a vehicle that
+        /// waited at the line for a gap it never got looks for a way from the lane it is on).
+        /// Set around one search, then cleared.
+        /// </summary>
+        public bool StayOnStartLane { get; set; }
 
         /// <summary>Number of lane states the last search settled, for tests and profiling.</summary>
         public int LastSettled { get; private set; }
@@ -137,6 +162,11 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 Expand(-1 - d, startLane, forward, (start.Length - offset) / v, mode, speed, maxSpeed, goal, bannedTurns);
+                if (!walking)
+                {
+                    // Lane changes on the start lane, as if the vehicle had entered there (it is already offset along).
+                    ExpandChanges(-1 - d, startLane, -offset / v, mode, maxSpeed, goal, true);
+                }
             }
 
             while (m_Open.Count > 0)
@@ -155,7 +185,9 @@ namespace OpenSkylines.Simulation.Traffic
                 m_Closed[state] = true;
                 LastSettled++;
                 int laneId = state >> 1;
-                bool forward = (state & 1) == 0;
+                // Vehicles only go forward; their odd states are lanes reached by changing lanes from the start lane.
+                bool forward = !walking || (state & 1) == 0;
+                bool startSegment = !walking && (state & 1) == 1;
                 Lane lane = m_Network.Lanes[laneId];
                 float v = LaneSpeed(lane, speed, mode);
                 float g = m_Cost[state];
@@ -163,7 +195,9 @@ namespace OpenSkylines.Simulation.Traffic
                 {
                     float endOffset = forward ? endDist : lane.Length - endDist;
                     float candidate = g + endOffset / v;
-                    if (candidate < best)
+                    // Beside the start, the destination must still be ahead.
+                    bool ahead = !startSegment || endOffset >= startDist * lane.Length / math.max(start.Length, 0.01f);
+                    if (ahead && candidate < best)
                     {
                         best = candidate;
                         bestState = state;
@@ -172,6 +206,10 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 Expand(state, laneId, forward, g + lane.Length / v, mode, speed, maxSpeed, goal, bannedTurns);
+                if (!walking)
+                {
+                    ExpandChanges(state, laneId, g, mode, maxSpeed, goal, startSegment);
+                }
             }
 
             if (float.IsPositiveInfinity(best))
@@ -190,9 +228,23 @@ namespace OpenSkylines.Simulation.Traffic
                 int s = bestState;
                 while (true)
                 {
-                    reversed.Add(new RouteStep(m_Network.LaneTraversable(s >> 1), (s & 1) == 0));
-                    reversed.Add(new RouteStep(m_Network.TurnTraversable(m_ViaTurn[s]), m_ViaForward[s]));
                     int parent = m_Parent[s];
+                    if (m_ViaTurn[s] < 0)
+                    {
+                        // A lane change: the route keeps the lane the vehicle came onto this street by,
+                        // and the vehicle changes to the lane of its next turn on the way (TrafficSim.LaneChanges).
+                        if (parent < 0)
+                        {
+                            reversed.Add(new RouteStep(m_Network.LaneTraversable(startLane), parent == -1));
+                            break;
+                        }
+
+                        s = parent;
+                        continue;
+                    }
+
+                    reversed.Add(new RouteStep(m_Network.LaneTraversable(s >> 1), walking ? (s & 1) == 0 : true));
+                    reversed.Add(new RouteStep(m_Network.TurnTraversable(m_ViaTurn[s]), m_ViaForward[s]));
                     if (parent < 0)
                     {
                         reversed.Add(new RouteStep(m_Network.LaneTraversable(startLane), parent == -1));
@@ -290,6 +342,58 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        /// <summary>
+        /// Lane changes from <paramref name="laneId"/> to its neighbours, for vehicles that change
+        /// lanes: the neighbour is entered at the cost of this lane's entry plus a penalty. Changes
+        /// beside the start lane go to the neighbours' odd states, so a route that comes back
+        /// round to them later is still found.
+        /// </summary>
+        void ExpandChanges(int fromState, int laneId, float entryCost, TravelMode mode, float maxSpeed, float3 goal, bool startSegment)
+        {
+            if (!m_Network.HasLaneChanges || startSegment && StayOnStartLane)
+            {
+                return;
+            }
+
+            Lane lane = m_Network.Lanes[laneId];
+            bool wet = m_Network.WetLanes > 0;
+            for (int side = 0; side < 2; side++)
+            {
+                int nextLane = side == 0 ? lane.LeftLane : lane.RightLane;
+                if (!m_Network.MayChange(laneId, nextLane, mode))
+                {
+                    continue;
+                }
+
+                Lane nl = m_Network.Lanes[nextLane];
+                if (m_LaneOk != null && !m_LaneOk(nl) || wet && m_Network.IsFloodedFor(nextLane, mode))
+                {
+                    continue;
+                }
+
+                float cost = entryCost + LaneChangePenalty + (lane.Length < ShortLaneMetres ? ShortLaneChangePenalty : 0f);
+                int next = nextLane * 2 + (startSegment ? 1 : 0);
+                if (m_Stamp[next] != m_Search)
+                {
+                    m_Stamp[next] = m_Search;
+                    m_Closed[next] = false;
+                    m_Cost[next] = float.PositiveInfinity;
+                }
+
+                if (m_Closed[next] || cost >= m_Cost[next])
+                {
+                    continue;
+                }
+
+                m_Cost[next] = cost;
+                m_Parent[next] = fromState;
+                m_ViaTurn[next] = -1;
+                m_ViaForward[next] = true;
+                float h = math.distance(nl.Path.Start, goal) / maxSpeed;
+                m_Open.Push(cost + h, next, next);
+            }
+        }
+
         /// <summary>Seconds of travel a driver would trade for one cent of toll (12 euros an hour).</summary>
         public const float SecondsPerTollCent = 3f;
 
@@ -321,6 +425,39 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         float LaneSpeed(Lane lane, float speed, TravelMode mode) =>
-            math.max(0.1f, math.min(speed, m_Network.WetLanes > 0 ? m_Network.SpeedLimitOf(lane.Id, mode) : lane.SpeedLimit));
+            math.max(0.1f, math.min(speed, m_Network.WetLanes > 0 ? m_Network.SpeedLimitOf(lane.Id, mode) : lane.SpeedLimit)
+                * (Congestion != null && FeelsCongestion(mode) ? Congestion.CostShareOf(lane.Id) : 1f));
+
+        /// <summary>Whether a mode's route costs follow the measured congestion: road vehicles (trams and trains run to signals, people walk).</summary>
+        public static bool FeelsCongestion(TravelMode mode) => mode is TravelMode.Car or TravelMode.Bus or TravelMode.Bike;
+
+        /// <summary>
+        /// Seconds the rest of a route takes under today's costs (the same ones <see cref="Find"/>
+        /// uses), from <paramref name="travelled"/> metres along step <paramref name="from"/>,
+        /// which must be a lane, to the route's end.
+        /// </summary>
+        public float SecondsAhead(TravelMode mode, float speed, Route route, int from, float travelled)
+        {
+            bool walking = mode == TravelMode.Walk;
+            float seconds = 0f;
+            List<RouteStep> steps = route.Steps;
+            for (int i = from; i < steps.Count; i++)
+            {
+                int trav = steps[i].Traversable;
+                if (m_Network.IsTurnTraversable(trav))
+                {
+                    Turn turn = m_Network.Turns[m_Network.TurnOf(trav)];
+                    seconds += turn.Length / math.min(speed, turn.SpeedLimit) + Penalty(turn, walking);
+                    continue;
+                }
+
+                Lane lane = m_Network.Lanes[trav];
+                float start = i == from ? travelled : 0f;
+                float end = i == steps.Count - 1 ? route.EndOffset : lane.Length;
+                seconds += math.max(0f, end - start) / LaneSpeed(lane, speed, mode);
+            }
+
+            return seconds;
+        }
     }
 }

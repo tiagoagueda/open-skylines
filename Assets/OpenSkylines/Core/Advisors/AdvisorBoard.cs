@@ -49,9 +49,28 @@ namespace OpenSkylines.Core.Advisors
         public bool HasClosedMonth;
         public long LastMonthNetCents;
 
+        /// <summary>The last closed month's current revenue (taxes, fees, tariffs, transfers) and what households could not pay of it.</summary>
+        public long LastMonthRevenueCents;
+        public long LastMonthUncollectedCents;
+
+        /// <summary>The last closed month's public transport fares, and what running the lines cost (operations, concessions, the fleet).</summary>
+        public long LastMonthFaresCents;
+        public long LastMonthTransitCostCents;
+
+        /// <summary>How each department's last month went against its share, in <c>Departments.All</c> order (empty when there is no budget).</summary>
+        public readonly List<DepartmentReading> Departments = new List<DepartmentReading>();
+
         // ---- People (the daily recount) ----
         public int Workers;
         public int JobSeekers;
+        public int Households;
+
+        /// <summary>Households without a home, and homes nobody lives in.</summary>
+        public int HomelessHouseholds;
+        public int VacantHomes;
+
+        /// <summary>Open jobs firms cannot fill, all skills.</summary>
+        public int JobVacancies;
 
         // ---- Traffic, since the previous daily run ----
         /// <summary>Trips that ended, however they ended.</summary>
@@ -60,9 +79,74 @@ namespace OpenSkylines.Core.Advisors
         /// <summary>Of those, trips removed from the roads because they were gridlocked or stuck.</summary>
         public int TripsJammed;
 
+        /// <summary>The junction with the most vehicles taken off in the gridlock log, if any.</summary>
+        public AdvicePlace? WorstJam;
+
+        /// <summary>Winter service level (<c>WinterServiceLevel</c>: 0 off to 3 full), road segments the snow slows now, and of those the badly slowed.</summary>
+        public int WinterService;
+        public int WinterServiceTop = 3;
+        public int RoadsSnowSlowed;
+        public int RoadsSnowBad;
+
+        // ---- Public transport, yesterday ----
+        public int TransitLines;
+
+        /// <summary>Real trips (simulated riders times the sampling) who boarded, and who were left behind by full vehicles.</summary>
+        public long TransitBoardings;
+        public long TransitLeftBehind;
+
+        /// <summary>Lines that ran nearly empty, the emptiest one's number and its load factor (basis points).</summary>
+        public int TransitQuietLines;
+        public int TransitQuietestLine;
+        public int TransitQuietestLoadBp;
+
         // ---- Utilities (the last solve) ----
         public UtilityReading Power;
         public UtilityReading Water;
+        public UtilityReading Gas;
+        public UtilityReading Heat;
+
+        /// <summary>Buildings the telecom network reaches, and how many are slower than people expect this year (0 expected: before the web).</summary>
+        public int BroadbandBuildings;
+        public int BroadbandShort;
+        public long BroadbandExpectedKbps;
+
+        // ---- Politics ----
+        public bool HasPolitics;
+        public bool PlayerIsMayor;
+        public bool InCampaign;
+        public int ApprovalBp = 5_000;
+
+        /// <summary>The topic electors are least happy with (<c>Topic</c>, -1 when unknown) and its satisfaction, basis points.</summary>
+        public int WorstTopic = -1;
+        public int WorstTopicBp = 5_000;
+
+        /// <summary>Proposals waiting for the player's decision as mayor, and days to the nearest deadline.</summary>
+        public int DecisionsWaiting;
+        public long NearestDecisionDays;
+
+        /// <summary>The player's open promises falling due soon, the nearest one's text (translated) and days left.</summary>
+        public int PromisesDueSoon;
+        public string NearestPromise;
+        public long NearestPromiseDays;
+    }
+
+    /// <summary>One budget department's last month, for the advisors.</summary>
+    public struct DepartmentReading
+    {
+        public string Id;
+
+        /// <summary>English, for <see cref="Translations.T(string)"/>.</summary>
+        public string Name;
+        public Economy.OverrunRule Rule;
+        public long NeedCents;
+        public long AllocationCents;
+        public long BacklogCents;
+        public int ServiceLevelBp;
+        public bool Over;
+
+        /// <summary>It was over its share the month before as well (the budget's own alert told the first month).</summary>
+        public bool WasOver;
     }
 
     /// <summary>A place on the map to jump to, in world metres.</summary>
@@ -195,6 +279,26 @@ namespace OpenSkylines.Core.Advisors
             yield return new TrafficJamCheck();
             yield return new UtilityShortfallCheck(UtilityShortfallCheck.Utility.Power);
             yield return new UtilityShortfallCheck(UtilityShortfallCheck.Utility.Water);
+
+            // By area (issue #96): see AreaChecks.cs.
+            yield return new UncollectedCheck();
+            yield return new HousingCheck();
+            yield return new EmptyHomesCheck();
+            yield return new WorkerShortageCheck();
+            yield return new SnowCheck();
+            yield return new TransitCrowdingCheck();
+            yield return new QuietLinesCheck();
+            yield return new FareRecoveryCheck();
+            yield return new UtilityShortfallCheck(UtilityShortfallCheck.Utility.Gas);
+            yield return new UtilityShortfallCheck(UtilityShortfallCheck.Utility.Heat);
+            yield return new BroadbandCheck();
+            yield return new DepartmentCheck(Economy.Departments.Roads);
+            yield return new DepartmentCheck(Economy.Departments.Transport);
+            yield return new DepartmentCheck(Economy.Departments.Utilities);
+            yield return new DepartmentCheck(Economy.Departments.Services);
+            yield return new ApprovalCheck();
+            yield return new DecisionsCheck();
+            yield return new PromisesCheck();
         }
 
         /// <summary>The notification source of an area's advisor, "advisor.finance".</summary>

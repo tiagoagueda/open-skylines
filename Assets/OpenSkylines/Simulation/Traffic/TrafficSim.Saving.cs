@@ -67,15 +67,29 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>Writes the whole state, in a fixed order, so the same traffic always gives the same bytes.</summary>
-        public void WriteState(BinaryWriter w)
+        public void WriteState(BinaryWriter w) => WriteState(w, StateVersion);
+
+        /// <summary>
+        /// Writes the state with the agents in the layout of <paramref name="agentLayout"/>: before
+        /// version 5 every id in order, forgotten ones as finished cars, finished ones without their
+        /// finish tick. Everything else is written as now, so a test cuts the newer tails off to make
+        /// an older save. The game always writes <see cref="StateVersion"/>.
+        /// </summary>
+        public void WriteState(BinaryWriter w, int agentLayout)
         {
             w.Write(Signature(m_Network));
             w.Write(Tick);
-            w.Write((byte)Detail);
+            // The players' views (DetailMode.Views) follow the area when there are any, flagged in the mode's top bit:
+            // older saves never set it, so the layout needs no new version.
+            w.Write((byte)((byte)Detail | (Views.Count > 0 ? ViewsSavedFlag : 0)));
             w.Write(DetailArea.x);
             w.Write(DetailArea.y);
             w.Write(DetailArea.z);
             w.Write(DetailArea.w);
+            if (Views.Count > 0)
+            {
+                Views.Write(w);
+            }
 
             // A road edit rebuilds the traffic before the weather is read again, so the factors in force are part of the state.
             w.Write(WeatherSpeedFactor);
@@ -89,7 +103,7 @@ namespace OpenSkylines.Simulation.Traffic
             var entries = new List<(int shared, byte[] values)>();
             var byValues = new Dictionary<string, int>();
             var profileIndex = new Dictionary<AgentProfile, int>();
-            foreach (TrafficAgent agent in m_Agents)
+            foreach (TrafficAgent agent in m_Agents.KeptAgents())
             {
                 if (profileIndex.ContainsKey(agent.Profile))
                 {
@@ -121,6 +135,21 @@ namespace OpenSkylines.Simulation.Traffic
                 profileIndex[agent.Profile] = index;
             }
 
+            // The old layout writes forgotten ids too, as finished cars.
+            bool oldLayout = agentLayout < 5;
+            if (oldLayout && m_Agents.Kept < m_Agents.Count && !profileIndex.ContainsKey(AgentProfile.Car))
+            {
+                int car = Array.IndexOf(builtIn, AgentProfile.Car);
+                if (!byValues.TryGetValue("b" + car, out int index))
+                {
+                    index = entries.Count;
+                    byValues["b" + car] = index;
+                    entries.Add((car, null));
+                }
+
+                profileIndex[AgentProfile.Car] = index;
+            }
+
             w.Write(entries.Count);
             foreach ((int shared, byte[] values) in entries)
             {
@@ -131,9 +160,22 @@ namespace OpenSkylines.Simulation.Traffic
                 }
             }
 
+            // Since version 5: the ids handed out, then only the agents kept (on their way, or
+            // finished within the last hour: TrafficSim.Agents.cs), each with its id; finished ones
+            // with the tick they finished.
             w.Write(m_Agents.Count);
-            foreach (TrafficAgent a in m_Agents)
+            if (!oldLayout)
             {
+                w.Write(m_Agents.Kept);
+            }
+
+            foreach (TrafficAgent a in oldLayout ? m_Agents : m_Agents.KeptAgents())
+            {
+                if (!oldLayout)
+                {
+                    w.Write(a.Id);
+                }
+
                 w.Write((byte)a.Mode);
                 w.Write(profileIndex[a.Profile]);
                 w.Write(a.Finished);
@@ -142,6 +184,11 @@ namespace OpenSkylines.Simulation.Traffic
                 w.Write(a.SpawnTick);
                 if (a.Finished)
                 {
+                    if (!oldLayout)
+                    {
+                        w.Write(a.FinishTick);
+                    }
+
                     continue;
                 }
 
@@ -282,13 +329,13 @@ namespace OpenSkylines.Simulation.Traffic
             // to go again are pending, with the tick they go), and where gridlocks were lately.
             w.Write(Stats.GridlockRetries);
             int retried = 0;
-            foreach (TrafficAgent a in m_Agents)
+            foreach (TrafficAgent a in m_Agents.KeptAgents())
             {
                 if (!a.Finished && a.GridlockRetries > 0) retried++;
             }
 
             w.Write(retried);
-            foreach (TrafficAgent a in m_Agents)
+            foreach (TrafficAgent a in m_Agents.KeptAgents())
             {
                 if (!a.Finished && a.GridlockRetries > 0)
                 {
@@ -298,10 +345,36 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             Gridlocks.Write(w);
+
+            // Since version 3: the measured lane speeds the route costs use, by lane and road key.
+            Congestion.Write(w, l => m_Network.Lanes[l].RoadId);
+
+            // Since version 4: lane changes made and given up, and each agent's last change (lane left, tick).
+            w.Write(Stats.LaneChanges);
+            w.Write(Stats.LaneChangeReroutes);
+            int changed = 0;
+            foreach (TrafficAgent a in m_Agents.KeptAgents())
+            {
+                if (!a.Finished && a.LaneChangedFrom >= 0) changed++;
+            }
+
+            w.Write(changed);
+            foreach (TrafficAgent a in m_Agents.KeptAgents())
+            {
+                if (!a.Finished && a.LaneChangedFrom >= 0)
+                {
+                    w.Write(a.Id);
+                    w.Write(a.LaneChangedFrom);
+                    w.Write(a.LaneChangeTick);
+                }
+            }
         }
 
         /// <summary>The section version whose layout <see cref="WriteState"/> writes (see <see cref="TrafficSaveSection"/>).</summary>
-        public const int StateVersion = 2;
+        public const int StateVersion = 5;
+
+        /// <summary>Top bit of the saved detail mode: the players' views (<see cref="Views"/>) follow the detail area.</summary>
+        const byte ViewsSavedFlag = 0x80;
 
         /// <summary>Where an agent is, in lane coordinates (metres from the lane's start): inside a junction, at the start of the lane it turns into.</summary>
         void OnLane(TrafficAgent a, out int lane, out float along)
@@ -334,14 +407,20 @@ namespace OpenSkylines.Simulation.Traffic
         /// network rebuilt from the loaded roads. Agents a line runs carry a copy of the line's
         /// profile without its lane rule; the line's service puts its own back.
         /// <paramref name="version"/> is the layout's: version 1 had no gridlock retries or spots
-        /// (a trip of such a save that is taken off in a gridlock has all its retries ahead of it).
+        /// (a trip of such a save that is taken off in a gridlock has all its retries ahead of it);
+        /// before version 3 there were no measured lane speeds (routes start from free-flow costs);
+        /// before version 4 no lane changes were kept (nobody has changed lately); before version 5
+        /// every agent ever was saved, finished ones without their finish tick (those are forgotten
+        /// on loading, TrafficSim.Agents.cs).
         /// </summary>
         public static TrafficSim ReadState(BinaryReader r, TrafficNetwork network, int version = StateVersion)
         {
             ulong signature = r.ReadUInt64();
             ulong tick = r.ReadUInt64();
-            var detail = (DetailMode)r.ReadByte();
+            byte detailByte = r.ReadByte();
+            var detail = (DetailMode)(detailByte & ~ViewsSavedFlag);
             var area = new float4(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            DetailViews views = (detailByte & ViewsSavedFlag) != 0 ? DetailViews.Read(r) : null;
             float speedFactor = r.ReadSingle();
             float headwayFactor = r.ReadSingle();
             TrafficStats stats = ReadStats(r);
@@ -358,24 +437,39 @@ namespace OpenSkylines.Simulation.Traffic
                 profiles[i] = index >= 0 ? (index < builtIn.Length ? builtIn[index] : AgentProfile.Car) : ReadProfile(r);
             }
 
-            int agentCount = r.ReadInt32();
-            var agents = new List<TrafficAgent>(agentCount);
-            var places = new (long laneKey, float along, float length, long endKey, float endLength, bool shared)[agentCount];
+            // Version 5 saves the ids handed out and the agents kept, by id; older ones every agent
+            // ever, in id order. Finished agents of those are not kept (no finish tick was saved).
+            int idCount = r.ReadInt32();
+            int agentCount = version >= 5 ? r.ReadInt32() : idCount;
+            var agents = new List<TrafficAgent>(Math.Min(agentCount, 1 << 16));
+            var byId = new Dictionary<int, TrafficAgent>();
+            var places = new List<(long laneKey, float along, float length, long endKey, float endLength, bool shared)>();
             for (int i = 0; i < agentCount; i++)
             {
-                var a = new TrafficAgent { Id = i, Mode = (TravelMode)r.ReadByte() };
+                int id = version >= 5 ? r.ReadInt32() : i;
+                var a = new TrafficAgent { Id = id, Mode = (TravelMode)r.ReadByte() };
                 int profile = r.ReadInt32();
                 a.Profile = profiles[profile];
-                places[i].shared = shared[profile];
+                var place = (laneKey: 0L, along: 0f, length: 0f, endKey: 0L, endLength: 0f, shared: shared[profile]);
                 a.Finished = r.ReadBoolean();
                 a.Arrived = r.ReadBoolean();
                 a.DepartTick = r.ReadUInt64();
                 a.SpawnTick = r.ReadUInt64();
-                agents.Add(a);
                 if (a.Finished)
                 {
+                    if (version >= 5)
+                    {
+                        a.FinishTick = r.ReadUInt64();
+                        agents.Add(a);
+                        byId[id] = a;
+                        places.Add(place);
+                    }
+
                     continue;
                 }
+
+                agents.Add(a);
+                byId[id] = a;
 
                 var route = new Route();
                 int steps = r.ReadInt32();
@@ -407,11 +501,12 @@ namespace OpenSkylines.Simulation.Traffic
                 a.StoppedSince = r.ReadUInt64();
                 a.BlockedLane = r.ReadInt32();
                 a.LastProgressTick = r.ReadUInt64();
-                places[i].laneKey = r.ReadInt64();
-                places[i].along = r.ReadSingle();
-                places[i].length = r.ReadSingle();
-                places[i].endKey = r.ReadInt64();
-                places[i].endLength = r.ReadSingle();
+                place.laneKey = r.ReadInt64();
+                place.along = r.ReadSingle();
+                place.length = r.ReadSingle();
+                place.endKey = r.ReadInt64();
+                place.endLength = r.ReadSingle();
+                places.Add(place);
             }
 
             List<int> active = ReadIds(r);
@@ -462,22 +557,67 @@ namespace OpenSkylines.Simulation.Traffic
                 {
                     int id = r.ReadInt32();
                     int retries = r.ReadInt32();
-                    if (id >= 0 && id < agents.Count)
+                    if (byId.TryGetValue(id, out TrafficAgent retriedAgent))
                     {
-                        agents[id].GridlockRetries = retries;
+                        retriedAgent.GridlockRetries = retries;
                     }
                 }
 
                 gridlocks = GridlockLog.Read(r);
             }
 
+            LaneCongestion.Saved congestion = version >= 3 ? LaneCongestion.Read(r) : default;
+
+            // Version 4: lane changes. Older saves start with nobody having changed lately.
+            if (version >= 4)
+            {
+                stats.LaneChanges = r.ReadInt32();
+                stats.LaneChangeReroutes = r.ReadInt32();
+                int changed = r.ReadInt32();
+                for (int i = 0; i < changed; i++)
+                {
+                    int id = r.ReadInt32();
+                    int from = r.ReadInt32();
+                    ulong at = r.ReadUInt64();
+                    if (byId.TryGetValue(id, out TrafficAgent changedAgent) && from >= 0 && from < network.Lanes.Count)
+                    {
+                        changedAgent.LaneChangedFrom = from;
+                        changedAgent.LaneChangeTick = at;
+                    }
+                }
+            }
+
             var sim = new TrafficSim(network) { Tick = tick, Stats = stats, Gridlocks = gridlocks };
             sim.SetWeather(speedFactor, headwayFactor);
+            if (views != null)
+            {
+                sim.Views.CopyFrom(views);
+            }
+
             sim.SetDetail(detail, area);
+
+            // Measured speeds go back before any route is found: by lane number on the same roads, by road key otherwise.
+            bool sameRoads = signature == Signature(network);
+            var laneOfKey = new Dictionary<long, int>();
+            if (!sameRoads)
+            {
+                foreach (Lane lane in network.Lanes)
+                {
+                    laneOfKey.TryAdd(lane.RoadId, lane.Id);
+                }
+            }
+
+            sim.Congestion.Restore(congestion, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
             if (signature == Signature(network))
             {
                 sim.LoadedExactly = true;
-                sim.m_Agents.AddRange(agents);
+                foreach (TrafficAgent agent in agents)
+                {
+                    sim.m_Agents.Put(agent);
+                }
+
+                sim.m_Agents.SetCount(idCount);
+                sim.QueueFinishedKept();
                 sim.m_Active.AddRange(active);
                 sim.m_Pending.AddRange(pending);
                 foreach ((int traversable, List<int> ids) in queues) sim.m_Queues[traversable].AddRange(ids);
@@ -518,7 +658,7 @@ namespace OpenSkylines.Simulation.Traffic
                 TrafficAgent saved = agents[i];
                 var agent = new TrafficAgent
                 {
-                    Id = i,
+                    Id = saved.Id,
                     Mode = saved.Mode,
                     Profile = saved.Profile,
                     DepartTick = saved.DepartTick,
@@ -526,8 +666,9 @@ namespace OpenSkylines.Simulation.Traffic
                     GridlockRetries = saved.GridlockRetries,
                     Finished = true,
                     Arrived = saved.Arrived,
+                    FinishTick = saved.Finished ? saved.FinishTick : tick,
                 };
-                sim.m_Agents.Add(agent);
+                sim.m_Agents.Put(agent);
                 if (saved.Finished)
                 {
                     continue;
@@ -560,6 +701,8 @@ namespace OpenSkylines.Simulation.Traffic
                 }
             }
 
+            sim.m_Agents.SetCount(idCount);
+            sim.QueueFinishedKept();
             return sim;
         }
 

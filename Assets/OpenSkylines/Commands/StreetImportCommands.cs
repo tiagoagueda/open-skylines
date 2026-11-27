@@ -1,0 +1,209 @@
+using System.Collections.Generic;
+using System.IO;
+using OpenSkylines.Core.Politics;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Roads.Osm;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
+using OpenSkylines.Simulation.Roads;
+using Unity.Entities;
+using Unity.Mathematics;
+using NVector2 = System.Numerics.Vector2;
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>
+    /// Builds a real place's streets from OpenStreetMap (<see cref="OsmStreetNetwork"/>)
+    /// through the road editor, piece by piece, as if a player had drawn them:
+    /// each with its own cross-section from its tags, joined where OSM joins
+    /// them. Bridges that cross other streets are lifted over them and tunnels
+    /// sunk under them; other bridges and tunnels keep one even grade between
+    /// their ends, as the road tool lays them. A curve the editor refuses is
+    /// tried again as straight pieces along the OSM line, a bridge or tunnel
+    /// that cannot be built as one on the ground, and a street refused over
+    /// water (an untagged bridge) as a viaduct.
+    ///
+    /// The existing city is already there, so it costs nothing and nothing is
+    /// graded at a price (scenario-editor context). Only the central government
+    /// may issue it, as it builds state roads too; a new game queues it from the
+    /// rules (<see cref="EnqueueFromMap"/>).
+    /// </summary>
+    public sealed class ImportStreetsCommand : ISimCommand, IGovernedCommand
+    {
+        /// <summary>The pieces to build, in order.</summary>
+        public readonly IReadOnlyList<OsmStreetPiece> Pieces;
+
+        /// <summary>Pieces built (at least one segment) and refused; segments created.</summary>
+        public int Built { get; private set; }
+        public int Refused { get; private set; }
+        public int Segments { get; private set; }
+
+        public string Permission => Permissions.StateRoads;
+
+        /// <summary>How close an end must be to an existing node to join it: OSM's shared nodes land exactly on each other.</summary>
+        public const float JoinRadius = 0.5f;
+
+        public ImportStreetsCommand(IReadOnlyList<OsmStreetPiece> pieces) => Pieces = pieces ?? new List<OsmStreetPiece>();
+
+        public ImportStreetsCommand(OsmStreetNetwork network) : this(network?.Pieces)
+        {
+        }
+
+        /// <summary>
+        /// The streets in a map's folder (<see cref="OsmStreetNetwork.FileName"/>), for its
+        /// size and place and the game's traffic side; null when the map has none
+        /// or is not of a real place.
+        /// </summary>
+        public static OsmStreetNetwork LoadForMap(string folder, in MapDefinition map, TrafficSide side, OsmStreetOptions options = null)
+        {
+            if (string.IsNullOrEmpty(folder) || !map.IsGeographic) return null;
+            string path = Path.Combine(folder, OsmStreetNetwork.FileName);
+            if (!File.Exists(path)) return null;
+            float2 min = map.Min, max = map.Max;
+            return OsmStreetNetwork.Load(path, map.CentreLatitude, map.CentreLongitude, new NVector2(min.x, min.y), new NVector2(max.x, max.y),
+                side == TrafficSide.Left, options);
+        }
+
+        /// <summary>
+        /// Queues the open map's streets, for a new game on a real place that
+        /// imports the existing city. Returns the command, or null when the map
+        /// has no streets.
+        /// </summary>
+        public static ImportStreetsCommand EnqueueFromMap(OsmStreetOptions options = null)
+        {
+            if (!MapSession.HasMap) return null;
+            OsmStreetNetwork network = LoadForMap(MapSession.Folder, MapSession.Current.Definition, GameSetup.Current.TrafficSides.Road, options);
+            if (network == null || network.Pieces.Count == 0) return null;
+            var command = new ImportStreetsCommand(network);
+            CommandQueue.EnqueueFromRules(command);
+            return command;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            var sections = new OsmStreetSections();
+            var edgeHeights = new Dictionary<int, float2>();
+            RoadNetworkEditor.WithEndpointSnap(JoinRadius, () =>
+            {
+                foreach (OsmStreetPiece piece in Pieces)
+                {
+                    int created = BuildPiece(entityManager, piece, sections.For(piece.Profile), edgeHeights);
+                    Segments += created;
+                    if (created > 0) Built++;
+                    else Refused++;
+                }
+
+                return 0;
+            });
+        }
+
+        static RoadVerticalMode ModeOf(OsmStreetPiece piece)
+        {
+            if (piece.Tunnel || (piece.Lifted && piece.Profile.Level < 0)) return RoadVerticalMode.ConstantSlopeTunnel;
+            if (piece.Bridge || piece.Lifted) return RoadVerticalMode.ConstantSlopeElevated;
+            return RoadVerticalMode.FollowTerrain;
+        }
+
+        /// <summary>How high a lifted street stands over the ground per level: the most any road needs below a deck, the deck, and a margin.</summary>
+        static float LiftPerLevel()
+        {
+            float clearance = 0f;
+            for (int c = 0; c <= (int)RoadClass.Trunk; c++) clearance = math.max(clearance, RoadEngineering.MinClearance((RoadClass)c));
+            return clearance + RoadEngineering.DeckDepth + 0.5f;
+        }
+
+        /// <summary>How deep a sunk street runs per level: deep enough to be in a tunnel any road may cross over.</summary>
+        static float SinkPerLevel()
+        {
+            float depth = 0f;
+            for (int c = 0; c <= (int)RoadClass.Trunk; c++) depth = math.max(depth, RoadEngineering.TunnelFrom((RoadClass)c));
+            return depth + 0.5f;
+        }
+
+        static float Ground(NVector2 p) => MapSession.HasMap ? MapSession.Current.HeightAt(new float2(p.X, p.Y)) : 0f;
+
+        static float3 At(NVector2 p) => new float3(p.X, 0f, p.Y);
+
+        /// <summary>Height of a street end: the node already there, or the ground plus its level.</summary>
+        static float EndHeight(EntityManager em, NVector2 p, int level)
+        {
+            Entity node = RoadNetworkEditor.FindNode(em, At(p), JoinRadius);
+            if (node != Entity.Null) return em.GetComponentData<RoadNode>(node).Position.y;
+            float offset = level > 0 ? LiftPerLevel() * level : level < 0 ? SinkPerLevel() * level : 0f;
+            return Ground(p) + offset;
+        }
+
+        /// <summary>Metres above (below, negative) the ground a point along a bridge or tunnel stands, on its even grade.</summary>
+        static float Elevation(OsmStreetPiece piece, float2 heights, NVector2 p, float along, RoadVerticalMode mode)
+        {
+            float t = piece.EdgeLength > 0f ? math.saturate(along / piece.EdgeLength) : 0f;
+            float h = math.lerp(heights.x, heights.y, t) - Ground(p);
+            return math.clamp(h, mode.Tunnels() ? -RoadShape.MaxDepth : 0f, RoadShape.MaxElevation);
+        }
+
+        static int BuildPiece(EntityManager em, OsmStreetPiece piece, CrossSection section, Dictionary<int, float2> edgeHeights)
+        {
+            RoadVerticalMode mode = ModeOf(piece);
+            float2 heights = default;
+            if (mode != RoadVerticalMode.FollowTerrain)
+            {
+                if (!edgeHeights.TryGetValue(piece.Edge, out heights))
+                {
+                    heights = new float2(EndHeight(em, piece.EdgeStart, piece.EdgeStartLevel), EndHeight(em, piece.EdgeEnd, piece.EdgeEndLevel));
+                    edgeHeights[piece.Edge] = heights;
+                }
+            }
+
+            var curve = new Bezier3(At(piece.A), At(piece.B), At(piece.C), At(piece.D));
+            int created = Build(em, curve, section, mode, piece, heights, piece.A, piece.StartAlong, piece.D, piece.EndAlong);
+            if (created > 0) return created;
+
+            // Straight along the OSM line: tight corners a curve of its class may not take.
+            if (piece.Points != null && piece.Points.Length > 2)
+            {
+                float along = piece.StartAlong;
+                for (int i = 1; i < piece.Points.Length; i++)
+                {
+                    NVector2 a = piece.Points[i - 1], d = piece.Points[i];
+                    float next = along + NVector2.Distance(a, d);
+                    created += Build(em, Bezier3.Line(At(a), At(d)), section, mode, piece, heights, a, along, d, next);
+                    along = next;
+                }
+
+                if (created > 0) return created;
+            }
+
+            Bezier3 line = Bezier3.Line(At(piece.A), At(piece.D));
+            if (mode != RoadVerticalMode.FollowTerrain)
+            {
+                // A bridge or tunnel the editor will not take as one (a crossing too close to pass): on the ground.
+                created = Build(em, curve, section, RoadVerticalMode.FollowTerrain, piece, heights, piece.A, piece.StartAlong, piece.D, piece.EndAlong);
+                return created > 0 ? created : Build(em, line, section, RoadVerticalMode.FollowTerrain, piece, heights, piece.A, piece.StartAlong, piece.D, piece.EndAlong);
+            }
+
+            // Refused over water: a bridge OSM does not tag (a culvert, a footbridge-sized stream crossing).
+            if (!RoadNetworkEditor.IsBuildable(line))
+            {
+                float2 ground = new float2(Ground(piece.A), Ground(piece.D));
+                created = Build(em, curve, section, RoadVerticalMode.ConstantSlopeElevated, piece, ground, piece.A, 0f, piece.D, piece.EdgeLength);
+            }
+
+            return created;
+        }
+
+        static int Build(EntityManager em, Bezier3 curve, CrossSection section, RoadVerticalMode mode, OsmStreetPiece piece, float2 heights,
+            NVector2 a, float alongA, NVector2 d, float alongD)
+        {
+            RoadShape shape = default;
+            if (mode != RoadVerticalMode.FollowTerrain)
+            {
+                shape = new RoadShape(BridgeStyle.Auto, Elevation(piece, heights, a, alongA, mode), Elevation(piece, heights, d, alongD, mode));
+            }
+
+            return RoadNetworkEditor.BuildRoad(em, curve, section, mode, TerraformContext.ScenarioEditor, out _, out _, null, TunnelLayout.Auto, shape);
+        }
+    }
+}

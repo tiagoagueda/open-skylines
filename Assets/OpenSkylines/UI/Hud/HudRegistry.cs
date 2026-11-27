@@ -151,6 +151,18 @@ namespace OpenSkylines.UI
 
         public static event Action Changed;
 
+        /// <summary>
+        /// Says whether the HUD element with this id (a tool, a submenu option,
+        /// a panel, or "overlays" and "speed" for those buttons) should be lit
+        /// up to draw the eye; set by a tutorial (<see cref="TutorialHud"/>),
+        /// null when nothing is lit. A folded menu lights up when one of its
+        /// tools does.
+        /// </summary>
+        public static Func<string, bool> Highlight;
+
+        /// <summary>True when <see cref="Highlight"/> lights up <paramref name="id"/>.</summary>
+        public static bool IsHighlighted(string id) => Highlight != null && Highlight(id);
+
         public static IReadOnlyList<HudTool> Tools => s_Tools;
         public static IReadOnlyList<HudOverlay> Overlays => s_Overlays;
         public static IReadOnlyList<HudPanel> Panels => s_Panels;
@@ -233,6 +245,7 @@ namespace OpenSkylines.UI
             s_Menus.Clear();
             s_Options.Clear();
             Changed = null;
+            Highlight = null;
         }
     }
 }

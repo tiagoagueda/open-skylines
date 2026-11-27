@@ -12,6 +12,7 @@ depth_m = 24.0
 height_m = 24.98
 storeys = 4
 icon = "wind"
+available = "1750"
 
 [capacity]
 households = 0

@@ -34,6 +34,11 @@ namespace OpenSkylines.UI
         /// <summary>The road traffic side the menu was listed for: only the props that fit it are offered.</summary>
         TrafficSide m_RegisteredSide;
 
+        /// <summary>The assets the menu lists, and the day and rules it last checked them for: the calendar offers only what exists by then.</summary>
+        string[] m_Offered = System.Array.Empty<string>();
+        long m_CheckedDay = long.MinValue;
+        int m_CheckedRules = -1;
+
         static TrafficSide RoadSide => GameSetup.Current?.TrafficSides.Road ?? TrafficSide.Right;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -65,6 +70,11 @@ namespace OpenSkylines.UI
             {
                 Register();
             }
+            else if (CalendarMoved() && !Offered(RoadSide).Select(a => a.FullId).SequenceEqual(m_Offered))
+            {
+                // A new day brought an asset (or discontinued one): list again.
+                Register();
+            }
 
             Keyboard keyboard = ToolCoordinator.TextInputActive ? null : Keyboard.current;
             if (keyboard != null && keyboard.tKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
@@ -72,6 +82,21 @@ namespace OpenSkylines.UI
                 m_Tool.Toggle(PropTool.Mode.Single);
             }
         }
+
+        /// <summary>True once a day (or when the date rules change), so the menu checks what the calendar offers.</summary>
+        bool CalendarMoved()
+        {
+            long? now = AssetCalendar.Now();
+            long day = now.HasValue ? Core.Calendar.GameCalendar.DayNumber(now.Value) : long.MinValue;
+            if (day == m_CheckedDay && AssetAvailability.Version == m_CheckedRules) return false;
+            m_CheckedDay = day;
+            m_CheckedRules = AssetAvailability.Version;
+            return true;
+        }
+
+        /// <summary>The props and landmarks the menu offers: those for the traffic side that the calendar offers today.</summary>
+        static System.Collections.Generic.List<CatalogAsset> Offered(TrafficSide side) =>
+            AssetCalendar.Offered(AssetCatalog.Current.Props.Concat(AssetCatalog.Current.Landmarks).Where(a => AssetCatalog.FitsSide(a, side)));
 
         void Register()
         {
@@ -96,8 +121,12 @@ namespace OpenSkylines.UI
             int order = 0;
             // Landmarks come after the street furniture; a unique one is refused once it stands on the map.
             // A prop made for one road traffic side (a roundabout sign and its -lh twin) is offered only where traffic keeps to that side.
+            // The calendar offers only what is available and not yet discontinued today (docs/ASSETS.md "Dates").
             TrafficSide side = m_RegisteredSide;
-            foreach (CatalogAsset asset in AssetCatalog.Current.Props.Concat(AssetCatalog.Current.Landmarks).Where(a => AssetCatalog.FitsSide(a, side)))
+            System.Collections.Generic.List<CatalogAsset> offered = Offered(side);
+            m_Offered = offered.Select(a => a.FullId).ToArray();
+            CalendarMoved();
+            foreach (CatalogAsset asset in offered)
             {
                 string fullId = asset.FullId;
                 HudRegistry.Register(new HudMenuOption
@@ -149,6 +178,14 @@ namespace OpenSkylines.UI
     /// <summary>Console commands for package assets and hand-placed props.</summary>
     public static class AssetConsole
     {
+        /// <summary>Why the calendar refuses an asset today, for the player.</summary>
+        public static string WhyNotOffered(string name, AssetDateBlock block) => block.Kind switch
+        {
+            AssetDateBlockKind.NotYet => Translations.T("{0} is not available until {1}.", name, block.Date.ToString()),
+            AssetDateBlockKind.Discontinued => Translations.T("{0} was discontinued in {1}.", name, block.Date.ToString()),
+            _ => Translations.T("{0} is not offered in this game.", name),
+        };
+
         public static void Register()
         {
             ConsoleCommands.Register(new ConsoleCommand
@@ -192,6 +229,9 @@ namespace OpenSkylines.UI
                     CatalogAsset asset = AssetCatalog.Current.FindLoose(args[0]);
                     if (asset == null) return Translations.T("Unknown asset '{0}'. Type assets props for the list.", args[0]);
                     if (!PlaceAssetsCommand.CanPlace(asset.Definition)) return Translations.T("{0} cannot be placed by hand.", asset.FullId);
+                    long? now = AssetCalendar.Now();
+                    AssetDateBlock? block = now.HasValue ? AssetAvailability.WhyNot(asset, now.Value) : null;
+                    if (block.HasValue) return WhyNotOffered(asset.FullId, block.Value);
                     CommandQueue.Enqueue(new PlaceAssetsCommand(asset.FullId, new float2(x, z), heading));
                     return Translations.T("Placing {0} queued.", asset.FullId);
                 },

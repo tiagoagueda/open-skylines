@@ -12,6 +12,7 @@ depth_m = 0.6
 height_m = 0.95
 storeys = 1
 icon = "trash-2"
+available = "1950"
 
 [capacity]
 households = 0

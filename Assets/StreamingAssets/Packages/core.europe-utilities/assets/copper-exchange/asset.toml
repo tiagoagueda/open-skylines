@@ -12,6 +12,7 @@ depth_m = 20.0
 height_m = 9.4
 storeys = 1
 icon = "utility-pole"
+available = "1890"
 
 [capacity]
 households = 0

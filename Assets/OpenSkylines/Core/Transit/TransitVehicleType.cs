@@ -211,6 +211,25 @@ namespace OpenSkylines.Core.Transit
         /// <summary>The vehicles a line of <paramref name="mode"/> may run, in catalog order.</summary>
         public static List<TransitVehicleType> ChoicesFor(TransitMode mode) => s_All.Where(t => t.Mode == mode).ToList();
 
+        /// <summary>
+        /// Whether the calendar offers a vehicle type for order at a calendar
+        /// millisecond: its model's dates (and its middle cars' model's) and the
+        /// date rules decide (<see cref="AssetAvailability"/>). A type whose model
+        /// is not loaded has no dates and is offered. Vehicles already running stay.
+        /// </summary>
+        public static bool Offered(TransitVehicleType type, long calendarMs, AssetCatalog catalog = null)
+        {
+            if (type == null) return false;
+            catalog ??= AssetCatalog.Current;
+            if (catalog == null) return true;
+            return AssetAvailability.IsAvailable(catalog.Find(type.AssetId), calendarMs) &&
+                (type.MiddleAssetId == null || AssetAvailability.IsAvailable(catalog.Find(type.MiddleAssetId), calendarMs));
+        }
+
+        /// <summary>The first vehicle type of a mode the calendar offers: the one a new line gets then. Null when none is offered.</summary>
+        public static TransitVehicleType DefaultFor(TransitMode mode, long calendarMs, AssetCatalog catalog = null) =>
+            s_All.FirstOrDefault(t => t.Mode == mode && Offered(t, calendarMs, catalog));
+
         /// <summary>The transit mode of a vehicle role, or null when the role carries nobody on a line.</summary>
         public static TransitMode? ModeOfRole(string role) => role switch
         {

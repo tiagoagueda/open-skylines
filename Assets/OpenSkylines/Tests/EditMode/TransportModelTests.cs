@@ -185,5 +185,100 @@ namespace OpenSkylines.Tests
             Assert.That(now.Rereserve(ParkingSupply.KerbKey(1, 0)), Is.False, "full");
             Assert.That(now.Rereserve(12345), Is.False, "gone");
         }
+
+        /// <summary>A block of flats facing a street along +Z: 20 m wide, 16 m deep, centred at (100, 50), 6 bays in the yard and 30 below.</summary>
+        static BuildingBays Flats(ulong id) => new BuildingBays
+        {
+            Building = id,
+            Footprint = new BuildingFootprint(100, 50, 0, 1, 10, 8),
+            EntranceX = 100,
+            EntranceZ = 70,
+            Yard = 6,
+            Basement = 30,
+        };
+
+        [Test]
+        public void BuildingsAddTheirYardAndBasementAsPrivateBays()
+        {
+            ParkingSupply s = Street();
+            (ParkingPlace yard, ParkingPlace basement) = s.AddBuilding(Flats(500));
+            Reach(yard);
+            Reach(basement);
+            Assert.That(yard.Kind, Is.EqualTo(ParkingPlaceKind.Building));
+            Assert.That(yard.Capacity, Is.EqualTo(6));
+            Assert.That(basement.Capacity, Is.EqualTo(30));
+            Assert.That(basement.Basement, Is.True);
+            Assert.That(yard.Private && basement.Private, Is.True);
+            Assert.That(s.BuildingPlace(500, false), Is.SameAs(yard));
+            Assert.That(s.BuildingPlace(500, true), Is.SameAs(basement));
+            Assert.That(s.CapacityOf(ParkingPlaceKind.Building), Is.EqualTo(36));
+
+            // Keys never meet a car park's (both come from persistent ids) or a kerb's.
+            Assert.That(yard.Key, Is.EqualTo(500L));
+            Assert.That(basement.Key, Is.Not.EqualTo(yard.Key));
+            Assert.That(basement.Key, Is.GreaterThan(0L));
+            Assert.That(ParkingSupply.BuildingKey(500, true), Is.EqualTo(basement.Key));
+
+            // Searches for any free bay pass the building's by: they are its people's.
+            ParkingPlace any = s.NearestFree(100, 70, 500);
+            Assert.That(any.Private, Is.False);
+            Assert.That(s.NearestParked(100, 70, 500), Is.Null);
+
+            // A building without a basement adds only its yard.
+            BuildingBays house = Flats(501);
+            house.Basement = 0;
+            (ParkingPlace houseYard, ParkingPlace none) = s.AddBuilding(house);
+            Assert.That(houseYard, Is.Not.Null);
+            Assert.That(none, Is.Null);
+            Assert.That(s.BuildingPlace(501, true), Is.Null);
+        }
+
+        [Test]
+        public void ADestinationIsTheBuildingWhoseFootprintHoldsIt()
+        {
+            var s = new ParkingSupply();
+            s.AddBuilding(Flats(7));
+            var turned = new BuildingBays
+            {
+                Building = 8,
+                // Facing +X, 40 m along the street, 10 m deep, centred at (200, 50).
+                Footprint = new BuildingFootprint(200, 50, 1, 0, 20, 5),
+                EntranceX = 210,
+                EntranceZ = 50,
+                Yard = 4,
+            };
+            s.AddBuilding(turned);
+
+            Assert.That(s.BuildingAt(100, 50), Is.EqualTo(7UL));
+            Assert.That(s.BuildingAt(109, 57), Is.EqualTo(7UL), "a corner of the flats");
+            Assert.That(s.BuildingAt(111, 50, margin: 0), Is.EqualTo(0UL), "just beside them");
+            Assert.That(s.BuildingAt(200, 68), Is.EqualTo(8UL), "along the turned building's frontage");
+            Assert.That(s.BuildingAt(208, 50, margin: 0), Is.EqualTo(0UL), "out in front of it, past its depth");
+            Assert.That(s.BuildingAt(400, 400), Is.EqualTo(0UL));
+
+            var footprint = new BuildingFootprint(0, 0, 0, 1, 3, 2);
+            Assert.That(footprint.Contains(2.9, 1.9), Is.True);
+            Assert.That(footprint.Contains(3.5, 0), Is.False);
+            Assert.That(footprint.Contains(3.5, 0, margin: 1), Is.True);
+        }
+
+        [Test]
+        public void ResidentsCarsStayInTheirBuildingAcrossARebuild()
+        {
+            var old = new ParkingSupply();
+            (ParkingPlace yard, ParkingPlace basement) = old.AddBuilding(Flats(9));
+            Assert.That(old.Park(basement, reserved: false), Is.True);
+            Assert.That(old.Park(basement, reserved: false), Is.True);
+            Assert.That(old.Park(yard, reserved: false), Is.True);
+
+            var now = new ParkingSupply();
+            now.AddBuilding(Flats(9));
+            Assert.That(now.CarryFrom(old), Is.EqualTo(0));
+            Assert.That(now.BuildingPlace(9, true).Parked, Is.EqualTo(2));
+            Assert.That(now.BuildingPlace(9, false).Parked, Is.EqualTo(1));
+
+            // Demolished: its cars have nowhere to stay.
+            Assert.That(new ParkingSupply().CarryFrom(now), Is.EqualTo(3));
+        }
     }
 }

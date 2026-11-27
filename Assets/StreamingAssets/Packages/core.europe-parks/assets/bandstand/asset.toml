@@ -12,6 +12,7 @@ depth_m = 10.26
 height_m = 7.6
 storeys = 1
 icon = "music"
+available = "1850"
 
 [capacity]
 households = 0

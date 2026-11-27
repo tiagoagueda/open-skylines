@@ -402,7 +402,10 @@ namespace OpenSkylines.UI
             var cards = Ui.Box("os-row", "os-lines-cards");
             FleetEstimate current = null;
             Guideway guideway = TransitModes.GuidewayOf(info.Mode);
-            foreach (FleetEstimate e in FleetEstimate.Compare(info.Geometry, info.Timetable, TransitVehicleCatalog.Types.Where(t => TransitModes.GuidewayOf(t.Mode) == guideway)))
+            // Only vehicles on the market today can be chosen; the one the line runs stays listed.
+            long? today = AssetCalendar.Now();
+            foreach (FleetEstimate e in FleetEstimate.Compare(info.Geometry, info.Timetable, TransitVehicleCatalog.Types.Where(t => TransitModes.GuidewayOf(t.Mode) == guideway &&
+                         (t.Id == info.Type.Id || !today.HasValue || TransitVehicleCatalog.Offered(t, today.Value)))))
             {
                 if (e.Type.Id == info.Type.Id)
                 {

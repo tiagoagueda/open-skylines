@@ -11,6 +11,7 @@ width_m = 26.02
 depth_m = 9.25
 height_m = 48.0
 storeys = 1
+available = "1952"
 
 [capacity]
 households = 0
