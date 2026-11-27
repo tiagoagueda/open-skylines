@@ -1,4 +1,5 @@
 using OpenSkylines.Core;
+using OpenSkylines.Core.Assets;
 using System.Collections.Generic;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Assets;
@@ -59,7 +60,9 @@ namespace OpenSkylines.Presentation.Assets
             m_Instances.Clear();
             foreach (PlacedAsset a in PlacedAssets.All(em))
             {
-                float y = MapSession.GroundHeight(a.Position.x, a.Position.y);
+                // On the ground, but for a structure drawn in heights above sea level (a bridge, a viaduct).
+                float y = StructureSpec.BaseHeight(AssetCatalog.Current?.Find(a.AssetKey)?.Definition,
+                    MapSession.GroundHeight(a.Position.x, a.Position.y), MapSession.Current.Definition.SeaLevel);
                 m_Instances.Add((a.AssetKey, Matrix4x4.TRS(new Vector3(a.Position.x, y, a.Position.y), Quaternion.Euler(0f, a.Yaw, 0f), Vector3.one)));
             }
         }

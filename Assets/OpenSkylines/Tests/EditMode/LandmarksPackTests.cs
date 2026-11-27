@@ -19,6 +19,7 @@ namespace OpenSkylines.Tests
         const string Monsanto = "monsanto-telecom-tower";
         const string Virgem = "monte-da-virgem-telecom-tower";
         const string Ponte = "ponte-25-de-abril";
+        const string Viaduto = "ponte-25-de-abril-viaduto-norte";
 
         static string PackageFolder(string id)
         {
@@ -98,12 +99,12 @@ namespace OpenSkylines.Tests
         {
             using ModPackage package = ModPackage.Open(PackageFolder(Pack));
             AssetCatalog catalog = AssetCatalog.Build(new[] { package });
-            Assert.That(catalog.Landmarks.Count, Is.EqualTo(3));
-            Assert.That(catalog.Located.Count, Is.EqualTo(3));
+            Assert.That(catalog.Landmarks.Count, Is.EqualTo(4));
+            Assert.That(catalog.Located.Count, Is.EqualTo(4));
 
             // The Lisbon sandbox: 40 x 30 km around Baixa.
             var placed = catalog.LocatedOn(38.7110, -9.1370, 40_000, 30_000);
-            Assert.That(placed.Select(p => p.Asset.Definition.Id), Is.EquivalentTo(new[] { Monsanto, Ponte }));
+            Assert.That(placed.Select(p => p.Asset.Definition.Id), Is.EquivalentTo(new[] { Monsanto, Ponte, Viaduto }));
             (CatalogAsset _, double x, double z, double heading) = placed.Single(p => p.Asset.Definition.Id == Monsanto);
             // Monsanto is about 4.5 km west and 1.8 km north of Baixa.
             Assert.That(x, Is.InRange(-5_000, -4_000));
@@ -115,6 +116,31 @@ namespace OpenSkylines.Tests
             Assert.That(bx, Is.InRange(-3_700, -3_100));
             Assert.That(bz, Is.InRange(-2_600, -2_200));
             Assert.That(bridgeHeading, Is.EqualTo(170.2).Within(0.01));
+
+            // The north viaduct meets the bridge's deck at Pilar 7: 1198 m north of mid-span in the
+            // bridge's axes, and (140.5, 442.5) from the middle of the viaduct's ground plan in its own
+            // (the game's axes: the glTF's X negated, as the importer does).
+            // (Within a metre or so: the projection scales each point's longitude by its own latitude.)
+            (CatalogAsset _, double vx, double vz, double viaductHeading) = placed.Single(p => p.Asset.Definition.Id == Viaduto);
+            Assert.That(viaductHeading, Is.EqualTo(bridgeHeading));
+            double h = bridgeHeading * Math.PI / 180;
+            (double East, double North) Turn(double mx, double mz) => (mx * Math.Cos(h) + mz * Math.Sin(h), -mx * Math.Sin(h) + mz * Math.Cos(h));
+            (double be, double bn) = Turn(0, -1198);
+            (double ve, double vn) = Turn(140.5, 442.5);
+            Assert.That(vx + ve, Is.EqualTo(bx + be).Within(1.5));
+            Assert.That(vz + vn, Is.EqualTo(bz + bn).Within(1.5));
+
+            // Both are drawn in heights above sea level, so they stand on the map's sea level and their decks
+            // meet: not on the river bed under the bridge's middle and the hillside under the viaduct's.
+            foreach (string id in new[] { Ponte, Viaduto })
+            {
+                AssetDefinition structure = placed.Single(p => p.Asset.Definition.Id == id).Asset.Definition;
+                Assert.That(structure.Structure.SeaDatum, Is.True, id);
+                Assert.That(StructureSpec.BaseHeight(structure, ground: -6.1f, seaLevel: 0f), Is.EqualTo(0f), id);
+            }
+
+            AssetDefinition tower = placed.Single(p => p.Asset.Definition.Id == Monsanto).Asset.Definition;
+            Assert.That(StructureSpec.BaseHeight(tower, ground: 187f, seaLevel: 0f), Is.EqualTo(187f));
 
             // A map of Porto finds Gaia's tower, and a small map that misses it finds nothing.
             Assert.That(catalog.LocatedOn(41.1496, -8.6110, 20_000, 20_000).Single().Asset.Definition.Id, Is.EqualTo(Virgem));
@@ -229,7 +255,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(Pack), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Pack));
-                Assert.That(AssetDefinition.ReadAll(packed).Count(a => a.Unique && a.Location != null), Is.EqualTo(3));
+                Assert.That(AssetDefinition.ReadAll(packed).Count(a => a.Unique && a.Location != null), Is.EqualTo(4));
             }
             finally
             {

@@ -27,7 +27,7 @@ both Portuguese towers:
 | --- | --- | --- |
 | `transmitter_tower` (exists) | Concrete TV towers: shaft, head with platforms or a restaurant drum, steel mast | 25 |
 | `lattice_tower` | Steel lattice towers and masts, from a frame of legs, rings and bracing | 5 |
-| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans. A first suspension bridge exists (`ponte_25_de_abril`: towers, main cables on a parabola, hangers, a Warren stiffening truss, road and rail decks, anchorages), to be generalised into per-structure measurements | 22 |
+| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans. A first suspension bridge exists (`ponte_25_de_abril`: towers, main cables on a parabola, hangers, a Warren stiffening truss, road and rail decks, cable bents, anchorages, the rail tunnel portal, and its curving dual-deck north viaduct as a connected landmark), to be generalised into per-structure measurements | 22 |
 | `church` | Naves, transepts, apses, towers, spires and domes from a plan | 16 |
 | `historic` | Castles, palaces, gates, arches, amphitheatres and temples | 15 |
 | `modern` | Skyscrapers, stadiums and unusual modern buildings, each mostly its own shape | 14 |

@@ -214,20 +214,36 @@ namespace OpenSkylines.Core.Assets
     /// speed limits, km/h; 0 where it sets none. The limit becomes that of the
     /// lanes across it when traffic runs over it (#34), and god mode may change
     /// it; the advisory speed is what drivers are asked to keep (a bridge in
-    /// wind), below the limit.
+    /// wind), below the limit. With <c>datum = "sea"</c> the model's heights are
+    /// above sea level: it stands on the map's sea level, not on the ground under
+    /// its origin, which for a bridge is a river bed and for a viaduct a slope
+    /// (so a bridge and its approach viaduct, two assets, meet at one level).
     /// <code>
     /// [structure]
     /// road_speed_kmh = 70
     /// road_advisory_speed_kmh = 40
     /// rail_speed_kmh = 90
+    /// datum = "sea"
     /// </code>
     /// </summary>
     public sealed class StructureSpec
     {
+        public const string SeaDatumName = "sea";
+        public const string GroundDatumName = "ground";
+
         public double RoadSpeedKmh;
         public double RoadAdvisorySpeedKmh;
         public double RailSpeedKmh;
+        /// <summary>The model's heights are above sea level (<c>datum = "sea"</c>) rather than above the ground at its origin.</summary>
+        public bool SeaDatum;
 
-        public bool IsSet => RoadSpeedKmh > 0 || RoadAdvisorySpeedKmh > 0 || RailSpeedKmh > 0;
+        public bool IsSet => RoadSpeedKmh > 0 || RoadAdvisorySpeedKmh > 0 || RailSpeedKmh > 0 || SeaDatum;
+
+        /// <summary>
+        /// The height a placed asset's origin stands at: the ground under it, or
+        /// the map's sea level for a structure whose heights are above sea level.
+        /// </summary>
+        public static float BaseHeight(AssetDefinition asset, float ground, float seaLevel) =>
+            asset != null && asset.Structure != null && asset.Structure.SeaDatum ? seaLevel : ground;
     }
 }
