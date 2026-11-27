@@ -6,8 +6,14 @@ it to the base game. This page is for translators; programmers adding text
 should read "Text" in [UI.md](UI.md).
 
 Which languages ship with the game depends on the workload and on
-contributions (Tiago, 19 November 2026). For now the game ships English only;
-Portuguese (pt-PT), French (fr-FR) and others are welcome as contributions.
+contributions (Tiago, 19 November 2026). The game ships English and European
+Portuguese (pt-PT); French (fr-FR) and others are welcome as contributions.
+
+**Translate on Weblate:**
+[translate.tiagoagueda.com/projects/open-skylines](https://translate.tiagoagueda.com/projects/open-skylines/).
+Sign in, pick a language (or start one), and translate in the browser; your work
+reaches the game through the repository on its own (see "How Weblate is wired"
+below). Editing the files by hand still works and is described here too.
 
 ## How it works
 
@@ -136,12 +142,50 @@ the flag.
 
 ## Share it
 
+- **For the base game: on Weblate.** Translate at
+  [translate.tiagoagueda.com/projects/open-skylines](https://translate.tiagoagueda.com/projects/open-skylines/).
+  A new language is started from the template there ("Start new translation").
+  Weblate's checks (placeholders, plurals) run as you type, and the project's
+  instructions on Weblate say how the game likes to be translated. A language
+  ships once it is complete enough to play in and has someone to look after it.
+- **For the base game, by hand:** a pull request that adds or changes
+  `Assets/StreamingAssets/Languages/<code>.po` still works. Run the checks
+  above first.
 - **As a mod package**: put the file in your package's `languages/` folder
-  (`languages/pt-PT.po`). It also translates the package's own text.
-- **For the base game**: open a pull request that adds
-  `Assets/StreamingAssets/Languages/<code>.po`. Say whether you will keep it
-  up to date; a language ships once it is complete enough to play in and has
-  someone to look after it.
+  (`languages/pt-PT.po`). It also translates the package's own text. Packages
+  that are not part of the base game are translated by their authors, not on
+  the game's Weblate project. The base game's own packages need nothing of
+  their own: their asset names and descriptions are already in the game's
+  template.
+
+## How Weblate is wired
+
+Set up 27 November 2026 (issue #32), the same way as the Postulo project on the
+same server:
+
+- **Project** `open-skylines`, **component** `game`: Weblate's copy of this
+  repository's `main` branch, with `Assets/StreamingAssets/Languages/*.po` as
+  the translations and `openskylines.pot` as the base for new languages.
+  Language codes are written `pt-PT` (BCP style), matching the file names.
+  Lines are not wrapped (`po_line_wrap` 65535), so Weblate's commits change only
+  the lines that changed.
+- **Into Weblate:** a webhook on the Forgejo repository (Settings > Webhooks,
+  `https://translate.tiagoagueda.com/hooks/gitea/`, push events) makes Weblate
+  pull after every push. New texts reach Weblate once the files in `main` have
+  them: after changing text, run `extract` and `update <code>` for every
+  language, and push.
+- **Out of Weblate:** Weblate commits translations an hour after the last
+  change and pushes them, as the `weblate` account, to the `weblate` branch,
+  then opens (or updates) a pull request into `main`. Review and merge it like
+  any other. Its commits only touch `*.po` files; run `check` if in doubt.
+- **If the pull request conflicts** (a language was updated on `main` and on
+  Weblate at once): merge it anyway after resolving in favour of Weblate's
+  translations, run `update <code>`, push, and Weblate rebases on the next
+  pull. Or, on Weblate, *Repository maintenance > Reset* to throw its pending
+  changes away (only if nothing there is worth keeping).
+- **A new language started on Weblate** arrives as a new `.po` without a Unity
+  `.meta` file; Unity writes one the next time the project is opened, and it
+  should be committed with the merge.
 
 ## For maintainers
 
@@ -149,5 +193,8 @@ the flag.
   template from the code. Run it after adding or changing text; the test
   `dotnet test DotNet/OpenSkylines.Pure.sln` fails while it is out of date.
 - `... -- update <code>` refreshes a language file after the template changes.
+  Do it for every language before pushing, so Weblate sees the new texts (it
+  does not merge the template itself: no msgmerge add-on is installed, to keep
+  one tool writing the files).
 - `... -- audit` lists word-like strings in the code that are neither
   translated nor clearly technical, to look over by hand.
