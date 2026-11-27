@@ -1,10 +1,12 @@
 # Continuous integration
 
-**Status: prepared, not running.** Everything CI needs is in the repository,
-but no workflow is active: `.forgejo/workflows/` is empty on purpose, so
-Forgejo starts nothing on push. The workflows wait in
-`.forgejo/workflow-templates/`, a folder Forgejo does not read. See
-[Turning CI on](#turning-ci-on) when the server is ready.
+**Status: Unity CI is running (option A) since 2026-11-27.** The
+`unity-host.yml` workflow is active and runs on **pegasus**, a Windows 11 PC with
+Unity 6000.3.29f1 activated, through a forgejo-runner registered for this repository
+only (label `unity`, host mode). It runs the edit-mode tests on every push and builds
+the **Windows** player on `main`; Linux and macOS players are not built yet. The other
+two workflows (`dotnet-tests.yml`, `unity-gameci.yml`) still wait in
+`.forgejo/workflow-templates/`, a folder Forgejo does not read.
 
 ## What is here
 
@@ -16,7 +18,7 @@ Forgejo starts nothing on push. The workflows wait in
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs` | The build entry points the scripts and workflows call. |
 | `.forgejo/workflow-templates/dotnet-tests.yml` | Workflow: the plain .NET tests, on any runner. |
-| `.forgejo/workflow-templates/unity-host.yml` | Workflow, option A: edit-mode tests and the three players on a machine with Unity already installed and activated. |
+| `.forgejo/workflows/unity-host.yml` | **Active.** Workflow, option A: edit-mode tests and the three players on a machine with Unity already installed and activated. |
 | `.forgejo/workflow-templates/unity-gameci.yml` | Workflow, option B: the same in GameCI's Docker images, with the license in Forgejo secrets. |
 
 All of it works locally today; only the Forgejo side waits.
@@ -32,7 +34,7 @@ git lfs pull
 dotnet test DotNet/OpenSkylines.Pure.sln
 ```
 
-**Edit-mode tests and players** (needs Unity 6000.3.28f1 from Unity Hub, with
+**Edit-mode tests and players** (needs Unity 6000.3.29f1 from Unity Hub, with
 the Linux, Windows and Mac *Mono* build support modules; close the editor
 first, since Unity can't open the same project twice):
 
@@ -130,7 +132,7 @@ enabled.
 ### 2. Unity tests and builds: pick A or B
 
 **A. A machine that already has Unity (recommended to start).** For example
-freyja, or any PC or Mac where Unity 6000.3.28f1 is installed with the three
+freyja, or any PC or Mac where Unity 6000.3.29f1 is installed with the three
 Mono build modules and signed in to Unity Hub. The workflow uses that
 machine's own license, so no Unity secret goes into Forgejo.
 

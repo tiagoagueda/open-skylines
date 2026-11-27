@@ -1,13 +1,11 @@
-# INERT TEMPLATE. Forgejo only runs files in .forgejo/workflows/, so this does
-# nothing until it is copied there (docs/CI.md, "Turning CI on").
+# ACTIVE since 2026-11-27 (option A in docs/CI.md): runs on pegasus, a Windows 11 PC
+# with Unity 6000.3.29f1 installed and activated, through a forgejo-runner registered
+# for this repository only, with the label "unity" in host mode. No Unity secrets are
+# stored in Forgejo.
 #
-# Edit-mode tests on every push; Linux, Windows and macOS players on main and
-# on demand. Runs on a machine that already has Unity 6000.3.28f1 installed
-# and activated (option A in docs/CI.md), through Tools/ci/unity.sh or
-# unity.ps1. No Unity secrets are stored in Forgejo.
-#
-# Needs a Forgejo runner registered with the label "unity" in host mode
-# (labels unity:host), with Git LFS and Node.js on its PATH.
+# Edit-mode tests on every push; the Windows player on main and on demand. pegasus has
+# the Windows and Linux build modules only, so the Linux and macOS players stay out of
+# the matrix until a runner can build them (see "Cross-platform builds" in docs/CI.md).
 name: Unity
 
 on:
@@ -62,12 +60,8 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - platform: linux
-            folder: StandaloneLinux64
           - platform: windows
             folder: StandaloneWindows64
-          - platform: macos
-            folder: StandaloneOSX
     steps:
       - uses: actions/checkout@v4
         with:
