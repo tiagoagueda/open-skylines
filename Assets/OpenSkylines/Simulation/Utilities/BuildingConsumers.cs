@@ -65,6 +65,12 @@ namespace OpenSkylines.Simulation.Utilities
                 {
                     EntityManager.AddComponentData(entities[i], new UtilityService());
                 }
+
+                // Whether it was ever connected (saved with the building, so kept when it comes back from a save).
+                if (!EntityManager.HasComponent<UtilityHookup>(entities[i]))
+                {
+                    EntityManager.AddComponentData(entities[i], new UtilityHookup());
+                }
             }
         }
 

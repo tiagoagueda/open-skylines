@@ -349,6 +349,26 @@ namespace OpenSkylines.Tests
             Assert.That(original.ActiveFirms.Count(), Is.GreaterThan(0));
         }
 
+        [Test]
+        public void EachClosedMonthIsKeptInTheHistoryAndSaved()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            RunHours(w, 24 * (31 + 28 + 31 + 30) + 5); // 1 January to 1 May: four months close
+            Assert.That(w.History.Count, Is.EqualTo(4));
+            int first = (int)GameCalendar.MonthNumber(Start);
+            Assert.That(w.History.Select(m => m.Month), Is.EqualTo(new[] { first, first + 1, first + 2, first + 3 }));
+            Assert.That(w.History.Max(m => m.Firms), Is.GreaterThan(0));
+            Assert.That(w.History.Max(m => m.Employed + m.InCommuters), Is.GreaterThan(0));
+
+            using var stream = new System.IO.MemoryStream();
+            using (var writer = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, true)) w.Write(writer);
+            var loaded = new EconomyWorld(SmallCatalog(), new FixedFiscalRules(), new EconomyServices(), w.Seed, 0);
+            stream.Position = 0;
+            using (var reader = new System.IO.BinaryReader(stream)) loaded.Read(reader);
+            Assert.That(loaded.History.Select(m => (m.Month, m.Firms, m.Employed, m.InCommuters, m.Vacancies, m.Seekers, m.ImportValueCents)),
+                Is.EqualTo(w.History.Select(m => (m.Month, m.Firms, m.Employed, m.InCommuters, m.Vacancies, m.Seekers, m.ImportValueCents))));
+        }
+
         /// <summary>One worker who can be made to leave, as the people model reports deaths and moves.</summary>
         sealed class OneWorker : IHouseholdDirectory
         {
@@ -425,6 +445,26 @@ namespace OpenSkylines.Tests
             Assert.That(sites.TryFindSite("industrial", 2, 100, "aggregates", new MapPoint(0, 0), out _), Is.False);
             sites.Resources.Add("aggregates");
             Assert.That(sites.TryFindSite("industrial", 2, 100, "aggregates", new MapPoint(0, 0), out _), Is.True);
+        }
+
+        [Test]
+        public void UnlimitedResourcesLetAQuarryOpenAnywhere()
+        {
+            GoodsCatalog c = SmallCatalog();
+            c.Add(new GoodDef { Id = "aggregates", Sector = GoodSector.Primary, Cargo = CargoClass.Bulk, WorldPriceCents = 15_00 });
+            var quarry = new IndustryDef { Id = "quarry", Resource = "aggregates", PollutionClass = 2, SkillMixMilli = new[] { 1000, 0, 0, 0 }, StartWorkers = 2 };
+            quarry.Outputs.Add(new GoodRate(3, 30_000));
+            c.Add(quarry);
+            EconomyWorld w = World(c);
+
+            Assert.That(w.UnlimitedResources, Is.False, "off unless the game chose the cheat");
+            Assert.That(w.ResourceNeeded(quarry), Is.EqualTo("aggregates"));
+            Assert.That(w.Services.Sites.TryFindSite(quarry.LandUse, quarry.PollutionClass, 100, w.ResourceNeeded(quarry), new MapPoint(0, 0), out _), Is.False, "no deposit on the map");
+
+            w.UnlimitedResources = true;
+            Assert.That(w.ResourceNeeded(quarry), Is.Null);
+            Assert.That(w.ResourceNeeded(c.Industry("farm")), Is.Null, "industries without a resource are unchanged");
+            Assert.That(w.Services.Sites.TryFindSite(quarry.LandUse, quarry.PollutionClass, 100, w.ResourceNeeded(quarry), new MapPoint(0, 0), out _), Is.True);
         }
     }
 }

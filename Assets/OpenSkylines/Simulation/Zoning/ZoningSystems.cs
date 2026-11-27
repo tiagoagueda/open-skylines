@@ -4,6 +4,7 @@ using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Simulation.Roads;
 using Unity.Collections;
@@ -388,8 +389,9 @@ namespace OpenSkylines.Simulation.Zoning
     /// <summary>
     /// Private developers building on zoned land. Until demand exists (M2),
     /// a stand-in: once a calendar day, each free plot gets a small chance of a
-    /// new building site, up to a few a day. Deterministic: plots in layout
-    /// order, one random stream per day.
+    /// new building site, up to a few a day, more or less likely with the
+    /// broadband around it as the zone's uses care (<see cref="BroadbandDemand"/>).
+    /// Deterministic: plots in layout order, one random stream per day.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
     [UpdateAfter(typeof(ConstructionSystem))]
@@ -433,9 +435,19 @@ namespace OpenSkylines.Simulation.Zoning
             Random random = SimRandom.ForTick(clock.WorldSeed, Stream, clock.Tick);
             var chosen = new List<Plot>();
             IReadOnlyList<Plot> plots = layout.Plots;
+            BroadbandMap broadband = Broadband(em);
+            long expected = Utilities.UtilityStatus.Telecom.ExpectedKbps;
             for (int i = PlotService.OccupiedCount; i < plots.Count && chosen.Count < MaxStartsPerDay; i++)
             {
-                if (random.NextFloat() < DailyChance) chosen.Add(plots[i]);
+                // Broadband around the plot draws developers of offices strongly, of shops less, of homes barely.
+                float chance = DailyChance;
+                if (broadband != null)
+                {
+                    float2 c = plots[i].Area.Centre;
+                    chance = chance * broadband.FactorPermille(c.x, c.y, BroadbandSensitivity(ZoneCatalog.FromValue(plots[i].Zone)), expected) / 1000f;
+                }
+
+                if (random.NextFloat() < chance) chosen.Add(plots[i]);
             }
 
             int started = 0;
@@ -445,6 +457,38 @@ namespace OpenSkylines.Simulation.Zoning
             }
 
             return started;
+        }
+
+        /// <summary>
+        /// Broadband by area from every building's link at the last utility
+        /// solve, or null before the first solve (nothing known: no weighting).
+        /// </summary>
+        public static BroadbandMap Broadband(EntityManager em)
+        {
+            if (Utilities.UtilityStatus.SolvedAtMs == 0) return null;
+            var map = new BroadbandMap();
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<UtilityService>());
+            using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
+            using NativeArray<UtilityService> services = query.ToComponentDataArray<UtilityService>(Allocator.Temp);
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                map.Add(buildings[i].Footprint.Centre.x, buildings[i].Footprint.Centre.y, services[i].Data, services[i].DataKbps);
+            }
+
+            return map;
+        }
+
+        /// <summary>How much what a zone grows cares about broadband, thousandths: its uses weighed by the middle of their allowed shares.</summary>
+        public static int BroadbandSensitivity(ZoneRules zone)
+        {
+            if (zone == null) return 0;
+            var weight = new long[ZoneRules.UseCount];
+            foreach (UseShare u in zone.Uses)
+            {
+                if ((int)u.Use < weight.Length) weight[(int)u.Use] += (u.MinMilli + u.MaxMilli) / 2;
+            }
+
+            return BroadbandDemand.MixSensitivityPermille(weight);
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

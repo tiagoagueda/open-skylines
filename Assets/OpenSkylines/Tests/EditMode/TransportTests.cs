@@ -763,6 +763,35 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ALineKeepsTheColourChosenForItThroughASave()
+        {
+            Street();
+            Entity depot = Depot();
+            float3 a = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(-150, 0, 15)).Placed).Position;
+            float3 b = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(150, 0, -15)).Placed).Position;
+            Apply(new AddBusLineCommand(Em.GetComponentData<TransportFacility>(depot).Position, new[] { a, b }, 2));
+            Assert.That(TransportEditor.Lines(Em)[0].line.ColourRgb, Is.EqualTo(LineColours.ByNumber(1)), "a new line takes its number's colour");
+
+            var wrong = new SetBusLineServiceCommand(1, colour: 0x1000000);
+            Apply(wrong);
+            Assert.That(wrong.Reason, Is.Not.Null);
+            int next = LineColours.Next(0, 1);
+            var set = new SetBusLineServiceCommand(1, colour: next);
+            Apply(set);
+            Assert.That(set.Reason, Is.Null);
+            Assert.That(TransportEditor.Lines(Em)[0].line.ColourRgb, Is.EqualTo(next));
+
+            var warnings = new List<string>();
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, SaveRegistry.Sections, warnings);
+            using var loaded = new World("Loaded");
+            Entity clock = loaded.EntityManager.CreateEntity(typeof(SimClock));
+            loaded.EntityManager.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            WorldSaver.Restore(loaded.EntityManager, chunks, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(TransportEditor.Lines(loaded.EntityManager)[0].line.Colour, Is.EqualTo(next));
+        }
+
+        [Test]
         public void TheSystemBuildsParkingFromTheRoadsAndCarParksAndRunsTheBuses()
         {
             var lanes = m_World.CreateSystemManaged<LaneNetworkSystem>();

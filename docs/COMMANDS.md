@@ -99,6 +99,7 @@ closes. Commands are not case sensitive.
 | `power` | Electricity used and available, and how many buildings are powered, tripped, shed or not connected, from the last check of the network | Read only |
 | `water` | Water delivered and asked for, and how many buildings are fine, dry, short, at low or high pressure, or not connected | Read only |
 | `sewage` | Sewage let out, collected, treated and spilled untreated, how many buildings are fine, backing up, on sewers leading nowhere or not connected, and what soaks into the ground | Read only |
+| `unconnected` | How many buildings the electricity grid, water mains or sewers the city has have never reached (an outage later does not count), for each | Read only |
 | `gas` | Gas burned and available, how many buildings get gas, are cut or not connected | Read only |
 | `heating` | District heat delivered and what the plants make, buildings heated, cut or not connected, and how many buildings are cold for want of gas or district heat | Read only |
 | `fibre` | Premises on fibre and what the exchanges serve, buildings on fibre, over capacity or not connected | Read only |
@@ -227,7 +228,7 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | G (props) | Snap the position to a grid: none, 0.5, 1, 2 or 5 m |
 | [ and ] (props) | Closer or further apart in a row (0.5 m steps, 1 m above 10 m); for remove, a smaller or bigger reach |
 | Right click, Esc (props) | Drop the row being drawn; again, leave the tool |
-| F9 | Switch between scenario-editor and game pricing (developer stand-in) |
+| F9 | Switch between scenario-editor and game pricing (developer shortcut; players open the editor from the start menu's Scenario editor) |
 | F3 | Shows or hides the developer overlay: frame time, tick, map and terrain streaming (hidden at start; console `debug`) |
 | U | Underground view: see through the ground, then cut it away to a depth, then back to normal (also the underground menu on the toolbar, and the overlays) |
 | I, K (underground view) | Cut the ground away less deep or deeper (0 to 100 m below the surface, in steps); hover anything below ground to see what it is, how deep and in what ground |
@@ -281,7 +282,7 @@ Given to the game's executable, for scripted checks.
 | `-oscameraat x,z,yaw,distance` | The same, in map coordinates |
 | `-osscreenshot file.png` | Screenshot of the city after a few seconds, then quit |
 | `-osscreenshotdelay seconds` | Wait before that screenshot (default 3) |
-| `-oseditor` | Scenario-editor pricing (terraforming is free) |
+| `-oseditor` | Scenario-editor pricing (terraforming is free); without it the city keeps the mode it was opened or loaded in |
 | `-oslanduse` | Start with the land-use plan shown |
 | `-osuioverlays` | Open the overlay list once the city runs (for a screenshot) |
 | `-osterraformdemo` | Raise a mound and dig a terrace by the start point |
@@ -291,7 +292,7 @@ Given to the game's executable, for scripted checks.
 | `-oscamerademo` | Cars, residents and a tower to follow, until traffic and people arrive |
 | `-ostransportdemo` | With `-osdemo`: multi-storey, underground and surface car parks, a bus depot, four stops, a bus line with three buses and 400 car trips that park |
 | `-osfollow kind[,view]` | Follow a `vehicle`, `citizen` or `building` near the view; view `orbit`, `chase` or `eyes` |
-| `-osuipage new\|load\|mods\|settings\|credits` | Open a menu page |
+| `-osuipage new\|editor\|load\|content\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
 | `-osuitab licence\|credits\|thirdparty` | Open a credits tab (with `-osuipage credits`) |

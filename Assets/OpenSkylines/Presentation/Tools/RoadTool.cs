@@ -971,6 +971,12 @@ namespace OpenSkylines.Presentation.Tools
                 line += " " + Translations.T("Passes over or under {0} roads.", plan.GradeSeparations);
             }
 
+            if (!float.IsInfinity(plan.AdvisedSpeedKmh))
+            {
+                line += " " + Translations.T("Tight curve ({0} radius): traffic slows to {1}.",
+                    DisplayUnits.Length(plan.Radius), DisplayUnits.Speed(math.round(plan.AdvisedSpeedKmh)));
+            }
+
             if (plan.TotalCost > 0.0)
             {
                 line += " " + Translations.T("Costs {0}.", DisplayUnits.Money(plan.TotalCost));
@@ -1011,8 +1017,11 @@ namespace OpenSkylines.Presentation.Tools
             RoadPlan.Problem.Water => Translations.T("Cannot run through water here."),
             RoadPlan.Problem.CrossingHeight => Translations.T("Crosses a road at a height where it can neither join nor clear it."),
             RoadPlan.Problem.LevelCrossing => Translations.T("High-speed lines, metros and third-rail lines cannot cross a street on the level: take one over or under the other."),
-            RoadPlan.Problem.TooTightCurve => Translations.T("Too tight a curve for this railway: {0} radius, the least is {1}.",
-                DisplayUnits.Length(plan.Radius), DisplayUnits.Length(plan.LeastRadius)),
+            RoadPlan.Problem.TooTightCurve => plan.Railway
+                ? Translations.T("Too tight a curve for this railway: {0} radius, the least is {1}.",
+                    DisplayUnits.Length(plan.Radius), DisplayUnits.Length(plan.LeastRadius))
+                : Translations.T("Too tight a curve for this road: {0} radius, the least for its design speed is {1}.",
+                    DisplayUnits.Length(plan.Radius), DisplayUnits.Length(plan.LeastRadius)),
             RoadPlan.Problem.Bridge => BridgeProblem(plan.BridgeIssue),
             RoadPlan.Problem.Pier => Translations.T("A bridge's pier stands in the way."),
             RoadPlan.Problem.OutsideMap => Translations.T("Leaves the map."),

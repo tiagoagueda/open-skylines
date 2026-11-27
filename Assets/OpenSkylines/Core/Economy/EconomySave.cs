@@ -24,7 +24,8 @@ namespace OpenSkylines.Core.Economy
     /// </summary>
     public sealed partial class EconomyWorld
     {
-        public const int SaveVersion = 1;
+        /// <summary>2: the monthly history (<see cref="History"/>) follows the stand-ins.</summary>
+        public const int SaveVersion = 2;
 
         public void Write(BinaryWriter w)
         {
@@ -152,6 +153,8 @@ namespace OpenSkylines.Core.Economy
                     w.Write(string.Empty);
                 }
             }
+
+            WriteHistory(w);
         }
 
         const int ServiceSlots = 5;
@@ -351,6 +354,10 @@ namespace OpenSkylines.Core.Economy
                 target.Read(r);
                 SetService(slot, target);
             }
+
+            // Saves from before the history (version 1) start with none.
+            if (version >= 2) ReadHistory(r);
+            else m_MonthHistory.Clear();
 
             m_OfferingDirty = true;
             m_ConsumerGoods = null;

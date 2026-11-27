@@ -58,8 +58,8 @@ panels, no IMGUI). The design they follow is in
 | `Core/Setup/WebMercator.cs` | Map-tile maths for the place picker |
 | `Core/Localization` | `Translations.T/TC/N/Mark`, `[Localised]`, PO files, plural rules, language codes, the made-up test language. Plain C#, also built and tested in .NET by `DotNet/` |
 | `Core/Notifications/NotificationFeed.cs` | The one timeline: `NotificationFeed.Post(...)`, filter by importance and area |
-| `UI/Common` | Shared panel and stylesheet, builders (`Ui.Text`, `Ui.Button`...), vector icons, tooltips, user settings |
-| `UI/Menu` | Start menu: new game (real place, generated, existing map), load, mods, settings, credits |
+| `UI/Common` | Shared panel and stylesheet, builders (`Ui.Text`, `Ui.Button`...), vector icons, tooltips, charts (`Chart`, `ChartMaths`), user settings |
+| `UI/Menu` | Start menu: new game (real place, generated, existing map), scenario editor (the same page, opening the city in the editor), load, content (packages; `ModsPage`), settings, credits |
 | `Core/Licences/LicenceFiles.cs` | Which licence files ship (LICENSE, CREDITS.md, third-party notices), where the Credits page finds them |
 | `UI/Hud` | Top bar, toolbar, overlays, notification timeline, pause menu |
 | `UI/GameFlow.cs` | Menu to city and back |
@@ -87,6 +87,33 @@ picks the map. Starting calls `GameContent.StartScenario`, which imposes the
 ruleset and queues the command that locks the scenario's features; the
 objectives are posted to the timeline. Unlocks and objective results arrive
 as notifications from the rules commands.
+
+## Scenario editor
+
+The start menu's **Scenario editor** is the new-game screen (`NewGamePage`
+with `editor: true`) under another heading: pick a map the same way (a real
+place, a generated map or an existing map) and press **Open in the editor**.
+`GameFlow.StartGame(..., editor: true)` opens the city with
+`GameSession.IsScenarioEditor` on, so terraforming, roads, utilities,
+transport and zoning are free and the land-use plan can be painted.
+
+- **A new scenario:** leave the mode on Sandbox; the city starts empty on the
+  chosen map with the chosen rules and date.
+- **An existing scenario:** choose Scenario and pick one. Its ruleset is
+  imposed and its start date and money are used, but it is not started: its
+  features are not locked and its objectives are not posted or checked, since
+  the editor is where its starting point is built.
+
+What is missing: a scenario is a Lua file in a package with no map or city
+of its own, so the editor cannot yet write one back. Saving in the editor
+writes an ordinary save game (which keeps the editor flag, see
+[SAVES.md](SAVES.md)); exporting the map, the starting city and the scenario's
+settings and objectives as a package, and opening that package again in the
+editor, are still to do.
+
+F9 (or `-oseditor`) stays as a developer shortcut that switches editor
+pricing on and off in any city; without `-oseditor` the city keeps the mode
+it was opened or loaded in.
 
 ## Adding to the HUD
 
@@ -138,7 +165,12 @@ modes, then the three roundabout sizes; terraforming offers its
 five tools, then smaller brush, brush size and larger brush. Electricity,
 water, sewage and storm drains (`UtilityHud`) are folded too, one menu each
 with their families and the remove tool; their map modes, with groundwater,
-are in the overlay list.
+are in the overlay list. The Opinion map mode (`OpinionOverlay`) tints the
+ground from households' opinions and hosts its legend (a `MapLegend`) as a
+`HudPanel` (see [POLITICS.md](POLITICS.md)).
+The Traffic map mode (`TrafficHud`, drawn by `TrafficFlowView`) colours
+road lanes by how fast their vehicles go against their free speed, with its
+legend as a `HudPanel` too (see [TRAFFIC.md](design/TRAFFIC.md), "The traffic map mode").
 Parking and buses (`TransportHud`) are two more menus: surface, multi-storey
 and underground car parks; and bus depot, stop, stop with a shelter, tram
 depot (pictogram: tram front), bus line;
@@ -148,6 +180,11 @@ The lines and timetables panel (`LinesPanel`, B, also in the buses menu)
 is one: every public transport line, its vehicle with what each choice
 would need and cost, its timetable period by period, its stops and its
 figures (see [TRANSIT.md](TRANSIT.md), "The lines panel").
+
+The team panel (`TeamHud`, the Team button in the Politics group, or a
+click on the player's role on the top bar) shows the offices, who holds
+them and what the player may do about it (see [GOVERNANCE.md](GOVERNANCE.md),
+"The team panel").
 
 A system with a panel of its own (politics, budgets, advisors) registers it
 with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:
@@ -169,6 +206,46 @@ Saved games appear on the load page through `GameCatalog.ListSaves`, `Open`
 and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
 scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages
 use the same code.
+
+## Charts
+
+`Chart` (`UI/Common/Chart.cs`) is a line or bar chart any panel can use:
+
+```csharp
+var chart = new Chart { Format = v => DisplayUnits.Money(v / 100.0) };
+chart.SetData(ChartKind.Line, monthLabels, monthTitles,
+    new ChartSeries("Income", income), new ChartSeries("Spending", spending));
+```
+
+Series names are English, marked `[Localised]` and translated when shown; a
+NaN value leaves a gap (a lone value between gaps is a dot). The value axis
+has round ticks (1, 2, 2.5 or 5 times a power of ten) and reaches zero
+unless `IncludeZero` is off (bars always do); a few column labels are shown,
+the last always; two or more series get a legend; hovering a column shows
+its title and every series' value. `AxisFormat` writes the axis shorter
+than the tooltips (12 k, 3.5 M). The arithmetic is in `ChartMaths`
+(`UI/Common/ChartMaths.cs`), Unity-free and tested in .NET
+(`ChartMathsTests`). The look is `.os-chart` in `Common.uss`: the plot's
+height, and the series, grid and zero-line colours as `--os-chart-1` to
+`--os-chart-6`, `--os-chart-grid` and `--os-chart-zero`, read by the chart.
+
+## Statistics window
+
+The Statistics button in the City group (`UI/Hud/StatisticsWindow.cs`) opens
+a window with a tab per area; it redraws every two seconds when the figures
+change.
+
+| Tab | Charts | From |
+| --- | --- | --- |
+| Population | Residents and households, workers and job seekers (every month kept, then now); births, deaths and moves (the last 24 months); residents by age, men and women | `PopulationMonth` (ten years), `PopulationStats`, `AgePyramidBand` |
+| Budget | Income and spending; surplus or deficit; balance at the end of each month | `MunicipalBudget.History` (`BudgetMonth`, three years) |
+| Economy | Firms; residents working, commuting in, jobs open, looking for work; imports | `EconomyWorld.History` (`EconomyMonth`, three years, saved; see [ECONOMY.md](ECONOMY.md)) |
+| Traffic | How trips ended (arrived, no route, gridlock, stuck, flooded, road works); moving now, waiting to leave, average trip, tolls | `TrafficSim.Stats`: **current values only**, totals since the game began |
+| Utilities | Share of demand met for power, water, sewers, treatment, gas, heat and fibre; buildings not connected, with a problem, flooded | `UtilityStatus`: **current values only**, at the last check of the networks |
+
+Traffic and the utilities keep no history yet, and their tabs say so. A
+history for them should be kept in the simulation, deterministic and saved,
+as the economy's is, not sampled by the window.
 
 ## Text
 
@@ -266,7 +343,7 @@ closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 
 | Switch | Effect |
 | --- | --- |
-| `-osuipage new\|load\|mods\|settings\|credits` | Open a menu page |
+| `-osuipage new\|editor\|load\|content\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
 | `-osuitab licence\|credits\|thirdparty` | Open a credits tab (with `-osuipage credits`) |

@@ -377,6 +377,7 @@ namespace OpenSkylines.Simulation.People
                     Mode = mode,
                     TravelSeconds = t.Mode != TravelMode.None ? DayPlanner.EstimateTravelSeconds(metres, mode) : DayPlanner.EstimateTravelSeconds(metres, car),
                     Arrived = 1,
+                    Weight = t.Weight,
                 });
             }
 
@@ -408,8 +409,11 @@ namespace OpenSkylines.Simulation.People
             for (int i = 0; i < inbox.Length; i++)
             {
                 TripOutcome o = inbox[i];
-                exchange.ValueRW.CompletedToday++;
-                exchange.ValueRW.TravelSecondsToday += o.TravelSeconds;
+
+                // Statistics count the real trips a sampled one stands for; the
+                // household's commute below is agent-level and counts it once.
+                int weight = TripSampling.WeightOf(o.Weight, exchange.ValueRO.SampleEvery);
+                TripSampling.Count(ref exchange.ValueRW.CompletedToday, ref exchange.ValueRW.TravelSecondsToday, o.TravelSeconds, weight);
                 bool commute = o.Purpose == TripPurpose.Work || o.Purpose == TripPurpose.School;
                 if (!commute || !households.TryGetComponent(o.Household, out Household h) || h.Id != o.HouseholdId)
                 {

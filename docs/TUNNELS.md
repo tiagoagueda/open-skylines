@@ -92,6 +92,10 @@ By the EU road tunnel directive and the rail TSI, adjustable per ruleset
 - Speed limit inside: 80 km/h two-way, 100 km/h one-way; the whole road is
   signed down to it when built.
 
+The Portugal ruleset follows Decreto-Lei 75/2006 (the directive in
+Portuguese law): jet fans only from 1 km, the directive's threshold for
+mechanical ventilation, and fit-out prices about 15 % lower.
+
 Price is digging plus all of the above, paid by the road's owner (the
 state for trunk roads and motorways). Each segment of a tunnelled road keeps
 its share, by length, of the tunnel's yearly upkeep and electric load

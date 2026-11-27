@@ -103,6 +103,12 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Metres per second.</summary>
         public float SpeedLimit { get; internal set; }
 
+        /// <summary>
+        /// The lower limit heavy goods vehicles and buses keep to, from the road class's
+        /// <c>heavy_speed_limit</c>, in metres per second; 0 when they keep to <see cref="SpeedLimit"/>.
+        /// </summary>
+        public float HeavySpeedLimit { get; internal set; }
+
         /// <summary>Optional id of the road segment this lane belongs to, for the road code's own bookkeeping.</summary>
         public long RoadId { get; internal set; }
 
@@ -269,6 +275,9 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Toll each vehicle passing through pays, in cents; 0 where there is none.</summary>
         public int TollCents { get; internal set; }
 
+        /// <summary>For <see cref="IntersectionControl.Signal"/>: a sign allowing or forbidding turning on red here, over the ruleset's rule.</summary>
+        public TurnOnRedSign TurnOnRedSign { get; internal set; }
+
         internal readonly HashSet<int> StopLaneSet = new();
         internal readonly HashSet<int> YieldLaneSet = new();
         internal readonly List<int> TurnList = new();
@@ -295,6 +304,28 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Whether vehicles give way to pedestrians waiting at uncontrolled crossings, from the ruleset.</summary>
         public bool PedestriansFirstAtCrossings { get; internal set; } = true;
+
+        /// <summary>Whether vehicles may turn to the near side on red, from the ruleset.</summary>
+        public TurnOnRedRule TurnOnRed { get; internal set; } = TurnOnRedRule.Never;
+
+        /// <summary>The turn that keeps to the kerb, which turning on red allows: right where traffic keeps right, left where it keeps left.</summary>
+        public TurnKind NearSideTurn { get; internal set; } = TurnKind.Right;
+
+        /// <summary>Whether a vehicle facing red at a signalled <paramref name="intersection"/> may make <paramref name="turn"/> after stopping.</summary>
+        public bool MayTurnOnRed(Intersection intersection, Turn turn)
+        {
+            if (turn.IsWalking || turn.Kind != NearSideTurn)
+            {
+                return false;
+            }
+
+            return intersection.TurnOnRedSign switch
+            {
+                TurnOnRedSign.Allowed => true,
+                TurnOnRedSign.Forbidden => false,
+                _ => TurnOnRed == TurnOnRedRule.NearSideAfterStop,
+            };
+        }
 
         /// <summary>Highest speed limit anywhere, for the pathfinder's estimate.</summary>
         public float MaxSpeed { get; internal set; }
@@ -383,6 +414,26 @@ namespace OpenSkylines.Core.Traffic
         }
 
         /// <summary>
+        /// The speed limit of a lane or turn for <paramref name="mode"/>, lowered by any
+        /// water on it and, for a <paramref name="heavy"/> vehicle (a lorry, a bus, a
+        /// coach), by the lane's <see cref="Lane.HeavySpeedLimit"/>.
+        /// </summary>
+        public float SpeedLimitOf(int traversable, TravelMode mode, bool heavy)
+        {
+            float limit = SpeedLimitOf(traversable, mode);
+            if (heavy && traversable < LaneList.Count)
+            {
+                float h = LaneList[traversable].HeavySpeedLimit;
+                if (h > 0f)
+                {
+                    limit = Math.Min(limit, h);
+                }
+            }
+
+            return limit;
+        }
+
+        /// <summary>
         /// Puts signals at an intersection. Intersection control is a setting the
         /// player edits, so it can change on a built network; agents already in
         /// the junction finish their movement.
@@ -456,6 +507,9 @@ namespace OpenSkylines.Core.Traffic
 
             i.TollCents = System.Math.Max(0, cents);
         }
+
+        /// <summary>A sign allowing or forbidding turning on red at an intersection (or none, for the ruleset's rule).</summary>
+        public void SetTurnOnRedSign(int intersection, TurnOnRedSign sign) => IntersectionList[intersection].TurnOnRedSign = sign;
 
         void CheckIncoming(int intersection, int lane)
         {
@@ -562,6 +616,19 @@ namespace OpenSkylines.Core.Traffic
             set => m_Network.PedestriansFirstAtCrossings = value;
         }
 
+        public TurnOnRedRule TurnOnRed
+        {
+            get => m_Network.TurnOnRed;
+            set => m_Network.TurnOnRed = value;
+        }
+
+        /// <summary><see cref="TurnKind.Right"/> where traffic keeps right, <see cref="TurnKind.Left"/> where it keeps left.</summary>
+        public TurnKind NearSideTurn
+        {
+            get => m_Network.NearSideTurn;
+            set => m_Network.NearSideTurn = value;
+        }
+
         public int AddIntersection(float3 position, IntersectionControl control = IntersectionControl.Uncontrolled)
         {
             var intersection = new Intersection
@@ -594,6 +661,9 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Sets how a parking lane's bays are laid out and reserved.</summary>
         public void SetKerbParking(int lane, OpenSkylines.Core.Transport.KerbParking kerb) => m_Network.LaneList[lane].Kerb = kerb;
+
+        /// <summary>Sets the lower limit heavy goods vehicles and buses keep to on a lane, m/s (0: the lane's own).</summary>
+        public void SetHeavySpeedLimit(int lane, float speedLimit) => m_Network.LaneList[lane].HeavySpeedLimit = math.max(0f, speedLimit);
 
         /// <summary>Marks a lane as under a live wire, and its track gauge (0: standard).</summary>
         public void SetTraction(int lane, bool wired, int gaugeMm = 0)

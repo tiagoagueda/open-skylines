@@ -13,7 +13,7 @@ namespace OpenSkylines.Presentation.Terrain
     ///
     ///   -osmap folder                  a map folder written by MapStorage or the importer
     ///   -osnewmap width,length[,seed]  a new invented map, sizes in metres
-    ///   -osrealmap lat,lon,width,length[,name]  a real place, downloaded and built on first use
+    ///   -osrealmap lat,lon,width,length[,name[,cell]]  a real place, downloaded and built on first use (cell: grid spacing, 8 m by default)
     ///
     /// With neither, an invented 24 km by 16 km map. Puts the camera over land
     /// near the middle and hides the scene's flat placeholder ground.
@@ -46,13 +46,15 @@ namespace OpenSkylines.Presentation.Terrain
 
         static void OpenFromCommandLine()
         {
-            // -osrealmap lat,lon,width,length[,name]: download and build a real place, then open it.
+            // -osrealmap lat,lon,width,length[,name[,cell]]: download and build a real place, then open it.
             string real = DevCommandLine.Value("-osrealmap");
             if (real != null)
             {
                 string[] p = real.Split(',');
-                string name = p.Length > 4 ? p[4] : "Real place";
-                string output = System.IO.Path.Combine(MapStorage.DefaultMapsFolder, name);
+                string name = p.Length > 4 && p[4].Length > 0 ? p[4] : "Real place";
+                // Grid spacing in metres, 8 by default; other spacings get their own folder ("Lisbon 4 m"), as from the menu.
+                float cell = p.Length > 5 ? float.Parse(p[5], CultureInfo.InvariantCulture) : OpenSkylines.Core.Terrain.Import.GridSpacing.Default;
+                string output = System.IO.Path.Combine(MapStorage.DefaultMapsFolder, OpenSkylines.Core.Terrain.Import.GridSpacing.FolderName(name, cell));
                 if (!System.IO.File.Exists(System.IO.Path.Combine(output, MapStorage.MapFileName)))
                 {
                     var builder = new OpenSkylines.Core.Terrain.Import.RealMapBuilder(
@@ -62,7 +64,7 @@ namespace OpenSkylines.Presentation.Terrain
                     builder.Build(name,
                         double.Parse(p[0], CultureInfo.InvariantCulture), double.Parse(p[1], CultureInfo.InvariantCulture),
                         float.Parse(p[2], CultureInfo.InvariantCulture), float.Parse(p[3], CultureInfo.InvariantCulture),
-                        output);
+                        output, cell);
                 }
 
                 MapSession.Open(MapStorage.Load(output, out string loadedName), loadedName, output);

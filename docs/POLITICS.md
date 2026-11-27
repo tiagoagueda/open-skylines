@@ -36,7 +36,8 @@ goals from the promise list it agrees with most.
 **The assembly.** When the game starts, the player's party governs as the
 largest party, often without a majority. Each elected body of the ruleset
 gets its seats from `SeatsFor` and `AllocateSeats` (D'Hondt and the
-others). The mayor comes from the most voted list in `mayor_from`.
+others, with France's majority bonus, `MajorityBonus`, where the body has
+`majority_bonus`). The mayor comes from the most voted list in `mayor_from`.
 
 **Opinion.** Each household (from `IVoterDirectory`) gets a position on the
 axes from its traits (income, home ownership, age, education, religion)
@@ -47,6 +48,16 @@ has memory. Approval of the mayor adds trust in the mayor's party, how
 close the household stands to it, the news it heard (local stories count
 double nearby) and projects near its home. `approval` is the share of
 electors above the line; it is also the ruleset statistic `approval`.
+
+**The opinion map mode.** The Opinion overlay (`UI/Hud/OpinionOverlay.cs`)
+tints the ground by what the households around each place think:
+`OpinionMap` (Core/Politics) spreads each household's view from its home
+over about 200 m (more on large towns), weighted by its electors and
+fading smoothly with distance, and shows the weighted average; places no
+household reaches stay untinted. Red is against, pale is undecided, blue
+approves. It shows approval of the mayor; the legend's last row switches
+it to satisfaction with one topic at a time. It is rebuilt once a game day
+while shown (at most every two seconds) and only reads `Electorate`.
 
 **News and the citizen feed.** Everything that happens is a `NewsItem`
 with a sentiment towards a party; households read it and it fades over

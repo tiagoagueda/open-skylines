@@ -51,13 +51,25 @@ namespace OpenSkylines.Simulation.Roads
             /// <summary>Would cross a high-speed line, a metro or a third-rail line on the level: it must pass over or under.</summary>
             LevelCrossing,
 
-            /// <summary>A railway curve tighter than its kind's least radius (<see cref="Radius"/> against <see cref="LeastRadius"/>).</summary>
+            /// <summary>
+            /// A railway curve tighter than its kind's least radius, or a road curve tighter than its class's
+            /// least radius for its design speed where that is a hard limit (<see cref="Radius"/> against <see cref="LeastRadius"/>).
+            /// </summary>
             TooTightCurve,
         }
 
-        /// <summary>Railways: the tightest radius drawn, and the least the kind allows, metres.</summary>
+        /// <summary>The tightest radius drawn, and the least the railway's kind or the road's class allows, metres.</summary>
         public float Radius;
         public float LeastRadius;
+
+        /// <summary>
+        /// Roads: the speed traffic keeps to on a curve tighter than the class's least
+        /// radius (an urban street), km/h; +∞ when the curves allow the design speed.
+        /// </summary>
+        public float AdvisedSpeedKmh = float.PositiveInfinity;
+
+        /// <summary>The cross-section is a railway's (its curves follow the kind's limits, not a road class's).</summary>
+        public bool Railway;
 
         public RoadVerticalMode Mode;
 

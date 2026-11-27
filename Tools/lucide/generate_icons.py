@@ -56,6 +56,8 @@ ICONS = sorted(set("""
     chevron-left chevron-right copy rabbit
     headphones sparkles
     radio-tower satellite-dish phone tv
+    user-plus user-x user-check log-out key-round bot badge-check shield map-pin map-pinned
+    network circle-dashed
 """.split()))
 
 

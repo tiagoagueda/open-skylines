@@ -117,6 +117,17 @@ namespace OpenSkylines.Core.Economy
         public uint Seed { get; }
         public long NowMs { get; private set; }
 
+        /// <summary>
+        /// The unlimited-resources cheat: every site counts as reaching every
+        /// natural resource, so quarries, clay pits, mines, oil fields,
+        /// forestry and fisheries can open wherever their land use allows.
+        /// Not saved here: the simulation sets it from the game's setup.
+        /// </summary>
+        public bool UnlimitedResources { get; set; }
+
+        /// <summary>The natural resource a site must reach for the industry, or null (none, or the cheat is on).</summary>
+        public string ResourceNeeded(IndustryDef industry) => UnlimitedResources ? null : industry.Resource;
+
         public IReadOnlyList<Firm> Firms => m_Firms;
         public IEnumerable<Firm> ActiveFirms => m_Firms.Where(f => f.State == FirmState.Active);
         public IReadOnlyList<ExternalRegion> Regions => m_Regions;
@@ -1119,6 +1130,7 @@ namespace OpenSkylines.Core.Economy
             Array.Clear(m_ThisMonth, 0, m_ThisMonth.Length);
             m_OfferingDirty = true;
             CountEmployed();
+            RecordMonth();
 
             foreach (object service in new object[] { Services.Households, Services.Sites, Services.Freight, Services.Travel, Services.Connections })
             {
@@ -1254,7 +1266,7 @@ namespace OpenSkylines.Core.Economy
         bool Relocate(Firm f)
         {
             int area = f.TargetWorkers * f.Industry.FloorAreaPerWorkerM2;
-            if (!Services.Sites.TryFindSite(f.Industry.LandUse, f.Industry.PollutionClass, area, f.Industry.Resource, f.Position, out FirmSite site) || site.Id == f.SiteId)
+            if (!Services.Sites.TryFindSite(f.Industry.LandUse, f.Industry.PollutionClass, area, ResourceNeeded(f.Industry), f.Position, out FirmSite site) || site.Id == f.SiteId)
             {
                 return false;
             }
@@ -1387,7 +1399,7 @@ namespace OpenSkylines.Core.Economy
 
                 MapPoint near = PlaceFor(i, ref rng);
                 int area = i.StartWorkers * i.FloorAreaPerWorkerM2;
-                if (!Services.Sites.TryFindSite(i.LandUse, i.PollutionClass, area, i.Resource, near, out FirmSite site)) continue;
+                if (!Services.Sites.TryFindSite(i.LandUse, i.PollutionClass, area, ResourceNeeded(i), near, out FirmSite site)) continue;
                 Firm f = Found(i, site, incentive);
                 budget--;
                 m_Events.Add(new EconomyEvent(0, Translations.Mark("New firm: {0}"), null, f.Position, i.Name));

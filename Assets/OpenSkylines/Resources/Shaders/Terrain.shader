@@ -28,6 +28,8 @@ Shader "OpenSkylines/Terrain"
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
             #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_fog
+            // Cloud shadows: the main light's cookie (SkyLayersPresenter).
+            #pragma multi_compile_fragment _ _LIGHT_COOKIES
 
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
@@ -134,6 +136,9 @@ Shader "OpenSkylines/Terrain"
                 }
 
                 Light light = GetMainLight(TransformWorldToShadowCoord(input.positionWS));
+                #if defined(_LIGHT_COOKIES)
+                    light.color *= SampleMainLightCookie(input.positionWS);
+                #endif
                 half3 ambient = SampleSH(n);
                 half diffuse = saturate(dot(n, light.direction));
                 half3 color = albedo * (ambient + light.color * diffuse * light.shadowAttenuation);

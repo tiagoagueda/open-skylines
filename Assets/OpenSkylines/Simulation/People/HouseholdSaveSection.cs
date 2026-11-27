@@ -28,7 +28,8 @@ namespace OpenSkylines.Simulation.People
     public sealed class HouseholdSaveSection : SaveSection
     {
         public override string Id => "people.households";
-        public override int Version => 1;
+        /// <summary>2: trip outcomes keep their sampling weight.</summary>
+        public override int Version => 2;
 
         /// <summary>After the buildings (400 to 449) that homes will be.</summary>
         public override int Order => 450;
@@ -117,6 +118,7 @@ namespace OpenSkylines.Simulation.People
                 o.Write((byte)t.Mode);
                 o.Write(t.TravelSeconds);
                 o.Write(t.Arrived);
+                o.Write(t.Weight);
             }
         }
 
@@ -187,6 +189,9 @@ namespace OpenSkylines.Simulation.People
                     TravelSeconds = i.ReadInt32(),
                     Arrived = i.ReadByte(),
                 };
+
+                // Version 1 had no weight: 0 counts at the day's sampling rate.
+                if (r.Version >= 2) outcomes[n].Weight = i.ReadUInt16();
             }
 
             // Buffers last: no structural change may follow while they are held.

@@ -30,6 +30,16 @@ namespace OpenSkylines.Core.Transit
             return Math.Max(1, (int)Math.Round(ratio));
         }
 
+        /// <summary>
+        /// Real trips one simulated rider stands for in statistics: the
+        /// requests per rider (<see cref="Factor"/>) times the real trips each
+        /// request stands for. 24 at the default pace, 168 at a week an hour,
+        /// 720 at a month an hour, so ridership per calendar day is the same
+        /// at every pace.
+        /// </summary>
+        public static int RealTripsPerRider(long calendarMsPerTick, int tripWeight) =>
+            Factor(calendarMsPerTick, tripWeight) * Math.Max(1, tripWeight);
+
         /// <summary>Whether a trip rides, from its id: a fixed one in <paramref name="factor"/>, the same in every replay.</summary>
         public static bool Rides(ulong tripId, ulong personId, int factor)
         {

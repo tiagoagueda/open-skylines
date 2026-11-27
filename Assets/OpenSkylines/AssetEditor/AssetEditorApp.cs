@@ -211,7 +211,7 @@ namespace OpenSkylines.AssetEditor
                 m_Browser.PickFile(T("Import a glTF model"), Workspace, ModelExtensions, p => ImportModel(p, newAsset: true)))));
             m_NeedsPackage.Add(Add(top, Ui.IconButton(IconKind.Save, "Save (Ctrl+S)", () => Save())));
             m_NeedsPackage.Add(Add(top, Ui.IconButton(IconKind.Package, "Check and pack as .osmod", () => Pack(PackedFolder))));
-            m_Install = Ui.IconButton(IconKind.Play, "Copy the packed .osmod into the game's Mods folder", InstallInGame);
+            m_Install = Ui.IconButton(IconKind.Play, "Copy the packed .osmod into the game's content folder", InstallInGame);
             top.Add(m_Install);
             top.Add(Sep());
             m_Title = Ui.Raw(string.Empty, "ae-title", "os-grow");
@@ -393,7 +393,7 @@ namespace OpenSkylines.AssetEditor
 
             var achievements = Ui.Box("os-row", "ae-field");
             achievements.Add(new Icon(IconKind.Trophy));
-            Label achievementNote = Ui.Text("Asset package: counts for achievements that allow asset mods.", "os-small", "os-dim", "os-wrap");
+            Label achievementNote = Ui.Text("Asset package: counts for achievements that allow asset packages.", "os-small", "os-dim", "os-wrap");
             achievementNote.style.flexShrink = 1;
             achievementNote.style.flexGrow = 1;
             achievements.Add(achievementNote);
@@ -919,7 +919,7 @@ namespace OpenSkylines.AssetEditor
                 Directory.CreateDirectory(GameModsFolder);
                 string target = Path.Combine(GameModsFolder, Path.GetFileName(m_LastPacked));
                 File.Copy(m_LastPacked, target, overwrite: true);
-                Status(string.Format(T("Copied to {0}. Choose it on the game's mods page."), target));
+                Status(string.Format(T("Copied to {0}. Switch it on in the game's Content page."), target));
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {

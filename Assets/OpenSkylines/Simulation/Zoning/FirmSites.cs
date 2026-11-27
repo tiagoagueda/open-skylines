@@ -1,5 +1,6 @@
 using System;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
 using Unity.Collections;
 using Unity.Entities;
@@ -34,6 +35,7 @@ namespace OpenSkylines.Simulation.Zoning
             }
 
             using EntityQuery query = Query();
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
             using NativeArray<FirmSiteSlot> slots = query.ToComponentDataArray<FirmSiteSlot>(Allocator.Temp);
             long best = long.MaxValue;
@@ -44,7 +46,8 @@ namespace OpenSkylines.Simulation.Zoning
                 ZoneRules zone = ZoneCatalog.FromValue(buildings[i].Zone);
                 if (zone == null || !GroupFits(landUse, zone.Group) || zone.MaxPollutionClass < pollutionClass) continue;
                 if (BusinessArea(buildings[i]) < minFloorAreaM2) continue;
-                long distance = Position(buildings[i]).DistanceTo(near);
+                // Nearest, weighed by the broadband at the premises: offices seek it out, shops less (BroadbandDemand).
+                long distance = BroadbandDemand.WeighedDistance(Position(buildings[i]).DistanceTo(near), BroadbandFactor(entities[i], buildings[i]));
                 if (distance < best || (distance == best && slots[i].Id < slots[bestIndex].Id))
                 {
                     best = distance;
@@ -108,6 +111,30 @@ namespace OpenSkylines.Simulation.Zoning
             (string.Equals(wanted, "commercial", StringComparison.OrdinalIgnoreCase) && group == "mixed");
 
         public static float BusinessArea(in Building b) => b.ShopsArea + b.OfficesArea + b.IndustryArea + b.FarmingArea;
+
+        /// <summary>How much a building's business floor (homes left out) cares about broadband, thousandths.</summary>
+        public static int BroadbandSensitivity(in Building b)
+        {
+            var area = new long[ZoneRules.UseCount];
+            for (int u = 1; u < ZoneRules.UseCount; u++)
+            {
+                area[u] = (long)math.round(b.Area((BuildingUse)u));
+            }
+
+            return BroadbandDemand.MixSensitivityPermille(area);
+        }
+
+        /// <summary>
+        /// The broadband factor of premises (<see cref="BroadbandDemand.FactorPermille"/>) from
+        /// its building's link at the last utility solve; 1000 before the first solve.
+        /// </summary>
+        int BroadbandFactor(Entity e, in Building b)
+        {
+            if (Utilities.UtilityStatus.SolvedAtMs == 0 || !m_EntityManager.HasComponent<UtilityService>(e)) return 1000;
+            UtilityService s = m_EntityManager.GetComponentData<UtilityService>(e);
+            int quality = BroadbandDemand.QualityPermille(Telecom.Felt(s.Data, s.DataKbps), Utilities.UtilityStatus.Telecom.ExpectedKbps);
+            return BroadbandDemand.FactorPermille(BroadbandSensitivity(b), quality);
+        }
 
         static MapPoint Position(in Building b) => new MapPoint((int)math.round(b.Footprint.Centre.x), (int)math.round(b.Footprint.Centre.y));
 

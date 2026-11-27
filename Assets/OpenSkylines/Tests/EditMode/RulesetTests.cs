@@ -315,6 +315,87 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void FranceLoadsWithItsRoadCodePluZonesDebtRuleAndMajorityBonus()
+        {
+            using Ruleset fr = LoadShipped("core.rules-france");
+            Assert.That(fr.FullId, Is.EqualTo("core.rules-france/france"));
+            ElectedBody council = fr.Body("conseil_municipal");
+            Assert.That((council.MajorityBonusBp, council.ThresholdBp, council.TieBreak), Is.EqualTo((5000, 500, SeatTieBreak.MoreVotes)));
+            // 29 seats: 15 to the first list, 14 by D'Hondt among lists with 5 % (the last has 4 %).
+            Assert.That(fr.AllocateSeats("conseil_municipal", new long[] { 5200, 3000, 1400, 400 }, 29, 1), Is.EqualTo(new[] { 23, 4, 2, 0 }));
+            using (Ruleset pt = LoadShipped("core.rules-portugal"))
+            {
+                Assert.That(pt.Body("camara").MajorityBonusBp, Is.EqualTo(0), "no bonus unless asked for");
+            }
+
+            Assert.That(fr.Traffic.MinDrivingAge, Is.EqualTo(17));
+            RoadClassRule a = fr.RoadClass("autoroute");
+            Assert.That((a.Owner, a.SpeedLimitKmh, a.HeavySpeedLimitKmh, a.MinCurveRadiusCm, a.MinClearanceCm), Is.EqualTo((GovernmentLevel.State, 130, 90, 66_500L, 475L)));
+            Assert.That(fr.RoadClass("rd").SpeedLimitKmh, Is.EqualTo(80));
+            Assert.That(fr.RoadClass("rd").PlayerBuilds, Is.False, "the département's");
+            Assert.That(fr.RoadClass("vc").PlayerBuilds, Is.True);
+            Assert.That(fr.RoadClass("zone_rencontre").SpeedLimitKmh, Is.EqualTo(20));
+
+            Assert.That(fr.LandUse("uc").MaxFloorAreaRatioMilli, Is.EqualTo(500));
+            Assert.That(fr.LandUse("2au"), Is.Not.Null);
+            Assert.That(fr.Tax("cfe_business").MaxRateBp, Is.EqualTo(75));
+            Assert.That(fr.Debt.LimitCents(new long[] { 100_000, 100_000, 100_000 }), Is.EqualTo(180_000), "1.8 x a year's revenue");
+            Assert.That(fr.Tunnels.EmergencyExitSpacing, Is.EqualTo(400f));
+            Assert.That(fr.TransportFacilities.EvSharePercent, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void PortugalSetsItsOwnBuildingTimesRoadPricesAndTunnelRules()
+        {
+            Ruleset pt = LoadShipped("core.rules-portugal");
+
+            // Construction: the RJUE licensing in the base, setbacks from the RGEU.
+            Assert.That(pt.Construction.BaseDays, Is.EqualTo(150f));
+            Assert.That(pt.Construction.DaysPer100m2, Is.EqualTo(1.5f));
+            Assert.That(pt.Construction.DemolitionBaseDays, Is.EqualTo(21f));
+            Assert.That(pt.Construction.Days(2, 0, 150f), Is.EqualTo(212), "a house: about 7 months");
+            Core.Zoning.ZoneRules houses = pt.LandUse("habitacional_baixa").Rules;
+            Assert.That((houses.FrontSetback, houses.SideSetback, houses.RearSetback), Is.EqualTo((5f, 3f, 6f)));
+            Assert.That(pt.LandUse("habitacional").Rules.RearSetback, Is.EqualTo(6f));
+
+            // Road prices, kept with the bulk supply prices.
+            Core.Roads.RoadCostRules costs = pt.RoadCosts;
+            Assert.That(costs.StructurePerSquareMetreCents[(int)Core.Roads.Lanes.RoadClass.Motorway], Is.EqualTo(9_200));
+            Assert.That(costs.StructurePerSquareMetreCents[(int)Core.Roads.Lanes.RoadClass.Local], Is.EqualTo(5_000));
+            Assert.That(costs.SurfacePerSquareMetreCents[(int)Core.Roads.Lanes.Surface.Calcada], Is.EqualTo(6_000));
+            Assert.That(costs.LinePerMetreCents[(Core.Networks.UtilityKind.Water, false)], Is.EqualTo(35_000));
+            Assert.That(costs.ChargerCents[(int)Core.Transport.ChargerKind.DcFast], Is.EqualTo(3_000_000));
+            Assert.That(costs.TreesUpkeepBp, Is.EqualTo(500));
+            Assert.That((costs.BulkElectricityCentsPerKwh, costs.BulkWaterCentsPerM3, costs.BulkGasCentsPerKwh), Is.EqualTo((11L, 45L, 4L)));
+            Assert.That(pt.NetworkOwner("water", "bulk"), Is.EqualTo(GovernmentLevel.Intermunicipal));
+
+            // Bridges and tunnels (Decreto-Lei 75/2006, directive 2004/54/EC).
+            Assert.That(pt.Bridges.CostOf(Core.Roads.Bridges.BridgeType.Viaduct), Is.EqualTo(1_800.0));
+            Assert.That(pt.Bridges.WaterPierCost, Is.EqualTo(750_000.0));
+            Core.Underground.TunnelRules tunnels = pt.Tunnels;
+            Assert.That(tunnels.MechanicalVentilationFrom, Is.EqualTo(1_000f));
+            Assert.That((tunnels.EmergencyExitSpacing, tunnels.EmergencyStationSpacing, tunnels.LayBySpacing), Is.EqualTo((500f, 150f, 1_000f)));
+            Assert.That(tunnels.FitOutPerMetreCents, Is.EqualTo(340_000));
+            Assert.That(tunnels.UpkeepPerMetreYearCents, Is.EqualTo(12_000));
+
+            // Activated, the game's systems use them.
+            try
+            {
+                Rules.Activate(pt, false);
+                Assert.That(Core.Roads.RoadCostRules.Current.StructurePerSquareMetreCents[(int)Core.Roads.Lanes.RoadClass.Motorway], Is.EqualTo(9_200));
+                Assert.That(Core.Roads.RoadCostRules.Current.BulkWaterCentsPerM3, Is.EqualTo(45));
+                Assert.That(Core.Underground.TunnelRules.Current.MechanicalVentilationFrom, Is.EqualTo(1_000f));
+                Assert.That(Core.Roads.Bridges.BridgeRules.Current.CostOf(Core.Roads.Bridges.BridgeType.Viaduct), Is.EqualTo(1_800.0));
+                Assert.That(Core.Zoning.ZoneCatalog.Construction.BaseDays, Is.EqualTo(150f));
+            }
+            finally
+            {
+                Rules.Clear();
+                Core.Roads.Bridges.BridgeRules.Current = null;   // Rules.Clear leaves the bridge rules
+            }
+        }
+
+        [Test]
         public void PortugalRemindsTheAssemblyToSetImiInNovember()
         {
             using Ruleset pt = LoadShipped("core.rules-portugal");
@@ -564,10 +645,51 @@ namespace OpenSkylines.Tests
         [TestCase("return { id = 's', unlocks = { { feature = 'service.police', at_least = { populace = 3 } } } }", "unknown statistic")]
         [TestCase("return { id = 's', unlocks = { { feature = 'a', after = { 'b' }, at_least = { population = 1 } } } }", "never locks")]
         [TestCase("return { id = 's', objectives = { { id = 'o', at_least = { population = 1 }, by = { year = 2030, month = 2, day = 30 } } } }", "'day'")]
+        [TestCase("return { id = 's', continue_with = 'freeplay' }", "continue_with")]
         public void BadScenariosExplainWhatIsWrong(string source, string expected)
         {
             var e = Assert.Throws<ScriptException>(() => Scenario.FromSource("a.mod", source, "s.lua", Clock()));
             Assert.That(e.Message, Does.Contain(expected));
+        }
+
+        // ---- #86: keep playing or stop when the scenario ends --------------------
+
+        [Test]
+        public void ScenariosSayWhetherPlayingOnIsASandbox()
+        {
+            using (Scenario s = Scenario.FromSource("a.mod", "return { id = 's' }", "s.lua", Clock()))
+            {
+                Assert.That(s.ContinueWith, Is.EqualTo(ScenarioContinuation.ScenarioRules), "default: the scenario's rules stay");
+            }
+
+            using (Scenario s = Scenario.FromSource("a.mod", "return { id = 's', continue_with = 'sandbox' }", "s.lua", Clock()))
+            {
+                Assert.That(s.ContinueWith, Is.EqualTo(ScenarioContinuation.Sandbox));
+            }
+        }
+
+        [Test]
+        public void PlayingOnAfterTheScenarioEndsIsRecordedOnce()
+        {
+            using var world = new World("Scenario end test world");
+            EntityManager em = world.EntityManager;
+            em.CreateEntity(typeof(SimClock));
+            new BeginRulesCommand(UnlockMode.ScenarioUnlocks, new[] { Features.Metro }).Apply(em, 1);
+
+            new PlayOnAfterScenarioCommand(UnlockMode.AllUnlocked).Apply(em, 2);
+            Assert.That(RulesStateAccess.State(em).PlayingOn, Is.False, "nothing to play on from while the scenario runs");
+            Assert.That(RulesStateAccess.IsUnlocked(em, Features.Metro), Is.False);
+
+            new ObjectiveResultCommand("town", false, ScenarioOutcome.Won).Apply(em, 3);
+            Assert.That(ScenarioEnd.ShouldAsk(RulesStateAccess.State(em).Outcome, RulesStateAccess.State(em).PlayingOn), Is.True);
+
+            new PlayOnAfterScenarioCommand(UnlockMode.ScenarioUnlocks).Apply(em, 4);
+            Assert.That(RulesStateAccess.State(em).PlayingOn, Is.True);
+            Assert.That(RulesStateAccess.State(em).Outcome, Is.EqualTo(ScenarioOutcome.Won), "the outcome stays");
+            Assert.That(RulesStateAccess.IsUnlocked(em, Features.Metro), Is.False, "the scenario's rules stay");
+
+            new PlayOnAfterScenarioCommand(UnlockMode.AllUnlocked).Apply(em, 5);
+            Assert.That(RulesStateAccess.IsUnlocked(em, Features.Metro), Is.False, "the choice is made once");
         }
 
         [Test]

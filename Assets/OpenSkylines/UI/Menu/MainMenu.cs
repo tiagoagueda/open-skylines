@@ -13,12 +13,12 @@ using OpenSkylines.Core.Localization;
 namespace OpenSkylines.UI
 {
     /// <summary>
-    /// The start menu: new game, load, mods, settings, credits, quit. Installs itself in
+    /// The start menu: new game, scenario editor, load, mods, settings, credits, quit. Installs itself in
     /// the menu scene, so the scene needs only a camera.
     ///
     /// Developer switches: any map switch of <see cref="DevCommandLine"/>
     /// (-osmap, -osnewmap, -osrealmap, -osdemo) skips the menu straight to the
-    /// city. -osuipage new|load|mods|settings|credits opens a page, -osuitab
+    /// city. -osuipage new|editor|load|mods|settings|credits opens a page, -osuitab
     /// real|generated|existing a new-game tab (graphics|sound|music a settings
     /// tab, licence|credits|thirdparty a credits tab), -osuiconsole "command" opens the console and runs it, -osuistart presses Start on
     /// it, and -osuishot file.png saves a screenshot after a few seconds and quits.
@@ -33,6 +33,7 @@ namespace OpenSkylines.UI
             Mods,
             Settings,
             Credits,
+            ScenarioEditor,
         }
 
         VisualElement m_Root;
@@ -88,8 +89,10 @@ namespace OpenSkylines.UI
             switch (page)
             {
                 case "new": Show(Page.NewGame); break;
+                case "editor": Show(Page.ScenarioEditor); break;
                 case "load": Show(Page.Load); break;
-                case "mods": Show(Page.Mods); break;
+                case "mods":
+                case "content": Show(Page.Mods); break;
                 case "settings": Show(Page.Settings); break;
                 case "credits": Show(Page.Credits); break;
             }
@@ -132,8 +135,9 @@ namespace OpenSkylines.UI
             sidebar.Add(Ui.Raw("Open<color=#F2B544>Skylines</color>", "os-title")); // i18n-ignore: the name
             sidebar.Add(Ui.Text("A city builder at real scale, on real places.", "os-subtitle"));
             AddNav(sidebar, Page.NewGame, "New game");
+            AddNav(sidebar, Page.ScenarioEditor, "Scenario editor");
             AddNav(sidebar, Page.Load, "Load");
-            AddNav(sidebar, Page.Mods, "Mods");
+            AddNav(sidebar, Page.Mods, "Content");
             AddNav(sidebar, Page.Settings, "Settings");
             AddNav(sidebar, Page.Credits, "Credits");
             sidebar.Add(Ui.Box("os-grow"));
@@ -170,6 +174,11 @@ namespace OpenSkylines.UI
                 case Page.NewGame:
                     m_NewGamePage = new NewGamePage(() => m_Root, m_NewGameSource, m_PendingScenario);
                     m_PendingScenario = null;
+                    m_Content.Add(m_NewGamePage.Root);
+                    break;
+                case Page.ScenarioEditor:
+                    // The new-game flow, opening the city in the scenario editor (F9 stays a developer shortcut).
+                    m_NewGamePage = new NewGamePage(() => m_Root, m_NewGameSource, editor: true);
                     m_Content.Add(m_NewGamePage.Root);
                     break;
                 case Page.Load:

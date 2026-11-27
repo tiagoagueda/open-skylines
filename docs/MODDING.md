@@ -45,7 +45,13 @@ governance = ["governance/portugal.lua"]  # government hierarchies (see GOVERNAN
   [TRANSLATING.md](TRANSLATING.md).
 - **Where packages are found**: the game's own in
   `StreamingAssets/Packages` (folders in the editor, packed into `.osmod`
-  files by every player build), community mods in `<persistent data>/Mods`.
+  files by every player build), community packages in
+  `<persistent data>/Mods`.
+- **Players see "Content"**: the main menu entry, its page and the new-game
+  side panel call packages *content* (maps, buildings, vehicles, rules and
+  plugins), not mods. The on-disk folder stays `Mods` and code keeps the
+  `Mod*` names, so existing installs and saves need no migration; the
+  Content page's "Open the content folder" button opens it.
 - **Resolving** (`ModResolver.Resolve`): picks the newest version of every
   requested package and its dependencies that satisfies every range, the
   game version and the plugin API, with no conflicts; backtracks when the
@@ -67,8 +73,9 @@ in [ASSETS.md](ASSETS.md). Every game loads the assets of all its packages,
 the base game's (`core.europe-starter`, `core.europe-vehicles`) exactly like
 a mod's: zoning grows the buildings that fit a plot, the props tool places
 props and trees, and traffic draws the vehicles ([ASSETS.md](ASSETS.md), "In
-the game"). To try a mod, put its `.osmod` (or its folder) in
-`<persistent data>/Mods` and start a new game.
+the game"). To try a package, put its `.osmod` (or its folder) in
+`<persistent data>/Mods`, switch it on in the main menu's Content page and
+start a new game.
 
 ## Lua
 
@@ -102,7 +109,7 @@ Country and local rules are Lua rulesets; scenarios add a starting point,
 unlock rules and objectives. A package lists them under `rulesets` and
 `scenarios` in its manifest. The game ships `core.rules/default` (the
 municipality runs every service and sets every tax),
-`core.rules-portugal/portugal`, a first `core.rules-france/france` and the
+`core.rules-portugal/portugal`, `core.rules-france/france` and the
 example scenario `core.scenarios/river-town`. Government hierarchies
 (offices, who appoints whom, what each office may do) are listed under
 `governance` and described in [GOVERNANCE.md](GOVERNANCE.md).

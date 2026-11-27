@@ -156,8 +156,10 @@ closer to real countries (Portugal, France).
   appoints, the opposition seats and sub-municipal heads. Region,
   intermunicipal bodies and the state are run by the game; the state's head
   office (and the French préfet) only in god mode.
-- **Open:** the team panel (pictograms) to replace the `gov` console
-  command; budget shares per department; territory for sub-municipal
+- **Built:** the team panel (pictograms; see
+  [GOVERNANCE.md](../GOVERNANCE.md), "The team panel"), so the `gov`
+  console command is for developers.
+- **Open:** budget shares per department; territory for sub-municipal
   offices; how a co-op lobby assigns elected offices; the AI acting in the
   offices it runs; public disagreement inside the team; the French majority
   bonus in seat allocation.

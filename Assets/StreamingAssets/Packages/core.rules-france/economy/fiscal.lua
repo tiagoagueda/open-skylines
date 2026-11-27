@@ -1,0 +1,41 @@
+-- Fiscal profile for France (core.rules-france/france): the money matters
+-- the ruleset does not set itself. Format: core.economy/economy/fiscal.lua.
+-- Figures for 2026, rounded, in euros.
+--
+--   CGCT L2334-1 and after   dotation globale de fonctionnement (DGF)
+--   CGCT L2334-32 to L2334-42  DETR and DSIL investment grants
+--   Code de l'environnement L213-9-2  the agences de l'eau's grants
+
+return {
+  {
+    ruleset = "core.rules-france/france",
+    -- No fees: waste is paid through the TEOM, a tax in the ruleset;
+    -- communes that charge a redevance (REOM) instead are the minority.
+    transfers = {
+      -- DGF: the dotation forfaitaire, about 100 € a resident, and the
+      -- equalisation dotations (DSU, DSR, DNP), about 60 € on average.
+      { id = "dgf_forfaitaire", name = "DGF, dotation forfaitaire", base_per_year = 50000, per_resident_per_year = 100 },
+      { id = "dgf_perequation", name = "DGF, dotations de péréquation", per_resident_per_year = 60 },
+    },
+    grants = {
+      -- The préfet awards them; they cover 20 to 80 % of a project, so the
+      -- commune usually pays about half.
+      { id = "detr_schools", name = "DETR: school buildings", amount = 600000, co_funding = 0.5,
+        deadline_months = 30, requires = "school" },
+      { id = "dsil_mobility", name = "DSIL: transport and mobility", amount = 1500000, co_funding = 0.5,
+        deadline_months = 36, requires = "transit" },
+      { id = "agence_eau", name = "Agence de l'eau: water and sanitation", amount = 1200000, co_funding = 0.5,
+        deadline_months = 48, requires = "water" },
+      { id = "fonds_vert_housing", name = "Fonds vert: renovating social housing", amount = 1000000, co_funding = 0.6,
+        deadline_months = 36, requires = "social_housing" },
+    },
+    -- Long fixed-rate loans from the Banque des Territoires, the Agence
+    -- France Locale and the banks; short-term cash lines (lignes de
+    -- trésorerie) cost little more than the market rate.
+    bank = { base_interest = 0.035, risk_premium = 0.02, max_years = 30, overdraft_interest = 0.05 },
+    minimum_wage_month = 1823,   -- SMIC brut, 35 hours, 1 January 2026
+    starting_cash = 3000000,
+    -- No ruleset tax has the base "income_tax_collected": communes get no share of the income tax.
+    state_income_tax = 0,
+  },
+}

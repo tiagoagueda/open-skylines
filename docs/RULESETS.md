@@ -12,8 +12,8 @@ The game ships three packages you can read as examples:
 | Package | What it holds |
 | --- | --- |
 | `core.rules` | `core.rules/default`: the municipality runs every service and sets every tax |
-| `core.rules-portugal` | `core.rules-portugal/portugal`: Portuguese local government, with the laws named |
-| `core.rules-france` | `core.rules-france/france`: French communes, a first version (elections, votes, taxes, owners, hierarchy) |
+| `core.rules-portugal` | `core.rules-portugal/portugal`: Portuguese local government, with the laws named; building times (RJUE), setbacks (RGEU), road, bridge and tunnel prices and the tunnel safety rules of Decreto-Lei 75/2006 |
+| `core.rules-france` | `core.rules-france/france`: French communes (elections with the majority bonus, votes, taxes, debt, PLU zones, costs, road code, owners, hierarchy) and their fiscal profile |
 | `core.scenarios` | `core.scenarios/river-town`: a village that unlocks services as it grows |
 
 All three live in `Assets/StreamingAssets/Packages/`.
@@ -83,6 +83,7 @@ elections = {
   bodies = {
     { id = "camara", name = "Câmara Municipal", method = "dhondt", tie_break = "fewer_votes",
       threshold = 0,                                    -- share of votes a list needs to win seats
+      majority_bonus = 0,                               -- share of seats the first list takes outright (France: 0.5)
       seats = function(electors, municipality) return electors > 50000 and 9 or 7 end },
     { id = "assembleia", name = "Assembleia Municipal", seats_from = "camara", seats_multiple = 3 },
   },
@@ -94,6 +95,12 @@ elections = {
 - `tie_break`, when two lists are level for the last seat: `fewer_votes`
   (Portuguese law, the default), `more_votes`, `lot`. Draws use the game's
   seeded random stream, so every machine gets the same result.
+- `majority_bonus`: a prime majoritaire. The list with the most votes first
+  takes this share of the seats (rounded up when there are more than four
+  seats, down when fewer, as French law does), then every list, the winner
+  included, shares the rest by `method` and `threshold`. Lists level in
+  first place are settled by a seeded draw. France uses `0.5` with a
+  `threshold` of `0.05` (Code électoral, L262); 0 or left out: no bonus.
 - `seats` is a number, a list of brackets
   (`{ { up_to_electors = 10000, seats = 5 }, { seats = 7 } }`, the last
   with no limit), a function of the number of electors and the
@@ -175,7 +182,15 @@ Negative results count as 0.
 
 `debt = { revenue_multiple = 1.5, years = 3 }`: total debt may reach 1.5
 times the average yearly revenue of the last three years. Leave it out
-for no legal limit.
+for no legal limit. A country with no ceiling but a prudential rule can
+translate it: France watches debt against 12 years of gross savings, which
+`core.rules-france` writes as `revenue_multiple = 1.8`.
+
+Fees, transfers from higher government, grants, bank terms, the minimum
+wage and starting money are not in the ruleset: a package lists them as a
+fiscal profile for the ruleset (`fiscal = ["economy/fiscal.lua"]` in its
+manifest; format in `core.economy/economy/fiscal.lua`, a French example in
+`core.rules-france/economy/fiscal.lua`).
 
 ### Land-use plan zones
 
@@ -497,8 +512,21 @@ traffic = {
 ```
 
 `sides` is what the new-game screen starts from; the player can still
-change the side per mode. A road class without `min_curve_radius` takes
-it from the table at its design speed (or the next faster speed listed).
+change the side per mode. `turn_on_red` lets a vehicle facing red turn to
+the near side (right where traffic keeps right, left where it keeps left)
+after stopping and giving way to the traffic and pedestrians the signal
+lets go: `kerb_side_after_stop` at every signal unless a sign forbids it
+(US-style), `where_signed` only where a sign or flashing arrow allows it
+(Portugal and the default ruleset), `never` (when left out) nowhere. A
+ruleset without a `traffic` table (France, for now) never allows it. A road class without `min_curve_radius` takes
+it from the table at its design speed (or the next faster speed listed);
+with neither, the standard R = V² / (127 (e + f)) with e = 0.07 and side
+friction f falling from 0.16 at 40 km/h to 0.09 at 120 km/h. For a class
+that names a `game_class`, a road curve tighter than that radius is refused
+by the road tool unless the class is `urban`; on urban streets it is built,
+and cars and buses slow on it to the design speed × √(R / R_min) (never
+under 15 km/h). A road signed slower than its class's design speed is held
+to the radius of its own limit (the class's radius × (limit / design)²).
 The road class decides who may build the road: the player builds only
 municipal classes and lobbies for the others. `game_class` names the game's
 own kind of road the class governs (`local`, `collector`, `arterial`,
@@ -506,6 +534,17 @@ own kind of road the class governs (`local`, `collector`, `arterial`,
 `max_grade` and `min_clearance` when built (see [ROADS.md](ROADS.md),
 "Heights and slopes"). The first class naming a kind wins; collectors and
 footways no class names take the local street's limits.
+
+New roads of that kind get the class's `speed_limit`: a preset signed at
+its kind's usual limit (50 km/h in town, 90 on rural and trunk roads, 120
+on motorways) takes the class's instead. Presets signed otherwise (the
+narrow street at 30, the expressway at 100), limits the player sets,
+tunnel limits and the speeds of structures such as the Ponte 25 de Abril
+keep their own, and roads already built keep theirs. Lorries, buses and
+coaches keep to `heavy_speed_limit` where it is lower than the road's
+limit (it defaults to `speed_limit`); a road signed lower holds for
+everyone. Footways never take a class's limit. `design_speed` (defaulting
+to `speed_limit`) does not change the signs: it sets the least curve radius.
 
 ### Bridges
 
@@ -574,6 +613,7 @@ return {
   description = "...",
   ruleset = "core.rules-portugal/portugal",        -- imposed: the player cannot change it
   start = { year = 2026, month = 1, day = 1, money = 2000000 },
+  continue_with = "scenario",                      -- after a win: "scenario" (default) or "sandbox"
 
   unlocks = {
     { feature = "service.fire", at_least = { population = 1000 }, message = "A fire station can now be built." },
@@ -602,8 +642,17 @@ return {
   hold. The game checks once per calendar day; each feature unlocks once.
 - An objective is met when its condition holds, and missed when its `by`
   date passes first. The scenario is won when every objective that is not
-  `optional` is met, and lost when one of them is missed. Losing switches
-  the game to sandbox; play continues.
+  `optional` is met, and lost when one of them is missed.
+- When the scenario is won or lost the game pauses and asks the player
+  whether to keep playing or go back to the main menu (asking to save
+  first, as leaving always does). Until they answer, unlock rules,
+  objectives and the scenario's hooks wait; a saved game that was never
+  answered asks again when it opens. Keeping playing after a loss makes
+  the game a sandbox (everything unlocked). After a win, `continue_with`
+  decides: `"scenario"` (the default) keeps the scenario's rules, so
+  features still locked unlock as their rules are met; `"sandbox"`
+  unlocks everything. The choice is a command (`PlayOnAfterScenarioCommand`)
+  and is kept in saves (`RulesState.PlayingOn`).
 
 ### Features
 

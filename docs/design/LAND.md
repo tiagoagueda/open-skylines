@@ -111,7 +111,9 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   calls for. The instant-construction cheat builds and demolishes at once.
 - **Who builds.** Until demand exists, `DevelopmentSystem` stands in for
   developers: once a day each free plot has a 1 in 60 chance of a new
-  site, at most 8 a day, from a seeded stream. The player can also start
+  site, at most 8 a day, from a seeded stream. Broadband around the plot
+  raises or lowers that chance, strongly for offices, less for shops,
+  barely for homes (NETWORKS.md, "Broadband draws offices and shops"). The player can also start
   one by hand. `growth off` in the console stops it.
 - **Look.** Stylised boxes at true size: walls in a palette colour, shop
   fronts, window bands, gable roofs on houses, flat roofs elsewhere; building

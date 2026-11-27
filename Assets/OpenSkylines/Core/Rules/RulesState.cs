@@ -3,23 +3,7 @@ using Unity.Entities;
 
 namespace OpenSkylines.Core.Rules
 {
-    /// <summary>Whether features must be unlocked (scenario) or are all open (sandbox).</summary>
-    public enum UnlockMode : byte
-    {
-        /// <summary>Everything is available, as in sandbox games.</summary>
-        AllUnlocked,
-
-        /// <summary>Only features in the <see cref="UnlockedFeature"/> buffer, or never locked by the scenario.</summary>
-        ScenarioUnlocks,
-    }
-
-    /// <summary>How a scenario stands. Sandbox games stay <see cref="Running"/>.</summary>
-    public enum ScenarioOutcome : byte
-    {
-        Running,
-        Won,
-        Lost,
-    }
+    // UnlockMode and ScenarioOutcome live in ScenarioEnd.cs (Unity-free, linked into the .NET tests).
 
     /// <summary>
     /// Singleton holding the rule state that belongs to the saved game:
@@ -31,6 +15,13 @@ namespace OpenSkylines.Core.Rules
     {
         public UnlockMode Mode;
         public ScenarioOutcome Outcome;
+
+        /// <summary>
+        /// The scenario is won or lost and the player chose to keep playing
+        /// (<see cref="ScenarioEnd"/>). Until then the HUD asks whether to
+        /// keep playing or stop, and the scenario's rules wait.
+        /// </summary>
+        public bool PlayingOn;
     }
 
     /// <summary>A feature the scenario locked at the start ("service.police", "transport.metro").</summary>

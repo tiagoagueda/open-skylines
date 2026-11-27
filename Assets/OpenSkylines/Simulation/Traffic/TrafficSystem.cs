@@ -195,7 +195,7 @@ namespace OpenSkylines.Simulation.Traffic
         TrafficNetwork BuildNetwork(LaneNetworkSingleton singleton, TrafficPriorityRules rules)
         {
             TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(singleton.Network, rules.Junction, rules.PedestriansFirstAtCrossings,
-                rules.RoundaboutEntriesGiveWay);
+                rules.RoundaboutEntriesGiveWay, rules.TurnOnRed);
             m_LaneSegment = LaneSegments(singleton, built);
             return built.Network;
         }

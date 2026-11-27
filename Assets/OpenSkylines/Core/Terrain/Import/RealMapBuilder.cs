@@ -88,9 +88,18 @@ namespace OpenSkylines.Core.Terrain.Import
         /// Elevation tiles that do not exist (open ocean) are skipped; the sea fills them.
         /// </summary>
         public string Build(string name, double latitude, double longitude, float width, float length,
-            string outputFolder, float cellSize = 8f, bool includeWater = true, bool includeLandUse = true, Action<float> progress = null, float? tideRange = null,
+            string outputFolder, float cellSize = GridSpacing.Default, bool includeWater = true, bool includeLandUse = true, Action<float> progress = null, float? tideRange = null,
             CancellationToken cancel = default)
         {
+            // Any positive spacing works downstream (map.json records it; layers scale with it),
+            // but the sample count is bounded: see GridSpacing.
+            if (!GridSpacing.Fits(width, length, cellSize))
+            {
+                throw new ArgumentException(string.Format(CultureInfo.InvariantCulture,
+                    "A {0:0.#} by {1:0.#} km map is too large for a {2} m grid; choose a coarser grid or a smaller area.",
+                    width / 1000f, length / 1000f, cellSize), nameof(cellSize));
+            }
+
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
             definition.CentreLongitude = longitude;

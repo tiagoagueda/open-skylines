@@ -166,7 +166,8 @@ namespace OpenSkylines.UI
             {
                 Name = SafeName(name);
                 // Unity paths must be read on the main thread, before the worker starts.
-                OutputFolder = Path.Combine(MapStorage.DefaultMapsFolder, Name);
+                // A non-default grid gets its own folder ("Lisboa 4 m"), so it neither reuses nor replaces the 8 m map.
+                OutputFolder = Path.Combine(MapStorage.DefaultMapsFolder, GridSpacing.FolderName(Name, cellSize));
                 string cache = Path.Combine(Application.persistentDataPath, "Cache");
                 string output = OutputFolder;
                 CancellationToken token = m_Cancel.Token;

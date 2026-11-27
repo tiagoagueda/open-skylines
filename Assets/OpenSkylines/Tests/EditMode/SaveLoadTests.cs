@@ -358,6 +358,9 @@ namespace OpenSkylines.Tests
             a.Em.SetComponentData(site, slot);
             if (!a.Em.HasComponent<UtilityService>(site)) a.Em.AddComponent<UtilityService>(site);
             a.Em.SetComponentData(site, new UtilityService { PowerOutageSinceMs = 123456, WaterOutageSinceMs = 654321, SewageOutageSinceMs = 7 });
+            var hookup = new HookupState { Ever = HookupNetworks.Power, Warned = HookupNetworks.Water, Seen = true, SinceMs = 424242 };
+            if (!a.Em.HasComponent<UtilityHookup>(site)) a.Em.AddComponent<UtilityHookup>(site);
+            a.Em.SetComponentData(site, new UtilityHookup { State = hookup, Missing = HookupNetworks.Water });
             using EntityQuery qa = a.Em.CreateEntityQuery(typeof(BuildingRegistry));
             BuildingRegistry registry = qa.GetSingleton<BuildingRegistry>();
             SaveFile file = FromBytes(ToBytes(Capture(a)));
@@ -395,6 +398,9 @@ namespace OpenSkylines.Tests
             Assert.That(service.PowerOutageSinceMs, Is.EqualTo(123456));
             Assert.That(service.WaterOutageSinceMs, Is.EqualTo(654321));
             Assert.That(service.SewageOutageSinceMs, Is.EqualTo(7));
+            UtilityHookup hooked = b.Em.GetComponentData<UtilityHookup>(after[PersistentIds.Of(a.Em, site)]);
+            Assert.That(hooked.State, Is.EqualTo(hookup), "which networks ever reached it, and what it was warned of");
+            Assert.That(hooked.Missing, Is.EqualTo(HookupNetworks.None), "worked out again by the next solve");
             using EntityQuery qb = b.Em.CreateEntityQuery(typeof(BuildingRegistry));
             Assert.That(qb.GetSingleton<BuildingRegistry>(), Is.EqualTo(registry), "new premises get new site ids");
             PlotService.Get(b.Em, MapSession.Current);

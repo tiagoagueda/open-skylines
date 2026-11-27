@@ -121,4 +121,5 @@ in section.
 - Underground tools: through `GroundModel.Current` (dig class and water
   table depth).
 - Groundwater and wells: through `WaterTableY`, `Aquifers`,
-  `WellYieldM3PerDay` and `RechargePermille`.
+  `WellYieldM3PerDay` and `RechargePermille`. With the unlimited-resources
+  cheat, pumping never lowers the table (see [ECONOMY.md](ECONOMY.md#firms)).

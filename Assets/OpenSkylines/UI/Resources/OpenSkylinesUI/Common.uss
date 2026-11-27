@@ -523,6 +523,34 @@
 .os-politics-bar-fill.os-politics-bad { background-color: var(--os-danger); }
 .os-stat.os-politics-good { color: var(--os-on); }
 .os-stat.os-politics-bad { color: var(--os-danger); }
+
+/* Team panel (UI/Politics/TeamHud): the politics box, one card per office. */
+.os-team {
+    position: absolute;
+    left: 10px;
+    top: 74px;
+    bottom: 100px;
+    width: 440px;
+    padding: 10px;
+}
+.os-team-header { margin-bottom: 6px; align-items: center; }
+.os-team-name { -unity-font-style: bold; overflow: hidden; text-overflow: ellipsis; }
+.os-team-card {
+    padding: 6px 8px;
+    margin-bottom: 5px;
+    border-radius: 7px;
+    background-color: var(--os-panel-2);
+}
+.os-team-card.os-team-mine { border-left-width: 3px; border-color: var(--os-on); }
+.os-team-office, .os-team-seat { align-items: center; }
+.os-team-seat { margin-top: 3px; padding-left: 26px; }
+.os-team-who { margin-right: 6px; overflow: hidden; text-overflow: ellipsis; }
+.os-team-grants { flex-wrap: wrap; align-items: center; padding-left: 26px; margin-top: 2px; }
+.os-team-areas { flex-wrap: wrap; flex-shrink: 1; }
+.os-team-areas > .os-icon { width: 16px; height: 16px; margin-right: 3px; color: var(--os-dim); }
+.os-root .unity-button.os-icon-button.os-team-grant { width: 28px; height: 26px; }
+.os-root .unity-button.os-icon-button.os-team-grant > .os-icon { width: 16px; height: 16px; }
+.os-root .unity-button.os-team-candidate { flex-direction: row; align-items: center; margin-right: 4px; }
 .os-axis {
     flex-grow: 1;
     height: 6px;
@@ -648,6 +676,46 @@
 .os-pyramid-female { height: 100%; background-color: var(--os-accent); }
 .os-spark { flex-direction: row; align-items: flex-end; height: 40px; margin-top: 8px; }
 .os-spark-bar { flex-grow: 1; margin-right: 1px; background-color: var(--os-on); }
+
+/* Statistics window (UI/Hud/StatisticsWindow.cs): top right, a tab per area. */
+.os-stats-panel {
+    position: absolute;
+    right: 10px;
+    top: 74px;
+    bottom: 100px;
+    width: 560px;
+    padding: 10px;
+}
+.os-stats-title { -unity-font-style: bold; }
+.os-root .os-stats-panel .os-tab-view .unity-tab-view__content-viewport { flex-grow: 1; flex-shrink: 1; }
+
+/* Charts (UI/Common/Chart.cs). The series' colours, the grid and the zero line are read by the chart. */
+.os-chart {
+    --os-chart-1: #4FC3A1;
+    --os-chart-2: #F2B544;
+    --os-chart-3: #5AA9E6;
+    --os-chart-4: #E5604F;
+    --os-chart-5: #B38BE0;
+    --os-chart-6: #93A8B8;
+    --os-chart-grid: #2F4658;
+    --os-chart-zero: #5F7889;
+    flex-shrink: 0;
+    margin: 4px 0 10px 0;
+}
+.os-chart-body { flex-direction: row; height: 140px; }
+.os-chart-y { width: 56px; margin-right: 6px; }
+.os-chart-plot { flex-grow: 1; }
+.os-chart-columns { position: absolute; left: 0; top: 0; right: 0; bottom: 0; flex-direction: row; }
+.os-chart-column { flex-grow: 1; flex-basis: 0; }
+.os-chart-column:hover { background-color: rgba(255, 255, 255, 0.06); }
+.os-chart-tick { position: absolute; font-size: 11px; color: var(--os-dim); padding: 0; margin: 0; white-space: nowrap; }
+.os-chart-y > .os-chart-tick { right: 0; translate: 0 -50%; -unity-text-align: middle-right; }
+.os-chart-x { height: 16px; margin-left: 62px; margin-top: 2px; }
+.os-chart-x > .os-chart-tick { translate: -50% 0; }
+.os-chart-legend { flex-direction: row; flex-wrap: wrap; margin-left: 62px; margin-top: 2px; }
+.os-chart-key { margin-right: 12px; }
+.os-chart-swatch { width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
+.os-chart-key-name { font-size: 12px; color: var(--os-dim); }
 
 /* Junction panel (JunctionHud): top right, beside the tools. */
 .os-junction {

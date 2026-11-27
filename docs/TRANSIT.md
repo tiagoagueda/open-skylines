@@ -90,16 +90,34 @@ service and acts only through commands:
 | Part | Pictograms |
 | --- | --- |
 | Lines | A chip per line in its colour, with its mode; plus starts the line tool |
-| Line | Number badge; loop or there and back; operator (municipal company, gross or net concession); close |
+| Line | Number badge; colour (each click the next of the palette); loop or there and back; operator (municipal company, gross or net concession); close |
 | Vehicle | A card per vehicle of the line's mode: length, electric, places, fleet needed, yearly cost, CO₂ (tonnes a year), and a battery figure when the range needs more vehicles. The chosen one is lit |
 | Buses | Fewer, the number running, more; what the timetable needs at peak (a warning when fewer run); the round in minutes |
 | Timetable | Presets; weekday, Saturday and Sunday; the day as 24 hours shaded by frequency; per period: earlier or later, more or less often, split, join; same as weekdays; no service |
 | Stops | In order, with the distance to the next: show it, call earlier or later, call next at the bus stop nearest the middle of the screen, stop calling there |
 | Yesterday (or today so far) | Riders, load, average wait, left behind, fares, costs, the share fares cover (amber under 25 %), busiest hour, and the load hour by hour (amber where vehicles ran crowded) |
 
-Commands: `SetBusLineServiceCommand` (vehicle, shape, operator),
+Commands: `SetBusLineServiceCommand` (vehicle, shape, operator, colour),
 `SetBusLineBusesCommand`, `SetBusLineTimetableCommand`,
 `SetBusLineStopsCommand`, `RemoveBusLineCommand`.
+
+## Lines on the map
+
+The Transit lines overlay (the overlays button) draws every line, bus,
+trolleybus, tram and train, over the city in its colour, along the streets
+and track its vehicles take from stop to stop (`BusService.RoutePath`; a leg
+that does not route, or a line not running, is drawn straight). Each stop
+has a disc and, over it, a pictogram of its line's mode in the line's
+colour. Clicking near a line, with no tool in hand, opens it in the lines
+panel (`LinePicking`: the nearest line within 12 m, the lower number on a
+shared street). Drawing: `Presentation/Transport/LineMapView.cs`;
+pictograms, picking and the overlay entry: `UI/Hud/LinesPanel.cs`.
+
+A line's colour (`BusLine.Colour`, 0xRRGGBB) is the one the player chose
+in the panel, or 0 for none: then it takes its number's from the palette
+(`Core/Transit/LineMap.cs`, `LineColours`), the colours lines always had.
+Saved with the line (`transport.facilities` version 4; older saves load
+with no colour chosen).
 
 ## Running a line (buses)
 
@@ -217,7 +235,11 @@ buses would carry a day's passengers. So one public transport trip in
 has, after the people model's own sampling at faster paces); loads, crowding
 and waits on each bus are then those of an average real hour. The other trips
 are counted at once with the journey the planner found. Statistics multiply
-riders back up to trips, and running costs count each bus-hour on the road as
+riders back up to real trips by `TransitStatsBook.TripsPerRider`
+(`TransitSampling.RealTripsPerRider`: the 24 requests per rider times each
+request's weight, so 24, 168 or 720 by pace), riders who gave up included;
+the mode split and fares add each request's weight (see
+[PEOPLE.md](PEOPLE.md#sampling-and-statistics)). Running costs count each bus-hour on the road as
 the calendar hours it stands for. Riders report their real door-to-door time
 back to the people model, which feeds commute satisfaction.
 
@@ -282,8 +304,6 @@ Road shipments of the economy become vehicles (`Deliveries`,
 
 ## Next
 
-- Line colours and stop pictograms on the map; picking a line on the map
-  opens it in the lines panel.
 - Battery range on the road for battery buses: charging at termini or a
   mid-day return to the depot; mixed fleets on one line.
 - Wires drawn over the roads and a switch for the trolleybus poles at the

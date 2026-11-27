@@ -61,6 +61,9 @@ namespace OpenSkylines.Simulation.Economy
                 m_SyncedHour = long.MinValue;
             }
 
+            // The unlimited-resources cheat lives in the game's setup (saved with it), so a loaded game keeps it too.
+            world.UnlimitedResources = GameSetup.Current.Has(Cheats.UnlimitedResources);
+
             // Terraforming and road grading are paid from the municipal budget.
             double spent = GameSession.TerraformSpent;
             if (spent > m_ChargedConstruction)

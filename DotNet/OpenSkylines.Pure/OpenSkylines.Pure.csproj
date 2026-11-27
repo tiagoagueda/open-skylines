@@ -27,6 +27,8 @@
     <Compile Include="$(OsDir)Core\Roads\Bridges\**\*.cs" />
     <Compile Include="$(OsDir)Core\Networks\UtilityKind.cs" />
     <Compile Include="$(OsDir)Core\Roads\RoadCostRules.cs" />
+    <Compile Include="$(OsDir)Core\Roads\RoadCurves.cs" />
+    <Compile Include="$(OsDir)Core\Roads\RoadSpeedRules.cs" />
     <Compile Include="$(OsDir)Core\Roads\Lanes\RoadClass.cs" />
     <Compile Include="$(OsDir)Core\Roads\Lanes\LaneTypes.cs" />
     <Compile Include="$(OsDir)Core\Networks\Parallel\**\*.cs" />
@@ -37,11 +39,15 @@
     <Compile Include="$(OsDir)Core\Transport\**\*.cs" />
     <Compile Include="$(OsDir)Core\Zoning\SiteStages.cs" />
     <Compile Include="$(OsDir)Core\Transit\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\TrafficFlowMap.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GeoTiff.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Import\GridSpacing.cs" />
     <Compile Include="$(OsDir)Core\Underground\**\*.cs" />
     <Compile Include="$(OsDir)Core\Geology\**\*.cs" />
     <Compile Include="$(OsDir)Core\Licences\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Rules\ScenarioEnd.cs" />
     <Compile Include="$(OsDir)UI\Common\LucideIcons.cs" />
+    <Compile Include="$(OsDir)UI\Common\ChartMaths.cs" />
     <Compile Include="$(OsDir)UI\Hud\GameDates.cs" />
     <Compile Include="$(OsDir)Presentation\Audio\SystemMedia\*.cs" Exclude="$(OsDir)Presentation\Audio\SystemMedia\SystemMedia.cs" />
   </ItemGroup>

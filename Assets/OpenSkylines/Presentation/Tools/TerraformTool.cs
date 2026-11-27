@@ -46,7 +46,8 @@ namespace OpenSkylines.Presentation.Tools
             m_BrushMesh = new Mesh { name = "Terraform Brush" };
             m_BrushMesh.MarkDynamic();
             m_BrushMaterial = CityMaterials.Unlit(new Color(1f, 0.82f, 0.25f));
-            GameSession.IsScenarioEditor = DevCommandLineHas("-oseditor");
+            // Only switches the editor on: the start menu's Scenario editor, or a loaded save, may already have.
+            if (DevCommandLineHas("-oseditor")) GameSession.IsScenarioEditor = true;
         }
 
         static bool DevCommandLineHas(string flag) => Debugging.DevCommandLine.Has(flag);

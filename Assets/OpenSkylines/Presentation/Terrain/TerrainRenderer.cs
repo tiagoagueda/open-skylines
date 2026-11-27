@@ -43,6 +43,9 @@ namespace OpenSkylines.Presentation.Terrain
             /// <summary>Overlay colours for this chunk, built while an overlay is shown.</summary>
             public Texture2D Overlay;
             public uint OverlayRevision;
+
+            /// <summary>The layer the overlay colours were built from: another layer (even at the same revision) rebuilds them.</summary>
+            public OpenSkylines.Core.Terrain.Layers.CategoryLayer OverlayLayer;
             public MaterialPropertyBlock Properties;
             public ChunkKey Key;
             public Matrix4x4 Matrix;
@@ -336,7 +339,7 @@ namespace OpenSkylines.Presentation.Terrain
             {
                 Chunk chunk = m_Chunks[key];
                 chunk.LastUsedFrame = frame;
-                if (overlay && (chunk.Overlay == null || chunk.OverlayRevision != Overlay.Revision + 1) && overlayBuilds++ < 16)
+                if (overlay && (chunk.Overlay == null || chunk.OverlayLayer != Overlay || chunk.OverlayRevision != Overlay.Revision + 1) && overlayBuilds++ < 16)
                 {
                     BuildOverlay(chunk);
                 }
@@ -519,6 +522,7 @@ namespace OpenSkylines.Presentation.Terrain
             chunk.Properties.SetTexture("_OverlayTex", chunk.Overlay);
             chunk.Properties.SetVector("_OverlayRect", new Vector4(bounds.x, bounds.y, 1f / extent, 1f / extent));
             chunk.OverlayRevision = Overlay.Revision + 1;
+            chunk.OverlayLayer = Overlay;
         }
 
         /// <summary>

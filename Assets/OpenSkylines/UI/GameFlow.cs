@@ -39,8 +39,12 @@ namespace OpenSkylines.UI
         /// resets the clocks and the command log, opens the map and the city
         /// scene. Returns false with reasons when the packages or ruleset
         /// cannot be loaded; the map is then left closed.
+        /// With <paramref name="editor"/> the city opens in the scenario editor
+        /// (<see cref="GameSession.IsScenarioEditor"/>); a chosen scenario then
+        /// gives only its ruleset, date and money: its locks and objectives
+        /// are not applied, since the editor is where the starting point is made.
         /// </summary>
-        public static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors, string mapFolder = null)
+        public static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors, string mapFolder = null, bool editor = false)
         {
             List<ModPackage> installed = GameContent.FindInstalled(errors);
             IEnumerable<ModRequest> requests = installed
@@ -54,9 +58,12 @@ namespace OpenSkylines.UI
             ResetSessionState();
             Scenarios.Clear();
             bool scenario = setup.Mode == GameMode.Scenario && !string.IsNullOrEmpty(setup.ScenarioId);
-            bool started = scenario
+            string ruleset = string.IsNullOrEmpty(setup.RulesetId) ? null : setup.RulesetId;
+            bool started = scenario && !editor
                 ? GameContent.StartScenario(requests.ToList(), setup.ScenarioId, errors)
-                : GameContent.StartGame(requests.ToList(), null, string.IsNullOrEmpty(setup.RulesetId) ? null : setup.RulesetId, errors);
+                : scenario // editing a scenario: its ruleset is imposed, nothing locked
+                    ? GameContent.StartGame(requests.ToList(), ruleset, null, errors)
+                    : GameContent.StartGame(requests.ToList(), null, ruleset, errors);
             if (!started)
             {
                 map?.Dispose();
@@ -74,6 +81,7 @@ namespace OpenSkylines.UI
 
             Rules.SetGodMode(setup.Has(Cheats.GodModeGovernment));
             GameSetup.Current = setup.Clone();
+            GameSession.IsScenarioEditor = editor;
             UserSettings.Current.ReloadLanguage(); // the game's packages may bring translations
             ResetClock(setup);
             GameSpeed.Reset();
@@ -82,9 +90,11 @@ namespace OpenSkylines.UI
             PlaceRealWorldAssets();
             NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Notable,
                 Translations.T("Welcome to {0}", mapName),
-                setup.Mode == GameMode.Sandbox || Scenarios.Current == null
-                    ? Translations.T("Sandbox: build what you like. Time runs at {0}.", PaceName(setup.Pace))
-                    : Translations.T("Scenario {0}: {1}", Scenarios.Current.Name, Scenarios.Current.Description));
+                editor
+                    ? Translations.T("Scenario editor: terraforming and building are free. F9 switches to game prices.")
+                    : setup.Mode == GameMode.Sandbox || Scenarios.Current == null
+                        ? Translations.T("Sandbox: build what you like. Time runs at {0}.", PaceName(setup.Pace))
+                        : Translations.T("Scenario {0}: {1}", Scenarios.Current.Name, Scenarios.Current.Description));
             if (scenario && Scenarios.Current != null)
             {
                 foreach (Objective objective in Scenarios.Current.Objectives)
@@ -255,6 +265,22 @@ namespace OpenSkylines.UI
 
             AskBeforeLeaving(leave);
         }
+
+        // ---------- The end of a scenario ----------
+
+        /// <summary>
+        /// The scenario-end question's "Keep playing": queues the command that
+        /// records the choice and switches to sandbox rules after a loss, or
+        /// after a win when the scenario's <c>continue_with</c> says so.
+        /// </summary>
+        public static void PlayOnAfterScenario(Core.Rules.ScenarioOutcome outcome, Core.Rules.UnlockMode current)
+        {
+            Core.Rules.ScenarioContinuation continuation = Scenarios.Current?.ContinueWith ?? Core.Rules.ScenarioContinuation.ScenarioRules;
+            CommandQueue.Enqueue(new PlayOnAfterScenarioCommand(Core.Rules.ScenarioEnd.ModeAfterPlayingOn(outcome, continuation, current)));
+        }
+
+        /// <summary>The scenario-end question's "Main menu": asks to save first, as leaving always does.</summary>
+        public static void StopAfterScenario() => AskThenReturnToMenu();
 
         /// <summary>The pause menu's "Quit to the main menu": asks to save first.</summary>
         public static void AskThenReturnToMenu() => LeaveCity(ReturnToMenu);

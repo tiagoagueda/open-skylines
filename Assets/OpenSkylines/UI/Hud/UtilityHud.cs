@@ -177,7 +177,20 @@ namespace OpenSkylines.UI
                 IsShown = () => UtilityView.Overlay == UtilityOverlay.Groundwater,
                 Show = shown => UtilityView.Overlay = shown ? UtilityOverlay.Groundwater : UtilityOverlay.Off,
             });
+
+            // Buildings no electricity, water or sewer has ever reached (the "Buildings never connected" warning points here).
+            HudRegistry.Register(new HudOverlay
+            {
+                Id = "unconnected", Name = "Never connected", Icon = IconKind.Warning,
+                IsShown = () => UtilityView.Overlay == UtilityOverlay.Unconnected,
+                Show = shown => UtilityView.Overlay = shown ? UtilityOverlay.Unconnected : UtilityOverlay.Off,
+            });
         }
+
+        /// <summary>Buildings never connected to a network the city has, in a line (<see cref="UnconnectedBuildingSystem"/>).</summary>
+        public static string UnconnectedSummary() =>
+            Translations.T("Never connected: {0} buildings; {1} to electricity, {2} to water, {3} to the sewers.",
+                UnconnectedBuildingSystem.Count, UnconnectedBuildingSystem.NoPower, UnconnectedBuildingSystem.NoWater, UnconnectedBuildingSystem.NoSewer);
 
         /// <summary>Power totals in a line: what is used, what can be supplied, who is dark.</summary>
         public static string PowerSummary()

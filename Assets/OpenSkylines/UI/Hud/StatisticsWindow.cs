@@ -1,0 +1,585 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.People;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Presentation.Cameras;
+using OpenSkylines.Simulation.People;
+using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Utilities;
+using Unity.Entities;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// The statistics window, opened from the toolbar (City group): a tab per
+    /// area with history charts. Population and budget draw the histories the
+    /// simulation keeps (<see cref="PopulationMonth"/>, ten years;
+    /// <see cref="BudgetMonth"/>, three years), the economy its own
+    /// (<see cref="EconomyWorld.History"/>, three years); traffic and the
+    /// utilities keep no history yet, so their tabs chart the current figures
+    /// and say so. Read-only, like every panel.
+    /// </summary>
+    public sealed class StatisticsWindow : MonoBehaviour
+    {
+        enum Area
+        {
+            Population,
+            Budget,
+            Economy,
+            Traffic,
+            Utilities,
+        }
+
+        static readonly (Area, string)[] s_Tabs =
+        {
+            (Area.Population, Translations.Mark("Population")),
+            (Area.Budget, Translations.Mark("Budget")),
+            (Area.Economy, Translations.Mark("Economy")),
+            (Area.Traffic, Translations.Mark("Traffic")),
+            (Area.Utilities, Translations.Mark("Utilities")),
+        };
+
+        /// <summary>Months of births, deaths and migration drawn as bars (more would be too thin to read).</summary>
+        const int BarMonths = 24;
+
+        VisualElement m_Root;
+        VisualElement m_Panel;
+        VisualElement m_Tabs;
+        Area m_Area;
+        VisualElement m_Page;
+        ScrollView m_Scroll;
+        string m_Shown;
+        bool m_Open;
+
+        EntityQuery m_Query;
+        World m_QueryWorld;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        static void Install()
+        {
+            SceneManager.sceneLoaded -= OnSceneLoaded;
+            SceneManager.sceneLoaded += OnSceneLoaded;
+            InstallInActiveScene();
+        }
+
+        static void OnSceneLoaded(Scene scene, LoadSceneMode mode) => InstallInActiveScene();
+
+        static void InstallInActiveScene()
+        {
+            if (FindAnyObjectByType<RtsCameraController>() == null || FindAnyObjectByType<StatisticsWindow>() != null)
+            {
+                return;
+            }
+
+            new GameObject("Statistics window").AddComponent<StatisticsWindow>();
+        }
+
+        void Start()
+        {
+            m_Root = Ui.CreateDocument(gameObject, 1);
+            m_Panel = Ui.Box("os-panel", "os-stats-panel", "os-col", "os-hidden");
+            m_Root.Add(m_Panel);
+            Tooltips.Enable(m_Root);
+            Build();
+            Register();
+            HudRegistry.Changed += RegisterIfCleared;
+            Translations.Changed += Build;
+            m_Root.schedule.Execute(Refresh).Every(2000);
+        }
+
+        void OnDestroy()
+        {
+            HudRegistry.Changed -= RegisterIfCleared;
+            Translations.Changed -= Build;
+        }
+
+        // The HUD clears its registry when a city ends; put the button back for the next one.
+        void RegisterIfCleared()
+        {
+            if (HudRegistry.Tools.All(t => t.Id != "statistics")) Register();
+        }
+
+        void Register()
+        {
+            HudRegistry.Register(new HudTool
+            {
+                Id = "statistics", Group = "City", Order = 95, Name = "Statistics", Icon = IconKind.Statistics,
+                IsActive = () => m_Open, Toggle = () => SetOpen(!m_Open),
+            });
+        }
+
+        void SetOpen(bool open)
+        {
+            m_Open = open;
+            m_Panel.SetShown(open);
+            if (open)
+            {
+                PopulationStatsSystem.RecountNow = true;
+                Fill(true);
+            }
+        }
+
+        /// <summary>The header and the tabs; the open tab's page is filled by <see cref="Fill"/>.</summary>
+        void Build()
+        {
+            m_Panel.Clear();
+            var header = Ui.Box("os-row", "os-econ-header");
+            header.Add(new Icon(IconKind.Statistics).Classes("os-lead"));
+            header.Add(Ui.Text("Statistics", "os-stats-title"));
+            header.Add(Ui.Box("os-grow"));
+            header.Add(Ui.IconButton(IconKind.Close, "Close", () => SetOpen(false)));
+            m_Panel.Add(header);
+
+            m_Tabs = Ui.TabView(s_Tabs, m_Area, (area, tab) =>
+            {
+                m_Area = area;
+                m_Page = tab;
+                m_Scroll = null;
+                m_Shown = null;
+                Fill(true);
+            });
+            m_Panel.Add(m_Tabs);
+        }
+
+        void Refresh()
+        {
+            if (m_Open) Fill(false);
+        }
+
+        /// <summary>Draws the open tab again when its figures changed (or always, with <paramref name="force"/>), keeping the reader's place.</summary>
+        void Fill(bool force)
+        {
+            if (m_Page == null || !m_Open) return;
+            string now = Signature(m_Area);
+            if (!force && now == m_Shown) return;
+            m_Shown = now;
+
+            Vector2 offset = m_Scroll?.scrollOffset ?? Vector2.zero;
+            m_Page.Clear();
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("os-grow");
+            m_Page.Add(scroll);
+            m_Scroll = scroll;
+            scroll.schedule.Execute(() => scroll.scrollOffset = offset);
+            VisualElement body = scroll.contentContainer;
+
+            switch (m_Area)
+            {
+                case Area.Population: FillPopulation(body); break;
+                case Area.Budget: FillBudget(body); break;
+                case Area.Economy: FillEconomy(body); break;
+                case Area.Traffic: FillTraffic(body); break;
+                default: FillUtilities(body); break;
+            }
+        }
+
+        /// <summary>A short summary of what the tab shows, to skip redrawing when nothing changed.</summary>
+        string Signature(Area area)
+        {
+            switch (area)
+            {
+                case Area.Population:
+                    return TryReadPeople(out PopulationStats stats, out _, out DynamicBuffer<PopulationMonth> history)
+                        ? stats.Day + "/" + stats.Residents + "/" + history.Length
+                        : "-";
+                case Area.Budget:
+                {
+                    MunicipalBudget b = EconomySession.Current?.Budget;
+                    return b == null ? "-" : b.History.Count + "/" + b.BalanceCents;
+                }
+
+                case Area.Economy:
+                {
+                    EconomyWorld w = EconomySession.Current;
+                    return w == null ? "-" : w.History.Count + "/" + w.Labour.Sum(l => l.Employed + l.InCommuters + l.Seekers);
+                }
+
+                case Area.Traffic:
+                {
+                    TrafficSim sim = TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
+                    return sim == null ? "-" : sim.Stats.TripsAdded + "/" + sim.Stats.Arrived + "/" + sim.ActiveCount;
+                }
+
+                default:
+                    return UtilityStatus.Revision.ToString();
+            }
+        }
+
+        // ---------- Pieces ----------
+
+        static VisualElement Heading(VisualElement body, IconKind icon, [Localised] string title)
+        {
+            var row = Ui.Box("os-row", "os-econ-section");
+            row.Add(new Icon(icon).Classes("os-lead"));
+            row.Add(Ui.Text(title));
+            body.Add(row);
+            return row;
+        }
+
+        static void Note(VisualElement body, [Localised] string english) => body.Add(Ui.Text(english, "os-note"));
+
+        static VisualElement Stats(VisualElement body)
+        {
+            var row = Ui.Box("os-row", "os-wrap-items");
+            body.Add(row);
+            return row;
+        }
+
+        static void StatTile(VisualElement row, IconKind icon, string value, [Localised] string tooltip)
+        {
+            var stat = Ui.Box("os-stat", "os-econ-stat");
+            stat.Add(new Icon(icon));
+            stat.Add(Ui.Raw(value, "os-stat-value"));
+            Ui.LocaliseTooltip(stat, tooltip);
+            row.Add(stat);
+        }
+
+        static Chart AddChart(VisualElement body, ChartKind kind, IReadOnlyList<string> labels, IReadOnlyList<string> titles,
+            Func<double, string> format, Func<double, string> axisFormat, params ChartSeries[] series)
+        {
+            var chart = new Chart();
+            if (format != null) chart.Format = format;
+            chart.AxisFormat = axisFormat;
+            chart.SetData(kind, labels, titles, series);
+            body.Add(chart);
+            return chart;
+        }
+
+        /// <summary>A month on a chart's axis, short: "3/27".</summary>
+        static string MonthLabel(int monthNumber)
+        {
+            int month = (int)(((monthNumber % 12) + 12) % 12) + 1;
+            int year = 1970 + (int)Math.Floor(monthNumber / 12.0);
+            // TRANSLATORS: a month under a chart: {0} the month's number (1 to 12), {1} the year's last two digits.
+            return Translations.T("{0}/{1}", month, (year % 100).ToString("00"));
+        }
+
+        /// <summary>A month in a tooltip: "March 2027".</summary>
+        static string MonthTitle(int monthNumber)
+        {
+            int month = (int)(((monthNumber % 12) + 12) % 12) + 1;
+            int year = 1970 + (int)Math.Floor(monthNumber / 12.0);
+            // TRANSLATORS: a month and its year in a chart's tooltip: {0} month name, {1} year.
+            return Translations.T("{0} {1}", GameDates.MonthName(month), year);
+        }
+
+        static string Money(double cents) => DisplayUnits.Money(cents / 100.0);
+
+        /// <summary>Large numbers kept short for an axis: 12 k, 3.5 M, 1.2 bn.</summary>
+        static string Short(double value)
+        {
+            double a = Math.Abs(value);
+            // TRANSLATORS: short forms of numbers on a chart's axis: thousands, millions, billions.
+            if (a >= 1e9) return Translations.T("{0} bn", DisplayUnits.Number(value / 1e9, "0.#"));
+            if (a >= 1e6) return Translations.T("{0} M", DisplayUnits.Number(value / 1e6, "0.#"));
+            if (a >= 1e4) return Translations.T("{0} k", DisplayUnits.Number(value / 1e3, "0.#"));
+            return DisplayUnits.Number(value, "#,0.##");
+        }
+
+        static string ShortMoney(double cents) => Short(cents / 100.0);
+
+        static string Percent(double value) => DisplayUnits.Permille((int)Math.Round(value * 10));
+
+        // ---------- Population ----------
+
+        void FillPopulation(VisualElement body)
+        {
+            if (!TryReadPeople(out PopulationStats stats, out DynamicBuffer<AgePyramidBand> pyramid, out DynamicBuffer<PopulationMonth> history))
+            {
+                Note(body, "Statistics start with the first day of a game.");
+                return;
+            }
+
+            VisualElement top = Stats(body);
+            StatTile(top, IconKind.Residents, DisplayUnits.Count(stats.Residents), "Residents");
+            StatTile(top, IconKind.Home, DisplayUnits.Count(stats.Households), "Households");
+            StatTile(top, IconKind.JobSeeking, DisplayUnits.Permille(stats.UnemploymentPermille), "Unemployment");
+            if (history.Length == 0) Note(body, "No month has ended yet: the charts fill in as months go by.");
+
+            // Every month kept, then now.
+            int n = history.Length + 1;
+            var labels = new string[n];
+            var titles = new string[n];
+            double[] residents = new double[n], households = new double[n], workers = new double[n], seekers = new double[n];
+            for (int i = 0; i < history.Length; i++)
+            {
+                PopulationMonth m = history[i];
+                labels[i] = MonthLabel(m.Month);
+                titles[i] = MonthTitle(m.Month);
+                residents[i] = m.Residents;
+                households[i] = m.Households;
+                workers[i] = m.Workers;
+                seekers[i] = m.JobSeekers;
+            }
+
+            labels[n - 1] = Translations.T("Now");
+            titles[n - 1] = Translations.T("Now");
+            residents[n - 1] = stats.Residents;
+            households[n - 1] = stats.Households;
+            workers[n - 1] = stats.Workers;
+            seekers[n - 1] = stats.JobSeekers;
+
+            Heading(body, IconKind.Residents, "Residents and households");
+            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Residents", residents), new ChartSeries("Households", households));
+
+            Heading(body, IconKind.Work, "Workers and job seekers");
+            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Workers", workers), new ChartSeries("Job seekers", seekers));
+
+            // Births, deaths and migration: closed months only, the last two years.
+            int from = Math.Max(0, history.Length - BarMonths);
+            int months = history.Length - from;
+            if (months > 0)
+            {
+                double[] births = new double[months], deaths = new double[months], arrivals = new double[months], departures = new double[months];
+                for (int i = 0; i < months; i++)
+                {
+                    PopulationMonth m = history[from + i];
+                    births[i] = m.Births;
+                    deaths[i] = m.Deaths;
+                    arrivals[i] = m.Arrivals;
+                    departures[i] = m.Departures;
+                }
+
+                Heading(body, IconKind.Arrivals, "Births, deaths and moves, by month");
+                AddChart(body, ChartKind.Bar, labels.Skip(from).Take(months).ToArray(), titles.Skip(from).Take(months).ToArray(),
+                    v => DisplayUnits.Count((long)v), Short,
+                    new ChartSeries("Births", births), new ChartSeries("Deaths", deaths),
+                    new ChartSeries("Moved in", arrivals), new ChartSeries("Moved away", departures));
+            }
+
+            // The age pyramid as columns: men and women by five-year band.
+            int bands = pyramid.Length;
+            if (bands > 0)
+            {
+                var bandLabels = new string[bands];
+                var bandTitles = new string[bands];
+                double[] men = new double[bands], women = new double[bands];
+                for (int i = 0; i < bands; i++)
+                {
+                    int age = i * AgePyramidBand.Years;
+                    bandLabels[i] = DisplayUnits.Count(age);
+                    bandTitles[i] = i == bands - 1
+                        ? Translations.T("Aged {0} and over", age)
+                        : Translations.T("Aged {0} to {1}", age, age + AgePyramidBand.Years - 1);
+                    men[i] = pyramid[i].Male;
+                    women[i] = pyramid[i].Female;
+                }
+
+                Heading(body, IconKind.Calendar, "Residents by age");
+                AddChart(body, ChartKind.Bar, bandLabels, bandTitles, v => DisplayUnits.Count((long)v), Short,
+                    new ChartSeries("Men", men), new ChartSeries("Women", women));
+            }
+        }
+
+        bool TryReadPeople(out PopulationStats stats, out DynamicBuffer<AgePyramidBand> pyramid, out DynamicBuffer<PopulationMonth> history)
+        {
+            stats = default;
+            pyramid = default;
+            history = default;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return false;
+            if (m_QueryWorld != world)
+            {
+                m_Query = world.EntityManager.CreateEntityQuery(typeof(PeopleSingleton));
+                m_QueryWorld = world;
+            }
+
+            if (!m_Query.TryGetSingletonEntity<PeopleSingleton>(out Entity e)) return false;
+            EntityManager em = world.EntityManager;
+            stats = em.GetComponentData<PopulationStats>(e);
+            pyramid = em.GetBuffer<AgePyramidBand>(e, true);
+            history = em.GetBuffer<PopulationMonth>(e, true);
+            return true;
+        }
+
+        // ---------- Budget ----------
+
+        void FillBudget(VisualElement body)
+        {
+            MunicipalBudget b = EconomySession.Current?.Budget;
+            if (b == null)
+            {
+                Note(body, "The economy starts with the first tick of a game.");
+                return;
+            }
+
+            VisualElement top = Stats(body);
+            StatTile(top, IconKind.Money, b.UnlimitedMoney ? "∞" : Money(b.BalanceCents), "Balance");
+            StatTile(top, IconKind.Loan, Money(b.DebtCents), "Debt");
+
+            IReadOnlyList<BudgetMonth> history = b.History;
+            if (history.Count == 0)
+            {
+                Note(body, "No month has ended yet: the charts fill in as months go by.");
+                return;
+            }
+
+            int n = history.Count;
+            var labels = new string[n];
+            var titles = new string[n];
+            double[] income = new double[n], spending = new double[n], net = new double[n], balance = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                BudgetMonth m = history[i];
+                int month = (m.Year - 1970) * 12 + m.Month - 1;
+                labels[i] = MonthLabel(month);
+                titles[i] = MonthTitle(month);
+                income[i] = m.TotalIncome;
+                spending[i] = m.TotalExpenses;
+                net[i] = m.Net;
+                balance[i] = m.ClosingBalance;
+            }
+
+            Heading(body, IconKind.Income, "Income and spending, by month");
+            AddChart(body, ChartKind.Line, labels, titles, Money, ShortMoney,
+                new ChartSeries("Income", income), new ChartSeries("Spending", spending));
+
+            Heading(body, IconKind.Finance, "Surplus or deficit, by month");
+            AddChart(body, ChartKind.Bar, labels, titles, Money, ShortMoney, new ChartSeries("Surplus or deficit", net));
+
+            if (!b.UnlimitedMoney)
+            {
+                Heading(body, IconKind.Money, "Balance at the end of each month");
+                AddChart(body, ChartKind.Line, labels, titles, Money, ShortMoney, new ChartSeries("Balance", balance));
+            }
+        }
+
+        // ---------- Economy ----------
+
+        void FillEconomy(VisualElement body)
+        {
+            EconomyWorld world = EconomySession.Current;
+            if (world == null)
+            {
+                Note(body, "The economy starts with the first tick of a game.");
+                return;
+            }
+
+            VisualElement top = Stats(body);
+            StatTile(top, IconKind.Building, DisplayUnits.Count(world.ActiveFirms.Count()), "Firms");
+            StatTile(top, IconKind.Jobs, DisplayUnits.Count(world.Labour.Sum(l => l.Employed + l.InCommuters)), "Jobs filled");
+            StatTile(top, IconKind.Residents, DisplayUnits.Count(world.Labour.Sum(l => l.Seekers)), "People looking for work");
+
+            IReadOnlyList<EconomyMonth> history = world.History;
+            if (history.Count == 0)
+            {
+                Note(body, "No month has ended yet: the charts fill in as months go by.");
+                return;
+            }
+
+            int n = history.Count;
+            var labels = new string[n];
+            var titles = new string[n];
+            double[] firms = new double[n], employed = new double[n], commuters = new double[n], vacancies = new double[n], seekers = new double[n], imports = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                EconomyMonth m = history[i];
+                labels[i] = MonthLabel(m.Month);
+                titles[i] = MonthTitle(m.Month);
+                firms[i] = m.Firms;
+                employed[i] = m.Employed;
+                commuters[i] = m.InCommuters;
+                vacancies[i] = m.Vacancies;
+                seekers[i] = m.Seekers;
+                imports[i] = m.ImportValueCents;
+            }
+
+            Heading(body, IconKind.Building, "Firms");
+            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short, new ChartSeries("Firms", firms));
+
+            Heading(body, IconKind.Jobs, "Jobs, by month");
+            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Residents working", employed), new ChartSeries("Commuting in", commuters),
+                new ChartSeries("Jobs open", vacancies), new ChartSeries("Looking for work", seekers));
+
+            Heading(body, IconKind.Freight, "Imports, by month");
+            AddChart(body, ChartKind.Bar, labels, titles, Money, ShortMoney, new ChartSeries("Imports", imports));
+        }
+
+        // ---------- Traffic ----------
+
+        static readonly string[] s_TripOutcomes =
+        {
+            Translations.Mark("trips", "Arrived"), Translations.Mark("trips", "No route"), Translations.Mark("trips", "Gridlock"),
+            Translations.Mark("trips", "Stuck"), Translations.Mark("trips", "Flooded"), Translations.Mark("trips", "Road works"),
+        };
+
+        void FillTraffic(VisualElement body)
+        {
+            TrafficSim sim = TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
+            if (sim == null)
+            {
+                Note(body, "No traffic yet.");
+                return;
+            }
+
+            Note(body, "Traffic keeps no history yet: these are the figures now, and totals since the game began.");
+            TrafficStats st = sim.Stats;
+            VisualElement top = Stats(body);
+            StatTile(top, IconKind.Traffic, DisplayUnits.Count(sim.ActiveCount), "Moving now");
+            StatTile(top, IconKind.Calendar, DisplayUnits.Count(sim.PendingCount), "Waiting to leave");
+            StatTile(top, IconKind.Clock, st.Arrived > 0 ? Translations.T("{0} min", DisplayUnits.Number(st.TripSeconds / st.Arrived / 60.0, "0.#")) : "-", "Average trip");
+            if (st.TollsPaid > 0) StatTile(top, IconKind.Money, Money(st.TollCents), "Tolls collected");
+
+            Heading(body, IconKind.Traffic, "How trips ended");
+            string[] names = s_TripOutcomes.Select(s => Translations.TC("trips", s)).ToArray();
+            AddChart(body, ChartKind.Bar, names, null, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Trips", new double[] { st.Arrived, st.NoRoute, st.GridlockRemovals, st.StuckRemovals, st.FloodRemovals, st.EditRemovals }));
+        }
+
+        // ---------- Utilities ----------
+
+        static readonly string[] s_Utilities =
+        {
+            Translations.Mark("utility", "Power"), Translations.Mark("utility", "Water"), Translations.Mark("utility", "Sewers"),
+            Translations.Mark("utility", "Treated"), Translations.Mark("utility", "Gas"), Translations.Mark("utility", "Heat"),
+            Translations.Mark("utility", "Fibre"),
+        };
+
+        static double Share(long served, long demand) => demand <= 0 ? double.NaN : Math.Min(100.0, served * 100.0 / demand);
+
+        void FillUtilities(VisualElement body)
+        {
+            if (UtilityStatus.SolvedAtMs == 0)
+            {
+                Note(body, "The networks have not been checked yet.");
+                return;
+            }
+
+            Note(body, "The utilities keep no history yet: these are the figures at the last check of the networks.");
+            double[] shares =
+            {
+                Share(UtilityStatus.Power.Served, UtilityStatus.Power.Demand),
+                Share(UtilityStatus.Water.Served, UtilityStatus.Water.Demand),
+                Share(UtilityStatus.Sewage.Served, UtilityStatus.Sewage.Demand),
+                Share(UtilityStatus.SewageTreated, UtilityStatus.SewageTreated + UtilityStatus.SewageOverflow),
+                Share(UtilityStatus.Gas.Served, UtilityStatus.Gas.Demand),
+                Share(UtilityStatus.Heat.Served, UtilityStatus.Heat.Demand),
+                Share(UtilityStatus.Fibre.Served, UtilityStatus.Fibre.Demand),
+            };
+            string[] names = s_Utilities.Select(s => Translations.TC("utility", s)).ToArray();
+
+            Heading(body, IconKind.Utilities, "Share of demand met");
+            if (shares.All(double.IsNaN))
+            {
+                Note(body, "Nothing asks for a utility yet.");
+                return;
+            }
+
+            AddChart(body, ChartKind.Bar, names, null, Percent, Percent, new ChartSeries("Demand met", shares));
+
+            VisualElement problems = Stats(body);
+            StatTile(problems, IconKind.Utilities, DisplayUnits.Count(UtilityStatus.Power.NotConnected + UtilityStatus.Water.NotConnected), "Buildings not connected to power or water");
+            StatTile(problems, IconKind.Warning, DisplayUnits.Count(UtilityStatus.Power.Problems + UtilityStatus.Water.Problems + UtilityStatus.Sewage.Problems), "Buildings with a supply problem");
+            StatTile(problems, IconKind.Water, DisplayUnits.Count(UtilityStatus.FloodedBuildings), "Buildings flooded by rain");
+        }
+    }
+}

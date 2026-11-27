@@ -11,13 +11,14 @@ namespace OpenSkylines.Simulation.Transport
     /// vehicles, riders and queues in <see cref="TransitRunsSaveSection"/>.
     /// Version 2 adds each line's shape, bus type, operator and timetable
     /// (version 1 lines load as loops of city buses on the standard timetable);
-    /// version 3 each line's own timetable, period by period.
+    /// version 3 each line's own timetable, period by period; version 4 each
+    /// line's colour (older lines load with none, so they keep their number's).
     /// </summary>
     [SaveSection]
     public sealed class TransportSaveSection : SaveSection
     {
         public override string Id => "transport.facilities";
-        public override int Version => 3;
+        public override int Version => 4;
 
         /// <summary>After the roads and utilities they stand beside.</summary>
         public override int Order => 160;
@@ -62,6 +63,7 @@ namespace OpenSkylines.Simulation.Transport
                 w.Out.Write(line.Operator.ToString());
                 w.Out.Write(line.PeakMinutes);
                 w.Out.Write(line.OffPeakMinutes);
+                w.Out.Write(line.Colour);
                 if (em.HasBuffer<BusLinePeriod>(e))
                 {
                     DynamicBuffer<BusLinePeriod> periods = em.GetBuffer<BusLinePeriod>(e, true);
@@ -125,6 +127,11 @@ namespace OpenSkylines.Simulation.Transport
                     line.Operator = new FixedString32Bytes(r.In.ReadString());
                     line.PeakMinutes = r.In.ReadUInt16();
                     line.OffPeakMinutes = r.In.ReadUInt16();
+                }
+
+                if (r.Version >= 4)
+                {
+                    line.Colour = r.In.ReadInt32();
                 }
 
                 em.AddComponentData(e, line);

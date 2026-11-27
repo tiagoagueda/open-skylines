@@ -23,7 +23,9 @@ Traffic never reads road entities. It moves on a `TrafficNetwork`
   signals).
 - **Lanes**: kind (driving, bus, bike, parking, sidewalk, shoulder), the
   intersections at each end, a centre line as a `Polyline` in map metres, a
-  speed limit, and an optional road id for the road code's bookkeeping.
+  speed limit (and a lower one for heavy vehicles where the ruleset's road
+  class gives one: lorries, buses and coaches keep to it), and an optional
+  road id for the road code's bookkeeping.
   Vehicle lanes are one-way, from `From` to `To`; sidewalks are walked both
   ways.
 - **Turns**: from the end of one lane to the start of another (vehicles), or
@@ -139,6 +141,19 @@ room. Requests are served in the order they were made, then by agent id.
   finish before the green ends. `SignalPlan.Opposing` makes a default plan
   for any junction: facing approaches share a stage, pedestrians cross
   whatever the stage leaves alone.
+- **Turning on red** (`traffic.turn_on_red`): a car, bus or bike facing red
+  may turn to the near side (right where traffic keeps right, left where it
+  keeps left; `TrafficNetwork.NearSideTurn` follows the lanes' side) once it
+  has stood a second at the line. It then gives way to everyone the signal
+  lets go: those waiting at the junction (pedestrians with a walk included)
+  and vehicles on a green lane that would reach the node within 3.5 s and
+  cross or merge with its turn. In amber and all-red only the junction
+  being clear counts. `kerb_side_after_stop` allows it at every signal
+  (US- and Canada-style), `where_signed` only where the junction has a sign
+  allowing it (`Intersection.TurnOnRedSign`, set with
+  `TrafficNetwork.SetTurnOnRedSign`; Portugal's flashing amber arrow), and
+  `never` nowhere. A "no turn on red" sign forbids it under
+  `kerb_side_after_stop`. Trams and trains never turn on red.
 - **Stop signs**: listed lanes stop for a second at the line, then give way
   to lanes without a sign; all-way stop when every lane has one. Lanes
   without a sign still give way at zebras (see Crossings).
@@ -179,12 +194,15 @@ room. Requests are served in the order they were made, then by agent id.
 
 **The ruleset's rules.** `Rules.Activate` puts the three priority rules
 (`junction_priority`, `roundabout_priority`,
-`pedestrian_priority_at_crossings`) in `TrafficPriorityRules.Current`.
+`pedestrian_priority_at_crossings`) and `turn_on_red` in
+`TrafficPriorityRules.Current`.
 `TrafficSystem` builds them into the network, and rebuilds it, keeping every
 trip, when they change. A traffic demo keeps the rules it was started with.
 
 **Open:** actuated and adaptive signals, signal pre-emption for emergency
-vehicles, turning on red, and the ruleset hooks for these.
+vehicles, and the ruleset hooks for these; placing turn-on-red signs from
+the junction editor (the traffic network has them, the road data doesn't
+yet).
 
 ## Gridlock
 
@@ -196,6 +214,30 @@ its destination reroutes; if none has, the first is taken off the network
 (counted in the statistics). Separately, an agent that hasn't moved for 10
 minutes is removed. **Open:** whether removed trips are retried later, and
 how removals show up for the player.
+
+## The traffic map mode (27 November 2026)
+
+The Traffic overlay (`TrafficHud`, `Presentation/Traffic/TrafficFlowView.cs`)
+colours every driving, bus, bike and tram lane by how fast its vehicles go
+against the speed they could go there: the limit (lowered by water on the
+lane), capped by the vehicle's top speed, times the weather's speed factor
+for road vehicles, as `TrafficSim` works out free speed. So a bus on a
+90 km/h road or a car in the rain is not shown as slow; queues are.
+`Core/Traffic/TrafficFlowMap.cs` (pure, tested in .NET) averages the share
+per lane and blends each look with the one before, so a single red light
+does not paint a street red: 75 % or more is flowing (green), 50 % busy
+(yellow), 25 % slow (orange), below that jammed (red); a lane with no
+vehicle is grey. Vehicles inside a junction count on no lane; the queue
+behind them does. An agent moved by events counts as standing while it waits
+at the end of its free run (`TrafficAgent.CurrentSpeed`).
+
+It costs nothing while off. While on, it looks at the traffic four times a
+second of real time, not every frame; the ribbons are laid once per road
+network (a new `TrafficSim` after an edit) and only re-sorted between the
+colours' sub-meshes when some lane changes level. The legend's note gives
+the vehicles on the roads, their average share of free speed and the lanes
+slow or jammed. **Open:** flow (vehicles an hour) as ribbon width, and
+colouring whole road segments instead of lanes when zoomed out.
 
 ## What traffic offers the economy
 

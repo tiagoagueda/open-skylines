@@ -647,10 +647,17 @@ namespace OpenSkylines.Simulation.Utilities
 
         /// <summary>
         /// Moves the groundwater on by the time since the last solve: rain,
-        /// what the wells pumped, sewage soaking in.
+        /// what the wells pumped, sewage soaking in. With the unlimited-resources
+        /// cheat pumping never lowers the water table (wells still give no
+        /// more than the ground and their rating allow).
         /// </summary>
         static void StepGroundwater(GroundwaterField field, long elapsedMs, WeatherSample weather, List<GroundwaterFlux> pumping, DrainageOutcome drainage)
         {
+            if (OpenSkylines.Core.Setup.GameSetup.Current.Has(OpenSkylines.Core.Setup.Cheats.UnlimitedResources))
+            {
+                pumping = null;
+            }
+
             field.Step(elapsedMs / 1000, weather.RainDeciMmPerHour, pumping, drainage.Leaks, drainage.Sealed);
         }
 

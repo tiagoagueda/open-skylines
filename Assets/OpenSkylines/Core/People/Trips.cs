@@ -61,7 +61,7 @@ namespace OpenSkylines.Core.People
         /// <summary>
         /// How many real trips this one stands for. 1 at the default pace;
         /// at faster paces only a sample is driven (see the roadmap Decisions)
-        /// and each counts for several in statistics.
+        /// and each counts for several in statistics (<see cref="TripSampling"/>).
         /// </summary>
         public ushort Weight;
     }
@@ -81,6 +81,13 @@ namespace OpenSkylines.Core.People
 
         /// <summary>0 if the person never got there (no route, gridlock, gave up).</summary>
         public byte Arrived;
+
+        /// <summary>
+        /// The request's <see cref="TripRequest.Weight"/>: how many real trips
+        /// this outcome counts for in statistics. 0 (not set, or an outcome from
+        /// an older save) counts as the day's sampling rate.
+        /// </summary>
+        public ushort Weight;
     }
 
     /// <summary>Today's planned trips, sorted by departure time. Private to the people systems.</summary>
@@ -110,10 +117,15 @@ namespace OpenSkylines.Core.People
         /// <summary>Trips people make today, counted in full (not only the sampled ones).</summary>
         public int PlannedToday;
 
-        /// <summary>Sampled trips handed to traffic today.</summary>
+        /// <summary>Sampled trips handed to traffic today (not weighted: the agents actually sent).</summary>
         public int RequestedToday;
 
-        /// <summary>Trips reported back today, and their total travel time in seconds (weighted).</summary>
+        /// <summary>
+        /// Trips reported back today and their total travel time in seconds,
+        /// both weighted: an outcome of weight 7 adds 7 trips and 7 times its
+        /// time, so <see cref="TripSampling.AverageSeconds"/> of the two is the
+        /// average trip at every pace.
+        /// </summary>
         public int CompletedToday;
         public long TravelSecondsToday;
     }
@@ -143,13 +155,8 @@ namespace OpenSkylines.Core.People
         /// <summary>Monday = 0 ... Sunday = 6. Day 0 (1 January 1970) was a Thursday.</summary>
         public static int DayOfWeek(int day) => (int)(((long)day + 3) % 7 + 7) % 7;
 
-        /// <summary>Pace to sampling: at the default pace every trip is driven.</summary>
-        public static int SampleEvery(CalendarPace pace) => pace switch
-        {
-            CalendarPace.WeekPerHour => 7,
-            CalendarPace.MonthPerHour => 30,
-            _ => 1,
-        };
+        /// <summary>Pace to sampling: at the default pace every trip is driven (see <see cref="TripSampling"/>).</summary>
+        public static int SampleEvery(CalendarPace pace) => TripSampling.SampleEvery(pace);
 
         /// <summary>
         /// Adds the household's trips for <paramref name="day"/> to <paramref name="trips"/>

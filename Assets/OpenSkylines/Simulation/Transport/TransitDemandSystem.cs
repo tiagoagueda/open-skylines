@@ -149,7 +149,7 @@ namespace OpenSkylines.Simulation.Transport
 
                 buses.ChargeFare(journey.Legs[0].Line, fare * weight);
                 int factor = TransitSampling.Factor(clock.CalendarMsPerTick, weight);
-                buses.Book.TripsPerRider = factor;
+                buses.Book.TripsPerRider = TransitSampling.RealTripsPerRider(clock.CalendarMsPerTick, weight);
                 if (TransitSampling.Rides(t.TripId, t.PersonId, factor))
                 {
                     var rider = new Rider
@@ -202,6 +202,7 @@ namespace OpenSkylines.Simulation.Transport
             Mode = mode,
             TravelSeconds = seconds,
             Arrived = (byte)(arrived ? 1 : 0),
+            Weight = t.Weight,
         };
     }
 }

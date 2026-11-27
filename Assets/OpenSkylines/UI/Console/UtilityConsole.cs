@@ -39,6 +39,13 @@ namespace OpenSkylines.UI
 
             ConsoleCommands.Register(new ConsoleCommand
             {
+                Name = "unconnected",
+                Help = "Counts the buildings that electricity, water or sewers the city has never reached (an outage later does not count), from the last check of the networks.",
+                Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No utility networks yet." : UtilityHud.UnconnectedSummary(),
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
                 Name = "gas",
                 Help = "Shows gas burned and available, and buildings whose gas is cut, from the last check of the network.",
                 Run = _ => UtilityStatus.SolvedAtMs == 0 ? "No gas network yet." : UtilityHud.GasSummary(),

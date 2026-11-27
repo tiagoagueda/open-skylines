@@ -38,6 +38,12 @@ namespace OpenSkylines.Presentation.Utilities
         Heating,
         /// <summary>Telephone lines by load, buildings by whether their internet is as fast as people expect this year.</summary>
         Telecom,
+        /// <summary>
+        /// Buildings never connected to the electricity grid, water mains or
+        /// sewers the city has (<see cref="UnconnectedBuildingSystem"/>), large and
+        /// red; the others small: green when on them all, grey while new.
+        /// </summary>
+        Unconnected,
     }
 
     /// <summary>
@@ -223,7 +229,7 @@ namespace OpenSkylines.Presentation.Utilities
                     float side = type.Role == FacilityRole.Consumer ? type.Size * 0.8f : type.Size;
                     m_Builder.AddBox(bucket, f.Position, f.Yaw, new float3(side, FacilityHeight(type), side));
 
-                    if (overlay && Overlay != UtilityOverlay.Groundwater && em.HasComponent<UtilityService>(entities[i]))
+                    if (overlay && Overlay != UtilityOverlay.Groundwater && Overlay != UtilityOverlay.Unconnected && em.HasComponent<UtilityService>(entities[i]))
                     {
                         UtilityService s = em.GetComponentData<UtilityService>(entities[i]);
                         m_Builder.AddDisc(ServiceBucket(s), f.Position, type.Size * 0.6f, 0.5f);
@@ -240,7 +246,16 @@ namespace OpenSkylines.Presentation.Utilities
                 using NativeArray<UtilityService> services = query.ToComponentDataArray<UtilityService>(Allocator.Temp);
                 for (int i = 0; i < consumers.Length; i++)
                 {
-                    if (!em.HasComponent<UtilityFacility>(entities[i]))
+                    if (em.HasComponent<UtilityFacility>(entities[i]))
+                    {
+                        continue;
+                    }
+
+                    if (Overlay == UtilityOverlay.Unconnected)
+                    {
+                        AddHookup(em, entities[i], consumers[i].Position);
+                    }
+                    else
                     {
                         m_Builder.AddDisc(ServiceBucket(services[i]), consumers[i].Position, 6f, 0.6f);
                     }
@@ -386,6 +401,31 @@ namespace OpenSkylines.Presentation.Utilities
                 float ground = field.GroundMm(i) / 1000f;
                 m_Builder.AddBox(bucket, new float3(x, ground, z), 0f, new float3(side, 0.4f, side));
             }
+        }
+
+        /// <summary>
+        /// A building in the "Never connected" map mode: a wide red disc when a
+        /// network the city has never reached it, amber when it lacks only the
+        /// sewers, small green when on every one, small grey while it is new.
+        /// </summary>
+        void AddHookup(EntityManager em, Entity building, float3 at)
+        {
+            if (!em.HasComponent<UtilityHookup>(building))
+            {
+                m_Builder.AddDisc(Dim, at, 4f, 0.6f);
+                return;
+            }
+
+            UtilityHookup h = em.GetComponentData<UtilityHookup>(building);
+            if (h.Missing == HookupNetworks.None)
+            {
+                HookupNetworks applicable = UnconnectedBuildingSystem.Applicable;
+                bool onAll = (h.State.Ever & applicable) == applicable;
+                m_Builder.AddDisc(onAll ? Good : Dim, at, 4f, 0.6f);
+                return;
+            }
+
+            m_Builder.AddDisc(h.Missing == HookupNetworks.Sewage ? Warn : Bad, at, 10f, 0.8f);
         }
 
         static int BucketOf(UtilityKind kind, in LineStatus st) => kind switch

@@ -62,7 +62,8 @@ Scene** and press Play.
    at every basement floor and at the bottom.
 6. **Pack** (package icon): saves, checks, and writes
    `<id>-<version>.osmod` to `Documents/OpenSkylines Assets/Packed`. The
-   play icon then copies it into the game's Mods folder.
+   play icon then copies it into the game's content folder (`Mods` on
+   disk); switch it on in the main menu's Content page.
 
 The checks list at the bottom updates as you type. Errors (red) block
 packing; warnings (amber) are worth a look; notes (blue) are information.
@@ -942,7 +943,7 @@ it by reading it back with the game's `ModManifest.Parse`. It sets
 There is no achievements flag in a manifest, by design ([MODDING.md](MODDING.md)):
 each achievement declares which kinds of packages it allows. The editor
 says so next to the trophy icon: an asset package counts for every
-achievement that allows asset mods.
+achievement that allows asset packages.
 
 ## Code
 

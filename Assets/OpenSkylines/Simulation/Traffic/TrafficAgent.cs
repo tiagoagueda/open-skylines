@@ -63,6 +63,18 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>Lane space a stopped vehicle takes, used for "don't block the box".</summary>
         public float Footprint => Length + MinGap;
+
+        /// <summary>
+        /// A road vehicle at least this long counts as heavy (a lorry over 3.5 t): vans
+        /// and cars are shorter, rigid lorries and articulated ones longer. Metres.
+        /// </summary>
+        public const float HeavyFromLength = 7.5f;
+
+        /// <summary>
+        /// Whether it keeps to the road class's lower limit for heavy vehicles: buses,
+        /// trolleybuses and coaches, and lorries (by length, so saved profiles agree).
+        /// </summary>
+        public bool IsHeavy(TravelMode mode) => mode == TravelMode.Bus || (mode == TravelMode.Car && Length >= HeavyFromLength);
     }
 
     /// <summary>Why an agent waiting at a junction has not been let through.</summary>
@@ -104,6 +116,14 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>Metres per second.</summary>
         public float Speed { get; internal set; }
+
+        /// <summary>
+        /// Metres per second it is going now, in either mode: an agent moved by
+        /// events keeps its free-run speed in <see cref="Speed"/> while it waits
+        /// at the end of the run, so it counts as standing then. Read only (the
+        /// traffic map mode).
+        /// </summary>
+        public float CurrentSpeed => !Ticked && Queued ? 0f : Speed;
 
         /// <summary>True while moved every tick, false while moved by events.</summary>
         public bool Ticked { get; internal set; }

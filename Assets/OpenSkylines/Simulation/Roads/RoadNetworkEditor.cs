@@ -267,6 +267,7 @@ namespace OpenSkylines.Simulation.Roads
             // A railway curves no tighter than its kind's least radius (a train slows for any curve too tight for its line speed).
             if (RailSections.RailOf(section) is Core.Rail.RailCrossSection railway)
             {
+                plan.Railway = true;
                 plan.Radius = RailSections.MinRadius(curve);
                 plan.LeastRadius = Core.Rail.RailRules.Current.MinCurveRadius(railway.Kind, 0f, railway.GaugeMm);
                 if (plan.Radius < plan.LeastRadius)
@@ -274,6 +275,21 @@ namespace OpenSkylines.Simulation.Roads
                     plan.Issue = RoadPlan.Problem.TooTightCurve;
                     return plan;
                 }
+            }
+            else
+            {
+                // A road curves no tighter than its class's least radius for its design speed outside towns;
+                // an urban street may, and traffic slows to the advised speed there (RoadCurves).
+                float limitKmh = section.SpeedLimit * 3.6f;
+                plan.Radius = RailSections.MinRadius(curve);
+                plan.LeastRadius = RoadCurves.MinRadius(section.Class, limitKmh);
+                if (RoadCurves.Refuses(section.Class, plan.Radius, limitKmh))
+                {
+                    plan.Issue = RoadPlan.Problem.TooTightCurve;
+                    return plan;
+                }
+
+                plan.AdvisedSpeedKmh = RoadCurves.AdvisedSpeedKmh(section.Class, plan.Radius, limitKmh);
             }
 
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;

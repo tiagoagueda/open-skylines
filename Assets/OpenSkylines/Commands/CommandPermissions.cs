@@ -152,7 +152,7 @@ namespace OpenSkylines.Commands
             "AddRandomTripsCommand", "AddStubHomesAndJobsCommand", "AdvanceCalendarCommand", "AdvanceConstructionCommand",
             "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand",
             "PostNotificationCommand", "SetTrafficDetailCommand", "SettleHouseholdsCommand", "StartEconomyDemoCommand",
-            "StartTrafficDemoCommand", "UnlockFeatureCommand",
+            "StartTrafficDemoCommand", "UnlockFeatureCommand", "PlayOnAfterScenarioCommand",
             "AppointCommand", "DismissCommand", "DelegateCommand", "ResignCommand",
         };
 

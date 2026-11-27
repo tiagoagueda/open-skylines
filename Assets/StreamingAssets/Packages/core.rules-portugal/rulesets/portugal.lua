@@ -11,6 +11,10 @@
 --   CIMI, CIMT            property tax and property transfer tax
 --   Código da Estrada     the road code (Decreto-Lei 114/94, as amended)
 --   JAE Norma de Traçado  road design rules (1994)
+--   RJUE                  building permits (Decreto-Lei 555/99; Simplex
+--                         urbanístico, Decreto-Lei 10/2024)
+--   RGEU                  general building regulations (Decreto-Lei 38382/51)
+--   Decreto-Lei 75/2006   road tunnel safety (EU directive 2004/54/EC)
 --
 -- Units: rates are fractions, money in euros, lengths in metres, speeds in
 -- km/h. The full format is in docs/RULESETS.md.
@@ -156,8 +160,14 @@ return {
   -- 15/2015. Heights and densities are typical PDM values, not national law.
   land_use_classes = {
     { id = "espaco_central",        name = "Espaço central",            group = "mixed",        max_height_m = 25, max_floor_area_ratio = 3.0, other_use_share = 0.6,  parking_per_100m2 = 0.5 },
-    { id = "habitacional",          name = "Espaço habitacional",       group = "residential",  max_height_m = 16, max_floor_area_ratio = 1.6, other_use_share = 0.2,  front_setback_m = 3, parking_per_100m2 = 1 },
-    { id = "habitacional_baixa",    name = "Habitacional, baixa densidade", group = "residential", max_height_m = 7.5, max_floor_area_ratio = 0.5, other_use_share = 0.1, front_setback_m = 5, parking_per_100m2 = 1 },
+    -- Rear and side setbacks: RGEU art. 73.º (a window needs clear ground in
+    -- front of it of half the facing wall's height, at least 3 m) and the
+    -- Código Civil, art. 1360.º (no window within 1.5 m of the neighbour);
+    -- PDMs usually ask 6 m at the back. Blocks share party walls (no side gap).
+    { id = "habitacional",          name = "Espaço habitacional",       group = "residential",  max_height_m = 16, max_floor_area_ratio = 1.6, other_use_share = 0.2,  front_setback_m = 3, parking_per_100m2 = 1,
+      setbacks_m = { front = 3, side = 0, rear = 6 } },
+    { id = "habitacional_baixa",    name = "Habitacional, baixa densidade", group = "residential", max_height_m = 7.5, max_floor_area_ratio = 0.5, other_use_share = 0.1, front_setback_m = 5, parking_per_100m2 = 1,
+      setbacks_m = { front = 5, side = 3, rear = 6 } },
     { id = "atividades_economicas", name = "Espaço de atividades económicas", group = "industrial", max_height_m = 15, max_floor_area_ratio = 1.0, max_pollution_class = 2, other_use_share = 0.25, front_setback_m = 10, parking_per_100m2 = 1 },
     { id = "industria_pesada",      name = "Indústria pesada",          group = "industrial",   max_height_m = 40, max_floor_area_ratio = 0.8, max_pollution_class = 3, front_setback_m = 15, parking_per_100m2 = 0.5 },
     { id = "comercio_servicos",     name = "Comércio e serviços",       group = "commercial",   max_height_m = 20, max_floor_area_ratio = 2.0, other_use_share = 0.25, front_setback_m = 3, parking_per_100m2 = 2 },
@@ -166,6 +176,19 @@ return {
     { id = "natural",               name = "Espaço natural",            group = "natural" },
     { id = "rede_natura",           name = "Rede Natura 2000 / REN",    group = "protected" },
   },
+
+  -- How long building takes. The base includes the permit: under the RJUE
+  -- (as changed by Decreto-Lei 10/2024) the câmara has 120, 150 or 200 days
+  -- to decide a licence by floor area (up to 300 m², 2 200 m², above), so
+  -- part of the licensing sits in days_per_100m2. Reinforced concrete frame
+  -- with brick infill, about a month a floor; basements behind retaining
+  -- walls, often below the water table in Lisbon and Porto. A house takes
+  -- about 7 months, a six-storey block a little over a year. Demolition
+  -- needs a licence or prior notice too, an asbestos survey (Decreto-Lei
+  -- 266/2007) and a construction waste plan (Decreto-Lei 102-D/2020).
+  construction = { base_days = 150, days_per_basement_level = 30, days_per_floor = 30, days_per_100m2 = 1.5,
+                   demolition_base_days = 21, demolition_days_per_floor = 4,
+                   demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3 },
 
   -- Who runs what ------------------------------------------------------------
   services = {
@@ -263,6 +286,85 @@ return {
     ev_share = 0.06,                    -- private cars that are electric
     home_charger_share = 0.60,       -- electric cars with a wallbox at home
     work_charger_share = 0.25,       -- ... and a charger at work
+  },
+
+  -- Roads at Portuguese prices, in euros (per m², per metre of line; upkeep
+  -- a year). Orders of magnitude from municipal paving tenders (base.gov.pt)
+  -- and Infraestruturas de Portugal works: construction here costs about
+  -- 15 % less than the EU average (Eurostat price levels). A two-lane
+  -- municipal street with pavements comes to about 0.8 M€/km before
+  -- utilities; a 2x2 motorway's paved width about 3 M€/km before earthworks
+  -- and structures (new motorways run 4 to 7 M€/km all in). Street trees
+  -- need watering through the dry summers.
+  road_costs = {
+    classes = {
+      { class = "local", structure = 50, wear = 1.0 },        -- arruamento
+      { class = "collector", structure = 58, wear = 1.2 },
+      { class = "arterial", structure = 68, wear = 1.4 },     -- avenida
+      { class = "rural", structure = 40, wear = 1.0 },        -- estrada municipal
+      { class = "footway", structure = 20, wear = 0.5 },
+      { class = "trunk", structure = 72, wear = 1.6 },        -- estrada nacional (IP)
+      { class = "motorway", structure = 92, wear = 2.0 },     -- autoestrada
+    },
+    footway_structure = 20,
+    surfaces = {
+      asphalt = { cost = 38, upkeep = 1.0 },    -- three bituminous layers
+      concrete = { cost = 60, upkeep = 0.7 },
+      setts = { cost = 70, upkeep = 1.0 },      -- granite cubes from the north
+      calcada = { cost = 60, upkeep = 2.5 },    -- calçada portuguesa: cheap to lay, often re-laid
+      pavers = { cost = 35, upkeep = 0.8 },
+      gravel = { cost = 10, upkeep = 1.5 },
+      dirt = { cost = 3, upkeep = 1.0 },
+    },
+    planting = 120,
+    lines = { water = 350, gas = 200, fibre = 60, telephone = 50, cable_tv = 50, low_voltage = 120,
+              medium_voltage = 250, sewer = 700, storm = 600, heating = 1500 },   -- per metre, trench and reinstatement included
+    tram_track = 1300, tram_wire = 500,    -- Porto and Lisbon tram renewals
+    trolleybus_wire = 350,                 -- Coimbra (SMTUC)
+    chargers = { ac7 = 2500, ac22 = 5000, dc50 = 30000, dc150 = 80000 },   -- Mobi.E points
+    upkeep = { trees = 0.05, utilities = 0.01, track = 0.03, wires = 0.03, chargers = 0.08 },
+    -- Bought through outside connections: medium-voltage electricity with
+    -- access tariffs (ERSE), the multimunicipal bulk water tariff ("em
+    -- alta", Águas de Portugal systems) and natural gas at the city gate (MIBGAS).
+    bulk_supply = { electricity = 0.11, water = 0.45, gas = 0.04 },
+    demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
+    rework = 0.15,
+  },
+
+  -- Bridges and viaducts, deck prices per m² at Portuguese prices: motorway
+  -- viaducts run 1 500 to 2 000 €/m² (the Vasco da Gama crossing, mostly
+  -- viaduct, came to about 1 700 €/m² of deck in 1998 money).
+  bridges = {
+    per_metre_high = 50,
+    water_pier = 750000,
+    types = {
+      viaduct = { cost_per_m2 = 1800 },
+      girder = { cost_per_m2 = 2800 },
+      arch = { cost_per_m2 = 4200 },
+      cable_stayed = { cost_per_m2 = 5500 },
+      suspension = { cost_per_m2 = 7500 },
+    },
+  },
+
+  -- Tunnels: Decreto-Lei 75/2006 brings the EU road tunnel directive
+  -- (2004/54/EC, annex I) into Portuguese law. Grades above 5 % only where
+  -- nothing else fits (2.2); emergency exits at most 500 m apart (2.3.8);
+  -- emergency stations at most 150 m apart (2.10.3); lay-bys at most
+  -- 1 000 m apart in two-way tunnels over 1 500 m without emergency lanes
+  -- (2.4); mechanical ventilation in tunnels over 1 000 m with heavy
+  -- traffic (2.9.1). Fit-out prices about 15 % below the European ones
+  -- (the Marão tunnel on the A4, 5.7 km of twin bores, is the reference).
+  tunnels = {
+    road_max_grade = 0.05,
+    lighting_from = 100,
+    mechanical_ventilation_from = 1000, jet_fan_spacing = 120,
+    emergency_exits_from = 500, emergency_exit_spacing = 500,
+    emergency_station_spacing = 150,
+    lay_by_from = 1500, lay_by_spacing = 1000,
+    fit_out_per_metre = 3400, jet_fan_pair = 210000, shaft_head = 2500000, shaft_per_metre_deep = 25000,
+    cross_passage_per_metre = 50000, exit_shaft = 700000, exit_shaft_per_metre_deep = 17000,
+    escape_gallery_per_metre = 21000, lay_by = 1300000, portal = 2100000,
+    upkeep_per_metre = 120,
   },
 
   -- Road code ---------------------------------------------------------------

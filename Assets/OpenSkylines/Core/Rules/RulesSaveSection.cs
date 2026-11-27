@@ -18,7 +18,8 @@ namespace OpenSkylines.Core.Rules
     public sealed class RulesSaveSection : SaveSection
     {
         public override string Id => "rules.state";
-        public override int Version => 1;
+        // 2: whether the player kept playing after the scenario ended (RulesState.PlayingOn).
+        public override int Version => 2;
         public override int Order => 550;
 
         public override void Write(SaveWriter w)
@@ -35,6 +36,7 @@ namespace OpenSkylines.Core.Rules
             RulesState state = em.GetComponentData<RulesState>(e);
             o.Write((byte)state.Mode);
             o.Write((byte)state.Outcome);
+            o.Write(state.PlayingOn);
 
             DynamicBuffer<LockedFeature> locked = em.GetBuffer<LockedFeature>(e, true);
             o.Write(locked.Length);
@@ -77,7 +79,10 @@ namespace OpenSkylines.Core.Rules
             }
 
             Entity e = RulesStateAccess.GetOrCreate(em);
-            em.SetComponentData(e, new RulesState { Mode = (UnlockMode)i.ReadByte(), Outcome = (ScenarioOutcome)i.ReadByte() });
+            var state = new RulesState { Mode = (UnlockMode)i.ReadByte(), Outcome = (ScenarioOutcome)i.ReadByte() };
+            // Version 1 never asked at the end: a won or lost game from then is asked once it opens.
+            state.PlayingOn = r.Version >= 2 && i.ReadBoolean();
+            em.SetComponentData(e, state);
 
             DynamicBuffer<LockedFeature> locked = em.GetBuffer<LockedFeature>(e);
             locked.Clear();

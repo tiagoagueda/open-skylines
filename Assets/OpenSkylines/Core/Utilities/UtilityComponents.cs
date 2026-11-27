@@ -192,4 +192,18 @@ namespace OpenSkylines.Core.Utilities
 
         public readonly bool HasWater => Water == WaterService.Ok || Water == WaterService.LowPressure || Water == WaterService.HighPressure || Water == WaterService.Short;
     }
+
+    /// <summary>
+    /// A building's connections to the electricity grid, water mains and sewers
+    /// over its life (<see cref="HookupState"/>), so one never connected is told
+    /// from one with an outage. The state is saved with the building; <see cref="Missing"/>
+    /// is worked out again after each utility solve.
+    /// </summary>
+    public struct UtilityHookup : IComponentData
+    {
+        public HookupState State;
+
+        /// <summary>The networks the city has that have never reached it, past the grace period, at the last solve.</summary>
+        public HookupNetworks Missing;
+    }
 }

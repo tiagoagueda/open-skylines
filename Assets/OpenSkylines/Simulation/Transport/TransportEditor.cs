@@ -732,8 +732,10 @@ namespace OpenSkylines.Simulation.Transport
         /// Changes how a line runs; null leaves a setting as it is. Returns
         /// null, or why not. <paramref name="peakMinutes"/> and
         /// <paramref name="offPeakMinutes"/> both 0 restore the standard timetable.
+        /// <paramref name="colour"/> is 0xRRGGBB, or 0 for the number's colour.
         /// </summary>
-        public static string SetLineService(EntityManager em, int number, LineShape? shape, string vehicleType, string operatorId, int? peakMinutes, int? offPeakMinutes)
+        public static string SetLineService(EntityManager em, int number, LineShape? shape, string vehicleType, string operatorId, int? peakMinutes, int? offPeakMinutes,
+            int? colour = null)
         {
             Entity e = FindLine(em, number);
             if (e == Entity.Null)
@@ -742,6 +744,16 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             BusLine line = em.GetComponentData<BusLine>(e);
+            if (colour.HasValue)
+            {
+                if (colour.Value < 0 || colour.Value > 0xFFFFFF)
+                {
+                    return Translations.Mark("A line colour is red, green and blue, from 000000 to FFFFFF.");
+                }
+
+                line.Colour = colour.Value;
+            }
+
             if (shape.HasValue)
             {
                 line.Shape = (byte)shape.Value;

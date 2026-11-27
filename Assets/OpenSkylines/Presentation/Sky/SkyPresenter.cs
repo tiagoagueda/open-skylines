@@ -372,8 +372,10 @@ namespace OpenSkylines.Presentation.Sky
                 m_Skybox.SetFloat("_AtmosphereThickness", Mathf.Lerp(1f, 2.2f, m_Cloud));
                 m_Skybox.SetColor("_SkyTint", Color.Lerp(new Color(0.5f, 0.5f, 0.5f), new Color(0.6f, 0.6f, 0.6f), m_Cloud));
                 m_Skybox.SetColor("_GroundColor", Color.Lerp(new Color(0.37f, 0.35f, 0.34f), overcast, m_Cloud));
-                // Daytime it is the sun's disc; at night the light is on the moon, which is a little smaller.
-                m_Skybox.SetFloat("_SunSize", Mathf.Lerp(0.03f, 0.04f, Mathf.InverseLerp(-4f, 0f, sunEl)) * (1f - m_Cloud));
+                // The sun's disc. Once the light has gone over to the moon (sun 2° down, see
+                // UpdateMainLight) none: SkyLayersPresenter draws the moon with its phase.
+                float sunDisc = sunEl < -2f ? 0f : Mathf.Lerp(0.03f, 0.04f, Mathf.InverseLerp(-4f, 0f, sunEl));
+                m_Skybox.SetFloat("_SunSize", sunDisc * (1f - m_Cloud));
             }
         }
 

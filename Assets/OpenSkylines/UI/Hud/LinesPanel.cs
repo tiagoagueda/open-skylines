@@ -33,13 +33,6 @@ namespace OpenSkylines.UI
     /// </summary>
     public sealed class LinesPanel : MonoBehaviour
     {
-        /// <summary>Line colours by number, as on a network map.</summary>
-        static readonly Color[] LineColours =
-        {
-            new Color(0.90f, 0.30f, 0.25f), new Color(0.25f, 0.55f, 0.90f), new Color(0.30f, 0.72f, 0.45f), new Color(0.95f, 0.70f, 0.20f),
-            new Color(0.60f, 0.40f, 0.80f), new Color(0.15f, 0.70f, 0.75f), new Color(0.90f, 0.50f, 0.70f), new Color(0.55f, 0.45f, 0.35f),
-        };
-
         VisualElement m_Root;
         VisualElement m_List;
         ScrollView m_Body;
@@ -58,7 +51,22 @@ namespace OpenSkylines.UI
         Timetable m_Pending;
         int m_PendingLine;
 
-        public static Color ColourOf(int number) => LineColours[((number - 1) % LineColours.Length + LineColours.Length) % LineColours.Length];
+        /// <summary>The colour a line with no colour of its own has, by its number, as on a network map.</summary>
+        public static Color ColourOf(int number) => ToColor(LineColours.ByNumber(number));
+
+        /// <summary>A line's colour: the one chosen for it, or its number's.</summary>
+        public static Color ColourOf(BusLine line) => ToColor(line.ColourRgb);
+
+        static Color ToColor(int rgb)
+        {
+            (float r, float g, float b) = LineColours.Rgb(rgb);
+            return new Color(r, g, b);
+        }
+
+        /// <summary>Pictograms over the stops while the lines overlay is on.</summary>
+        VisualElement m_MapLayer;
+        readonly List<(VisualElement element, float3 at)> m_MapStops = new List<(VisualElement, float3)>();
+        int m_MapStopsBuiltFor = -1;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -95,11 +103,27 @@ namespace OpenSkylines.UI
             m_Root.Add(m_Body);
             m_Detail = Ui.Box("os-col");
             m_Body.Add(m_Detail);
+
+            // The lines overlay: the lines drawn over the city, a pictogram on each stop.
+            if (GetComponent<LineMapView>() == null) gameObject.AddComponent<LineMapView>();
+            m_MapLayer = Ui.Box("os-lines-map");
+            m_MapLayer.pickingMode = PickingMode.Ignore;
+            m_MapLayer.style.position = Position.Absolute;
+            m_MapLayer.style.left = m_MapLayer.style.top = m_MapLayer.style.right = m_MapLayer.style.bottom = 0;
+            // Under the toolbar and the panels.
+            m_MapLayer.RegisterCallback<AttachToPanelEvent>(_ => m_MapLayer.schedule.Execute(() => m_MapLayer.SendToBack()));
             Register();
         }
 
         void Register()
         {
+            HudRegistry.Register(new HudPanel { Id = "transit.lines.map", Root = m_MapLayer });
+            HudRegistry.Register(new HudOverlay
+            {
+                Id = "transit.lines", Name = Translations.Mark("Transit lines"), Icon = IconKind.BusLine,
+                IsShown = () => LineMapView.Shown,
+                Show = shown => LineMapView.Shown = shown,
+            });
             HudRegistry.Register(new HudPanel { Id = "transit.lines", Root = m_Root });
             HudRegistry.Register(new HudTool
             {
@@ -144,6 +168,8 @@ namespace OpenSkylines.UI
             {
                 SetOpen(!m_Open);
             }
+
+            UpdateMap();
 
             if (!m_Open || !TryWorld(out EntityManager em, out BusService service))
             {
@@ -285,7 +311,7 @@ namespace OpenSkylines.UI
             var chip = new Button(() => m_Selected = number);
             chip.AddToClassList("os-line-chip");
             chip.SetSelected(number == m_Selected);
-            chip.style.backgroundColor = ColourOf(number);
+            chip.style.backgroundColor = ColourOf(info.Line);
             chip.Add(new Icon(ModeIcon(info.Type)).Classes("os-icon-sm", "os-lead-sm"));
             chip.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-chip-number"));
             chip.tooltip = Translations.T("Line {0}: {1}", number, Translations.T(info.Type.Name));
@@ -300,6 +326,16 @@ namespace OpenSkylines.UI
             _ => type.Mode == TransitMode.Trolleybus || type.IsElectric ? IconKind.BusShelter : IconKind.Transport,
         };
 
+        /// <summary>A stop's pictogram on the map, by the mode of the line calling there.</summary>
+        static IconKind ModeIcon(TransitMode mode) => mode switch
+        {
+            TransitMode.Tram or TransitMode.LightRail => IconKind.Tram,
+            TransitMode.Metro or TransitMode.CommuterRail or TransitMode.HeavyRail or TransitMode.HighSpeedRail => IconKind.Train,
+            TransitMode.Coach => IconKind.Coach,
+            TransitMode.Trolleybus => IconKind.BusShelter,
+            _ => IconKind.BusStop,
+        };
+
         void BuildDetail(LineInfo info, BusService service)
         {
             int number = info.Line.Number;
@@ -307,11 +343,20 @@ namespace OpenSkylines.UI
             // Identity, shape, operator, close.
             var head = Ui.Box("os-row", "os-lines-section");
             var badge = Ui.Box("os-row", "os-line-badge");
-            badge.style.backgroundColor = ColourOf(number);
+            badge.style.backgroundColor = ColourOf(info.Line);
             badge.Add(new Icon(ModeIcon(info.Type)).Classes("os-lead-sm"));
             badge.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-badge-number"));
             badge.tooltip = Translations.T("Line {0}", number);
             head.Add(badge);
+
+            // The line's colour on the map: each click the next of the palette.
+            int nextColour = LineColours.Next(info.Line.Colour, number);
+            var swatch = new Button(() => CommandQueue.Enqueue(new SetBusLineServiceCommand(number, colour: nextColour)));
+            swatch.AddToClassList("os-icon-button");
+            swatch.style.backgroundColor = ColourOf(info.Line);
+            swatch.Add(new Icon("paintbrush"));
+            swatch.tooltip = Translations.T("Line colour on the map: click for the next one");
+            head.Add(swatch);
             head.Add(Toggle(IconKind.LineLoop, "Loop: round and round its stops", info.Line.Shape == (byte)LineShape.Loop,
                 () => CommandQueue.Enqueue(new SetBusLineServiceCommand(number, shape: LineShape.Loop))));
             head.Add(Toggle(IconKind.LineTwoWay, "There and back: out through the stops, back the same way", info.Line.Shape == (byte)LineShape.TwoWay,
@@ -396,7 +441,7 @@ namespace OpenSkylines.UI
 
             // Stops.
             m_Detail.Add(SectionTitle(IconKind.BusStop, "Stops, in order"));
-            BuildStops(number, info.Stops);
+            BuildStops(number, ColourOf(info.Line), info.Stops);
 
             // Yesterday (or today so far).
             m_Stats = Ui.Box("os-col");
@@ -602,14 +647,14 @@ namespace OpenSkylines.UI
 
         // ---------- Stops ----------
 
-        void BuildStops(int number, List<float3> stops)
+        void BuildStops(int number, Color colour, List<float3> stops)
         {
             for (int i = 0; i < stops.Count; i++)
             {
                 int index = i;
                 var row = Ui.Box("os-row", "os-stop-row");
                 var dot = Ui.Box("os-stop-dot");
-                dot.style.borderTopColor = dot.style.borderBottomColor = dot.style.borderLeftColor = dot.style.borderRightColor = ColourOf(number);
+                dot.style.borderTopColor = dot.style.borderBottomColor = dot.style.borderLeftColor = dot.style.borderRightColor = colour;
                 row.Add(dot);
                 row.Add(Ui.Raw((i + 1).ToString(Translations.Culture), "os-stop-number"));
                 if (i + 1 < stops.Count)
@@ -687,6 +732,150 @@ namespace OpenSkylines.UI
         {
             RtsCameraController camera = FindAnyObjectByType<RtsCameraController>();
             if (camera != null) camera.JumpTo(position);
+        }
+
+        // ---------- The lines overlay ----------
+
+        /// <summary>
+        /// While the lines overlay is on: keeps a pictogram over each stop, and
+        /// a click near a line (with no tool in hand and not on a panel) opens
+        /// that line in the panel.
+        /// </summary>
+        void UpdateMap()
+        {
+            if (m_MapLayer == null)
+            {
+                return;
+            }
+
+            bool shown = LineMapView.Shown;
+            m_MapLayer.SetShown(shown);
+            if (!shown)
+            {
+                return;
+            }
+
+            PlaceMapStops();
+
+            Mouse mouse = Mouse.current;
+            if (mouse == null || !mouse.leftButton.wasPressedThisFrame)
+            {
+                return;
+            }
+
+            Vector2 screen = mouse.position.ReadValue();
+            if (ToolCoordinator.IsOverPanel(screen) || HudRegistry.Tools.Any(t => t.Id != "transport.lines.panel" && t.Group != "Planning" && t.IsActive()))
+            {
+                return;
+            }
+
+            if (!GroundAt(screen, out float3 ground))
+            {
+                return;
+            }
+
+            int picked = LineMapView.Pick(ground);
+            if (picked > 0)
+            {
+                m_Selected = picked;
+                if (!m_Open) SetOpen(true);
+            }
+        }
+
+        /// <summary>One pictogram per stop of the lines drawn (in the colour of the first line calling there), kept over it on the screen.</summary>
+        void PlaceMapStops()
+        {
+            int key = 17;
+            foreach (LineMapView.DrawnLine line in LineMapView.Lines)
+            {
+                key = key * 31 + line.Number;
+                key = key * 31 + line.Colour;
+                foreach (float3 s in line.Stops) key = key * 31 + (int)math.round(s.x) * 7 + (int)math.round(s.z);
+            }
+
+            if (key != m_MapStopsBuiltFor)
+            {
+                m_MapStopsBuiltFor = key;
+                m_MapLayer.Clear();
+                m_MapStops.Clear();
+                var seen = new HashSet<(int, int)>();
+                foreach (LineMapView.DrawnLine line in LineMapView.Lines)
+                {
+                    foreach (float3 s in line.Stops)
+                    {
+                        if (!seen.Add(((int)math.round(s.x), (int)math.round(s.z))))
+                        {
+                            continue;
+                        }
+
+                        var pictogram = Ui.Box("os-lines-map-stop");
+                        pictogram.pickingMode = PickingMode.Ignore;
+                        pictogram.style.position = Position.Absolute;
+                        pictogram.style.width = pictogram.style.height = 20;
+                        pictogram.style.borderTopLeftRadius = pictogram.style.borderTopRightRadius =
+                            pictogram.style.borderBottomLeftRadius = pictogram.style.borderBottomRightRadius = 10;
+                        pictogram.style.borderTopWidth = pictogram.style.borderBottomWidth = pictogram.style.borderLeftWidth = pictogram.style.borderRightWidth = 2;
+                        pictogram.style.borderTopColor = pictogram.style.borderBottomColor = pictogram.style.borderLeftColor = pictogram.style.borderRightColor = Color.white;
+                        pictogram.style.backgroundColor = ToColor(line.Colour);
+                        pictogram.style.alignItems = Align.Center;
+                        pictogram.style.justifyContent = Justify.Center;
+                        var icon = new Icon(ModeIcon(line.Mode));
+                        icon.style.width = icon.style.height = 12;
+                        pictogram.Add(icon);
+                        m_MapLayer.Add(pictogram);
+                        m_MapStops.Add((pictogram, s));
+                    }
+                }
+            }
+
+            Camera camera = Camera.main;
+            if (camera == null || m_MapLayer.panel == null)
+            {
+                return;
+            }
+
+            foreach ((VisualElement element, float3 at) in m_MapStops)
+            {
+                var world = new Vector3(at.x, Core.Terrain.MapSession.GroundHeight(at.x, at.z) + 3f, at.z);
+                Vector3 viewport = camera.WorldToViewportPoint(world);
+                bool visible = viewport.z > 0f && viewport.x > -0.05f && viewport.x < 1.05f && viewport.y > -0.05f && viewport.y < 1.05f;
+                element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+                if (!visible)
+                {
+                    continue;
+                }
+
+                Vector2 local = m_MapLayer.WorldToLocal(RuntimePanelUtils.CameraTransformWorldToPanel(m_MapLayer.panel, world, camera));
+                element.style.left = local.x - 10f;
+                element.style.top = local.y - 10f;
+            }
+        }
+
+        /// <summary>Where a screen position (origin bottom left) meets the ground.</summary>
+        static bool GroundAt(Vector2 screen, out float3 point)
+        {
+            point = default;
+            Camera camera = Camera.main;
+            if (camera == null)
+            {
+                return false;
+            }
+
+            Ray ray = camera.ScreenPointToRay(screen);
+            if (Core.Terrain.MapSession.HasMap && Core.Terrain.MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+            {
+                point = hit;
+                return true;
+            }
+
+            var ground = new Plane(Vector3.up, Vector3.zero);
+            if (!ground.Raycast(ray, out float distance))
+            {
+                return false;
+            }
+
+            point = ray.GetPoint(distance);
+            return true;
         }
 
         static float3 ViewCentre()

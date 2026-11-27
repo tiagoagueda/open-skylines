@@ -22,7 +22,14 @@ namespace OpenSkylines.Core.Setup
         /// <summary>The budget never runs out.</summary>
         UnlimitedMoney = 1 << 0,
 
-        /// <summary>Natural resources and materials never run out.</summary>
+        /// <summary>
+        /// Natural resources never run out or limit where they are worked:
+        /// every site reaches every deposit (aggregates, clay, ore, oil and
+        /// gas, forest, fish), so the raw materials they give can be made
+        /// anywhere the land use allows, and wells never lower the water
+        /// table. Money is the separate <see cref="UnlimitedMoney"/>; goods
+        /// are still made and bought. See docs/ECONOMY.md.
+        /// </summary>
         UnlimitedResources = 1 << 1,
 
         /// <summary>Govern the chosen municipality without winning an election.</summary>

@@ -42,6 +42,13 @@ are marked **Open**.
   lane and shoulder widths. The values come from the ruleset script.
 - When terrain gets in the way, the answer is grading the ground (layer 1,
   paid terraforming), a bridge, or a tunnel, not breaking the rule.
+- **Curves (#140):** a road curve tighter than its class's least radius for
+  its design speed (`RoadCurves`, from the ruleset's `min_curve_radius`) is
+  refused (`RoadPlan.Problem.TooTightCurve`) on rural roads, trunk roads and
+  motorways (classes not `urban`); urban streets keep tight corners, and
+  cars and buses slow on them to the advised speed for the radius. Roads
+  signed below their class's design speed are held to their own limit's
+  radius. Junction turns and roundabout rings are never refused.
 - Cheats or mods can bypass the limits.
 
 ### Who builds what (decided 19 November 2026)
@@ -482,8 +489,24 @@ Code: `Simulation/Utilities/BuildingConsumers.cs`, `Core/Utilities/Sanitation.cs
   Both rise within the hour and fade in two and three days; at the worst
   they cost 25 quality-of-life points each, 3 and 8 health points, and
   15 % of land value. Older saves load with the two levels at zero.
+- **Never connected is not an outage** (`Core/Utilities/Hookup.cs`,
+  `Simulation/Utilities/UnconnectedBuildings.cs`; tested in `HookupTests`).
+  After each solve every finished building records which of the
+  electricity grid, the water mains and the sewers have ever reached it
+  (`UtilityHookup`): any service but "not connected" counts, a trip, a rota
+  cut, a dry main or a sewer leading nowhere included, since those are
+  outages. A network counts once it reaches any building, so a town on
+  wells and cesspits is not nagged. Half a day after it was finished, a
+  building a network has never reached is **never connected**. One warning
+  (Utilities, "Buildings never connected") gathers those found since the
+  last, a day apart at most, each building reported once, and jumps to the
+  first; the **Never connected** map mode shows them as wide red discs
+  (amber when only the sewers are missing), the rest small: green on every
+  network, grey while new. Console `unconnected`. What reached it, what it
+  was warned of and when it was finished are saved with the building
+  (`zoning.buildings` version 2); older saves look at their buildings afresh.
 - Not yet: an outage does not stop a firm working (only its rent and value
-  drop), and nothing warns of a building never connected.
+  drop).
 
 ### Gas, fibre and district heating (24 November 2026)
 
@@ -692,6 +715,37 @@ Each building's `UtilityService` after the last solve is judged as for
 homes: power must be on (no grid within reach is a cut too), water is cut
 only for a building on the mains that gets none, and broadband is missing
 when slower than people expect that year.
+
+### Broadband draws offices and shops (27 November 2026)
+
+Where broadband is good, offices grow and settle; shops care less, homes
+barely (`Core/Utilities/BroadbandDemand.cs`, pure C#, tested in
+`BroadbandDemandTests`).
+
+- **Quality** of a link: its felt speed (a geostationary dish's lag counts
+  against it) against what people expect that year (`Telecom.ExpectedKbps`):
+  nothing 0, just enough 1000, ten times enough (a gigabit of fibre when 100
+  Mbit/s is expected) 1250 at most, in straight lines between. Before
+  anyone expects the web every place is enough.
+- **Sensitivity** of each use of floor area, thousandths: offices 800,
+  shops 400, industry 200, homes 100, farms 0. A mix (a zone, a building)
+  is weighed by share. The **factor** is 1000 at enough, falling to 1000
+  less the sensitivity with nothing (an office floor 200, a shop 600, a home
+  900), and a little above 1000 with the best (an office floor 1200).
+- **Developers** (`DevelopmentSystem`): each free plot's daily chance is
+  multiplied by the factor for its zone's uses (each use weighed by the
+  middle of its allowed share) at the broadband around it: the average felt
+  speed of the buildings in its 200 m square and the eight around
+  (`BroadbandMap`). Where no building around is served yet, or before the
+  first utility solve, nothing changes.
+- **Firms** looking for premises (`FirmSites.TryFindSite`) take the nearest
+  free site as weighed by its building's own link: (distance + 500 m) ×
+  1000 / factor, the factor from the building's business floor (homes left
+  out). An office passes over premises next door without broadband for
+  fibre a kilometre or so further.
+- Integer arithmetic throughout, from the last solve's `UtilityService`:
+  deterministic. Slow broadband also halves an office's output once it is
+  there (see "Outages at workplaces").
 
 ### Floods and sewage reaching traffic and people (21 November 2026)
 

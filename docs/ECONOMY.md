@@ -120,7 +120,9 @@ and the purchase shows as room for a local shop.
   household purchases made outside, compared with what a new firm would
   turn over. Producers whose goods pay at world prices are also founded for
   export, if a link exists. A firm only starts if job seekers (or
-  in-commuters) could staff it twice over, and only on a site zoning offers.
+  in-commuters) could staff it twice over, and only on a site zoning offers:
+  the nearest free one, weighed by its broadband (offices strongly, shops
+  less; see design/NETWORKS.md, "Broadband draws offices and shops").
   Incentives raise the chance.
 - **Grow** by a tenth when staffed, profitable (margin above 5 %) and selling
   out; **shrink** when losing money or overstocked, laying off the newest
@@ -137,6 +139,17 @@ and the purchase shows as room for a local shop.
   (`Firm.WorkPermille`, with the reason in `Firm.Hindered`); a shop or
   service at 0 is shut, so households shop elsewhere. When outages first
   shut firms, the player hears of it once, until every firm works again.
+- **Natural resources.** A quarry, clay pit, mine, oil and gas field,
+  forestry or fishery (`IndustryDef.Resource`) needs a site that reaches
+  its deposit; until the map's deposits feed the sites, none does.
+  **The unlimited-resources cheat** (`Cheats.UnlimitedResources`, decided
+  27 November 2026) covers natural resources only: every site reaches
+  every deposit (`EconomyWorld.UnlimitedResources`, `ResourceNeeded`, set
+  each tick from the game's setup, so loaded games keep it), and pumping
+  never lowers the groundwater table. When extraction uses deposits up,
+  they will not run down under the cheat either. Money is the separate
+  unlimited-money cheat; goods made from the resources (aggregates, logs,
+  ore) are still produced, shipped and bought as usual.
 
 ## Labour
 
@@ -271,12 +284,20 @@ Two toolbar buttons in the City group (UI/Economy/EconomyPanels.cs):
 
 The top bar's money figure is the municipal balance.
 
+The statistics window (see [UI.md](UI.md), "Statistics window") charts the
+budget's three years of `BudgetMonth` history and the economy's own monthly
+history, `EconomyWorld.History` (Core/Economy/EconomyHistory.cs): when each
+month closes, the firms open, residents working, workers commuting in, jobs
+open, people looking for work and what the month's imports cost are noted;
+the last 36 months are kept.
+
 ## Saves
 
 `EconomySaveSection` (`economy.world`, Simulation/Economy) writes the whole
 economy through `EconomyWorld.Write`: firms, regions, links, labour, goods
 figures, shipments on the way, the day's households and job seekers, and the
-budget with its history, loans and grants. Goods and industries are written
+budget with its history, loans and grants, and the monthly history (save
+version 2; a version 1 save opens with none). Goods and industries are written
 by id, so a save opens after a mod adds goods; a firm whose industry is gone
 stays closed. Stand-ins in use (the demo's households, sites, freight and
 links) are saved under their type name and come back on load; real systems

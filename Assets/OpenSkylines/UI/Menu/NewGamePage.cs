@@ -33,6 +33,7 @@ namespace OpenSkylines.UI
         readonly UserSettings m_Settings = UserSettings.Current;
         readonly GameSetup m_Setup;
         readonly Func<VisualElement> m_ModalHost;
+        readonly bool m_Editor;
 
         Source m_Source = Source.RealPlace;
         TabView m_SourceTabs;
@@ -44,6 +45,7 @@ namespace OpenSkylines.UI
         TextField m_PlaceName;
         Label m_PlaceSummary;
         bool m_IncludeWater = true, m_IncludeLandUse = true;
+        float m_RealCellSize = Core.Terrain.Import.GridSpacing.Default;
 
         // Generated.
         float m_GenWidth = 24_000f, m_GenLength = 16_000f;
@@ -59,17 +61,28 @@ namespace OpenSkylines.UI
 
         /// <param name="modalHost">Where to put the progress dialog (the whole screen).</param>
         /// <param name="scenarioId">A scenario to start with selected ("package/id"), or null for sandbox.</param>
-        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace, string scenarioId = null)
+        /// <param name="editor">
+        /// The start menu's Scenario editor: the same choices, but the city opens
+        /// in the scenario editor (a new scenario on the map, or an installed
+        /// scenario's rules, date and money without its locks and objectives).
+        /// </param>
+        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace, string scenarioId = null, bool editor = false)
         {
             m_ModalHost = modalHost;
+            m_Editor = editor;
             m_Setup = (m_Settings.LastSetup ?? new GameSetup()).Clone();
             m_Setup.Mode = string.IsNullOrEmpty(scenarioId) ? GameMode.Sandbox : GameMode.Scenario;
             m_Setup.ScenarioId = scenarioId ?? string.Empty;
             m_CellSize = MapCreation.CellSizes.Contains(m_Settings.LastCellSize) ? m_Settings.LastCellSize : 8f;
+            if (Core.Terrain.Import.GridSpacing.IsRealPlaceChoice(m_Settings.LastCellSize)) m_RealCellSize = m_Settings.LastCellSize;
             m_Source = startSource;
 
             Root = Ui.Box("os-col", "os-grow");
-            Root.Add(Ui.Text("New game", "os-h2"));
+            Root.Add(Ui.Text(editor ? "Scenario editor" : "New game", "os-h2"));
+            if (editor)
+            {
+                Root.Add(Ui.Text("Pick a map to make a new scenario on, or choose Scenario to start from an installed one's rules, date and money. The city opens in the editor, where terraforming and building are free. Saving writes a save game, not a scenario package.", "os-note"));
+            }
 
             var columns = Ui.Box("os-columns");
             Root.Add(columns);
@@ -86,7 +99,7 @@ namespace OpenSkylines.UI
             columns.Add(right);
 
             m_Error = Ui.Raw(string.Empty, "os-error", "os-grow");
-            m_Start = Ui.Button("Start", StartGame, "os-primary", "os-big");
+            m_Start = Ui.Button(editor ? "Open in the editor" : "Start", StartGame, "os-primary", "os-big");
             Root.Add(Ui.Box("os-footer").With(m_Error, m_Start));
 
             m_SourceTabs = Ui.TabView(new List<(Source, string)>
@@ -215,7 +228,8 @@ namespace OpenSkylines.UI
             body.Add(dataRow);
 
             m_PlaceSummary = Ui.Raw(string.Empty, "os-note");
-            body.Add(CellSizeChooser());
+            body.Add(RealGridChooser(() => Summarise()));
+            body.Add(Ui.Text("Grid spacing: a finer grid gives finer terraforming, road grading, zoning and shores, but the map takes four times the disk space and build time for each halving. Elevation data has a sample about every 30 m, so 4 m adds smoothness, not real detail.", "os-note"));
             body.Add(m_PlaceSummary);
 
             void Summarise()
@@ -230,6 +244,15 @@ namespace OpenSkylines.UI
                     m_Picker.Describe(),
                     m_Picker.AreaLatitude.ToString("0.0000", CultureInfo.InvariantCulture),
                     m_Picker.AreaLongitude.ToString("0.0000", CultureInfo.InvariantCulture));
+                float cell = Core.Terrain.Import.GridSpacing.ForRealPlace(m_RealCellSize, m_Picker.AreaWidth, m_Picker.AreaLength);
+                if (cell != m_RealCellSize)
+                {
+                    m_PlaceSummary.text += " " + Translations.T("Too large for a {0} m grid; it will be built at {1} m.", m_RealCellSize, cell);
+                }
+
+                m_PlaceSummary.text += " " + Translations.T("{0} m grid: {1} million height samples, about {2} MB on disk.", cell,
+                    (Core.Terrain.Import.GridSpacing.Samples(m_Picker.AreaWidth, m_Picker.AreaLength, cell) / 1e6).ToString("0.#", CultureInfo.InvariantCulture),
+                    Core.Terrain.Import.GridSpacing.EstimatedMegabytes(m_Picker.AreaWidth, m_Picker.AreaLength, cell).ToString("0", CultureInfo.InvariantCulture));
             }
 
             m_Picker.AreaChanged += Summarise;
@@ -251,6 +274,21 @@ namespace OpenSkylines.UI
             length = (float)Math.Abs(bounds[1] - bounds[0]) * (float)perDegree.x;
             width = Mathf.Clamp(width * 1.1f, 2_000f, 40_000f);
             length = Mathf.Clamp(length * 1.1f, 2_000f, 40_000f);
+        }
+
+        /// <summary>The grid spacing for a real place: only what the elevation data supports (see GridSpacing).</summary>
+        VisualElement RealGridChooser(Action changed)
+        {
+            var options = Core.Terrain.Import.GridSpacing.RealPlaceChoices.Select(s => (s, s.ToString(CultureInfo.InvariantCulture) + " m")).ToList();
+            VisualElement chooser = Ui.Segmented(options, () => m_RealCellSize, v =>
+            {
+                m_RealCellSize = v;
+                m_Settings.LastCellSize = v;
+                changed?.Invoke();
+            });
+            var row = Ui.Box("os-row").With(Ui.Text("Grid spacing", "os-dim"), Ui.Box("os-gap"), chooser);
+            row.tooltip = Translations.T("Distance between height samples. 8 m suits most maps; 4 m is finer but limited to smaller maps; 16 m is lighter for very large ones.");
+            return row;
         }
 
         VisualElement CellSizeChooser()
@@ -455,10 +493,10 @@ namespace OpenSkylines.UI
             side.Add(Ui.Text("Country and local rules (election terms, taxes, land-use classes) are Lua rulesets from packages.", "os-note"));
 
             int community = (m_Setup.EnabledMods ?? new string[0]).Length;
-            side.Add(Ui.Text("MODS", "os-h3"));
+            side.Add(Ui.Text("CONTENT", "os-h3"));
             side.Add(Ui.Raw(community == 0
-                ? Translations.T("Only the game's own packages. Switch community packages on in Mods.")
-                : Translations.T("{0} community packages switched on (see Mods).", community), "os-note"));
+                ? Translations.T("Only the game's own packages. Switch community packages on in Content.")
+                : Translations.T("{0} community packages switched on (see Content).", community), "os-note"));
 
             side.Add(Ui.Text("START DATE", "os-h3"));
             long sandboxStart = m_Setup.StartCalendarMs;
@@ -630,6 +668,11 @@ namespace OpenSkylines.UI
             {
                 setup.ScenarioId = string.Empty;
             }
+            else if (m_Editor)
+            {
+                // The editor opens a scenario without starting it, so its ruleset comes from here.
+                setup.RulesetId = SelectedScenario.RulesetId;
+            }
 
             if (!m_Settings.ShowCheats)
             {
@@ -677,7 +720,7 @@ namespace OpenSkylines.UI
         void Launch(GameSetup setup, TerrainMap map, string name, string folder = null)
         {
             var errors = new List<string>();
-            if (!GameFlow.StartGame(setup, map, name, errors, folder))
+            if (!GameFlow.StartGame(setup, map, name, errors, folder, m_Editor))
             {
                 m_Error.text = Translations.T("Could not start: {0}", string.Join(" ", errors));
             }
@@ -686,7 +729,9 @@ namespace OpenSkylines.UI
         void StartRealPlace(GameSetup setup)
         {
             var job = new MapCreation.RealPlaceJob(m_PlaceName.value, m_Picker.AreaLatitude, m_Picker.AreaLongitude,
-                m_Picker.AreaWidth, m_Picker.AreaLength, m_CellSize, m_IncludeWater, m_IncludeLandUse);
+                m_Picker.AreaWidth, m_Picker.AreaLength,
+                Core.Terrain.Import.GridSpacing.ForRealPlace(m_RealCellSize, m_Picker.AreaWidth, m_Picker.AreaLength),
+                m_IncludeWater, m_IncludeLandUse);
             if (job.Done && job.Error == null)
             {
                 Launch(setup, job.Open(out string name), name, job.OutputFolder);

@@ -227,6 +227,13 @@ namespace OpenSkylines.UI
         TimetableRural,
         SystemMedia,
         Automatic,
+        Team,
+        Appoint,
+        Dismiss,
+        Resign,
+        Delegate,
+        RunByGame,
+        Vacant,
     }
 
     /// <summary>
@@ -449,6 +456,13 @@ namespace OpenSkylines.UI
             [IconKind.TimetableRural] = "tractor",
             [IconKind.SystemMedia] = "headphones",
             [IconKind.Automatic] = "sparkles",
+            [IconKind.Team] = "network",
+            [IconKind.Appoint] = "user-plus",
+            [IconKind.Dismiss] = "user-x",
+            [IconKind.Resign] = "log-out",
+            [IconKind.Delegate] = "key-round",
+            [IconKind.RunByGame] = "bot",
+            [IconKind.Vacant] = "circle-dashed",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

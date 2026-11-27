@@ -173,6 +173,31 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void AMotorwayCurveTighterThanItsDesignSpeedAllowsIsRefusedAStreetCornerIsNot()
+        {
+            Open(20f, 0f);
+            CrossSection motorway = RoadPresets.Get(RoadPresets.Motorway);
+
+            // A quarter turn in 120 m (about 80 m radius) is far under a motorway's ~700 m.
+            Bezier3 tight = Bezier3.FromQuadratic(new float3(0, 0, 0), new float3(80, 0, 0), new float3(80, 0, 80));
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, tight, motorway, RoadVerticalMode.FollowTerrain, TerraformContext.ScenarioEditor);
+            Assert.That(plan.Issue, Is.EqualTo(RoadPlan.Problem.TooTightCurve));
+            Assert.That(plan.Railway, Is.False);
+            Assert.That(plan.LeastRadius, Is.EqualTo(RoadCurves.MinRadius(RoadClass.Motorway)));
+
+            // A straight motorway is fine.
+            Assert.That(RoadNetworkEditor.Plan(Em, Bezier3.Line(new float3(0, 0, 0), new float3(200, 0, 0)), motorway,
+                RoadVerticalMode.FollowTerrain, TerraformContext.ScenarioEditor).Issue, Is.Not.EqualTo(RoadPlan.Problem.TooTightCurve));
+
+            // A local street takes a 15 m corner, with traffic advised slower than its design speed.
+            Bezier3 corner = Bezier3.FromQuadratic(new float3(0, 0, 0), new float3(15, 0, 0), new float3(15, 0, 15));
+            RoadPlan street = RoadNetworkEditor.Plan(Em, corner, RoadPresets.Get(RoadPresets.LocalStreet), RoadVerticalMode.FollowTerrain,
+                TerraformContext.ScenarioEditor);
+            Assert.That(street.Issue, Is.Not.EqualTo(RoadPlan.Problem.TooTightCurve));
+            Assert.That(street.AdvisedSpeedKmh, Is.LessThan(RoadCurves.DesignSpeedKmh(RoadClass.Local)));
+        }
+
+        [Test]
         public void AConstantSlopeSteeperThanTheLimitIsRefused()
         {
             Open(20f, 40f);

@@ -25,10 +25,12 @@ by default.
 | Light, sky, fog, lightning, shader globals | `Presentation/Sky/SkyPresenter.cs` |
 | Street lamps | `Presentation/Sky/StreetLampPresenter.cs`, `Resources/Shaders/LampGlow.shader` |
 | Rain and snow | `Presentation/Sky/WeatherParticles.cs`, `Resources/Shaders/Precipitation.shader` |
+| Star sphere, star field, the moon's lit side; the cloud layer | `Core/Sky/NightSky.cs`, `Core/Sky/CloudLayer.cs` |
+| Stars, the moon's disc, cloud shadows | `Presentation/Sky/SkyLayersPresenter.cs`, `Resources/Shaders/Stars.shader`, `Moon.shader` |
 | Seasons, snow and wet ground on the terrain | `Resources/Shaders/Terrain.shader` |
 
 Everything in `Core/Sky/*.cs` is plain C# and runs in the .NET tests
-(`SkyTests`).
+(`SkyTests`, `NightSkyTests`).
 
 ## Time and place
 
@@ -137,6 +139,35 @@ fog density comes from the visibility (3.912 / visibility, so 30 km on a
 clear day is a light haze at 1:1 scale). Lightning flashes light the scene in
 storms and raise `SkyPresenter.LightningFlashed` for thunder.
 
+`SkyLayersPresenter` draws what the procedural skybox does not, all on the
+far plane just after the skybox so the city hides them:
+
+- **Stars**: 3000 fixed random stars down to magnitude 5.5, the same on every
+  map, about three times more per magnitude fainter, white, bluish or orange.
+  `NightSky.EquatorialToWorld` turns the sphere for the map's latitude and the
+  local sidereal time, so the pole star stands due north at the latitude's
+  height and the sky wheels once a sidereal day. They come out as the sun goes
+  from 3° to 14° below the horizon (`NightSky.StarVisibility`), dim in haze
+  and near the horizon, vanish in fog, and twinkle a little. Each is a few
+  pixels wide whatever the zoom.
+- **The moon's disc** where `Astronomy.Moon` puts it, drawn about three times
+  its real size (0.75° radius) so it reads on screen. It is lit as a half
+  sphere by the sun's direction in the disc's frame
+  (`NightSky.MoonSunInDiscFrame`), which gives both the phase and which side
+  is lit (the right side of an evening crescent seen from the north), with
+  darker seas and a faint earthshine at night. It shows pale by day. The
+  skybox's own sun disc is switched off once the light has gone over to the
+  moon.
+- **Cloud shadows**: `CloudLayer` is a tiling noise field cut at the quantile
+  that covers exactly the weather's cloud fraction, drifting downwind at
+  twice the ground wind (real seconds). It becomes the main light's cookie
+  (6 km tile), so URP Lit buildings and props and the terrain get the
+  shadows. They are darkest (60 % of the sun blocked) under broken cloud and
+  fade out towards overcast, which is already evenly dim, and towards a clear
+  sky, where the cookie is removed. The same layer, seen overhead at 1.5 km,
+  hides stars and the moon where it covers the sky (globals `_OsCloudTex`,
+  `_OsCloudMap`, `_OsCloudActive`). The water does not take the cookie yet.
+
 Street lamps stand along every road at the pavement edge, 8 m high, every
 32 m staggered from side to side, and switch on at dusk like photocells,
 earlier under heavy cloud or fog. Rain falls as streaks and snow as flakes
@@ -161,13 +192,14 @@ of the city's: the sun and moon from `SkySession.SkyAt` at the chosen time,
 the weather from `WeatherModel.Preview` (the forced-weather numbers on a copy
 of the hour, with wet streets or lying snow to match). Everything that reads
 `SkyPresenter.Sky`, `ShownWeather` and `StreetLights` (rain and snow, street
-lamps) and the shader globals follow. It is a preview only: the clock and
+lamps, stars, the moon and cloud shadows) and the shader globals follow. It is a preview only: the clock and
 `WeatherNow` are untouched, and closing photo mode shows the city's sky again
 at once. See [CAMERA.md](CAMERA.md#photo-mode).
 
 ## Still to do
 
-- Stars and a drawn moon disc; volumetric or layered clouds and their shadows.
+- Volumetric or layered clouds drawn in the sky (their shadows and the stars
+  they hide already follow `CloudLayer`); cloud shadows on the water.
 - Per-map climate files and more stations; a real time-zone table.
 - Trees and fields changing with the seasons (with vegetation, M6).
 - Storm surge, floods and wildfire weather hooks (M9 disasters).

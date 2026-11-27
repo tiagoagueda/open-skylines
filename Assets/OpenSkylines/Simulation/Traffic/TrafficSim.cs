@@ -834,7 +834,7 @@ namespace OpenSkylines.Simulation.Traffic
             agent.OnLastStep ? agent.Route.EndOffset : m_Network.LengthOf(agent.CurrentStep.Traversable);
 
         float FreeSpeed(TrafficAgent agent, int trav) =>
-            math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode)) * WeatherSpeedOf(agent.Mode));
+            math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode, agent.Profile.IsHeavy(agent.Mode))) * WeatherSpeedOf(agent.Mode));
 
         /// <summary>
         /// How much of its free speed the weather leaves a mode: all of the loss for
@@ -1284,7 +1284,13 @@ namespace OpenSkylines.Simulation.Traffic
                     (int stage, SignalPhase phase, int ticksLeft) = node.Signals.StateAt(Tick);
                     if (phase != SignalPhase.Green || !node.Signals.Allows(stage, turn.Id, out bool isProtected))
                     {
-                        return WaitReason.Signal;
+                        WaitReason onRed = TurnOnRed(agent, node, turn, waiting, stage, phase == SignalPhase.Green);
+                        if (onRed != WaitReason.None)
+                        {
+                            return onRed;
+                        }
+
+                        break; // turning on red, as any other movement, still waits for a clear junction and room
                     }
 
                     if (walking && ticksLeft < turn.Length / agent.Profile.MaxSpeed / Dt)
@@ -1445,6 +1451,60 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             return roomLeft;
+        }
+
+        /// <summary>
+        /// Turning on red (the ruleset's <c>turn_on_red</c>, or a sign at the junction): a road
+        /// vehicle facing red may turn to the near side once it has stopped at the line for
+        /// <see cref="StopTicks"/>, and then gives way to everyone the signal lets go, people
+        /// crossing included: those waiting at the junction and vehicles about to reach it.
+        /// <see cref="WaitReason.None"/> when it may go (the usual conflict and room checks
+        /// still apply), else why it waits.
+        /// </summary>
+        WaitReason TurnOnRed(TrafficAgent agent, Intersection node, Turn turn, List<int> waiting, int stage, bool green)
+        {
+            if (agent.Mode == TravelMode.Tram || agent.Mode == TravelMode.Train || !m_Network.MayTurnOnRed(node, turn))
+            {
+                return WaitReason.Signal;
+            }
+
+            if (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)StopTicks)
+            {
+                return WaitReason.Signal;
+            }
+
+            // In amber and all-red nobody is let go, so only those already in the junction (the conflict check) matter.
+            if (green && (YieldsTo(agent, turn, waiting, other => node.Signals.Allows(stage, other.RequestedTurn, out _)) ||
+                          GreenTrafficComing(node, turn, stage)))
+            {
+                return WaitReason.GiveWay;
+            }
+
+            return WaitReason.None;
+        }
+
+        /// <summary>
+        /// Whether a vehicle on a lane the signal shows green to will reach the node within
+        /// <see cref="RoundaboutCriticalGap"/> and take a turn that conflicts with ours.
+        /// </summary>
+        bool GreenTrafficComing(Intersection node, Turn turn, int stage)
+        {
+            foreach (int id in node.Turns)
+            {
+                Turn other = m_Network.Turns[id];
+                if (other.IsWalking || !turn.ConflictsWith(id) || !node.Signals.Allows(stage, id, out _))
+                {
+                    continue;
+                }
+
+                int lane = other.FromLane;
+                if (ApproachingWithin(m_Network.LaneTraversable(lane), m_Network.Lanes[lane].Length, 0f, id))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>Whether a lane is on the major road of a priority junction (neither stop nor yield sign).</summary>

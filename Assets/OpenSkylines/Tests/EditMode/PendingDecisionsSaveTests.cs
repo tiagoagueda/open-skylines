@@ -99,6 +99,13 @@ namespace OpenSkylines.Tests
             Assert.That(RulesStateAccess.TaxRateBp(em, "property_residential", 40), Is.EqualTo(55));
             CollectionAssert.AreEqual(RulesBytes(Em), RulesBytes(em), "a loaded game saves the same rule state");
 
+            // #86: a lost game not yet answered is asked again after a load; once the player plays on, it stays so.
+            Assert.That(RulesStateAccess.State(em).PlayingOn, Is.False);
+            Apply(new PlayOnAfterScenarioCommand(UnlockMode.AllUnlocked));
+            Restore(em, Capture(Em, new RulesSaveSection()), new RulesSaveSection());
+            Assert.That(RulesStateAccess.State(em).PlayingOn, Is.True);
+            Assert.That(RulesStateAccess.State(em).Mode, Is.EqualTo(UnlockMode.AllUnlocked));
+
             // A save from before rule state was saved: no singleton, everything open, as it was then.
             chunks.RemoveAll(c => c.Id == "rules.state");
             Restore(em, chunks, new RulesSaveSection());

@@ -610,6 +610,97 @@ namespace OpenSkylines.Simulation.Transport
             sim.Pathfinder.Find(line.Travel, line.Profile.MaxSpeed, fromLane, fromAlong, toLane, toAlong, null, line.Profile.LaneFilter) != null ||
             (line.OffWire != null && sim.Pathfinder.Find(line.Travel, line.OffWire.MaxSpeed, fromLane, fromAlong, toLane, toAlong, null, line.OffWire.LaneFilter) != null);
 
+        /// <summary>
+        /// The way a line's vehicles go round it, stop to stop along the lanes
+        /// and track they would take, for drawing the line on the map. A leg
+        /// that does not route (or before traffic exists) is a straight line
+        /// between its stops. Not for the simulation: it plans each leg afresh.
+        /// </summary>
+        public List<float3> RoutePath(Line line)
+        {
+            var points = new List<float3>();
+            int n = line?.Round.Count ?? 0;
+            if (n == 0)
+            {
+                return points;
+            }
+
+            for (int i = 0; i < n; i++)
+            {
+                Point from = line.Round[i];
+                Point to = line.Round[(i + 1) % n];
+                if (n == 1)
+                {
+                    points.Add(new float3(from.Position.x, 0f, from.Position.y));
+                    break;
+                }
+
+                Route route = LegRoute(line, from, to);
+                if (route == null || route.Steps.Count == 0)
+                {
+                    points.Add(new float3(from.Position.x, 0f, from.Position.y));
+                    points.Add(new float3(to.Position.x, 0f, to.Position.y));
+                    continue;
+                }
+
+                TrafficNetwork network = m_Sim.Network;
+                for (int s = 0; s < route.Steps.Count; s++)
+                {
+                    Polyline path = network.PathOf(route.Steps[s].Traversable);
+                    float a = s == 0 ? route.StartOffset : 0f;
+                    float b = s == route.Steps.Count - 1 ? route.EndOffset : path.Length;
+                    AppendPart(points, path, math.clamp(a, 0f, path.Length), math.clamp(b, 0f, path.Length));
+                }
+            }
+
+            return points;
+        }
+
+        Route LegRoute(Line line, Point from, Point to)
+        {
+            if (m_Sim == null || from.Candidates == null || to.Candidates == null)
+            {
+                return null;
+            }
+
+            // The first pair that routes, on the line's profile or (a trolleybus) on its battery.
+            foreach ((int lane, float along) s in from.Candidates)
+            {
+                foreach ((int lane, float along) q in to.Candidates)
+                {
+                    Route r = m_Sim.Pathfinder.Find(line.Travel, line.Profile.MaxSpeed, s.lane, s.along, q.lane, q.along, null, line.Profile.LaneFilter);
+                    if (r == null && line.OffWire != null)
+                    {
+                        r = m_Sim.Pathfinder.Find(line.Travel, line.OffWire.MaxSpeed, s.lane, s.along, q.lane, q.along, null, line.OffWire.LaneFilter);
+                    }
+
+                    if (r != null)
+                    {
+                        return r;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Adds the part of a path from <paramref name="a"/> to <paramref name="b"/> metres along it.</summary>
+        static void AppendPart(List<float3> points, Polyline path, float a, float b)
+        {
+            points.Add(path.PointAt(a));
+            float along = 0f;
+            for (int k = 1; k < path.PointCount; k++)
+            {
+                along += math.distance(path[k - 1], path[k]);
+                if (along > a && along < b)
+                {
+                    points.Add(path[k]);
+                }
+            }
+
+            points.Add(path.PointAt(b));
+        }
+
         static Line Build(LaneLocator locator, BusLineInput input)
         {
             var def = new TransitLine
@@ -1442,7 +1533,7 @@ namespace OpenSkylines.Simulation.Transport
             {
                 m_Finished.Add((r, false, tick));
                 Stats.RidersStranded++;
-                Book.Modes.GaveUp += 1;
+                Book.Modes.GaveUp += Book.TripsPerRider; // the mode split counts real trips, not riders
             }
         }
 

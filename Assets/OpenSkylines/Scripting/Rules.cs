@@ -82,6 +82,8 @@ namespace OpenSkylines.Scripting
             Core.Transit.TransitRules.Current = ruleset?.Transit;
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
+            Core.Roads.RoadSpeedRules.Current = ruleset == null ? null : RoadSpeedRulesOf(ruleset);
+            Core.Roads.RoadCurves.Set(ruleset == null ? null : RoadCurvesOf(ruleset));
             Core.Roads.Bridges.BridgeRules.Current = ruleset?.Bridges;
             Core.Traffic.TrafficPriorityRules.Current = ruleset == null ? null : TrafficPriorityRulesOf(ruleset);
         }
@@ -101,8 +103,14 @@ namespace OpenSkylines.Scripting
                 JunctionPriority.FirstToArrive => Core.Traffic.PriorityRule.FirstCome,
                 _ => Core.Traffic.PriorityRule.YieldToRight,
             };
+            Core.Traffic.TurnOnRedRule turnOnRed = traffic.TurnOnRed switch
+            {
+                TurnOnRed.KerbSideAfterStop => Core.Traffic.TurnOnRedRule.NearSideAfterStop,
+                TurnOnRed.WhereSigned => Core.Traffic.TurnOnRedRule.WhereSigned,
+                _ => Core.Traffic.TurnOnRedRule.Never,
+            };
             return new Core.Traffic.TrafficPriorityRules(junction, traffic.RoundaboutPriority == RoundaboutPriority.Circulating,
-                traffic.PedestrianPriorityAtCrossings);
+                traffic.PedestrianPriorityAtCrossings, turnOnRed);
         }
 
         /// <summary>
@@ -114,6 +122,38 @@ namespace OpenSkylines.Scripting
             string wanted = roadClass.ToString();
             RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
             return rule == null ? ((float, float)?)null : (rule.MaxGradeBp / 10_000f, rule.MinClearanceCm / 100f);
+        };
+
+        /// <summary>
+        /// Speed limits per kind of road, for everyone and for heavy goods vehicles
+        /// and buses, from the ruleset's road classes that name a <c>game_class</c>
+        /// (the first class naming a kind wins).
+        /// </summary>
+        public static Core.Roads.RoadSpeedRules RoadSpeedRulesOf(Ruleset ruleset) => Core.Roads.RoadSpeedRules.From(roadClass =>
+        {
+            string wanted = roadClass.ToString();
+            RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
+            return rule == null ? ((int, int)?)null : (rule.SpeedLimitKmh, rule.HeavySpeedLimitKmh);
+        });
+
+        /// <summary>
+        /// Design speed and least curve radius per kind of road, from the ruleset's
+        /// road classes that name a <c>game_class</c> (the first wins). The radius
+        /// is a hard limit for classes that are not <c>urban</c>; urban streets may
+        /// curve tighter at a lower advised speed. A class without a radius takes
+        /// the standard one for its design speed.
+        /// </summary>
+        public static Func<Core.Roads.Lanes.RoadClass, (float designKmh, float radius, bool strict)?> RoadCurvesOf(Ruleset ruleset) => roadClass =>
+        {
+            string wanted = roadClass.ToString();
+            RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
+            if (rule == null)
+            {
+                return null;
+            }
+
+            float radius = rule.MinCurveRadiusCm > 0 ? rule.MinCurveRadiusCm / 100f : Core.Roads.RoadCurves.RadiusFor(rule.DesignSpeedKmh);
+            return ((float)rule.DesignSpeedKmh, radius, !rule.Urban);
         };
 
         /// <summary>
@@ -222,6 +262,7 @@ namespace OpenSkylines.Scripting
             Core.Transit.TransitRules.Current = null;
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
+            Core.Roads.RoadSpeedRules.Current = null;
             Core.Traffic.TrafficPriorityRules.Current = null;
         }
 
@@ -292,9 +333,11 @@ namespace OpenSkylines.Scripting
             }
 
             EntityManager em = EntityManager;
-            if (!RulesStateAccess.TryGet(em, out _) || RulesStateAccess.State(em).Outcome != ScenarioOutcome.Running)
+            if (!RulesStateAccess.TryGet(em, out _) || ScenarioEnd.ShouldAsk(RulesStateAccess.State(em).Outcome, RulesStateAccess.State(em).PlayingOn))
             {
-                // Not begun yet (the begin command is still queued), or already won or lost.
+                // Not begun yet (the begin command is still queued), or won or lost and the
+                // player not yet asked whether to keep playing. Once they keep playing, unlock
+                // rules (still locked ones, when the scenario's rules stay) and hooks run again.
                 return;
             }
 

@@ -47,6 +47,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<OverheadWirePresenter>(city);
             AddIfMissing<LevelCrossingPresenter>(city);
             AddIfMissing<TrafficPresenter>(city);
+            AddIfMissing<TrafficFlowView>(city);
             AddIfMissing<RailSignalPresenter>(city);
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);
@@ -67,6 +68,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<SkyPresenter>(city);
             AddIfMissing<StreetLampPresenter>(city);
             AddIfMissing<WeatherParticles>(city);
+            AddIfMissing<SkyLayersPresenter>(city);
             AddIfMissing<CameraBookmarks>(city);
             AddIfMissing<ScreenshotKey>(city);
         }

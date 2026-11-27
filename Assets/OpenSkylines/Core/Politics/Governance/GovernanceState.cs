@@ -539,6 +539,37 @@ namespace OpenSkylines.Core.Politics
             return GovernanceResult.Done;
         }
 
+        // ---- what an actor may do, for the team panel (the same checks as above, without acting) ----
+
+        /// <summary>True when <paramref name="actor"/> may fill a seat of <paramref name="officeId"/> now: it is appointed, has a free seat, and the actor runs its appointer with <c>team.appoint</c>. A vote may still be needed.</summary>
+        public bool CanAppoint(int actor, string officeId)
+        {
+            OfficeDefinition o = Definition.Office(officeId);
+            return o != null && o.Filling == OfficeFilling.Appointment && HoldersOf(officeId).Count < o.MaxHolders &&
+                   ActsAs(actor, o.AppointedBy) && Allows(actor, Permissions.TeamAppoint);
+        }
+
+        /// <summary>True when <paramref name="actor"/> may remove holders of <paramref name="officeId"/> (an ex officio office: never, its source's holders are removed there).</summary>
+        public bool CanDismiss(int actor, string officeId)
+        {
+            OfficeDefinition o = Definition.Office(officeId);
+            return o != null && o.Filling != OfficeFilling.ExOfficio && MayDismiss(actor, o) && Allows(actor, Permissions.TeamDismiss);
+        }
+
+        /// <summary>True when <paramref name="actor"/> may change what the holders of <paramref name="officeId"/> are given.</summary>
+        public bool CanDelegate(int actor, string officeId)
+        {
+            OfficeDefinition o = Definition.Office(officeId);
+            return o != null && o.Delegated && ActsAs(actor, o.AppointedBy) && Allows(actor, Permissions.TeamDelegate);
+        }
+
+        /// <summary>True when <paramref name="player"/>, a person, may hold <paramref name="officeId"/> (it is playable, or playable in god mode and they are its player).</summary>
+        public bool IsPlayableBy(string officeId, int player)
+        {
+            OfficeDefinition o = Definition.Office(officeId);
+            return o != null && Playable(o, player);
+        }
+
         bool Playable(OfficeDefinition o, int player) =>
             o.Playable == Playability.Yes || (o.Playable == Playability.GodMode && player == GodModePlayer);
 

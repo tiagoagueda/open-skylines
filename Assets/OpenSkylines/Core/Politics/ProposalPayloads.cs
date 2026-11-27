@@ -83,7 +83,7 @@ namespace OpenSkylines.Core.Politics
             Func<BinaryReader, object> reader = Reader(id);
             if (reader == null)
             {
-                warning = $"A proposal's saved decision '{id}' is not known to this game (a mod that was removed?); it is carried out from its effect, if it has one.";
+                warning = $"A proposal's saved decision '{id}' is not known to this game (a package that was removed?); it is carried out from its effect, if it has one.";
                 return null;
             }
 

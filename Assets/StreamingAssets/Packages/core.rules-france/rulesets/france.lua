@@ -1,14 +1,21 @@
--- France: local government of a commune, a first version. It sets the
--- elections, what needs the conseil municipal, the local taxes, who runs
--- which service and network, and the government hierarchy
--- (governance/france.lua). The road code, land-use zones and building
--- costs are not written yet: the game's defaults apply until they are.
+-- France: local government of a commune as French law has it (2026),
+-- simplified only where the game does not model the thing yet. It sets the
+-- elections, what needs the conseil municipal, the local taxes, the debt
+-- rule, the PLU zones, costs, who runs which service and network, the road
+-- code, and the government hierarchy (governance/france.lua). Money matters
+-- the ruleset leaves to the economy (DGF, grants, bank terms, SMIC) are in
+-- economy/fiscal.lua in this package.
 --
 --   Code électoral, L252 to L262   municipal elections (list vote, majority bonus)
 --   CGCT L2121-2                   size of the conseil municipal
 --   CGCT L2121-29, L2122-22        what the council decides, what it may delegate to the maire
 --   CGCT LO1112-1                  local referendum
+--   CGCT L1612-2, L1612-4          budget by 15 April; the "règle d'or" (balanced budget, loans only for investment)
 --   Code général des impôts 1639 A  the council votes the local tax rates each year
+--   CGI 1636 B septies             rate caps: 2.5 times the national average
+--   Code de l'urbanisme R151-17 to R151-25   PLU zones U, AU, A and N
+--   Code de la route R413-2 to R413-8, R415-5, R415-10, R234-1   speed limits, priorities, alcohol
+--   SETRA ARP (1994), ICTAAL (2000)  road design: radii and grades
 --
 -- Units: rates are fractions, money in euros. Format: docs/RULESETS.md.
 
@@ -46,10 +53,15 @@ return {
 
   -- Elections ------------------------------------------------------------
   -- Municipales every six years (last held 15 and 22 March 2026), on
-  -- Sundays in March. Since 2026 every commune votes for lists. The list
-  -- that wins gets half the seats as a bonus and shares the rest
-  -- proportionally; the game does not model the bonus yet, so seats are
-  -- shared by D'Hondt (the highest average the law uses for the rest).
+  -- Sundays in March. Since 2026 every commune votes for lists (loi
+  -- 2025-444 brought communes under 1 000 inhabitants into the list vote).
+  -- The prime majoritaire (L262): the list in first place takes half the
+  -- seats, rounded up when there are more than four; the rest go by the
+  -- highest average (D'Hondt) to every list with 5 % of the votes cast, the
+  -- winner included. In France the bonus needs an absolute majority in the
+  -- first round or the most votes in the second; the game holds one round,
+  -- so the list in first place always takes it. (Paris, Lyon and Marseille
+  -- have had a 25 % bonus since the 2025 PLM reform; not modelled.)
   elections = {
     term_years = 6,
     cycle_year = 2026,
@@ -58,9 +70,11 @@ return {
     -- The council elects the maire from its members: the head of the winning list.
     mayor_from = "conseil_municipal",
     bodies = {
-      -- A tie for the last seat goes to the list with the oldest average age,
-      -- which the game does not know; it draws lots instead.
-      { id = "conseil_municipal", name = "Conseil municipal", method = "dhondt", tie_break = "lot",
+      -- A tie for the last seat goes to the list with more votes (L262).
+      -- Lists level in first place for the bonus are settled by the game's
+      -- seeded draw (the law: the oldest average age, which the game does not know).
+      { id = "conseil_municipal", name = "Conseil municipal", method = "dhondt", tie_break = "more_votes",
+        threshold = 0.05, majority_bonus = 0.5,
         seats = council_seats },
     },
   },
@@ -92,20 +106,126 @@ return {
   },
 
   -- Taxes ------------------------------------------------------------------
-  -- The commune votes the taxe foncière rates; the rates here apply to the
-  -- game's assessed value (about twice the French "valeur locative" base,
-  -- so they are half the voted rates).
+  -- The commune votes the taxe foncière rates (since 2021 it also takes the
+  -- département's share) and, unless its intercommunalité levies it, the
+  -- CFE on business premises. The taxe d'habitation now falls only on
+  -- second homes, which the game does not tell apart. The rates here apply
+  -- to the game's assessed value, not the French "valeur locative", so they
+  -- are scaled to give a typical bill: the default is about the national
+  -- average and the ceiling is 2.5 times it (CGI 1636 B septies).
+  -- The ids carry the game's property scopes: "business" taxes only
+  -- business premises, "rural" only farmland, "transfer" is left to the
+  -- housing market.
   taxes = {
     { id = "tfpb", name = "Taxe foncière, built property", base = "assessed_value",
-      default_rate = 0.0045, min_rate = 0, max_rate = 0.012 },
-    { id = "tfpnb", name = "Taxe foncière, land", base = "assessed_value",
-      default_rate = 0.002, min_rate = 0, max_rate = 0.006 },
-    { id = "dmto", name = "Droits de mutation", base = "sale_price", period = "transaction",
-      set_by = "state", default_rate = 0.012, municipal_share = 1 },   -- the commune's share of the transfer taxes
+      default_rate = 0.0045, min_rate = 0, max_rate = 0.0112 },
+    { id = "tfpnb_rural", name = "Taxe foncière, land", base = "assessed_value",
+      default_rate = 0.002, min_rate = 0, max_rate = 0.005 },
+    { id = "cfe_business", name = "Cotisation foncière des entreprises", base = "assessed_value",
+      default_rate = 0.003, min_rate = 0, max_rate = 0.0075 },
+    -- TEOM: the waste collection tax, on the taxe foncière base. It may
+    -- only pay for the service (CGI 1520), so it stays small.
+    { id = "teom", name = "Taxe d'enlèvement des ordures ménagères", base = "assessed_value",
+      default_rate = 0.001, min_rate = 0, max_rate = 0.002 },
+    -- The commune's share of the transfer taxes: the taxe additionnelle of
+    -- 1.2 % (CGI 1584); the département takes its own 4.5 to 5 % besides.
+    { id = "dmto_transfer", name = "Droits de mutation", base = "sale_price", period = "transaction",
+      set_by = "state", default_rate = 0.012, municipal_share = 1 },
     { id = "is", name = "Impôt sur les sociétés", base = "taxable_profit",
       set_by = "state", default_rate = 0.25 },
     { id = "tva", name = "TVA", base = "sale_price", period = "transaction",
       set_by = "state", default_rate = 0.20 },
+  },
+
+  -- Debt -------------------------------------------------------------------
+  -- French law sets no debt ceiling. The règle d'or (CGCT L1612-4) instead:
+  -- the operating budget must balance, loans may pay only for investment,
+  -- and repayments must come from the commune's own resources. The State
+  -- watches the capacité de désendettement (debt over gross savings): 12
+  -- years is the alert line for communes (loi 2018-32, art. 29). With gross
+  -- savings at about 15 % of revenue, that is 1.8 times a year's revenue.
+  -- (The game does not yet split operating and investment spending, so the
+  -- règle d'or itself is not enforced.)
+  debt = { revenue_multiple = 1.8, years = 3 },
+
+  -- Land-use plan (PLU) zones ---------------------------------------------
+  -- The four kinds of zone of a plan local d'urbanisme (Code de
+  -- l'urbanisme, R151-17 to R151-25): U (urban), AU (to be urbanised: 1AU
+  -- open now, 2AU only after the plan changes), A (farmland) and N (natural
+  -- and forest). Each commune writes its own règlement; the heights,
+  -- coverage (emprise au sol) and setbacks here are typical. The loi ALUR
+  -- (2014) abolished the COS, so max_floor_area_ratio is what the other
+  -- rules allow, not a rule of its own. Parking: at most one space per
+  -- social home, half near good public transport (L151-34, L151-35).
+  land_use_classes = {
+    { id = "ua",   name = "Zone UA, centre ancien",          group = "mixed",        max_height_m = 18,  max_floor_area_ratio = 3.0, max_site_coverage = 0.8, other_use_share = 0.5,  front_setback_m = 0,  parking_per_100m2 = 0.5 },
+    { id = "ub",   name = "Zone UB, extension dense",        group = "residential",  max_height_m = 15,  max_floor_area_ratio = 1.8, max_site_coverage = 0.6, other_use_share = 0.3,  front_setback_m = 3,  parking_per_100m2 = 1 },
+    { id = "uc",   name = "Zone UC, pavillonnaire",          group = "residential",  max_height_m = 9,   max_floor_area_ratio = 0.5, max_site_coverage = 0.4, other_use_share = 0.1,  front_setback_m = 5,  parking_per_100m2 = 1.5 },
+    { id = "uxc",  name = "Zone UXc, commerce",              group = "commercial",   max_height_m = 15,  max_floor_area_ratio = 1.0, max_site_coverage = 0.6, other_use_share = 0.2,  front_setback_m = 5,  parking_per_100m2 = 2 },
+    { id = "ux",   name = "Zone UX, activités économiques",  group = "industrial",   max_height_m = 15,  max_floor_area_ratio = 1.0, max_site_coverage = 0.6, max_pollution_class = 2, other_use_share = 0.2, front_setback_m = 10, parking_per_100m2 = 1 },
+    { id = "ui",   name = "Zone UI, industrie",              group = "industrial",   max_height_m = 30,  max_floor_area_ratio = 0.8, max_site_coverage = 0.6, max_pollution_class = 3, front_setback_m = 15, parking_per_100m2 = 0.5 },
+    { id = "1au",  name = "Zone 1AU, à urbaniser",           group = "residential",  max_height_m = 12,  max_floor_area_ratio = 0.8, max_site_coverage = 0.5, other_use_share = 0.2,  front_setback_m = 5,  parking_per_100m2 = 1 },
+    { id = "1aux", name = "Zone 1AUx, activités à urbaniser", group = "industrial",  max_height_m = 15,  max_floor_area_ratio = 0.8, max_site_coverage = 0.5, max_pollution_class = 2, other_use_share = 0.2, front_setback_m = 10, parking_per_100m2 = 1 },
+    -- 2AU: kept for later growth; farmed until the plan opens it.
+    { id = "2au",  name = "Zone 2AU, urbanisation future",   group = "agricultural", max_height_m = 9,   max_floor_area_ratio = 0.01 },
+    { id = "a",    name = "Zone A, agricole",                group = "agricultural", max_height_m = 12,  max_floor_area_ratio = 0.03 },
+    { id = "n",    name = "Zone N, naturelle et forestière", group = "natural" },
+    { id = "np",   name = "Zone N protégée (Natura 2000, espaces boisés classés)", group = "protected" },
+  },
+
+  -- Costs (euros, 2025, before VAT) ----------------------------------------
+  -- Typical French prices: Cerema and IDRRIM ratios for roads and networks,
+  -- CETU for tunnel equipment, FNCCR and ADEME for networks and heating.
+  -- Left out: the game's European defaults (docs/RULESETS.md).
+  road_costs = {
+    classes = {
+      { class = "local", structure = 55, wear = 1.0 },
+      { class = "collector", structure = 65, wear = 1.2 },
+      { class = "arterial", structure = 80, wear = 1.4 },
+      { class = "rural", structure = 45, wear = 1.0 },        -- voies communales and routes départementales
+      { class = "trunk", structure = 90, wear = 1.6 },
+      { class = "motorway", structure = 120, wear = 2.0 },    -- autoroutes: thicker pavement, heavy traffic
+    },
+    surfaces = {
+      asphalt = { cost = 40, upkeep = 1.2 },   -- enrobé (BBSG), laid and its yearly share of resurfacing
+      setts = { cost = 150, upkeep = 1.0 },    -- pavés de granit, the centres anciens
+      pavers = { cost = 70, upkeep = 1.0 },
+    },
+    lines = { water = 400, gas = 250, fibre = 60, telephone = 60, cable_tv = 60,
+              low_voltage = 160, medium_voltage = 250, sewer = 1000, storm = 800, heating = 2000 },   -- per metre, trench included
+    -- French tram lines cost 25 to 35 M€ a km all in; track and wires are the part priced here.
+    tram_track = 1800, tram_wire = 700,
+    chargers = { ac7 = 2500, ac22 = 6000, dc50 = 35000, dc150 = 80000 },   -- before Advenir grants
+  },
+
+  -- Tunnels: France follows the EU directive and the circulaire 2000-63
+  -- (CETU). Speeds inside are usually 70 to 90 km/h (Mont-Blanc and
+  -- Fréjus 70).
+  tunnels = {
+    emergency_exit_spacing = 400,         -- circulaire 2000-63: at most every 400 m outside towns
+    fit_out_per_metre = 5000,
+    portal = 3000000,
+    upkeep_per_metre = 200,
+    one_way_speed_limit = 90, two_way_speed_limit = 70,
+  },
+
+  -- Car parks, depots and stops (running costs a year). Shelters are often
+  -- provided free by advertising contracts; this is the price when bought.
+  transport_facilities = {
+    surface_parking = { cost_per_space = 3000, upkeep_per_space = 100 },
+    parking_garage = { cost_per_space = 20000, upkeep_per_space = 450 },
+    underground_parking = { cost_per_space = 32000, deeper_level_premium = 0.15, upkeep_per_space = 650 },
+    bus_depot = { cost_per_bay = 250000, upkeep_per_bay = 6500 },
+    tram_depot = { cost_per_bay = 1600000, upkeep_per_bay = 26000 },
+    bus_stop = { cost = 2500, upkeep = 150 },
+    bus_shelter = { cost = 10000, upkeep = 600 },
+    parking_fee_per_hour = 2.00,          -- town-centre car parks
+    street_parking_fee_per_hour = 1.50,   -- stationnement payant, a municipal charge since 2018 (FPS)
+    charging_fee_per_kwh = 0.40,
+    fast_charging_fee_per_kwh = 0.55,
+    ev_share = 0.04,                      -- electric cars in the fleet, 2025
+    home_charger_share = 0.60,
+    work_charger_share = 0.25,
   },
 
   -- Services and networks -----------------------------------------------------
@@ -142,4 +262,48 @@ return {
     transit = { authority = "intermunicipal", integrated_fares = "intermunicipal", bus = "intermunicipal" },
     parking = { off_street = "municipality", street = "municipality" },
   },
+
+  -- Road code ---------------------------------------------------------------
+  traffic = {
+    -- SNCF main lines run on the left (Alsace-Moselle, on the right, is the
+    -- exception); metros and trams on the right.
+    sides = { road = "right", heavy_rail = "left", light_rail = "right", tram = "right", metro = "right" },
+    junction_priority = "right",            -- priorité à droite, R415-5
+    roundabout_priority = "circulating",    -- carrefour à sens giratoire: entering traffic gives way, R415-10
+    turn_on_red = "where_signed",           -- only at a flashing amber arrow
+    pedestrian_priority_at_crossings = true,   -- R415-11
+    min_driving_age = 17,                   -- permis B at 17 since 1 January 2024
+    blood_alcohol_limit = 0.5,              -- R234-1
+    novice_blood_alcohol_limit = 0.2,       -- permis probatoire (three years) and bus drivers
+    -- Tightest curve per design speed: ARP (R60 120 m, R80 240 m, T100
+    -- 425 m) and ICTAAL (L1 665 m); below 60 km/h as the game's defaults.
+    min_curve_radius = { [30] = 25, [40] = 55, [50] = 85, [60] = 120, [80] = 240, [100] = 425, [130] = 665 },
+    -- Speed limits from R413-2 and R413-3 (cars) and R413-8 (heavy goods
+    -- vehicles over 3.5 t); 80 km/h on two-way roads outside towns since
+    -- 2018, though a département may set 90 on its roads (loi LOM, 2019).
+    -- Routes départementales are the département's: "state" here, a level
+    -- the player lobbies. Bridges over the main roads leave 4.75 m.
+    road_classes = {
+      { id = "zone_rencontre", name = "Zone de rencontre", owner = "municipality", urban = true, speed_limit = 20, design_speed = 20, max_grade = 0.12, min_curve_radius = 15 },
+      { id = "zone_30",   name = "Zone 30",                 owner = "municipality", urban = true, speed_limit = 30, design_speed = 30, max_grade = 0.12 },
+      { id = "rue",       name = "Rue",                     owner = "municipality", urban = true, game_class = "local", speed_limit = 50, design_speed = 40, max_grade = 0.12 },
+      { id = "boulevard", name = "Boulevard",               owner = "municipality", urban = true, game_class = "arterial", speed_limit = 50, design_speed = 60, max_grade = 0.08 },
+      { id = "vc",        name = "Voie communale",          owner = "municipality", game_class = "rural", speed_limit = 80, heavy_speed_limit = 80, design_speed = 60, max_grade = 0.07 },
+      { id = "rd",        name = "Route départementale",    owner = "state", game_class = "trunk", speed_limit = 80, heavy_speed_limit = 80, design_speed = 80, max_grade = 0.06, min_clearance = 4.75 },
+      { id = "voie_express", name = "Route express (2x2 voies)", owner = "state", speed_limit = 110, heavy_speed_limit = 80, design_speed = 110, max_grade = 0.06, min_curve_radius = 400, min_clearance = 4.75 },
+      { id = "autoroute", name = "Autoroute",               owner = "state", game_class = "motorway", speed_limit = 130, heavy_speed_limit = 90, design_speed = 130, max_grade = 0.05, min_clearance = 4.75 },
+    },
+  },
+
+  -- The budget and the tax rates must be voted by 15 April (CGCT L1612-2,
+  -- CGI 1639 A); remind the player in March.
+  on_new_month = function(date)
+    if date.month == 3 then
+      game.command("post_notification", {
+        importance = "notable", area = "finance", source = "rules",
+        title = "Vote the budget by 15 April",
+        body = "The conseil municipal must adopt this year's budget and vote the taxe foncière and CFE rates before 15 April.",
+      })
+    end
+  end,
 }

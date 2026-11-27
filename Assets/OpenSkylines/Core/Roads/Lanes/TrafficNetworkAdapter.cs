@@ -38,13 +38,16 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Set in the key of a two-way track's lane the other way, so a rebuild finds each again (<see cref="Lane.RoadId"/>).</summary>
         public const ulong ReverseKeyBit = 1UL << 62;
 
+        /// <param name="turnOnRed">The ruleset's <c>turn_on_red</c>; the near side follows the lanes' traffic side.</param>
         public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true,
-            bool roundaboutEntriesGiveWay = true)
+            bool roundaboutEntriesGiveWay = true, TurnOnRedRule turnOnRed = TurnOnRedRule.Never)
         {
             var builder = new TrafficNetworkBuilder
             {
                 Priority = priority,
                 PedestriansFirstAtCrossings = pedestriansFirstAtCrossings,
+                TurnOnRed = turnOnRed,
+                NearSideTurn = lanes.Side == Setup.TrafficSide.Left ? TurnKind.Left : TurnKind.Right,
             };
 
             foreach (NetJunction j in lanes.Junctions)
@@ -68,6 +71,12 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                 // Rail vehicles run on their rails whatever lies between them, and slow for curves too tight for the line speed.
                 float speed = lane.SpeedLimit * (lane.Type.IsTrack() ? 1f : SurfaceInfo.Of(lane.Surface).SpeedFactor);
+                // Road traffic slows to the advised speed on a street curve tighter than its class's least radius.
+                if ((kind == LaneKind.Driving || kind == LaneKind.Bus) && lane.CurveSpeed > 0f)
+                {
+                    speed = math.min(speed, lane.CurveSpeed);
+                }
+
                 if (kind == LaneKind.Rail && lane.RailKind > 0)
                 {
                     speed = math.min(speed, Rail.RailRules.Current.CurveSpeed((Rail.RailKind)(lane.RailKind - 1), RailSections.MinRadius(lane.Curve, 16)));
@@ -87,6 +96,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                 if (kind == LaneKind.Parking)
                 {
                     builder.SetKerbParking(trafficLane[i], lane.Kerb);
+                }
+
+                // Lorries and buses keep to the road class's lower limit for them, slowed by the surface like the rest.
+                if ((kind == LaneKind.Driving || kind == LaneKind.Bus) && lane.HeavySpeedLimit > 0f)
+                {
+                    builder.SetHeavySpeedLimit(trafficLane[i], lane.HeavySpeedLimit * SurfaceInfo.Of(lane.Surface).SpeedFactor);
                 }
 
                 bool wired = kind == LaneKind.Tram

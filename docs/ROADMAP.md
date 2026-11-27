@@ -597,7 +597,12 @@ From Tiago, 19 November 2026.
 - **Trips at fast paces are sampled.** Households plan their day on the
   calendar clock; at faster paces only a sample of trips is driven as
   visible agents and scaled up for statistics. At the default pace every
-  trip is driven.
+  trip is driven. One trip in 1, 7 or 30 by pace (a day, a week, a month an
+  hour); each sampled trip carries that number as its weight, every
+  statistic of trips (trips, travel time, mode share, ridership, fares, and
+  tolls once traffic drives people's trips) adds the weight, and what agents
+  do (congestion, loads, a household's commute) stays as simulated. See
+  [PEOPLE.md](PEOPLE.md#sampling-and-statistics).
 - **Each achievement declares what it allows.** Some allow cheats or mods
   outside their area; some allow no mods at all, not even asset mods,
   beyond the content shipped with the game.
@@ -774,8 +779,6 @@ below.
 Answers move to Decisions as they are made.
 
 ### Simulation and time
-- Sampling rate and how statistics are scaled at each pace (with M2).
-
 - Traffic engine: keep moving visible agents every tick (our 30 Hz DOTS
   design, smooth to watch), or adopt A/B Street's discrete-event engine
   (much cheaper for whole cities), or tick for watched areas and events

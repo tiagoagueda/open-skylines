@@ -18,11 +18,13 @@
     <Compile Include="$(OsDir)Tests\EditMode\TrainRoutesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UtilityCostsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FirmOutagesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\HookupTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BridgeDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DrainageModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FloodingModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TelecomModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\BroadbandDemandTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EconomyModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeCityPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EuropeSignsPackTests.cs" />
@@ -49,14 +51,21 @@
     <Compile Include="$(OsDir)Tests\EditMode\ParallelLayoutTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SiteStagesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SkyTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\NightSkyTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PoliticsModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\OpinionMapTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\MajorityBonusTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RailPresetTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransportModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\KerbParkingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadCostRulesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\RoadCurveTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\RoadSpeedRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EvChargingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransitModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransitLinesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LineMapTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TripSamplingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UtilityModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EnergyNetworksModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UndergroundModelTests.cs" />
@@ -64,9 +73,14 @@
     <Compile Include="$(OsDir)Tests\EditMode\GeologyModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\VehicleSpecTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\GovernanceTeamTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SystemMediaTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceScriptTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LicenceFilesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ChartMathsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ScenarioEndTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TrafficFlowMapTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\GridSpacingTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

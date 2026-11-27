@@ -84,6 +84,15 @@ namespace OpenSkylines.Simulation.Transport
         public ushort PeakMinutes;
         public ushort OffPeakMinutes;
 
+        /// <summary>
+        /// The colour the player chose, 0xRRGGBB; 0 for none, when the line
+        /// takes its number's (<see cref="LineColours"/>).
+        /// </summary>
+        public int Colour;
+
+        /// <summary>The line's colour on the map and in the lines panel, 0xRRGGBB.</summary>
+        public readonly int ColourRgb => LineColours.Of(Colour, Number);
+
         public readonly string VehicleTypeId => VehicleType.IsEmpty ? "bus.city" : VehicleType.ToString();
 
         public readonly string OperatorId => Operator.IsEmpty ? TransitRules.Current.DefaultOperatorFor(Mode).Id : Operator.ToString();

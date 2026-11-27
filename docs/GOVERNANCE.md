@@ -158,6 +158,37 @@ cheats, the map editor, the rules' own bookkeeping) need none and are named in
 neither. Looking is
 never restricted.
 
+## The team panel
+
+Players see and change the team in the **team panel**: the Team button
+(pictogram: a network) in the toolbar's Politics group, or a click on the
+role beside the city's name on the top bar. It shares the politics panel's
+place, so one is open at a time. Pictograms first, words in tooltips:
+
+- At the top, what the local player may do: one pictogram per area
+  (roads, finance, politics...), every permission in the tooltip.
+- Then each level of the hierarchy, from the state down, one card per
+  office: the office's own pictogram (`icon`) and name, how it is filled and
+  removed in the tooltip, and the areas it may act on. The player's own
+  offices are marked.
+- Under each office its holders (a person, or a robot for a party colleague
+  the game plays), or a dashed circle when it is vacant, with whoever runs it
+  meanwhile (or a robot when the game does).
+- Actions, shown only where the rules allow them to the local player:
+  appoint (a person with a plus: pick a party colleague, yourself or another
+  player who may hold it), dismiss (a person with a cross), resign (leave,
+  only your own appointed office) and delegation (a key, then one toggle per
+  permission the appointer may hand: lit when given). An office marked
+  `appointment_vote` or `dismissal_vote` says "goes to a vote" in the
+  button's tooltip.
+
+Every action is a governance command (`AppointCommand`, `DismissCommand`,
+`ResignCommand`, `DelegateCommand`), so the rules are checked again when it
+applies, a refusal is posted to the timeline, and a change that needs a vote
+becomes a proposal. The panel lists the players it knows (the local player
+and anyone holding an office) until a co-op lobby gives it the roster
+(`GovernanceTeam.Offices(state, viewer, players)`).
+
 ## Where it lives
 
 | Where | What |
@@ -169,7 +200,9 @@ never restricted.
 | `Commands/CommandQueue.cs`, `ApplyCommandsSystem.cs` | Every command carries its issuer; a command the issuer may not do is refused and posted to the timeline |
 | `Commands/GovernanceCommands.cs` | `AppointCommand`, `DismissCommand`, `ResignCommand`, `DelegateCommand`, `TakeOfficeCommand` |
 | `UI/Hud/Hud.cs` | Tools outside the local player's offices are greyed |
-| `UI/Console/GovernanceConsole.cs` | The `gov` console command |
+| `Core/Politics/Governance/GovernanceTeam.cs` | The team panel's model: every office level by level, its holders, who runs it while vacant, and what the viewer may do (appoint whom, dismiss, resign, delegate), from `GovernanceState.CanAppoint`, `CanDismiss`, `CanDelegate`, `IsPlayableBy` |
+| `UI/Politics/TeamHud.cs` | The team panel (below) |
+| `UI/Console/GovernanceConsole.cs` | The `gov` console command, kept for developers |
 | `Tests/EditMode/GovernanceModelTests.cs`, `GovernanceScriptTests.cs` | Run in Unity and with `dotnet test DotNet/OpenSkylines.Pure.sln` (the script tests load the shipped files with the real interpreter; `git lfs pull` first so `Lua.dll` is there) |
 
 For other systems:
@@ -182,8 +215,7 @@ For other systems:
 | A command that is the rules' doing | `CommandQueue.EnqueueFromRules(command)` |
 | The next game in co-op | `GovernanceSession.NextVacancies = VacancyPolicy.Ai` (the lobby, when it exists) |
 
-Not built yet: the team panel (appoint and dismiss with pictograms instead
-of the console), budget shares per department (`finance.budget`),
+Not built yet: budget shares per department (`finance.budget`),
 territory (a parish president acting only in their parish), assigning
 elected sub-municipal offices to players, the AI acting in offices it runs,
 and public disagreement inside the team.

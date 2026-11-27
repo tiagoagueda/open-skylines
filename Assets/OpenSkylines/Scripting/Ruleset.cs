@@ -300,6 +300,7 @@ namespace OpenSkylines.Scripting
                     Method = b.Enum("method", SeatMethod.DHondt),
                     TieBreak = b.Enum("tie_break", SeatTieBreak.FewerVotes),
                     ThresholdBp = (int)b.Fixed("threshold", 10_000, 0, 0, 10_000),
+                    MajorityBonusBp = (int)b.Fixed("majority_bonus", 10_000, 0, 0, 10_000),
                 };
                 body.Name = b.String("name", body.Id);
                 LuaValue seats = b.Raw("seats");
@@ -1331,6 +1332,12 @@ namespace OpenSkylines.Scripting
         public int[] AllocateSeats(string bodyId, long[] votes, int seats, uint seed)
         {
             ElectedBody body = Body(bodyId) ?? throw new ArgumentException($"{FullId} has no elected body '{bodyId}'");
+            if (body.MajorityBonusBp > 0)
+            {
+                return Core.Politics.MajorityBonus.Allocate(votes, seats, body.MajorityBonusBp, seed,
+                    (v, s) => SeatAllocation.Allocate(body.Method, v, s, body.ThresholdBp, body.TieBreak, seed));
+            }
+
             return SeatAllocation.Allocate(body.Method, votes, seats, body.ThresholdBp, body.TieBreak, seed);
         }
 

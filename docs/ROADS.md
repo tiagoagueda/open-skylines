@@ -218,6 +218,17 @@ street's. Without a ruleset the limits are 10 % and 4.5 m. A constant slope
 steeper than its limit is refused; following the terrain caps the profile at
 it instead.
 
+**Curves** (`RoadCurves`): each class has a design speed and a least curve
+radius (`min_curve_radius`, or R = V² / (127 (e + f)) without one: about 55 m
+at 40 km/h, 130 m at 60, 700 m at 120). A road signed slower than its class's
+design speed is held to its own limit's radius. Rural roads, trunk roads and
+motorways (classes not `urban`) may not curve tighter: the road tool refuses
+with the radius drawn and the least allowed. Urban streets may, so street
+corners stay possible: the tool shows the advised speed, and cars and buses
+keep to it on that segment (`NetLane.CurveSpeed`, never under 15 km/h).
+Junction turns and roundabout rings are never refused; traffic keeps to the
+advised speed on a ring as on any tight curve.
+
 **Crossings.** Where a new road crosses an existing one, it passes over it on
 a viaduct that clears the lower road's `min_clearance` plus the deck, or under
 a viaduct that clears its own; otherwise roads at the same height (within

@@ -56,13 +56,27 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// A copy of a preset for right-hand traffic, or null if no preset has
         /// that id. Railway presets (<see cref="Rail.RailPresets"/>) are found
         /// here too, as cross-sections of railway track (<see cref="RailSections"/>).
+        /// A road preset signed at its kind's usual limit takes the ruleset's
+        /// limit for that kind (<see cref="RoadSpeedRules"/>), so new roads get it.
         /// </summary>
         public static CrossSection Get(string id)
         {
-            if (id != null && s_Registered.TryGetValue(id, out CrossSection section)) return section.Clone();
+            if (id != null && s_Registered.TryGetValue(id, out CrossSection section)) return WithRulesetSpeed(section.Clone());
             if (id == RailSections.GaugeChangerId) return RailSections.GaugeChanger();
             Rail.RailCrossSection rail = id == null ? null : Rail.RailPresets.Get(id);
             return rail == null ? null : RailSections.FromRail(rail);
+        }
+
+        /// <summary>The ruleset's limit for the preset's kind of road; tram track on its own right of way keeps its own.</summary>
+        static CrossSection WithRulesetSpeed(CrossSection section)
+        {
+            RoadSpeedRules rules = RoadSpeedRules.Current;
+            if (rules != null && section.Network == TrackNetwork.Road)
+            {
+                section.SpeedLimit = rules.LimitFor(section.Class, section.SpeedLimit);
+            }
+
+            return section;
         }
 
         /// <summary>A copy of a preset laid out for the given traffic side.</summary>

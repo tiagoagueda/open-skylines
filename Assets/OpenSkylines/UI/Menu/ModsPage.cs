@@ -19,15 +19,15 @@ namespace OpenSkylines.UI
         public static VisualElement Build()
         {
             var page = Ui.Box("os-col", "os-grow");
-            page.Add(Ui.Text("Mods", "os-h2"));
-            page.Add(Ui.Text("Packages add content and rules. The game's own content is a package too, always on. Community packages go in the Mods folder.", "os-note"));
+            page.Add(Ui.Text("Content", "os-h2"));
+            page.Add(Ui.Text("Packages add maps, buildings, vehicles, rules and plugins. The game's own content is a package too, always on. Community packages go in the content folder (named Mods on disk).", "os-note"));
 
             var status = Ui.Raw(string.Empty, "os-note");
             var list = new ScrollView(ScrollViewMode.Vertical);
             list.AddToClassList("os-mt-m");
 
             var toolbar = Ui.Box("os-row").With(
-                Ui.Button("Open the mods folder", () =>
+                Ui.Button("Open the content folder", () =>
                 {
                     Directory.CreateDirectory(ModPaths.UserModsFolder);
                     Application.OpenURL("file:///" + ModPaths.UserModsFolder.Replace('\\', '/'));

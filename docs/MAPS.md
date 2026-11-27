@@ -8,7 +8,7 @@ storage, terraforming), `Presentation/Terrain` (streamed view, map choice).
 Any rectangle up to 200 km a side, of any ratio: a 50 km by 3 km valley is as
 valid as a 200 km square. The map is centred on the world origin, X across its
 width and Z along its length. Heights sit on a regular grid, 8 m apart by
-default (`MapDefinition.CellSize`), stored as 16-bit values in 0.1 m steps from
+default (`MapDefinition.CellSize`; see "Grid spacing" below), stored as 16-bit values in 0.1 m steps from
 -500 m (so up to about 6,050 m).
 
 ## Two layers
@@ -29,9 +29,11 @@ game, refused when over budget. Each application moves a sample by at most 5 m.
 In play, the terraform tool (keys 4 to 8: raise, lower, flatten, smooth,
 restore; `[` and `]` for brush size) paints layer 1 through `TerraformCommand`,
 ten applications a second while the button is held. Its panel shows what each
-step moves and costs, and the running total. Until the scenario editor and the
-city budget exist, F9 (or `-oseditor`) switches between editor and game pricing
-and nothing is refused for lack of money.
+step moves and costs, and the running total. The start menu's **Scenario
+editor** opens a city in the editor (see "Scenario editor" in
+[UI.md](UI.md)); F9 (or `-oseditor`) stays as a developer shortcut that
+switches between editor and game pricing in any city. Until the city budget
+exists, nothing is refused for lack of money.
 
 Roads grade the ground under them the same way. Each new segment gets a
 height profile that follows the ground smoothed over about 30 m, meets its
@@ -113,10 +115,33 @@ Land use is downloaded and seeded the same way (`-osimport-landuse` when
 importing from local files); the same file gives the geology hints
 (wetlands, dunes, quarries, see [GEOLOGY.md](GEOLOGY.md)). Lisbon builds this way in about three minutes on
 the first run; its land use alone is a 73 MB download, so very large maps
-will need the land-use query split into pieces. The
-in-game version (point at a place, draw the rectangle) comes with the main
-menu; the grid spacing (`-osimport-cell`, 8 m by default) will be a setting
-there.
+will need the land-use query split into pieces. In game, the new-game
+screen's "A real place" tab does the same: point at a place, draw the
+rectangle, choose the grid spacing.
+
+### Grid spacing
+
+The distance between height samples (`MapDefinition.CellSize`) is chosen
+per map. For a real place the choices are 4, 8 (the default) and 16 m
+(`GridSpacing`): GLO-30 has a sample about every 30 m, so 16 m still keeps
+all of it and 32 m (offered for generated maps) would throw some away, while
+4 m adds smoothness rather than real detail. A finer grid gives finer
+terraforming, road grading, zoning and shores; each halving means four times
+the samples, so four times the disk space (about 1 MB per million samples)
+and build time. Runtime memory does not grow with it, as the tile cache has
+a fixed size. A map may have at most 640 million samples (a 200 km square
+at 8 m), so 4 m is limited to about 100 km a side; when the area is too
+large for the chosen spacing the screen says so and builds at the next
+coarser one. The screen shows the sample count and size before building.
+
+The spacing is recorded in `map.json` with the rest of the definition, so
+saves find their map by its fingerprint as before. Category layers are
+multiples of the terrain grid, so they follow it: zoning is one cell, the
+land-use plan two, geology eight (4, 8 and 32 m on a 4 m grid). A map built
+at another spacing goes to its own folder (`Lisboa 4 m`), so it neither
+reuses nor replaces the 8 m map of the same place. From the command line,
+`-osimport-cell` sets it for the importer and a sixth field for
+`-osrealmap`: `-osrealmap 38.72,-9.14,20000,20000,Lisbon,4`.
 
 ### Real landmarks
 
@@ -207,7 +232,7 @@ nothing overrides them. Every map has a plan; invented maps start
 unplanned.
 
 In play, L shows the plan over the terrain with a legend. In the scenario
-editor (F9 for now) a class picked in the legend can be painted with the
+editor (start menu › Scenario editor, or F9) a class picked in the legend can be painted with the
 mouse; in a game the plan changes only through politics, which does not exist
 yet, so painting is refused there.
 

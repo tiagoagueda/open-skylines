@@ -158,6 +158,12 @@ namespace OpenSkylines.Scripting
         public long? StartMoneyCents { get; private set; }
         public IReadOnlyList<UnlockRule> Unlocks { get; private set; }
         public IReadOnlyList<Objective> Objectives { get; private set; }
+        /// <summary>
+        /// What keeping playing after a win means (<c>continue_with</c>):
+        /// the scenario's rules stay (the default) or everything unlocks.
+        /// Keeping playing after a loss is always a sandbox.
+        /// </summary>
+        public ScenarioContinuation ContinueWith { get; private set; }
 
         /// <summary>Features locked when the scenario starts.</summary>
         public IReadOnlyList<string> LockedFeatures => Unlocks.Select(u => u.Feature).ToList();
@@ -218,6 +224,9 @@ namespace OpenSkylines.Scripting
                 s.Name = reader.String("name", s.Id);
                 s.Description = reader.String("description", string.Empty);
                 s.RulesetId = reader.String("ruleset", Rules.DefaultRulesetId);
+                string continueWith = reader.String("continue_with", ScenarioEnd.ScenarioWord);
+                s.ContinueWith = ScenarioEnd.Parse(continueWith)
+                    ?? throw reader.Error($"'continue_with' must be \"{ScenarioEnd.ScenarioWord}\" or \"{ScenarioEnd.SandboxWord}\", not '{continueWith}'");
                 LuaTableReader start = reader.Table("start");
                 if (start != null)
                 {

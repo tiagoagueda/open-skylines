@@ -89,6 +89,8 @@ namespace OpenSkylines.Scripting
         public SeatTieBreak TieBreak { get; internal set; }
         /// <summary>Share of valid votes a list needs to win seats, in basis points.</summary>
         public int ThresholdBp { get; internal set; }
+        /// <summary>Share of the seats the list in first place takes outright before the rest is shared, in basis points (5000 in France); 0 for none.</summary>
+        public int MajorityBonusBp { get; internal set; }
 
         internal int FixedSeats;
         internal List<(long upToElectors, int seats)> SeatBrackets;

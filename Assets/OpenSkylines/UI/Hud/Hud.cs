@@ -73,6 +73,7 @@ namespace OpenSkylines.UI
         bool m_AnyToolWasActive;
         bool m_ToolbarDirty = true;
         bool m_DevOverlaysOpened;
+        bool m_PlayOnSent;
 
         EntityQuery m_ClockQuery;
         World m_QueryWorld;
@@ -518,13 +519,13 @@ namespace OpenSkylines.UI
             // Map modes from the player experience design, listed with the milestone that brings each.
             void Coming(string id, [Localised] string name, IconKind icon, [Localised] string coming) =>
                 HudRegistry.Register(new HudOverlay { Id = id, Name = name, Icon = icon, Coming = coming });
-            Coming("traffic", "Traffic", IconKind.Traffic, "Arrives with cars on the roads (M1).");
+            TrafficHud.Register();
             Coming("zoning", "Zoning", IconKind.Zoning, "Arrives with zoning and buildings (M2).");
             Coming("landvalue", "Land value", IconKind.LandValue, "Arrives with the environment fields (M4).");
             Coming("pollution", "Pollution", IconKind.Pollution, "Arrives with the environment fields (M4).");
             Coming("noise", "Noise", IconKind.Sound, "Arrives with the environment fields (M4).");
             Coming("services", "Service coverage", IconKind.Health, "Arrives with city services (M4).");
-            Coming("opinion", "Opinion", IconKind.Opinion, "Arrives with politics (M7).");
+            OpinionOverlay.Register();
         }
 
         /// <summary>
@@ -699,7 +700,9 @@ namespace OpenSkylines.UI
             m_CityName = Ui.Raw(MapSession.Name ?? Translations.T("City"), "os-city-name");
             menu.Add(m_CityName);
             m_PlayerRole = Ui.Raw(string.Empty, "os-player-role");
-            m_PlayerRole.tooltip = Translations.T("Your role");
+            m_PlayerRole.tooltip = Translations.T("Your role: click for the team");
+            // The role opens the team panel (TeamHud), like its toolbar button.
+            m_PlayerRole.RegisterCallback<ClickEvent>(_ => HudRegistry.Tools.FirstOrDefault(t => t.Id == TeamHud.ToolId)?.Toggle());
             menu.Add(m_PlayerRole);
             RefreshPlayerRole();
             bar.Add(menu);
@@ -1229,6 +1232,68 @@ namespace OpenSkylines.UI
             leave();
         }
 
+        // ---------- The end of a scenario ----------
+
+        /// <summary>
+        /// Once the scenario is won or lost and the player has not chosen yet
+        /// (<see cref="ScenarioEnd.ShouldAsk"/>), asks whether to keep playing
+        /// or stop. Waits while another menu is open, and asks again if the
+        /// question is closed without an answer.
+        /// </summary>
+        void CheckScenarioEnd(World world)
+        {
+            if (world == null || !world.IsCreated || !RulesStateAccess.TryGet(world.EntityManager, out _))
+            {
+                m_PlayOnSent = false;
+                return;
+            }
+
+            RulesState state = RulesStateAccess.State(world.EntityManager);
+            if (!ScenarioEnd.ShouldAsk(state.Outcome, state.PlayingOn))
+            {
+                m_PlayOnSent = false; // the choice has been applied (or a new game runs)
+                return;
+            }
+
+            if (!m_PlayOnSent && m_PauseMenu == null)
+            {
+                AskScenarioEnd(state);
+            }
+        }
+
+        /// <summary>The scenario-end question, styled like <see cref="AskToSave"/>: keep playing, or go back to the main menu.</summary>
+        void AskScenarioEnd(RulesState state)
+        {
+            SetPauseMenu(true);
+            m_PauseMenu.Clear();
+            bool won = state.Outcome == ScenarioOutcome.Won;
+            string name = OpenSkylines.Scripting.Scenarios.Current?.Name;
+            ScenarioContinuation continuation = OpenSkylines.Scripting.Scenarios.Current?.ContinueWith ?? ScenarioContinuation.ScenarioRules;
+            bool toSandbox = ScenarioEnd.ModeAfterPlayingOn(state.Outcome, continuation, state.Mode) == UnlockMode.AllUnlocked
+                             && state.Mode != UnlockMode.AllUnlocked;
+
+            var panel = Ui.Box("os-panel", "os-modal", "os-col");
+            panel.AddToClassList("os-modal-narrow");
+            panel.Add(Ui.Box("os-row").With(new Icon(won ? IconKind.Trophy : IconKind.Warning).Classes("os-lead-lg"),
+                Ui.Text(won ? "Scenario complete" : "Scenario lost", "os-h2")));
+            string summary = won
+                ? (name != null ? Translations.T("You met the objectives of {0}.", name) : Translations.T("You met the scenario's objectives."))
+                : (name != null ? Translations.T("An objective of {0} was missed.", name) : Translations.T("An objective of the scenario was missed."));
+            string next = toSandbox
+                ? Translations.T("If you keep playing, the city becomes a sandbox: everything is unlocked.")
+                : Translations.T("If you keep playing, the scenario's rules stay: locked features still unlock as the city grows.");
+            panel.Add(Ui.Raw(summary, "os-wrap"));
+            panel.Add(Ui.Raw(next, "os-note"));
+            panel.Add(ChoiceButton(IconKind.Play, "Keep playing", () =>
+            {
+                m_PlayOnSent = true;
+                GameFlow.PlayOnAfterScenario(state.Outcome, state.Mode);
+                SetPauseMenu(false);
+            }, "os-primary"));
+            panel.Add(ChoiceButton(IconKind.Home, "Main menu", GameFlow.StopAfterScenario, "os-quiet"));
+            m_PauseMenu.Add(panel);
+        }
+
         /// <summary>A menu button with a pictogram before its (short) text.</summary>
         static Button ChoiceButton(IconKind icon, [Localised] string english, System.Action clicked, string extraClass)
         {
@@ -1428,6 +1493,7 @@ namespace OpenSkylines.UI
             m_People.Update();
             UpdateClock();
             UpdateWeather();
+            CheckScenarioEnd(world);
 
             GameSetup setup = GameSetup.Current;
             if (setup.Has(Cheats.UnlimitedMoney))

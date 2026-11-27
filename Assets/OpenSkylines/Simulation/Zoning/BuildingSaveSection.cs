@@ -10,7 +10,8 @@ namespace OpenSkylines.Simulation.Zoning
     /// Zoned buildings in saved games: each building with its plot, footprint,
     /// asset, uses and storeys; the building or demolition site on it with its
     /// timers; its firm premises (the site id the economy's firms refer to, and
-    /// the firm in it); and when its power, water and sewage outages began.
+    /// the firm in it); when its power, water and sewage outages began; and
+    /// which of those networks ever reached it (version 2, <see cref="UtilityHookup"/>).
     /// The registry's version and next site id come back too, so site ids stay
     /// unique and stable. Plots are derived from the buildings and rebuilt; the
     /// utility consumer is derived from the building and added again.
@@ -19,7 +20,7 @@ namespace OpenSkylines.Simulation.Zoning
     public sealed class BuildingSaveSection : SaveSection
     {
         public override string Id => "zoning.buildings";
-        public override int Version => 1;
+        public override int Version => 2;
 
         /// <summary>After the economy (400), whose firms name these buildings' premises by site id.</summary>
         public override int Order => 410;
@@ -84,6 +85,18 @@ namespace OpenSkylines.Simulation.Zoning
                     w.Out.Write(s.PowerOutageSinceMs);
                     w.Out.Write(s.WaterOutageSinceMs);
                     w.Out.Write(s.SewageOutageSinceMs);
+                }
+
+                // Which networks ever reached it, and which it was warned of (Missing is the next solve's).
+                bool hooked = em.HasComponent<UtilityHookup>(e);
+                w.Out.Write(hooked);
+                if (hooked)
+                {
+                    HookupState h = em.GetComponentData<UtilityHookup>(e).State;
+                    w.Out.Write((byte)h.Ever);
+                    w.Out.Write((byte)h.Warned);
+                    w.Out.Write(h.Seen);
+                    w.Out.Write(h.SinceMs);
                 }
             }
         }
@@ -208,6 +221,19 @@ namespace OpenSkylines.Simulation.Zoning
                         WaterOutageSinceMs = r.In.ReadInt64(),
                         SewageOutageSinceMs = r.In.ReadInt64(),
                     });
+                }
+
+                // Version 1 saves have none: the building is looked at afresh after the load.
+                if (r.Version >= 2 && r.In.ReadBoolean())
+                {
+                    var state = new HookupState
+                    {
+                        Ever = (HookupNetworks)r.In.ReadByte(),
+                        Warned = (HookupNetworks)r.In.ReadByte(),
+                        Seen = r.In.ReadBoolean(),
+                        SinceMs = r.In.ReadInt64(),
+                    };
+                    em.AddComponentData(e, new UtilityHookup { State = state });
                 }
             }
         }

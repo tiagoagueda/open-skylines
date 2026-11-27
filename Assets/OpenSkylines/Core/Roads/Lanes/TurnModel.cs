@@ -117,6 +117,18 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Speed limit of the road in m/s; movement code also applies the surface's speed factor.</summary>
         public float SpeedLimit;
 
+        /// <summary>
+        /// Road lanes: the lower limit heavy goods vehicles and buses keep to, from the
+        /// ruleset's road class (<see cref="RoadSpeedRules"/>), m/s; 0 when they keep to <see cref="SpeedLimit"/>.
+        /// </summary>
+        public float HeavySpeedLimit;
+
+        /// <summary>
+        /// Road lanes: the advised speed on the road's tightest curve when it is tighter than
+        /// the class's least radius (<see cref="RoadCurves"/>), m/s; 0 or +∞ when none applies.
+        /// </summary>
+        public float CurveSpeed;
+
         /// <summary>Junction at the start and at the end of the lane in travel direction; -1 if none.</summary>
         public int FromJunction;
         public int ToJunction;

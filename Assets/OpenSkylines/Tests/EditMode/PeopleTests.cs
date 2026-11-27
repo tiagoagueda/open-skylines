@@ -387,6 +387,25 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void FastPaceStatisticsCountTheTripsEachSampleStandsFor()
+        {
+            Settle(300, 300, 120);
+            SetClock(GameCalendar.ToMilliseconds(2026, 2, 16) - 400, CalendarPace.MonthPerHour); // a Monday
+            Tick();
+            Tick();
+            Entity people = People();
+            Assert.That(Em.GetComponentData<TripExchange>(people).SampleEvery, Is.EqualTo(30));
+
+            SetClock(GameCalendar.ToMilliseconds(2026, 2, 16, 23, 59), CalendarPace.MonthPerHour);
+            Tick();
+            TripExchange exchange = Em.GetComponentData<TripExchange>(people);
+            Assert.That(exchange.RequestedToday, Is.GreaterThan(0));
+            Assert.That(exchange.CompletedToday, Is.EqualTo(exchange.RequestedToday * 30), "each sampled trip counts as the 30 it stands for");
+            Assert.That(exchange.TravelSecondsToday % 30, Is.EqualTo(0), "travel time weighted the same way");
+            Assert.That(exchange.PlannedToday, Is.GreaterThan(exchange.RequestedToday), "planned trips are counted in full");
+        }
+
+        [Test]
         public void TheSameSeedGivesTheSameYear()
         {
             ulong Run()

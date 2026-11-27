@@ -213,7 +213,8 @@ namespace OpenSkylines.Commands
     /// <summary>
     /// Changes how a bus line runs: its shape (loop or there and back), bus
     /// type, operator and timetable (minutes between buses at peak and
-    /// off-peak; both 0 for the standard one). Null leaves a setting alone.
+    /// off-peak; both 0 for the standard one) and its colour on the map
+    /// (0xRRGGBB; 0 for its number's). Null leaves a setting alone.
     /// </summary>
     public sealed class SetBusLineServiceCommand : ISimCommand
     {
@@ -223,10 +224,12 @@ namespace OpenSkylines.Commands
         public readonly string Operator;
         public readonly int? PeakMinutes;
         public readonly int? OffPeakMinutes;
+        public readonly int? Colour;
 
         public string Reason { get; private set; }
 
-        public SetBusLineServiceCommand(int number, LineShape? shape = null, string vehicleType = null, string operatorId = null, int? peakMinutes = null, int? offPeakMinutes = null)
+        public SetBusLineServiceCommand(int number, LineShape? shape = null, string vehicleType = null, string operatorId = null, int? peakMinutes = null, int? offPeakMinutes = null,
+            int? colour = null)
         {
             Number = number;
             Shape = shape;
@@ -234,10 +237,11 @@ namespace OpenSkylines.Commands
             Operator = operatorId;
             PeakMinutes = peakMinutes;
             OffPeakMinutes = offPeakMinutes;
+            Colour = colour;
         }
 
         public void Apply(EntityManager entityManager, ulong tick) =>
-            Reason = TransportEditor.SetLineService(entityManager, Number, Shape, VehicleType, Operator, PeakMinutes, OffPeakMinutes);
+            Reason = TransportEditor.SetLineService(entityManager, Number, Shape, VehicleType, Operator, PeakMinutes, OffPeakMinutes, Colour);
     }
 
     /// <summary>

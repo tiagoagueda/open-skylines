@@ -109,6 +109,45 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
+    /// The player chose to keep playing a scenario that is won or lost:
+    /// records it so the question is not asked again, and sets the unlock
+    /// mode play goes on with (<see cref="ScenarioEnd.ModeAfterPlayingOn"/>,
+    /// worked out where the command is built). Does nothing while the
+    /// scenario still runs or once play already goes on.
+    /// </summary>
+    public sealed class PlayOnAfterScenarioCommand : ISimCommand
+    {
+        public readonly UnlockMode Mode;
+
+        public PlayOnAfterScenarioCommand(UnlockMode mode)
+        {
+            Mode = mode;
+        }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            if (!RulesStateAccess.TryGet(em, out Entity e))
+            {
+                return;
+            }
+
+            RulesState state = em.GetComponentData<RulesState>(e);
+            if (!ScenarioEnd.ShouldAsk(state.Outcome, state.PlayingOn))
+            {
+                return;
+            }
+
+            bool toSandbox = state.Mode != UnlockMode.AllUnlocked && Mode == UnlockMode.AllUnlocked;
+            state.PlayingOn = true;
+            state.Mode = Mode;
+            em.SetComponentData(e, state);
+            NotificationFeed.Post(RulesCommandUtil.CalendarMs(em), NotificationArea.General, Importance.Info,
+                toSandbox ? Translations.T("Playing on in sandbox: everything is unlocked.") : Translations.T("Playing on under the scenario's rules."),
+                source: "scenario");
+        }
+    }
+
+    /// <summary>
     /// Sets a municipal tax rate. The ruleset's range is checked where the
     /// command is built (the tax tool or a script) and again here, so a
     /// stale command can never apply an out-of-range rate.

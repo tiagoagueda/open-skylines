@@ -86,7 +86,31 @@ satisfaction.
 **Sampling.** At the default pace (1 hour of play = 1 day) every trip is
 driven. At 1 week per hour only 1 in 7 trips is handed to traffic, at 1 month
 per hour 1 in 30, each with `Weight` 7 or 30 for statistics (see the roadmap
-Decisions). A person's trip out and trip home are sampled together.
+Decisions). A person's trip out and trip home are sampled together, by a draw
+from the person's own seeded stream, so replays sample the same trips.
+
+### Sampling and statistics
+
+The rule (`Core/Calendar/TripSampling.cs`): **statistics count weights,
+agents count once.** A sampled trip's `Weight` is the real trips it stands
+for, and every statistic of trips adds the weight instead of 1, so the
+figures for a day are the same at every pace (give or take the sample's
+noise). What the trip does as an agent happens once, as simulated.
+
+| Figure | How it scales |
+| --- | --- |
+| Trips planned today (`PlannedToday`) | Counted in full when the day is planned (every trip, sampled or not) |
+| Trips handed out (`RequestedToday`) | Not scaled: the agents actually sent |
+| Trips completed and their travel time (`CompletedToday`, `TravelSecondsToday`) | Weighted by the outcome's `Weight` (the request's, copied by whoever reports it; 0, from older saves, counts as the day's rate); `TripSampling.AverageSeconds` gives the average trip |
+| Mode share, trips with no transit journey | Weighted (`ModeSplit`, by `TransitDemandSystem`) |
+| Fares | Each request pays its fare times its weight |
+| Transit ridership (boardings, alightings, passenger-km, riders who gave up) | Simulated riders times `TransitStatsBook.TripsPerRider` = `TransitSampling.RealTripsPerRider`: 24 requests per rider times the weight (24, 168, 720 by pace), see [TRANSIT.md](TRANSIT.md) |
+| A household's commute (`CommuteMinutes`) and satisfaction | Agent-level: each outcome counts once in its household's moving average |
+| Vehicles on roads, congestion, bus loads and crowding | As simulated, never scaled |
+| Traffic counts and tolls | As simulated: traffic does not drive people's trips yet. When it does, toll revenue from a people trip must be booked times its weight, like fares, while the vehicle still counts once on the road |
+
+Weights are fixed when the day is planned and all scaling is integer
+arithmetic, so the same seed gives the same figures, and saves keep them.
 
 ## Homes, jobs and services (for zoning, economy and services)
 
@@ -124,7 +148,8 @@ an `AgePyramidBand` buffer (21 five-year bands by sex) and a
 
 The residents count on the top bar opens the population panel (also **H**):
 pictograms with numbers, names in tooltips, education and skill bars, the age
-pyramid and the last two years. The `people` console command prints the same
+pyramid and the last two years. The statistics window's Population tab
+charts the whole history (see [UI.md](UI.md), "Statistics window"). The `people` console command prints the same
 figures and one household (see [COMMANDS.md](COMMANDS.md)).
 
 ## Saved games
