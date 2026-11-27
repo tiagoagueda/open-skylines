@@ -845,6 +845,16 @@ namespace OpenSkylines.Simulation.Utilities
                 s.WaterOutageSinceMs = s.HasWater ? 0 : old.WaterOutageSinceMs != 0 ? old.WaterOutageSinceMs : now;
                 bool sewageProblem = s.Sewage == DrainService.BackedUp || s.Sewage == DrainService.NoOutlet;
                 s.SewageOutageSinceMs = !sewageProblem ? 0 : old.SewageOutageSinceMs != 0 ? old.SewageOutageSinceMs : now;
+                // What it used, for its bills: what it asked for while served, the water it got, and that water again where a sewer takes it.
+                s.Meter = new UtilityMeter
+                {
+                    PowerW = s.Power == PowerService.On ? power.Graph.Consumers[powerConsumer[i]].Demand : 0,
+                    PowerStandingBp = s.Power == PowerService.NotConnected ? 0 : 10_000,
+                    WaterMlps = waterConsumer[i] < 0 ? 0 : wr.ConsumerFlow[waterConsumer[i]],
+                    GasW = s.Gas == PowerService.On ? flows[UtilityKind.Gas].Graph.Consumers[gasConsumer[i]].Demand : 0,
+                    HeatW = s.Heat == PowerService.On ? flows[UtilityKind.Heating].Graph.Consumers[heatConsumer[i]].Demand : 0,
+                };
+                s.Meter.SewerMlps = s.HasSewage ? s.Meter.WaterMlps : 0;
                 em.SetComponentData(consumerEntities[i], s);
 
                 switch (s.Power)

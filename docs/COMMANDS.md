@@ -33,6 +33,7 @@ closes. Commands are not case sensitive.
 | `autosave [minutes\|off]` | Shows or sets the minutes of play between autosaves (saved in `settings.json`) | This computer |
 | `statehash` | Shows a hash of the whole simulation state, to compare two runs (see [SAVES.md](SAVES.md)) | Read only |
 | `time [hh:mm\|+hours]` | Shows the time, the sun's height, sunrise, sunset, the moon's phase and the season; with a time (`time 21:30`) or a number of hours (`time +3`), moves the calendar forward to it, never back | Simulation, through the command queue (`AdvanceCalendarCommand`) |
+| `winter [off\|basic\|standard\|full]` | Shows the snow on the roads, the winter service level and the last hour's ploughing and gritting; with a level, sets how many ploughs and gritters the city keeps | Simulation, through the command queue (`SetWinterServiceCommand`) |
 | `weather [kind] [hours]` | Shows the weather; with a kind (`clear`, `cloudy`, `fog`, `rain`, `heavyrain`, `snow`, `storm`, `wind`, `heat`, `cold`) forces it for some calendar hours (6 by default); `weather auto` hands it back to the simulation | Simulation, through the command queue (`SetWeatherCommand`) |
 | `climate` | Shows the map's climate, this month's normals and whether climate change is on | Read only |
 | `traffic trips [count]` | Adds trips (default 200, cars and pedestrians) between random points of the roads, leaving over the next five minutes | Simulation, through the command queue (`AddRandomTripsCommand`) |
@@ -199,7 +200,8 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | Right click | Cancel the road being drawn; again, leave the tool |
 | 4, 5, 6, 7, 8 | Terrain: raise, lower, flatten, smooth, restore the original ground; opens the terraforming menu on the toolbar |
 | [ and ] | Smaller or bigger brush (terrain, land-use plan, zoning); for terrain also the minus and plus of the terraforming menu |
-| L | Show or hide the land-use plan |
+| L | Show or hide the land-use plan; pick a class in its legend, then hold the left button to paint (scenario editor: at once; in a game each stroke is a proposal politics decides as the ruleset says) |
+| Ctrl+Z (land-use plan shown) | Undo the last land-use plan stroke (through politics in a game, like the stroke) |
 | P | Open or close the politics panel (assembly, parties, opinion, proposals, campaign) |
 | 9 | Overhead power line tool (400 V, 15 kV or 60 kV with [ and ]); opens the electricity menu on the toolbar |
 | 0 | Water main tool (100 to 800 mm with [ and ]); opens the water menu on the toolbar |

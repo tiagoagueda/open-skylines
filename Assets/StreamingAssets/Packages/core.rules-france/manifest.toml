@@ -7,6 +7,7 @@ version = "0.1.0"
 game = ">=0.1"
 api = "1"
 kind = ["lua"]
+category = "rules"
 rulesets = ["rulesets/france.lua"]
 governance = ["governance/france.lua"]
 # Money matters the ruleset leaves to the economy: DGF, grants, bank terms, SMIC.

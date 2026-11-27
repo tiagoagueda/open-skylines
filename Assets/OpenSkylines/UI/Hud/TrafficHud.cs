@@ -42,16 +42,30 @@ namespace OpenSkylines.UI
                 if (language != Translations.Language)
                 {
                     language = Translations.Language;
-                    var entries = new MapLegend.Entry[s_Order.Length];
+                    var entries = new MapLegend.Entry[s_Order.Length + 1];
                     for (int i = 0; i < s_Order.Length; i++)
                     {
                         entries[i] = new MapLegend.Entry { Colour = TrafficFlowView.ColourOf(s_Order[i]), Name = Name(s_Order[i]) };
                     }
 
+                    entries[s_Order.Length] = new MapLegend.Entry
+                    {
+                        Colour = TrafficFlowView.GridlockColour,
+                        Name = Translations.T("Ring: vehicles taken off in a gridlock in the last hour (wider for more)"),
+                    };
+
                     legend.SetEntries(entries);
                 }
 
-                legend.SetNote(Summary(TrafficFlowView.Flow));
+                string note = Summary(TrafficFlowView.Flow);
+                if (TrafficFlowView.GridlockPlaces > 0)
+                {
+                    note += "\n" + Translations.T("Gridlocks in the last hour: {0} vehicles taken off at {1} places; they try again a few minutes later.",
+                        TrafficFlowView.GridlockVehicles, TrafficFlowView.GridlockPlaces);
+                }
+
+                note += ExternalLinksNote();
+                legend.SetNote(note);
             }
 
             legend.Root.schedule.Execute(Refresh).Every(500);
@@ -84,5 +98,53 @@ namespace OpenSkylines.UI
         }
 
         static int Percent(float share) => (int)System.Math.Round(share * 100f);
+
+        /// <summary>Most roads leaving the map listed one by one in the legend; the rest are only counted.</summary>
+        const int ListedLinks = 6;
+
+        /// <summary>
+        /// The roads leaving the map (<see cref="ExternalLinkMarkers"/>): how the posts read,
+        /// then each road's class and lanes with the freight it carried today and the
+        /// in-commuters it brings, against what it can carry. Empty without any.
+        /// </summary>
+        public static string ExternalLinksNote()
+        {
+            OpenSkylines.Simulation.Traffic.RoadExternalConnections connections = ExternalLinkMarkers.Connections();
+            if (connections == null || connections.Links.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var text = new System.Text.StringBuilder();
+            text.Append('\n').Append(Translations.T("Posts at the map edge: roads to the outside world, taller for more capacity, coloured by how full they are today. Trade a full road cannot take goes by another or waits for the next day; in-commuters come by the road nearest their job, and jobs wait when it is full."));
+            int shown = 0;
+            foreach (OpenSkylines.Simulation.Traffic.RoadLinkInfo link in connections.Links)
+            {
+                if (shown++ == ListedLinks)
+                {
+                    text.Append('\n').Append(Translations.T("... and {0} more roads leaving the map.", connections.Links.Count - ListedLinks));
+                    break;
+                }
+
+                OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
+                long tonnes = (used?.UsedKgToday ?? 0) / 1000;
+                int commuters = used?.Commuters ?? 0;
+                text.Append('\n').Append(Translations.T("{0} ({1} lanes in, {2} out): {3} of {4} t of freight today; {5} of {6} in-commuters.",
+                    ClassName(link.Class), link.LanesIn, link.LanesOut, tonnes, link.CapacityKgPerDay / 1000, commuters, System.Math.Max(0, link.CommutersPerDay)));
+            }
+
+            return text.ToString();
+        }
+
+        /// <summary>A road class's name in the player's language.</summary>
+        static string ClassName(OpenSkylines.Core.Roads.Lanes.RoadClass roadClass) => roadClass switch
+        {
+            OpenSkylines.Core.Roads.Lanes.RoadClass.Motorway => Translations.T("Motorway"),
+            OpenSkylines.Core.Roads.Lanes.RoadClass.Trunk => Translations.T("Trunk road"),
+            OpenSkylines.Core.Roads.Lanes.RoadClass.Arterial => Translations.T("Arterial road"),
+            OpenSkylines.Core.Roads.Lanes.RoadClass.Rural => Translations.T("Rural road"),
+            OpenSkylines.Core.Roads.Lanes.RoadClass.Collector => Translations.T("Collector road"),
+            _ => Translations.T("Local street"),
+        };
     }
 }

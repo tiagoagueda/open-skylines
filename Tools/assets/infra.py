@@ -37,9 +37,10 @@ from europe_city import asset_toml  # noqa: E402
 class Pack:
     """One package: its id, texts, version and assets, written by write()."""
 
-    def __init__(self, pack_id, name, description, comment, version, script):
+    def __init__(self, pack_id, name, description, comment, version, script, category='"transport"'):
         self.id, self.name, self.description, self.comment = pack_id, name, description, comment
         self.version, self.script = version, script
+        self.category = category  # manifest category, TOML text (docs/MODDING.md)
         self.assets = []
 
     def asset(self, id, name, description, type, storeys=1, jobs=0, visitors=0, depth_m=1.0, icon=None,
@@ -64,6 +65,7 @@ author = "OpenSkylines"
 version = "{self.version}"
 game = ">=0.1"
 kind = ["assets"]
+category = {self.category}
 """
 
     def build(self, a):

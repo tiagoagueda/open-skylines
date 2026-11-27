@@ -69,6 +69,17 @@ namespace OpenSkylines.Core.People
         public int HouseholdsArrivedThisMonth;
         public int HouseholdsLeftThisMonth;
 
+        // Car ownership (appended in save version 3 of people.households: keep them last, see CarFieldsBytes).
+        /// <summary>Cars households own, and how many of them are electric.</summary>
+        public int Cars;
+        public int ElectricCars;
+
+        /// <summary>Households (with a home) that own no car.</summary>
+        public int CarFreeHouseholds;
+
+        /// <summary>Bytes of the car fields above, which saves before they existed do not have.</summary>
+        public const int CarFieldsBytes = 3 * sizeof(int);
+
         /// <summary>Unemployment among those in the labour market, in tenths of a percent.</summary>
         public readonly int UnemploymentPermille => Workers + JobSeekers == 0 ? 0 : JobSeekers * 1000 / (Workers + JobSeekers);
     }

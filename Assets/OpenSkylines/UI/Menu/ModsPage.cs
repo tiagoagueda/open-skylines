@@ -13,6 +13,9 @@ namespace OpenSkylines.UI
     /// Installed packages (.osmod) with a switch each. The game's own core
     /// packages are always on. The set is checked with the same resolver a
     /// game start uses, so a set that cannot load says why before starting.
+    /// Packages are grouped by category (<see cref="ModCategories.Of"/>), one
+    /// tab each with its count, "All" first; a package with several
+    /// categories shows under each.
     /// </summary>
     public static class ModsPage
     {
@@ -23,8 +26,7 @@ namespace OpenSkylines.UI
             page.Add(Ui.Text("Packages add maps, buildings, vehicles, rules and plugins. The game's own content is a package too, always on. Community packages go in the content folder (named Mods on disk).", "os-note"));
 
             var status = Ui.Raw(string.Empty, "os-note");
-            var list = new ScrollView(ScrollViewMode.Vertical);
-            list.AddToClassList("os-mt-m");
+            var list = Ui.Box("os-col", "os-grow", "os-mt-m");
 
             var toolbar = Ui.Box("os-row").With(
                 Ui.Button("Open the content folder", () =>
@@ -40,7 +42,10 @@ namespace OpenSkylines.UI
             return page;
         }
 
-        static void Fill(ScrollView list, Label status)
+        /// <summary>The tab open last, kept while the game runs; null is "All".</summary>
+        static ModCategory? s_LastTab;
+
+        static void Fill(VisualElement list, Label status)
         {
             list.Clear();
             var errors = new List<string>();
@@ -72,7 +77,46 @@ namespace OpenSkylines.UI
                 list.Add(Ui.Box("os-empty").With(Ui.Text("No packages found.")));
             }
 
-            foreach (IGrouping<string, ModPackage> group in installed.GroupBy(p => p.Id).OrderBy(g => g.First().Manifest.IsCore ? 0 : 1).ThenBy(g => g.Key))
+            // One entry per package id (its versions together), with the categories of its newest version.
+            var packages = installed.GroupBy(p => p.Id).OrderBy(g => g.First().Manifest.IsCore ? 0 : 1).ThenBy(g => g.Key)
+                .Select(g => (versions: g, categories: ModCategories.Of(g.OrderByDescending(p => p.Version).First())))
+                .ToList();
+            List<(ModCategory Category, int Count)> counts = ModCategories.Count(packages, p => p.categories);
+            if (packages.Count > 0)
+            {
+                var tabs = new List<(ModCategory?, string)> { (null, Translations.Mark("All")) };
+                tabs.AddRange(counts.Select(c => ((ModCategory?)c.Category, ModCategories.EnglishName(c.Category))));
+                if (s_LastTab.HasValue && !counts.Any(c => c.Category == s_LastTab.Value))
+                {
+                    s_LastTab = null;
+                }
+
+                TabView view = Ui.TabView(tabs, s_LastTab, (category, body) =>
+                    {
+                        var scroll = new ScrollView(ScrollViewMode.Vertical);
+                        scroll.AddToClassList("os-grow");
+                        foreach (var entry in packages.Where(e => category == null || e.categories.Contains(category.Value)))
+                        {
+                            scroll.Add(Item(entry.versions));
+                        }
+
+                        body.Add(scroll);
+                    },
+                    category => s_LastTab = category);
+                view.AddToClassList("os-grow");
+
+                // A count on every tab: "Buildings (12)".
+                foreach (Tab tab in view.Query<Tab>().ToList())
+                {
+                    var shown = (ModCategory?)tab.userData;
+                    int n = shown == null ? packages.Count : counts.First(c => c.Category == shown.Value).Count;
+                    tab.label = $"{tab.label} ({n})";
+                }
+
+                list.Add(view);
+            }
+
+            VisualElement Item(IGrouping<string, ModPackage> group)
             {
                 ModPackage newest = group.OrderByDescending(p => p.Version).First();
                 ModManifest m = newest.Manifest;
@@ -102,7 +146,7 @@ namespace OpenSkylines.UI
                 });
                 item.SetSelected(toggle.value);
                 item.Add(toggle);
-                list.Add(item);
+                return item;
             }
 
             foreach (string error in errors)

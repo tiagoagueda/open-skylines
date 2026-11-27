@@ -165,6 +165,8 @@ proposals:
 | --- | --- | --- | --- | --- |
 | `SetTaxRateCommand` | `tax_rate` | assembly | assembleia | conseil municipal |
 | `SetFeeCommand` | `fees` | mayor | assembleia | conseil municipal |
+| `SetTransitFaresCommand` (public transport fares and fare zones, [TRANSIT.md](TRANSIT.md); refused at once where another level runs the buses or out of range) | `fees` | mayor | assembleia | conseil municipal |
+| `SetBudgetSharesCommand` (budget shares per department, [ECONOMY.md](ECONOMY.md); stopping the shares is not put to a vote) | `budget` | assembly | assembleia | conseil municipal |
 | `TakeLoanCommand` | `loan` (by the amount borrowed) | mayor up to 1 000 000, then the assembly | assembleia | conseil municipal |
 | `AddBusLineCommand` (bus, tram and train lines) | `transit_line` | mayor | câmara | maire |
 | `AppointCommand`, `DismissCommand` (offices that need a vote, [GOVERNANCE.md](GOVERNANCE.md)) | `office_appointment`, `office_dismissal` | mayor | mayor | conseil municipal |
@@ -183,12 +185,12 @@ open when the game is saved keeps its approved copy and carries it out when
 enacted after the load: a line proposed before a save opens once approved
 after it, an appointment put to the vote is made. A loan or fee proposal
 also carries its `Effect` (`loan`: the amount, and the years as the target;
-`fees`: the fee id and amount), as a tax change does, which is what is
+`fees`: the fee id and amount; `budget`: the shares as
+`roads=2500,transport=2500,...` and their sum), as a tax change does, which is what is
 carried out when its payload could not be read back.
 
-Not gated yet, for want of a command: `budget` (sharing the budget out
-between departments, `finance.budget`) and `sell_land` (the game cannot
-sell municipal land yet).
+Not gated yet, for want of a command: `sell_land` (the game cannot sell
+municipal land yet).
 
 **Saved games.** The `politics` section (`Scripting/PoliticsSaveSection.cs`)
 writes the whole state with `PoliticsWorld.Write`: parties, seats, the

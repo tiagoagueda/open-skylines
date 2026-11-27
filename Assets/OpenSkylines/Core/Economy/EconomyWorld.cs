@@ -14,6 +14,8 @@ namespace OpenSkylines.Core.Economy
         public IFreightCarrier Freight = new DirectFreight();
         public ITravelTimes Travel = new StraightLineTravel();
         public ISiteServices Utilities = new AllServices();
+        /// <summary>Utility bills for households and firms; nobody is billed until the utilities meter them.</summary>
+        public IUtilityBilling Bills = new NoUtilityBills();
         /// <summary>Null until the networks report their connections (the simulation fills it from roads at the map edge).</summary>
         public IExternalConnections Connections;
     }
@@ -221,6 +223,49 @@ namespace OpenSkylines.Core.Economy
                 if (v.RegionId < 0 || v.RegionId >= m_Regions.Count) continue;
                 usedToday.TryGetValue(v.Id, out long used);
                 m_Links.Add(new ExternalLink { View = v, UsedKgToday = used });
+            }
+
+            CountLinkCommuters();
+        }
+
+        /// <summary>
+        /// The link an in-commuter from a region comes in by to work at a place: the
+        /// nearest in a straight line of that region's links that carry commuters
+        /// (ties to the lower id), or null. A pure function of the links, so the
+        /// counts it gives are the same in a loaded game.
+        /// </summary>
+        ExternalLink CommuterLink(int regionId, MapPoint workplace)
+        {
+            ExternalLink best = null;
+            long bestD = long.MaxValue;
+            foreach (ExternalLink l in m_Links)
+            {
+                if (l.View.RegionId != regionId || !l.CarriesCommuters) continue;
+                long d = l.View.Position.DistanceTo(workplace);
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = l;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>Counts the in-commuters coming in by each link (<see cref="ExternalLink.Commuters"/>).</summary>
+        void CountLinkCommuters()
+        {
+            foreach (ExternalLink l in m_Links) l.Commuters = 0;
+            if (m_Links.Count == 0) return;
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active) continue;
+                foreach (Employee e in f.Employees)
+                {
+                    if (e.HouseholdId >= 0 || e.RegionId < 0) continue;
+                    ExternalLink l = CommuterLink(e.RegionId, f.Position);
+                    if (l != null) l.Commuters++;
+                }
             }
         }
 
@@ -620,6 +665,8 @@ namespace OpenSkylines.Core.Economy
                     ExternalRegion r = m_Regions[l.View.RegionId];
                     if (g.IsService || !ModeCarries(l.View.Mode, g) || r.SoldToday[good] >= r.SupplyMuPerDay[good]) continue;
                     anyOffer = true;
+                    // A link full for today is passed over: the goods come by the next cheapest, or wait for tomorrow.
+                    if (LinkRoomMu(l, g) <= 0) continue;
                     long freight = FreightPerUnit(g, l.View.Position.DistanceTo(buyer.Position), l.View.Mode);
                     long cost = r.Price[good] + freight;
                     if (cost < bestCost)
@@ -642,11 +689,7 @@ namespace OpenSkylines.Core.Economy
                 {
                     ExternalRegion r = m_Regions[bestLink.View.RegionId];
                     qty = Math.Min(qty, r.SupplyMuPerDay[good] - r.SoldToday[good]);
-                    if (!g.IsService && bestLink.View.CapacityKgPerDay > 0)
-                    {
-                        long roomKg = bestLink.View.CapacityKgPerDay - bestLink.UsedKgToday;
-                        qty = Math.Min(qty, EconomyMath.MulDiv(Math.Max(0, roomKg), EconomyMath.MilliPerUnit, Math.Max(1, g.MassKgPerUnit)));
-                    }
+                    if (!g.IsService) qty = Math.Min(qty, LinkRoomMu(bestLink, g));
                 }
 
                 if (qty <= 0) break;
@@ -727,42 +770,50 @@ namespace OpenSkylines.Core.Economy
                 if (f.Stock[r.Good] <= daily * Tuning.ExportAboveStockDays) continue;
                 long surplus = f.Stock[r.Good] - daily * 3;
 
-                ExternalLink best = null;
-                long bestNet = 0;
-                foreach (ExternalLink l in m_Links)
+                // The best paying link first; what a full link cannot take goes by the next best,
+                // and what none can take today stays in stock for another day.
+                for (int round = 0; round < 3 && surplus > 0; round++)
                 {
-                    ExternalRegion region = m_Regions[l.View.RegionId];
-                    if (!ModeCarries(l.View.Mode, g) || region.BoughtToday[r.Good] >= region.DemandMuPerDay[r.Good]) continue;
-                    long net = region.Price[r.Good] - FreightPerUnit(g, l.View.Position.DistanceTo(f.Position), l.View.Mode);
-                    if (net > bestNet)
+                    ExternalLink best = null;
+                    long bestNet = 0;
+                    foreach (ExternalLink l in m_Links)
                     {
-                        bestNet = net;
-                        best = l;
+                        ExternalRegion region = m_Regions[l.View.RegionId];
+                        if (!ModeCarries(l.View.Mode, g) || region.BoughtToday[r.Good] >= region.DemandMuPerDay[r.Good] || LinkRoomMu(l, g) <= 0) continue;
+                        long net = region.Price[r.Good] - FreightPerUnit(g, l.View.Position.DistanceTo(f.Position), l.View.Mode);
+                        if (net > bestNet)
+                        {
+                            bestNet = net;
+                            best = l;
+                        }
                     }
-                }
 
-                if (best == null) continue;
-                ExternalRegion to = m_Regions[best.View.RegionId];
-                long qty = Math.Min(surplus, to.DemandMuPerDay[r.Good] - to.BoughtToday[r.Good]);
-                if (best.View.CapacityKgPerDay > 0)
-                {
-                    long roomKg = Math.Max(0, best.View.CapacityKgPerDay - best.UsedKgToday);
-                    qty = Math.Min(qty, EconomyMath.MulDiv(roomKg, EconomyMath.MilliPerUnit, Math.Max(1, g.MassKgPerUnit)));
+                    if (best == null) break;
+                    ExternalRegion to = m_Regions[best.View.RegionId];
+                    long qty = Math.Min(surplus, to.DemandMuPerDay[r.Good] - to.BoughtToday[r.Good]);
+                    qty = Math.Min(qty, LinkRoomMu(best, g));
+                    if (qty <= 0) break;
+                    long revenue = EconomyMath.Value(qty, to.Price[r.Good]);
+                    long freight = EconomyMath.Value(qty, to.Price[r.Good] - bestNet);
+                    f.Stock[r.Good] -= qty;
+                    f.SoldToday[r.Good] += qty;
+                    f.Cash += revenue - freight;
+                    f.ThisMonth.Exports += revenue;
+                    f.ThisMonth.Freight += freight;
+                    to.BoughtToday[r.Good] += qty;
+                    best.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
+                    m_ThisMonth[r.Good].ExportedMu += qty;
+                    Ship(r.Good, qty, f.Position, best.View.Position, f.Id, -1, best.Id, best.View.Mode);
+                    surplus -= qty;
                 }
-
-                if (qty <= 0) continue;
-                long revenue = EconomyMath.Value(qty, to.Price[r.Good]);
-                long freight = EconomyMath.Value(qty, to.Price[r.Good] - bestNet);
-                f.Stock[r.Good] -= qty;
-                f.SoldToday[r.Good] += qty;
-                f.Cash += revenue - freight;
-                f.ThisMonth.Exports += revenue;
-                f.ThisMonth.Freight += freight;
-                to.BoughtToday[r.Good] += qty;
-                best.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
-                m_ThisMonth[r.Good].ExportedMu += qty;
-                Ship(r.Good, qty, f.Position, best.View.Position, f.Id, -1, best.Id, best.View.Mode);
             }
+        }
+
+        /// <summary>How much of a good a link can still carry today, in milli-units (long.MaxValue without a limit).</summary>
+        static long LinkRoomMu(ExternalLink l, GoodDef g)
+        {
+            long roomKg = l.RoomKg;
+            return roomKg == long.MaxValue ? long.MaxValue : EconomyMath.MulDiv(roomKg, EconomyMath.MilliPerUnit, Math.Max(1, g.MassKgPerUnit));
         }
 
         // ---------------- Households ----------------
@@ -941,6 +992,7 @@ namespace OpenSkylines.Core.Economy
             for (int s = 0; s < grids.Length; s++) grids[s] = new SeekerGrid(m_Seekers, (SkillLevel)s);
             long maxM = (long)Tuning.MaxCommuteSeconds * 8; // about 30 km/h door to door
             var vacancies = new int[GoodDef.SkillCount];
+            CountLinkCommuters();
 
             int count = m_Firms.Count;
             int start = count == 0 ? 0 : (int)(GameCalendar.DayNumber(NowMs) % count);
@@ -990,15 +1042,19 @@ namespace OpenSkylines.Core.Economy
                 return true;
             }
 
-            // An in-commuter from a region connected by a link, if the wage is worth the trip.
+            // An in-commuter from a region connected by a link, if the wage is worth the trip. They come in
+            // by their region's link nearest the job; when it is full (its road's morning peak, see
+            // RoadLinkCapacity), nobody more from that region takes the job and it waits for someone else.
             foreach (ExternalLink l in m_Links)
             {
-                if (l.View.Mode != TransportMode.Road && l.View.Mode != TransportMode.Rail) continue;
+                if (!l.CarriesCommuters) continue;
                 ExternalRegion r = m_Regions[l.View.RegionId];
                 if (r.CommutersAvailable[(int)skill] <= 0 || r.WageCents[(int)skill] > wage) continue;
+                if (!l.HasCommuterRoom || CommuterLink(l.View.RegionId, f.Position) != l) continue;
                 int t = Services.Travel.CommuteSeconds(l.View.Position, f.Position);
                 if (t < 0 || t > Tuning.MaxCommuteSeconds) continue;
                 r.CommutersAvailable[(int)skill]--;
+                l.Commuters++;
                 f.Employees.Add(new Employee { PersonId = -(m_NextInCommuterId++), HouseholdId = -1, Skill = skill, MonthlyWageCents = wage, RegionId = r.Id });
                 return true;
             }
@@ -1104,6 +1160,14 @@ namespace OpenSkylines.Core.Economy
                     }
                 }
 
+                // Utility bills for the premises count with the firm's inputs, before the tax on profit.
+                if (Services.Bills.TryBillSite(f.SiteId, out Utilities.UtilityBill bill) && bill.TotalCents > 0)
+                {
+                    f.Cash -= bill.TotalCents;
+                    f.ThisMonth.Inputs += bill.TotalCents;
+                    ReceiveTariffs(bill);
+                }
+
                 long profit = f.ThisMonth.Profit;
                 if (profit > 0)
                 {
@@ -1179,6 +1243,22 @@ namespace OpenSkylines.Core.Economy
                 {
                     Collect(h.Id, "fee:" + fee.Id, Budget.FeeCents(fee.Id), MoneyReason.Fee);
                 }
+
+                // Utility bills, whole or not at all; what the city would have had of an unpaid one is uncollected.
+                if (Services.Bills.TryBillHousehold(h.Id, out Utilities.UtilityBill bill) && bill.TotalCents > 0)
+                {
+                    if (Services.Households.TryDebit(h.Id, bill.TotalCents, MoneyReason.Utility)) ReceiveTariffs(bill);
+                    else Budget.NoteUncollected(bill.CityCents);
+                }
+            }
+        }
+
+        /// <summary>The lines of a paid bill the municipality collects reach the budget as "tariff:electricity" and so on.</summary>
+        void ReceiveTariffs(in Utilities.UtilityBill bill)
+        {
+            foreach (Utilities.UtilityBillLine line in Utilities.UtilityTariffs.Lines)
+            {
+                if (bill.CityCollects(line)) Budget.Receive("tariff:" + Utilities.UtilityTariffs.Id(line), bill[line]);
             }
         }
 

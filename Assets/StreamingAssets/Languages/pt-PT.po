@@ -20,7 +20,7 @@ msgstr "Residencial"
 msgid "Commercial"
 msgstr "Comercial"
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
 msgid "Offices"
 msgstr "Escritórios"
 
@@ -36,7 +36,7 @@ msgstr "Exploração agrícola"
 msgid "Public service"
 msgstr "Serviço público"
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Transport"
 msgstr "Transportes"
 
@@ -222,6 +222,14 @@ msgid "Zones it may grow in (land-use plan groups)"
 msgstr "Zonas onde pode crescer (grupos do plano de ordenamento)"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Available from: a year, year-month or date, such as 1966 or 1966-08-06. Empty if not known"
+msgstr "Disponível desde: um ano, ano-mês ou data, como 1966 ou 1966-08-06. Vazio se não se souber"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Discontinued: when it stopped being made or built, as a year, year-month or date. Empty if it still is"
+msgstr "Descontinuado: quando deixou de ser fabricado ou construído, como ano, ano-mês ou data. Vazio se ainda o for"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "True size"
 msgstr "Tamanho real"
 
@@ -249,11 +257,11 @@ msgstr "Pisos acima do solo"
 msgid "Capacity"
 msgstr "Capacidade"
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "Households"
 msgstr "Agregados"
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Jobs"
 msgstr "Empregos"
 
@@ -414,6 +422,14 @@ msgstr "Os incentivos duram até 20 anos."
 msgid "Use 1 to 200,000 households."
 msgstr "Use de 1 a 200 000 agregados."
 
+#: Assets/OpenSkylines/Commands/FareCommands.cs
+msgid "Proposed: the new fares apply once they are approved."
+msgstr "Proposta: as novas tarifas aplicam-se quando forem aprovadas."
+
+#: Assets/OpenSkylines/Commands/FareCommands.cs
+msgid "The approved fares could not be set"
+msgstr "Não foi possível definir as tarifas aprovadas"
+
 #: Assets/OpenSkylines/Commands/GovernanceCommands.cs
 #, csharp-format
 msgid "Remove the holder of {0}"
@@ -423,6 +439,46 @@ msgstr "Destituir o titular de {0}"
 #, csharp-format
 msgid "Fill the office of {0}"
 msgstr "Preencher o cargo de {0}"
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs
+msgid "There is no junction there."
+msgstr "Não há nenhum cruzamento aí."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs
+msgid "This junction is already on a roundabout."
+msgstr "Este cruzamento já está numa rotunda."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs
+msgid "A roundabout needs a junction of three or more roads."
+msgstr "Uma rotunda precisa de um cruzamento de três ou mais estradas."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Leaves the map."
+msgstr "Sai do mapa."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Cannot be built in water."
+msgstr "Não pode ser construída na água."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A bridge or tunnel passes here."
+msgstr "Passa aqui uma ponte ou um túnel."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A road passes too close to the ring."
+msgstr "Uma estrada passa demasiado perto do anel."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Two roads would join the ring too close together. Try a bigger size."
+msgstr "Duas estradas ligar-se-iam ao anel demasiado perto uma da outra. Experimente um tamanho maior."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Tram track cannot run through a roundabout yet."
+msgstr "A via de elétrico ainda não pode atravessar uma rotunda."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A junction is too close to the ring."
+msgstr "Um cruzamento está demasiado perto do anel."
 
 #: Assets/OpenSkylines/Commands/ParallelCommands.cs
 msgid "Nothing to build."
@@ -520,6 +576,110 @@ msgstr "Proposta: a linha abre quando for aprovada."
 #: Assets/OpenSkylines/Commands/TransportCommands.cs
 msgid "The approved transit line could not open"
 msgstr "A linha de transportes aprovada não pôde abrir"
+
+#: Assets/OpenSkylines/Commands/ZoningCommands.cs
+msgid "Proposed: the plan changes once it is approved."
+msgstr "Proposta: o plano muda quando for aprovado."
+
+#: Assets/OpenSkylines/Commands/ZoningCommands.cs
+msgid "In a game the plan changes only through politics."
+msgstr "Num jogo, o plano só muda através da política."
+
+#: Assets/OpenSkylines/Core/Advisors/AdvisorBoard.cs
+#, csharp-format
+msgid "{0} What to do: {1}"
+msgstr "{0} O que fazer: {1}"
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "Last month we spent {0} more than we took in, and the cash is gone."
+msgstr "No mês passado gastámos mais {0} do que recebemos, e o dinheiro em caixa acabou."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "Last month we spent {0} more than we took in. At this rate the cash lasts about {1} months."
+msgstr "No mês passado gastámos mais {0} do que recebemos. A este ritmo, o dinheiro em caixa dura cerca de {1} meses."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Spending more than we earn"
+msgstr "A gastar mais do que recebemos"
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Raise taxes or fees, trim service budgets, or grow the tax base by zoning more land."
+msgstr "Aumente impostos ou taxas, reduza os orçamentos dos serviços, ou alargue a base tributária zonando mais terreno."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Debt near the legal limit"
+msgstr "Dívida perto do limite legal"
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "Debt of {0} is {1} of the limit of {2}."
+msgstr "A dívida de {0} é {1} do limite de {2}."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Avoid new loans and repay early where you can; the limit grows with revenue."
+msgstr "Evite novos empréstimos e pague antecipadamente quando puder; o limite cresce com as receitas."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Unemployment is high"
+msgstr "Desemprego elevado"
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "{0} residents are looking for work: {1} of the labour force."
+msgstr "{0} moradores estão à procura de trabalho: {1} da população ativa."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Zone more commercial, office or industrial land and connect it by road, or link the city to jobs beyond the map."
+msgstr "Zone mais terreno comercial, de escritórios ou industrial e ligue-o por estrada, ou ligue a cidade a empregos para além do mapa."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Traffic jams"
+msgstr "Engarrafamentos"
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "{0} trips yesterday were given up in gridlock: {1} of all trips."
+msgstr "Ontem, {0} viagens foram abandonadas em bloqueios: {1} de todas as viagens."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Add lanes or a second route around the busiest roads, give crowded junctions signals or roundabouts, and offer public transport."
+msgstr "Acrescente vias ou um segundo percurso à volta das estradas mais movimentadas, ponha semáforos ou rotundas nos cruzamentos sobrecarregados, e ofereça transportes públicos."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Electricity demand not met"
+msgstr "Procura de eletricidade por satisfazer"
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "Only {0} of the electricity the city asks for reaches it."
+msgstr "Só chega à cidade {0} da eletricidade que ela pede."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "The plants cannot make enough: build more generation, or storage for the hours without sun or wind."
+msgstr "As centrais não conseguem produzir o suficiente: construa mais produção, ou armazenamento para as horas sem sol nem vento."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "The plants make enough but the grid cannot carry it: upgrade overloaded lines or add another route."
+msgstr "As centrais produzem o suficiente, mas a rede não consegue transportá-lo: reforce as linhas sobrecarregadas ou acrescente outro percurso."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Water demand not met"
+msgstr "Procura de água por satisfazer"
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "Only {0} of the drinking water the city asks for reaches it."
+msgstr "Só chega à cidade {0} da água potável que ela pede."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "There is not enough water to give: build more pumping, wells or treatment."
+msgstr "Não há água suficiente para fornecer: construa mais bombagem, furos ou tratamento."
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "There is water enough but the mains cannot carry it: lay larger pipes or another main."
+msgstr "Há água suficiente, mas as condutas não conseguem transportá-la: instale condutas maiores ou outra conduta principal."
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "The asset id must be lower-case letters, digits, '-' or '_', such as \"corner-house\"."
@@ -845,6 +1005,11 @@ msgid "A range of {0} km is beyond the radio horizon ({1} km), even from a hillt
 msgstr "Um alcance de {0} km está além do horizonte rádio ({1} km), mesmo do cimo de um monte."
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "It is discontinued ({0}) before it is available ({1})."
+msgstr "Foi descontinuado ({0}) antes de estar disponível ({1})."
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Basement levels cannot be negative."
 msgstr "Os pisos de cave não podem ser negativos."
 
@@ -953,6 +1118,63 @@ msgstr "Uma malha usa posições esparsas; o tamanho pode ser mal medido."
 #, csharp-format
 msgid "'{0}' points outside the model's folder; export as .glb or keep its files next to it."
 msgstr "'{0}' aponta para fora da pasta do modelo; exporte como .glb ou mantenha os ficheiros junto dele."
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Roads"
+msgstr "Estradas"
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Utilities"
+msgstr "Infraestruturas"
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+msgid "Services and administration"
+msgstr "Serviços e administração"
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+#, csharp-format
+msgid "Give a share for the {0} department."
+msgid_plural "Give a share for each of the {0} departments."
+msgstr[0] "Indique uma parte para o {0} departamento."
+msgstr[1] "Indique uma parte para cada um dos {0} departamentos."
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+msgid "Each share is 0 to 100 %."
+msgstr "Cada parte vai de 0 a 100 %."
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+msgid "The shares add up to more than 100 %."
+msgstr "As partes somam mais de 100 %."
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+#, csharp-format
+msgid "{0}: maintenance put off"
+msgstr "{0}: manutenção adiada"
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+#, csharp-format
+msgid "Its share is {1} a month and its upkeep {2}. The rest waits: {3} of work is now behind."
+msgstr "A sua parte é de {1} por mês e a manutenção de {2}. O resto fica à espera: há agora {3} de trabalho em atraso."
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+#, csharp-format
+msgid "{0}: service cut"
+msgstr "{0}: serviço reduzido"
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+#, csharp-format
+msgid "Its share is {1} a month against costs of {2}; it runs {3} of its service."
+msgstr "A sua parte é de {1} por mês para custos de {2}; presta {3} do seu serviço."
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+#, csharp-format
+msgid "{0}: over its budget share"
+msgstr "{0}: acima da sua parte do orçamento"
+
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs
+#, csharp-format
+msgid "It spent {2} against a share of {1} a month. It overspends rather than stop: raise its share or cut its costs."
+msgstr "Gastou {2} para uma parte de {1} por mês. Prefere gastar a mais do que parar: aumente a sua parte ou reduza os seus custos."
 
 #: Assets/OpenSkylines/Core/Economy/EconomyWorld.cs
 msgid "Businesses shut by outages"
@@ -1263,6 +1485,42 @@ msgstr "Basalto"
 #: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
 msgid "Rock salt"
 msgstr "Sal-gema"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+msgid "Maps"
+msgstr "Mapas"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Buildings"
+msgstr "Edifícios"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+msgid "Vehicles"
+msgstr "Veículos"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+msgid "Props"
+msgstr "Adereços"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+msgid "Sounds"
+msgstr "Sons"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+msgid "Rules"
+msgstr "Regras"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Menu/LoadPage.cs
+msgid "Scenarios"
+msgstr "Cenários"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+msgid "Plugins"
+msgstr "Plugins"
+
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Other"
+msgstr "Outros"
 
 #: Assets/OpenSkylines/Core/Modding/ModManifestDraft.cs
 msgid "The package must contain something: assets, Lua or C#."
@@ -2035,8 +2293,28 @@ msgstr "Baixar {0} para {1} por mês"
 
 #: Assets/OpenSkylines/Core/Politics/Proposal.cs
 #, csharp-format
+msgid "Budget shares: roads {0}, transport {1}, utilities {2}, services {3}"
+msgstr "Partes do orçamento: estradas {0}, transportes {1}, infraestruturas {2}, serviços {3}"
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Set public transport fares: a single ticket {0}, a monthly pass {1}"
+msgstr "Definir as tarifas dos transportes públicos: bilhete simples {0}, passe mensal {1}"
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
 msgid "Open a transit line with {0} stops"
 msgstr "Abrir uma linha de transportes com {0} paragens"
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Change {1} ha of the land-use plan to {0}"
+msgstr "Alterar {1} ha do plano de ordenamento para {0}"
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Put back {1} ha of the land-use plan as it was"
+msgstr "Repor {1} ha do plano de ordenamento como estava"
 
 #: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Light rail"
@@ -2090,7 +2368,7 @@ msgstr "terceiro carril"
 msgid "Gauge changer"
 msgstr "Mudador de bitola"
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 msgid "Local street"
 msgstr "Rua local"
 
@@ -2103,7 +2381,7 @@ msgstr "Rua local com estacionamento"
 msgid "One-way street"
 msgstr "Rua de sentido único"
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 msgid "Collector road"
 msgstr "Estrada distribuidora"
 
@@ -2111,7 +2389,7 @@ msgstr "Estrada distribuidora"
 msgid "Avenue"
 msgstr "Avenida"
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 msgid "Rural road"
 msgstr "Estrada rural"
 
@@ -2119,7 +2397,7 @@ msgstr "Estrada rural"
 msgid "Country lane"
 msgstr "Caminho rural"
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 msgid "Motorway"
 msgstr "Autoestrada"
 
@@ -2155,7 +2433,7 @@ msgstr "Via de elétrico em relva"
 msgid "Tram track on ballast"
 msgstr "Via de elétrico em balastro"
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadPresets.cs Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 msgid "Trunk road"
 msgstr "Estrada nacional"
 
@@ -2216,7 +2494,7 @@ msgstr "Esgoto"
 msgid "Storm drain"
 msgstr "Coletor pluvial"
 
-#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoadSupplements.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "District heating"
 msgstr "Aquecimento urbano"
 
@@ -2448,6 +2726,26 @@ msgstr "{0} °C"
 msgctxt "unit"
 msgid "{0}%"
 msgstr "{0} %"
+
+#: Assets/OpenSkylines/Core/Transit/FareZones.cs
+msgid "Too many fare zones."
+msgstr "Demasiadas zonas tarifárias."
+
+#: Assets/OpenSkylines/Core/Transit/FareZones.cs
+msgid "Each fare zone ring must be at least 200 m wider than the one inside it."
+msgstr "Cada anel de zona tarifária tem de ter pelo menos mais 200 m de largura do que o anel interior."
+
+#: Assets/OpenSkylines/Core/Transit/FareZones.cs
+msgid "That single ticket price is out of range."
+msgstr "Esse preço do bilhete simples está fora dos limites."
+
+#: Assets/OpenSkylines/Core/Transit/FareZones.cs
+msgid "That monthly pass price is out of range."
+msgstr "Esse preço do passe mensal está fora dos limites."
+
+#: Assets/OpenSkylines/Core/Transit/FareZones.cs
+msgid "That price per extra zone is out of range."
+msgstr "Esse preço por zona adicional está fora dos limites."
 
 #: Assets/OpenSkylines/Core/Transit/TransitRules.cs
 msgid "Municipal transport company"
@@ -3232,34 +3530,6 @@ msgid "A state road: only the state builds it."
 msgstr "Uma estrada do Estado: só o Estado a constrói."
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Leaves the map."
-msgstr "Sai do mapa."
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Cannot be built in water."
-msgstr "Não pode ser construída na água."
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "A bridge or tunnel passes here."
-msgstr "Passa aqui uma ponte ou um túnel."
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "A road passes too close to the ring."
-msgstr "Uma estrada passa demasiado perto do anel."
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Two roads would join the ring too close together. Try a bigger size."
-msgstr "Duas estradas ligar-se-iam ao anel demasiado perto uma da outra. Experimente um tamanho maior."
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Tram track cannot run through a roundabout yet."
-msgstr "A via de elétrico ainda não pode atravessar uma rotunda."
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "A junction is too close to the ring."
-msgstr "Um cruzamento está demasiado perto do anel."
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Viaduct bridges"
 msgstr "Pontes em viaduto"
 
@@ -3717,9 +3987,48 @@ msgstr "Clique numa instalação ou rede de infraestrutura para a remover."
 msgid "[ and ] change the size or type."
 msgstr "[ e ] mudam o tamanho ou o tipo."
 
+#: Assets/OpenSkylines/Scripting/AchievementSystem.cs
+#, csharp-format
+msgid "Achievement unlocked: {0}"
+msgstr "Conquista desbloqueada: {0}"
+
+#: Assets/OpenSkylines/Scripting/Plugin.cs
+#, csharp-format
+msgid "Plugin {0} failed"
+msgstr "O plugin {0} falhou"
+
 #: Assets/OpenSkylines/Simulation/Roads/RoadUpkeepSystem.cs
 msgid "Roads and streets"
 msgstr "Estradas e ruas"
+
+#: Assets/OpenSkylines/Simulation/Traffic/RoadSnowSystem.cs
+msgid "Winter service: ploughs and gritters"
+msgstr "Serviço de inverno: limpa-neves e espalhadores de sal"
+
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.cs
+#, csharp-format
+msgid "Gridlock: {0} vehicle taken off the road"
+msgid_plural "Gridlock: {0} vehicles taken off the road"
+msgstr[0] "Bloqueio: {0} veículo retirado da estrada"
+msgstr[1] "Bloqueio: {0} veículos retirados da estrada"
+
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.cs
+msgid "All at the junction shown."
+msgstr "Todos no cruzamento mostrado."
+
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.cs
+#, csharp-format
+msgid "At {0} places; {1} at the junction shown."
+msgstr "Em {0} locais; {1} no cruzamento mostrado."
+
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.cs
+msgid "They will try again in a few minutes."
+msgstr "Voltam a tentar dentro de alguns minutos."
+
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.cs
+#, csharp-format
+msgid "Trips given up after too many tries: {0}. The others will try again in a few minutes."
+msgstr "Viagens abandonadas após demasiadas tentativas: {0}. As outras voltam a tentar dentro de alguns minutos."
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "trains"
@@ -4328,7 +4637,7 @@ msgstr "×4"
 msgid "H shows the panel again."
 msgstr "H volta a mostrar o painel."
 
-#: Assets/OpenSkylines/UI/Common/Chart.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Common/Chart.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
 msgid "{0}: {1}"
 msgstr "{0}: {1}"
@@ -4851,6 +5160,11 @@ msgstr "Viagens hoje: planeadas {0}, entregues ao trânsito {1} (1 em {2} conduz
 
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
 #, csharp-format
+msgid "Cars owned: {0} ({1} electric), parked at home when not in use. Households without a car: {2}."
+msgstr "Carros: {0} ({1} elétricos), estacionados em casa quando não estão a ser usados. Agregados sem carro: {2}."
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
 msgid "Vacant homes: {0}."
 msgstr "Casas vagas: {0}."
 
@@ -4858,6 +5172,11 @@ msgstr "Casas vagas: {0}."
 #, csharp-format
 msgid "Household {0}: {1}, home {2}, income {3}/month, rent {4}, savings {5}, happiness {6}, commute {7} min"
 msgstr "Agregado {0}: {1}, casa {2}, rendimento {3}/mês, renda {4}, poupanças {5}, felicidade {6}, deslocação {7} min"
+
+#: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
+#, csharp-format
+msgid "cars {0} ({1} electric)"
+msgstr "carros {0} ({1} elétricos)"
 
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
 #, csharp-format
@@ -5174,6 +5493,24 @@ msgstr "ativas"
 msgid "off"
 msgstr "desativadas"
 
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Shows the snow on the roads and the ploughs and gritters; with a level, sets how many trucks the city keeps."
+msgstr "Mostra a neve nas estradas e os limpa-neves e espalhadores de sal; com um nível, define quantos camiões a cidade mantém."
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Use: winter off, basic, standard or full."
+msgstr "Uso: winter off, basic, standard ou full."
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "Winter service: {0} trucks, {1} a month."
+msgstr "Serviço de inverno: {0} camiões, {1} por mês."
+
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#, csharp-format
+msgid "Winter service {0}: {1} trucks · {2} roads with snow, {3} slowed by snow or ice · last hour {4} ploughed, {5} gritted"
+msgstr "Serviço de inverno {0}: {1} camiões · {2} estradas com neve, {3} mais lentas por neve ou gelo · na última hora {4} limpas de neve, {5} com sal"
+
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
 msgid "Traffic: random trips on your roads, a demo street grid, where traffic moves every tick, statistics."
 msgstr "Trânsito: viagens aleatórias nas suas estradas, uma grelha de ruas de demonstração, onde o trânsito se move a cada tick, estatísticas."
@@ -5417,6 +5754,11 @@ msgstr "{0} viagens não encontraram percurso de transportes públicos · {1} pa
 #, csharp-format
 msgid "Fares: single {0}, monthly pass {1}, {2} minutes to change"
 msgstr "Tarifas: bilhete simples {0}, passe mensal {1}, {2} minutos para transbordo"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} fare zones, {1} more for each zone beyond the first"
+msgstr "{0} zonas tarifárias, mais {1} por cada zona além da primeira"
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "No deliveries yet."
@@ -6011,7 +6353,7 @@ msgstr "Orçamento"
 msgid "Economy"
 msgstr "Economia"
 
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs
 msgid "Close"
 msgstr "Fechar"
 
@@ -6046,6 +6388,31 @@ msgstr "Renda paga por empresas novas (incentivo)"
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Overdraft interest"
 msgstr "Juros de descoberto"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Maintenance put off, now done: {0}"
+msgstr "Manutenção adiada, agora feita: {0}"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Electricity bills"
+msgstr "Faturas de eletricidade"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Water bills"
+msgstr "Faturas de água"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Sewage bills"
+msgstr "Faturas de saneamento"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Gas bills"
+msgstr "Faturas de gás"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "District heating bills"
+msgstr "Faturas de aquecimento urbano"
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "Balance"
@@ -6163,6 +6530,63 @@ msgstr[1] "Prazo: {0} meses após a aprovação"
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Apply"
 msgstr "Candidatar"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Departments: their share of the budget, and what they spent last month"
+msgstr "Departamentos: a sua parte do orçamento e o que gastaram no mês passado"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Over its share, it puts maintenance off and catches up when there is room."
+msgstr "Acima da sua parte, adia a manutenção e recupera quando houver margem."
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Over its share, it cuts its service."
+msgstr "Acima da sua parte, reduz o serviço."
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Over its share, it spends anyway, with a warning."
+msgstr "Acima da sua parte, gasta na mesma, com um aviso."
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Its costs: {0} a month"
+msgstr "Os seus custos: {0} por mês"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Maintenance put off: {0}"
+msgstr "Manutenção adiada: {0}"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Paid for {0} of its costs last month"
+msgstr "Pagou {0} dos seus custos no mês passado"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Its share: {0} of {1} a month"
+msgstr "A sua parte: {0} de {1} por mês"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Smaller share"
+msgstr "Parte menor"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Bigger share"
+msgstr "Parte maior"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Share out the budget between departments, starting from what each needs now"
+msgstr "Repartir o orçamento entre os departamentos, partindo do que cada um precisa agora"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Not shared out: {0}"
+msgstr "Por repartir: {0}"
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Stop sharing out the budget: every department spends what it needs"
+msgstr "Deixar de repartir o orçamento: cada departamento gasta o que precisa"
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "Firms"
@@ -6312,6 +6736,125 @@ msgstr "Catástrofes do modo deus"
 msgid "God mode: act as the central government"
 msgstr "Modo deus: agir como governo central"
 
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Districts"
+msgstr "Bairros"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Hold the left button to paint the district. [ and ] change the brush. Right click to stop."
+msgstr "Mantenha o botão esquerdo premido para pintar o bairro. [ e ] mudam o pincel. Clique direito para parar."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Hold the left button to take land out of its district. [ and ] change the brush."
+msgstr "Mantenha o botão esquerdo premido para retirar terreno do seu bairro. [ e ] mudam o pincel."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Add a district in the panel, then paint it on the map. Click a district on the map to see its figures."
+msgstr "Junte um bairro no painel e pinte-o no mapa. Clique num bairro no mapa para ver os seus números."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/MapLegend.cs
+msgid "Hide"
+msgstr "Esconder"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "No districts yet."
+msgstr "Ainda não há bairros."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Name of the new district"
+msgstr "Nome do novo bairro"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Add a district"
+msgstr "Juntar um bairro"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Name of the district"
+msgstr "Nome do bairro"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Rename"
+msgstr "Mudar o nome"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Colour on the map"
+msgstr "Cor no mapa"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Paint the district on the map"
+msgstr "Pintar o bairro no mapa"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Take land out of its district"
+msgstr "Retirar terreno do seu bairro"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Smaller brush ([)"
+msgstr "Pincel mais pequeno ([)"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Larger brush (])"
+msgstr "Pincel maior (])"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Delete the district (its land is then in none)"
+msgstr "Apagar o bairro (o seu terreno fica sem bairro)"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Changing districts needs the planning office's permission."
+msgstr "Alterar os bairros precisa da autorização do gabinete de planeamento."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "District {0}"
+msgstr "Bairro {0}"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "A district needs a name."
+msgstr "Um bairro precisa de um nome."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Another district already has this name."
+msgstr "Já existe outro bairro com este nome."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "The map has as many districts as it can hold."
+msgstr "O mapa já tem tantos bairros quantos consegue conter."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "That district no longer exists."
+msgstr "Esse bairro já não existe."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "{0} of the municipality's residents."
+msgstr "{0} dos moradores do município."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "The whole municipality"
+msgstr "Todo o município"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "Outside any district: {0} residents, {1} buildings."
+msgstr "Fora de qualquer bairro: {0} moradores, {1} edifícios."
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
+msgid "Residents"
+msgstr "Moradores"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Homes"
+msgstr "Habitações"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Being built"
+msgstr "Em construção"
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Area"
+msgstr "Área"
+
 #: Assets/OpenSkylines/UI/Hud/GameDates.cs
 msgctxt "month"
 msgid "January"
@@ -6445,10 +6988,6 @@ msgstr "Cruzamentos: semáforos, prioridade, passadeiras, portagens"
 #: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/roundabout/asset.toml
 msgid "Roundabout"
 msgstr "Rotunda"
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Roads"
-msgstr "Estradas"
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Compact roundabout, 26 m across, one lane"
@@ -6597,28 +7136,20 @@ msgid "Terraforming"
 msgstr "Modelação do terreno"
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Smaller brush ([)"
-msgstr "Pincel mais pequeno ([)"
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Brush size"
 msgstr "Tamanho do pincel"
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Larger brush (])"
-msgstr "Pincel maior (])"
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Land-use plan"
 msgstr "Plano de ordenamento"
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Pick a class in the legend and paint. In a game the plan changes only through politics."
-msgstr "Escolha uma classe na legenda e pinte. Num jogo, o plano só muda através da política."
+msgid "Pick a class in the legend and paint. Ctrl+Z undoes the last stroke."
+msgstr "Escolha uma classe na legenda e pinte. Ctrl+Z desfaz o último traço."
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
-msgid "What may be built where. In a game the plan changes only through politics."
-msgstr "O que se pode construir onde. Num jogo, o plano só muda através da política."
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "What may be built where. Pick a class in the legend and paint a change: politics decides it as the ruleset says. Ctrl+Z undoes the last stroke."
+msgstr "O que se pode construir onde. Escolha uma classe na legenda e pinte uma alteração: a política decide-a como as regras determinarem. Ctrl+Z desfaz o último traço."
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Geology"
@@ -6815,6 +7346,11 @@ msgid "Money spent this game."
 msgstr "Dinheiro gasto neste jogo."
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "Local time: {0} ({1})"
+msgstr "Hora local: {0} ({1})"
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "1 wk/h"
 msgstr "1 sem/h"
 
@@ -6943,8 +7479,16 @@ msgid "No crossing"
 msgstr "Sem travessia"
 
 #: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Undo the last change (Ctrl+Z)"
+msgstr "Desfazer a última alteração (Ctrl+Z)"
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Pick a class, then paint on the map; [ and ] change the brush size."
 msgstr "Escolha uma classe e pinte no mapa; [ e ] mudam o tamanho do pincel."
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Pick a class and paint the change you want: each stroke is a proposal, decided as the ruleset says."
+msgstr "Escolha uma classe e pinte a alteração que quer: cada traço é uma proposta, decidida como as regras determinarem."
 
 #: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Light industry"
@@ -6974,9 +7518,89 @@ msgstr "Parque"
 msgid "Unplanned"
 msgstr "Sem plano"
 
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Fares: what a ticket and a monthly pass cost"
+msgstr "Tarifas: quanto custam um bilhete e um passe mensal"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "A single ticket (one journey, changes included within the transfer time)"
+msgstr "Bilhete simples (uma viagem, com os transbordos incluídos dentro do tempo de transbordo)"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "A monthly pass: commuters buy it when it is cheaper than singles"
+msgstr "Passe mensal: quem se desloca todos os dias compra-o quando sai mais barato do que os bilhetes simples"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Each fare zone a ticket covers beyond the first adds this"
+msgstr "Cada zona tarifária que um bilhete abrange além da primeira acrescenta isto"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Fare zones: rings round a centre; a stop is in the zone it stands in"
+msgstr "Zonas tarifárias: anéis à volta de um centro; uma paragem pertence à zona onde está"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "One ring fewer"
+msgstr "Menos um anel"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+#, csharp-format
+msgid "Fare zones: {0}"
+msgstr "Zonas tarifárias: {0}"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "One ring more"
+msgstr "Mais um anel"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Narrower rings"
+msgstr "Anéis mais estreitos"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+#, csharp-format
+msgid "{0} km"
+msgstr "{0} km"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+#, csharp-format
+msgid "Each ring is {0} km wide"
+msgstr "Cada anel tem {0} km de largura"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Wider rings"
+msgstr "Anéis mais largos"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Centre the zones where the camera looks"
+msgstr "Centrar as zonas onde a câmara olha"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+#, csharp-format
+msgid "Zone {0}: {1} stops"
+msgstr "Zona {0}: {1} paragens"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Apply these fares (they may need approval, as fee changes do)"
+msgstr "Aplicar estas tarifas (podem precisar de aprovação, como as alterações de taxas)"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Back to the ruleset's prices (the zones stay)"
+msgstr "Voltar aos preços das regras (as zonas mantêm-se)"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Cheaper"
+msgstr "Mais barato"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
+msgid "Dearer"
+msgstr "Mais caro"
+
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 msgid "New line: click a depot, then the stops in order, then Enter"
 msgstr "Nova linha: clique num depósito, depois nas paragens por ordem, depois Enter"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Fares and fare zones (again for the lines)"
+msgstr "Tarifas e zonas tarifárias (de novo para as linhas)"
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 msgid "Close (B)"
@@ -7269,10 +7893,6 @@ msgstr "{0}: ocupação {1}, {2} passageiros, ocupação máxima {3}"
 msgid "Load hour by hour"
 msgstr "Ocupação hora a hora"
 
-#: Assets/OpenSkylines/UI/Hud/MapLegend.cs
-msgid "Hide"
-msgstr "Esconder"
-
 #: Assets/OpenSkylines/UI/Hud/MusicControls.cs
 msgid "Play or pause"
 msgstr "Reproduzir ou pausar"
@@ -7465,10 +8085,6 @@ msgstr "Juntar uma linha elétrica, cabo ou conduta"
 msgid "Add a row of trees or props"
 msgstr "Juntar uma fila de árvores ou adereços"
 
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
-msgid "Residents"
-msgstr "Moradores"
-
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
 msgid "Nobody lives here yet. Households move in when there are homes and jobs."
 msgstr "Ainda ninguém vive aqui. Os agregados mudam-se quando há casas e empregos."
@@ -7555,6 +8171,20 @@ msgid "Average commute"
 msgstr "Deslocação média"
 
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Cars households own"
+msgstr "Carros dos agregados"
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "Households without a car: {0}"
+msgstr "Agregados sem carro: {0}"
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#, csharp-format
+msgid "{0} electric"
+msgstr "{0} elétricos"
+
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
 msgid "Average age"
 msgstr "Idade média"
 
@@ -7595,7 +8225,7 @@ msgctxt "skill"
 msgid "Expert"
 msgstr "Especialista"
 
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
 msgid "{0} · {1}"
 msgstr "{0} · {1}"
@@ -7727,6 +8357,26 @@ msgstr "Remoção posta em fila."
 msgid "{0} props and trees placed by hand, of {1} kinds."
 msgstr "{0} adereços e árvores colocados à mão, de {1} tipos."
 
+#: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
+msgid "Lower the speed limit of the chosen road"
+msgstr "Baixar o limite de velocidade da estrada escolhida"
+
+#: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
+msgid "Speed limit of the chosen road: new roads get it, the upgrade tool (U) signs a built road at it"
+msgstr "Limite de velocidade da estrada escolhida: as estradas novas recebem-no, a ferramenta de conversão (U) sinaliza-o numa estrada já construída"
+
+#: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
+msgid "Raise the speed limit of the chosen road"
+msgstr "Subir o limite de velocidade da estrada escolhida"
+
+#: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
+msgid "Back to the usual speed limit for this kind of road"
+msgstr "Voltar ao limite de velocidade habitual para este tipo de estrada"
+
+#: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
+msgid "Speed limit for lorries and buses on this kind of road, from the ruleset"
+msgstr "Limite de velocidade para camiões e autocarros neste tipo de estrada, segundo as regras"
+
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "Population"
 msgstr "População"
@@ -7734,10 +8384,6 @@ msgstr "População"
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 msgid "Traffic"
 msgstr "Trânsito"
-
-#: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Utilities"
-msgstr "Infraestruturas"
 
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "Statistics"
@@ -8025,8 +8671,21 @@ msgid "Nothing to show with these filters."
 msgstr "Nada a mostrar com estes filtros."
 
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs
+msgid "Mute this advisor"
+msgstr "Silenciar este conselheiro"
+
+#: Assets/OpenSkylines/UI/Hud/Timeline.cs
 msgid "Click to look"
 msgstr "Clique para ver"
+
+#: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
+msgid "Ring: vehicles taken off in a gridlock in the last hour (wider for more)"
+msgstr "Anel: veículos retirados num bloqueio na última hora (mais largo quanto mais forem)"
+
+#: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
+#, csharp-format
+msgid "Gridlocks in the last hour: {0} vehicles taken off at {1} places; they try again a few minutes later."
+msgstr "Bloqueios na última hora: {0} veículos retirados em {1} locais; voltam a tentar alguns minutos depois."
 
 #: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 #, csharp-format
@@ -8060,6 +8719,24 @@ msgstr "As vias pela velocidade dos seus veículos face à velocidade possível 
 #, csharp-format
 msgid "{0} vehicles on the roads at {1} % of their free speed; {2} lanes slow or jammed."
 msgstr "{0} veículos nas estradas a {1} % da sua velocidade livre; {2} vias lentas ou congestionadas."
+
+#: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
+msgid "Posts at the map edge: roads to the outside world, taller for more capacity, coloured by how full they are today. Trade a full road cannot take goes by another or waits for the next day; in-commuters come by the road nearest their job, and jobs wait when it is full."
+msgstr "Postes no limite do mapa: estradas para o exterior, mais altos quanto maior a capacidade, coloridos pela ocupação de hoje. As trocas comerciais que uma estrada cheia não consegue levar seguem por outra ou esperam pelo dia seguinte; quem vem trabalhar de fora chega pela estrada mais próxima do emprego, e os empregos ficam à espera quando ela está cheia."
+
+#: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
+#, csharp-format
+msgid "... and {0} more roads leaving the map."
+msgstr "... e mais {0} estradas que saem do mapa."
+
+#: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
+#, csharp-format
+msgid "{0} ({1} lanes in, {2} out): {3} of {4} t of freight today; {5} of {6} in-commuters."
+msgstr "{0} ({1} vias de entrada, {2} de saída): {3} de {4} t de mercadorias hoje; {5} de {6} trabalhadores vindos de fora."
+
+#: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
+msgid "Arterial road"
+msgstr "Estrada arterial"
 
 #. name of the asset core.europe-signs/parking.
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/parking/asset.toml
@@ -8123,11 +8800,11 @@ msgstr "Profundidade do corte"
 msgid "Cut deeper (K)"
 msgstr "Corte mais fundo (K)"
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Electricity"
 msgstr "Eletricidade"
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Water"
 msgstr "Água"
 
@@ -8172,7 +8849,7 @@ msgstr "Reservatório ou depósito elevado"
 msgid "Pumping station"
 msgstr "Estação elevatória"
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Sewage"
 msgstr "Esgotos"
 
@@ -8201,7 +8878,7 @@ msgstr "Coletor pluvial sob as estradas"
 msgid "Outfall, retention basin or storm pump"
 msgstr "Descarga, bacia de retenção ou bomba pluvial"
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Gas"
 msgstr "Gás"
 
@@ -8230,7 +8907,7 @@ msgstr "Condutas de fibra sob as estradas"
 msgid "Fibre exchange"
 msgstr "Central de fibra"
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Telephone line"
 msgstr "Linha telefónica"
 
@@ -8324,17 +9001,17 @@ msgstr "Fibra: {0} instalações ativas das {1} que as centrais servem; {2} de {
 msgid "Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on cable {6}, on a mobile cell {7}, on a satellite dish {8}; average {9}. Telephone lines: {10} pairs in use of {11} the exchanges have, {12} over capacity. Television: {13} analogue, {14} digital, {15} over broadband, {16} on cable, {17} by satellite, {18} without."
 msgstr "Telecomunicações em {0}: as pessoas esperam {1}; {2} de {3} edifícios ficam aquém. Em fibra {4}, em linha telefónica {5}, em cabo {6}, em célula móvel {7}, em parabólica {8}; média {9}. Linhas telefónicas: {10} pares em uso dos {11} que as centrais têm, {12} acima da capacidade. Televisão: {13} analógica, {14} digital, {15} por banda larga, {16} por cabo, {17} por satélite, {18} sem."
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
 #, csharp-format
 msgid "{0} Gbit/s"
 msgstr "{0} Gbit/s"
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
 #, csharp-format
 msgid "{0} Mbit/s"
 msgstr "{0} Mbit/s"
 
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
 #, csharp-format
 msgid "{0} kbit/s"
 msgstr "{0} kbit/s"
@@ -8428,6 +9105,437 @@ msgstr "Conta edifícios, obras, casas, empregos e lotes."
 msgid "{0} buildings, {1} of them building sites and {5} coming down; {2} homes and {3} jobs finished; {4} free plots."
 msgstr "{0} edifícios, {1} deles em obra e {5} a ser demolidos; {2} casas e {3} empregos concluídos; {4} lotes livres."
 
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Powered"
+msgstr "Com eletricidade"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Power cut: a line or transformer on the way tripped on overload"
+msgstr "Corte de eletricidade: uma linha ou um transformador no caminho disparou por sobrecarga"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Power cut: not enough supply, so this building was shed"
+msgstr "Corte de eletricidade: fornecimento insuficiente, por isso este edifício foi cortado por deslastre"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Never connected to the grid: no power line reaches its street"
+msgstr "Nunca ligado à rede elétrica: nenhuma linha elétrica chega à sua rua"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "No power: not connected to a line that leads to a supply"
+msgstr "Sem eletricidade: não está ligado a uma linha que leve a uma fonte"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Water at a good pressure"
+msgstr "Água com boa pressão"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Low water pressure: the upper floors are dry"
+msgstr "Pressão de água baixa: os pisos de cima ficam sem água"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Water pressure too high: leaks and bursts"
+msgstr "Pressão de água demasiado alta: fugas e roturas"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Short of water: the pipes or sources are too small"
+msgstr "Falta de água: as condutas ou as captações são demasiado pequenas"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "No water arrives: the ground is higher than the water can rise"
+msgstr "Não chega água: o terreno é mais alto do que a água consegue subir"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Never connected to the water mains: no main reaches its street"
+msgstr "Nunca ligado à rede de água: nenhuma conduta chega à sua rua"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "No water: not connected to a main with water"
+msgstr "Sem água: não está ligado a uma conduta com água"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Sewage flows away"
+msgstr "Os esgotos escoam"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Sewage has nowhere to go: the sewers lead to no treatment works or outfall"
+msgstr "Os esgotos não têm para onde ir: a rede não leva a nenhuma ETAR nem descarga"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Sewage backs up: more flows in than the sewers take"
+msgstr "Os esgotos refluem: entra mais do que a rede consegue escoar"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Never connected to a sewer: wastewater soaks into the ground"
+msgstr "Nunca ligado aos esgotos: as águas residuais infiltram-se no solo"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "No sewer: not connected"
+msgstr "Sem esgoto: não está ligado"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Connected"
+msgstr "Com ligação"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Cut"
+msgstr "Corte"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Not connected"
+msgstr "Sem ligação"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Heating cut: district heat does not reach it"
+msgstr "Aquecimento cortado: o aquecimento urbano não chega"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Heated by district heating"
+msgstr "Aquecido por aquecimento urbano"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Heating cut: gas does not reach it"
+msgstr "Aquecimento cortado: o gás não chega"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Heated by gas"
+msgstr "Aquecido a gás"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Heated by electricity"
+msgstr "Aquecido a eletricidade"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Setting up the site"
+msgstr "Preparação do estaleiro"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Digging the basements"
+msgstr "Escavação das caves"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Foundations"
+msgstr "Fundações"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Structure going up"
+msgstr "Estrutura a subir"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Walls, windows and roof"
+msgstr "Paredes, janelas e cobertura"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Finishing"
+msgstr "Acabamentos"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Finished"
+msgstr "Concluído"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Stripping out"
+msgstr "Desmantelamento do interior"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Coming down"
+msgstr "Demolição"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Clearing the site"
+msgstr "Limpeza do terreno"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Gone"
+msgstr "Demolido"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Shops"
+msgstr "Lojas"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Industry"
+msgstr "Indústria"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Farming"
+msgstr "Agricultura"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Held back today: no power"
+msgstr "Limitada hoje: sem eletricidade"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Held back today: no water"
+msgstr "Limitada hoje: sem água"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Held back today: slow broadband"
+msgstr "Limitada hoje: banda larga lenta"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Held back today"
+msgstr "Limitada hoje"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} storey"
+msgid_plural "{0} storeys"
+msgstr[0] "{0} piso"
+msgstr[1] "{0} pisos"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0}, {1} below ground"
+msgstr "{0}, {1} abaixo do solo"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} level"
+msgid_plural "{0} levels"
+msgstr[0] "{0} nível"
+msgstr[1] "{0} níveis"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Building"
+msgstr "Edifício"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Being demolished: {0}, {1}"
+msgstr "Em demolição: {0}, {1}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Gone on {0}. Nobody lives or works in it meanwhile."
+msgstr "Fica demolido em {0}. Entretanto, ninguém vive nem trabalha nele."
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Being built: {0}, {1}"
+msgstr "Em construção: {0}, {1}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Finished on {0}"
+msgstr "Concluído em {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Floor area: {0}"
+msgstr "Área de construção: {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Below ground: {0}"
+msgstr "Abaixo do solo: {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Storage, plant rooms and parking"
+msgstr "Arrumos, salas técnicas e estacionamento"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Parking: {0} in the yard, {1} underground"
+msgstr "Estacionamento: {0} no pátio, {1} no subsolo"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "The zone requires {0} space"
+msgid_plural "The zone requires {0} spaces"
+msgstr[0] "A zona exige {0} lugar"
+msgstr[1] "A zona exige {0} lugares"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} × {1}, {2} high"
+msgstr "{0} × {1}, {2} de altura"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Footprint and height to the top of the roof"
+msgstr "Implantação e altura até ao topo da cobertura"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} home"
+msgid_plural "{0} homes"
+msgstr[0] "{0} habitação"
+msgstr[1] "{0} habitações"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Who lives here is not known yet: households still live in stand-in homes that are not matched to buildings."
+msgstr "Ainda não se sabe quem vive aqui: os agregados ainda vivem em casas provisórias que não estão associadas a edifícios."
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} job"
+msgid_plural "{0} jobs"
+msgstr[0] "{0} emprego"
+msgstr[1] "{0} empregos"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Premises open to firms once finished"
+msgstr "Instalações abertas a empresas depois de concluídas"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Premises vacant: no firm here yet"
+msgstr "Instalações vagas: ainda não há nenhuma empresa aqui"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "A firm uses the premises"
+msgstr "Uma empresa ocupa as instalações"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Firm"
+msgstr "Empresa"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Closed"
+msgstr "Fechada"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Founded on {0}"
+msgstr "Fundada em {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} of {1} workers"
+msgstr "{0} de {1} trabalhadores"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Who works here: {0} living in the city, {1} commuting in from outside"
+msgstr "Quem trabalha aqui: {0} vivem na cidade, {1} vêm de fora"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Last month: {0} profit"
+msgstr "Mês passado: lucro de {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Sales {0}, wages {1}, rent {2}, taxes {3}"
+msgstr "Vendas {0}, salários {1}, renda {2}, impostos {3}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Doing {0} of its usual work"
+msgstr "A fazer {0} do seu trabalho habitual"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Not checked yet: the networks are worked out a moment after a building is placed."
+msgstr "Ainda não verificado: as redes são calculadas um momento depois de um edifício ser colocado."
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Water, at {0} kPa"
+msgstr "Água, a {0} kPa"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Heating"
+msgstr "Aquecimento"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "No internet"
+msgstr "Sem internet"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Broadband"
+msgstr "Banda larga"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Broadband slower than people expect this year ({0})"
+msgstr "Banda larga mais lenta do que as pessoas esperam este ano ({0})"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Broadband at the busy hour"
+msgstr "Banda larga à hora de ponta"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "No television"
+msgstr "Sem televisão"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Television"
+msgstr "Televisão"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Surroundings"
+msgstr "Envolvente"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Land-use plan: {0}"
+msgstr "Plano de ordenamento: {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "What the plan allows where it stands"
+msgstr "O que o plano permite onde está"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Quality of life: {0} of 100"
+msgstr "Qualidade de vida: {0} em 100"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Services, pollution, noise, safety and parks around it, as the people living here feel them"
+msgstr "Serviços, poluição, ruído, segurança e parques à volta, tal como os sentem as pessoas que aqui vivem"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Healthcare: {0} of 100"
+msgstr "Cuidados de saúde: {0} em 100"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "How good and how close healthcare is"
+msgstr "Qualidade e proximidade dos cuidados de saúde"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Sewage and floods nearby: worth {0}"
+msgstr "Esgotos e inundações nas proximidades: vale {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Quality of life {0} points lower and health {1} points lower than in clean, dry streets"
+msgstr "Qualidade de vida {0} pontos abaixo e saúde {1} pontos abaixo das ruas limpas e secas"
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Noise and air pollution are not simulated yet."
+msgstr "O ruído e a poluição do ar ainda não são simulados."
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
+msgid "Achievements"
+msgstr "Conquistas"
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "Unlocked as you play, checked on the first day of each month, and kept for you across games. Cheats and community packages chosen for a game turn its achievements off."
+msgstr "Desbloqueiam-se à medida que joga, são verificadas no primeiro dia de cada mês e ficam guardadas para si de jogo para jogo. As batotas e os pacotes da comunidade escolhidos para um jogo desativam as conquistas desse jogo."
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+#, csharp-format
+msgid "{0} of {1} unlocked"
+msgstr "{0} de {1} desbloqueadas"
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "No achievements found."
+msgstr "Não foram encontradas conquistas."
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "unlocked"
+msgstr "desbloqueada"
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "locked"
+msgstr "bloqueada"
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+#, csharp-format
+msgid "Unlocked on {0}, in game on {1}."
+msgstr "Desbloqueada em {0}, no jogo em {1}."
+
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
 msgid "Credits"
 msgstr "Créditos"
@@ -8475,10 +9583,6 @@ msgstr "Jogar"
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "Saved games"
 msgstr "Jogos guardados"
-
-#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
-msgid "Scenarios"
-msgstr "Cenários"
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "Open the saves folder"
@@ -8529,6 +9633,10 @@ msgstr "Este conjunto não pode ser carregado: {0}"
 #: Assets/OpenSkylines/UI/Menu/ModsPage.cs
 msgid "No packages found."
 msgstr "Nenhum pacote encontrado."
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+msgid "All"
+msgstr "Todos"
 
 #: Assets/OpenSkylines/UI/Menu/ModsPage.cs
 msgid "game"
@@ -8656,6 +9764,10 @@ msgstr "Semente"
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Another seed"
 msgstr "Outra semente"
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Climate"
+msgstr "Clima"
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Maps you made or downloaded before. The ground is kept as it was made; the grid is the map's own."
@@ -13613,14 +14725,5 @@ msgstr "Viaduto Norte da Ponte 25 de Abril"
 
 #. description of the asset core.landmarks-portugal/ponte-25-de-abril-viaduto-norte.
 #: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/ponte-25-de-abril-viaduto-norte/asset.toml
-msgid "The Lisbon approach to the 25 de Abril Bridge: nearly a kilometre from Pilar 7, where the bridge's deck ends, over Alcântara and up the side of the valley, curving to the north-east. The motorway runs on a concrete deck, three lanes each way; since 1999 the railway hangs beneath it in a red steel truss, carried between twin concrete columns up to 80 m tall. Placed with the bridge, it meets its deck at Pilar 7."
-msgstr "O acesso de Lisboa à Ponte 25 de Abril: quase um quilómetro desde o Pilar 7, onde termina o tabuleiro da ponte, sobre Alcântara e pela encosta do vale acima, a curvar para nordeste. A autoestrada segue num tabuleiro de betão, com três vias em cada sentido; desde 1999 a ferrovia está suspensa por baixo numa treliça de aço vermelha, apoiada entre pares de colunas de betão com até 80 m de altura. Colocado com a ponte, encontra o seu tabuleiro no Pilar 7."
-
-#~ msgid "os-econ-bad"
-#~ msgstr "os-econ-bad"
-
-#~ msgid "∞"
-#~ msgstr "∞"
-
-#~ msgid "-"
-#~ msgstr "-"
+msgid "The Lisbon approach to the 25 de Abril Bridge: nearly a kilometre from Pilar 7, where the bridge's deck ends, over Alcântara and up the side of the valley, curving to the north-east. The motorway runs on a concrete deck, three lanes each way; since 1999 the railway hangs beneath it in a red steel truss, carried between twin concrete columns up to 65 m tall. Placed with the bridge, it meets its deck at Pilar 7."
+msgstr "O acesso de Lisboa à Ponte 25 de Abril: quase um quilómetro desde o Pilar 7, onde termina o tabuleiro da ponte, sobre Alcântara e pela encosta do vale acima, a curvar para nordeste. A autoestrada segue num tabuleiro de betão, com três vias em cada sentido; desde 1999 a ferrovia está suspensa por baixo numa treliça de aço vermelha, apoiada entre pares de colunas de betão com até 65 m de altura. Colocado com a ponte, encontra o seu tabuleiro no Pilar 7."

@@ -210,10 +210,38 @@ Reservations stop vehicles blocking junctions, but a ring of full lanes can
 still lock: every front vehicle waits for room on the next lane of the ring.
 Once a second the engine looks for such cycles (each front vehicle waiting
 20 s for room). The first vehicle of a cycle, by id, that has another way to
-its destination reroutes; if none has, the first is taken off the network
-(counted in the statistics). Separately, an agent that hasn't moved for 10
-minutes is removed. **Open:** whether removed trips are retried later, and
-how removals show up for the player.
+its destination reroutes; if none has, the first is taken off the network.
+Separately, an agent that hasn't moved for 10 minutes is removed (final).
+
+**Retries.** A vehicle taken off in a gridlock is not dropped: it waits off
+the road and goes again from where it was, with a new route, after 1, 2,
+then 3 minutes of the movement clock (`Core/Traffic/GridlockLog.cs`, pure,
+tested in .NET). After 3 retries, or when there is no way on from there,
+the trip is given up. While it waits the agent is pending, not finished, so
+`TripEnded` is raised once, with the trip's real end: a person, a freight
+truck, a parked car's driver or a bus run hears "arrived" if a retry gets
+there and "not arrived" only when it is given up. A retry keeps the trip's
+start (`SpawnTick`), so trip times count the wait, and is not counted as a
+new spawn. Statistics: `GridlockRetries` (times taken off and queued) and
+`GridlockRemovals` (trips given up). Only ticks and the trip's own count
+decide, so every run of a city retries alike.
+
+**Where it happened.** Every removal is added to a spot: the junction the
+vehicle waited at, grouped with any other in the same 24 m square (keyed by
+place, so spots survive road edits and loads). Spots with no removal for an
+hour of the movement clock are forgotten. The Traffic map mode rings each
+spot in purple, wider the more vehicles were taken off there, and its
+legend counts vehicles and places in the last hour. The timeline gets at
+most one Transport warning every five minutes of the movement clock, for
+all removals since the last: how many, at how many places, how many gave
+up; it points the camera at the worst place. Notifications are output only
+(the log is never changed by reporting), and a loaded game does not
+announce old removals again.
+
+**Saved.** Traffic saves (section `traffic.agents`, version 2) hold the
+retry count of every trip still going, `GridlockRetries` and the spots,
+written in id and key order, so the same city gives the same bytes. Version
+1 saves load with no spots and every trip's retries still ahead of it.
 
 ## The traffic map mode (27 November 2026)
 
@@ -236,7 +264,7 @@ second of real time, not every frame; the ribbons are laid once per road
 network (a new `TrafficSim` after an edit) and only re-sorted between the
 colours' sub-meshes when some lane changes level. The legend's note gives
 the vehicles on the roads, their average share of free speed and the lanes
-slow or jammed. **Open:** flow (vehicles an hour) as ribbon width, and
+slow or jammed, and the gridlock spots of the last hour (see "Gridlock"). **Open:** flow (vehicles an hour) as ribbon width, and
 colouring whole road segments instead of lanes when zoomed out.
 
 ## What traffic offers the economy
@@ -257,8 +285,61 @@ colouring whole road segments instead of lanes when zoomed out.
   than 1 km from a road or there is no route; a straight-line estimate when
   there is no network yet. **Open:** congestion and transit in commute times.
 - **`ExternalConnections`** (`IExternalConnections`): every road node within
-  40 m of the map edge links to the outside world, with a placeholder
-  capacity until links have road classes.
+  40 m of the map edge with a road that has driving lanes links to the
+  outside world, with a capacity from that road's class and lanes (see
+  "Roads at the map edge" below).
+
+## Roads at the map edge (27 November 2026)
+
+What a road leaving the map carries comes from its class and driving lanes
+(`Core/Economy/RoadLinkCapacity.cs`, pure, tested in .NET in
+`ExternalLinkCapacityTests`). Where several roads meet at the edge node, the
+one that carries most counts; railway and tram-only track are not road
+links.
+
+| Class | Vehicles an hour per lane | Lorries in the traffic |
+| --- | --- | --- |
+| Motorway | 1 900 | 15 % |
+| Trunk road | 1 500 | 12 % |
+| Arterial road | 1 200 | 6 % |
+| Rural road | 1 100 | 10 % |
+| Collector road | 900 | 4 % |
+| Local street | 600 | 2 % |
+
+- **Freight** a day, both ways together, over all its driving lanes: 12
+  hours at that flow (a day's traffic is 10 to 12 times the peak hour),
+  times the lorry share, times 10 t a lorry. A two-lane local street carries
+  2 880 t a day, a four-lane motorway 136 800 t. Imports and exports share it
+  (`ExternalLink.UsedKgToday`, reset each day).
+- **In-commuters** each morning over the lanes coming in: a 2-hour peak of
+  the vehicles that are not lorries, 1.2 people a car (1 411 on one lane of
+  a local street). A one-way road leaving the map brings nobody in.
+
+**When a road is full.** The economy (`EconomyWorld`) passes over a link
+that cannot carry any more today: an import comes by the next cheapest
+link, an export goes by the next best paying one (up to three links a
+purchase or sale); what no link can take that day is not lost but waits:
+the buyer buys again at its next restock and the seller keeps the surplus
+in stock for another day. An in-commuter comes in by their region's link
+nearest the job in a straight line (ties to the lower id); when that link's
+commuters are at its capacity, the job is not filled from that region and
+waits for a local worker or another region. Each link's in-commuters
+(`ExternalLink.Commuters`) are counted again from the jobs before each
+day's hiring, so they are the same in a loaded game; the commuter capacity
+is saved with the economy (version 4). All in whole numbers and fixed
+orders, so runs replay the same.
+
+**On the map.** In the Traffic map mode, a post stands at each road
+leaving the map (`Presentation/Traffic/ExternalLinkMarkers.cs`), taller for
+more freight capacity and coloured by how full it is today (the larger of
+freight and commuters against capacity): grey unused, green under half,
+yellow under four fifths, orange under full, red full. The legend lists
+the first six with their class, lanes in and out, freight today against
+capacity and in-commuters against capacity.
+
+**Open:** links to neighbouring regions rather than the outside world as a
+whole, in-commuters' cars driving in on the traffic network, and the
+lorries' share and loads from the ruleset.
 
 ## Parking (21 November 2026)
 

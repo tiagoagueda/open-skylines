@@ -145,6 +145,65 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void AvailableAndDiscontinuedDatesReadBackAtTheirPrecision()
+        {
+            Assert.That(AssetDate.TryParse("1966", out AssetDate year) && year == new AssetDate(1966), Is.True);
+            Assert.That(AssetDate.TryParse("1966-08", out AssetDate month) && month == new AssetDate(1966, 8), Is.True);
+            Assert.That(AssetDate.TryParse(" 1966-08-06 ", out AssetDate day) && day == new AssetDate(1966, 8, 6), Is.True);
+            Assert.That((year.Precision, month.Precision, day.Precision), Is.EqualTo((1, 2, 3)));
+            Assert.That((year.ToString(), month.ToString(), day.ToString()), Is.EqualTo(("1966", "1966-08", "1966-08-06")));
+            foreach (string bad in new[] { "", "66", "1966-8", "1966-13", "1966-00", "1966-02-30", "1966-08-6", "1966/08/06", "August 1966", "0000" })
+            {
+                Assert.That(AssetDate.TryParse(bad, out _), Is.False, bad);
+            }
+
+            Assert.That(AssetDate.TryParse("2024-02-29", out _), Is.True);
+            Assert.That(AssetDate.CompareShared(year, day), Is.EqualTo(0));
+            Assert.That(AssetDate.CompareShared(new AssetDate(1966, 7), day), Is.LessThan(0));
+            Assert.That(AssetDate.CompareShared(new AssetDate(1966, 8, 7), day), Is.GreaterThan(0));
+
+            var a = HouseAsset(GltfInfo.Read(House()));
+            Assert.That(a.ToToml(), Does.Not.Contain("available").And.Not.Contain("discontinued"));
+            a.Available = new AssetDate(1966, 8, 6);
+            a.Discontinued = new AssetDate(1999);
+            AssetDefinition b = AssetDefinition.Parse(a.ToToml());
+            Assert.That(b.ToToml(), Is.EqualTo(a.ToToml()));
+            Assert.That(b.Available, Is.EqualTo(new AssetDate(1966, 8, 6)));
+            Assert.That(b.Discontinued, Is.EqualTo(new AssetDate(1999)));
+            Assert.That(a.ToToml(), Does.Contain("available = \"1966-08-06\"").And.Contain("discontinued = \"1999\""));
+
+            // A bare year is read too; anything else stops the file loading.
+            const string head = "id = \"a\"\nmodel = \"m.glb\"\n";
+            Assert.That(AssetDefinition.Parse(head + "available = 1966").Available, Is.EqualTo(new AssetDate(1966)));
+            Assert.That(AssetDefinition.Parse(head + "discontinued = \"2001-12\"").Discontinued, Is.EqualTo(new AssetDate(2001, 12)));
+            Assert.Throws<ModException>(() => AssetDefinition.Parse(head + "available = \"1966-13\""));
+            Assert.Throws<ModException>(() => AssetDefinition.Parse(head + "available = 1966.5"));
+            Assert.Throws<ModException>(() => AssetDefinition.Parse(head + "discontinued = 0"));
+        }
+
+        [Test]
+        public void DiscontinuedBeforeAvailableIsAWarning()
+        {
+            GltfInfo model = GltfInfo.Read(House());
+            AssetDefinition a = HouseAsset(model);
+            bool Warned() => AssetChecks.Run(a, model).Any(r => r.Code == "dates" && r.Severity == CheckSeverity.Warning);
+
+            a.Available = new AssetDate(1966, 8);
+            Assert.That(Warned(), Is.False);
+            a.Discontinued = new AssetDate(1966);
+            Assert.That(Warned(), Is.False, "same year, less precise: not before");
+            a.Discontinued = new AssetDate(1966, 8, 31);
+            Assert.That(Warned(), Is.False);
+            a.Discontinued = new AssetDate(1966, 7, 31);
+            Assert.That(Warned(), Is.True);
+            a.Discontinued = new AssetDate(1965);
+            Assert.That(Warned(), Is.True);
+            Assert.That(AssetChecks.HasErrors(AssetChecks.Run(a, model)), Is.False);
+            a.Available = null;
+            Assert.That(Warned(), Is.False);
+        }
+
+        [Test]
         public void ATrueScaleModelPassesTheChecks()
         {
             GltfInfo model = GltfInfo.Read(House());

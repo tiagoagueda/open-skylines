@@ -176,9 +176,21 @@ namespace OpenSkylines.Core.People
             bool schoolHoliday = month == 7 || month == 8;
             long dayStart = day * GameCalendar.MsPerDay;
             var home = new PlaceRef(PlaceKind.Home, household.HomeId, household.HomePosition);
-            bool car = household.HasCar != 0;
+            int cars = household.Cars;
             int planned = 0;
-            var ctx = new Context { Entity = entity, HouseholdId = household.Id, DayStart = dayStart, Day = day, Seed = worldSeed, SampleEvery = sampleEvery, Car = (byte)(car ? 1 : 0) };
+            var ctx = new Context { Entity = entity, HouseholdId = household.Id, DayStart = dayStart, Day = day, Seed = worldSeed, SampleEvery = sampleEvery };
+
+            // The cars go to the adult commuters with the longest trips; what is left stays home for the others.
+            int driving = 0;
+            for (int i = 0; i < members.Length; i++)
+            {
+                if (CommutesByCar(members[i], day, worldSeed, weekday, home.Position, out _))
+                {
+                    driving++;
+                }
+            }
+
+            int carsAtHome = math.max(0, cars - driving);
 
             PlaceRef shops = household.Shops;
             PlaceRef leisure = household.Leisure;
@@ -191,6 +203,8 @@ namespace OpenSkylines.Core.People
 
                 if (p.Activity == Activity.Working && p.Work.IsSet && (weekday ? random.NextInt(0, 100) < 96 : random.NextInt(0, 100) < 12))
                 {
+                    bool car = cars > 0 && CarRank(members, i, day, worldSeed, weekday, home.Position) < cars;
+                    ctx.Car = (byte)(car ? 1 : 0);
                     int travel = EstimateTravelSeconds(math.distance(home.Position, p.Work.Position), car) / 60;
                     int leave = p.ShiftStartMinute - travel - random.NextInt(0, 16);
                     int back = p.ShiftStartMinute + 8 * 60 + 30 + random.NextInt(0, 31);
@@ -202,6 +216,8 @@ namespace OpenSkylines.Core.People
                 {
                     int leave = 7 * 60 + 45 + random.NextInt(0, 31);
                     int back = p.Activity == Activity.Pupil ? 15 * 60 + 30 + random.NextInt(0, 121) : 12 * 60 + random.NextInt(0, 6 * 60);
+                    // Driven (or driving) only in a car nobody took to work.
+                    ctx.Car = (byte)(carsAtHome > 0 ? 1 : 0);
                     planned += Pair(ref ctx, p.Id, home, p.School, TripPurpose.School, leave, back, trips);
                 }
 
@@ -216,6 +232,7 @@ namespace OpenSkylines.Core.People
                 {
                     shopped = true;
                     int leave = 10 * 60 + random.NextInt(0, 9 * 60);
+                    ctx.Car = CarAt(cars, carsAtHome, leave);
                     planned += Pair(ref ctx, p.Id, home, shops, TripPurpose.Shopping, leave, leave + 45 + random.NextInt(0, 46), trips);
                 }
 
@@ -224,12 +241,66 @@ namespace OpenSkylines.Core.People
                 if (leisure.IsSet && random.NextInt(0, 100) < outChance)
                 {
                     int leave = daytime ? 9 * 60 + random.NextInt(0, 8 * 60) : 18 * 60 + random.NextInt(0, 3 * 60);
+                    ctx.Car = CarAt(cars, carsAtHome, leave);
                     planned += Pair(ref ctx, p.Id, home, leisure, TripPurpose.Leisure, leave, leave + 60 + random.NextInt(0, 121), trips);
                 }
             }
 
             return planned;
         }
+
+        /// <summary>From this minute on, cars taken to work are back home for the evening.</summary>
+        const int EveningMinute = 18 * 60;
+
+        /// <summary>
+        /// Whether <paramref name="p"/> is an adult who goes to work today (the
+        /// same first draw <see cref="Plan"/> makes for them), and how far.
+        /// </summary>
+        static bool CommutesByCar(in Person p, int day, uint seed, bool weekday, float3 home, out float metres)
+        {
+            metres = 0f;
+            if (p.Activity != Activity.Working || !p.Work.IsSet || Demography.AgeOn(p.BirthDay, day) < Demography.AdultAge)
+            {
+                return false;
+            }
+
+            Random random = SimRandom.ForKey(seed, StreamId, day, p.Id);
+            if (!(weekday ? random.NextInt(0, 100) < 96 : random.NextInt(0, 100) < 12))
+            {
+                return false;
+            }
+
+            metres = math.distance(home, p.Work.Position);
+            return true;
+        }
+
+        /// <summary>
+        /// Place of member <paramref name="index"/> in the queue for the
+        /// household's cars: how many adult commuters going today have a longer
+        /// trip (or as long, and come first). int.MaxValue if not commuting.
+        /// </summary>
+        static int CarRank(NativeArray<Person> members, int index, int day, uint seed, bool weekday, float3 home)
+        {
+            if (!CommutesByCar(members[index], day, seed, weekday, home, out float mine))
+            {
+                return int.MaxValue;
+            }
+
+            int rank = 0;
+            for (int j = 0; j < members.Length; j++)
+            {
+                if (j != index && CommutesByCar(members[j], day, seed, weekday, home, out float other) && (other > mine || (other == mine && j < index)))
+                {
+                    rank++;
+                }
+            }
+
+            return rank;
+        }
+
+        /// <summary>A car for a trip leaving at <paramref name="leaveMinute"/>: one nobody took to work, or any in the evening.</summary>
+        static byte CarAt(int cars, int carsAtHome, int leaveMinute) =>
+            (byte)(carsAtHome > 0 || (cars > 0 && leaveMinute >= EveningMinute) ? 1 : 0);
 
         struct Context
         {

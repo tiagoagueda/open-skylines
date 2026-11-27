@@ -35,11 +35,13 @@ PACKS = {
         name="European city assets",
         description="More homes, shops, offices, industry and farms for every zone, public services, and more street furniture and trees, in styles from across Europe, at true scale.",
         comment="More buildings for every zone, public services, street furniture and trees,\n# in styles from across Europe.",
+        category='["buildings", "props"]',
         assets=[]),
     "core.europe-construction": dict(
         name="Building and demolition sites",
         description="Site cabins, plant and materials that stand on building and demolition sites, at true scale.",
         comment="What stands on building and demolition sites: cabins, plant and materials.",
+        category='"props"',
         assets=[]),
 }
 VERSION = "1.0.0"
@@ -1034,6 +1036,7 @@ author = "OpenSkylines"
 version = "{VERSION}"
 game = ">=0.1"
 kind = ["assets"]
+category = {pack['category']}
 """
 
 

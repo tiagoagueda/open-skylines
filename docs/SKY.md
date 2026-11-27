@@ -14,6 +14,7 @@ by default.
 | Sun and moon positions, phases, sunrise and sunset | `Core/Sky/Astronomy.cs` |
 | Civil time zones and summer time (calendar time is local time) | `Core/Sky/TimeZones.cs` |
 | Climate normals per month, and the shipped stations | `Core/Sky/Climate.cs`, `Core/Sky/ClimateCatalog.cs` |
+| A map's own climate file (`climate.json`) | `Core/Sky/ClimateFile.cs`; written and read by `Core/Terrain/MapStorage.cs` |
 | Weather state, the hourly weather model, its random stream | `Core/Sky/WeatherState.cs`, `WeatherModel.cs`, `SkyRandom.cs` |
 | What the weather means for other systems | `Core/Sky/WeatherEffects.cs` |
 | Sky at a moment, street lamps and lit windows | `Core/Sky/SkyNow.cs` |
@@ -35,12 +36,35 @@ Everything in `Core/Sky/*.cs` is plain C# and runs in the .NET tests
 ## Time and place
 
 The calendar clock shows **local civil time**, the time on the clocks of the
-map's place. `TimeZones` turns it into UTC for the sun and the moon. It knows
-the zones of Portugal (mainland, Madeira, the Azores), its neighbours, Western
-and Central Europe and the United States, with European and North American
-summer time; elsewhere it uses the nautical zone (longitude / 15, no summer
-time). Invented maps sit in Lisbon. (The tide still reads the calendar as UTC,
-which is the same thing in Lisbon in winter.)
+map's place; the top bar's clock tooltip names the zone and today's offset
+("Local time: Europe/Madrid (UTC+2)"). The simulation runs on that clock
+(opening hours, rush hours, lit windows all follow local time). Only the sun
+and the moon need UTC: `SkyNow.At` turns the local calendar moment into UTC
+with the zone (`TimeZones.ToUtc`) and works out the sun from UTC and the
+map's longitude, so solar time is never confused with clock time: in Madrid,
+an hour west of its zone's meridian, the sun is highest at about 14:20 on a
+summer clock, as it is there.
+
+Zones are offline and compact, no time-zone database: `TimeZones` has a
+table of IANA zones (standard offset and summer-time rule) and boxes of
+latitude and longitude that pick one for a place. It covers Portugal
+(mainland, Madeira, the Azores), Spain and the Canaries, Ireland and Britain,
+France, Italy, Scandinavia, Iceland, the Baltic states, Kaliningrad, Belarus,
+Poland, Ukraine, Moldova, Romania, Bulgaria, Greece and its eastern islands,
+Albania, North Macedonia, Turkey, Cyprus, the Caucasus, western Russia, North
+Africa from Morocco to Libya and the United States (Arizona without summer
+time), with European and North American summer time (or none, where a
+country keeps one time all year). The rest of Central Europe is `CET`. Near a
+border a box may give the neighbour's zone name; the offsets agree there
+except at a few small towns. Elsewhere it uses the nautical zone (longitude
+/ 15, no summer time), named `Etc/GMT-1` and so on.
+
+A real map records its zone's name in `map.json` (`"TimeZone":
+"Europe/Lisbon"`) when it is built, so the zone goes with the map and can be
+changed by hand; `TimeZones.ForMap` uses it when it knows the name and the
+place's zone otherwise (older maps have none). Invented maps sit in Lisbon
+and keep its clocks. (The tide still reads the calendar as UTC, which is the
+same thing in Lisbon in winter.)
 
 ## Sun and moon
 
@@ -60,8 +84,38 @@ direction. Monthly values are blended day by day, so the seasons turn
 smoothly. Station height plus the standard lapse rate (6.5 °C per km) gives
 the temperature and the snow line at other heights.
 
-Adding a station is adding its normals to `ClimateCatalog`; per-map climate
-files are a follow-up.
+Adding a station is adding its normals to `ClimateCatalog`.
+
+**A map's own climate.** A map folder can hold `climate.json`: the same
+twelve monthly values of each series as a station (January first), a name,
+the station height, and where the numbers came from:
+
+```json
+{
+  "Version": 1,
+  "Name": "Lisboa",
+  "Source": "Station Lisboa, 4 km away: IPMA 1981-2010 normals, rounded",
+  "StationHeight": 77,
+  "MeanTemperature": [11.6, 12.6, 14.9, 15.9, 18.3, 21.4, 23.3, 23.8, 22.4, 19.3, 15.4, 12.8],
+  "DailyRange": [...], "Precipitation": [...], "WetDays": [...], "FogDays": [...],
+  "ThunderDays": [...], "WindSpeed": [...], "WindFrom": [...]
+}
+```
+
+It is written when a real map is built (`MapStorage.WriteTiles`: the nearest
+station's normals, or the generic climate of its latitude) and when a
+generated map is saved to a folder with its chosen climate
+(`MapStorage.WriteProcedural`). The new-game screen's generated map has a
+**Climate** choice of the shipped stations; the map keeps the station's name
+in its `map.json` (`"Climate": "Porto"`), which a save carries, so it needs no
+folder. When a map opens, `SkySession` takes the climate from its
+`climate.json`, else the chosen station, else the stations near its place.
+A file that is missing, newer, or wrong (a series that is not twelve
+numbers, more wet days than days) is skipped with a warning and the stations
+are used. The text is written in a fixed order with invariant numbers to four
+decimals, so the same climate always gives the same file; the weather drawn
+from it stays deterministic. The console's `climate` command shows the
+climate in use.
 
 ## The weather model
 
@@ -125,10 +179,71 @@ buses and bikes slow down and keep further apart in rain, snow, ice and fog
 reads the simulated state, not `WeatherReport` or the sky on screen, so the
 traffic stays deterministic. See [docs/design/TRAFFIC.md](design/TRAFFIC.md).
 
+### Snow on the roads: ploughing and gritting
+
+Lying snow and black ice are per road, not city-wide. `RoadSnow`
+(`Core/Sky/RoadSnow.cs`, pure, tested in .NET) keeps one cell per road
+segment: loose snow, snow packed hard by traffic (mm of water, about 1 cm of
+snow per mm) and the hours the salt still works. `RoadSnowSystem`
+(`Simulation/Traffic/RoadSnowSystem.cs`) steps it once per weather hour:
+the hour's snowfall piles up (less on salted roads), warmth, rain, sun on
+dark asphalt (a little below freezing too) and salt melt it, and the road
+users counted on the segment pack loose snow into slippery packed snow.
+Cold wet roads without salt get black ice. The speed a road's snow takes
+(`RoadSnow.SpeedFactor`: down to 0.35 under deep snow, 0.7 on ice) goes on
+its lanes (`TrafficNetwork.SetSnowLoss`, applied by `TrafficSystem`), on top
+of the city-wide factor, which with `snowPerRoad` leaves lying snow and ice
+out and keeps only falling precipitation and fog. Cars, buses and bikes take
+all of the loss, people on foot half, trams and trains none. Junctions
+(turns) stay clear, and the gap drivers keep does not follow a road's snow
+yet, only the city-wide weather.
+
+The winter service is city-wide, a service level (`WinterServiceLevel`: off,
+basic with 2 trucks, standard 5, full 12; basic by default and for older
+saves). Each hour the fleet works through the roads by class: motorways and
+trunk roads first, then arterial, rural and collector roads, then local
+streets (footways and track never), in segment order within a round. A road
+is ploughed once its snow reaches a few cm (0.3 mm of water on motorways,
+0.8 on main roads, 1.5 on local streets: loose snow goes, packed snow
+halves) and gritted when it freezes with snow or wet on it (salt lasts
+12 hours, less in heavy rain). A truck ploughs about 15 lane-km an hour and
+grits three times that. The fleet costs a monthly standing charge and each
+hour's work (crew, fuel, salt) on the budget line `upkeep:winter`. State
+roads are cleared by the city's fleet too, for now. Set the level with
+`SetWinterServiceCommand` (permission `services.level`) or the console's
+`winter` command, which also shows the roads with snow and the last hour's
+work. Nothing runs while no snow or salt lies and nothing freezes.
+
+Roads with snow look it: `RoadMeshPresenter` whitens each snowy segment's
+carriageway (submesh 0) with a material property block, only when the snow
+changes; ploughed roads stay dark. Junction meshes are not tinted.
+
 `NightLights.WindowLitShare(use, hour, darkness)` gives the share of a
 building's windows lit by hour for homes, offices, shops and industry; the
 shader globals `_OsDarkness` and `_OsHourOfDay` let a building shader do the
 same on the GPU.
+
+**Lit windows.** The sky view sets `_OsWindowShares` each frame (the
+hour's share for home, office, shop, industry). After dusk the window glass
+of buildings is drawn a second time, additively, with
+`Resources/Shaders/WindowGlow.shader` (no shadows; not drawn at all by day).
+Which windows are lit follows `Core.Assets.LitWindows`: the use's share,
+varied by ±30 % per building (a hash of where it stands), and a hash per
+window under that share, so the same windows stay lit and more light up as
+the share grows. Homes glow warm, offices cool white, shops bright white.
+
+- Package models: glass is any material named `window`, `glass`,
+  `window_*` or `glass_*` on a building (props and vehicles never light
+  up); the use comes from the asset's type (`LitWindows.UseOf`). At load
+  each window box (faces joined by shared corners) gets its own seed in
+  uv2.y, so a whole window is lit or dark. Materials named `fascia_*` are
+  shop signs: they shine after dark while shops are open
+  (`LitWindows.SignGlow`). No base-game model has one yet.
+- Generated buildings: the window bands and shop fronts carry their
+  building's use and a seed per floor in uv2; the shader cuts each band
+  into 2.6 m windows.
+- Not yet: how full a building is. `LitWindows.BuildingShare` takes an
+  occupancy, but the simulation has no per-building vacancy to give it.
 
 ## On screen
 
@@ -200,7 +315,8 @@ at once. See [CAMERA.md](CAMERA.md#photo-mode).
 
 - Volumetric or layered clouds drawn in the sky (their shadows and the stars
   they hide already follow `CloudLayer`); cloud shadows on the water.
-- Per-map climate files and more stations; a real time-zone table.
+- More stations, and blending the nearest few for a real map's climate file;
+  a full time-zone table beyond Europe and the United States.
 - Trees and fields changing with the seasons (with vegetation, M6).
 - Storm surge, floods and wildfire weather hooks (M9 disasters).
 - Thunder and rain sounds on `SkyPresenter.LightningFlashed` and

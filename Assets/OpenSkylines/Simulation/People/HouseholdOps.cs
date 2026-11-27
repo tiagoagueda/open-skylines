@@ -1,7 +1,9 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.People;
 using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Transport;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -27,10 +29,13 @@ namespace OpenSkylines.Simulation.People
 
         /// <summary>
         /// Creates a household that has a home: its people, places it uses, and
-        /// jobs for those looking. Returns the new entity.
+        /// jobs for those looking. Returns the new entity. A household that
+        /// <paramref name="bringsCars"/> arrives with the cars it wants (see
+        /// <see cref="CarOwnership"/>); one that does not (someone leaving home)
+        /// buys them later.
         /// </summary>
         public static Entity Spawn(EntityManager em, uint id, List<Person> people, in HomeOffer home, long wealth, int today,
-            bool hasCar, ushort nextSerial, in PeopleSettings settings)
+            bool bringsCars, ushort nextSerial, in PeopleSettings settings)
         {
             Entity e = em.CreateEntity(typeof(Household));
             // Saved games refer to households by persistent id; given here, in household order, so replays agree.
@@ -51,7 +56,6 @@ namespace OpenSkylines.Simulation.People
                 MonthlyRentCents = home.RentCents,
                 CashCents = wealth,
                 Satisfaction = 60,
-                HasCar = (byte)(hasCar ? 1 : 0),
             };
 
             NativeArray<Person> array = members.AsNativeArray();
@@ -59,8 +63,59 @@ namespace OpenSkylines.Simulation.People
             UsePlaces(ref household, members);
             FindJobs(ref household, members, today);
             household.MonthlyIncomeCents = HouseholdRules.MonthlyIncome(members.AsNativeArray(), settings, false);
+            if (bringsCars)
+            {
+                GameCalendar.CivilFromDays(today, out int year, out _, out _);
+                SetCars(ref household, CarOwnership.Arriving(CarTarget(household, members.AsNativeArray(), today), year, CarOwnership.HouseholdSeed(id)));
+            }
+
             em.SetComponentData(e, household);
             return e;
+        }
+
+        /// <summary>
+        /// Cars the household wants now (see <see cref="CarOwnership.Target"/>):
+        /// by its income, adults and children, and how near its shops are.
+        /// </summary>
+        public static int CarTarget(in Household household, NativeArray<Person> members, int today)
+        {
+            int adults = 0;
+            for (int i = 0; i < members.Length; i++)
+            {
+                if (HouseholdRules.IsAdult(members[i], today)) adults++;
+            }
+
+            int shopsMetres = household.Shops.IsSet ? (int)math.distance(household.HomePosition.xz, household.Shops.Position.xz) : -1;
+            return CarOwnership.Target(household.MonthlyIncomeCents, adults, members.Length - adults, CarOwnership.DensityFrom(shopsMetres), CarOwnership.HouseholdSeed(household.Id));
+        }
+
+        public static void SetCars(ref Household household, CarOwnership.Fleet fleet)
+        {
+            household.Cars = (byte)math.clamp(fleet.Cars, 0, 255);
+            household.ElectricCars = (byte)math.clamp(fleet.Electric, 0, household.Cars);
+        }
+
+        /// <summary>
+        /// Cars parked at each home, by the housing market's home number. There
+        /// are no residential bays in the parking model yet (only kerb bays and
+        /// car parks, see <c>ParkingSupply</c>), so owned cars stand at home as
+        /// counts rather than in bays; the cars out on a trip are not subtracted.
+        /// </summary>
+        public static Dictionary<int, int> CarsAtHomes(EntityManager em)
+        {
+            var homes = new Dictionary<int, int>();
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<Household>());
+            using NativeArray<Household> data = query.ToComponentDataArray<Household>(Allocator.Temp);
+            foreach (Household h in data)
+            {
+                if (h.HomeId >= 0 && h.Cars > 0)
+                {
+                    homes.TryGetValue(h.HomeId, out int n);
+                    homes[h.HomeId] = n + h.Cars;
+                }
+            }
+
+            return homes;
         }
 
         /// <summary>Points the household at its shops, leisure and schools from <see cref="CityMarkets.Life"/>.</summary>
@@ -243,8 +298,7 @@ namespace OpenSkylines.Simulation.People
                 failures = 0;
                 ids.NextHouseholdId++;
                 em.SetComponentData(singleton, ids);
-                bool car = random.NextInt(0, 100) < 75;
-                Spawn(em, id, people, home, wealth, today, car, (ushort)people.Count, settings);
+                Spawn(em, id, people, home, wealth, today, true, (ushort)people.Count, settings);
                 arrived += people.Count;
                 households++;
             }

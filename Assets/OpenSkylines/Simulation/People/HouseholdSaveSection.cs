@@ -3,6 +3,7 @@ using System.IO;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.People;
 using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Transport;
 using Unity.Entities;
 
 namespace OpenSkylines.Simulation.People
@@ -28,8 +29,12 @@ namespace OpenSkylines.Simulation.People
     public sealed class HouseholdSaveSection : SaveSection
     {
         public override string Id => "people.households";
-        /// <summary>2: trip outcomes keep their sampling weight.</summary>
-        public override int Version => 2;
+        /// <summary>
+        /// 2: trip outcomes keep their sampling weight. 3: households own a
+        /// number of cars (and electric ones) instead of a yes/no, and the
+        /// statistics count them.
+        /// </summary>
+        public override int Version => 3;
 
         /// <summary>After the buildings (400 to 449) that homes will be.</summary>
         public override int Order => 450;
@@ -131,7 +136,7 @@ namespace OpenSkylines.Simulation.People
             em.SetComponentData(singleton, ReadSettings(i));
             em.SetComponentData(singleton, new PeopleIds { NextHouseholdId = i.ReadUInt32() });
 
-            em.SetComponentData(singleton, r.ReadRaw<PopulationStats>());
+            em.SetComponentData(singleton, r.Version >= 3 ? r.ReadRaw<PopulationStats>() : ReadStatsV2(i));
             int bands = i.ReadInt32();
             var pyramid = new AgePyramidBand[bands];
             for (int n = 0; n < bands; n++) pyramid[n] = r.ReadRaw<AgePyramidBand>();
@@ -145,13 +150,18 @@ namespace OpenSkylines.Simulation.People
             for (int n = 0; n < count; n++)
             {
                 Entity e = r.ReadEntity();
-                Household h = ReadHousehold(i);
+                Household h = ReadHousehold(i, r.Version);
                 int people = i.ReadInt32();
                 var members = new Person[people];
                 for (int p = 0; p < people; p++) members[p] = ReadPerson(i);
                 if (e == Entity.Null)
                 {
                     continue;
+                }
+
+                if (r.Version < 3)
+                {
+                    OldSaveCars(ref h, members);
                 }
 
                 em.AddComponentData(e, h);
@@ -357,10 +367,58 @@ namespace OpenSkylines.Simulation.People
             o.Write(h.CommuteMinutes);
             WritePlace(o, h.Shops);
             WritePlace(o, h.Leisure);
-            o.Write(h.HasCar);
+            o.Write(h.Cars);
+            o.Write(h.ElectricCars);
         }
 
-        static Household ReadHousehold(BinaryReader i) => new Household
+        static Household ReadHousehold(BinaryReader i, int version)
+        {
+            Household h = ReadHouseholdFields(i);
+            // Version 2 had one byte, whether the household had a car (see OldSaveCars); 3 has the cars and the electric ones.
+            h.Cars = i.ReadByte();
+            h.ElectricCars = version >= 3 ? i.ReadByte() : (byte)0;
+            return h;
+        }
+
+        /// <summary>
+        /// Cars of a household from a version 2 save, which only knew whether
+        /// it had one: none stays none; otherwise the cars it wants by its
+        /// income, people and home (at least one), electric at the fleet's share
+        /// in the year it was saved. Deterministic from the household's seed.
+        /// </summary>
+        static void OldSaveCars(ref Household h, Person[] members)
+        {
+            if (h.Cars == 0)
+            {
+                return;
+            }
+
+            int today = h.MovedInDay;
+            foreach (Person p in members)
+            {
+                today = System.Math.Max(today, p.BirthDay);
+            }
+
+            using var array = new Unity.Collections.NativeArray<Person>(members, Unity.Collections.Allocator.Temp);
+            int target = System.Math.Max(1, HouseholdOps.CarTarget(h, array, today));
+            OpenSkylines.Core.Calendar.GameCalendar.CivilFromDays(today, out int year, out _, out _);
+            HouseholdOps.SetCars(ref h, CarOwnership.Arriving(target, year, CarOwnership.HouseholdSeed(h.Id)));
+        }
+
+        /// <summary>The statistics as version 2 wrote them: without the car counts at the end.</summary>
+        static unsafe PopulationStats ReadStatsV2(BinaryReader i)
+        {
+            PopulationStats s = default;
+            var bytes = new System.Span<byte>(&s, sizeof(PopulationStats) - PopulationStats.CarFieldsBytes);
+            if (i.Read(bytes) != bytes.Length)
+            {
+                throw new EndOfStreamException();
+            }
+
+            return s;
+        }
+
+        static Household ReadHouseholdFields(BinaryReader i) => new Household
         {
             Id = i.ReadUInt32(),
             HomeId = i.ReadInt32(),
@@ -376,7 +434,6 @@ namespace OpenSkylines.Simulation.People
             CommuteMinutes = i.ReadUInt16(),
             Shops = ReadPlace(i),
             Leisure = ReadPlace(i),
-            HasCar = i.ReadByte(),
         };
 
         static void WritePerson(BinaryWriter o, in Person p)

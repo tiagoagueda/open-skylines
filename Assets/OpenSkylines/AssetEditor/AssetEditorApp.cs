@@ -324,6 +324,30 @@ namespace OpenSkylines.AssetEditor
             return field;
         }
 
+        /// <summary>An asset date ("1966", "1966-08", "1966-08-06"); empty clears it, anything unreadable is put back.</summary>
+        TextField DateText(AssetDate? value, Action<AssetDate?> changed)
+        {
+            var field = new TextField { value = value?.ToString() ?? string.Empty, isDelayed = true };
+            AssetDate? current = value;
+            field.RegisterValueChangedCallback(e =>
+            {
+                string text = (e.newValue ?? string.Empty).Trim();
+                if (text.Length == 0)
+                {
+                    current = null;
+                }
+                else if (AssetDate.TryParse(text, out AssetDate d))
+                {
+                    current = d;
+                }
+
+                field.SetValueWithoutNotify(current?.ToString() ?? string.Empty);
+                changed(current);
+                Changed();
+            });
+            return field;
+        }
+
         IntegerField Int(int value, int min, Action<int> changed)
         {
             var field = new IntegerField { value = value, isDelayed = true };
@@ -469,6 +493,10 @@ namespace OpenSkylines.AssetEditor
             }
 
             c.Add(IconRow(IconKind.Zoning, "Zones it may grow in (land-use plan groups)", zones));
+
+            // Dates of the real thing: a year, a year and month, or a full date. Empty: not known.
+            c.Add(IconRow(IconKind.Calendar, "Available from: a year, year-month or date, such as 1966 or 1966-08-06. Empty if not known", DateText(a.Available, v => a.Available = v)));
+            c.Add(IconRow(IconKind.Ban, "Discontinued: when it stopped being made or built, as a year, year-month or date. Empty if it still is", DateText(a.Discontinued, v => a.Discontinued = v)));
 
             // Size: measured from the model, in metres.
             c.Add(Section(IconKind.Ruler, "True size"));

@@ -103,7 +103,52 @@ namespace OpenSkylines.Core.Sky
         };
 
         /// <summary>The climate of a place. NaN latitude or longitude (an invented map) means Lisbon.</summary>
-        public static Climate ForPlace(double latitude, double longitude)
+        public static Climate ForPlace(double latitude, double longitude) => ForPlace(latitude, longitude, out _);
+
+        /// <summary>The climate of a place, and where its normals come from (for the map's climate file).</summary>
+        public static Climate ForPlace(double latitude, double longitude, out string source)
+        {
+            Climate climate = Nearest(latitude, longitude, out double km);
+            source = km >= 0
+                ? string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "Station {0}, {1:0} km away: IPMA 1981-2010 normals, rounded", climate.Name, km)
+                : "Generic climate from the latitude";
+            return climate;
+        }
+
+        /// <summary>The shipped stations' names, for choosing a generated map's climate.</summary>
+        public static string[] StationNames
+        {
+            get
+            {
+                var names = new string[s_Stations.Length];
+                for (int i = 0; i < names.Length; i++)
+                {
+                    names[i] = s_Stations[i].Name;
+                }
+
+                return names;
+            }
+        }
+
+        /// <summary>
+        /// The climate a map uses: its own climate file's when it has one, else
+        /// the named station's (a generated map's chosen climate), else the
+        /// nearest station's or the generic one for its place.
+        /// </summary>
+        public static Climate ForMap(Climate fromFile, string stationName, double latitude, double longitude)
+        {
+            if (fromFile != null)
+            {
+                return fromFile;
+            }
+
+            Climate named = string.IsNullOrEmpty(stationName) ? null : Named(stationName);
+            return named ?? ForPlace(latitude, longitude);
+        }
+
+        /// <summary>The nearest station's climate within the radius (and its distance), or the generic one (distance -1).</summary>
+        static Climate Nearest(double latitude, double longitude, out double distanceKm)
         {
             if (double.IsNaN(latitude) || double.IsNaN(longitude))
             {
@@ -123,6 +168,7 @@ namespace OpenSkylines.Core.Sky
                 }
             }
 
+            distanceKm = best != null ? bestKm : -1.0;
             return best != null ? FromStation(best) : Generic(latitude);
         }
 

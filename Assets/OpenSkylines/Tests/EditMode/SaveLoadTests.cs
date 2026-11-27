@@ -4,19 +4,28 @@ using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Simulation;
+using OpenSkylines.Simulation.Assets;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Sky;
 using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Transport;
 using OpenSkylines.Simulation.Zoning;
 using Unity.Collections;
 using Unity.Entities;
@@ -40,7 +49,21 @@ namespace OpenSkylines.Tests
             MapSession.Open(new TerrainMap(definition, new ProceduralHeightSource(ProceduralSettings.Default(3))), "Test hills");
             ZoneCatalog.Set(new[] { Blocks }, new ConstructionRules());
             PlotService.Clear();
+            PoliticsSession.Reset();
+            TransportRules.Current = null;
+
+            // A bench the scripted actions place by hand (placed assets).
+            m_Props = ModPackage.FromMemory("id = \"test.props\"\nname = \"Test props\"\nversion = \"1.0.0\"\n", new Dictionary<string, string>
+            {
+                ["assets/bench/asset.toml"] = "id = \"bench\"\ntype = \"prop\"\nmodel = \"model.glb\"\nwidth_m = 1.8\ndepth_m = 0.6\nheight_m = 0.9\n",
+                ["assets/bench/model.glb"] = "glb",
+            });
+            var errors = new List<string>();
+            AssetCatalog.Use(AssetCatalog.Build(new[] { m_Props }, errors));
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
         }
+
+        ModPackage m_Props;
 
         /// <summary>A mixed zone, so buildings get business premises as well as homes.</summary>
         static readonly ZoneRules Blocks = new ZoneRules
@@ -77,9 +100,14 @@ namespace OpenSkylines.Tests
             GameSession.TerraformSpent = 0;
             ZoneCatalog.Clear();
             PlotService.Clear();
+            PoliticsSession.Reset();
+            TransportRules.Current = null;
+            AssetCatalog.Use(null);
+            m_Props?.Dispose();
+            m_Props = null;
         }
 
-        /// <summary>A world with the clock and the command systems, ticked by hand.</summary>
+        /// <summary>A world with the clock, the command systems, traffic, transit and the weather, ticked by hand.</summary>
         sealed class Sim
         {
             public World World;
@@ -87,6 +115,8 @@ namespace OpenSkylines.Tests
             public ApplyCommandsSystem Apply;
             public LaneNetworkSystem Lanes;
             public TrafficSystem Traffic;
+            public TransportSystem Transport;
+            public WeatherSystem Weather;
             public EntityManager Em => World.EntityManager;
 
             public void Tick()
@@ -94,6 +124,8 @@ namespace OpenSkylines.Tests
                 Apply.Update();
                 Lanes.Update();
                 Traffic.Update();
+                Transport.Update();
+                Weather.Update();
                 Clock.Update(World.Unmanaged);
             }
 
@@ -118,6 +150,8 @@ namespace OpenSkylines.Tests
                 Apply = world.CreateSystemManaged<ApplyCommandsSystem>(),
                 Lanes = world.CreateSystemManaged<LaneNetworkSystem>(),
                 Traffic = world.CreateSystemManaged<TrafficSystem>(),
+                Transport = world.CreateSystemManaged<TransportSystem>(),
+                Weather = world.CreateSystemManaged<WeatherSystem>(),
             };
         }
 
@@ -131,9 +165,17 @@ namespace OpenSkylines.Tests
                     break;
                 case 3:
                     CommandQueue.Enqueue(new AddStubHomesAndJobsCommand(80, 40));
+                    // Transit: a depot and two stops on the west half of the first road (the east half is bulldozed at 21).
+                    CommandQueue.Enqueue(new PlaceTransportFacilityCommand("bus.depot", BusDepot, math.PI, 0, editor: false));
+                    foreach (float3 stop in BusStops) CommandQueue.Enqueue(new PlaceTransportFacilityCommand("bus.stop", stop, 0f, 0, editor: false));
+                    // Rule state: a scenario that locks the metro and rail.
+                    CommandQueue.Enqueue(new BeginRulesCommand(UnlockMode.ScenarioUnlocks, new[] { Features.Metro, Features.Rail }));
                     break;
                 case 4:
                     CommandQueue.Enqueue(new SettleHouseholdsCommand(10));
+                    CommandQueue.Enqueue(new UnlockFeatureCommand(Features.Metro, "Metro unlocked"));
+                    CommandQueue.Enqueue(new ObjectiveResultCommand("population_5000", false, ScenarioOutcome.Running));
+                    CommandQueue.Enqueue(new SetTaxRateCommand("property_residential", 55, 10, 200, approved: true));
                     break;
                 case 5:
                     CommandQueue.Enqueue(BuildRoadCommand.Straight(new float3(0, 0, -300), new float3(0, 0, 300)));
@@ -141,15 +183,33 @@ namespace OpenSkylines.Tests
                 // Zoning: plan and zone along the south road, start building sites, demolish one part-built.
                 case 6:
                     CommandQueue.Enqueue(new ChangeLandUsePlanCommand(new float2(0, -150), 120, LandUse.Residential, PlanAuthority.Politics, false));
+                    // A bus line opened as the scenario editor (past politics): its first bus leaves the depot at once.
+                    CommandQueue.Enqueue(new AddBusLineCommand(BusDepot, BusStops, 2, 15f, editor: true));
                     break;
                 case 7:
                     CommandQueue.Enqueue(new PaintZoneCommand(new float2(0, -150), 120, "blocks"));
+                    // Junction settings: lights at the crossroads, a zebra crossing on its south arm.
+                    CommandQueue.Enqueue(new SetJunctionCommand(float3.zero, new OpenSkylines.Core.Roads.Lanes.JunctionSettings
+                    {
+                        Override = true, Control = OpenSkylines.Core.Roads.Lanes.IntersectionControl.Signal, GreenMs = 20_000, OffsetMs = -1,
+                    }));
+                    CommandQueue.Enqueue(new SetJunctionArmCommand(float3.zero, new float3(0, 0, -100),
+                        new OpenSkylines.Core.Roads.Lanes.ArmSettings { Crossing = OpenSkylines.Core.Roads.Lanes.CrossingRule.Marked }));
                     break;
                 case 8:
                     foreach (float2 p in ZonedSites) CommandQueue.Enqueue(new PlaceBuildingCommand(p));
+                    // Utilities: an outside power connection and a line from it; placed assets: two benches.
+                    CommandQueue.Enqueue(new PlaceUtilityFacilityCommand("power.grid_mv", new float3(-250, 0, -250), 0f, editor: true));
+                    CommandQueue.Enqueue(new BuildUtilityLineCommand("power.mv_overhead", new float3(-250, 0, -250), new float3(-250, 0, -160), editor: true));
+                    CommandQueue.Enqueue(new PlaceAssetsCommand("test.props/bench", Benches, new[] { 0f, 90f }));
                     break;
                 case 10:
                     CommandQueue.Enqueue(new DemolishBuildingCommand(ZonedSites[1]));
+                    // While politics runs (the round-trip test), both wait for the assembly's vote: pending at the save.
+                    CommandQueue.Enqueue(new AddBusLineCommand(BusDepot, new[] { BusStops[1], BusStops[0] }, 1));
+                    CommandQueue.Enqueue(new SetTaxRateCommand("property_residential", 60, 10, 200));
+                    // Weather: rain forced for six hours.
+                    CommandQueue.Enqueue(new SetWeatherCommand(WeatherOverride.Rain, 6));
                     break;
                 case 11:
                     // Traffic on the roads, leaving over the next minutes: some on the move or waiting to leave at the save.
@@ -177,6 +237,12 @@ namespace OpenSkylines.Tests
                 case 23:
                     // After the save: households settled into the loaded homes get the same ids as in the original.
                     CommandQueue.Enqueue(new SettleHouseholdsCommand(6));
+                    CommandQueue.Enqueue(new RemovePlacedAssetsCommand(Benches[0], 1f));
+                    CommandQueue.Enqueue(new UnlockFeatureCommand(Features.Rail));
+                    break;
+                case 25:
+                    // After the save: one more bus on the running line.
+                    CommandQueue.Enqueue(new SetBusLineBusesCommand(1, 3));
                     break;
                 case 26:
                     CommandQueue.Enqueue(new BuildRoadCommand(new Bezier3(
@@ -187,6 +253,13 @@ namespace OpenSkylines.Tests
 
         /// <summary>Points on the plots beside the south road where <see cref="PlayerActions"/> starts buildings.</summary>
         static readonly float2[] ZonedSites = { new float2(-24, -150), new float2(24, -150), new float2(-24, -120), new float2(24, -200) };
+
+        /// <summary>The bus depot north of the first road, its gate facing it, and two stops on either side of the road.</summary>
+        static readonly float3 BusDepot = new float3(-150, 0, 60);
+        static readonly float3[] BusStops = { new float3(-250, 0, 15), new float3(-50, 0, -15) };
+
+        /// <summary>Where <see cref="PlayerActions"/> places benches by hand.</summary>
+        static readonly float2[] Benches = { new float2(250, -250), new float2(254, -250) };
 
         static void Run(Sim sim, ulong untilTick)
         {
@@ -229,9 +302,35 @@ namespace OpenSkylines.Tests
         {
             const ulong saveAt = 12, end = 60;
 
+            // Politics runs, with the assembly voting on transit lines and taxes, so the player's line
+            // and tax change at tick 10 are proposals still open at the save (politics and their payloads).
+            // What the actions reach, by section: core.* (map, clock, game, roads, junctions, notifications),
+            // zoning.buildings, people, traffic, transport.facilities, transport.runs (a bus on its way, no
+            // riders: no TransitDemandSystem here), rules.state, politics, utilities.networks, placed assets
+            // and sky.weather. Not reached from commands here, so saved as they start: core.tunnels (no hill
+            // the test can count on; UndergroundTests), governance (PendingDecisionsSaveTests), economy.world
+            // (no economy runs; EconomyModelTests), utilities.groundwater and utilities.sanitation (their systems do not run),
+            // camera.bookmarks (TheTimelineAndCameraBookmarksComeBack). See docs/SAVES.md.
+            var politicalRules = new SimpleRules();
+            politicalRules.Approvals[Decisions.TransitLine] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+            long politicsStart = GameCalendar.ToMilliseconds(2026, 1, 1);
+            PoliticsSession.Services.Voters = new StubVoters { Count = () => 400, Seed = 5 };
+            PoliticsSession.Start(politicalRules, 42, politicsStart).StepDay(politicsStart);
+
             // The reference run: play to the end without stopping.
             Sim a = NewSim();
             Run(a, saveAt);
+            Assert.That(TransportSystem.Of(a.World).Buses.Running, Is.GreaterThan(0), "a bus is on its way at the save");
+            Assert.That(PoliticsSession.Current.Proposals.Count(p => p.IsOpen && (p.Payload is AddBusLineCommand || p.Payload is SetTaxRateCommand)),
+                Is.EqualTo(2), "the line and the tax change wait for the vote");
+            Assert.That(RulesStateAccess.IsUnlocked(a.Em, Features.Metro) && !RulesStateAccess.IsUnlocked(a.Em, Features.Rail), "the scenario's unlocks");
+            Assert.That(Count<UtilityFacility>(a.Em), Is.GreaterThan(0), "a utility facility");
+            Assert.That(PlacedAssets.All(a.Em).Count, Is.EqualTo(2), "benches placed by hand");
+            using (EntityQuery weather = a.Em.CreateEntityQuery(typeof(WeatherNow)))
+            {
+                Assert.That(weather.GetSingleton<WeatherNow>().State.Override, Is.EqualTo(WeatherOverride.Rain), "rain forced at the save");
+            }
+
             byte[] saved = ToBytes(Capture(a));
             ulong hashAtSave = WorldSaver.StateHash(a.Em);
             Run(a, end);
@@ -243,13 +342,20 @@ namespace OpenSkylines.Tests
             Assert.That(MapSession.Current.DeltaTileCount, Is.GreaterThan(0), "and changed layer 1");
             Assert.That(TrafficSystem.Of(a.World).Agents.Count, Is.GreaterThan(100), "and sent traffic onto the roads");
             Assert.That(Count<Building>(a.Em), Is.GreaterThan(0), "and zoned and built");
+            int running = TransportSystem.Of(a.World).Buses.Running;
 
-            // Load the save into a fresh world and play the same actions on.
+            // Load the save into a fresh world and play the same actions on. Politics is a new game's
+            // first, and is rebuilt from the save as PoliticsSystem does on the first tick.
+            PoliticsSession.EndGame();
             Sim b = NewSim();
             var warnings = new List<string>();
             SaveFile file = FromBytes(saved);
             WorldSaver.Restore(b.Em, file.Chunks, SaveRegistry.Sections, warnings);
             Assert.That(warnings, Is.Empty);
+            Assert.That(PoliticsSession.PendingLoad, Is.Not.Null);
+            PoliticsSession.Start(politicalRules, 42, politicsStart);
+            Assert.That(PoliticsSession.Current.Proposals.Count(p => p.IsOpen && (p.Payload is AddBusLineCommand || p.Payload is SetTaxRateCommand)), Is.EqualTo(2),
+                "the proposals came back with their commands");
             Assert.That(b.CurrentTick, Is.EqualTo(saveAt));
             Assert.That(WorldSaver.StateHash(b.Em), Is.EqualTo(hashAtSave), "the loaded world is the saved one");
 
@@ -257,6 +363,7 @@ namespace OpenSkylines.Tests
             Assert.That(WorldSaver.StateHash(b.Em), Is.EqualTo(expected), "the loaded game went on exactly like the original");
             Assert.That(Count<RoadSegment>(b.Em), Is.EqualTo(roads));
             Assert.That(Count<OpenSkylines.Core.People.Household>(b.Em), Is.EqualTo(households));
+            Assert.That(TransportSystem.Of(b.World).Buses.Running, Is.EqualTo(running));
         }
 
         [Test]

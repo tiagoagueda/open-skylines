@@ -7,3 +7,4 @@ author = "OpenSkylines"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]
+category = "buildings"

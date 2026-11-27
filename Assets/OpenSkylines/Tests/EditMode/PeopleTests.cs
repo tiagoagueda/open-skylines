@@ -121,7 +121,7 @@ namespace OpenSkylines.Tests
 
         static Household Home() => new Household
         {
-            Id = 9, HomeId = 3, HasCar = 1,
+            Id = 9, HomeId = 3, Cars = 1,
             Shops = new PlaceRef(PlaceKind.Shops, 0, new float3(300, 0, 0)),
             Leisure = new PlaceRef(PlaceKind.Leisure, 0, new float3(-400, 0, 0)),
         };
@@ -205,6 +205,55 @@ namespace OpenSkylines.Tests
 
             Assert.That(sampled, Is.GreaterThan(0));
             Assert.That(sampled * 30.0 / all, Is.InRange(0.5, 1.6));
+        }
+
+        [Test]
+        public void OneCarGoesToTheCommuterWithTheLongerTrip()
+        {
+            Person far = Worker(Monday);
+            Person near = Worker(Monday);
+            near.Id = 2;
+            near.Work = new PlaceRef(PlaceKind.Work, 6, new float3(1200, 0, 0));
+            int both = 0;
+            for (int w = 0; w < 20; w++)
+            {
+                List<TripRequest> trips = Plan(Monday + w * 7, 1, far, near);
+                List<TripRequest> work = trips.FindAll(t => t.Purpose == TripPurpose.Work);
+                if (work.Count != 2)
+                {
+                    continue;
+                }
+
+                both++;
+                Assert.That(work.Find(t => t.PersonId == 1).CarAvailable, Is.EqualTo(1));
+                Assert.That(work.Find(t => t.PersonId == 2).CarAvailable, Is.EqualTo(0));
+            }
+
+            Assert.That(both, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void AHouseholdWithoutCarsNeverHasOne()
+        {
+            Household home = Home();
+            home.Cars = 0;
+            var queue = new NativeQueue<TripRequest>(Allocator.Temp);
+            var array = new NativeArray<Person>(new[] { Worker(Monday) }, Allocator.Temp);
+            for (int w = 0; w < 5; w++)
+            {
+                DayPlanner.Plan(Entity.Null, home, array, Monday + w * 7, 7u, 1, queue.AsParallelWriter());
+            }
+
+            int trips = 0;
+            while (queue.TryDequeue(out TripRequest t))
+            {
+                Assert.That(t.CarAvailable, Is.EqualTo(0));
+                trips++;
+            }
+
+            array.Dispose();
+            queue.Dispose();
+            Assert.That(trips, Is.GreaterThan(0));
         }
     }
 

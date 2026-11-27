@@ -17,7 +17,7 @@ namespace OpenSkylines.UI
     /// <summary>
     /// The junction panel: what the junction tool (J) picked. For a junction, who
     /// goes first (the game's choice, no signs, a priority road, an all-way stop,
-    /// traffic lights), the signal timings, and each road's sign and pedestrian
+    /// traffic lights, or rebuilt as a roundabout), the signal timings, and each road's sign and pedestrian
     /// crossing. For a point along a road, a toll barrier, an electronic toll, a
     /// zebra crossing or a light-controlled crossing. Pictograms, names in the
     /// tooltips; every change is a command.
@@ -36,6 +36,12 @@ namespace OpenSkylines.UI
         VisualElement m_Header;
         string m_Needs;
         bool m_May = true;
+
+        /// <summary>The roundabout asked for, until the simulation has built or refused it.</summary>
+        SetJunctionRoundaboutCommand m_PendingRoundabout;
+
+        /// <summary>Why the last roundabout was refused, in English; null when none was.</summary>
+        string m_RoundaboutRefusal;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -68,7 +74,32 @@ namespace OpenSkylines.UI
 
         void OnDestroy() => RoadTool.PickChanged -= MarkDirty;
 
-        void MarkDirty() => m_Dirty = true;
+        void MarkDirty()
+        {
+            m_Dirty = true;
+            m_RoundaboutRefusal = null;
+        }
+
+        /// <summary>A roundabout built replaces the junction, so the panel closes; one refused says why.</summary>
+        void CollectRoundabout()
+        {
+            if (m_PendingRoundabout == null)
+            {
+                return;
+            }
+
+            if (m_PendingRoundabout.Built)
+            {
+                m_PendingRoundabout = null;
+                RoadTool.ClearPick();
+            }
+            else if (m_PendingRoundabout.Reason != null)
+            {
+                m_RoundaboutRefusal = m_PendingRoundabout.Reason;
+                m_PendingRoundabout = null;
+                m_Dirty = true;
+            }
+        }
 
         static EntityManager? Em
         {
@@ -86,6 +117,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
+            CollectRoundabout();
             RoadTool.JunctionPick pick = RoadTool.Picked;
             m_Root.SetShown(pick.Has);
             if (!pick.Has || Em == null)
@@ -182,6 +214,7 @@ namespace OpenSkylines.UI
             Control("receipt", Translations.Mark("Toll barrier: every vehicle stops and pays"), Core.Roads.Lanes.IntersectionControl.TollBarrier);
             Control("nfc", Translations.Mark("Electronic toll: vehicles pay without stopping"), Core.Roads.Lanes.IntersectionControl.TollGantry);
             m_Body.Add(controls);
+            RoundaboutRow(em, node, at);
 
             if (effective == Core.Roads.Lanes.IntersectionControl.Signal)
             {
@@ -222,6 +255,41 @@ namespace OpenSkylines.UI
                 ArmSettings arm = JunctionEditor.GetArm(em, node, s.Segment);
                 ApproachRule shown = EffectiveRule(em, node, s.Segment, arm);
                 m_Body.Add(ArmRow(at, towards, direction, yaw, arm, shown, priority));
+            }
+        }
+
+        /// <summary>
+        /// Rebuild the junction as a roundabout, one button per size: the roundabout
+        /// tool's ring, centred on the junction. A size that does not fit is greyed,
+        /// with the reason underneath.
+        /// </summary>
+        void RoundaboutRow(EntityManager em, Entity node, float3 at)
+        {
+            var row = Ui.Box("os-row", "os-junction-row");
+            string refusal = JunctionArms.RoundaboutRefusal(em, node);
+            string problem = null;
+            void Size(string icon, RoundaboutSize size)
+            {
+                string why = refusal ?? JunctionArms.RoundaboutProblem(RoadNetworkEditor.PlanRoundabout(em, at, size).Issue);
+                problem ??= why;
+                row.Add(ControlButton(icon, RoundaboutDesign.Name(size), false, why == null, () =>
+                {
+                    var command = new SetJunctionRoundaboutCommand(at, size);
+                    CommandQueue.Enqueue(command);
+                    m_PendingRoundabout = command;
+                    m_RoundaboutRefusal = null;
+                }));
+            }
+
+            Size("circle-dot", RoundaboutSize.Compact);
+            Size("circle", RoundaboutSize.SingleLane);
+            Size("target", RoundaboutSize.TwoLane);
+            m_Body.Add(row);
+
+            string shown = m_RoundaboutRefusal ?? problem;
+            if (shown != null)
+            {
+                m_Body.Add(Ui.Raw(Translations.T(shown), "os-note"));
             }
         }
 

@@ -639,6 +639,7 @@ author = "OpenSkylines"
 version = "{VERSION}"
 game = ">=0.1"
 kind = ["assets"]
+category = "buildings"
 """
 
 

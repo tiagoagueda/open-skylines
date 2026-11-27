@@ -51,11 +51,95 @@ namespace OpenSkylines.Commands
         public static bool Fee(SetFeeCommand command, string feeName, long nowCents) =>
             PoliticsSession.Gate(PlayerRequests.Fee(PoliticsSession.PlayerSponsor, command.FeeId, feeName, nowCents, command.AmountCents, command.AsApproved()), out _);
 
+        /// <summary>True when the budget shares may be set now; otherwise they are on their way as a proposal (kind <c>budget</c>).</summary>
+        public static bool BudgetShares(SetBudgetSharesCommand command, System.Collections.Generic.IReadOnlyList<int> nowShares) =>
+            PoliticsSession.Gate(PlayerRequests.BudgetShares(PoliticsSession.PlayerSponsor, nowShares, command.SharesBp, command.AsApproved()), out _);
+
+        /// <summary>True when the fares may be set now; otherwise they are on their way as a proposal (kind <c>fees</c>).</summary>
+        public static bool TransitFares(SetTransitFaresCommand command, long nowSingleCents, long singleCents, long passCents) =>
+            PoliticsSession.Gate(PlayerRequests.TransitFares(PoliticsSession.PlayerSponsor, nowSingleCents, singleCents, passCents, command.AsApproved()), out _);
+
         /// <summary>True when the line may open now; otherwise it is on its way as a proposal (kind <c>transit_line</c>).</summary>
         public static bool TransitLine(AddBusLineCommand command)
         {
             var depot = new Core.Economy.MapPoint((int)Math.Round(command.Depot.x), (int)Math.Round(command.Depot.z));
             return PoliticsSession.Gate(PlayerRequests.TransitLine(PoliticsSession.PlayerSponsor, command.Stops.Length, depot, command.AsApproved()), out _);
+        }
+
+        /// <summary>
+        /// True when the land-use plan change may apply now; otherwise it is on its
+        /// way as a proposal (kind <c>land_use_plan_change</c>) carrying
+        /// <paramref name="approved"/>. <paramref name="use"/> is the new class, or
+        /// null for putting cells back as they were (undo).
+        /// </summary>
+        public static bool LandUsePlanChange(Core.Terrain.TerrainMap map, Core.Terrain.Layers.LandUse? use,
+            System.Collections.Generic.IReadOnlyList<Core.Zoning.PlanCell> cells, object approved)
+        {
+            Core.Terrain.Layers.CategoryLayer plan = map.LandUsePlan;
+            Unity.Mathematics.float2 lo = float.MaxValue, hi = float.MinValue;
+            foreach (Core.Zoning.PlanCell c in cells)
+            {
+                Unity.Mathematics.float2 p = plan.CellPosition(0, c.Cell.x, c.Cell.y);
+                lo = Unity.Mathematics.math.min(lo, p);
+                hi = Unity.Mathematics.math.max(hi, p);
+            }
+
+            Unity.Mathematics.float2 centre = cells.Count == 0 ? Unity.Mathematics.float2.zero : (lo + hi) * 0.5f;
+            int radius = cells.Count == 0 ? 0 : (int)Math.Ceiling(Unity.Mathematics.math.distance(lo, hi) * 0.5f + plan.CellSize);
+            double hectares = cells.Count * (double)plan.CellSize * plan.CellSize / 10_000.0;
+
+            var city = new int[Topics.Count];
+            var local = new int[Topics.Count];
+            var stance = new Ideology(0, 0, 0, 0);
+            bool contested = false;
+            switch (use)
+            {
+                case Core.Terrain.Layers.LandUse.Residential:
+                    city[(int)Topic.Housing] = 800;
+                    local[(int)Topic.Noise] = -300;
+                    stance = new Ideology(0, 0, 30, 0);
+                    break;
+                case Core.Terrain.Layers.LandUse.Commercial:
+                    city[(int)Topic.Jobs] = 600;
+                    local[(int)Topic.Noise] = -400;
+                    stance = new Ideology(0, 0, 30, 0);
+                    break;
+                case Core.Terrain.Layers.LandUse.IndustrialLight:
+                    city[(int)Topic.Jobs] = 800;
+                    local[(int)Topic.Noise] = -800;
+                    local[(int)Topic.Pollution] = -400;
+                    stance = new Ideology(0, -10, 30, 0);
+                    break;
+                case Core.Terrain.Layers.LandUse.IndustrialHeavy:
+                    city[(int)Topic.Jobs] = 1_000;
+                    city[(int)Topic.Pollution] = -500;
+                    local[(int)Topic.Pollution] = -2_500;
+                    local[(int)Topic.Noise] = -1_500;
+                    stance = new Ideology(0, -40, 40, 0);
+                    contested = true;
+                    break;
+                case Core.Terrain.Layers.LandUse.Agricultural:
+                    city[(int)Topic.Jobs] = 200;
+                    break;
+                case Core.Terrain.Layers.LandUse.Natural:
+                case Core.Terrain.Layers.LandUse.Protected:
+                case Core.Terrain.Layers.LandUse.Park:
+                    city[(int)Topic.Pollution] = 500;
+                    city[(int)Topic.Housing] = -300;
+                    local[(int)Topic.Pollution] = 800;
+                    stance = new Ideology(0, 40, -20, 0);
+                    break;
+                case Core.Terrain.Layers.LandUse.Transport:
+                    city[(int)Topic.Commute] = 600;
+                    local[(int)Topic.Noise] = -1_000;
+                    stance = new Ideology(0, 0, 20, 0);
+                    break;
+            }
+
+            var location = new Core.Economy.MapPoint((int)Math.Round(centre.x), (int)Math.Round(centre.y));
+            string english = use.HasValue ? Core.Terrain.Layers.LandUsePlan.Label(use.Value) : null;
+            return PoliticsSession.Gate(PlayerRequests.LandUsePlanChange(PoliticsSession.PlayerSponsor, english, hectares, location, radius,
+                stance, city, local, contested, approved), out _);
         }
     }
 

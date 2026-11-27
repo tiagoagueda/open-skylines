@@ -246,6 +246,44 @@ namespace OpenSkylines.UI
                         GameSetup.Current.ClimateChange ? Translations.T("on") : Translations.T("off"));
                 },
             });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "winter", Usage = "[off|basic|standard|full]",
+                Help = "Shows the snow on the roads and the ploughs and gritters; with a level, sets how many trucks the city keeps.",
+                Run = args =>
+                {
+                    if (args.Length == 0)
+                    {
+                        return DescribeWinterService();
+                    }
+
+                    if (!Enum.TryParse(args[0], true, out WinterServiceLevel level) || !Enum.IsDefined(typeof(WinterServiceLevel), level))
+                    {
+                        return Translations.T("Use: winter off, basic, standard or full.");
+                    }
+
+                    CommandQueue.Enqueue(new SetWinterServiceCommand(level));
+                    return Translations.T("Winter service: {0} trucks, {1} a month.",
+                        RoadSnow.Trucks(level), DisplayUnits.Money(RoadSnow.FleetMonthlyCents(level) / 100.0));
+                },
+            });
+        }
+
+        /// <summary>The winter service level, the roads with snow or ice, and the last hour's work, for the console.</summary>
+        public static string DescribeWinterService()
+        {
+            WinterServiceLevel level = OpenSkylines.Simulation.Traffic.RoadSnowSession.Level;
+            int snowy = 0, slowed = 0;
+            foreach (RoadSnowCell c in OpenSkylines.Simulation.Traffic.RoadSnowSession.Cells.Values)
+            {
+                if (c.Snow + c.Packed > 0.05f) snowy++;
+            }
+
+            foreach (Entity _ in OpenSkylines.Simulation.Traffic.RoadSnowSession.LossKeys) slowed++;
+            WinterWork work = OpenSkylines.Simulation.Traffic.RoadSnowSession.LastWork;
+            return Translations.T("Winter service {0}: {1} trucks · {2} roads with snow, {3} slowed by snow or ice · last hour {4} ploughed, {5} gritted",
+                level.ToString().ToLowerInvariant(), RoadSnow.Trucks(level), snowy, slowed, work.Ploughed, work.Gritted);
         }
     }
 }

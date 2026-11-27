@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace OpenSkylines.Core.Economy
@@ -191,8 +192,24 @@ namespace OpenSkylines.Core.Economy
         public ExternalLinkView View;
         public long UsedKgToday;
 
+        /// <summary>
+        /// In-commuters who come in by it: those of its region whose nearest link
+        /// (carrying commuters) to their workplace it is. Worked out again from the
+        /// jobs before each day's hiring, so it is not saved.
+        /// </summary>
+        public int Commuters;
+
         public int Id => View.Id;
         public bool HasRoom(long kg) => View.CapacityKgPerDay <= 0 || UsedKgToday + kg <= View.CapacityKgPerDay;
+
+        /// <summary>Freight it can still carry today, in kilograms (long.MaxValue without a limit).</summary>
+        public long RoomKg => View.CapacityKgPerDay <= 0 ? long.MaxValue : Math.Max(0, View.CapacityKgPerDay - UsedKgToday);
+
+        /// <summary>Whether it carries in-commuters at all (roads and railways that let anyone in).</summary>
+        public bool CarriesCommuters => (View.Mode == TransportMode.Road || View.Mode == TransportMode.Rail) && View.CommutersPerDay >= 0;
+
+        /// <summary>Whether one more in-commuter can come in by it.</summary>
+        public bool HasCommuterRoom => CarriesCommuters && (View.CommutersPerDay == 0 || Commuters < View.CommutersPerDay);
     }
 
     /// <summary>Monthly figures of one good across the municipality, in milli-units and cents.</summary>

@@ -89,6 +89,9 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>How often a train held at a signal (its way's block taken) tries again.</summary>
         public const int BlockWaitTicks = 5 * SimConstants.TicksPerSecond;
+
+        /// <summary>How far short of the end of a passing place's track a train waiting there for the single track ahead stops, metres.</summary>
+        public const float HoldShortMetres = 5f;
         public const float DepotReach = 60f;
 
         /// <summary>A place a bus drives to: a lane and metres along it.</summary>
@@ -143,7 +146,22 @@ namespace OpenSkylines.Simulation.Transport
 
             /// <summary>Trains: the blocks of track it holds (<see cref="BlockOf"/>): those ahead on its leg, and its platform while it stands.</summary>
             public readonly List<long> Blocks = new List<long>();
+
+            /// <summary>Trains: blocks it holds beyond its leg, the rest of the single-track section it stops in, up to the next passing place (#204); kept while it stands.</summary>
+            public readonly List<long> Onward = new List<long>();
+
+            /// <summary>Trains: the leg it is on (or stands at the end of) stops at a passing place short of its next stop, to wait there for the single track ahead (#204).</summary>
+            public bool ShortLeg;
+
+            /// <summary>Trains: movement-clock tick it was first held at a signal on its way, <see cref="NotWaiting"/> while it is not; the first to ask goes first (#204).</summary>
+            public ulong WaitingSince = NotWaiting;
+
+            /// <summary>Trains held at a signal: the blocks they asked for last.</summary>
+            public readonly List<long> Wants = new List<long>();
         }
+
+        /// <summary>A train not held at a signal (<see cref="Run.WaitingSince"/>).</summary>
+        public const ulong NotWaiting = ulong.MaxValue;
 
         public sealed class Line
         {
@@ -337,7 +355,7 @@ namespace OpenSkylines.Simulation.Transport
             {
                 lane = -1;
                 distance = 0f;
-                if (!sameTraffic || oldNetwork == null || run.Agent >= 0 || run.At < 0 || run.Lane < 0 || run.Lane >= oldNetwork.Lanes.Count)
+                if (!sameTraffic || oldNetwork == null || run.Agent >= 0 || (run.At < 0 && !run.ShortLeg) || run.Lane < 0 || run.Lane >= oldNetwork.Lanes.Count)
                 {
                     return false;
                 }
@@ -379,6 +397,7 @@ namespace OpenSkylines.Simulation.Transport
             m_Blocks.Clear();
             m_Crossings.Clear();
             if (sim != null) m_Crossings.UnionWith(LevelCrossings(sim.Network));
+            m_Sections = sim != null ? SectionsOf(sim.Network) : new HashSet<long>();
             m_LastMinute = -1;
             var kept = new HashSet<int>();
             if (sim != null)
@@ -430,6 +449,7 @@ namespace OpenSkylines.Simulation.Transport
                                 run.Agent = -1;
                                 run.At = -1;
                                 run.ReadyTick = tick + (ulong)RetryTicks;
+                                ForgetWay(run);
                             }
                         }
 
@@ -438,7 +458,19 @@ namespace OpenSkylines.Simulation.Transport
                             run.At = -1;
                         }
 
-                        if (run.Agent < 0 && run.At >= 0)
+                        if (run.Agent < 0 && run.ShortLeg)
+                        {
+                            // Waiting at a passing place short of its stop: there still, or (that track gone) back at the stop.
+                            if (stays)
+                            {
+                                run.Lane = stoodOn;
+                                run.Distance = stoodAt;
+                            }
+
+                            run.ShortLeg = stays;
+                        }
+
+                        if (run.Agent < 0 && run.At >= 0 && !run.ShortLeg)
                         {
                             // Standing at a stop: on the lane it stood on, or (that road gone or split) at the stop's nearest lane.
                             Point stop = line.Round[run.At];
@@ -466,6 +498,10 @@ namespace OpenSkylines.Simulation.Transport
                             {
                                 Hold(run, new List<long> { BlockOf(sim.Network.Lanes[run.Lane]) });
                             }
+
+                            // The single track it has claimed beyond its leg stays its own, where no other train has taken it.
+                            run.Onward.RemoveAll(b => BlockHeld(b, run));
+                            Hold(run, run.Onward);
                         }
 
                         line.Runs.Add(run);
@@ -933,13 +969,13 @@ namespace OpenSkylines.Simulation.Transport
             }
         }
 
-        /// <summary>Lets go of a train's blocks, all but <paramref name="keep"/> (its platform while it stands).</summary>
+        /// <summary>Lets go of a train's blocks, all but <paramref name="keep"/> (its platform while it stands) and the single track it has claimed beyond (<see cref="Run.Onward"/>).</summary>
         void Release(Run run, long keep = NoBlock)
         {
             for (int i = run.Blocks.Count - 1; i >= 0; i--)
             {
                 long b = run.Blocks[i];
-                if (b == keep) continue;
+                if (b == keep || run.Onward.Contains(b)) continue;
                 if (m_Blocks.TryGetValue(b, out Run holder) && holder == run) m_Blocks.Remove(b);
                 run.Blocks.RemoveAt(i);
             }
@@ -950,7 +986,7 @@ namespace OpenSkylines.Simulation.Transport
         {
             // Not yet on the track, or pulling in: its arrival hands the blocks over (all but the platform).
             if (run.Blocks.Count == 0 || !agent.Spawned || agent.Finished || agent.Route == null) return;
-            var ahead = new HashSet<long>();
+            var ahead = new HashSet<long>(run.Onward);
             TrafficNetwork network = m_Sim.Network;
             // The platform it is heading for stays its own until it has pulled in (the trip ends a tick after its last step).
             int lastStep = agent.Route.Steps.Count - 1;
@@ -972,6 +1008,233 @@ namespace OpenSkylines.Simulation.Transport
                 if (m_Blocks.TryGetValue(b, out Run holder) && holder == run) m_Blocks.Remove(b);
                 run.Blocks.RemoveAt(i);
             }
+        }
+
+        // ---------------------------------------------------------------- single track (#204)
+
+        /// <summary>The single-track sections of the railway (<see cref="Core.Rail.SingleTrack.Sections"/>), found again whenever the lines are built.</summary>
+        HashSet<long> m_Sections = new HashSet<long>();
+
+        /// <summary>Whether a block is a single-track section: two-way track no train can get round.</summary>
+        public bool IsSingleTrack(long block) => m_Sections.Contains(block);
+
+        /// <summary>The single-track sections of a network: two-way railway blocks that are bridges of its track graph.</summary>
+        public static HashSet<long> SectionsOf(TrafficNetwork network)
+        {
+            var tracks = new List<Core.Rail.SingleTrack.Track>();
+            foreach (Lane lane in network.Lanes)
+            {
+                if (lane.Kind != LaneKind.Rail) continue;
+                bool twoWay = ((ulong)lane.RoadId & Core.Roads.Lanes.TrafficNetworkAdapter.ReverseKeyBit) != 0;
+                tracks.Add(new Core.Rail.SingleTrack.Track(BlockOf(lane), lane.From, lane.To, twoWay));
+            }
+
+            return Core.Rail.SingleTrack.Sections(tracks);
+        }
+
+        /// <summary>A train lost or taken off its way: no single track claimed beyond, no short leg, not held at a signal.</summary>
+        static void ForgetWay(Run run)
+        {
+            run.Onward.Clear();
+            run.ShortLeg = false;
+            run.WaitingSince = NotWaiting;
+            run.Wants.Clear();
+        }
+
+        bool Free(List<long> blocks, Run run)
+        {
+            foreach (long b in blocks)
+            {
+                if (BlockHeld(b, run)) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>The line's profile kept off the blocks other trains hold: to find the free track of a loop or a station.</summary>
+        AgentProfile Avoiding(Line line, Run run)
+        {
+            var held = new HashSet<long>();
+            foreach (KeyValuePair<long, Run> kv in m_Blocks)
+            {
+                if (kv.Value != run) held.Add(kv.Key);
+            }
+
+            if (held.Count == 0) return line.Profile;
+            AgentProfile profile = line.Profile.Clone();
+            System.Func<Lane, bool> keep = line.Profile.LaneFilter;
+            profile.LaneFilter = lane => (keep == null || keep(lane)) && !held.Contains(BlockOf(lane));
+            return profile;
+        }
+
+        /// <summary>
+        /// What a train claims for a leg along <paramref name="way"/> to the stop at
+        /// <paramref name="toIndex"/> of its round (<see cref="Core.Rail.SingleTrack.Claim"/>):
+        /// the leg's blocks and, when it stops inside a single-track section, the
+        /// section on along its next legs (found on <paramref name="profile"/>) up to
+        /// the next passing place.
+        /// </summary>
+        List<long> ClaimFor(Line line, List<long> way, int endLane, float endDistance, int toIndex, AgentProfile profile, out List<long> onward, out bool reached)
+        {
+            var beyond = new List<long>();
+            if (way.Count > 0 && m_Sections.Contains(way[way.Count - 1]) && toIndex >= 0 && endLane >= 0)
+            {
+                int lane = endLane;
+                float along = endDistance;
+                int at = toIndex;
+                for (int legs = 0; legs < line.Round.Count; legs++)
+                {
+                    int next = (at + 1) % line.Round.Count;
+                    Route r = Best(line.Travel, profile, lane, along, line.Round[next], out int nextLane, out float nextAlong);
+                    if (r == null && line.Round[at].Candidates != null)
+                    {
+                        // Changing ends at a stop it cannot go on from.
+                        foreach ((int other, float otherAlong) in line.Round[at].Candidates)
+                        {
+                            if (other == lane) continue;
+                            r = Best(line.Travel, profile, other, otherAlong, line.Round[next], out nextLane, out nextAlong);
+                            if (r != null) break;
+                        }
+                    }
+
+                    if (r == null) break;
+                    List<long> blocks = BlocksOn(r);
+                    beyond.AddRange(blocks);
+                    if (blocks.Exists(b => !m_Sections.Contains(b))) break;
+                    lane = nextLane;
+                    along = nextAlong;
+                    at = next;
+                }
+            }
+
+            return Core.Rail.SingleTrack.Claim(way, beyond, m_Sections, out onward, out reached);
+        }
+
+        /// <summary>
+        /// Whether a train should let another go first onto track they both want: one
+        /// held at a signal before it (<see cref="Core.Rail.SingleTrack.Before"/>), about to
+        /// try again, wanting some of <paramref name="claim"/>, and able to go now (none of
+        /// what it wants held by a third train, nor by this one).
+        /// </summary>
+        bool Yields(Line line, Run run, List<long> claim, ulong tick)
+        {
+            int me = line.Runs.IndexOf(run);
+            foreach (Line other in m_Lines)
+            {
+                if (other.Travel != TravelMode.Train) continue;
+                for (int i = 0; i < other.Runs.Count; i++)
+                {
+                    Run w = other.Runs[i];
+                    if (w == run || w.Agent >= 0 || w.WaitingSince == NotWaiting || w.ReadyTick > tick + (ulong)BlockWaitTicks) continue;
+                    if (!Core.Rail.SingleTrack.Before(w.WaitingSince, other.Number, i, run.WaitingSince, line.Number, me)) continue;
+                    if (!w.Wants.Exists(claim.Contains) || !Free(w.Wants, w)) continue;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The last lane of a route on <paramref name="block"/>, -1 if it does not run there.</summary>
+        int LastLaneOn(Route route, long block)
+        {
+            TrafficNetwork network = m_Sim.Network;
+            for (int i = route.Steps.Count - 1; i >= 0; i--)
+            {
+                int t = route.Steps[i].Traversable;
+                if (!network.IsTurnTraversable(t) && BlockOf(network.Lanes[t]) == block) return t;
+            }
+
+            return -1;
+        }
+
+        /// <summary>
+        /// A train's next leg (#12, #204). It sets off only when every block on its way,
+        /// its platform too, is free or its own and, when it will stop inside a
+        /// single-track section, the rest of that section up to the next passing place
+        /// too. Where its way is held it takes the free track of a loop or a station if
+        /// there is one, or else goes on meanwhile as far as a passing place short of the
+        /// single track it cannot have yet, and waits there; otherwise it waits where it
+        /// stands. Trains wanting the same track go in the order they asked.
+        /// </summary>
+        int TrainLeg(Line line, Run run, int fromLane, float fromDistance, Point to, int toIndex, ulong tick, out int endLane, out float endDistance)
+        {
+            Route plain = Best(line.Travel, line.Profile, fromLane, fromDistance, to, out endLane, out endDistance);
+            if (plain == null) return -1;
+            List<long> way = BlocksOn(plain);
+            List<long> claim = ClaimFor(line, way, endLane, endDistance, toIndex, line.Profile, out List<long> onward, out _);
+            if (Free(claim, run) && !Yields(line, run, claim, tick))
+            {
+                return SetOff(line, run, line.Profile, plain, claim, onward, false, fromLane, fromDistance, endLane, endDistance, tick);
+            }
+
+            AgentProfile avoiding = Avoiding(line, run);
+            if (avoiding != line.Profile)
+            {
+                // The single track on beyond its stop, to the free track of the passing place there.
+                List<long> on = ClaimFor(line, way, endLane, endDistance, toIndex, avoiding, out List<long> onOnward, out bool onReached);
+                if (onReached && Free(on, run) && !Yields(line, run, on, tick))
+                {
+                    return SetOff(line, run, line.Profile, plain, on, onOnward, false, fromLane, fromDistance, endLane, endDistance, tick);
+                }
+
+                // Round the held track: the free track of a loop or a station.
+                Route other = Best(line.Travel, avoiding, fromLane, fromDistance, to, out int otherLane, out float otherDistance);
+                if (other != null)
+                {
+                    List<long> otherClaim = ClaimFor(line, BlocksOn(other), otherLane, otherDistance, toIndex, avoiding, out List<long> otherOnward, out bool otherReached);
+                    if (otherReached && Free(otherClaim, run) && !Yields(line, run, otherClaim, tick))
+                    {
+                        endLane = otherLane;
+                        endDistance = otherDistance;
+                        return SetOff(line, run, avoiding, other, otherClaim, otherOnward, false, fromLane, fromDistance, endLane, endDistance, tick);
+                    }
+                }
+            }
+
+            // Meanwhile as far as a passing place short of the single track, to wait there.
+            int k = Core.Rail.SingleTrack.HoldAt(way, m_Sections, b => !BlockHeld(b, run));
+            int holdLane = k > 0 ? LastLaneOn(plain, way[k]) : -1;
+            if (holdLane >= 0)
+            {
+                float holdAt = math.max(0f, m_Sim.Network.Lanes[holdLane].Length - HoldShortMetres);
+                Route part = m_Sim.Pathfinder.Find(line.Travel, line.Profile.MaxSpeed, fromLane, fromDistance, holdLane, holdAt, null, line.Profile.LaneFilter);
+                if (part != null)
+                {
+                    List<long> partWay = BlocksOn(part);
+                    if (Free(partWay, run) && !Yields(line, run, partWay, tick))
+                    {
+                        endLane = holdLane;
+                        endDistance = holdAt;
+                        return SetOff(line, run, line.Profile, part, partWay, new List<long>(), true, fromLane, fromDistance, endLane, endDistance, tick);
+                    }
+                }
+            }
+
+            // Held at the signal: it waits where it stands and asks again shortly, in its turn.
+            if (run.WaitingSince == NotWaiting) run.WaitingSince = tick;
+            run.Wants.Clear();
+            run.Wants.AddRange(claim);
+            m_HeldBack = true;
+            endLane = -1;
+            return -1;
+        }
+
+        int SetOff(Line line, Run run, AgentProfile profile, Route route, List<long> claim, List<long> onward, bool shortLeg,
+            int fromLane, float fromDistance, int endLane, float endDistance, ulong tick)
+        {
+            Hold(run, claim);
+            run.Onward.Clear();
+            run.Onward.AddRange(onward);
+            run.ShortLeg = shortLeg;
+            run.WaitingSince = NotWaiting;
+            run.Wants.Clear();
+            if (line.Type.UsesWire)
+            {
+                run.Battery.Run((int)math.round(RouteMetres(route)), wired: true);
+            }
+
+            return m_Sim.AddTrip(line.Travel, fromLane, fromDistance, endLane, endDistance, tick, profile);
         }
 
         // ---------------------------------------------------------------- level crossings
@@ -1056,7 +1319,7 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>Whether a level crossing's barriers are down now.</summary>
         public bool CrossingClosed(int junction) => m_Sim != null && m_Sim.IsCrossingClosed(junction);
 
-        int AddLeg(Line line, Run run, int fromLane, float fromDistance, Point to, ulong tick, out int endLane, out float endDistance)
+        int AddLeg(Line line, Run run, int fromLane, float fromDistance, Point to, ulong tick, out int endLane, out float endDistance, int toIndex = -1)
         {
             endLane = -1;
             endDistance = 0f;
@@ -1066,26 +1329,15 @@ namespace OpenSkylines.Simulation.Transport
                 return -1;
             }
 
-            if (line.Powered)
+            if (line.Powered && line.Travel == TravelMode.Train)
+            {
+                // One train per block, and single track to the next passing place (#12, #204).
+                int train = TrainLeg(line, run, fromLane, fromDistance, to, toIndex, tick, out endLane, out endDistance);
+                if (train >= 0 || line.OffWire == null) return train;
+            }
+            else if (line.Powered)
             {
                 Route wired = Best(line.Travel, line.Profile, fromLane, fromDistance, to, out endLane, out endDistance);
-                if (wired != null && line.Travel == TravelMode.Train)
-                {
-                    // One train per block: set off only when every block on the way, the platform too, is free or already its own.
-                    List<long> blocks = BlocksOn(wired);
-                    foreach (long b in blocks)
-                    {
-                        if (BlockHeld(b, run))
-                        {
-                            m_HeldBack = true;
-                            endLane = -1;
-                            return -1;
-                        }
-                    }
-
-                    Hold(run, blocks);
-                }
-
                 if (wired != null)
                 {
                     if (line.Type.UsesWire)
@@ -1233,7 +1485,15 @@ namespace OpenSkylines.Simulation.Transport
                 (Line line, Run run) = m_ByAgent[agent];
                 m_ByAgent.Remove(agent);
                 run.Agent = -1;
-                if (arrived)
+                if (arrived && run.ShortLeg)
+                {
+                    // At a passing place short of its stop (#204): it waits there, doors shut, and goes on as soon as the single track ahead is its own.
+                    run.Lane = run.NextLane;
+                    run.Distance = run.NextDistance;
+                    Release(run, run.Lane >= 0 ? BlockOf(m_Sim.Network.Lanes[run.Lane]) : NoBlock);
+                    run.ReadyTick = tick;
+                }
+                else if (arrived)
                 {
                     int next = run.FromDepot ? 0 : (run.At + 1) % line.Round.Count;
                     if (!run.FromDepot)
@@ -1255,6 +1515,7 @@ namespace OpenSkylines.Simulation.Transport
                     run.At = -1;
                     run.Lane = -1;
                     run.ReadyTick = tick + (ulong)RetryTicks;
+                    ForgetWay(run);
                     Release(run);
                     Stats.Lost++;
                 }
@@ -1342,7 +1603,17 @@ namespace OpenSkylines.Simulation.Transport
             Point to;
             int fromLane;
             float fromDistance;
-            if (run.At < 0)
+            int toIndex = run.At < 0 ? 0 : (run.At + 1) % line.Round.Count;
+            if (run.ShortLeg && run.Lane < 0) run.ShortLeg = false;
+            bool goingOn = run.ShortLeg;
+            if (goingOn)
+            {
+                // Waiting at a passing place short of its stop (#204): on to that stop from where it stands.
+                fromLane = run.Lane;
+                fromDistance = run.Distance;
+                to = line.Round[toIndex];
+            }
+            else if (run.At < 0)
             {
                 fromLane = line.Depot.Lane;
                 fromDistance = line.Depot.Distance;
@@ -1385,15 +1656,15 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             m_HeldBack = false;
-            int agent = fromLane >= 0 && to.Reachable ? AddLeg(line, run, fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance) : -1;
-            if (agent < 0 && to.Reachable && ReverseHere(line))
+            int agent = fromLane >= 0 && to.Reachable ? AddLeg(line, run, fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance, toIndex) : -1;
+            if (agent < 0 && to.Reachable && ReverseHere(line) && !goingOn)
             {
                 // A train that cannot go on forwards changes ends and leaves on the track the other way, from the same place.
                 Point here = run.At < 0 ? line.Depot : line.Round[run.At];
                 foreach ((int lane, float along) in here.Candidates)
                 {
                     if (lane == fromLane) continue;
-                    agent = AddLeg(line, run, lane, along, to, tick, out run.NextLane, out run.NextDistance);
+                    agent = AddLeg(line, run, lane, along, to, tick, out run.NextLane, out run.NextDistance, toIndex);
                     if (agent >= 0) break;
                 }
             }
@@ -1409,6 +1680,7 @@ namespace OpenSkylines.Simulation.Transport
                 // Skip the stop it cannot reach, so one bad stop does not stop the line; its riders are set down here.
                 Stats.NoRoute++;
                 run.ReadyTick = tick + (ulong)RetryTicks;
+                run.ShortLeg = false;
                 if (run.At >= 0)
                 {
                     int skipped = (run.At + 1) % line.Round.Count;
@@ -1424,8 +1696,9 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             run.Agent = agent;
-            run.LegStart = tick;
             m_ByAgent[agent] = (line, run);
+            if (goingOn) return;
+            run.LegStart = tick;
             Stats.Legs++;
         }
 
@@ -1730,6 +2003,20 @@ namespace OpenSkylines.Simulation.Transport
                         b.Write(at.run);
                     }
                 }
+
+                // Single-track working (#204), last so saves from before it still read: per vehicle, in the order above.
+                foreach (Line line in m_Lines)
+                {
+                    foreach (Run run in line.Runs)
+                    {
+                        b.Write(run.ShortLeg);
+                        b.Write(run.WaitingSince);
+                        b.Write(run.Onward.Count);
+                        foreach (long on in run.Onward) b.Write(on);
+                        b.Write(run.Wants.Count);
+                        foreach (long want in run.Wants) b.Write(want);
+                    }
+                }
             }
 
             byte[] bytes = block.ToArray();
@@ -1826,6 +2113,23 @@ namespace OpenSkylines.Simulation.Transport
                     long held = b.ReadInt64();
                     int line = b.ReadInt32();
                     s.Blocks.Add((held, line, b.ReadInt32()));
+                }
+
+                // Single-track working (#204); a save from before it has none.
+                if (block.Position < block.Length)
+                {
+                    foreach (SavedLine line in s.Lines)
+                    {
+                        foreach ((Run run, bool _, long _, long _) in line.Runs)
+                        {
+                            run.ShortLeg = b.ReadBoolean();
+                            run.WaitingSince = b.ReadUInt64();
+                            int onward = b.ReadInt32();
+                            for (int k = 0; k < onward; k++) run.Onward.Add(b.ReadInt64());
+                            int wants = b.ReadInt32();
+                            for (int k = 0; k < wants; k++) run.Wants.Add(b.ReadInt64());
+                        }
+                    }
                 }
             }
 
@@ -1948,6 +2252,7 @@ namespace OpenSkylines.Simulation.Transport
                             Strand(run.Load.Riders, tick);
                             run.Load.Riders.Clear();
                             run.Blocks.Clear();
+                            ForgetWay(run);
                             run.Agent = -1;
                             run.At = -1;
                             run.Lane = -1;
@@ -2070,6 +2375,7 @@ namespace OpenSkylines.Simulation.Transport
             m_ByAgent.Clear();
             m_Ended.Clear();
             m_Blocks.Clear();
+            m_Sections = new HashSet<long>();
             Queues.Clear();
             Graph = new TransitGraph();
         }

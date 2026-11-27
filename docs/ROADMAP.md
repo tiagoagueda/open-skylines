@@ -180,6 +180,7 @@ pieces that make it up. Names in **bold** are other systems in this list.
   | Surface water (sea, rivers, lakes) | category and depth | 8 m | stored | must match the terrain |
   | Land-use plan | category | 16 m | stored (exists) | a planning instrument, drawn broadly |
   | Zoning | category | 8 m | stored (exists) | plots are 10 to 20 m |
+  | Districts | category | 16 m | stored (exists) | named areas for statistics and policies, drawn broadly |
   | Protected areas (heritage, nature, flood plain) | category | 16 m | stored | legal boundaries |
   | Height limits (airport cones, protected views) | number | 32 m | stored | smooth surfaces |
   | Air pollution | number | 32 m | simulated, carried by the wind | disperses over hundreds of metres |
@@ -347,7 +348,14 @@ underground. One shared network framework, many utility types.
   (as mayor, or as a regional authority over a small one), with real
   administrative boundaries from OSM where available. Districts are named
   areas inside it for policies and statistics. Neighbouring municipalities
-  exist around it.
+  exist around it. *Districts exist:* a district layer at the land-use
+  plan's 16 m cells (`TerrainMap.DistrictCells`, `DistrictLayer`) with
+  names and colours (`DistrictSet`, save section `core.districts`), the
+  district tool (Planning; `planning.districts`, every change a command),
+  the district map mode with the names over the map, and the district
+  panel with residents, households, homes, jobs, buildings and area for
+  the district picked and the whole municipality. Policies by district
+  are still to come.
 - **Government hierarchy and playable roles** (Tiago, 21 November 2026).
   The tiers of government, their offices, who appoints and dismisses whom
   and what each office may do come from a governance script the ruleset

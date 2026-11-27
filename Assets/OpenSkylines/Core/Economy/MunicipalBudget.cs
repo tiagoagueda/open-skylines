@@ -77,7 +77,7 @@ namespace OpenSkylines.Core.Economy
         public readonly SortedDictionary<string, long> Income = new SortedDictionary<string, long>(StringComparer.Ordinal);
         public readonly SortedDictionary<string, long> Expenses = new SortedDictionary<string, long>(StringComparer.Ordinal);
 
-        /// <summary>Taxes, fees and transfers: the revenue the debt limit is measured on.</summary>
+        /// <summary>Taxes, fees, utility tariffs and transfers: the revenue the debt limit is measured on.</summary>
         public long CurrentRevenue;
         public long ClosingBalance;
 
@@ -221,7 +221,8 @@ namespace OpenSkylines.Core.Economy
             BalanceCents += cents;
             Current.Income.TryGetValue(line, out long v);
             Current.Income[line] = v + cents;
-            if (line.StartsWith("tax:", StringComparison.Ordinal) || line.StartsWith("fee:", StringComparison.Ordinal) || line.StartsWith("transfer:", StringComparison.Ordinal))
+            if (line.StartsWith("tax:", StringComparison.Ordinal) || line.StartsWith("fee:", StringComparison.Ordinal) || line.StartsWith("transfer:", StringComparison.Ordinal) ||
+                line.StartsWith("tariff:", StringComparison.Ordinal))
             {
                 Current.CurrentRevenue += cents;
             }
@@ -424,7 +425,8 @@ namespace OpenSkylines.Core.Economy
                 Receive("transfer:" + t.Id, yearly / 12);
             }
 
-            foreach (RecurringCost c in m_Recurring.Values) Pay("upkeep:" + c.Id, c.MonthlyCents);
+            // Each department within its budget share, when the budget is shared out (BudgetDepartments.cs).
+            PayRecurringCosts();
 
             for (int i = m_Loans.Count - 1; i >= 0; i--)
             {

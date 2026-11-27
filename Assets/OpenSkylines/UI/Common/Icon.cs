@@ -234,6 +234,8 @@ namespace OpenSkylines.UI
         Delegate,
         RunByGame,
         Vacant,
+        /// <summary>Named districts of the municipality.</summary>
+        District,
     }
 
     /// <summary>
@@ -463,6 +465,7 @@ namespace OpenSkylines.UI
             [IconKind.Delegate] = "key-round",
             [IconKind.RunByGame] = "bot",
             [IconKind.Vacant] = "circle-dashed",
+            [IconKind.District] = "map-pinned",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

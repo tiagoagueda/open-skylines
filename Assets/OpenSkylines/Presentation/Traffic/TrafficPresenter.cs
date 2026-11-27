@@ -228,13 +228,14 @@ namespace OpenSkylines.Presentation.Traffic
                 for (int i = 0; i < line.Runs.Count; i++)
                 {
                     Simulation.Transport.BusService.Run run = line.Runs[i];
-                    if (run.Agent >= 0 || run.At < 0 || run.Lane < 0 || run.Lane >= lanes.Count || sim.Tick >= run.ReadyTick) continue;
+                    if (run.Agent >= 0 || (run.At < 0 && !run.ShortLeg) || run.Lane < 0 || run.Lane >= lanes.Count || sim.Tick >= run.ReadyTick) continue;
                     Polyline path = lanes[run.Lane].Path;
                     float d = math.clamp(run.Distance, 0f, path.Length);
                     float3 front = path.PointAt(d);
                     float ground = MapSession.GroundHeight(front.x, front.z);
                     front.y = front.y - ground > RoadEngineering.ViaductFrom * 0.5f ? front.y : ground;
-                    float doors = ModelMotion.DoorOpening(sim.Tick, run.ArrivedTick, run.ReadyTick, SimConstants.TicksPerSecond);
+                    // A train waiting at a passing place short of its stop keeps its doors shut.
+                    float doors = run.ShortLeg ? 0f : ModelMotion.DoorOpening(sim.Tick, run.ArrivedTick, run.ReadyTick, SimConstants.TicksPerSecond);
                     sbyte side = DoorSide(sim.Network, line, run, front, path.DirectionAt(d));
                     if (line.Profile.Cars > 1)
                     {

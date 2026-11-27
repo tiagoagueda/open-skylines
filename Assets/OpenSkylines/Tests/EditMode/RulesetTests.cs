@@ -367,6 +367,9 @@ namespace OpenSkylines.Tests
             Assert.That(costs.ChargerCents[(int)Core.Transport.ChargerKind.DcFast], Is.EqualTo(3_000_000));
             Assert.That(costs.TreesUpkeepBp, Is.EqualTo(500));
             Assert.That((costs.BulkElectricityCentsPerKwh, costs.BulkWaterCentsPerM3, costs.BulkGasCentsPerKwh), Is.EqualTo((11L, 45L, 4L)));
+            Assert.That((costs.TariffElectricityCentsPerKwh, costs.TariffElectricityStandingCents, costs.TariffWaterCentsPerM3, costs.TariffSewageCentsPerM3),
+                Is.EqualTo((16L, 1_000L, 110L, 80L)));
+            Assert.That((costs.TariffGasCentsPerKwh, costs.TariffHeatingCentsPerKwh), Is.EqualTo((10L, 12L)));
             Assert.That(pt.NetworkOwner("water", "bulk"), Is.EqualTo(GovernmentLevel.Intermunicipal));
 
             // Bridges and tunnels (Decreto-Lei 75/2006, directive 2004/54/EC).

@@ -245,6 +245,13 @@ water; raw 0 means dry) and `water/lines.bin`, and `layers/{name}/` with a `laye
 tiles per level for each category layer (the land-use plan is
 `layers/landuse`). `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
 
+`map.json` also names the place's IANA time zone (`"TimeZone":
+"Europe/Lisbon"`) and, for a generated map, the station climate it was made
+with (`"Climate": "Porto"`); `climate.json` beside it holds the map's monthly
+climate normals. Real maps get both when they are built. Both are optional:
+older maps without them use the zone and climate of their place. See
+[SKY.md](SKY.md#time-and-place).
+
 ## Trying it
 
 The sandbox scene opens an invented 24 km by 16 km map. Player command line:

@@ -96,10 +96,11 @@ service and acts only through commands:
 | Timetable | Presets; weekday, Saturday and Sunday; the day as 24 hours shaded by frequency; per period: earlier or later, more or less often, split, join; same as weekdays; no service |
 | Stops | In order, with the distance to the next: show it, call earlier or later, call next at the bus stop nearest the middle of the screen, stop calling there |
 | Yesterday (or today so far) | Riders, load, average wait, left behind, fares, costs, the share fares cover (amber under 25 %), busiest hour, and the load hour by hour (amber where vehicles ran crowded) |
+| Fares (the ticket button; again for the lines) | Single ticket, monthly pass and the price per extra zone, each cheaper or dearer; fare zones: fewer or more rings, narrower or wider, centred where the camera looks, and the stops in each zone; apply, or back to the ruleset's prices. Read-only, with the reason, where another level runs the buses (`UI/Hud/LinesPanel.Fares.cs`) |
 
 Commands: `SetBusLineServiceCommand` (vehicle, shape, operator, colour),
 `SetBusLineBusesCommand`, `SetBusLineTimetableCommand`,
-`SetBusLineStopsCommand`, `RemoveBusLineCommand`.
+`SetBusLineStopsCommand`, `RemoveBusLineCommand`, `SetTransitFaresCommand`.
 
 ## Lines on the map
 
@@ -224,6 +225,35 @@ and the trips home) chooses how it is made in `TransitDemandSystem`:
   so replays choose the same. Country tastes are ruleset biases.
 - Trips that go by public transport pay their fare at once. Walking, cycling
   and driving trips go on to traffic (or the stand-in) with their mode set.
+
+### Fares and fare zones set by the player
+
+The ruleset's `transit.fares` are the starting point. Whoever runs the buses
+by the ruleset's `networks.transit.bus` (the municipality by default; refused
+where a metropolitan authority, the state or private operators run them) may
+set over them, in the lines panel's fares view (the ticket button):
+
+- the single ticket and the monthly pass (`FarePolicy`; €0 to €20 and €0 to
+  €300; both 0 make transit free, a price on a free ruleset makes it flat);
+  concessions, transfer time and distance fares stay the ruleset's;
+- **fare zones** (`FareZones`): up to 8 rings round a centre, at least 200 m
+  apart, evenly spaced in the panel; a stop is in the ring it stands in, and
+  everything beyond the last ring is the outermost zone. Each ticket costs
+  `PerZoneCents` (€0 to €10) more for every zone it covers beyond the first,
+  from the innermost to the outermost stop it touches (an integrated ticket
+  over the whole journey, else each leg its own). The monthly pass covers
+  every zone.
+
+`SetTransitFaresCommand` sets them (permission `transport.lines`). While
+politics runs a player's change goes through `PoliticalGate.TransitFares`,
+decided as `fees` are (`PlayerRequests.TransitFares`): where the ruleset
+wants a vote it becomes a proposal and its approved copy applies once
+enacted. The fares in force (`FareState.Effective`) feed mode choice and are
+what riders pay, so dearer fares mean fewer riders and more money per rider.
+They live on the transport networks singleton (`FareSettings`,
+`FareZoneRing`), saved with `transport.facilities` version 5; older saves
+load with the ruleset's fares and no zones. `transit` in the console shows
+the fares in force.
 
 ### Sampling: why one rider in 24
 

@@ -202,6 +202,12 @@ namespace OpenSkylines.Core.Assets
         /// <summary>A structure's real speed limits for the traffic across it ([structure]); null when it sets none.</summary>
         public StructureSpec Structure;
 
+        /// <summary>When the real thing first existed (a model's launch, a building's opening): <c>available</c>; null when not given.</summary>
+        public AssetDate? Available;
+
+        /// <summary>When the real thing stopped being made or built: <c>discontinued</c>; null when it still is or not given.</summary>
+        public AssetDate? Discontinued;
+
         /// <summary>What a vehicle can be for. Traffic uses car, van, lorry, bus and bicycle so far.</summary>
         public static readonly string[] VehicleRoles =
         {
@@ -331,6 +337,8 @@ namespace OpenSkylines.Core.Assets
             if (!string.IsNullOrEmpty(Icon)) w.Set("icon", Icon);
             if (!string.IsNullOrEmpty(TrafficSide)) w.Set("traffic_side", TrafficSide);
             if (!string.IsNullOrEmpty(Placement)) w.Set("placement", Placement);
+            if (Available.HasValue) w.Set("available", Available.Value.ToString());
+            if (Discontinued.HasValue) w.Set("discontinued", Discontinued.Value.ToString());
 
             if (Type == BuildingType.Vehicle)
             {
@@ -404,6 +412,7 @@ namespace OpenSkylines.Core.Assets
                 if (Structure.RoadSpeedKmh > 0) w.Set("road_speed_kmh", Structure.RoadSpeedKmh);
                 if (Structure.RoadAdvisorySpeedKmh > 0) w.Set("road_advisory_speed_kmh", Structure.RoadAdvisorySpeedKmh);
                 if (Structure.RailSpeedKmh > 0) w.Set("rail_speed_kmh", Structure.RailSpeedKmh);
+                if (Structure.SeaDatum) w.Set("datum", StructureSpec.SeaDatumName);
             }
 
             if (Lights.Count > 0)
@@ -476,6 +485,9 @@ namespace OpenSkylines.Core.Assets
             {
                 throw new ModException($"{a.Id}: placement '{a.Placement}' must be one of {string.Join(", ", Placements)}");
             }
+
+            a.Available = Date(a.Id, t, "available");
+            a.Discontinued = Date(a.Id, t, "discontinued");
 
             a.TrafficSide = Str(t, "traffic_side") ?? string.Empty;
             if (a.TrafficSide.Length > 0 && a.TrafficSide != "left" && a.TrafficSide != "right")
@@ -573,11 +585,18 @@ namespace OpenSkylines.Core.Assets
             if (t.ContainsKey("structure"))
             {
                 Dictionary<string, object> st = Table(a.Id, t, "structure");
+                string datum = Str(st, "datum") ?? StructureSpec.GroundDatumName;
+                if (datum != StructureSpec.SeaDatumName && datum != StructureSpec.GroundDatumName)
+                {
+                    throw new ModException($"{a.Id}: [structure] datum is \"{StructureSpec.SeaDatumName}\" or \"{StructureSpec.GroundDatumName}\", not \"{datum}\"");
+                }
+
                 a.Structure = new StructureSpec
                 {
                     RoadSpeedKmh = Num(a.Id, st, "road_speed_kmh", 0),
                     RoadAdvisorySpeedKmh = Num(a.Id, st, "road_advisory_speed_kmh", 0),
                     RailSpeedKmh = Num(a.Id, st, "rail_speed_kmh", 0),
+                    SeaDatum = datum == StructureSpec.SeaDatumName,
                 };
             }
 
@@ -704,6 +723,27 @@ namespace OpenSkylines.Core.Assets
             }
 
             return d;
+        }
+
+        /// <summary>A date key: a string "1966", "1966-08" or "1966-08-06", or a bare year 1966.</summary>
+        static AssetDate? Date(string id, Dictionary<string, object> t, string key)
+        {
+            if (!t.TryGetValue(key, out object v))
+            {
+                return null;
+            }
+
+            if (v is long year && year >= AssetDate.MinYear && year <= AssetDate.MaxYear)
+            {
+                return new AssetDate((int)year);
+            }
+
+            if (v is string s && AssetDate.TryParse(s, out AssetDate date))
+            {
+                return date;
+            }
+
+            throw new ModException($"{id}: \"{key}\" must be a year, a year and month or a date, such as \"1966\", \"1966-08\" or \"1966-08-06\"");
         }
 
         static List<string> Strings(string id, Dictionary<string, object> t, string key)

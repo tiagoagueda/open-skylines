@@ -126,20 +126,21 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | Permission | Lets the holder | Commands and tools |
 | --- | --- | --- |
 | `roads.build` | Build roads and change their cross-section (the municipality's roads) | `BuildRoadCommand`, `BuildRoadGridCommand`, `SetCrossSectionCommand`, `BuildRoundaboutCommand`; road tools and presets |
-| `roads.traffic` | Set junctions: lights, signs, priority, crossings, tolls (the municipality's roads) | `SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`; junction tool |
+| `roads.traffic` | Set junctions: lights, signs, priority, crossings, tolls (the municipality's roads) | `SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`, `SetJunctionRoundaboutCommand`; junction tool |
 | `roads.demolish` | Bulldoze the municipality's roads | `BulldozeRoadCommand`; bulldoze |
 | `terrain.shape` | Raise, lower, flatten, smooth, restore the ground | `TerraformCommand`; terrain tools |
 | `planning.zone` | Paint and remove zoning | `PaintZoneCommand`; zoning tools |
-| `planning.land_use_plan` | Propose land-use plan changes | `ChangeLandUsePlanCommand`; land-use plan tool |
+| `planning.land_use_plan` | Propose land-use plan changes | `ChangeLandUsePlanCommand`, `RestoreLandUsePlanCommand`; land-use plan tool (and its undo) |
+| `planning.districts` | Add, rename, recolour, paint and delete districts | `CreateDistrictCommand`, `RenameDistrictCommand`, `SetDistrictColourCommand`, `PaintDistrictCommand`, `DeleteDistrictCommand`; district tool and panel |
 | `buildings.place`, `buildings.demolish` | Start and demolish buildings | `PlaceBuildingCommand`, `DemolishBuildingCommand` |
 | `props.place` | Place and remove props and trees | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand`; props tool |
 | `utilities.build`, `utilities.remove` | Build and remove utility facilities and lines | `PlaceUtilityFacilityCommand`, `BuildUtilityLineCommand`, `LayRoadUtilityCommand`, `RemoveUtilityCommand`; utility tools |
 | `utilities.operator` | Choose who runs a municipal utility | `SetUtilityOperatorCommand` |
-| `services.build`, `services.level` | Build city services, set service levels | (city services, to come) |
+| `services.build`, `services.level` | Build city services, set service levels | `SetWinterServiceCommand` (ploughs and gritters); `winter` console command |
 | `transport.facilities`, `transport.remove` | Build and remove car parks, depots and stops | `PlaceTransportFacilityCommand`, `RemoveTransportFacilityCommand` |
-| `transport.lines` | Open, change and close transit lines | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`, `SetBusLineServiceCommand`; bus line tool and lines panel |
+| `transport.lines` | Open, change and close transit lines; set fares and fare zones | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`, `SetBusLineServiceCommand`, `SetTransitFaresCommand`; bus line tool and lines panel |
 | `finance.taxes`, `finance.fees`, `finance.loans`, `finance.grants`, `finance.incentives` | Money | `SetTaxRateCommand`, `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`, `ApplyForGrantCommand`, `SetIncentiveCommand` |
-| `finance.budget` | Share out the budget between departments | (to come) |
+| `finance.budget` | Share out the budget between departments | `SetBudgetSharesCommand` |
 | `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion` | Politics | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand` |
 | `team.appoint`, `team.dismiss`, `team.delegate` | The team | `AppointCommand`, `DismissCommand`, `DelegateCommand` (also checked against the hierarchy) |
 | `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's. `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish` | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand`, `BuildRoundaboutCommand` and the junction commands on state roads; their presets |
@@ -215,7 +216,6 @@ For other systems:
 | A command that is the rules' doing | `CommandQueue.EnqueueFromRules(command)` |
 | The next game in co-op | `GovernanceSession.NextVacancies = VacancyPolicy.Ai` (the lobby, when it exists) |
 
-Not built yet: budget shares per department (`finance.budget`),
-territory (a parish president acting only in their parish), assigning
+Not built yet: territory (a parish president acting only in their parish), assigning
 elected sub-municipal offices to players, the AI acting in offices it runs,
 and public disagreement inside the team.

@@ -388,6 +388,64 @@ namespace OpenSkylines.Core.Traffic
             WaterRevision++;
         }
 
+        // ------------------------------------------------------------ snow on the streets
+
+        short[] m_SnowLossPermille;
+
+        /// <summary>Changes whenever the snow on any lane changes.</summary>
+        public uint SnowRevision { get; private set; }
+
+        /// <summary>Speed the snow and ice on a lane take from road users, thousandths (0 when clear).</summary>
+        public int SnowLossOn(int lane) => m_SnowLossPermille == null ? 0 : m_SnowLossPermille[lane];
+
+        /// <summary>
+        /// Sets the speed the snow or ice on a lane takes from road users, in
+        /// thousandths (from <c>RoadSnow.SpeedLossPermille</c>). Changes on a
+        /// built network with the weather and the winter service; turns stay clear.
+        /// </summary>
+        public void SetSnowLoss(int lane, int lossPermille)
+        {
+            lossPermille = Math.Max(0, Math.Min(900, lossPermille));
+            if (m_SnowLossPermille == null)
+            {
+                if (lossPermille == 0)
+                {
+                    return;
+                }
+
+                m_SnowLossPermille = new short[LaneList.Count];
+            }
+
+            if (m_SnowLossPermille[lane] == lossPermille)
+            {
+                return;
+            }
+
+            m_SnowLossPermille[lane] = (short)lossPermille;
+            SnowRevision++;
+        }
+
+        /// <summary>
+        /// The share of its free speed the snow on a lane leaves a road user: all
+        /// of the loss for cars, buses and bikes, half for people on foot, none
+        /// for trams and trains (as for the weather). 1 on turns and clear lanes.
+        /// </summary>
+        public float SnowSpeedOf(int traversable, TravelMode mode)
+        {
+            if (m_SnowLossPermille == null || traversable >= LaneList.Count || m_SnowLossPermille[traversable] == 0)
+            {
+                return 1f;
+            }
+
+            float loss = m_SnowLossPermille[traversable] * 0.001f;
+            return mode switch
+            {
+                TravelMode.Car or TravelMode.Bus or TravelMode.Bike => 1f - loss,
+                TravelMode.Walk => 1f - 0.5f * loss,
+                _ => 1f,
+            };
+        }
+
         /// <summary>Who wades, for a travel mode (lorries count as cars for now).</summary>
         public static Wader WaderOf(TravelMode mode) => mode switch
         {

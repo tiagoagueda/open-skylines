@@ -1047,6 +1047,7 @@ author = "OpenSkylines"
 version = "{PACKAGE_VERSION}"
 game = ">=0.1"
 kind = ["assets"]
+category = "vehicles"
 """
 
 

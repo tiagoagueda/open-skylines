@@ -225,6 +225,98 @@ namespace OpenSkylines.Presentation.Assets
         static Material s_LampHalo, s_BeaconHalo;
         static Mesh s_HaloQuad;
         static readonly int StreetLightsId = Shader.PropertyToID("_OsStreetLights");
+        static readonly int DarknessId = Shader.PropertyToID("_OsDarkness");
+        static readonly int WindowSharesId = Shader.PropertyToID("_OsWindowShares");
+
+        // Lit windows: one additive glow material per use, drawn over the window glass of buildings (LitWindows).
+        static readonly Material[] s_WindowGlow = new Material[5];
+        static readonly HashSet<Material> s_NightOnly = new HashSet<Material>();
+        static readonly List<(Material material, Color colour)> s_Signs = new List<(Material, Color)>();
+        static float s_WindowGlowNow;
+        static readonly List<int> s_WindowSubMeshes = new List<int>();
+
+        /// <summary>The window glow material for a use (<see cref="LitWindows"/>), made on first use; null when the shader is missing.</summary>
+        public static Material WindowGlow(WindowUse use)
+        {
+            if (use == WindowUse.None) return null;
+            Material m = s_WindowGlow[(int)use];
+            if (m != null) return m;
+            Shader shader = Resources.Load<Shader>("Shaders/WindowGlow");
+            if (shader == null) return null;
+            m = new Material(shader) { name = "Window glow " + use, enableInstancing = true };
+            m.SetFloat("_WindowUse", (float)use);
+            s_WindowGlow[(int)use] = m;
+            s_NightOnly.Add(m);
+            return m;
+        }
+
+        /// <summary>Gives every window box in these submeshes its own seed (uv2.y), so the glow shader lights whole windows; once per mesh, at load.</summary>
+        static void SeedWindows(Mesh mesh, List<int> subMeshes)
+        {
+            if (mesh == null || !mesh.isReadable || subMeshes.Count == 0) return;
+            Vector3[] vertices = mesh.vertices;
+            var uv2 = new List<Vector2>(vertices.Length);
+            mesh.GetUVs(2, uv2);
+            if (uv2.Count != vertices.Length)
+            {
+                uv2.Clear();
+                for (int i = 0; i < vertices.Length; i++) uv2.Add(Vector2.zero);
+            }
+
+            // A window is a box of flat-shaded faces: faces join where they share a corner.
+            int[] parent = new int[vertices.Length];
+            for (int i = 0; i < parent.Length; i++) parent[i] = i;
+            int Find(int i)
+            {
+                while (parent[i] != i) i = parent[i] = parent[parent[i]];
+                return i;
+            }
+
+            void Join(int a, int b)
+            {
+                a = Find(a);
+                b = Find(b);
+                if (a != b) parent[b] = a;
+            }
+
+            var corners = new Dictionary<Vector3Int, int>();
+            var used = new List<int>();
+            foreach (int sub in subMeshes)
+            {
+                int[] triangles = mesh.GetTriangles(sub);
+                for (int t = 0; t + 2 < triangles.Length; t += 3)
+                {
+                    Join(triangles[t], triangles[t + 1]);
+                    Join(triangles[t], triangles[t + 2]);
+                }
+
+                foreach (int v in triangles)
+                {
+                    Vector3 p = vertices[v];
+                    var key = new Vector3Int(Mathf.RoundToInt(p.x * 1000f), Mathf.RoundToInt(p.y * 1000f), Mathf.RoundToInt(p.z * 1000f));
+                    if (corners.TryGetValue(key, out int other)) Join(other, v);
+                    else corners[key] = v;
+                    used.Add(v);
+                }
+            }
+
+            var sums = new Dictionary<int, (Vector3 sum, int count)>();
+            foreach (int v in used)
+            {
+                int root = Find(v);
+                sums.TryGetValue(root, out var s);
+                sums[root] = (s.sum + vertices[v], s.count + 1);
+            }
+
+            foreach (int v in used)
+            {
+                (Vector3 sum, int count) = sums[Find(v)];
+                Vector3 c = sum / count;
+                uv2[v] = new Vector2(uv2[v].x, LitWindows.WindowSeed(c.x, c.y, c.z));
+            }
+
+            mesh.SetUVs(2, uv2);
+        }
 
         /// <summary>Whether a model material glows at night: named light_* (a lamp) or beacon_* (an aviation light) by its generator.</summary>
         static bool GlowsAtNight(string name, out bool beacon)
@@ -255,6 +347,22 @@ namespace OpenSkylines.Presentation.Assets
                 }
 
                 material.SetColor("_EmissionColor", colour * (night * (beacon ? 6f * flash : 3f)));
+            }
+
+            // Lit windows follow the hour's share by use (set by the sky view) and how dark it is; shop signs shine while shops are open.
+            float darkness = Shader.GetGlobalFloat(DarknessId);
+            s_WindowGlowNow = LitWindows.GlowFor(darkness);
+            float signs = 2f * LitWindows.SignGlow(Shader.GetGlobalVector(WindowSharesId).z, darkness);
+            for (int i = s_Signs.Count - 1; i >= 0; i--)
+            {
+                (Material material, Color colour) = s_Signs[i];
+                if (material == null)
+                {
+                    s_Signs.RemoveAt(i);
+                    continue;
+                }
+
+                material.SetColor("_EmissionColor", colour * signs);
             }
 
             if (s_HaloQuad == null)
@@ -371,13 +479,17 @@ namespace OpenSkylines.Presentation.Assets
                 List<Matrix4x4> matrices = pair.Value;
                 if (matrices.Count == 0) continue;
                 (Mesh mesh, int subMesh, Material material) = pair.Key;
-                if (mesh == null || material == null)
+                bool glow = s_NightOnly.Contains(material);
+                // Window glow costs nothing by day: not drawn at all.
+                if (mesh == null || material == null || (glow && s_WindowGlowNow <= 0.001f))
                 {
                     matrices.Clear();
                     continue;
                 }
 
-                var parameters = new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
+                var parameters = glow
+                    ? new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false }
+                    : new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
                 for (int start = 0; start < matrices.Count; start += Batch)
                 {
                     int count = Mathf.Min(Batch, matrices.Count - start);
@@ -433,6 +545,7 @@ namespace OpenSkylines.Presentation.Assets
                 float scale = (float)asset.Scale;
                 Matrix4x4 units = Matrix4x4.Scale(new Vector3(scale, scale, scale));
                 Matrix4x4 toModel = holder.transform.worldToLocalMatrix;
+                WindowUse windowUse = LitWindows.UseOf(asset.Definition.Type);
                 foreach (MeshFilter filter in holder.GetComponentsInChildren<MeshFilter>(true))
                 {
                     var renderer = filter.GetComponent<MeshRenderer>();
@@ -446,13 +559,23 @@ namespace OpenSkylines.Presentation.Assets
                         : motion == PartMotion.DoorPlusY ? mesh.bounds.size.y
                         : motion != PartMotion.None ? mesh.bounds.size.z : 0f;
                     if (motion != PartMotion.None) slot.Model.HasMovingParts = true;
+                    s_WindowSubMeshes.Clear();
                     for (int s = 0; s < mesh.subMeshCount; s++)
                     {
                         Material m = materials.Length == 0 ? null : materials[Mathf.Min(s, materials.Length - 1)];
                         if (m == null) continue;
                         m.enableInstancing = true;
                         slot.Model.m_Parts.Add(new AssetModel.Part(mesh, s, m, local, motion, amount));
+                        // A building's window glass glows at night: the same submesh again, drawn with the glow of its use.
+                        Material glow = windowUse != WindowUse.None && motion == PartMotion.None && LitWindows.IsWindowMaterial(m.name) ? WindowGlow(windowUse) : null;
+                        if (glow != null)
+                        {
+                            slot.Model.m_Parts.Add(new AssetModel.Part(mesh, s, glow, local));
+                            s_WindowSubMeshes.Add(s);
+                        }
                     }
+
+                    SeedWindows(mesh, s_WindowSubMeshes);
                 }
 
                 UnityEngine.Object.Destroy(holder);
@@ -560,6 +683,14 @@ namespace OpenSkylines.Presentation.Assets
                     m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
                     m.SetColor("_EmissionColor", Color.black);
                     s_Glowing.Add((m, colour, beacon));
+                }
+                else if (LitWindows.IsSignMaterial(name))
+                {
+                    // A shop sign (fascia_*): lit after dark while shops are open.
+                    m.EnableKeyword("_EMISSION");
+                    m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+                    m.SetColor("_EmissionColor", Color.black);
+                    s_Signs.Add((m, colour));
                 }
                 if (cutout)
                 {

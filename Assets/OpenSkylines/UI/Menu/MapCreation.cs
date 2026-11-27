@@ -82,8 +82,14 @@ namespace OpenSkylines.UI
             return result;
         }
 
-        public static TerrainMap Generate(float width, float length, float cellSize, uint seed) =>
-            new TerrainMap(MapDefinition.Create(width, length, cellSize), new ProceduralHeightSource(ProceduralSettings.Default(seed)));
+        /// <summary>An invented map; <paramref name="climateName"/> is the shipped station whose climate it takes (null: Lisbon's).</summary>
+        public static TerrainMap Generate(float width, float length, float cellSize, uint seed, string climateName = null) =>
+            new TerrainMap(MapDefinition.Create(width, length, cellSize), new ProceduralHeightSource(ProceduralSettings.Default(seed)))
+            {
+                // Invented maps sit in Lisbon, so they keep its clocks; the climate is the one chosen.
+                TimeZoneId = Core.Sky.TimeZones.DefaultId,
+                ClimateName = string.IsNullOrEmpty(climateName) ? null : climateName,
+            };
 
         /// <summary>
         /// A small shaded-relief picture of an invented map, for the new-game

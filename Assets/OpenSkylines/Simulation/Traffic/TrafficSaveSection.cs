@@ -19,7 +19,8 @@ namespace OpenSkylines.Simulation.Traffic
     public sealed class TrafficSaveSection : SaveSection
     {
         public override string Id => "traffic.agents";
-        public override int Version => 1;
+        /// <summary>2: trips queued to go again after a gridlock, and the gridlock spots (<see cref="TrafficSim.StateVersion"/>). Version 1 saves still load.</summary>
+        public override int Version => TrafficSim.StateVersion;
 
         /// <summary>After the roads, junctions, facilities and lines, the economy and the rules it runs under.</summary>
         public override int Order => 520;
@@ -49,7 +50,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            traffic.ReadState(r.In, r.Warnings);
+            traffic.ReadState(r.In, r.Warnings, r.Version);
             TransportSystem transport = TransportSystem.Of(world);
             if (r.In.ReadBoolean() && transport != null)
             {

@@ -26,9 +26,11 @@ namespace OpenSkylines.Core.Modding
     /// game = "&gt;=0.4, &lt;0.6"
     /// api = "1"
     /// kind = ["assets", "lua"]
+    /// category = "transport"
     /// rulesets = ["rulesets/portugal.lua"]
     /// scenarios = ["scenarios/river-town.lua"]
     /// governance = ["governance/portugal.lua"]
+    /// plugins = ["plugins/hello.lua"]
     ///
     /// [dependencies]
     /// "core.rail" = "&gt;=1.0"
@@ -38,6 +40,8 @@ namespace OpenSkylines.Core.Modding
     /// </code>
     /// There is no achievements flag: each achievement declares which kinds
     /// of packages it allows (see <see cref="ModResolution.ModdedKinds"/>).
+    /// A package defines achievements in TOML files listed under
+    /// <c>achievements = ["achievements/city.toml"]</c> (docs/ACHIEVEMENTS.md).
     /// </summary>
     public sealed class ModManifest
     {
@@ -64,8 +68,14 @@ namespace OpenSkylines.Core.Modding
         public IReadOnlyList<string> Scenarios => m_Scenarios;
         /// <summary>Lua government hierarchy files inside the package (paths relative to its root). See docs/GOVERNANCE.md.</summary>
         public IReadOnlyList<string> Governance => m_Governance;
+        /// <summary>TOML achievement files inside the package (paths relative to its root). See docs/ACHIEVEMENTS.md.</summary>
+        public IReadOnlyList<string> Achievements => m_Achievements;
+        /// <summary>General Lua plugin files inside the package (paths relative to its root), run in load order. See docs/MODDING.md ("Plugins").</summary>
+        public IReadOnlyList<string> Plugins => m_Plugins;
         public string Description { get; private set; } = string.Empty;
         public string Author { get; private set; } = string.Empty;
+        /// <summary>Declared categories (<c>category</c>), the main one first; empty when the package does not say. Use <see cref="ModCategories.Of"/> to fall back on inference.</summary>
+        public IReadOnlyList<ModCategory> Categories { get; private set; } = Array.Empty<ModCategory>();
 
         /// <summary>Every key of the manifest, including ones this version of the game does not know.</summary>
         public IReadOnlyDictionary<string, object> Raw { get; private set; }
@@ -77,6 +87,8 @@ namespace OpenSkylines.Core.Modding
         readonly List<string> m_Rulesets = new List<string>();
         readonly List<string> m_Scenarios = new List<string>();
         readonly List<string> m_Governance = new List<string>();
+        readonly List<string> m_Achievements = new List<string>();
+        readonly List<string> m_Plugins = new List<string>();
 
         ModManifest()
         {
@@ -109,6 +121,17 @@ namespace OpenSkylines.Core.Modding
             m.Name = OptionalString(toml, "name") ?? m.Id;
             m.Description = OptionalString(toml, "description") ?? string.Empty;
             m.Author = OptionalString(toml, "author") ?? string.Empty;
+            if (toml.TryGetValue(ModCategories.ManifestKey, out object category))
+            {
+                var categories = new List<ModCategory>();
+                foreach (string c in StringList(m.Id, ModCategories.ManifestKey, category))
+                {
+                    ModCategory parsed = ModCategories.Parse(m.Id, c);
+                    if (!categories.Contains(parsed)) categories.Add(parsed);
+                }
+
+                m.Categories = categories;
+            }
 
             string version = RequireString(toml, "version");
             if (!SemVersion.TryParse(version, out SemVersion v))
@@ -156,6 +179,22 @@ namespace OpenSkylines.Core.Modding
                 foreach (string path in StringList(m.Id, "governance", governance))
                 {
                     m.m_Governance.Add(ModPaths.Normalise(path));
+                }
+            }
+
+            if (toml.TryGetValue("achievements", out object achievements))
+            {
+                foreach (string path in StringList(m.Id, "achievements", achievements))
+                {
+                    m.m_Achievements.Add(ModPaths.Normalise(path));
+                }
+            }
+
+            if (toml.TryGetValue("plugins", out object plugins))
+            {
+                foreach (string path in StringList(m.Id, "plugins", plugins))
+                {
+                    m.m_Plugins.Add(ModPaths.Normalise(path));
                 }
             }
 

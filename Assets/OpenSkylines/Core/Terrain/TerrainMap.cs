@@ -5,6 +5,7 @@ using Unity.Mathematics;
 using PlanInfo = OpenSkylines.Core.Terrain.Layers.LandUsePlan;
 using ZoningInfo = OpenSkylines.Core.Zoning.ZoningMap;
 using GeologyGen = OpenSkylines.Core.Geology.GeologyGenerator;
+using DistrictInfo = OpenSkylines.Core.Districts.DistrictSet;
 
 namespace OpenSkylines.Core.Terrain
 {
@@ -59,6 +60,15 @@ namespace OpenSkylines.Core.Terrain
 
         public IHeightSource Source => m_Source;
 
+        /// <summary>The place's IANA time zone from map.json ("Europe/Lisbon"); null when the map does not say (older maps).</summary>
+        public string TimeZoneId;
+
+        /// <summary>The station climate a generated map was made with, from map.json ("Porto"); null for the default.</summary>
+        public string ClimateName;
+
+        /// <summary>The map folder's own climate (climate.json); null when it has none, and the stations are used.</summary>
+        public Sky.Climate Climate;
+
         readonly Dictionary<string, CategoryLayer> m_Layers = new Dictionary<string, CategoryLayer>();
 
         /// <summary>
@@ -74,9 +84,10 @@ namespace OpenSkylines.Core.Terrain
                     layer = new CategoryLayer(name, Definition, GeologyLayer.CellFactor, new GeneratedGeologySource(GeologyGenerator));
                     m_Layers[name] = layer;
                 }
-                else if (name == PlanInfo.LayerName || name == ZoningInfo.LayerName)
+                else if (name == PlanInfo.LayerName || name == ZoningInfo.LayerName || name == DistrictInfo.LayerName)
                 {
-                    int factor = name == PlanInfo.LayerName ? PlanInfo.CellFactor : ZoningInfo.CellFactor;
+                    int factor = name == PlanInfo.LayerName ? PlanInfo.CellFactor
+                        : name == ZoningInfo.LayerName ? ZoningInfo.CellFactor : DistrictInfo.CellFactor;
                     layer = new CategoryLayer(name, Definition, factor, new UniformCategorySource());
                     m_Layers[name] = layer;
                 }
@@ -89,6 +100,16 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>The player's zoning (see <see cref="ZoningInfo"/>). Every map has one; it starts empty.</summary>
         public CategoryLayer Zoning => Layer(ZoningInfo.LayerName);
+
+        /// <summary>
+        /// Which named district each place is in (0: none; see
+        /// <see cref="DistrictLayer"/>). Every map has one; it starts empty and
+        /// its cells are saved with the map's other layer changes.
+        /// </summary>
+        public CategoryLayer DistrictCells => Layer(DistrictInfo.LayerName);
+
+        /// <summary>The names and colours of the districts on <see cref="DistrictCells"/>, saved in their own section.</summary>
+        public DistrictInfo Districts { get; } = new DistrictInfo();
 
         /// <summary>
         /// Geology units under the map (see <see cref="GeologyLayer"/>). Every

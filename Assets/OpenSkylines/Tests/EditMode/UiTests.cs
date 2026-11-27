@@ -500,7 +500,7 @@ namespace OpenSkylines.Tests
         public void ChoosingAScenarioFixesTheRulesAndTheStart()
         {
             var page = new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated, "core.scenarios/river-town");
-            DropdownField rules = page.Root.Query<DropdownField>().ToList().First();
+            DropdownField rules = page.Root.Q<DropdownField>("ruleset");
             Assert.That(rules.enabledSelf, Is.False, "a scenario imposes its ruleset");
             Assert.That(page.Root.Query<Label>().Where(l => l.text == "River town").ToList().Count, Is.EqualTo(1));
         }

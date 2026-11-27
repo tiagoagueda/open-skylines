@@ -58,6 +58,12 @@ namespace OpenSkylines.Commands
             // Planning and buildings.
             { typeof(PaintZoneCommand), Permissions.PlanningZone },
             { typeof(ChangeLandUsePlanCommand), Permissions.PlanningLandUsePlan },
+            { typeof(RestoreLandUsePlanCommand), Permissions.PlanningLandUsePlan },
+            { typeof(CreateDistrictCommand), Permissions.PlanningDistricts },
+            { typeof(RenameDistrictCommand), Permissions.PlanningDistricts },
+            { typeof(SetDistrictColourCommand), Permissions.PlanningDistricts },
+            { typeof(DeleteDistrictCommand), Permissions.PlanningDistricts },
+            { typeof(PaintDistrictCommand), Permissions.PlanningDistricts },
             { typeof(PlaceBuildingCommand), Permissions.BuildingsPlace },
             { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
             { typeof(PlaceAssetsCommand), Permissions.PropsPlace },
@@ -80,6 +86,7 @@ namespace OpenSkylines.Commands
             { typeof(SetBusLineServiceCommand), Permissions.TransportLines },
             { typeof(SetBusLineTimetableCommand), Permissions.TransportLines },
             { typeof(SetBusLineStopsCommand), Permissions.TransportLines },
+            { typeof(SetTransitFaresCommand), Permissions.TransportLines },
 
             // Money.
             { typeof(SetTaxRateCommand), Permissions.FinanceTaxes },
@@ -88,6 +95,7 @@ namespace OpenSkylines.Commands
             { typeof(RepayLoanCommand), Permissions.FinanceLoans },
             { typeof(ApplyForGrantCommand), Permissions.FinanceGrants },
             { typeof(SetIncentiveCommand), Permissions.FinanceIncentives },
+            { typeof(SetBudgetSharesCommand), Permissions.FinanceBudget },
 
             // Politics.
             { typeof(SetPartyVoteCommand), Permissions.PoliticsVote },

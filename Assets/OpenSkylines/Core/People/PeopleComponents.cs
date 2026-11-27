@@ -205,8 +205,18 @@ namespace OpenSkylines.Core.People
         public PlaceRef Shops;
         public PlaceRef Leisure;
 
-        /// <summary>Whether the household owns a car (for trip mode choice).</summary>
-        public byte HasCar;
+        /// <summary>
+        /// Cars the household owns, parked at home when nobody drives them
+        /// (see <c>CarOwnership</c>): bought and sold monthly as income changes.
+        /// Day planning gives them to the commuters with the longest trips.
+        /// </summary>
+        public byte Cars;
+
+        /// <summary>How many of <see cref="Cars"/> are electric.</summary>
+        public byte ElectricCars;
+
+        /// <summary>Whether the household owns a car at all.</summary>
+        public readonly bool HasCar => Cars > 0;
 
         public readonly bool IsHomeless => HomeId < 0;
     }

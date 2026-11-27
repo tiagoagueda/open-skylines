@@ -167,7 +167,8 @@ new hires.
 `kind:id`: `tax:income`, `fee:waste`, `transfer:general_fund`,
 `grant:urban_mobility`, `loan:3`, `interest:3`, `principal:3`,
 `upkeep:<id>`, `construction:ground`, `incentive:rent`, `overdraft`,
-`clawback:<id>`) and three years of history.
+`clawback:<id>`, `backlog:<department>`, `tariff:electricity` and the other
+utility bills) and three years of history.
 
 **Taxes and the legal debt limit come from the ruleset** (see
 [RULESETS.md](RULESETS.md)); the rate the player sets lives in the game's
@@ -206,7 +207,7 @@ The economy gives rulesets and scenarios the statistics `money`, `debt`,
 
 The ruleset's `tax_due` hook, if any, computes every tax (brackets,
 allowances). **The debt limit** is the ruleset's `debt` rule applied to the
-budget's yearly revenue (taxes, fees and transfers), with at least the
+budget's yearly revenue (taxes, fees, utility tariffs and transfers), with at least the
 starting cash, so a new town can borrow to start. **Loans** are annuities;
 the bank's rate is the base rate plus a premium growing with the square of
 debt over the limit, and no loan may take debt over the limit.
@@ -243,6 +244,54 @@ if (!w.Budget.CanAfford(cents)) { /* refuse the build */ }
 Terraforming and road grading (`GameSession.TerraformSpent`) are charged as
 `construction:ground` automatically.
 
+**Utility bills** (issue #242): when the month closes, each household and
+each firm's premises pays a month of what it used at the last utility solve,
+at the ruleset's `road_costs.tariffs` (`Core/Utilities/UtilityTariffs.cs`;
+the prices are in [RULESETS.md](RULESETS.md)): electricity a kWh plus a
+standing charge for each grid connection, water a m³, sewage a m³ of the
+water let into a sewer that takes it, gas and district heat a kWh. A
+household pays the whole bill or none of it; when it cannot, the city's part
+is uncollected, like an unpaid tax. Firms pay from their cash, and the bill
+counts with their inputs (before the tax on profit). Whoever runs the network
+that reaches the customer is paid (low voltage, water distribution, sewage
+collection, gas distribution, district heating pipes): the city, as
+`tariff:electricity`, `tariff:water`, `tariff:sewage`, `tariff:gas` and
+`tariff:heating` income, when it runs that layer itself or through an
+intermunicipal company (the rule for bulk supply); a concessionaire or the
+state's companies otherwise, and their part leaves the economy (a
+concessionaire's rent to the city is #243). Tariffs count as revenue for
+the debt limit. Households do not live in buildings yet, so each pays the
+typical home's bill: what the residential buildings used, shared equally
+over their homes (homes off a network bring the average down). Premises in a
+block of homes are on the homes' meters. The bills are not saved: the next
+solve meters everyone again.
+
+### Budget shares per department
+
+With the `finance.budget` permission the player shares the operating budget
+out between departments (`SetBudgetSharesCommand`, Core/Economy/BudgetDepartments.cs).
+The operating budget is the average monthly revenue (taxes, fees and
+transfers) of the closed months of the last year (this month's so far before
+any month has closed); each share is a percentage of it, the shares add up
+to at most 100 % (the rest is not spent), and a department's allocation is
+its share of that. Every monthly cost (`SetRecurring`) belongs to a
+department by its id, and at the month's end each department pays its costs
+within its allocation, or does what its rule says:
+
+| Department | Its costs | Over its allocation |
+| --- | --- | --- |
+| Roads | `roads`, `roads.*` (road and tunnel upkeep) | **Puts maintenance off**: pays up to its allocation; the rest becomes a backlog, paid first (`backlog:roads`) in a month with room |
+| Transport | `transport.*`, `transit.*` (car parks, depots and stops; the fleet's leasing) | **Cuts its service**: pays up to its allocation, costs in id order; nothing is carried over. `ServiceLevelBp("transport")` is the share of its costs it paid |
+| Utilities | `utilities.*` (networks, works, bought-in supply) | **Overspends with a warning**: the water and power cannot stop |
+| Services and administration | everything else | **Overspends with a warning** |
+
+A department going over is announced once, when it starts. Until the
+budget is shared out (and after the player stops sharing it out) every
+department pays what it needs, any roads backlog included. A change of
+shares goes through politics under the ruleset's `budget` approvals (the
+assembly by default), like a fee; see [POLITICS.md](POLITICS.md). Transit
+running costs paid as the buses run, and one-off costs, are not shared out.
+
 ## Seams to the other systems
 
 `Core/Economy/Seams.cs` holds the interfaces; `Stubs.cs` the stand-ins the
@@ -255,8 +304,9 @@ economy uses until the real systems plug in through
 | `IFirmSites`: find a free site by land use, pollution class, floor area and resource; its rent and assessed value; occupy and vacate | Zoning and buildings | `VirtualSites`: premises on demand, typical rents and values per m², resources only where listed |
 | `IFreightCarrier`: `Dispatch(shipment)`, `CollectDelivered(now, ids)` | Traffic | `DirectFreight`: arrival after the trip time at typical speeds plus 30 minutes of loading |
 | `ITravelTimes`: commute seconds between two points | Traffic, pathfinding | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |
-| `IExternalConnections`: links out of the map, with mode, region and capacity | Networks | `RoadEdgeConnections`: every road end within 40 m of the map edge leads to the outside world |
+| `IExternalConnections`: links out of the map, with mode, region and capacity | Networks | `RoadExternalConnections` (traffic): every road within 40 m of the map edge leads to the outside world, carrying freight and in-commuters by its class and lanes (`RoadLinkCapacity`, see [design/TRAFFIC.md](design/TRAFFIC.md) "Roads at the map edge"); a full link is passed over for the next one, and what none can take waits for another day |
 | `ISiteServices`: power, water and broadband at a site now | Utilities (`FirmSiteServices`, from each building's `UtilityService` after the last solve; a building off the water mains uses its own well) | `AllServices`: everything everywhere |
+| `IUtilityBilling`: a month's utility bill for a household or a site, with the lines the city collects | Utilities (`UtilityBilling`, from each building's `UtilityService.Meter` after the last solve) | `NoUtilityBills`: nobody is billed |
 | `IFiscalRules` | Rules | `RulesetFiscalRules` over the ruleset and its fiscal profile; `FixedFiscalRules` in tests |
 
 A service that also implements `IEconomyMonthListener` hears when a month
@@ -267,7 +317,7 @@ a fixed order.
 
 Commands, from the panels and the console: the rules' `SetTaxRateCommand`,
 and in `Commands/EconomyCommands.cs` `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`,
-`ApplyForGrantCommand`, `SetIncentiveCommand`, and the developer
+`ApplyForGrantCommand`, `SetIncentiveCommand`, `SetBudgetSharesCommand`, and the developer
 `StartEconomyDemoCommand`. A refusal is posted to the timeline.
 
 ## Panels
@@ -275,7 +325,9 @@ and in `Commands/EconomyCommands.cs` `SetFeeCommand`, `TakeLoanCommand`, `RepayL
 Two toolbar buttons in the City group (UI/Economy/EconomyPanels.cs):
 
 - **Budget**: balance, income, spending, debt against the limit; each tax and
-  fee with − and + inside its legal range and what it raised; last month's
+  fee with − and + inside its legal range and what it raised; each
+  department's share with − and + (5 % a step) and last month's spending
+  against it, or a button to start sharing the budget out; last month's
   income and spending by line; running loans with repay; new loans with the
   rate a bank offers; grants with their conditions and status.
 - **Economy**: firms, jobs, job seekers, in-commuters and shipments; wage,
@@ -297,7 +349,8 @@ the last 36 months are kept.
 economy through `EconomyWorld.Write`: firms, regions, links, labour, goods
 figures, shipments on the way, the day's households and job seekers, and the
 budget with its history, loans and grants, and the monthly history (save
-version 2; a version 1 save opens with none). Goods and industries are written
+version 2; a version 1 save opens with none), and the budget shares with
+each department's backlog (version 3; an older save has no shares). Goods and industries are written
 by id, so a save opens after a mod adds goods; a firm whose industry is gone
 stays closed. Stand-ins in use (the demo's households, sites, freight and
 links) are saved under their type name and come back on load; real systems

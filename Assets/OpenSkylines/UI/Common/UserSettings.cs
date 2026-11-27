@@ -77,7 +77,7 @@ namespace OpenSkylines.UI
         /// <summary>Lowest importance the notification timeline shows by default.</summary>
         public Importance TimelineMinimum = Importance.Info;
 
-        /// <summary>Advisors that are switched off, by area. Read by the advisor system once it exists.</summary>
+        /// <summary>Advisors that are switched off, by area. The advisor system skips them (<see cref="InstallAdvisorMutes"/>).</summary>
         public NotificationArea[] MutedAdvisors = Array.Empty<NotificationArea>();
 
         /// <summary>
@@ -137,6 +137,11 @@ namespace OpenSkylines.UI
             else list.Remove(area);
             MutedAdvisors = list.ToArray();
         }
+
+        /// <summary>The advisors (Simulation) ask the current settings which areas are muted.</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void InstallAdvisorMutes() =>
+            OpenSkylines.Simulation.Advisors.AdvisorSystem.IsMuted = area => Current.IsAdvisorMuted(area);
 
         /// <summary>Settings from before en-GB was the base ("en", "pt") are read as today's codes.</summary>
         public static string NormaliseLanguage(string code)

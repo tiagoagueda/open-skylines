@@ -24,8 +24,12 @@ namespace OpenSkylines.Core.Economy
     /// </summary>
     public sealed partial class EconomyWorld
     {
-        /// <summary>2: the monthly history (<see cref="History"/>) follows the stand-ins.</summary>
-        public const int SaveVersion = 2;
+        /// <summary>
+        /// 2: the monthly history (<see cref="History"/>) follows the stand-ins.
+        /// 3: the budget shares per department follow the history.
+        /// 4: each link's commuter capacity (<see cref="ExternalLinkView.CommutersPerDay"/>) follows the budget shares.
+        /// </summary>
+        public const int SaveVersion = 4;
 
         public void Write(BinaryWriter w)
         {
@@ -155,6 +159,10 @@ namespace OpenSkylines.Core.Economy
             }
 
             WriteHistory(w);
+            Budget.WriteDepartments(w);
+
+            w.Write(m_Links.Count);
+            foreach (ExternalLink l in m_Links) w.Write(l.View.CommutersPerDay);
         }
 
         const int ServiceSlots = 5;
@@ -358,6 +366,23 @@ namespace OpenSkylines.Core.Economy
             // Saves from before the history (version 1) start with none.
             if (version >= 2) ReadHistory(r);
             else m_MonthHistory.Clear();
+
+            // Saves from before budget shares (version 2 and older): not shared out, nothing behind.
+            if (version >= 3) Budget.ReadDepartments(r);
+            else Budget.ResetDepartments();
+
+            // Saves from before commuter capacities (version 3 and older): links let any number in.
+            if (version >= 4)
+            {
+                int linkCount = r.ReadInt32();
+                for (int i = 0; i < linkCount; i++)
+                {
+                    int commuters = r.ReadInt32();
+                    if (i < m_Links.Count) m_Links[i].View.CommutersPerDay = commuters;
+                }
+            }
+
+            CountLinkCommuters();
 
             m_OfferingDirty = true;
             m_ConsumerGoods = null;

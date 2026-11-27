@@ -249,6 +249,16 @@ namespace OpenSkylines.Core.Terrain.Layers
             Changed?.Invoke(new float4(Map.Min, Map.Max));
         }
 
+        /// <summary>
+        /// Marks the whole layer changed without changing a cell, for when what
+        /// its values mean on screen changed (a district's colour), so views redraw.
+        /// </summary>
+        public void Touch()
+        {
+            Revision++;
+            Changed?.Invoke(new float4(Map.Min, Map.Max));
+        }
+
         public void Dispose()
         {
             m_Source.Dispose();

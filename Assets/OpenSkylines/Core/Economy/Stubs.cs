@@ -384,4 +384,20 @@ namespace OpenSkylines.Core.Economy
             return false;
         }
     }
+
+    /// <summary>Stand-in until the utilities meter anyone: nobody gets a bill.</summary>
+    public sealed class NoUtilityBills : IUtilityBilling
+    {
+        public bool TryBillHousehold(int householdId, out Utilities.UtilityBill bill)
+        {
+            bill = default;
+            return false;
+        }
+
+        public bool TryBillSite(int siteId, out Utilities.UtilityBill bill)
+        {
+            bill = default;
+            return false;
+        }
+    }
 }

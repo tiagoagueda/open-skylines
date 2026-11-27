@@ -74,6 +74,17 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ManifestListsPluginsInOrder()
+        {
+            ModManifest m = ModManifest.Parse("id = \"a.b\"\nversion = \"1.0.0\"\nkind = [\"lua\"]\nplugins = [\"plugins/z.lua\", \"./plugins/a.lua\"]");
+            Assert.That(m.Plugins, Is.EqualTo(new[] { "plugins/z.lua", "plugins/a.lua" }));
+            Assert.That(ModManifest.Parse("id = \"a.b\"\nversion = \"1.0.0\"").Plugins, Is.Empty);
+            Assert.That(ModManifest.Parse("id = \"a.b\"\nversion = \"1.0.0\"\nplugins = \"plugins/one.lua\"").Plugins, Is.EqualTo(new[] { "plugins/one.lua" }));
+            Assert.Throws<ModException>(() => ModManifest.Parse("id = \"a.b\"\nversion = \"1.0.0\"\nplugins = [\"../escape.lua\"]"));
+            Assert.Throws<ModException>(() => ModManifest.Parse("id = \"a.b\"\nversion = \"1.0.0\"\nplugins = [1]"));
+        }
+
+        [Test]
         public void ResolutionReportsWhichModdedKindsAreLoaded()
         {
             var available = new[] { Package("core.rules", "1.0.0", "kind = [\"lua\"]"), Package("a.houses", "1.0.0"), Package("a.rules", "1.0.0", "kind = [\"lua\"]") };

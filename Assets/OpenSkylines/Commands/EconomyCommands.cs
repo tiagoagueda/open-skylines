@@ -224,6 +224,84 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
+    /// Shares the budget out between departments (<see cref="Departments"/>),
+    /// in basis points in their order; null stops sharing it out. While
+    /// politics runs, a player's change goes through it first (decision kind
+    /// <c>budget</c>), like a fee: where the ruleset wants a vote, the command
+    /// becomes a proposal and its approved copy applies once enacted. Shares
+    /// the rules would refuse anyway (not one per department, over 100 %) are
+    /// refused at once. The scenario editor and approved copies apply at once.
+    /// </summary>
+    public sealed class SetBudgetSharesCommand : EconomyCommand, IProposalPayload
+    {
+        public readonly int[] SharesBp;
+
+        /// <summary>Already approved (by politics), or made in the scenario editor: apply without asking.</summary>
+        public readonly bool Approved;
+
+        public SetBudgetSharesCommand(int[] sharesBp) : this(sharesBp, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public SetBudgetSharesCommand(int[] sharesBp, bool approved)
+        {
+            SharesBp = sharesBp == null ? null : (int[])sharesBp.Clone();
+            Approved = approved;
+        }
+
+        protected override string Run(EconomyWorld world)
+        {
+            MunicipalBudget budget = world.Budget;
+            if (SharesBp != null && Departments.Check(SharesBp) is string error) return error;
+            if (!Approved && PoliticsSession.Current != null && SharesBp != null && !Same(budget.Shares, SharesBp)
+                && !PoliticalGate.BudgetShares(this, budget.Shares))
+            {
+                Proposed = true;
+                return null;
+            }
+
+            return budget.SetBudgetShares(SharesBp);
+        }
+
+        static bool Same(IReadOnlyList<int> a, int[] b)
+        {
+            if (a == null || a.Count != b.Length) return false;
+            for (int i = 0; i < b.Length; i++)
+            {
+                if (a[i] != b[i]) return false;
+            }
+
+            return true;
+        }
+
+        public SetBudgetSharesCommand AsApproved() => new SetBudgetSharesCommand(SharesBp, approved: true);
+
+        // Kept in saved games while its proposal is open (PoliticalGate.BudgetShares).
+        public string PayloadId => "economy.budget_shares";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(SharesBp != null);
+            o.Write(SharesBp?.Length ?? 0);
+            if (SharesBp != null)
+            {
+                foreach (int s in SharesBp) o.Write(s);
+            }
+
+            o.Write(Approved);
+        }
+
+        [ProposalPayloadReader("economy.budget_shares")]
+        static SetBudgetSharesCommand ReadPayload(BinaryReader i)
+        {
+            bool has = i.ReadBoolean();
+            var shares = new int[i.ReadInt32()];
+            for (int k = 0; k < shares.Length; k++) shares[k] = i.ReadInt32();
+            return new SetBudgetSharesCommand(has ? shares : null, i.ReadBoolean());
+        }
+    }
+
+    /// <summary>
     /// Developer demo: puts made-up households, premises on demand, road links
     /// at the map edges and a neighbouring town around the map centre, so the
     /// economy can be watched before people, zoning and traffic exist.

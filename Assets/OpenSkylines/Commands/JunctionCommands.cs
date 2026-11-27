@@ -1,6 +1,9 @@
+using OpenSkylines.Core;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Roads;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -118,9 +121,141 @@ namespace OpenSkylines.Commands
             Applied = JunctionEditor.Reset(em, RoadNetworkEditor.FindNode(em, Point, SetJunctionCommand.Radius));
     }
 
+    /// <summary>
+    /// Turns the junction nearest a point into a roundabout of the given size,
+    /// from the junction panel. The ring is built by <see cref="BuildRoundaboutCommand"/>
+    /// (the roundabout tool's command) centred on the junction, priced and paid the
+    /// same way; this command only adds the junction's checks and permission. It
+    /// refuses, with a <see cref="Reason"/>, when there is no junction of three or
+    /// more roads there, when the junction is already on a ring, or when the ring
+    /// does not fit (<see cref="RoundaboutPlan.Problem"/>). Addressed by position
+    /// so replays do not depend on entity ids.
+    /// </summary>
+    public sealed class SetJunctionRoundaboutCommand : ISimCommand, IWorldGovernedCommand, IIssuedCommand
+    {
+        public readonly float3 Point;
+        public readonly RoundaboutSize Size;
+        public readonly TerraformContext Context;
+
+        public bool Built { get; private set; }
+
+        /// <summary>What was planned, and why it was refused if it was; null when there was no junction to plan on.</summary>
+        public RoundaboutPlan Plan { get; private set; }
+
+        /// <summary>What the ring cost its owner, in cents.</summary>
+        public long CostCents { get; private set; }
+
+        /// <summary>Why it was not built, in English for the UI to translate; null when built.</summary>
+        public string Reason { get; private set; }
+
+        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        /// <summary>
+        /// The junction's permission (<see cref="JunctionArms.PermissionAt"/>): the
+        /// state's when any of its roads is, or when the ring would take in or become
+        /// a state road; otherwise the municipality's traffic office's.
+        /// </summary>
+        public string PermissionIn(EntityManager em)
+        {
+            string junction = JunctionArms.PermissionAt(em, Point, SetJunctionCommand.Radius);
+            if (junction == Permissions.StateRoads)
+            {
+                return junction;
+            }
+
+            Entity node = RoadNetworkEditor.FindNode(em, Point, SetJunctionCommand.Radius);
+            return node != Entity.Null && RoadNetworkEditor.PlanRoundabout(em, em.GetComponentData<RoadNode>(node).Position, Size).StateRoad
+                ? Permissions.StateRoads
+                : junction;
+        }
+
+        public SetJunctionRoundaboutCommand(float3 point, RoundaboutSize size) : this(point, size, GameSession.TerraformContext)
+        {
+        }
+
+        public SetJunctionRoundaboutCommand(float3 point, RoundaboutSize size, TerraformContext context)
+        {
+            Point = point;
+            Size = size;
+            Context = context;
+        }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            Entity node = RoadNetworkEditor.FindNode(em, Point, SetJunctionCommand.Radius);
+            Reason = JunctionArms.RoundaboutRefusal(em, node);
+            if (Reason != null)
+            {
+                return;
+            }
+
+            // Centred on the junction itself, so the ring replaces this junction and no other.
+            var build = new BuildRoundaboutCommand(em.GetComponentData<RoadNode>(node).Position, Size, Context) { Issuer = Issuer };
+            build.Apply(em, tick);
+            Built = build.Built;
+            Plan = build.Plan;
+            CostCents = build.CostCents;
+            if (!Built)
+            {
+                Reason = build.Reason ?? JunctionArms.RoundaboutProblem(Plan != null ? Plan.Issue : RoundaboutPlan.Problem.None);
+            }
+        }
+    }
+
     /// <summary>Counts at a node, for which controls fit.</summary>
     public static class JunctionArms
     {
+        /// <summary>
+        /// Why the node can't be made a roundabout from the junction panel, in English,
+        /// before the ring itself is planned; null when it can be.
+        /// </summary>
+        public static string RoundaboutRefusal(EntityManager em, Entity node)
+        {
+            if (node == Entity.Null || !em.Exists(node) || !em.HasComponent<RoadNode>(node))
+            {
+                return Translations.Mark("There is no junction there.");
+            }
+
+            if (OnRing(em, node))
+            {
+                return Translations.Mark("This junction is already on a roundabout.");
+            }
+
+            if (!JunctionSettings.Allowed(IntersectionControl.Roundabout, VehicleArms(em, node)))
+            {
+                return Translations.Mark("A roundabout needs a junction of three or more roads.");
+            }
+
+            return null;
+        }
+
+        /// <summary>Why a planned ring does not fit, in English (the roundabout tool says the same); null when it does.</summary>
+        public static string RoundaboutProblem(RoundaboutPlan.Problem problem) => problem switch
+        {
+            RoundaboutPlan.Problem.OutsideMap => Translations.Mark("Leaves the map."),
+            RoundaboutPlan.Problem.Water => Translations.Mark("Cannot be built in water."),
+            RoundaboutPlan.Problem.OnStructure => Translations.Mark("A bridge or tunnel passes here."),
+            RoundaboutPlan.Problem.RoadTooClose => Translations.Mark("A road passes too close to the ring."),
+            RoundaboutPlan.Problem.ArmsTooClose => Translations.Mark("Two roads would join the ring too close together. Try a bigger size."),
+            RoundaboutPlan.Problem.TramTrack => Translations.Mark("Tram track cannot run through a roundabout yet."),
+            RoundaboutPlan.Problem.JunctionTooClose => Translations.Mark("A junction is too close to the ring."),
+            _ => null,
+        };
+
+        /// <summary>True when one of the node's roads is a roundabout's ring.</summary>
+        public static bool OnRing(EntityManager em, Entity node)
+        {
+            foreach (NodeSegment s in em.GetBuffer<NodeSegment>(node, isReadOnly: true))
+            {
+                if (RoundaboutDesign.IsRing(SegmentCrossSection.Read(em, s.Segment)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>Roads at the node with lanes for vehicles.</summary>
         public static int VehicleArms(EntityManager em, Entity node)
         {

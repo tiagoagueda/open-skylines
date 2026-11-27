@@ -13,23 +13,29 @@ sections, migrations), `Simulation/Roads/RoadSaveSection.cs`, `UI/Saves`
 | Game setup | `core.game` | Mode, scenario, cheats, pace, traffic sides, disasters, seed, start date, ruleset, mods switched on; editor or game, terraforming spent |
 | Layer 0 | `core.map` | **Referenced, never copied**: the map's folder and its `map.json` text (an invented map's `map.json` is just its generator settings, so it is rebuilt exactly) |
 | Layer 1 | `core.map` | **Delta**: only the terraformed 256x256 tiles (`MapStorage.WriteLayer1`) |
-| Category layers | `core.map` | Only the changed tiles of each layer, such as the land-use plan (`MapStorage.WriteLayerChanges`) |
+| Category layers | `core.map` | Only the changed tiles of each layer, such as the land-use plan and the district layer (`MapStorage.WriteLayerChanges`) |
+| Districts | `core.districts` | Each district's number, name and colour, in number order (`Core/Saving/DistrictSaveSection.cs`, Order 5, right after the map); where they are is the district layer in `core.map`. A save without it opens with no districts |
 | Mods and ruleset | header | The exact packages and versions in load order (`ModSetRecord`) and the ruleset's full id, and whether a scenario imposed it |
 | Weather and climate change | `sky.weather` | This hour's weather, the day's plan, snow on the ground, forced weather, and the climate-change setting (see [SKY.md](SKY.md)) |
+| Snow on the roads | `traffic.road-snow` | The winter service level, the weather hour last stepped, and each road with snow, salt or ice: loose and packed snow, salt hours and the speed it takes, by persistent id (`Simulation/Traffic/RoadSnowSaveSection.cs`, Order 158). A save without it opens with clear roads and the basic service |
 | Politics | `politics` | Parties, seats, coalition, proposals, promises, elections, news, households' opinions (outside ECS, see [POLITICS.md](POLITICS.md)); open proposals' payloads, the commands they carry out once approved (`IProposalPayload`: tax, loan, fee, transit line, appointments), from version 2. A payload nothing loaded can read (a mod removed) loads as null with a warning and the proposal falls back to its effect |
 | Rule state | `rules.state` | The `RulesState` singleton (`Core/Rules/RulesSaveSection.cs`, Order 550): sandbox or scenario unlocks, the scenario's outcome and whether the player chose to keep playing after it (version 2; a version 1 save that was won or lost asks again), the features it locked and those unlocked since (with when), objectives met or failed (with when) and the tax rates the municipality set. A save without it opens with no rule state: everything unlocked, default tax rates |
 | Notification timeline | `core.notifications` | The newest 200 entries (`NotificationSaveSection.Kept`), each with its id, calendar time, area, importance, title, body, place and advisor, and the id counter. Texts are translated when posted, so they are saved as they read. A save without it opens with an empty timeline |
 | Camera bookmarks | `camera.bookmarks` | The nine slots: empty, or name and view (`Presentation/Cameras/CameraBookmarksSaveSection.cs`). A save without it opens with the map's bookmarks from this computer (see [CAMERA.md](CAMERA.md)) |
 | Zoned buildings and their sites | `zoning.buildings` | Every building with its plot (and plot key), footprint, ground level, zone, storeys and basements, floor area by use, homes, jobs, parking, roof, style seed and package model (`AssetKey`); the building site (start and end) or demolition (start, end, height standing) on it, so work in progress carries on where it was; its firm premises (site id, which the economy's firms refer to, and the firm in it) and when its power, water and sewage outages began; the registry's version and next site id (`Simulation/Zoning/BuildingSaveSection.cs`). Buildings get their persistent id when placed. Plots and the utility consumer are derived and rebuilt. A save without it opens with no buildings |
-| Households and people | `people.households` | Every household (id, home, money, rent, satisfaction, commute, car, shops and leisure) with its people (id, birth day, education, skill, activity, health, job, wage, workplace, school); what waits for them: today's planned trips and how far through them, trips handed to traffic, outcomes not yet read, job leavers the economy has not heard about yet; which stand-in homes and jobs are taken; the people settings, the household id counter and the population statistics and history (`Simulation/People/HouseholdSaveSection.cs`, Order 450, after the buildings). Household and person ids are kept, so the economy and politics still point at the right households; households get their persistent id when they settle. A save without it opens with nobody |
-| Traffic | `traffic.agents` | Every vehicle and pedestrian on the road or about to leave: its route, step, place and speed, its junction request, the queues on lanes and turns, room promised on lanes, who waits at which junction, level-crossing barriers, events still to come, totals and the weather factors in force (`TrafficSim.WriteState`); the vans and lorries carrying the economy's goods with their bay bookings; parked cars by place, car trips heading for a bay, stays, the electric fleet with every battery's charge, cars on charge and cars waiting for recovery (`Simulation/Traffic/TrafficSaveSection.cs`, Order 520). Read at once: the lanes are built from the loaded roads and the traffic put back on them, then the parking and lines. Lanes are numbered and keyed by the roads' persistent ids, so a loaded game's lanes match the saved ones; if they do not, agents are put back by road key and those whose lane has gone are dropped. A demo grid is not saved. A save without it opens with empty roads |
+| Households and people | `people.households` | Every household (id, home, money, rent, satisfaction, commute, cars owned and how many electric, shops and leisure) with its people (id, birth day, education, skill, activity, health, job, wage, workplace, school); what waits for them: today's planned trips and how far through them, trips handed to traffic, outcomes not yet read, job leavers the economy has not heard about yet; which stand-in homes and jobs are taken; the people settings, the household id counter and the population statistics and history (`Simulation/People/HouseholdSaveSection.cs`, Order 450, after the buildings). Household and person ids are kept, so the economy and politics still point at the right households; households get their persistent id when they settle. A save without it opens with nobody |
+| Traffic | `traffic.agents` | Every vehicle and pedestrian on the road or about to leave: its route, step, place and speed, its junction request, the queues on lanes and turns, room promised on lanes, who waits at which junction, level-crossing barriers, events still to come, totals and the weather factors in force, and (version 2) each trip's gridlock retries and the recent gridlock spots (`TrafficSim.WriteState`; version 1 still reads); the vans and lorries carrying the economy's goods with their bay bookings; parked cars by place, car trips heading for a bay, stays, the electric fleet with every battery's charge, cars on charge and cars waiting for recovery (`Simulation/Traffic/TrafficSaveSection.cs`, Order 520). Read at once: the lanes are built from the loaded roads and the traffic put back on them, then the parking and lines. Lanes are numbered and keyed by the roads' persistent ids, so a loaded game's lanes match the saved ones; if they do not, agents are put back by road key and those whose lane has gone are dropped. A demo grid is not saved. A save without it opens with empty roads |
 | Public transport in motion | `transport.runs` | Each line's vehicles (on their way, as a trip of the saved traffic, or standing at a stop or depot), learnt leg times, departures, riders aboard and the track blocks they hold; the people waiting at each stop; riders whose journey just ended; fares and costs not yet booked; the trip each rider stands for; cut lines and the wires' load (`Simulation/Transport/TransitRunsSaveSection.cs`, Order 530). A line that came back different starts afresh and its riders are set down. A save without it opens with every vehicle at its depot |
 | ECS entities | one section per system | Roads (`core.roads`, with the cables and mains under them), utilities (`utilities.networks`: points, lines, facilities, reservoir levels, operators); every new system adds its own |
 
 Not saved: commands queued but not yet applied (a save is taken between
 ticks, after the last one), the command history, timeline entries older
-than the newest 200, and derived data (meshes, lanes), which is rebuilt. Lua rulesets must keep no
-state of their own: state belongs in the world, changed through commands.
+than the newest 200, and derived data (meshes, lanes), which is rebuilt. Lua rulesets, scenarios
+and plugins must keep no state of their own: state belongs in the world, changed through commands.
+Nothing in a Lua state is saved, so a plugin that counts days in a global or an upvalue behaves
+differently after a save is opened; it must decide every hook from the world as it is (see
+MODDING.md, "Plugins"). Plugins are loaded again, `on_load` included, when a save is opened, which
+is why `on_load` and `on_unload` may not issue commands.
 
 ## The file
 
@@ -180,3 +186,25 @@ fresh world, plays the same commands on both and checks the hashes match,
 and that saving a loaded game gives the same bytes again. Every system that
 adds a section is covered by those tests as soon as the scripted actions
 reach it, so extend `SaveLoadTests.PlayerActions` when you add one.
+
+The round trip runs the commands, lanes, traffic, transport, weather and
+clock systems, with politics started from a test ruleset. Before the save
+the scripted actions build and bulldoze roads, set a junction's lights and a
+crossing, zone and start buildings, settle households, send traffic, open a
+bus line whose first bus is on its way, place a utility connection and line,
+place benches, lock and unlock scenario features, record an objective, set a
+tax, force rain, and leave a transit line and a tax change open as proposals
+(with their payloads); after it they add a bus, remove a bench, unlock
+another feature and build on. Some sections are saved as they start, because
+no command reaches them in that test; each has its own round-trip test:
+
+| Section | Why not reached | Covered by |
+| --- | --- | --- |
+| `core.tunnels` | needs a hill the test map cannot promise | `UndergroundTests` |
+| `governance` | needs a government hierarchy | `PendingDecisionsSaveTests` |
+| `economy.world` | no economy runs in the test | `EconomyModelTests` (the model's write and read) |
+| `utilities.groundwater`, `utilities.sanitation` | their systems do not run there | none yet: saved untouched, compared in the hash |
+| `camera.bookmarks` | not a command | `TheTimelineAndCameraBookmarksComeBack` |
+
+Bus riders in `transport.runs` need `TransitDemandSystem`, so the test's bus
+runs empty; `TransitSaveTests` covers riders and people waiting.

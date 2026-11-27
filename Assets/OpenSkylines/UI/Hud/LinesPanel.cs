@@ -31,7 +31,7 @@ namespace OpenSkylines.UI
     /// vehicle, and the vehicles offered are those of that mode. It reads the
     /// lines and the running service and acts only through commands.
     /// </summary>
-    public sealed class LinesPanel : MonoBehaviour
+    public sealed partial class LinesPanel : MonoBehaviour
     {
         VisualElement m_Root;
         VisualElement m_List;
@@ -96,6 +96,7 @@ namespace OpenSkylines.UI
             m_List = Ui.Box("os-row", "os-lines-list", "os-grow");
             header.Add(m_List);
             header.Add(Ui.IconButton(IconKind.Plus, "New line: click a depot, then the stops in order, then Enter", NewLine));
+            header.Add(Ui.IconButton(IconKind.Ticket, "Fares and fare zones (again for the lines)", ToggleFares));
             header.Add(Ui.IconButton(IconKind.Close, "Close (B)", () => SetOpen(false)));
             m_Root.Add(header);
             m_Body = new ScrollView(ScrollViewMode.Vertical);
@@ -178,7 +179,8 @@ namespace OpenSkylines.UI
 
             uint version = TransportEditor.Version(em);
             int serviceLines = service?.Lines.Count ?? 0;
-            if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines)
+            bool faresChanged = FaresChanged(em);
+            if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines || faresChanged)
             {
                 if (version != m_ShownVersion)
                 {
@@ -274,6 +276,12 @@ namespace OpenSkylines.UI
             m_List.Clear();
             m_Detail.Clear();
             m_Stats = null;
+            if (m_ShowFares)
+            {
+                BuildFares(em, service);
+                return;
+            }
+
             List<(Entity e, BusLine line)> lines = TransportEditor.Lines(em);
             lines.Sort((a, b) => a.line.Number.CompareTo(b.line.Number));
             if (lines.Count == 0)

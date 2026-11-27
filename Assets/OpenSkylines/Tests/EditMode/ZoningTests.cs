@@ -206,6 +206,40 @@ namespace OpenSkylines.Tests
             Assert.That(LandUsePlanning.Change(map, new float2(150f, 0f), 30f, LandUse.Park, PlanAuthority.ScenarioEditor, isScenarioEditor: true), Is.GreaterThan(0));
         }
 
+        [Test]
+        public void APlanStrokeKeepsWhatItChangedSoItCanBeUndone()
+        {
+            ZoneCatalog.Set(new[] { Houses(0) }, null);
+            using TerrainMap map = FlatMap();
+            map.LandUsePlan.Paint(new float2(-100f, 0f), 60f, (byte)LandUse.Residential);
+            var stroke = new[] { new float2(-100f, 0f), new float2(-60f, 0f), new float2(-20f, 0f) };
+
+            List<PlanCell> toChange = LandUsePlanning.CellsToChange(map, stroke, 40f, LandUse.Park);
+            Assert.That(toChange.Select(c => c.Cell).Distinct().Count(), Is.EqualTo(toChange.Count), "overlapping circles count each cell once");
+
+            Assert.That(LandUsePlanning.Change(map, stroke, 40f, LandUse.Park, PlanAuthority.Player, isScenarioEditor: false), Is.EqualTo(-1),
+                "a player's request is never carried out as it is in a game: politics decides first");
+            Assert.That(LandUsePlanning.Change(map, stroke, 40f, LandUse.Park, PlanAuthority.Player, isScenarioEditor: true, new List<PlanCell>()), Is.EqualTo(toChange.Count),
+                "in the scenario editor the player is the editor");
+            Assert.That((LandUse)map.LandUsePlan.At(new float2(-60f, 0f)), Is.EqualTo(LandUse.Park));
+
+            // Paint again over part of it, keeping what was there, then undo both, newest first.
+            using TerrainMap fresh = FlatMap();
+            fresh.LandUsePlan.Paint(new float2(-100f, 0f), 60f, (byte)LandUse.Residential);
+            var first = new List<PlanCell>();
+            var second = new List<PlanCell>();
+            Assert.That(LandUsePlanning.Change(fresh, stroke, 40f, LandUse.Park, PlanAuthority.ScenarioEditor, true, first), Is.EqualTo(first.Count));
+            Assert.That(LandUsePlanning.Change(fresh, new[] { new float2(-100f, 0f) }, 30f, LandUse.Commercial, PlanAuthority.ScenarioEditor, true, second), Is.GreaterThan(0));
+            Assert.That(first.Any(c => c.Use == LandUse.Residential) && first.Any(c => c.Use == LandUse.Unplanned), Is.True, "each cell keeps its own class");
+
+            Assert.That(LandUsePlanning.Restore(fresh, second, PlanAuthority.ScenarioEditor, false), Is.EqualTo(-1), "an undo is a plan change: not outside politics in a game");
+            Assert.That(LandUsePlanning.Restore(fresh, second, PlanAuthority.ScenarioEditor, true), Is.EqualTo(second.Count));
+            Assert.That((LandUse)fresh.LandUsePlan.At(new float2(-100f, 0f)), Is.EqualTo(LandUse.Park));
+            Assert.That(LandUsePlanning.Restore(fresh, first, PlanAuthority.Politics, false), Is.EqualTo(first.Count));
+            Assert.That((LandUse)fresh.LandUsePlan.At(new float2(-100f, 0f)), Is.EqualTo(LandUse.Residential));
+            Assert.That((LandUse)fresh.LandUsePlan.At(new float2(-20f, 0f)), Is.EqualTo(LandUse.Unplanned));
+        }
+
         // ----------------------------------------------------------------- plots
 
         static PlotLayout LayOut(TerrainMap map, RoadEdgeList roads, uint seed = 7u)

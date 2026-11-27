@@ -1,4 +1,8 @@
+using System.Collections.Generic;
+using System.IO;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Core.Zoning;
@@ -57,14 +61,24 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
-    /// Changes the land-use plan within a radius. In a game only a political
-    /// decision may do this (<see cref="PlanAuthority.Politics"/>); the scenario
-    /// editor may always. Zoning the new plan no longer allows is cleared;
-    /// standing buildings stay.
+    /// Changes the land-use plan within a radius of one point or along a brush
+    /// stroke (several points). In a game only a political decision may do
+    /// this (<see cref="PlanAuthority.Politics"/>); the scenario editor may
+    /// always. A player's request (<see cref="PlanAuthority.Player"/>, the
+    /// land-use plan tool) goes through politics first where the ruleset says
+    /// (decision kind <c>land_use_plan_change</c>): it becomes a proposal
+    /// (<see cref="Proposed"/>) and its approved copy changes the plan once
+    /// enacted. Zoning the new plan no longer allows is cleared; standing
+    /// buildings stay. What the changed cells were is kept in
+    /// <see cref="Before"/>, for undo (<see cref="RestoreLandUsePlanCommand"/>).
     /// </summary>
-    public sealed class ChangeLandUsePlanCommand : ISimCommand
+    public sealed class ChangeLandUsePlanCommand : ISimCommand, IProposalPayload
     {
         public readonly float2 Centre;
+
+        /// <summary>The brush stroke: every point painted around (<see cref="Centre"/> is the first).</summary>
+        public readonly float2[] Centres;
+
         public readonly float Radius;
         public readonly LandUse Use;
         public readonly PlanAuthority Authority;
@@ -75,14 +89,39 @@ namespace OpenSkylines.Commands
         /// <summary>Plan cells changed; -1 when the change was refused.</summary>
         public int CellsChanged { get; private set; }
 
+        /// <summary>Politics took it as a proposal: nothing changed yet.</summary>
+        public bool Proposed { get; private set; }
+
+        /// <summary>English, shown to the player when it was proposed or refused; null otherwise.</summary>
+        public string Reason { get; private set; }
+
+        /// <summary>It has been applied (whatever came of it).</summary>
+        public bool Applied { get; private set; }
+
+        /// <summary>What each changed cell was before, once applied.</summary>
+        public IReadOnlyList<PlanCell> Before => m_Before;
+
+        readonly List<PlanCell> m_Before = new List<PlanCell>();
+
         public ChangeLandUsePlanCommand(float2 centre, float radius, LandUse use, PlanAuthority authority)
             : this(centre, radius, use, authority, GameSession.IsScenarioEditor)
         {
         }
 
         public ChangeLandUsePlanCommand(float2 centre, float radius, LandUse use, PlanAuthority authority, bool inScenarioEditor)
+            : this(new[] { centre }, radius, use, authority, inScenarioEditor)
         {
-            Centre = centre;
+        }
+
+        public ChangeLandUsePlanCommand(IEnumerable<float2> centres, float radius, LandUse use, PlanAuthority authority, bool inScenarioEditor)
+        {
+            Centres = new List<float2>(centres).ToArray();
+            if (Centres.Length == 0)
+            {
+                throw new System.ArgumentException("A plan change needs at least one point.", nameof(centres));
+            }
+
+            Centre = Centres[0];
             Radius = math.clamp(radius, 1f, PaintZoneCommand.MaxRadius);
             Use = use;
             Authority = authority;
@@ -91,12 +130,163 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
+            Applied = true;
             if (!MapSession.HasMap)
             {
                 return;
             }
 
-            CellsChanged = LandUsePlanning.Change(MapSession.Current, Centre, Radius, Use, Authority, InScenarioEditor);
+            TerrainMap map = MapSession.Current;
+            PlanAuthority authority = Authority;
+            if (Authority == PlanAuthority.Player)
+            {
+                if (InScenarioEditor)
+                {
+                    authority = PlanAuthority.ScenarioEditor;
+                }
+                else
+                {
+                    List<PlanCell> cells = LandUsePlanning.CellsToChange(map, Centres, Radius, Use);
+                    if (cells.Count == 0)
+                    {
+                        return;
+                    }
+
+                    if (!PoliticalGate.LandUsePlanChange(map, Use, cells, AsApproved()))
+                    {
+                        Proposed = true;
+                        Reason = Translations.Mark("Proposed: the plan changes once it is approved.");
+                        return;
+                    }
+
+                    authority = PlanAuthority.Politics;
+                }
+            }
+
+            CellsChanged = LandUsePlanning.Change(map, Centres, Radius, Use, authority, InScenarioEditor, m_Before);
+            if (CellsChanged < 0)
+            {
+                Reason = Translations.Mark("In a game the plan changes only through politics.");
+            }
+        }
+
+        /// <summary>The copy politics carries out once it approves the change.</summary>
+        public ChangeLandUsePlanCommand AsApproved() => new ChangeLandUsePlanCommand(Centres, Radius, Use, PlanAuthority.Politics, InScenarioEditor);
+
+        // Kept in saved games while its proposal is open (PoliticalGate.LandUsePlanChange).
+        public string PayloadId => "landuse.change";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(Centres.Length);
+            foreach (float2 c in Centres)
+            {
+                o.Write(c.x);
+                o.Write(c.y);
+            }
+
+            o.Write(Radius);
+            o.Write((byte)Use);
+            o.Write((byte)Authority);
+            o.Write(InScenarioEditor);
+        }
+
+        [ProposalPayloadReader("landuse.change")]
+        static ChangeLandUsePlanCommand ReadPayload(BinaryReader i)
+        {
+            var centres = new float2[i.ReadInt32()];
+            for (int k = 0; k < centres.Length; k++) centres[k] = new float2(i.ReadSingle(), i.ReadSingle());
+            float radius = i.ReadSingle();
+            var use = (LandUse)i.ReadByte();
+            var authority = (PlanAuthority)i.ReadByte();
+            return new ChangeLandUsePlanCommand(centres, radius, use, authority, i.ReadBoolean());
+        }
+    }
+
+    /// <summary>
+    /// Puts plan cells back to what they were: the land-use plan tool's undo.
+    /// Governed like <see cref="ChangeLandUsePlanCommand"/>: free in the
+    /// scenario editor, through politics in a game where the ruleset says.
+    /// Zoning the change cleared does not come back.
+    /// </summary>
+    public sealed class RestoreLandUsePlanCommand : ISimCommand, IProposalPayload
+    {
+        public readonly PlanCell[] Cells;
+        public readonly PlanAuthority Authority;
+        public readonly bool InScenarioEditor;
+
+        public int CellsChanged { get; private set; }
+        public bool Proposed { get; private set; }
+        public string Reason { get; private set; }
+        public bool Applied { get; private set; }
+
+        public RestoreLandUsePlanCommand(IEnumerable<PlanCell> cells, PlanAuthority authority, bool inScenarioEditor)
+        {
+            Cells = new List<PlanCell>(cells).ToArray();
+            Authority = authority;
+            InScenarioEditor = inScenarioEditor;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Applied = true;
+            if (!MapSession.HasMap || Cells.Length == 0)
+            {
+                return;
+            }
+
+            TerrainMap map = MapSession.Current;
+            PlanAuthority authority = Authority;
+            if (Authority == PlanAuthority.Player)
+            {
+                if (InScenarioEditor)
+                {
+                    authority = PlanAuthority.ScenarioEditor;
+                }
+                else if (!PoliticalGate.LandUsePlanChange(map, null, Cells, AsApproved()))
+                {
+                    Proposed = true;
+                    Reason = Translations.Mark("Proposed: the plan changes once it is approved.");
+                    return;
+                }
+                else
+                {
+                    authority = PlanAuthority.Politics;
+                }
+            }
+
+            CellsChanged = LandUsePlanning.Restore(map, Cells, authority, InScenarioEditor);
+            if (CellsChanged < 0)
+            {
+                Reason = Translations.Mark("In a game the plan changes only through politics.");
+            }
+        }
+
+        public RestoreLandUsePlanCommand AsApproved() => new RestoreLandUsePlanCommand(Cells, PlanAuthority.Politics, InScenarioEditor);
+
+        public string PayloadId => "landuse.restore";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(Cells.Length);
+            foreach (PlanCell c in Cells)
+            {
+                o.Write(c.Cell.x);
+                o.Write(c.Cell.y);
+                o.Write((byte)c.Use);
+            }
+
+            o.Write((byte)Authority);
+            o.Write(InScenarioEditor);
+        }
+
+        [ProposalPayloadReader("landuse.restore")]
+        static RestoreLandUsePlanCommand ReadPayload(BinaryReader i)
+        {
+            var cells = new PlanCell[i.ReadInt32()];
+            for (int k = 0; k < cells.Length; k++) cells[k] = new PlanCell(new int2(i.ReadInt32(), i.ReadInt32()), (LandUse)i.ReadByte());
+            var authority = (PlanAuthority)i.ReadByte();
+            return new RestoreLandUsePlanCommand(cells, authority, i.ReadBoolean());
         }
     }
 

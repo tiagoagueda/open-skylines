@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Advisors;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using UnityEngine.UIElements;
@@ -212,6 +213,20 @@ namespace OpenSkylines.UI
                 var meta = Ui.Box("os-note-meta");
                 meta.Add(new Icon(AreaIcon(n.Area)) { tooltip = SettingsPage.AreaName(n.Area) }.Classes("os-icon-sm", "os-lead"));
                 meta.Add(Ui.Raw(GameDates.Short(n.CalendarMs)));
+                if (AdvisorBoard.IsAdvisorSource(n.Source, out NotificationArea advisor) && !UserSettings.Current.IsAdvisorMuted(advisor))
+                {
+                    // Advice can be silenced where it is read; the settings page switches it back on.
+                    Button mute = Ui.IconButton(IconKind.EyeOff, "Mute this advisor", () =>
+                    {
+                        UserSettings.Current.SetAdvisorMuted(advisor, true);
+                        UserSettings.Current.Save();
+                        m_Dirty = true;
+                        Refresh();
+                    }, "os-quiet");
+                    mute.RegisterCallback<ClickEvent>(e => e.StopPropagation());
+                    meta.Add(mute);
+                }
+
                 item.Add(meta);
                 item.Add(Ui.Raw(n.Title, "os-note-title"));
                 if (!string.IsNullOrEmpty(n.Body))

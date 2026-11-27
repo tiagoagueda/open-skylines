@@ -133,6 +133,7 @@ namespace OpenSkylines.UI
             TileText(IconKind.Money, DisplayUnits.Money(stats.MedianHouseholdIncomeCents / 100.0), "Median household income per month");
             TileText(IconKind.Opinion, stats.AverageSatisfaction.ToString(), "How happy households are here (0 to 100)");
             TileText(IconKind.Traffic, stats.AverageCommuteMinutes > 0 ? Translations.T("{0} min", stats.AverageCommuteMinutes) : "-", "Average commute");
+            Tile(IconKind.Traffic, stats.Cars, "Cars households own", Translations.T("{0} electric", Percent(stats.ElectricCars, stats.Cars)), stats.CarFreeHouseholds, "Households without a car: {0}");
             TileText(IconKind.Calendar, DisplayUnits.Number(stats.AverageAgeTenths / 10.0, "0.0"), "Average age");
 
             Bar(m_Education, new[] { stats.EducationNone, stats.EducationBasic, stats.EducationSecondary, stats.EducationTertiary },

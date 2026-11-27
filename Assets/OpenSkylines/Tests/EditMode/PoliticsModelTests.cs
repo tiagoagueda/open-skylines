@@ -253,6 +253,38 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ALandUsePlanChangeGoesToConsultationWhereTheRulesetSaysSo()
+        {
+            var rules = new SimpleRules();
+            PoliticsWorld w = World(out _, rules: rules);
+            var city = new int[Topics.Count];
+            city[(int)Topic.Jobs] = 1_000;
+            ProposalRequest Request(object payload) => PlayerRequests.LandUsePlanChange(w.PlayerPartyId, "Heavy industry", 2.56, new MapPoint(300, -40), 120,
+                new Ideology(0, -40, 40, 0), city, null, contested: true, payload);
+
+            rules.Approvals.Remove(Decisions.LandUsePlanChange);
+            Assert.AreEqual(ProposalStage.Enacted, w.Submit(Request("now")).Stage, "without an approval entry the mayor decides");
+
+            // As in Portugal: a PDM change has a public discussion, then the assembleia votes.
+            rules.Approvals[Decisions.LandUsePlanChange] = new ApprovalRule { By = Approver.Body, BodyId = "assembly", ConsultationDays = 30 };
+            Proposal p = w.Submit(Request("stroke"));
+            Assert.AreEqual(Decisions.LandUsePlanChange, p.Kind);
+            Assert.AreEqual(ProposalStage.Consultation, p.Stage);
+            Assert.IsTrue(p.HasLocation);
+            Assert.AreEqual(new MapPoint(300, -40), p.Location);
+            Assert.AreEqual(120, p.RadiusM);
+            Assert.AreEqual("stroke", p.Payload, "the command to carry out on enactment");
+            Assert.IsNull(p.Effect.Kind, "a plan change is carried out from its command only");
+            StringAssert.Contains("Heavy industry", p.Title.ToString());
+            StringAssert.Contains("2.6", p.Title.ToString().Replace(',', '.'));
+            Assert.IsTrue(Decisions.Challengeable(p.Kind), "courts can hear a challenge against a plan change");
+
+            Proposal undo = w.Submit(PlayerRequests.LandUsePlanChange(w.PlayerPartyId, null, 0.01, new MapPoint(0, 0), 20, default, null, null, false, "undo"));
+            Assert.AreEqual(Decisions.LandUsePlanChange, undo.Kind, "putting the plan back is a plan change too");
+            StringAssert.Contains("0.1", undo.Title.ToString().Replace(',', '.'), "a tiny area still reads as an area");
+        }
+
+        [Test]
         public void InGodModeTheStatesSayOnALoanIsThePlayers()
         {
             var rules = new SimpleRules();

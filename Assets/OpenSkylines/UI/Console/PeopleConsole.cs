@@ -97,6 +97,8 @@ namespace OpenSkylines.UI
                        s.BirthsThisMonth, s.DeathsThisMonth, s.ArrivalsThisMonth, s.DeparturesThisMonth)
                    + "\n" + Translations.T("Trips today: planned {0}, handed to traffic {1} (1 in {2} driven), finished {3}.",
                        DisplayUnits.Count(trips.PlannedToday), DisplayUnits.Count(trips.RequestedToday), trips.SampleEvery, DisplayUnits.Count(trips.CompletedToday))
+                   + "\n" + Translations.T("Cars owned: {0} ({1} electric), parked at home when not in use. Households without a car: {2}.",
+                       DisplayUnits.Count(s.Cars), DisplayUnits.Count(s.ElectricCars), DisplayUnits.Count(s.CarFreeHouseholds))
                    + "\n" + Translations.T("Vacant homes: {0}.", DisplayUnits.Count(CityMarkets.Housing.VacantHomes));
         }
 
@@ -123,6 +125,7 @@ namespace OpenSkylines.UI
                 text.Append(Translations.T("Household {0}: {1}, home {2}, income {3}/month, rent {4}, savings {5}, happiness {6}, commute {7} min",
                     h.Id, h.Kind, h.HomeId, DisplayUnits.Money(h.MonthlyIncomeCents / 100.0), DisplayUnits.Money(h.MonthlyRentCents / 100.0),
                     DisplayUnits.Money(h.CashCents / 100.0), h.Satisfaction, h.CommuteMinutes));
+                text.Append(", ").Append(Translations.T("cars {0} ({1} electric)", h.Cars, h.ElectricCars));
                 DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
                 for (int i = 0; i < members.Length; i++)
                 {

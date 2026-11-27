@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Presentation.Tools;
 using UnityEngine.UIElements;
@@ -10,9 +11,10 @@ namespace OpenSkylines.UI
 {
     /// <summary>
     /// The legend of the land-use plan (L): every class with its colour on the
-    /// map. In the scenario editor (F9) the rows are brushes: click one, then
-    /// paint. In a game the plan changes only through politics, so the rows
-    /// are a key and nothing more.
+    /// map. The rows are brushes: click one, then paint. In the scenario editor
+    /// (F9) the plan changes as the brush moves; in a game a stroke is a
+    /// request that goes through politics where the ruleset says. Below the
+    /// rows: the brush size, undo (Ctrl+Z), and what came of the last request.
     /// </summary>
     public static class LandUseLegend
     {
@@ -20,6 +22,25 @@ namespace OpenSkylines.UI
         {
             var legend = new MapLegend(IconKind.LandUse, "Land-use plan", () => tool.Show(false));
             bool? editor = null;
+
+            legend.SetEntries(((LandUse[])Enum.GetValues(typeof(LandUse))).Select(use => new MapLegend.Entry
+            {
+                Colour = LandUsePlan.Colour(use),
+                Name = Name(use),
+                IsPicked = () => tool != null && tool.Brush == use,
+                Pick = () => tool.Pick(tool.Brush == use ? (LandUse?)null : use),
+            }));
+
+            var tools = Ui.Box("os-row", "os-mt-s");
+            tools.Add(Ui.IconButton(IconKind.Minus, "Smaller brush ([)", () => tool.ResizeBrush(false), "os-quiet"));
+            Label size = Ui.Raw(string.Empty, "os-legend-name", "os-grow");
+            tools.Add(size);
+            tools.Add(Ui.IconButton(IconKind.Plus, "Larger brush (])", () => tool.ResizeBrush(true), "os-quiet"));
+            Button undo = Ui.IconButton(IconKind.Restore, "Undo the last change (Ctrl+Z)", () => tool.Undo(), "os-quiet");
+            tools.Add(undo);
+            legend.Root.Add(tools);
+            Label status = Ui.Raw(string.Empty, "os-note", "os-legend-note");
+            legend.Root.Add(status);
 
             void Refresh()
             {
@@ -30,18 +51,16 @@ namespace OpenSkylines.UI
                 if (editor != GameSession.IsScenarioEditor)
                 {
                     editor = GameSession.IsScenarioEditor;
-                    legend.SetEntries(((LandUse[])Enum.GetValues(typeof(LandUse))).Select(use => new MapLegend.Entry
-                    {
-                        Colour = LandUsePlan.Colour(use),
-                        Name = Name(use),
-                        IsPicked = editor.Value ? () => tool.Brush == use : (Func<bool>)null,
-                        Pick = editor.Value ? () => tool.Pick(tool.Brush == use ? (LandUse?)null : use) : (Action)null,
-                    }));
                     legend.SetNote(editor.Value
                         ? Translations.T("Pick a class, then paint on the map; [ and ] change the brush size.")
-                        : Translations.T("What may be built where. In a game the plan changes only through politics."));
+                        : Translations.T("Pick a class and paint the change you want: each stroke is a proposal, decided as the ruleset says."));
                 }
 
+                size.text = DisplayUnits.Length(tool.Radius);
+                undo.SetEnabled(tool.CanUndo);
+                string said = tool.Status;
+                status.text = said != null ? Translations.T(said) : string.Empty;
+                status.SetShown(said != null);
                 legend.Refresh();
             }
 

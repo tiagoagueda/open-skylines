@@ -338,6 +338,7 @@ road_costs = {
   chargers = { ac7 = 3000, ac22 = 6000, dc50 = 35000, dc150 = 90000 },   -- per charge point
   upkeep = { trees = 0.04, utilities = 0.01, track = 0.03, wires = 0.03, chargers = 0.08 },   -- of the price, a year
   bulk_supply = { electricity = 0.10, water = 0.60, gas = 0.04 },   -- bought through outside connections: a kWh, a m³, a kWh
+  tariffs = { electricity = 0.20, electricity_standing = 6.0, water = 1.50, sewage = 1.20, gas = 0.08, heating = 0.10 },   -- what customers pay: a kWh, a month per connection, a m³, a m³ of water, a kWh, a kWh
   demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
   rework = 0.15,                       -- rebuilding with new lanes re-lays this share of the paving
 },
@@ -348,7 +349,12 @@ listed: concrete 70/0.8, calçada 90/2.5, gravel 12/1.5, dirt 4/1.0, pavers
 60/1.0, grass 8/0.6; classes: collector 70/1.2, arterial 80/1.4, rural
 50/1.0, footway 25/0.5, trunk 85/1.6). Within `refund_days` of building a road
 gives back `refund` of its price when removed; later it gives back
-`later_refund` and removal costs `cost`.
+`later_refund` and removal costs `cost`. `tariffs` are the utility bills
+households and firms pay each month for what they used (see ECONOMY.md,
+"Utility bills"); the city is paid for the networks it runs itself or
+through an intermunicipal company. Portugal: the regulated low-voltage
+tariff with 10 euros a month of contracted power, typical municipal water
+and sanitation tariffs, the regulated gas tariff.
 
 ### Public transport
 

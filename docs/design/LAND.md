@@ -61,9 +61,24 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   cells whose plan class the zone allows (`plan` in the ruleset). Both are
   category layers kept as sparse overrides, saved like the plan.
 - **Plan changes.** `ChangeLandUsePlanCommand` carries who makes it: the
-  scenario editor, or `PlanAuthority.Politics` in a game (the council vote
-  will issue it once politics exists). After a change, zoning the new plan
-  no longer allows is cleared there; standing buildings stay.
+  scenario editor, `PlanAuthority.Politics` (a decision already taken), or
+  `PlanAuthority.Player`, the land-use plan tool (L, `LandUseTool`, its
+  legend in the HUD, `UI/Hud/LandUseLegend.cs`). In the scenario editor the
+  player's change is the editor's and applies as the brush moves. In a game
+  a whole stroke is one request, checked against the issuer's office
+  (`planning.land_use_plan`) and put through politics as decision kind
+  `land_use_plan_change` (`PoliticalGate.LandUsePlanChange`): where the
+  ruleset wants a consultation or a vote it becomes a proposal, and its
+  approved copy changes the plan once enacted (kept in saved games while it
+  is open). With no politics running the change applies at once. After a
+  change, zoning the new plan no longer allows is cleared there; standing
+  buildings stay.
+- **Undo.** Each command keeps what the cells it changed were (`Before`);
+  Ctrl+Z or the legend's undo button sends `RestoreLandUsePlanCommand` with
+  the last stroke's cells, governed the same way (free in the editor,
+  through politics in a game). A stroke that was only proposed has nothing
+  to undo (withdraw the proposal instead), and zoning a change cleared does
+  not come back.
 - **Zone rules** come from the ruleset (`land_use_classes`): height, floor
   area ratio, site coverage, front, side and rear setbacks, plot sizes,
   shares of each use (minimum and maximum, so zones are not exclusive),

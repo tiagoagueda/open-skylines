@@ -101,6 +101,9 @@ namespace OpenSkylines.Simulation.People
                 PopulationStats s = Totals.Value;
                 s.Households++;
                 if (household.IsHomeless) s.Homeless++;
+                s.Cars += household.Cars;
+                s.ElectricCars += household.ElectricCars;
+                if (!household.IsHomeless && household.Cars == 0) s.CarFreeHouseholds++;
                 Incomes.Add(household.MonthlyIncomeCents);
                 Sums[2] += household.Satisfaction;
                 bool commutes = false;

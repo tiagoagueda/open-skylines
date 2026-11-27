@@ -1,7 +1,9 @@
-using System;
+using System.Collections.Generic;
+using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Zoning;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Roads;
 using OpenSkylines.Presentation.Terrain;
@@ -12,14 +14,29 @@ using UnityEngine.InputSystem;
 namespace OpenSkylines.Presentation.Tools
 {
     /// <summary>
-    /// Shows the land-use plan over the terrain (L); the HUD shows its legend
-    /// (<c>LandUseLegend</c>). In the scenario editor (F9) a class can be picked
-    /// from the legend and painted;
-    /// in a game the plan only changes through politics, which does not exist
-    /// yet, so painting is refused there.
+    /// Shows the land-use plan over the terrain (L) and paints it; the HUD shows
+    /// its legend, where a class is picked as the brush (UI/Hud/LandUseLegend.cs).
+    /// Painting goes through <see cref="ChangeLandUsePlanCommand"/>, so it is
+    /// permission-checked, kept with the map in saved games and replayed like
+    /// any command. In the scenario editor (F9) the plan changes as the brush
+    /// moves; in a game a whole stroke is one request, which goes through
+    /// politics where the ruleset says (decision kind <c>land_use_plan_change</c>)
+    /// and changes the plan once approved. Ctrl+Z (or the legend's undo) puts
+    /// back what the last stroke changed, through the same gate.
     /// </summary>
     public sealed class LandUseTool : MonoBehaviour
     {
+        /// <summary>Strokes that can be undone, at most.</summary>
+        public const int UndoDepth = 32;
+
+        /// <summary>Points in one stroke, at most (a game's stroke is one proposal).</summary>
+        const int MaxStrokePoints = 256;
+
+        sealed class Stroke
+        {
+            public readonly List<ChangeLandUsePlanCommand> Commands = new List<ChangeLandUsePlanCommand>();
+        }
+
         bool m_Shown;
         LandUse? m_Brush;
         float m_Radius = 60f;
@@ -28,7 +45,19 @@ namespace OpenSkylines.Presentation.Tools
         Mesh m_BrushMesh;
         readonly RoadMeshBuilder m_Builder = new RoadMeshBuilder();
         Material m_BrushMaterial;
-        static readonly LandUse[] s_Classes = (LandUse[])Enum.GetValues(typeof(LandUse));
+
+        // The stroke being painted: the scenario editor's commands so far, or a game's points waiting for the release.
+        Stroke m_Stroke;
+        readonly List<float3> m_StrokePoints = new List<float3>();
+        float2 m_LastDab = new float2(float.NaN);
+        bool m_StrokeInEditor;
+
+        readonly List<Stroke> m_Undo = new List<Stroke>();
+        TerrainMap m_UndoMap;
+
+        // The last request sent from a game or by undo, for the legend to say what came of it.
+        ChangeLandUsePlanCommand m_LastChange;
+        RestoreLandUsePlanCommand m_LastRestore;
 
         void Awake()
         {
@@ -56,17 +85,21 @@ namespace OpenSkylines.Presentation.Tools
 
         void OnToolActivated(object tool)
         {
-            if (tool != (object)this) m_Brush = null;
+            if (tool != (object)this) Pick(null);
         }
 
         public bool Shown => m_Shown;
 
-        /// <summary>The class being painted (scenario editor), or null.</summary>
+        /// <summary>The class being painted, or null.</summary>
         public LandUse? Brush => m_Brush;
+
+        /// <summary>The brush radius in metres.</summary>
+        public float Radius => m_Radius;
 
         /// <summary>Picks a class to paint, or none; picking makes this the active tool.</summary>
         public void Pick(LandUse? use)
         {
+            if (use != m_Brush) EndStroke(send: false);
             m_Brush = use;
             if (use != null) ToolCoordinator.Activate(this);
         }
@@ -76,7 +109,101 @@ namespace OpenSkylines.Presentation.Tools
             m_Shown = shown;
             TerrainRenderer.Overlay = shown && MapSession.HasMap ? MapSession.Current.LandUsePlan : null;
             TerrainRenderer.OverlayColours = v => LandUsePlan.Colour((LandUse)v);
-            if (!shown) m_Brush = null;
+            if (!shown) Pick(null);
+        }
+
+        /// <summary>Makes the brush larger or smaller ([ and ]).</summary>
+        public void ResizeBrush(bool larger) =>
+            m_Radius = larger ? math.min(PaintZoneCommand.MaxRadius, m_Radius * 1.25f) : math.max(16f, m_Radius / 1.25f);
+
+        /// <summary>Whether a stroke can be undone now (the last one has been applied).</summary>
+        public bool CanUndo => LastUndoable() >= 0;
+
+        /// <summary>
+        /// Puts back what the last stroke changed (Ctrl+Z). Goes through the same
+        /// gate as painting: free in the scenario editor, through politics in a
+        /// game where the ruleset says. Zoning the stroke cleared does not come back.
+        /// </summary>
+        public void Undo()
+        {
+            int index = LastUndoable();
+            if (index < 0)
+            {
+                return;
+            }
+
+            Stroke stroke = m_Undo[index];
+            m_Undo.RemoveAt(index);
+            List<PlanCell> cells = Restoring(stroke);
+            if (cells.Count == 0)
+            {
+                return;
+            }
+
+            m_LastChange = null;
+            m_LastRestore = new RestoreLandUsePlanCommand(cells, PlanAuthority.Player, GameSession.IsScenarioEditor);
+            CommandQueue.Enqueue(m_LastRestore);
+        }
+
+        /// <summary>
+        /// English for the legend about the last request sent from a game or by
+        /// undo: proposed to politics, or refused; null when there is nothing to say.
+        /// </summary>
+        public string Status
+        {
+            get
+            {
+                if (m_LastChange != null && m_LastChange.Applied && m_LastChange.CellsChanged <= 0) return m_LastChange.Reason;
+                if (m_LastRestore != null && m_LastRestore.Applied && m_LastRestore.CellsChanged <= 0) return m_LastRestore.Reason;
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The cells to put back to undo a stroke: what each was before the first
+        /// command of the stroke that changed it.
+        /// </summary>
+        static List<PlanCell> Restoring(Stroke stroke)
+        {
+            var seen = new HashSet<int2>();
+            var cells = new List<PlanCell>();
+            foreach (ChangeLandUsePlanCommand command in stroke.Commands)
+            {
+                foreach (PlanCell c in command.Before)
+                {
+                    if (seen.Add(c.Cell)) cells.Add(c);
+                }
+            }
+
+            return cells;
+        }
+
+        /// <summary>The newest stroke that can be undone, dropping strokes that changed nothing; -1 when none is ready.</summary>
+        int LastUndoable()
+        {
+            if (!MapSession.HasMap || MapSession.Current != m_UndoMap)
+            {
+                m_Undo.Clear();
+                m_UndoMap = MapSession.HasMap ? MapSession.Current : null;
+                return -1;
+            }
+
+            for (int i = m_Undo.Count - 1; i >= 0; i--)
+            {
+                bool ready = true, changed = false;
+                foreach (ChangeLandUsePlanCommand command in m_Undo[i].Commands)
+                {
+                    // Not applied with nothing left in the queue: refused (the office does not allow it).
+                    ready &= command.Applied || CommandQueue.PendingCount == 0;
+                    changed |= command.Before.Count > 0;
+                }
+
+                if (!ready) return -1;
+                if (changed) return i;
+                m_Undo.RemoveAt(i);
+            }
+
+            return -1;
         }
 
         void Update()
@@ -85,14 +212,21 @@ namespace OpenSkylines.Presentation.Tools
             Mouse mouse = Mouse.current;
             if (keyboard == null || mouse == null) return;
 
-            if (keyboard.lKey.wasPressedThisFrame) Show(!m_Shown);
+            if (keyboard.lKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard)) Show(!m_Shown);
             if (m_Shown && MapSession.HasMap && TerrainRenderer.Overlay != MapSession.Current.LandUsePlan) Show(true);
 
             m_HasHover = false;
-            if (!m_Shown || m_Brush == null || !MapSession.HasMap) return;
-            if (keyboard.escapeKey.wasPressedThisFrame) { m_Brush = null; return; }
-            if (keyboard.leftBracketKey.wasPressedThisFrame) m_Radius = math.max(16f, m_Radius / 1.25f);
-            if (keyboard.rightBracketKey.wasPressedThisFrame) m_Radius = math.min(1000f, m_Radius * 1.25f);
+            if (!m_Shown || !MapSession.HasMap) return;
+            if (keyboard.zKey.wasPressedThisFrame && keyboard.ctrlKey.isPressed) Undo();
+            if (m_Brush == null) return;
+            if (keyboard.escapeKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame) { Pick(null); return; }
+            if (keyboard.leftBracketKey.wasPressedThisFrame) ResizeBrush(false);
+            if (keyboard.rightBracketKey.wasPressedThisFrame) ResizeBrush(true);
+
+            if (!mouse.leftButton.isPressed)
+            {
+                EndStroke(send: true);
+            }
 
             Vector2 pointer = mouse.position.ReadValue();
             Camera camera = Camera.main;
@@ -101,54 +235,81 @@ namespace OpenSkylines.Presentation.Tools
             if (!MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out m_Hover)) return;
             m_HasHover = true;
 
-            if (mouse.leftButton.isPressed && GameSession.IsScenarioEditor)
+            if (mouse.leftButton.wasPressedThisFrame)
             {
-                // The plan belongs to the scenario, not to the simulation state, so
-                // the editor paints it directly rather than through a command.
-                MapSession.Current.LandUsePlan.Paint(m_Hover.xz, m_Radius, (byte)m_Brush.Value);
+                EndStroke(send: true);
+                m_Stroke = new Stroke();
+                m_StrokeInEditor = GameSession.IsScenarioEditor;
+                m_LastDab = new float2(float.NaN);
+            }
+
+            if (m_Stroke != null && mouse.leftButton.isPressed &&
+                (float.IsNaN(m_LastDab.x) || math.distance(m_LastDab, m_Hover.xz) > m_Radius * 0.3f))
+            {
+                m_LastDab = m_Hover.xz;
+                if (m_StrokeInEditor)
+                {
+                    // The scenario editor sees the plan change as the brush moves.
+                    var command = new ChangeLandUsePlanCommand(new[] { m_Hover.xz }, m_Radius, m_Brush.Value, PlanAuthority.Player, inScenarioEditor: true);
+                    m_Stroke.Commands.Add(command);
+                    CommandQueue.Enqueue(command);
+                }
+                else if (m_StrokePoints.Count < MaxStrokePoints)
+                {
+                    m_StrokePoints.Add(m_Hover);
+                }
             }
         }
 
-        void LateUpdate()
+        /// <summary>Finishes the stroke: a game's points become one request; the stroke goes on the undo stack.</summary>
+        void EndStroke(bool send)
         {
-            if (!m_HasHover) return;
-            m_Builder.Clear();
-            m_Builder.AddRing(m_Hover, m_Radius, math.max(1.5f, m_Radius * 0.03f), 0.6f);
-            m_Builder.ToMesh(m_BrushMesh);
-            Graphics.RenderMesh(new RenderParams(m_BrushMaterial), m_BrushMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
-        }
+            Stroke stroke = m_Stroke;
+            m_Stroke = null;
+            if (stroke == null)
+            {
+                m_StrokePoints.Clear();
+                return;
+            }
 
-        /// <summary>A bare legend for scenes without the game's HUD; the HUD draws its own (UI/Hud/LandUseLegend.cs).</summary>
-        void OnGUI()
-        {
-            if (!m_Shown || ToolCoordinator.GameUiShowsToolbar)
+            if (!m_StrokeInEditor && send && m_StrokePoints.Count > 0 && m_Brush != null)
+            {
+                var centres = new List<float2>(m_StrokePoints.Count);
+                foreach (float3 p in m_StrokePoints) centres.Add(p.xz);
+                var command = new ChangeLandUsePlanCommand(centres, m_Radius, m_Brush.Value, PlanAuthority.Player, inScenarioEditor: false);
+                stroke.Commands.Add(command);
+                m_LastRestore = null;
+                m_LastChange = command;
+                CommandQueue.Enqueue(command);
+            }
+
+            m_StrokePoints.Clear();
+            if (stroke.Commands.Count == 0)
             {
                 return;
             }
 
-            const float width = 220f;
-            float height = 100f + s_Classes.Length * 24f;
-            var panel = new Rect(Screen.width - width - 10f, 10f, width, height);
-            ToolCoordinator.SetPanel(this, panel);
-            GUILayout.BeginArea(panel, GUI.skin.box);
-            GUILayout.Label("Land-use plan (L to hide)");
-            foreach (LandUse use in s_Classes)
+            if (MapSession.HasMap && MapSession.Current != m_UndoMap)
             {
-                GUILayout.BeginHorizontal();
-                Color old = GUI.color;
-                GUI.color = LandUsePlan.Colour(use);
-                GUILayout.Box(GUIContent.none, GUILayout.Width(16f), GUILayout.Height(16f));
-                GUI.color = old;
-                bool on = GUILayout.Toggle(m_Brush == use, LandUsePlan.Label(use), GUI.skin.button);
-                if (on && m_Brush != use) { m_Brush = use; ToolCoordinator.Activate(this); }
-                else if (!on && m_Brush == use) m_Brush = null;
-                GUILayout.EndHorizontal();
+                m_Undo.Clear();
+                m_UndoMap = MapSession.Current;
             }
 
-            GUILayout.Label(GameSession.IsScenarioEditor
-                ? "Pick a class and paint; [ ] brush size."
-                : "In a game the plan changes only through politics (F9: scenario editor).");
-            GUILayout.EndArea();
+            m_Undo.Add(stroke);
+            if (m_Undo.Count > UndoDepth) m_Undo.RemoveAt(0);
+        }
+
+        void LateUpdate()
+        {
+            if (!m_HasHover && m_StrokePoints.Count == 0) return;
+            m_Builder.Clear();
+            float width = math.max(1.5f, m_Radius * 0.03f);
+            if (m_HasHover) m_Builder.AddRing(m_Hover, m_Radius, width, 0.6f);
+
+            // A game's stroke waiting for the release: where the request will be.
+            foreach (float3 p in m_StrokePoints) m_Builder.AddRing(p, m_Radius, width * 0.5f, 0.6f);
+            m_Builder.ToMesh(m_BrushMesh);
+            Graphics.RenderMesh(new RenderParams(m_BrushMaterial), m_BrushMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
         }
     }
 }

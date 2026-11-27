@@ -1,0 +1,306 @@
+using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.People;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Core.Zoning;
+using OpenSkylines.Simulation.Utilities;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// Inspects a building (issue #88): its zone and use, storeys, floor area
+    /// by use, homes and jobs, its building or demolition stage, the firm in
+    /// its premises and who works there, its utilities (an outage told from a
+    /// building never connected), broadband, the land-use plan where it
+    /// stands and what its surroundings do to the people in it.
+    /// Households are not matched to buildings yet: they live in stand-in
+    /// homes (<see cref="StubHousingMarket"/>), so the panel says so.
+    /// </summary>
+    public sealed class BuildingInspector : IInspector
+    {
+        public static readonly BuildingInspector Instance = new BuildingInspector();
+
+        /// <summary>A site just started is still something to click: at least this tall, metres.</summary>
+        const float MinPickHeight = 4f;
+
+        public bool TryPick(EntityManager em, Ray ray, float groundDistance, out InspectTarget target, out float distance)
+        {
+            target = default;
+            distance = float.MaxValue;
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<Building>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
+            Vector3 o = ray.origin, d = ray.direction;
+            Vector3 groundPoint = ray.GetPoint(groundDistance);
+            bool found = false;
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                Building b = buildings[i];
+                Rect2 f = b.Footprint;
+                float t = InspectMaths.RayBox(o.x, o.y, o.z, d.x, d.y, d.z, f.Centre.x, f.Centre.y, f.Forward.x, f.Forward.y,
+                    f.HalfSize.x, f.HalfSize.y, b.GroundLevel, b.GroundLevel + math.max(b.Height, MinPickHeight));
+
+                // Missed the walls (a low site seen from above): the footprint under the cursor still counts.
+                if (t == InspectMaths.Miss && f.Contains(new float2(groundPoint.x, groundPoint.z)))
+                {
+                    t = groundDistance;
+                }
+
+                if (!InspectMaths.InFrontOfGround(t, groundDistance) || t >= distance)
+                {
+                    continue;
+                }
+
+                distance = t;
+                target = new InspectTarget(entities[i]);
+                found = true;
+            }
+
+            return found;
+        }
+
+        public bool Exists(EntityManager em, in InspectTarget target) =>
+            em.Exists(target.Entity) && em.HasComponent<Building>(target.Entity);
+
+        public void Fill(EntityManager em, in InspectTarget target, InspectView view)
+        {
+            Entity e = target.Entity;
+            Building b = em.GetComponentData<Building>(e);
+            ZoneRules zone = ZoneCatalog.FromValue(b.Zone);
+            long now = CalendarNow(em);
+            var centre = new float3(b.Footprint.Centre.x, b.GroundLevel, b.Footprint.Centre.y);
+
+            string storeys = Translations.N(b.Floors, "{0} storey", "{0} storeys");
+            if (b.BasementLevels > 0)
+            {
+                storeys = Translations.T("{0}, {1} below ground", storeys, Translations.N(b.BasementLevels, "{0} level", "{0} levels"));
+            }
+
+            view.Title(UseIcon(b.MainUse), zone != null ? Translations.T(zone.Name) : Translations.T("Building"),
+                Translations.T("{0} · {1}", Translations.T(BuildingFacts.Use((int)b.MainUse)), storeys));
+
+            Stage(em, e, b, now, view);
+            Floors(b, view);
+            HomesAndJobs(em, e, b, view);
+            Services(em, e, view);
+            Surroundings(b, centre, view);
+        }
+
+        static void Stage(EntityManager em, Entity e, in Building b, long now, InspectView view)
+        {
+            if (em.HasComponent<UnderDemolition>(e))
+            {
+                UnderDemolition site = em.GetComponentData<UnderDemolition>(e);
+                float progress = site.Progress(now);
+                SiteLook look = SiteStages.Demolition(b.SiteShape, progress, site.StandingHeight);
+                view.Row(IconKind.Demolish, Translations.T("Being demolished: {0}, {1}", Translations.T(BuildingFacts.Demolition(look.Demolition)), DisplayUnits.Permille((int)(progress * 1000f))),
+                    Translations.T("Gone on {0}. Nobody lives or works in it meanwhile.", GameDates.Day(site.EndMs)), FactTone.Warning);
+            }
+            else if (em.HasComponent<UnderConstruction>(e))
+            {
+                UnderConstruction site = em.GetComponentData<UnderConstruction>(e);
+                float progress = site.Progress(now);
+                SiteLook look = SiteStages.Construction(b.SiteShape, progress);
+                view.Row(IconKind.Construction, Translations.T("Being built: {0}, {1}", Translations.T(BuildingFacts.Phase(look.Phase)), DisplayUnits.Permille((int)(progress * 1000f))),
+                    Translations.T("Finished on {0}", GameDates.Day(site.EndMs)), FactTone.Warning);
+            }
+        }
+
+        static void Floors(in Building b, InspectView view)
+        {
+            view.Section(IconKind.Building, Translations.T("Floor area: {0}", DisplayUnits.Area(b.FloorArea)));
+            for (int u = 0; u < ZoneRules.UseCount; u++)
+            {
+                float area = b.Area((BuildingUse)u);
+                if (area <= 0f) continue;
+                view.Row(UseIcon((BuildingUse)u), Translations.T("{0}: {1}", Translations.T(BuildingFacts.Use(u)), DisplayUnits.Area(area)));
+            }
+
+            if (b.BasementArea > 0f)
+            {
+                view.Row(IconKind.Underground, Translations.T("Below ground: {0}", DisplayUnits.Area(b.BasementArea)), Translations.T("Storage, plant rooms and parking"));
+            }
+
+            if (b.ParkingRequired > 0 || b.ParkingSurface > 0 || b.ParkingUnderground > 0)
+            {
+                view.Row(IconKind.SurfaceParking, Translations.T("Parking: {0} in the yard, {1} underground", b.ParkingSurface, b.ParkingUnderground),
+                    Translations.N(b.ParkingRequired, "The zone requires {0} space", "The zone requires {0} spaces"));
+            }
+
+            view.Row(IconKind.Ruler, Translations.T("{0} × {1}, {2} high", DisplayUnits.Length(b.Footprint.HalfSize.x * 2f), DisplayUnits.Length(b.Footprint.HalfSize.y * 2f), DisplayUnits.Height(b.Height)),
+                Translations.T("Footprint and height to the top of the roof"));
+        }
+
+        static void HomesAndJobs(EntityManager em, Entity e, in Building b, InspectView view)
+        {
+            if (b.Homes > 0)
+            {
+                view.Section(IconKind.Home, Translations.N(b.Homes, "{0} home", "{0} homes"));
+                view.Note(Translations.T("Who lives here is not known yet: households still live in stand-in homes that are not matched to buildings."));
+            }
+
+            if (b.Jobs <= 0 && !em.HasComponent<FirmSiteSlot>(e))
+            {
+                return;
+            }
+
+            view.Section(IconKind.Jobs, Translations.N(b.Jobs, "{0} job", "{0} jobs"));
+            if (!em.HasComponent<FirmSiteSlot>(e))
+            {
+                return;
+            }
+
+            FirmSiteSlot slot = em.GetComponentData<FirmSiteSlot>(e);
+            if (slot.FirmId < 0)
+            {
+                view.Row(IconKind.Vacant, em.HasComponent<UnderConstruction>(e) ? Translations.T("Premises open to firms once finished") : Translations.T("Premises vacant: no firm here yet"));
+                return;
+            }
+
+            Firm firm = FindFirm(slot.FirmId);
+            if (firm == null)
+            {
+                view.Row(IconKind.Briefcase, Translations.T("A firm uses the premises"));
+                return;
+            }
+
+            view.Row(IconKind.Briefcase, firm.Industry != null ? Translations.T(firm.Industry.Name) : Translations.T("Firm"),
+                firm.State == FirmState.Closed ? Translations.T("Closed") : Translations.T("Founded on {0}", GameDates.Day(firm.FoundedMs)),
+                firm.State == FirmState.Closed ? FactTone.Bad : FactTone.Normal);
+
+            int residents = 0, commuters = 0;
+            foreach (Employee employee in firm.Employees)
+            {
+                if (employee.HouseholdId >= 0) residents++;
+                else commuters++;
+            }
+
+            view.Row(IconKind.Work, Translations.T("{0} of {1} workers", firm.Workers, firm.TargetWorkers),
+                Translations.T("Who works here: {0} living in the city, {1} commuting in from outside", residents, commuters),
+                firm.Workers < firm.TargetWorkers ? FactTone.Warning : FactTone.Normal);
+
+            long profit = firm.LastMonth.Profit;
+            view.Row(IconKind.Money, Translations.T("Last month: {0} profit", DisplayUnits.Money(profit / 100.0)),
+                Translations.T("Sales {0}, wages {1}, rent {2}, taxes {3}", DisplayUnits.Money(firm.LastMonth.Revenue / 100.0),
+                    DisplayUnits.Money(firm.LastMonth.Wages / 100.0), DisplayUnits.Money(firm.LastMonth.Rent / 100.0), DisplayUnits.Money(firm.LastMonth.Taxes / 100.0)),
+                profit < 0 ? FactTone.Bad : FactTone.Normal);
+
+            string hindered = BuildingFacts.FirmHindrance(firm.Hindered);
+            if (hindered != null)
+            {
+                view.Row(IconKind.Warning, Translations.T(hindered), Translations.T("Doing {0} of its usual work", DisplayUnits.Permille(firm.WorkPermille)), FactTone.Warning);
+            }
+        }
+
+        static void Services(EntityManager em, Entity e, InspectView view)
+        {
+            view.Section(IconKind.Utilities, Translations.T("Utilities"));
+            if (!em.HasComponent<UtilityService>(e) || UtilityStatus.SolvedAtMs == 0)
+            {
+                view.Note(Translations.T("Not checked yet: the networks are worked out a moment after a building is placed."));
+                return;
+            }
+
+            UtilityService s = em.GetComponentData<UtilityService>(e);
+            HookupNetworks missing = em.HasComponent<UtilityHookup>(e) ? em.GetComponentData<UtilityHookup>(e).Missing : HookupNetworks.None;
+            view.Row(IconKind.Electric, BuildingFacts.Power(s.Power, (missing & HookupNetworks.Power) != 0), Translations.T("Electricity"));
+            view.Row(IconKind.Water, BuildingFacts.Water(s.Water, (missing & HookupNetworks.Water) != 0),
+                s.WaterPressureKpa > 0 ? Translations.T("Water, at {0} kPa", s.WaterPressureKpa) : Translations.T("Water"));
+            view.Row(IconKind.Sewage, BuildingFacts.Sewage(s.Sewage, (missing & HookupNetworks.Sewage) != 0), Translations.T("Sewage"));
+            view.Row(IconKind.DistrictHeat, BuildingFacts.Heating((int)s.HeatedBy, s.HeatCut), Translations.T("Heating"));
+            if (s.Gas != PowerService.NotConnected) view.Row(IconKind.Gas, BuildingFacts.Line(s.Gas), Translations.T("Gas"));
+            if (s.Heat != PowerService.NotConnected) view.Row(IconKind.DistrictHeat, BuildingFacts.Line(s.Heat), Translations.T("District heating"));
+
+            // Broadband and television.
+            TelecomTechnologySpec data = Telecom.SpecOf(s.Data);
+            if (data == null || s.DataKbps <= 0)
+            {
+                view.Row(IconKind.Fibre, Translations.T("No internet"), Translations.T("Broadband"), FactTone.Bad);
+            }
+            else
+            {
+                (double value, string format) = BuildingFacts.Speed(Telecom.Felt(s.Data, s.DataKbps));
+                long expected = UtilityStatus.Telecom.ExpectedKbps;
+                view.Row(IconKind.Fibre, Translations.T("{0}: {1}", Translations.T(data.Name), Translations.T(format, DisplayUnits.Number(value, "0.#"))),
+                    s.BroadbandShort
+                        ? Translations.T("Broadband slower than people expect this year ({0})", ExpectedText(expected))
+                        : Translations.T("Broadband at the busy hour"),
+                    s.BroadbandShort ? FactTone.Warning : FactTone.Good);
+            }
+
+            TelecomTechnologySpec tv = Telecom.SpecOf(s.Television);
+            view.Row(IconKind.Television, tv != null ? Translations.T(tv.Name) : Translations.T("No television"), Translations.T("Television"));
+            if (s.Copper != PowerService.NotConnected) view.Row(IconKind.Phone, BuildingFacts.Line(s.Copper), Translations.T("Telephone line"));
+        }
+
+        static string ExpectedText(long kbps)
+        {
+            (double value, string format) = BuildingFacts.Speed(kbps);
+            return Translations.T(format, DisplayUnits.Number(value, "0.#"));
+        }
+
+        static void Surroundings(in Building b, float3 centre, InspectView view)
+        {
+            view.Section(IconKind.Environment, Translations.T("Surroundings"));
+            if (MapSession.HasMap)
+            {
+                var use = (LandUse)MapSession.Current.LandUsePlan.At(new float2(centre.x, centre.z));
+                view.Row(IconKind.LandUse, Translations.T("Land-use plan: {0}", LandUseLegend.Name(use)), Translations.T("What the plan allows where it stands"));
+            }
+
+            view.Row(IconKind.Opinion, Translations.T("Quality of life: {0} of 100", CityMarkets.Life.QualityOfLife(centre)),
+                Translations.T("Services, pollution, noise, safety and parks around it, as the people living here feel them"));
+            view.Row(IconKind.Health, Translations.T("Healthcare: {0} of 100", CityMarkets.Life.HealthcareAccess(centre)),
+                Translations.T("How good and how close healthcare is"));
+
+            HomeHazards hazards = CityMarkets.Hazards.At(centre);
+            if (hazards.QualityPenalty > 0 || hazards.HealthPenalty > 0 || hazards.LandValuePermille < 1000)
+            {
+                view.Row(IconKind.Sewage, Translations.T("Sewage and floods nearby: worth {0}", DisplayUnits.Permille(hazards.LandValuePermille)),
+                    Translations.T("Quality of life {0} points lower and health {1} points lower than in clean, dry streets", hazards.QualityPenalty, hazards.HealthPenalty),
+                    FactTone.Bad);
+            }
+
+            view.Note(Translations.T("Noise and air pollution are not simulated yet."));
+        }
+
+        static Firm FindFirm(int firmId)
+        {
+            EconomyWorld economy = EconomySession.Current;
+            if (economy == null)
+            {
+                return null;
+            }
+
+            foreach (Firm f in economy.Firms)
+            {
+                if (f.Id == firmId) return f;
+            }
+
+            return null;
+        }
+
+        static long CalendarNow(EntityManager em)
+        {
+            using EntityQuery query = em.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+        }
+
+        static IconKind UseIcon(BuildingUse use) => use switch
+        {
+            BuildingUse.Housing => IconKind.Flats,
+            BuildingUse.Shops => IconKind.Shop,
+            BuildingUse.Offices => IconKind.Briefcase,
+            BuildingUse.Industry => IconKind.Factory,
+            _ => IconKind.Farm,
+        };
+    }
+}

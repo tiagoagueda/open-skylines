@@ -71,8 +71,9 @@ namespace OpenSkylines.UI
             }
 
             Keyboard keyboard = ToolCoordinator.TextInputActive ? null : Keyboard.current;
-            if (keyboard != null && keyboard.zKey.wasPressedThisFrame)
+            if (ToolCoordinator.PlainKeys(keyboard) && keyboard.zKey.wasPressedThisFrame)
             {
+                // Ctrl+Z is undo (the land-use plan tool), not zoning.
                 string zone = m_LastZone ?? ZoneCatalog.Zones.FirstOrDefault(z => z.AllowsBuildings)?.Id;
                 if (zone != null) m_Tool.Toggle(ZoningTool.Mode.Paint, zone);
             }

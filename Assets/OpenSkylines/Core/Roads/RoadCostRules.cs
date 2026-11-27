@@ -197,6 +197,19 @@ namespace OpenSkylines.Core.Roads
         public long BulkGasCentsPerKwh = 4;
 
         /// <summary>
+        /// What customers pay for the utilities (<see cref="Utilities.UtilityTariffs"/>):
+        /// electricity a kWh and a standing charge a month for each
+        /// connection, water a m³, sewage a m³ of the water let into a sewer,
+        /// gas and district heat a kWh. The ruleset's <c>road_costs.tariffs</c>.
+        /// </summary>
+        public long TariffElectricityCentsPerKwh = 20;
+        public long TariffElectricityStandingCents = 600;
+        public long TariffWaterCentsPerM3 = 150;
+        public long TariffSewageCentsPerM3 = 120;
+        public long TariffGasCentsPerKwh = 8;
+        public long TariffHeatingCentsPerKwh = 10;
+
+        /// <summary>
         /// Demolition: within <see cref="RefundDays"/> of being built a road
         /// gives back <see cref="RecentRefundBp"/> of its price (a mistake undone);
         /// later it gives back <see cref="LaterRefundBp"/> and removing it costs

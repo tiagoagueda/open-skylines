@@ -428,8 +428,12 @@ namespace OpenSkylines.UI
                         m.Total, Percent(m.ShareBp(TripMode.Walk)), Percent(m.ShareBp(TripMode.Bike)), Percent(m.ShareBp(TripMode.Car)), Percent(m.ShareBp(TripMode.PublicTransport)))).Append('\n');
                     sb.Append(Translations.T("{0} trips found no public transport journey · {1} riders gave up or were stranded · {2} riding now",
                         m.NoTransitJourney, m.GaveUp, World.GetExistingSystemManaged<TransitDemandSystem>()?.Riding ?? 0)).Append('\n');
-                    FareRules f = TransitRules.Current.Fares;
+                    FareRules f = FareState.Effective(Em, TransitRules.Current.Fares);
                     sb.Append(Translations.T("Fares: single {0}, monthly pass {1}, {2} minutes to change", MunicipalBudget.Money(f.SingleFor(0)), MunicipalBudget.Money(f.MonthlyPassCents), f.TransferMinutes));
+                    if (f.Zones != null)
+                    {
+                        sb.Append('\n').Append(Translations.T("{0} fare zones, {1} more for each zone beyond the first", f.Zones.Count, MunicipalBudget.Money(f.PerZoneCents)));
+                    }
                     return sb.ToString();
                 }
 

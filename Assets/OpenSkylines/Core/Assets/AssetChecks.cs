@@ -119,6 +119,7 @@ namespace OpenSkylines.Core.Assets
             CheckVehicle(asset, Add);
             CheckTransport(asset, Add);
             CheckLandmark(asset, Add);
+            CheckDates(asset, Add);
 
             // The model itself.
             if (model == null)
@@ -613,6 +614,14 @@ namespace OpenSkylines.Core.Assets
                 {
                     add(CheckSeverity.Warning, "broadcast", T("A range of {0} km is beyond the radio horizon ({1} km), even from a hilltop.", s.RangeKm.ToString("#,0", Translations.Culture), horizon.ToString("#,0", Translations.Culture)));
                 }
+            }
+        }
+
+        static void CheckDates(AssetDefinition asset, Action<CheckSeverity, string, string> add)
+        {
+            if (asset.Available.HasValue && asset.Discontinued.HasValue && AssetDate.CompareShared(asset.Discontinued.Value, asset.Available.Value) < 0)
+            {
+                add(CheckSeverity.Warning, "dates", T("It is discontinued ({0}) before it is available ({1}).", asset.Discontinued.Value.ToString(), asset.Available.Value.ToString()));
             }
         }
 

@@ -138,7 +138,16 @@ namespace OpenSkylines.Simulation.Traffic
         public int EndLane { get; internal set; }
         public float EndDistance { get; internal set; }
         public ulong DepartTick { get; internal set; }
+
+        /// <summary>When it first set off: a retry after a gridlock keeps it, so the trip's time counts the wait.</summary>
         public ulong SpawnTick { get; internal set; }
+
+        /// <summary>
+        /// Times it was taken off in a gridlock and queued to go again from where it was
+        /// (<see cref="OpenSkylines.Core.Traffic.GridlockLog"/>). While it waits it is pending,
+        /// not finished: <see cref="TrafficSim.TripEnded"/> is raised once, with the trip's real end.
+        /// </summary>
+        public int GridlockRetries { get; internal set; }
 
         /// <summary>The turn the agent asked for, or -1.</summary>
         public int RequestedTurn { get; internal set; } = -1;

@@ -184,6 +184,74 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void APlayersLandUsePlanStrokeIsProposedAndItsApprovedCopyChangesThePlan()
+        {
+            using var world = new World("Politics test world");
+            EntityManager em = world.EntityManager;
+            Entity clock = em.CreateEntity(typeof(SimClock));
+            em.SetComponentData(clock, SimClock.Create(42, Start));
+            var map = new Core.Terrain.TerrainMap(Core.Terrain.MapDefinition.Create(2048f, 2048f, 8f), new Core.Terrain.FlatHeightSource(10f));
+            Core.Terrain.MapSession.Open(map, "Plan");
+            try
+            {
+                var rules = new SimpleRules();
+                rules.Approvals[Decisions.LandUsePlanChange] = new ApprovalRule { By = Approver.Body, BodyId = "assembly", ConsultationDays = 30 };
+                PoliticsWorld w = new PoliticsWorld(rules, Voters(400), 42, Start);
+                w.StepDay(Start);
+                PoliticsSession.Use(w);
+                var stroke = new[] { new Unity.Mathematics.float2(0f, 0f), new Unity.Mathematics.float2(50f, 0f) };
+
+                var paint = new ChangeLandUsePlanCommand(stroke, 40f, Core.Terrain.Layers.LandUse.IndustrialHeavy, Core.Zoning.PlanAuthority.Player, false);
+                paint.Apply(em, 1);
+                Assert.That(paint.Proposed, Is.True);
+                Assert.That(paint.CellsChanged, Is.EqualTo(0));
+                Assert.That(paint.Before, Is.Empty);
+                Assert.That((Core.Terrain.Layers.LandUse)map.LandUsePlan.At(Unity.Mathematics.float2.zero), Is.EqualTo(Core.Terrain.Layers.LandUse.Unplanned));
+                Proposal p = w.Proposals.Single();
+                Assert.That(p.Kind, Is.EqualTo(Decisions.LandUsePlanChange));
+                Assert.That(p.Stage, Is.EqualTo(ProposalStage.Consultation));
+                Assert.That(p.Contested, Is.True, "heavy industry next door is always contested");
+
+                // Enacted: politics hands back the approved copy, which changes the plan.
+                var approved = (ChangeLandUsePlanCommand)p.Payload;
+                Assert.That(approved.Authority, Is.EqualTo(Core.Zoning.PlanAuthority.Politics));
+                Assert.That(approved.Centres, Is.EqualTo(stroke));
+                approved.Apply(em, 2);
+                Assert.That(approved.CellsChanged, Is.GreaterThan(0));
+                Assert.That((Core.Terrain.Layers.LandUse)map.LandUsePlan.At(new Unity.Mathematics.float2(50f, 0f)), Is.EqualTo(Core.Terrain.Layers.LandUse.IndustrialHeavy));
+
+                // The approved copy survives a save while the proposal is open.
+                var bytes = new MemoryStream();
+                approved.WritePayload(new BinaryWriter(bytes));
+                bytes.Position = 0;
+                object read = ProposalPayloads.Reader(approved.PayloadId)(new BinaryReader(bytes));
+                Assert.That(read, Is.InstanceOf<ChangeLandUsePlanCommand>());
+                Assert.That(((ChangeLandUsePlanCommand)read).Centres, Is.EqualTo(stroke));
+                Assert.That(((ChangeLandUsePlanCommand)read).Use, Is.EqualTo(Core.Terrain.Layers.LandUse.IndustrialHeavy));
+
+                // Undo in the scenario editor puts it back at once, with no proposal.
+                var undo = new RestoreLandUsePlanCommand(approved.Before, Core.Zoning.PlanAuthority.Player, inScenarioEditor: true);
+                undo.Apply(em, 3);
+                Assert.That(undo.Proposed, Is.False);
+                Assert.That(undo.CellsChanged, Is.EqualTo(approved.CellsChanged));
+                Assert.That((Core.Terrain.Layers.LandUse)map.LandUsePlan.At(new Unity.Mathematics.float2(50f, 0f)), Is.EqualTo(Core.Terrain.Layers.LandUse.Unplanned));
+                Assert.That(w.Proposals.Count, Is.EqualTo(1));
+
+                // Without politics running (no ruleset), a game's stroke is carried out at once.
+                PoliticsSession.Reset();
+                var free = new ChangeLandUsePlanCommand(stroke, 40f, Core.Terrain.Layers.LandUse.Park, Core.Zoning.PlanAuthority.Player, false);
+                free.Apply(em, 4);
+                Assert.That(free.Proposed, Is.False);
+                Assert.That(free.CellsChanged, Is.GreaterThan(0));
+                Assert.That(free.Before.Count, Is.EqualTo(free.CellsChanged));
+            }
+            finally
+            {
+                Core.Terrain.MapSession.Close();
+            }
+        }
+
+        [Test]
         public void ThePlayersCommandsReachPolitics()
         {
             using var world = new World("Politics test world");

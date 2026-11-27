@@ -149,6 +149,61 @@ namespace OpenSkylines.Core.Politics
         }
 
         /// <summary>
+        /// New budget shares per department (decision kind <c>budget</c>), in
+        /// basis points in <see cref="Departments.All"/> order; <paramref name="nowShares"/>
+        /// null when the budget is not shared out yet. Effect: the shares as
+        /// <see cref="Departments.Format"/> writes them, and their sum.
+        /// </summary>
+        public static ProposalRequest BudgetShares(int sponsor, IReadOnlyList<int> nowShares, IReadOnlyList<int> shares, object payload)
+        {
+            int Delta(int d) => nowShares == null ? 0 : shares[d] - nowShares[d];
+            long total = 0;
+            foreach (int s in shares) total += s;
+            var city = new int[Topics.Count];
+            // More for transport shortens commutes; less for the departments altogether is felt in the services.
+            city[(int)Topic.Commute] = Math.Max(-1_000, Math.Min(1_000, Delta(Departments.IndexOf(Departments.Transport)) / 2));
+            int moreOrLess = 0;
+            for (int d = 0; d < shares.Count; d++) moreOrLess += Delta(d);
+            city[(int)Topic.Services] = Math.Max(-1_000, Math.Min(1_000, moreOrLess / 2));
+            string P(int d) => MunicipalBudget.SharePercent(d < shares.Count ? shares[d] : 0);
+            return new ProposalRequest
+            {
+                Kind = Decisions.Budget,
+                Title = "Budget shares: roads {0}, transport {1}, utilities {2}, services {3}",
+                TitleArgs = new object[] { P(0), P(1), P(2), P(3) },
+                SponsorParty = sponsor,
+                Stance = new Ideology(moreOrLess > 0 ? -20 : moreOrLess < 0 ? 20 : 0, 0, 0, 0),
+                CityImpactBp = city,
+                Effect = new ProposalEffect { Kind = Decisions.Budget, Target = Departments.Format(shares), Value = total },
+                Payload = payload,
+            };
+        }
+
+        /// <summary>
+        /// New public transport fares (decision kind <c>fees</c>, as municipal
+        /// fees are): the single ticket and the monthly pass. It has no
+        /// <see cref="ProposalRequest.Effect"/>: the fares and zones are only in
+        /// <paramref name="payload"/> (the player's command, kept by saved games).
+        /// </summary>
+        public static ProposalRequest TransitFares(int sponsor, long nowSingleCents, long singleCents, long passCents, object payload)
+        {
+            bool raise = singleCents > nowSingleCents;
+            var city = new int[Topics.Count];
+            city[(int)Topic.Commute] = raise ? -600 : 600;
+            city[(int)Topic.Services] = raise ? 300 : -300;
+            return new ProposalRequest
+            {
+                Kind = Decisions.Fees,
+                Title = "Set public transport fares: a single ticket {0}, a monthly pass {1}",
+                TitleArgs = new object[] { MunicipalBudget.Money(singleCents), MunicipalBudget.Money(passCents) },
+                SponsorParty = sponsor,
+                Stance = new Ideology(raise ? -30 : 30, 0, 0, 0),
+                CityImpactBp = city,
+                Payload = payload,
+            };
+        }
+
+        /// <summary>
         /// A new transit line from a depot. It has no <see cref="ProposalRequest.Effect"/>:
         /// the line is only in <paramref name="payload"/>, which saved games keep
         /// when it is an <see cref="IProposalPayload"/> (the player's command is).
@@ -168,6 +223,37 @@ namespace OpenSkylines.Core.Politics
                 SponsorParty = sponsor,
                 Stance = new Ideology(-10, 30, 20, 0),
                 CityImpactBp = city,
+                Payload = payload,
+            };
+        }
+
+        /// <summary>
+        /// A change to the land-use plan over an area (decision kind
+        /// <c>land_use_plan_change</c>; courts can hear a challenge). The new
+        /// class is English (<paramref name="useEnglish"/>, translated when shown),
+        /// or null when the change puts back what was there (an undo). It has no
+        /// <see cref="ProposalRequest.Effect"/>: the cells are only in
+        /// <paramref name="payload"/> (the player's command, kept by saved games).
+        /// The caller says where it pushes the town and what it does for the
+        /// town and its neighbours.
+        /// </summary>
+        public static ProposalRequest LandUsePlanChange(int sponsor, string useEnglish, double hectares, MapPoint location, int radiusM,
+            Ideology stance, int[] cityImpactBp, int[] localImpactBp, bool contested, object payload)
+        {
+            double area = Math.Round(Math.Max(hectares, 0.1), 1);
+            return new ProposalRequest
+            {
+                Kind = Decisions.LandUsePlanChange,
+                Title = useEnglish != null ? "Change {1} ha of the land-use plan to {0}" : "Put back {1} ha of the land-use plan as it was",
+                TitleArgs = new object[] { new LocalText(useEnglish ?? string.Empty), area },
+                HasLocation = true,
+                Location = location,
+                RadiusM = radiusM,
+                SponsorParty = sponsor,
+                Stance = stance,
+                CityImpactBp = cityImpactBp ?? new int[Topics.Count],
+                LocalImpactBp = localImpactBp ?? new int[Topics.Count],
+                Contested = contested,
                 Payload = payload,
             };
         }

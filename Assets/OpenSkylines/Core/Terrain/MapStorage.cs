@@ -184,15 +184,64 @@ namespace OpenSkylines.Core.Terrain
 
             /// <summary>Free text: where the elevation data came from, its licence and attribution.</summary>
             public string Attribution;
+
+            /// <summary>IANA time zone of the place ("Europe/Lisbon"); empty in older maps, which use their place's.</summary>
+            public string TimeZone;
+
+            /// <summary>The station climate a generated map was made with ("Porto"); empty for the default.</summary>
+            public string Climate;
         }
 
         public static string DefaultMapsFolder => Path.Combine(Application.persistentDataPath, "Maps");
 
-        /// <summary>Saves an invented map: just its definition and generator settings.</summary>
-        public static void WriteProcedural(string folder, string name, MapDefinition definition, ProceduralSettings settings)
+        /// <summary>
+        /// Saves an invented map: just its definition and generator settings,
+        /// and its chosen station climate (map.json names it; climate.json
+        /// holds its normals) when it has one.
+        /// </summary>
+        public static void WriteProcedural(string folder, string name, MapDefinition definition, ProceduralSettings settings,
+            string climateName = null)
         {
             Directory.CreateDirectory(folder);
-            WriteMapFile(folder, new MapFile { Name = name, Definition = definition, Source = "procedural", Procedural = settings });
+            Sky.Climate climate = string.IsNullOrEmpty(climateName) ? null : Sky.ClimateCatalog.Named(climateName);
+            WriteMapFile(folder, new MapFile
+            {
+                Name = name, Definition = definition, Source = "procedural", Procedural = settings,
+                TimeZone = PlaceTimeZone(definition), Climate = climate != null ? climate.Name : null,
+            });
+            if (climate != null)
+            {
+                WriteClimate(folder, climate, "Chosen when the map was made: station " + climate.Name);
+            }
+        }
+
+        /// <summary>The zone map.json records: the place's for real maps, Lisbon's for invented ones (they sit in Lisbon).</summary>
+        static string PlaceTimeZone(in MapDefinition definition) =>
+            definition.IsGeographic ? Sky.TimeZones.IdForPlace(definition.CentreLatitude, definition.CentreLongitude) : Sky.TimeZones.DefaultId;
+
+        /// <summary>Writes a map folder's climate.json.</summary>
+        public static void WriteClimate(string folder, Sky.Climate climate, string source = null)
+        {
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, Sky.ClimateFile.FileName), Sky.ClimateFile.Write(climate, source));
+        }
+
+        /// <summary>A map folder's own climate; null when it has no climate.json or one this version cannot use (the stations are used then).</summary>
+        public static Sky.Climate ReadClimate(string folder)
+        {
+            string path = folder != null ? Path.Combine(folder, Sky.ClimateFile.FileName) : null;
+            if (path == null || !File.Exists(path))
+            {
+                return null;
+            }
+
+            Sky.Climate climate = Sky.ClimateFile.Read(File.ReadAllText(path), out string error);
+            if (climate == null)
+            {
+                Debug.LogWarning($"OpenSkylines: {path} is not used ({error}); the climate comes from the stations.");
+            }
+
+            return climate;
         }
 
         /// <summary>
@@ -240,7 +289,18 @@ namespace OpenSkylines.Core.Terrain
                 }
             }
 
-            WriteMapFile(folder, new MapFile { Name = name, Definition = definition, Source = "tiles", Attribution = attribution });
+            WriteMapFile(folder, new MapFile
+            {
+                Name = name, Definition = definition, Source = "tiles", Attribution = attribution,
+                TimeZone = PlaceTimeZone(definition),
+            });
+
+            // A real place keeps its climate with it: the nearest station's normals, or the generic ones for its latitude.
+            if (definition.IsGeographic)
+            {
+                Sky.Climate climate = Sky.ClimateCatalog.ForPlace(definition.CentreLatitude, definition.CentreLongitude, out string climateSource);
+                WriteClimate(folder, climate, climateSource);
+            }
         }
 
         /// <summary>Opens a map folder.</summary>
@@ -254,7 +314,8 @@ namespace OpenSkylines.Core.Terrain
         /// </summary>
         public static string Describe(TerrainMap map, string name)
         {
-            var file = new MapFile { Name = name, Definition = map.Definition };
+            // Keeps the zone and chosen climate, so a save rebuilds the same sky; a climate edited into a folder needs the folder.
+            var file = new MapFile { Name = name, Definition = map.Definition, TimeZone = map.TimeZoneId, Climate = map.ClimateName };
             switch (map.Source)
             {
                 case ProceduralHeightSource procedural:
@@ -304,9 +365,14 @@ namespace OpenSkylines.Core.Terrain
             IWaterSource water = folder != null && Directory.Exists(Path.Combine(folder, WaterFolder))
                 ? new TileFileWaterSource(folder)
                 : null;
-            var map = new TerrainMap(file.Definition, source, water);
+            var map = new TerrainMap(file.Definition, source, water)
+            {
+                TimeZoneId = string.IsNullOrEmpty(file.TimeZone) ? null : file.TimeZone,
+                ClimateName = string.IsNullOrEmpty(file.Climate) ? null : file.Climate,
+            };
             if (folder != null)
             {
+                map.Climate = ReadClimate(folder);
                 map.WaterLines = ReadWaterLines(folder);
                 LoadCategoryLayers(folder, map);
             }

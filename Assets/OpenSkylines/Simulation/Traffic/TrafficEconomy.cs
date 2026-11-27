@@ -636,20 +636,40 @@ namespace OpenSkylines.Simulation.Traffic
         }
     }
 
+    /// <summary>A road leaving the map as the economy sees it, with the road it is (for the map).</summary>
+    public struct RoadLinkInfo
+    {
+        /// <summary>The economy's link id (<see cref="ExternalLinkView.Id"/>).</summary>
+        public int Id;
+        public MapPoint Position;
+        public OpenSkylines.Core.Roads.Lanes.RoadClass Class;
+
+        /// <summary>Driving lanes coming into the map and leaving it.</summary>
+        public int LanesIn;
+        public int LanesOut;
+
+        public long CapacityKgPerDay;
+        public int CommutersPerDay;
+    }
+
     /// <summary>
     /// Where roads leave the map, for the economy's external trade: every road
-    /// node within <see cref="EdgeMetres"/> of the map edge is a link to the
-    /// outside world (region 0). Capacity is a placeholder until links have
-    /// road classes: a two-lane road's daily truck capacity.
+    /// node within <see cref="EdgeMetres"/> of the map edge with a road that has
+    /// driving lanes is a link to the outside world (region 0). What it carries
+    /// comes from that road's class and lanes (<see cref="RoadLinkCapacity"/>):
+    /// freight a day both ways over all its driving lanes, in-commuters over the
+    /// lanes coming in. Where several roads meet at the node, the one that
+    /// carries most counts. Railway and tram-only track are not road links.
     /// </summary>
     public sealed class RoadExternalConnections : IExternalConnections
     {
         public const float EdgeMetres = 40f;
 
-        /// <summary>About 4 000 trucks of 10 t a day each way on a two-lane road.</summary>
-        public const long DefaultCapacityKgPerDay = 40_000_000;
-
         readonly Unity.Entities.World m_World;
+        readonly List<RoadLinkInfo> m_Links = new();
+
+        /// <summary>The links as the economy last read them, in id order (for the map).</summary>
+        public IReadOnlyList<RoadLinkInfo> Links => m_Links;
 
         public RoadExternalConnections(Unity.Entities.World world)
         {
@@ -692,32 +712,98 @@ namespace OpenSkylines.Simulation.Traffic
                 max = new float2(SimConstants.MapHalfSize);
             }
 
-            using var query = m_World.EntityManager.CreateEntityQuery(typeof(OpenSkylines.Core.Roads.RoadNode));
+            Unity.Entities.EntityManager em = m_World.EntityManager;
+            using var query = em.CreateEntityQuery(typeof(OpenSkylines.Core.Roads.RoadNode));
+            using var entities = query.ToEntityArray(Unity.Collections.Allocator.Temp);
             using var nodes = query.ToComponentDataArray<OpenSkylines.Core.Roads.RoadNode>(Unity.Collections.Allocator.Temp);
-            var points = new List<MapPoint>();
-            foreach (OpenSkylines.Core.Roads.RoadNode node in nodes)
+            var found = new List<RoadLinkInfo>();
+            for (int i = 0; i < nodes.Length; i++)
             {
-                float2 p = node.Position.xz;
+                float2 p = nodes[i].Position.xz;
                 float edge = math.cmin(new float4(p - min, max - p));
-                if (edge <= EdgeMetres)
+                if (edge <= EdgeMetres && TryRoadAt(em, entities[i], out RoadLinkInfo link))
                 {
-                    points.Add(new MapPoint((int)math.round(p.x), (int)math.round(p.y)));
+                    link.Position = new MapPoint((int)math.round(p.x), (int)math.round(p.y));
+                    found.Add(link);
                 }
             }
 
-            // Entity order isn't stable across edits; position order is.
-            points.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Z.CompareTo(b.Z));
-            for (int i = 0; i < points.Count; i++)
+            // Entity order isn't stable across edits; position order is (then the road, for two nodes on one point).
+            found.Sort((a, b) =>
+                a.Position.X != b.Position.X ? a.Position.X.CompareTo(b.Position.X)
+                : a.Position.Z != b.Position.Z ? a.Position.Z.CompareTo(b.Position.Z)
+                : a.Class != b.Class ? a.Class.CompareTo(b.Class)
+                : a.LanesIn != b.LanesIn ? a.LanesIn.CompareTo(b.LanesIn)
+                : a.LanesOut.CompareTo(b.LanesOut));
+            m_Links.Clear();
+            for (int i = 0; i < found.Count; i++)
             {
-                into.Add(new ExternalLinkView
-                {
-                    Id = i,
-                    Mode = TransportMode.Road,
-                    Position = points[i],
-                    RegionId = 0,
-                    CapacityKgPerDay = DefaultCapacityKgPerDay,
-                });
+                RoadLinkInfo link = found[i];
+                var view = new ExternalLinkView { Id = i, Mode = TransportMode.Road, Position = link.Position, RegionId = 0 };
+                RoadLinkCapacity.Apply(ref view, link.Class, link.LanesIn, link.LanesOut);
+                link.Id = i;
+                link.CapacityKgPerDay = view.CapacityKgPerDay;
+                link.CommutersPerDay = view.CommutersPerDay;
+                m_Links.Add(link);
+                into.Add(view);
             }
+        }
+
+        /// <summary>
+        /// The road at a node that carries most freight (then most commuters): its class and
+        /// its driving lanes coming in from the node and going out to it. False when no road
+        /// with driving lanes meets the node (only railway or tram track, or footways).
+        /// </summary>
+        static bool TryRoadAt(Unity.Entities.EntityManager em, Unity.Entities.Entity node, out RoadLinkInfo link)
+        {
+            link = default;
+            if (!em.HasBuffer<OpenSkylines.Core.Roads.NodeSegment>(node))
+            {
+                return false;
+            }
+
+            using var segments = em.GetBuffer<OpenSkylines.Core.Roads.NodeSegment>(node, isReadOnly: true).ToNativeArray(Unity.Collections.Allocator.Temp);
+            bool any = false;
+            long bestKg = 0;
+            int bestCommuters = int.MinValue;
+            foreach (OpenSkylines.Core.Roads.NodeSegment s in segments)
+            {
+                if (!em.HasComponent<OpenSkylines.Core.Roads.RoadSegment>(s.Segment))
+                {
+                    continue;
+                }
+
+                OpenSkylines.Core.Roads.RoadSegment segment = em.GetComponentData<OpenSkylines.Core.Roads.RoadSegment>(s.Segment);
+                OpenSkylines.Core.Roads.Lanes.CrossSection section = OpenSkylines.Core.Roads.SegmentCrossSection.Read(em, s.Segment);
+                if (section.Network != OpenSkylines.Core.Roads.Lanes.TrackNetwork.Road)
+                {
+                    continue;
+                }
+
+                int forward = section.Count(OpenSkylines.Core.Roads.Lanes.LaneType.Driving, OpenSkylines.Core.Roads.Lanes.LaneDirection.Forward);
+                int backward = section.Count(OpenSkylines.Core.Roads.Lanes.LaneType.Driving, OpenSkylines.Core.Roads.Lanes.LaneDirection.Backward);
+
+                // Forward lanes run from the segment's Start to its End: away from the edge when it starts here.
+                bool startsHere = segment.Start == node;
+                int lanesIn = startsHere ? forward : backward;
+                int lanesOut = startsHere ? backward : forward;
+                long kg = RoadLinkCapacity.FreightKgPerDay(section.Class, lanesIn + lanesOut);
+                if (kg <= 0)
+                {
+                    continue;
+                }
+
+                int commuters = RoadLinkCapacity.CommutersPerDay(section.Class, lanesIn);
+                if (!any || kg > bestKg || (kg == bestKg && commuters > bestCommuters))
+                {
+                    any = true;
+                    bestKg = kg;
+                    bestCommuters = commuters;
+                    link = new RoadLinkInfo { Class = section.Class, LanesIn = lanesIn, LanesOut = lanesOut };
+                }
+            }
+
+            return any;
         }
     }
 }

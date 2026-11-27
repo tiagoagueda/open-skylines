@@ -88,6 +88,7 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             TransitRules rules = TransitRules.Current;
+            FareRules fares = FaresInForce(rules);
             JourneyPlanner planner = buses != null && buses.Lines.Count > 0 ? new JourneyPlanner(buses.Graph) : null;
             TrafficTravelTimes driving = World.GetExistingSystemManaged<TrafficSystem>()?.TravelTimes;
             BufferLookup<Person> members = GetBufferLookup<Person>(true);
@@ -108,7 +109,7 @@ namespace OpenSkylines.Simulation.Transport
                 (int age, bool student) = AgeOf(members, t.Household, t.PersonId, (int)day);
                 bool commute = t.Purpose == TripPurpose.Work || t.Purpose == TripPurpose.School
                     || (t.Purpose == TripPurpose.Home && (t.From.Kind == PlaceKind.Work || t.From.Kind == PlaceKind.School));
-                long fare = journey == null ? 0 : rules.Fares.FareFor(journey, rules.Fares.GroupOf(age, student), commute);
+                long fare = journey == null ? 0 : fares.FareFor(journey, fares.GroupOf(age, student), commute, buses?.Graph);
 
                 float carSeconds = 0f;
                 if (t.CarAvailable != 0 && driving != null)
@@ -175,6 +176,9 @@ namespace OpenSkylines.Simulation.Transport
                 outbox.Add(t);
             }
         }
+
+        /// <summary>The ruleset's fares with the player's over them (<see cref="FareState"/>).</summary>
+        FareRules FaresInForce(TransitRules rules) => FareState.Effective(EntityManager, rules.Fares);
 
         static (int age, bool student) AgeOf(BufferLookup<Person> members, Entity household, ulong personId, int day)
         {

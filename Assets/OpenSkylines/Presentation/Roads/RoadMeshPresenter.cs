@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Traffic;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -23,6 +25,7 @@ namespace OpenSkylines.Presentation.Roads
         {
             public GameObject GameObject;
             public Mesh Mesh;
+            public MeshRenderer Renderer;
             public uint Revision;
             public bool Seen;
         }
@@ -108,12 +111,74 @@ namespace OpenSkylines.Presentation.Roads
 
             if (!m_NetworkQuery.TryGetSingleton(out RoadNetwork network) || network.Version == m_BuiltVersion)
             {
+                TintSnow(false);
                 return;
             }
 
             m_BuiltVersion = network.Version;
             SyncSegments(em);
             SyncNodes(em);
+            TintSnow(true);
+        }
+
+        // ------------------------------------------------------------ snow on the roads
+
+        static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
+        static readonly Color AsphaltColor = new Color(0.22f, 0.22f, 0.24f);
+        static readonly Color SnowColor = new Color(0.86f, 0.88f, 0.92f);
+        readonly HashSet<Entity> m_Snowy = new HashSet<Entity>();
+        readonly List<Entity> m_Thawed = new List<Entity>();
+        MaterialPropertyBlock m_SnowBlock;
+        uint m_SnowRevision;
+
+        /// <summary>
+        /// Whitens the carriageway (submesh 0) of each road with snow on it
+        /// (<see cref="RoadSnowSession"/>), ploughed roads staying dark, with a
+        /// property block on that one submesh; only when the snow changed or the
+        /// meshes were rebuilt. Junctions are not tinted.
+        /// </summary>
+        void TintSnow(bool force)
+        {
+            uint revision = RoadSnowSession.Revision;
+            if (!force && revision == m_SnowRevision)
+            {
+                return;
+            }
+
+            m_SnowRevision = revision;
+            m_SnowBlock ??= new MaterialPropertyBlock();
+
+            m_Thawed.Clear();
+            foreach (Entity e in m_Snowy)
+            {
+                if (RoadSnowSession.CoverOf(e) <= 0.02f)
+                {
+                    m_Thawed.Add(e);
+                }
+            }
+
+            m_SnowBlock.Clear();
+            foreach (Entity e in m_Thawed)
+            {
+                m_Snowy.Remove(e);
+                if (m_Segments.TryGetValue(e, out View view) && view.Renderer != null)
+                {
+                    view.Renderer.SetPropertyBlock(m_SnowBlock, 0);
+                }
+            }
+
+            foreach (KeyValuePair<Entity, RoadSnowCell> kv in RoadSnowSession.Cells)
+            {
+                float cover = RoadSnow.Cover(kv.Value);
+                if (cover <= 0.02f || !m_Segments.TryGetValue(kv.Key, out View view) || view.Renderer == null)
+                {
+                    continue;
+                }
+
+                m_SnowBlock.SetColor(BaseColorId, Color.Lerp(AsphaltColor, SnowColor, 0.85f * cover));
+                view.Renderer.SetPropertyBlock(m_SnowBlock, 0);
+                m_Snowy.Add(kv.Key);
+            }
         }
 
         void SyncSegments(EntityManager em)
@@ -297,7 +362,7 @@ namespace OpenSkylines.Presentation.Roads
             renderer.sharedMaterials = m_Materials;
             renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
 
-            view = new View { GameObject = go, Mesh = mesh };
+            view = new View { GameObject = go, Mesh = mesh, Renderer = renderer };
             views.Add(entity, view);
             return view;
         }

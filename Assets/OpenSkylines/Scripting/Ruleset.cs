@@ -705,7 +705,8 @@ namespace OpenSkylines.Scripting
         /// factor on surface upkeep; per surface its price and yearly upkeep per
         /// m²; utility lines, tram track and wires per metre; charge points;
         /// upkeep rates of the supplements; what bulk electricity, water and gas
-        /// bought through outside connections cost; demolition refunds. Left out: the
+        /// bought through outside connections cost; the tariffs customers pay for
+        /// them (<c>tariffs</c>); demolition refunds. Left out: the
         /// game's European defaults (docs/RULESETS.md).
         /// </summary>
         static Core.Roads.RoadCostRules ReadRoadCosts(LuaTableReader root)
@@ -721,7 +722,7 @@ namespace OpenSkylines.Scripting
             var known = new HashSet<string>(StringComparer.Ordinal)
             {
                 "classes", "footway_structure", "surfaces", "planting", "lines", "tram_track", "tram_wire", "trolleybus_wire",
-                "chargers", "upkeep", "bulk_supply", "demolition", "rework",
+                "chargers", "upkeep", "bulk_supply", "tariffs", "demolition", "rework",
             };
             foreach (var (key, _) in t.Entries())
             {
@@ -837,6 +838,25 @@ namespace OpenSkylines.Scripting
                 rules.BulkElectricityCentsPerKwh = bulk.Fixed("electricity", 100, rules.BulkElectricityCentsPerKwh, 0, 10_000);
                 rules.BulkWaterCentsPerM3 = bulk.Fixed("water", 100, rules.BulkWaterCentsPerM3, 0, 10_000);
                 rules.BulkGasCentsPerKwh = bulk.Fixed("gas", 100, rules.BulkGasCentsPerKwh, 0, 10_000);
+            }
+
+            LuaTableReader tariffs = t.Table("tariffs");
+            if (tariffs != null)
+            {
+                foreach ((string key, LuaValue _) in tariffs.Entries())
+                {
+                    if (key != "electricity" && key != "electricity_standing" && key != "water" && key != "sewage" && key != "gas" && key != "heating")
+                    {
+                        throw tariffs.Error($"unknown tariff '{key}' (expected electricity, electricity_standing, gas, heating, sewage, water)");
+                    }
+                }
+
+                rules.TariffElectricityCentsPerKwh = tariffs.Fixed("electricity", 100, rules.TariffElectricityCentsPerKwh, 0, 10_000);
+                rules.TariffElectricityStandingCents = tariffs.Fixed("electricity_standing", 100, rules.TariffElectricityStandingCents, 0, 1_000_000);
+                rules.TariffWaterCentsPerM3 = tariffs.Fixed("water", 100, rules.TariffWaterCentsPerM3, 0, 10_000);
+                rules.TariffSewageCentsPerM3 = tariffs.Fixed("sewage", 100, rules.TariffSewageCentsPerM3, 0, 10_000);
+                rules.TariffGasCentsPerKwh = tariffs.Fixed("gas", 100, rules.TariffGasCentsPerKwh, 0, 10_000);
+                rules.TariffHeatingCentsPerKwh = tariffs.Fixed("heating", 100, rules.TariffHeatingCentsPerKwh, 0, 10_000);
             }
 
             LuaTableReader demolition = t.Table("demolition");

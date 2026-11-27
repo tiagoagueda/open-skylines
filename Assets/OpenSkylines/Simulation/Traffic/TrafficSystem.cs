@@ -1,5 +1,7 @@
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Traffic;
@@ -33,6 +35,8 @@ namespace OpenSkylines.Simulation.Traffic
 
         TrafficSim m_WateredSim;
         uint m_WaterRevision;
+        TrafficSim m_SnowedSim;
+        uint m_SnowRevision;
 
         /// <summary>The running traffic, or null before any lane network exists.</summary>
         public TrafficSim Sim { get; private set; }
@@ -78,7 +82,8 @@ namespace OpenSkylines.Simulation.Traffic
 
         protected override void OnUpdate()
         {
-            Tick = SystemAPI.GetSingleton<SimClock>().Tick;
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            Tick = clock.Tick;
             PlugIntoEconomy();
             if (!DemoActive)
             {
@@ -90,9 +95,62 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             ApplyStreetWater();
+            ApplyRoadSnow();
             ApplyWeather();
             Sim?.Step(Tick);
             BookTolls();
+            ReportGridlocks(clock.CalendarMs);
+        }
+
+        /// <summary>Movement-clock ticks between two reports of gridlock removals on the timeline (five minutes).</summary>
+        const ulong GridlockReportTicks = 5UL * 60 * SimConstants.TicksPerSecond;
+
+        readonly System.Collections.Generic.Dictionary<long, (int takenOff, int givenUp, ulong since)> m_GridlocksReported =
+            new System.Collections.Generic.Dictionary<long, (int takenOff, int givenUp, ulong since)>();
+
+        GridlockLog m_ReportedLog;
+
+        /// <summary>
+        /// One timeline entry every <see cref="GridlockReportTicks"/> at most, for all the vehicles
+        /// taken off in gridlocks since the last: how many, at how many places, and the camera
+        /// goes to the worst. Output only: it reads the log and never changes the traffic.
+        /// </summary>
+        void ReportGridlocks(long calendarMs)
+        {
+            if (Sim == null || DemoActive)
+            {
+                return;
+            }
+
+            GridlockLog log = Sim.Gridlocks;
+            if (log != m_ReportedLog)
+            {
+                // A new game or a loaded one: what its log holds already is not news.
+                m_ReportedLog = log;
+                log.MarkReported(m_GridlocksReported);
+                return;
+            }
+
+            if (Tick % GridlockReportTicks != 0)
+            {
+                return;
+            }
+
+            GridlockReport report = log.Report(m_GridlocksReported);
+            if (report.TakenOff == 0)
+            {
+                return;
+            }
+
+            string title = Translations.N(report.TakenOff, "Gridlock: {0} vehicle taken off the road", "Gridlock: {0} vehicles taken off the road", report.TakenOff);
+            string where = report.Places == 1
+                ? Translations.T("All at the junction shown.")
+                : Translations.T("At {0} places; {1} at the junction shown.", report.Places, report.AtWorst);
+            string after = report.GivenUp == 0
+                ? Translations.T("They will try again in a few minutes.")
+                : Translations.T("Trips given up after too many tries: {0}. The others will try again in a few minutes.", report.GivenUp);
+            NotificationFeed.Post(calendarMs, NotificationArea.Transport, Importance.Warning, title, where + " " + after,
+                new Unity.Mathematics.float3(report.Worst.X, report.Worst.Y, report.Worst.Z), "transport");
         }
 
         long m_TollCentsBooked;
@@ -141,6 +199,50 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>
+        /// Puts the snow and ice on each road (<see cref="RoadSnowSession"/>) on its
+        /// lanes, whenever it changed or the network was rebuilt: road users slow
+        /// down on snowy lanes, more than the city-wide weather factor.
+        /// </summary>
+        void ApplyRoadSnow()
+        {
+            if (Sim == null || m_LaneSegment == null || (Sim == m_SnowedSim && RoadSnowSession.Revision == m_SnowRevision))
+            {
+                return;
+            }
+
+            m_SnowedSim = Sim;
+            m_SnowRevision = RoadSnowSession.Revision;
+            TrafficNetwork network = Sim.Network;
+            for (int lane = 0; lane < m_LaneSegment.Length && lane < network.Lanes.Count; lane++)
+            {
+                network.SetSnowLoss(lane, RoadSnowSession.SpeedLossPermilleOf(m_LaneSegment[lane]));
+            }
+        }
+
+        /// <summary>Adds the road users on each road segment's lanes now to <paramref name="into"/> (for the snow they pack).</summary>
+        public void CountUsersBySegment(System.Collections.Generic.Dictionary<Entity, int> into)
+        {
+            if (Sim == null || DemoActive || m_LaneSegment == null)
+            {
+                return;
+            }
+
+            int lanes = System.Math.Min(m_LaneSegment.Length, Sim.Network.Lanes.Count);
+            for (int lane = 0; lane < lanes; lane++)
+            {
+                Entity segment = m_LaneSegment[lane];
+                int users = Sim.QueueOf(lane).Count;
+                if (segment == Entity.Null || users == 0)
+                {
+                    continue;
+                }
+
+                into.TryGetValue(segment, out int before);
+                into[segment] = before + users;
+            }
+        }
+
+        /// <summary>
         /// Slows road users and lengthens drivers' gaps for the weather. Read once a
         /// tick from the simulated weather (the <see cref="WeatherNow"/> singleton,
         /// which is saved and changed only by the weather system and commands), never
@@ -156,7 +258,8 @@ namespace OpenSkylines.Simulation.Traffic
 
             if (SystemAPI.TryGetSingleton(out WeatherNow now))
             {
-                Sim.SetWeather(WeatherEffects.TrafficSpeedFactor(now.State), WeatherEffects.TrafficHeadwayFactor(now.State));
+                // Lying snow and ice are on each road's lanes instead (ApplyRoadSnow).
+                Sim.SetWeather(WeatherEffects.TrafficSpeedFactor(now.State, snowPerRoad: true), WeatherEffects.TrafficHeadwayFactor(now.State, snowPerRoad: true));
             }
             else
             {
@@ -231,7 +334,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// Reads what <see cref="WriteState"/> wrote, at once: builds the lane network from the
         /// loaded roads, puts the traffic back on it, and the freight. Whatever ran before goes.
         /// </summary>
-        internal void ReadState(System.IO.BinaryReader r, System.Collections.Generic.List<string> warnings)
+        internal void ReadState(System.IO.BinaryReader r, System.Collections.Generic.List<string> warnings, int version = TrafficSim.StateVersion)
         {
             ulong tick = r.ReadUInt64();
             UseRoads();
@@ -252,11 +355,12 @@ namespace OpenSkylines.Simulation.Traffic
                     TrafficNetwork network = BuildNetwork(singleton, rules);
                     using var block = new System.IO.MemoryStream(saved);
                     using var br = new System.IO.BinaryReader(block, System.Text.Encoding.UTF8);
-                    Sim = TrafficSim.ReadState(br, network);
+                    Sim = TrafficSim.ReadState(br, network, version);
                     m_Lanes = singleton.Network;
                     m_Rules = rules;
                     m_TollCentsBooked = Sim.Stats.TollCents;
                     ApplyStreetWater();
+                    ApplyRoadSnow();
                 }
             }
 

@@ -57,8 +57,22 @@ namespace OpenSkylines.Core.Transit
         public int StudentDiscountBp = 2_500;
         public int SeniorDiscountBp = 5_000;
 
+        /// <summary>Fare zones (see <see cref="FareZones"/>), or null for one zone; set by the player's <see cref="FarePolicy"/>.</summary>
+        public FareZones Zones;
+
+        /// <summary>What each zone a ticket covers beyond the first adds, cents.</summary>
+        public long PerZoneCents;
+
         /// <summary>Trips a commuter makes in a month (22 working days there and back): what spreads a pass over single trips.</summary>
         public const int CommuteTripsPerMonth = 44;
+
+        /// <summary>A copy to change (the zones copied too).</summary>
+        public FareRules Clone()
+        {
+            var c = (FareRules)MemberwiseClone();
+            c.Zones = Zones?.Clone();
+            return c;
+        }
 
         public int DiscountBp(FareGroup group) => group switch
         {
@@ -91,9 +105,12 @@ namespace OpenSkylines.Core.Transit
         /// What a person pays for a journey, cents: one ticket for the whole
         /// journey with an integrated fare (when it fits the transfer window),
         /// else one per leg; less their discount. Commuters with a pass pay
-        /// a 44th of it a trip when that is cheaper than singles.
+        /// a 44th of it a trip when that is cheaper than singles. With
+        /// <see cref="Zones"/> and the <paramref name="graph"/> the stops are
+        /// on, each ticket costs <see cref="PerZoneCents"/> more for every
+        /// zone it covers beyond the first (the pass covers them all).
         /// </summary>
-        public long FareFor(Journey journey, FareGroup group, bool commute)
+        public long FareFor(Journey journey, FareGroup group, bool commute, TransitGraph graph = null)
         {
             if (journey == null || journey.Legs.Count == 0 || Kind == FareKind.Free)
             {
@@ -102,14 +119,29 @@ namespace OpenSkylines.Core.Transit
 
             long full;
             bool oneTicket = Integrated && journey.TotalSeconds <= TransferMinutes * 60f;
+            bool zoned = Zones != null && graph != null && PerZoneCents > 0;
             if (oneTicket)
             {
                 full = SingleFor(journey.InVehicleMetres);
+                if (zoned)
+                {
+                    var stops = new List<long>(journey.BoardStops);
+                    stops.AddRange(journey.AlightStops);
+                    full += PerZoneCents * (Zones.ZonesCovered(graph, stops) - 1);
+                }
             }
             else
             {
                 // Without per-leg distances, distance fares split the metres evenly.
                 full = SingleFor(journey.InVehicleMetres / journey.Legs.Count) * journey.Legs.Count;
+                if (zoned)
+                {
+                    int legs = Math.Min(journey.BoardStops.Count, journey.AlightStops.Count);
+                    for (int i = 0; i < legs; i++)
+                    {
+                        full += PerZoneCents * (Zones.ZonesCovered(graph, new[] { journey.BoardStops[i], journey.AlightStops[i] }) - 1);
+                    }
+                }
             }
 
             if (commute && MonthlyPassCents > 0)

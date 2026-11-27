@@ -119,6 +119,7 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 | `zones` | Land-use groups it fits: `residential`, `commercial`, `industrial`, `mixed`, `agricultural`, `natural`, `protected` (the ruleset groups; a test keeps them in step) |
 | `placement` | Optional, for growables in zones of attached buildings (no side gap): where in a row it goes, left and right as seen from the street. `middle` (party walls both sides), `end-left`, `end-right` (the last of a row, its gable windowed on that side), `corner-left`, `corner-right` (a corner building, its second street front on that side). Empty: anywhere, detached or attached. Detached zones grow only models without one |
 | `traffic_side` | Optional: `right` or `left` for an asset made for one road traffic side (a bus with its doors on the kerb side); its counterpart is the same id with or without `-lh` |
+| `available`, `discontinued` | Optional: when the real thing first existed (a model's launch, a building type's first one) and when it stopped being made or built. A year, a year and month, or an ISO date, as a string: `"1966"`, `"1966-08"` or `"1966-08-06"` (a bare year `1966` is read too; the editor writes strings). Years have four digits. Only as precise as you know it: dates are compared at the precision both share, so `"1966"` and `"1966-08"` count as the same. Leave `discontinued` out while it is still made. The game does not use them yet to gate construction |
 | `model_units` | `m`, `cm`, `mm`, `in` or `ft`: what the file was made in. Converted to metres once, at load |
 | `width_m`, `depth_m`, `height_m` | Measured from the model; height is above ground |
 | `capacity` | Households, jobs, and visitors or places at once (shoppers, pupils, beds) |
@@ -340,6 +341,7 @@ beacon = [[12.2, 191.1, -506.4]]                         # aviation obstruction 
 road_speed_kmh = 70      # the speed limit across it (god mode may change it)
 road_advisory_speed_kmh = 40   # the speed drivers are asked to keep, below the limit
 rail_speed_kmh = 90      # trains across it
+datum = "sea"            # optional: the model's heights are above sea level ("ground", the default: above the ground at its origin)
 ```
 
 At dusk each light gets a halo, the street lamps' glow, so it shows from
@@ -347,7 +349,11 @@ far off, and beacons flash. Materials named `light_*` or `beacon_*` in the
 model (the generators' `light_warm` and `beacon_red`) glow the same way
 close to, so a lamp's head lights up as well as its halo. The structure's
 speeds become the lanes' limits when traffic runs across a structure asset
-(#34); until then they are its data.
+(#34); until then they are its data. A structure with `datum = "sea"`
+stands on the map's sea level instead of on the ground under its origin
+(`StructureSpec.BaseHeight`): a bridge's origin is over a river bed and a
+viaduct's over a slope, and two assets that meet, such as the 25 de Abril
+bridge and its north viaduct, must stand at one level.
 
 **Unique.** A real building exists once. `PlaceAssetsCommand` refuses a
 unique asset that already stands on the map (`Placed = -3`) and places only
@@ -467,6 +473,7 @@ to pack with errors, and the game can run it when loading packages.
 | `triangles` | | Over 500 000 triangles |
 | `transport` | Negative spaces, levels or bays, or parking spaces on no level | Under 20 m² of floor a parking space, under 45 m² a bus bay, or under 135 m² a tram bay |
 | `landmark` | A unique growable building or vehicle | |
+| `dates` | (an unreadable `available` or `discontinued` stops the file loading) | `discontinued` is before `available` |
 | `location` | Latitude or longitude off the Earth, a heading outside 0 to 360, or a vehicle with a location | A location on an asset that is not unique |
 | `broadcast` | Negative figures, no antenna height, no service, or a service with no range | Antennas above the model's top, or a range beyond the radio horizon from a 500 m hill |
 | `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers, cargo or other figures | |
@@ -860,7 +867,11 @@ asset gets them for free; later an asset may ship its own site stages
 - Doors and roller shutters opening with opening hours, barriers at car
   parks, level crossings.
 - Lit windows and signs by time of day and occupancy, from the
-  simulation's hours (see [SKY.md](SKY.md)).
+  simulation's hours (see [SKY.md](SKY.md)). Built for windows: on a
+  building, materials named `window`, `glass`, `window_*` or `glass_*`
+  light up at night, each window box on its own (no mask or UVs needed).
+  Shop signs are materials named `fascia_*` (built, none in the base
+  game's models yet); per-building occupancy is not in yet.
 - Flags and awnings in the wind, trees swaying, fountains running,
   following the weather.
 - Seasonal looks: leaves turning and falling, snow on roofs (with the

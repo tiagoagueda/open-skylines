@@ -144,6 +144,11 @@ namespace OpenSkylines.Scripting
             {
                 CommandQueue.EnqueueFromRules(new SetFeeCommand(p.Effect.Target, p.Effect.Value, approved: true));
             }
+
+            if (p.Effect.Kind == Decisions.Budget && OpenSkylines.Core.Economy.Departments.Parse(p.Effect.Target) is int[] shares)
+            {
+                CommandQueue.EnqueueFromRules(new SetBudgetSharesCommand(shares, approved: true));
+            }
         }
     }
 }

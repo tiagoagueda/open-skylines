@@ -8,6 +8,7 @@ version = "1.0.0"
 game = ">=0.1"
 api = "1"
 kind = ["lua"]
+category = "scenarios"
 scenarios = ["scenarios/river-town.lua"]
 
 [dependencies]

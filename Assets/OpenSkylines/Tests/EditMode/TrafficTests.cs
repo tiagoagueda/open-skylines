@@ -551,9 +551,167 @@ namespace OpenSkylines.Tests
         [TestCase(DetailMode.Nothing)]
         public void GridlockOnARingIsFoundAndBroken(DetailMode detail)
         {
-            // Four one-way lanes round a square, 30 m each, every lane full of cars
-            // that want the lane after next: each front car waits for room that
-            // never comes.
+            TrafficSim sim = GridlockedRing(detail);
+            Run(sim, 0, 20 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+            TrafficStats stats = sim.Stats;
+            Assert.That(stats.Spawned, Is.EqualTo(16), "a retry is the same trip, not a new one");
+            Assert.That(stats.GridlocksFound, Is.GreaterThan(0));
+            Assert.That(stats.GridlockRetries + stats.GridlockRemovals, Is.GreaterThan(0), "no other way round: a car is taken off");
+            Assert.That(sim.ActiveCount + sim.PendingCount, Is.EqualTo(0), "every retry has run");
+            Assert.That(stats.Arrived + stats.GridlockRemovals + stats.StuckRemovals, Is.EqualTo(16));
+            Assert.That(stats.Arrived, Is.GreaterThan(8));
+        }
+
+        [TestCase(DetailMode.Everything)]
+        [TestCase(DetailMode.Nothing)]
+        public void CarsTakenOffInAGridlockTryAgainAndTheirTripEndsOnce(DetailMode detail)
+        {
+            TrafficSim sim = GridlockedRing(detail);
+            var ended = new Dictionary<int, int>();
+            sim.TripEnded += agent => ended[agent.Id] = ended.TryGetValue(agent.Id, out int n) ? n + 1 : 1;
+            int firstRetried = -1;
+            ulong takenOffAt = 0;
+            Run(sim, 0, 20 * 60 * SimConstants.TicksPerSecond, s =>
+            {
+                if (firstRetried < 0 && s.Stats.GridlockRetries > 0)
+                {
+                    foreach (TrafficAgent a in s.Agents)
+                    {
+                        if (a.GridlockRetries > 0)
+                        {
+                            firstRetried = a.Id;
+                            takenOffAt = s.Tick;
+                            Assert.That(a.Finished, Is.False, "queued to go again, not ended");
+                            Assert.That(a.Spawned, Is.False);
+                            Assert.That(a.DepartTick, Is.EqualTo(s.Tick + GridlockLog.RetryDelay(1)));
+                            Assert.That(ended.ContainsKey(a.Id), Is.False, "nobody is told the trip ended");
+                            break;
+                        }
+                    }
+                }
+            });
+
+            Assert.That(firstRetried, Is.GreaterThanOrEqualTo(0), "a car was taken off and queued");
+            TrafficAgent retried = sim.Agents[firstRetried];
+            Assert.That(retried.Finished, Is.True);
+            Assert.That(retried.Arrived, Is.True, "it went again after the gridlock cleared and got there");
+            Assert.That(retried.SpawnTick, Is.LessThan(takenOffAt), "its trip time counts from when it first set off");
+            Assert.That(ended.Count, Is.EqualTo(16));
+            foreach (KeyValuePair<int, int> e in ended)
+            {
+                Assert.That(e.Value, Is.EqualTo(1), $"agent {e.Key}'s trip ended once");
+            }
+
+            // The ring's corners are marked, close to where it locked.
+            Assert.That(sim.Gridlocks.Count, Is.GreaterThan(0));
+            foreach (GridlockSpot spot in sim.Gridlocks.Spots)
+            {
+                Assert.That(spot.X, Is.InRange(-1f, 41f));
+                Assert.That(spot.Z, Is.InRange(-1f, 41f));
+                Assert.That(spot.TakenOff, Is.GreaterThan(0));
+            }
+        }
+
+        [Test]
+        public void GridlockRetriesAreLimitedAndGivenUpTripsCounted()
+        {
+            // However often the ring locks again, no trip goes more than MaxRetries times,
+            // every trip ends, and the spots count every trip given up.
+            TrafficSim sim = GridlockedRing(DetailMode.Everything);
+            Run(sim, 0, 60 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
+            foreach (TrafficAgent a in sim.Agents)
+            {
+                Assert.That(a.GridlockRetries, Is.LessThanOrEqualTo(GridlockLog.MaxRetries));
+                if (!a.Arrived)
+                {
+                    Assert.That(a.Finished, Is.True);
+                }
+            }
+
+            int givenUp = 0;
+            foreach (GridlockSpot spot in sim.Gridlocks.Spots) givenUp += spot.GivenUp;
+            Assert.That(givenUp, Is.EqualTo(sim.Stats.GridlockRemovals));
+        }
+
+        [Test]
+        public void SameGridlockGivesTheSameRetriesAndBytes()
+        {
+            byte[] Bytes(TrafficSim s)
+            {
+                using var stream = new System.IO.MemoryStream();
+                using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+                {
+                    s.WriteState(w);
+                }
+
+                return stream.ToArray();
+            }
+
+            TrafficSim a = GridlockedRing(DetailMode.Nothing);
+            TrafficSim b = GridlockedRing(DetailMode.Nothing);
+            ulong tick = 0;
+            while (a.Stats.GridlockRetries == 0 && tick < 10 * 60 * SimConstants.TicksPerSecond)
+            {
+                a.Step(++tick);
+                b.Step(tick);
+            }
+
+            Assert.That(a.Stats.GridlockRetries, Is.GreaterThan(0));
+            Assert.That(a.PendingCount, Is.GreaterThan(0), "a trip waits to go again");
+            byte[] saved = Bytes(a);
+            Assert.That(Bytes(b), Is.EqualTo(saved), "the same city gives the same bytes");
+
+            using var read = new System.IO.BinaryReader(new System.IO.MemoryStream(saved));
+            TrafficSim back = TrafficSim.ReadState(read, a.Network);
+            Assert.That(back.LoadedExactly, Is.True);
+            Assert.That(Bytes(back), Is.EqualTo(saved), "read back, it writes the same bytes");
+            Assert.That(back.Stats.GridlockRetries, Is.EqualTo(a.Stats.GridlockRetries));
+            Assert.That(back.Gridlocks.Count, Is.EqualTo(a.Gridlocks.Count));
+            for (int i = 0; i < a.Agents.Count; i++)
+            {
+                Assert.That(back.Agents[i].GridlockRetries, Is.EqualTo(a.Agents[i].GridlockRetries));
+            }
+
+            for (int i = 0; i < 5 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                a.Step(++tick);
+                back.Step(tick);
+            }
+
+            Assert.That(Bytes(back), Is.EqualTo(Bytes(a)), "and goes on exactly as the saved one");
+        }
+
+        [Test]
+        public void ATrafficSaveOfVersionOneStillReads()
+        {
+            TrafficSim sim = GridlockedRing(DetailMode.Everything);
+            Run(sim, 0, 5 * SimConstants.TicksPerSecond);
+            using var stream = new System.IO.MemoryStream();
+            using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                sim.WriteState(w);
+            }
+
+            // Version 1 ended after the events: cut the version 2 tail (retries count, no retried trips, no spots).
+            byte[] v2 = stream.ToArray();
+            Assert.That(sim.Stats.GridlockRetries, Is.EqualTo(0));
+            byte[] v1 = new byte[v2.Length - 12];
+            System.Array.Copy(v2, v1, v1.Length);
+            using var r = new System.IO.BinaryReader(new System.IO.MemoryStream(v1));
+            TrafficSim back = TrafficSim.ReadState(r, sim.Network, 1);
+            Assert.That(r.BaseStream.Position, Is.EqualTo(v1.Length));
+            Assert.That(back.LoadedExactly, Is.True);
+            Assert.That(back.ActiveCount, Is.EqualTo(sim.ActiveCount));
+            Assert.That(back.Gridlocks.Count, Is.EqualTo(0));
+        }
+
+        /// <summary>
+        /// Four one-way lanes round a square, 30 m each, every lane full of cars
+        /// that want the lane after next: each front car waits for room that
+        /// never comes, and there is no other way round.
+        /// </summary>
+        static TrafficSim GridlockedRing(DetailMode detail)
+        {
             var builder = new TrafficNetworkBuilder();
             var corners = new[] { new float3(0, 0, 0), new float3(40, 0, 0), new float3(40, 0, 40), new float3(0, 0, 40) };
             var nodes = new int[4];
@@ -587,13 +745,7 @@ namespace OpenSkylines.Tests
                 }
             }
 
-            Run(sim, 0, 20 * 60 * SimConstants.TicksPerSecond, AssertJunctionsSafe);
-            TrafficStats stats = sim.Stats;
-            Assert.That(stats.Spawned, Is.EqualTo(16));
-            Assert.That(stats.GridlocksFound, Is.GreaterThan(0));
-            Assert.That(stats.GridlockRemovals, Is.GreaterThan(0), "no other way round: a car is taken off");
-            Assert.That(stats.Arrived + stats.GridlockRemovals + stats.StuckRemovals, Is.EqualTo(16));
-            Assert.That(stats.Arrived, Is.GreaterThan(8));
+            return sim;
         }
 
         [Test]

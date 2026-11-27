@@ -8,6 +8,7 @@ version = "1.0.0"
 game = ">=0.1"
 api = "1"
 kind = ["lua"]
+category = "rules"
 economy = ["economy/goods.lua"]
 # Money matters the ruleset leaves to the economy: fees, transfers, grants,
 # bank terms, minimum wage and starting money, per ruleset.

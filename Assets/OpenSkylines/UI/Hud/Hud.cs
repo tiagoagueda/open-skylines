@@ -42,6 +42,8 @@ namespace OpenSkylines.UI
         Label m_PlayerRole;
         Label m_Date;
         Label m_Time;
+        int m_TimeOffset = int.MinValue;
+        string m_TimeZoneId;
         VisualElement m_Weather;
         Icon m_WeatherIcon;
         Label m_WeatherTemperature;
@@ -301,6 +303,9 @@ namespace OpenSkylines.UI
                     Name = "Raise new road ends (])", LucideIcon = "arrow-up-from-line", Select = () => RoadTool.Elevation += 1f,
                 });
 
+                // The chosen road's speed limit, its class default and the heavy-vehicle limit.
+                RoadSpeedOptions.Register();
+
                 // How tunnels are dug: shown with the tunnel slope only. M cycles it while drawing.
                 void DigOption(string id, [Localised] string name, string lucide, Core.Underground.DigMethod? dig, int order) => HudRegistry.Register(new HudMenuOption
                 {
@@ -461,8 +466,8 @@ namespace OpenSkylines.UI
                     IsActive = () => landUse != null && landUse.Shown,
                     Toggle = () => landUse.Show(!landUse.Shown),
                     Hint = () => GameSession.IsScenarioEditor
-                        ? Translations.T("Pick a class in the legend and paint. In a game the plan changes only through politics.")
-                        : Translations.T("What may be built where. In a game the plan changes only through politics."),
+                        ? Translations.T("Pick a class in the legend and paint. Ctrl+Z undoes the last stroke.")
+                        : Translations.T("What may be built where. Pick a class in the legend and paint a change: politics decides it as the ruleset says. Ctrl+Z undoes the last stroke."),
                 });
                 HudRegistry.Register(new HudOverlay
                 {
@@ -512,6 +517,7 @@ namespace OpenSkylines.UI
                 },
             });
 
+            DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
             UndergroundHud.Register();
@@ -1530,6 +1536,15 @@ namespace OpenSkylines.UI
 
             m_Date.text = GameDates.Day(clock.CalendarMs);
             m_Time.text = GameDates.Time(clock.CalendarMs);
+            // The clock is the place's local time; the tooltip names its zone and today's offset (summer time included).
+            int offset = TimeZones.OffsetMinutes(SkySession.Zone, clock.CalendarMs);
+            string zoneId = SkySession.ZoneId;
+            if (offset != m_TimeOffset || !ReferenceEquals(zoneId, m_TimeZoneId))
+            {
+                m_TimeOffset = offset;
+                m_TimeZoneId = zoneId;
+                m_Time.tooltip = Translations.T("Local time: {0} ({1})", zoneId, TimeZones.OffsetText(offset));
+            }
             m_PaceLabel.text = clock.Pace switch
             {
                 CalendarPace.WeekPerHour => Translations.T("1 wk/h"),

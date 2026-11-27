@@ -48,10 +48,12 @@ namespace OpenSkylines.Presentation
             AddIfMissing<LevelCrossingPresenter>(city);
             AddIfMissing<TrafficPresenter>(city);
             AddIfMissing<TrafficFlowView>(city);
+            AddIfMissing<ExternalLinkMarkers>(city);
             AddIfMissing<RailSignalPresenter>(city);
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);
             AddIfMissing<LandUseTool>(city);
+            AddIfMissing<DistrictTool>(city);
             AddIfMissing<UtilityView>(city);
             AddIfMissing<Underground.UndergroundView>(city);
             AddIfMissing<Underground.TunnelPresenter>(city);

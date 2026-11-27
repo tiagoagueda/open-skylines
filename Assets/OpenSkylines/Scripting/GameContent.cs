@@ -74,6 +74,11 @@ namespace OpenSkylines.Scripting
             Core.Assets.AssetCatalog.Use(Core.Assets.AssetCatalog.Build(resolution.LoadOrder, AssetErrors));
             foreach (string e in AssetErrors) Debug.LogWarning("OpenSkylines: " + e);
 
+            // Achievements from every package (docs/ACHIEVEMENTS.md). A broken file is left out and reported.
+            var achievementErrors = new List<string>();
+            Core.Achievements.AchievementCatalog.Current = Core.Achievements.AchievementCatalog.Build(resolution.LoadOrder, achievementErrors);
+            foreach (string e in achievementErrors) Debug.LogWarning("OpenSkylines: " + e);
+
             // Goods and industries from every package, and the economy's rules from the ruleset.
             int before = errors.Count;
             GoodsCatalog catalog = EconomyContent.LoadCatalog(resolution.LoadOrder, clock, errors);
@@ -82,6 +87,10 @@ namespace OpenSkylines.Scripting
             EconomySession.Prepare(errors.Count == before ? catalog : null,
                 new RulesetFiscalRules(chosen, FiscalProfile.For(profiles, chosen.FullId), clock));
             EconomyContent.RegisterStats();
+
+            // General Lua plugins, in load order. A broken plugin is left out and reported, not the game.
+            Plugins.Load(resolution.LoadOrder, clock);
+            foreach (string e in Plugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
             return true;
         }
 

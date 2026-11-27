@@ -26,6 +26,8 @@ namespace OpenSkylines.Core.Politics
         public const string TerrainShape = "terrain.shape";
         public const string PlanningZone = "planning.zone";
         public const string PlanningLandUsePlan = "planning.land_use_plan";
+        /// <summary>Draw, name, recolour and delete the municipality's districts.</summary>
+        public const string PlanningDistricts = "planning.districts";
         public const string BuildingsPlace = "buildings.place";
         public const string BuildingsDemolish = "buildings.demolish";
         public const string PropsPlace = "props.place";
@@ -82,7 +84,7 @@ namespace OpenSkylines.Core.Politics
 
         static readonly string[] s_Builtin =
         {
-            RoadsBuild, RoadsTraffic, RoadsDemolish, TerrainShape, PlanningZone, PlanningLandUsePlan, BuildingsPlace, BuildingsDemolish, PropsPlace,
+            RoadsBuild, RoadsTraffic, RoadsDemolish, TerrainShape, PlanningZone, PlanningLandUsePlan, PlanningDistricts, BuildingsPlace, BuildingsDemolish, PropsPlace,
             UtilitiesBuild, UtilitiesRemove, UtilitiesOperator, ServicesBuild, ServicesLevel,
             TransportFacilities, TransportRemove, TransportLines,
             FinanceTaxes, FinanceFees, FinanceLoans, FinanceGrants, FinanceIncentives, FinanceBudget,
@@ -184,6 +186,7 @@ namespace OpenSkylines.Core.Politics
             ("road.", Permissions.RoadsBuild),
             ("terrain.", Permissions.TerrainShape),
             ("planning.landuse", Permissions.PlanningLandUsePlan),
+            ("planning.districts", Permissions.PlanningDistricts),
             ("zoning.build", Permissions.BuildingsPlace),
             ("zoning.demolish", Permissions.BuildingsDemolish),
             ("zoning.", Permissions.PlanningZone),

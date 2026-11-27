@@ -27,7 +27,12 @@ namespace OpenSkylines.Simulation.Traffic
         public int Spawned;
         public int Arrived;
         public int Reroutes;
+
+        /// <summary>Trips given up after a gridlock: taken off with no retries left, or with no way on from where they were.</summary>
         public int GridlockRemovals;
+
+        /// <summary>Times a trip was taken off in a gridlock and queued to go again later (<see cref="GridlockLog"/>).</summary>
+        public int GridlockRetries;
         public int StuckRemovals;
 
         /// <summary>Agents that found a flooded street ahead and took another way.</summary>
@@ -162,6 +167,9 @@ namespace OpenSkylines.Simulation.Traffic
         public Pathfinder Pathfinder => m_Pathfinder;
         public TrafficStats Stats { get; private set; } = new();
 
+        /// <summary>Where vehicles were taken off to break gridlocks lately (the traffic map mode marks them, the timeline reports them).</summary>
+        public GridlockLog Gridlocks { get; private set; } = new();
+
         /// <summary>
         /// The traffic this one replaced after a road edit (<see cref="Rebuild"/>), so
         /// freight can follow its trucks across; null otherwise. Only one step back is kept.
@@ -175,7 +183,8 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>
         /// Raised when a trip ends: the agent arrived (<see cref="TrafficAgent.Arrived"/>)
-        /// or was taken off the network. Freight uses it to deliver.
+        /// or was taken off the network for good. Freight uses it to deliver. A trip taken
+        /// off in a gridlock and queued to go again has not ended: it is raised once, later.
         /// </summary>
         public event Action<TrafficAgent> TripEnded;
 
@@ -406,7 +415,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public static TrafficSim Rebuild(TrafficSim old, TrafficNetwork network)
         {
-            var sim = new TrafficSim(network) { Tick = old.Tick, Stats = old.Stats };
+            var sim = new TrafficSim(network) { Tick = old.Tick, Stats = old.Stats, Gridlocks = old.Gridlocks };
             sim.SetWeather(old.WeatherSpeedFactor, old.WeatherHeadwayFactor);
             sim.SetDetail(old.Detail, old.DetailArea);
             old.Predecessor = null;
@@ -441,6 +450,7 @@ namespace OpenSkylines.Simulation.Traffic
                     Profile = previous.Profile,
                     DepartTick = previous.DepartTick,
                     SpawnTick = previous.SpawnTick,
+                    GridlockRetries = previous.GridlockRetries,
                     Finished = true,
                     Arrived = previous.Arrived,
                 };
@@ -593,11 +603,16 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             agent.Spawned = true;
-            agent.SpawnTick = Tick;
             agent.LastProgressTick = Tick;
             int slot = m_Active.BinarySearch(agent.Id);
             m_Active.Insert(slot < 0 ? ~slot : slot, agent.Id);
-            Stats.Spawned++;
+            if (agent.GridlockRetries == 0)
+            {
+                // A retry after a gridlock is the same trip going on: it keeps its start.
+                agent.SpawnTick = Tick;
+                Stats.Spawned++;
+            }
+
             Enter(agent, 0, d, agent.Profile.MaxSpeed * 0.5f, insertAt);
             return true;
         }
@@ -833,8 +848,10 @@ namespace OpenSkylines.Simulation.Traffic
         float Target(TrafficAgent agent) =>
             agent.OnLastStep ? agent.Route.EndOffset : m_Network.LengthOf(agent.CurrentStep.Traversable);
 
+        // The city-wide weather, then the snow on this lane (RoadSnow, ploughed or not).
         float FreeSpeed(TrafficAgent agent, int trav) =>
-            math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode, agent.Profile.IsHeavy(agent.Mode))) * WeatherSpeedOf(agent.Mode));
+            math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode, agent.Profile.IsHeavy(agent.Mode)))
+                * WeatherSpeedOf(agent.Mode) * m_Network.SnowSpeedOf(trav, agent.Mode));
 
         /// <summary>
         /// How much of its free speed the weather leaves a mode: all of the loss for
@@ -1731,6 +1748,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         void ResolveGridlock()
         {
+            Gridlocks.Forget(Tick);
             var waitsFor = new Dictionary<int, TrafficAgent>();
             foreach (List<int> list in m_Waiting)
             {
@@ -1796,7 +1814,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
-        /// <summary>The first vehicle of the cycle (by id) with another way round reroutes; if none has one, the first is removed.</summary>
+        /// <summary>The first vehicle of the cycle (by id) with another way round reroutes; if none has one, the first is taken off (<see cref="TakeOffInGridlock"/>).</summary>
         void BreakGridlock(List<TrafficAgent> cycle)
         {
             foreach (TrafficAgent agent in cycle)
@@ -1824,8 +1842,63 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            Remove(cycle[0]);
-            Stats.GridlockRemovals++;
+            TakeOffInGridlock(cycle[0]);
+        }
+
+        /// <summary>
+        /// Takes a gridlocked vehicle off the road. It goes again from where it was after
+        /// <see cref="GridlockLog.RetryDelay"/>, up to <see cref="GridlockLog.MaxRetries"/> times;
+        /// after that, or when there is no way on from there, its trip is given up. Either way
+        /// the removal is recorded at the junction it was waiting at (<see cref="Gridlocks"/>).
+        /// A queued trip stays pending, not finished, so whoever sent it hears of it once, when it really ends.
+        /// </summary>
+        void TakeOffInGridlock(TrafficAgent agent)
+        {
+            float3 at;
+            if (agent.RequestedTurn >= 0)
+            {
+                at = m_Network.Intersections[m_Network.Turns[agent.RequestedTurn].Intersection].Position;
+            }
+            else
+            {
+                GetPose(agent, out at, out _);
+            }
+
+            Route route = null;
+            if (GridlockLog.MayRetry(agent.GridlockRetries))
+            {
+                OnLane(agent, out int lane, out float along);
+                route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null, agent.Profile.LaneFilter);
+            }
+
+            Gridlocks.Record(at.x, at.y, at.z, route == null, Tick);
+            if (route == null)
+            {
+                Remove(agent);
+                Stats.GridlockRemovals++;
+                return;
+            }
+
+            CancelRequest(agent);
+            Leave(agent);
+            int slot = m_Active.BinarySearch(agent.Id);
+            if (slot >= 0)
+            {
+                m_Active.RemoveAt(slot);
+            }
+
+            agent.GridlockRetries++;
+            agent.EventGeneration++; // any event of its free run no longer counts
+            agent.Spawned = false;
+            agent.Ticked = false;
+            agent.Queued = false;
+            agent.Route = route;
+            agent.Step = 0;
+            agent.Distance = route.StartOffset;
+            agent.Speed = 0f;
+            agent.DepartTick = Tick + GridlockLog.RetryDelay(agent.GridlockRetries);
+            m_Pending.Add(agent.Id);
+            Stats.GridlockRetries++;
         }
 
         static bool InArea(Polyline path, float4 area)

@@ -199,8 +199,9 @@ Features.Terraform`, ids in `Core/Rules/RulesState.cs` and
 registered with `Coming = "..."` is listed but disabled; the HUD
 lists the planned map modes this way. Notifications come from anywhere with
 `NotificationFeed.Post(calendarMs, area, importance, title, body, location)`;
-an entry with a location moves the camera there when clicked. Advisors (M2)
-should check `UserSettings.Current.IsAdvisorMuted(area)` before posting.
+an entry with a location moves the camera there when clicked. Advisors post
+through the advisor board, which skips muted areas, and their entries carry a
+"Mute this advisor" button; see [ADVISORS.md](ADVISORS.md).
 
 Saved games appear on the load page through `GameCatalog.ListSaves`, `Open`
 and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
@@ -228,6 +229,39 @@ than the tooltips (12 k, 3.5 M). The arithmetic is in `ChartMaths`
 (`ChartMathsTests`). The look is `.os-chart` in `Common.uss`: the plot's
 height, and the series, grid and zero-line colours as `--os-chart-1` to
 `--os-chart-6`, `--os-chart-grid` and `--os-chart-zero`, read by the chart.
+
+## Inspecting
+
+With no tool in hand, a left click on the city opens the inspect panel
+(`InspectPanel`, `UI/Inspect/`) on what is under the cursor, refreshed about
+once a second; a click on nothing closes it. Clicks on panels are left alone,
+and so is any click while a toolbar tool is on, except the land-use plan
+(Planning group) and the buttons that only open a window
+(`InspectPanel.Windows`: statistics, budget, economy, politics, team, lines).
+With the transit lines map mode on, a click near a line opens that line in
+the lines panel instead.
+
+Each kind of thing is an `IInspector`, registered with
+`InspectPanel.Register`: it picks (the nearest hit along the camera ray, in
+front of the ground) and fills an `InspectView` (a title, sections and rows
+of a pictogram and a value, the explanation as a tooltip). The panel asks
+every inspector and opens the nearest hit, so households, vehicles and firms
+can add theirs without touching the frame.
+
+`BuildingInspector` (issue #88) picks buildings by a ray against their boxes
+(no colliders; `InspectMaths.RayBox`, Unity-free and tested in .NET with
+`InspectTests`). It shows the zone and main use, storeys and basements, its
+building or demolition stage and date, floor area by use, parking and size,
+homes and jobs, the firm in its premises (`FirmSiteSlot`) with its workers
+(living in the city or commuting in), last month's profit and what holds it
+back, each utility with an outage told from a building never connected
+(`UtilityService`, `UtilityHookup.Missing`), heating, broadband and
+television, the land-use plan where it stands, quality of life and
+healthcare there, and the harm of sewage and floods nearby. The texts are in
+`BuildingFacts`, also Unity-free. Who lives in a building is not shown yet:
+households live in stand-in homes (`StubHousingMarket`, on a grid) that are
+not matched to buildings, so the panel says so. Noise and air pollution are
+not simulated yet.
 
 ## Statistics window
 

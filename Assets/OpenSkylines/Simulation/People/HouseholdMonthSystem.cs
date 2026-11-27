@@ -3,6 +3,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.People;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Utilities;
 using Unity.Collections;
 using Unity.Entities;
@@ -55,6 +56,7 @@ namespace OpenSkylines.Simulation.People
             PeopleSettings settings = em.GetComponentData<PeopleSettings>(singleton);
             int today = (int)clock.DayNumber;
             long month = GameCalendar.MonthNumber(clock.CalendarMs);
+            GameCalendar.CivilFromDays(today, out int year, out _, out _);
             uint seed = clock.WorldSeed;
 
             var leaving = new List<Entity>();
@@ -101,6 +103,10 @@ namespace OpenSkylines.Simulation.People
                     qualityCount++;
                     h.Satisfaction = (byte)HouseholdRules.Satisfaction(array, h, today, quality, CityMarkets.Life.ReligiousServiceNear(h.HomePosition));
                     h.Kind = HouseholdRules.Classify(array, today);
+
+                    // Cars: bought and sold as income and the family change, replaced by electric ones over the years.
+                    HouseholdOps.SetCars(ref h, CarOwnership.MonthlyStep(new CarOwnership.Fleet(h.Cars, h.ElectricCars),
+                        HouseholdOps.CarTarget(h, array, today), h.CashCents, year, CarOwnership.HouseholdSeed(h.Id), month));
                     em.SetComponentData(e, h);
 
                     if (random.NextInt(0, 10000) < HouseholdRules.LeaveChancePer10000(h.Satisfaction, h.IsHomeless))

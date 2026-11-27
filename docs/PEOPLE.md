@@ -15,8 +15,8 @@ design behind it is in [design/PEOPLE.md](design/PEOPLE.md).
   work, retired), health (0 to 100), and whether they are religious (one
   generic yes or no, no specific faiths). Ethnicity is not modelled.
 - **A household** has its home, savings and income in cents, rent,
-  satisfaction (0 to 100), commute time, a car or not, and the shops and
-  leisure place it uses.
+  satisfaction (0 to 100), commute time, the cars it owns (and how many are
+  electric), and the shops and leisure place it uses.
 
 ## Life cycle (every calendar day)
 
@@ -58,6 +58,24 @@ so results are the same on every machine.
    city's attraction: unemployment and quality of life here against outside
    (`PeopleSettings`), and whether jobs are open.
 
+**Cars** (after step 3, `Core/Transport/CarOwnership.cs`). Each household wants a
+number of cars: per adult, about a third on pensions or benefits (under 600 a
+month per adult), 0.6 under 1 000, 0.8 under 1 600 and 0.95 above; a tenth
+more with children; times 0.6 where shops are under 500 m away (dense), 0.85
+under 1 500 m and 1.05 further or with no shops (the walk to the household's
+shops stands in for density until buildings know theirs). Never more than its
+adults, nor three. The household's seed (from its id) rounds the fraction, so
+the same household always wants the same and the city averages out. Each
+month a household short of cars buys one with a 20 % chance if it has 2 000
+saved; one with a car too many sells one with a 15 % chance, at once when in
+debt (combustion cars first). Newcomers arrive with the cars they want;
+someone leaving home starts with none and buys later. **Electric cars:** a new
+car is electric at the year's share of sales (5 % in 2020, 20 % in 2024, 55 %
+in 2030, all from 2035), arriving households' cars at the fleet's share
+(about 4 % in 2024), and each car is replaced with a 0.7 % chance a month
+(about twelve years), electric at that year's sales share. Running costs and
+car prices are not charged yet.
+
 ## Every day: plans and trips
 
 `DayPlanSystem` has every household plan its day (parallel Burst job,
@@ -65,6 +83,13 @@ so results are the same on every machine.
 each job's start, school and university outside July and August, shopping
 and going out. All the day's trips are sorted into one schedule by departure
 time.
+
+**Who gets the car.** A trip's `CarAvailable` is set only when one of the
+household's cars is free. The cars go first to the adults who go to work that
+day, longest commute first (a household with one car and two commuters gives
+it to the one going further); cars nobody took stay at home for school runs,
+shopping and going out, and from 18:00 the commuters' cars are back for the
+evening.
 
 ### The trip exchange (for traffic)
 
@@ -148,7 +173,8 @@ an `AgePyramidBand` buffer (21 five-year bands by sex) and a
 
 The residents count on the top bar opens the population panel (also **H**):
 pictograms with numbers, names in tooltips, education and skill bars, the age
-pyramid and the last two years. The statistics window's Population tab
+pyramid and the last two years. One tile counts the cars households own, the
+share electric and (in its tooltip) the households without a car. The statistics window's Population tab
 charts the whole history (see [UI.md](UI.md), "Statistics window"). The `people` console command prints the same
 figures and one household (see [COMMANDS.md](COMMANDS.md)).
 
@@ -165,7 +191,11 @@ the section: `HouseholdOps.Spawn` gives each a persistent id, so other
 sections can refer to them with `WriteEntity`. A household that left the city
 after planning its day is saved as no household on its trips, which are then
 dropped when due, as they would have been. Homes are the housing market's
-numbers while the stand-in provides them. See [SAVES.md](SAVES.md).
+numbers while the stand-in provides them. Version 3 saves each household's
+cars and electric cars (and the car counts in the statistics); a version 2
+save only knew whether a household had a car, so one that had gets the cars
+it would want now (at least one), electric at the fleet's share, from its
+own seed. See [SAVES.md](SAVES.md).
 
 ## Code
 
@@ -175,6 +205,7 @@ numbers while the stand-in provides them. See [SAVES.md](SAVES.md).
 | `Core/People/Demography.cs` | Life tables, `LifeCycle.StepDay` |
 | `Core/People/Households.cs` | `HouseholdRules` (kind, rooms, income, satisfaction), `HouseholdGenerator` |
 | `Core/People/Trips.cs` | `TripRequest`, `TripOutcome`, `TripExchange`, `DayPlanner` |
+| `Core/Transport/CarOwnership.cs` | Cars a household wants, the monthly buy/sell/replace rule, electric shares by year |
 | `Core/People/Markets.cs` | Housing, job and city-life interfaces and stand-ins |
 | `Core/People/PopulationStats.cs` | Statistics components |
 | `Simulation/People/` | The systems, `HouseholdOps`, `HouseholdDirectory`, `HouseholdSaveSection` |
@@ -182,6 +213,13 @@ numbers while the stand-in provides them. See [SAVES.md](SAVES.md).
 | `UI/Hud/PeoplePanel.cs`, `UI/Console/PeopleConsole.cs` | Panel and console command |
 
 ## Not yet
+
+- Parking the household's cars in bays: the parking model has kerb bays and
+  car parks but no home bays (drives, garages, residents' street parking), and
+  people's trips are not driven by traffic yet. Owned cars stand at home as
+  counts (`HouseholdOps.CarsAtHomes`, by home); the owned electric cars are not
+  yet the `EvFleet`'s cars (traffic still draws those by `ev_share`).
+- Buying, insuring and running cars does not cost households money yet.
 
 - Starting population from census data on imported maps (INE for Portugal).
 - Moving within the city to a better home; eviction when a home is demolished.

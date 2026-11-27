@@ -51,6 +51,8 @@ namespace OpenSkylines.Core.Economy
         Tax,
         Fee,
         Transfer,
+        /// <summary>Electricity, water, sewage, gas and district heating bills.</summary>
+        Utility,
     }
 
     /// <summary>
@@ -144,6 +146,21 @@ namespace OpenSkylines.Core.Economy
         bool TryGetServices(int siteId, out SiteServices services);
     }
 
+    /// <summary>
+    /// Utility bills (<see cref="Utilities.UtilityTariffs"/>), owned by the
+    /// utilities: a month of what each customer used at the last solve, at the
+    /// ruleset's tariffs, with the lines the municipality collects. The economy
+    /// charges them when the month closes.
+    /// </summary>
+    public interface IUtilityBilling
+    {
+        /// <summary>A household's bill; false when nothing is metered (no solve yet, no homes on the networks).</summary>
+        bool TryBillHousehold(int householdId, out Utilities.UtilityBill bill);
+
+        /// <summary>The bill for a firm's premises; false for a site the utilities do not meter.</summary>
+        bool TryBillSite(int siteId, out Utilities.UtilityBill bill);
+    }
+
     // ---------------- Traffic and freight ----------------
 
     public enum TransportMode : byte
@@ -211,8 +228,14 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Region the link leads to (an index into the economy's regions; 0 is the outside world).</summary>
         public int RegionId;
 
-        /// <summary>Most freight it carries in a day, in kilograms.</summary>
+        /// <summary>Most freight it carries in a day, both ways together, in kilograms; 0 for no limit.</summary>
         public long CapacityKgPerDay;
+
+        /// <summary>
+        /// Most in-commuters who come in by it each morning; 0 for no limit, below 0
+        /// for none (a one-way road leaving the map). Roads: <see cref="RoadLinkCapacity"/>.
+        /// </summary>
+        public int CommutersPerDay;
     }
 
     /// <summary>External connections, from the networks (roads, rail, ports, airports).</summary>

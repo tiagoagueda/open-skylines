@@ -142,6 +142,9 @@ namespace OpenSkylines.Presentation.Buildings
 
             DrawCranes();
 
+            // After dark, lit windows and shop fronts glow over the glass (the use comes from each building's uv2).
+            Material glow = Core.Assets.LitWindows.GlowFor(Shader.GetGlobalFloat(DarknessId)) > 0.001f
+                ? AssetModels.WindowGlow(Core.Assets.WindowUse.Home) : null;
             foreach (Chunk chunk in m_Chunks.Values)
             {
                 if (!chunk.Used) continue;
@@ -150,8 +153,15 @@ namespace OpenSkylines.Presentation.Buildings
                     Graphics.RenderMesh(new RenderParams(m_Materials[s]) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true },
                         chunk.Mesh, s, Matrix4x4.identity);
                 }
+
+                if (glow == null) continue;
+                var lit = new RenderParams(glow) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false };
+                Graphics.RenderMesh(lit, chunk.Mesh, BuildingMeshBuilder.Windows, Matrix4x4.identity);
+                Graphics.RenderMesh(lit, chunk.Mesh, BuildingMeshBuilder.ShopFront, Matrix4x4.identity);
             }
         }
+
+        static readonly int DarknessId = Shader.PropertyToID("_OsDarkness");
 
         /// <summary>
         /// Tower cranes slew back and forth over their sites, the trolley runs

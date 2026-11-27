@@ -327,6 +327,11 @@ return {
     -- access tariffs (ERSE), the multimunicipal bulk water tariff ("em
     -- alta", Águas de Portugal systems) and natural gas at the city gate (MIBGAS).
     bulk_supply = { electricity = 0.11, water = 0.45, gas = 0.04 },
+    -- What customers pay: the regulated low-voltage tariff (ERSE, 6.9 kVA
+    -- contracted power about 10 euros a month), typical municipal water and
+    -- sanitation tariffs (ERSAR), the regulated gas tariff, and district heat
+    -- as at Parque das Nações (Climaespaço).
+    tariffs = { electricity = 0.16, electricity_standing = 10.0, water = 1.10, sewage = 0.80, gas = 0.10, heating = 0.12 },
     demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
     rework = 0.15,
   },

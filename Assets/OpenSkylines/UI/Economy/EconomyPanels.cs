@@ -181,11 +181,12 @@ namespace OpenSkylines.UI.Economy
             {
                 "tax" => IconKind.Tax,
                 "fee" => IconKind.Money,
+                "tariff" => IconKind.Utilities,
                 "transfer" => IconKind.Politics,
                 "grant" => IconKind.Grant,
                 "clawback" => IconKind.Critical,
                 "loan" or "interest" or "principal" => IconKind.Loan,
-                "upkeep" => IconKind.Building,
+                "upkeep" or "backlog" => IconKind.Building,
                 "construction" => IconKind.Mountain,
                 "incentive" => IconKind.Shop,
                 "overdraft" => IconKind.Warning,
@@ -202,6 +203,7 @@ namespace OpenSkylines.UI.Economy
             {
                 case "tax": return Translations.T(rules.Taxes.FirstOrDefault(t => t.Id == id).Name ?? id);
                 case "fee": return Translations.T(rules.Fees.FirstOrDefault(f => f.Id == id).Name ?? id);
+                case "tariff": return TariffName(id);
                 case "transfer": return Translations.T(rules.Transfers.FirstOrDefault(t => t.Id == id).Name ?? id);
                 case "grant": return Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name ?? id);
                 case "clawback": return Translations.T("Grant clawed back: {0}", Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name ?? id));
@@ -212,9 +214,21 @@ namespace OpenSkylines.UI.Economy
                 case "construction": return Translations.T("Construction and terraforming");
                 case "incentive": return Translations.T("Rent paid for new firms (incentive)");
                 case "overdraft": return Translations.T("Overdraft interest");
+                case "backlog": return Translations.T("Maintenance put off, now done: {0}", Translations.T(Departments.All.FirstOrDefault(d => d.Id == id)?.Name ?? id));
                 default: return line;
             }
         }
+
+        /// <summary>A budget line of utility bills the city collects (<see cref="Core.Utilities.UtilityTariffs"/>).</summary>
+        static string TariffName(string id) => id switch
+        {
+            "electricity" => Translations.T("Electricity bills"),
+            "water" => Translations.T("Water bills"),
+            "sewage" => Translations.T("Sewage bills"),
+            "gas" => Translations.T("Gas bills"),
+            "heating" => Translations.T("District heating bills"),
+            _ => id,
+        };
 
         // ---------- Budget ----------
 
@@ -271,6 +285,8 @@ namespace OpenSkylines.UI.Economy
                     Small(IconKind.Plus, "Raise", () => CommandQueue.Enqueue(new SetFeeCommand(fee.Id, Math.Min(fee.MaxCents, amount + step)))),
                     Cell(Money(raised), "os-econ-right", "os-dim")));
             }
+
+            BuildDepartments(b);
 
             // Where the money came from and went.
             m_Body.Add(Section(IconKind.Income, last == null ? "Income this month so far" : "Income last month"));
@@ -348,6 +364,75 @@ namespace OpenSkylines.UI.Economy
                     m_Body.Add(Line(new Icon(mark), tip, Cell(Money(g.AmountCents), "os-econ-strong"), Ui.Box("os-grow"), apply));
                 }
             }
+        }
+
+        const int ShareStepBp = 500;
+
+        static readonly IconKind[] DepartmentIcons = { IconKind.Road, IconKind.Transport, IconKind.Utilities, IconKind.Building };
+
+        /// <summary>Budget shares per department (finance.budget): each share with − and +, and last month's spending against it.</summary>
+        void BuildDepartments(MunicipalBudget b)
+        {
+            m_Body.Add(Section(IconKind.Finance, "Departments: their share of the budget, and what they spent last month"));
+            IReadOnlyList<int> shares = b.Shares;
+            long operating = b.OperatingBudgetCents;
+            for (int d = 0; d < Departments.Count; d++)
+            {
+                Department dep = Departments.All[d];
+                DepartmentSpending s = b.Spending[d];
+                int index = d;
+                IconKind icon = d < DepartmentIcons.Length ? DepartmentIcons[d] : IconKind.Building;
+                long need = b.MonthlyNeedCents(dep.Id);
+                string rule = dep.Rule switch
+                {
+                    OverrunRule.DeferMaintenance => Translations.T("Over its share, it puts maintenance off and catches up when there is room."),
+                    OverrunRule.CutService => Translations.T("Over its share, it cuts its service."),
+                    _ => Translations.T("Over its share, it spends anyway, with a warning."),
+                };
+                string tip = Translations.T(dep.Name) + "\n" + rule + "\n" + Translations.T("Its costs: {0} a month", Money(need));
+                if (s.BacklogCents > 0) tip += "\n" + Translations.T("Maintenance put off: {0}", Money(s.BacklogCents));
+                if (s.ServiceLevelBp < 10_000) tip += "\n" + Translations.T("Paid for {0} of its costs last month", Percent(s.ServiceLevelBp));
+
+                if (shares == null)
+                {
+                    m_Body.Add(Line(new Icon(icon), tip, Ui.Box("os-econ-small-space"), Cell("–", "os-dim"), Ui.Box("os-econ-small-space"),
+                        Cell(Money(need), "os-econ-right", "os-dim")));
+                    continue;
+                }
+
+                long allocation = b.AllocationCents(dep.Id);
+                tip += "\n" + Translations.T("Its share: {0} of {1} a month", Money(allocation), Money(operating));
+                m_Body.Add(Line(new Icon(icon), tip,
+                    Small(IconKind.Minus, "Smaller share", () => CommandQueue.Enqueue(new SetBudgetSharesCommand(Shifted(shares, index, -ShareStepBp)))),
+                    Cell(Percent(shares[d]), "os-econ-strong"),
+                    Small(IconKind.Plus, "Bigger share", () => CommandQueue.Enqueue(new SetBudgetSharesCommand(Shifted(shares, index, ShareStepBp)))),
+                    Cell(Money(s.SpentCents) + " / " + Money(allocation), "os-econ-right", s.Over ? "os-econ-bad" : "os-dim")));
+            }
+
+            var actions = Ui.Box("os-row", "os-wrap");
+            if (shares == null)
+            {
+                actions.Add(Small(IconKind.Plus, "Share out the budget between departments, starting from what each needs now",
+                    () => CommandQueue.Enqueue(new SetBudgetSharesCommand(b.SuggestedShares()))));
+            }
+            else
+            {
+                int unshared = 10_000 - shares.Sum();
+                if (unshared > 0) actions.Add(Cell(Translations.T("Not shared out: {0}", Percent(unshared)), "os-dim"));
+                actions.Add(Small(IconKind.Close, "Stop sharing out the budget: every department spends what it needs",
+                    () => CommandQueue.Enqueue(new SetBudgetSharesCommand(null))));
+            }
+
+            m_Body.Add(actions);
+        }
+
+        /// <summary>The shares with one changed by <paramref name="deltaBp"/>, kept within 0 and what the others leave.</summary>
+        static int[] Shifted(IReadOnlyList<int> shares, int index, int deltaBp)
+        {
+            int[] next = shares.ToArray();
+            int others = next.Sum() - next[index];
+            next[index] = Math.Max(0, Math.Min(10_000 - others, next[index] + deltaBp));
+            return next;
         }
 
         // ---------- Economy ----------

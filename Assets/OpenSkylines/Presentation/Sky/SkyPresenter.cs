@@ -42,6 +42,7 @@ namespace OpenSkylines.Presentation.Sky
         static readonly int StreetLightsId = Shader.PropertyToID("_OsStreetLights");
         static readonly int DarknessId = Shader.PropertyToID("_OsDarkness");
         static readonly int HourOfDayId = Shader.PropertyToID("_OsHourOfDay");
+        static readonly int WindowSharesId = Shader.PropertyToID("_OsWindowShares");
 
         /// <summary>Raised on each lightning flash with where it struck and how far from the camera, for thunder.</summary>
         public static event Action<Vector3, float> LightningFlashed;
@@ -209,7 +210,14 @@ namespace OpenSkylines.Presentation.Sky
             Shader.SetGlobalFloat(StreetLightsId, StreetLights);
             Shader.SetGlobalFloat(DarknessId, 1f - daylight * cloudDim);
             long msOfDay = calendarMs - GameCalendar.DayNumber(calendarMs) * GameCalendar.MsPerDay;
-            Shader.SetGlobalFloat(HourOfDayId, (float)(msOfDay / (double)GameCalendar.MsPerHour));
+            double hour = msOfDay / (double)GameCalendar.MsPerHour;
+            Shader.SetGlobalFloat(HourOfDayId, (float)hour);
+            // Share of windows lit by use at this hour (the window glow shader adds the darkness): home, office, shop, industry.
+            Shader.SetGlobalVector(WindowSharesId, new Vector4(
+                NightLights.WindowLitShare(NightLights.Use.Home, hour, 1f),
+                NightLights.WindowLitShare(NightLights.Use.Office, hour, 1f),
+                NightLights.WindowLitShare(NightLights.Use.Shop, hour, 1f),
+                NightLights.WindowLitShare(NightLights.Use.Industry, hour, 1f)));
         }
 
         // ---------- Photo mode ----------

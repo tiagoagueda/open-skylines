@@ -277,7 +277,31 @@ namespace OpenSkylines.Simulation.Traffic
                 w.Write(e.agent);
                 w.Write(e.generation);
             }
+
+            // Since version 2 of the section: trips taken off in a gridlock and how often (those queued
+            // to go again are pending, with the tick they go), and where gridlocks were lately.
+            w.Write(Stats.GridlockRetries);
+            int retried = 0;
+            foreach (TrafficAgent a in m_Agents)
+            {
+                if (!a.Finished && a.GridlockRetries > 0) retried++;
+            }
+
+            w.Write(retried);
+            foreach (TrafficAgent a in m_Agents)
+            {
+                if (!a.Finished && a.GridlockRetries > 0)
+                {
+                    w.Write(a.Id);
+                    w.Write(a.GridlockRetries);
+                }
+            }
+
+            Gridlocks.Write(w);
         }
+
+        /// <summary>The section version whose layout <see cref="WriteState"/> writes (see <see cref="TrafficSaveSection"/>).</summary>
+        public const int StateVersion = 2;
 
         /// <summary>Where an agent is, in lane coordinates (metres from the lane's start): inside a junction, at the start of the lane it turns into.</summary>
         void OnLane(TrafficAgent a, out int lane, out float along)
@@ -309,8 +333,10 @@ namespace OpenSkylines.Simulation.Traffic
         /// Traffic read back from <see cref="WriteState"/> onto <paramref name="network"/>, the
         /// network rebuilt from the loaded roads. Agents a line runs carry a copy of the line's
         /// profile without its lane rule; the line's service puts its own back.
+        /// <paramref name="version"/> is the layout's: version 1 had no gridlock retries or spots
+        /// (a trip of such a save that is taken off in a gridlock has all its retries ahead of it).
         /// </summary>
-        public static TrafficSim ReadState(BinaryReader r, TrafficNetwork network)
+        public static TrafficSim ReadState(BinaryReader r, TrafficNetwork network, int version = StateVersion)
         {
             ulong signature = r.ReadUInt64();
             ulong tick = r.ReadUInt64();
@@ -427,7 +453,25 @@ namespace OpenSkylines.Simulation.Traffic
                 events.Add((r.ReadUInt64(), r.ReadInt64(), r.ReadInt32(), r.ReadInt32()));
             }
 
-            var sim = new TrafficSim(network) { Tick = tick, Stats = stats };
+            GridlockLog gridlocks = new GridlockLog();
+            if (version >= 2)
+            {
+                stats.GridlockRetries = r.ReadInt32();
+                int retried = r.ReadInt32();
+                for (int i = 0; i < retried; i++)
+                {
+                    int id = r.ReadInt32();
+                    int retries = r.ReadInt32();
+                    if (id >= 0 && id < agents.Count)
+                    {
+                        agents[id].GridlockRetries = retries;
+                    }
+                }
+
+                gridlocks = GridlockLog.Read(r);
+            }
+
+            var sim = new TrafficSim(network) { Tick = tick, Stats = stats, Gridlocks = gridlocks };
             sim.SetWeather(speedFactor, headwayFactor);
             sim.SetDetail(detail, area);
             if (signature == Signature(network))
@@ -479,6 +523,7 @@ namespace OpenSkylines.Simulation.Traffic
                     Profile = saved.Profile,
                     DepartTick = saved.DepartTick,
                     SpawnTick = saved.SpawnTick,
+                    GridlockRetries = saved.GridlockRetries,
                     Finished = true,
                     Arrived = saved.Arrived,
                 };

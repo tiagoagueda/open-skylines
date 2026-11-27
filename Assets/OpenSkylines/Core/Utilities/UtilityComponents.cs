@@ -186,6 +186,9 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Calendar time the current water outage began, or 0 while supplied.</summary>
         public long WaterOutageSinceMs;
 
+        /// <summary>What it used at the solve, for its utility bills (<see cref="UtilityTariffs"/>).</summary>
+        public UtilityMeter Meter;
+
         public readonly bool HasPower => Power == PowerService.On;
         /// <summary>Its wastewater gets away (a building without water lets none out, so it has no problem either).</summary>
         public readonly bool HasSewage => Sewage == DrainService.Ok;

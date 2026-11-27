@@ -46,7 +46,16 @@ namespace OpenSkylines.Core.Sky
         }
 
         /// <summary>Speed drivers keep against dry roads in daylight (1): rain, snow, ice and fog slow them.</summary>
-        public static float TrafficSpeedFactor(in WeatherState w)
+        public static float TrafficSpeedFactor(in WeatherState w) => TrafficSpeedFactor(w, false);
+
+        /// <summary>
+        /// Speed drivers keep against dry roads in daylight (1). With
+        /// <paramref name="snowPerRoad"/> the snow lying on the ground and black
+        /// ice are left out: each road carries its own (<see cref="RoadSnow"/>,
+        /// ploughed and gritted or not), so only what falls from the sky and fog
+        /// slow the whole city.
+        /// </summary>
+        public static float TrafficSpeedFactor(in WeatherState w, bool snowPerRoad)
         {
             float f = 1f;
             switch (w.Condition)
@@ -59,7 +68,11 @@ namespace OpenSkylines.Core.Sky
                 case WeatherCondition.Snow: f = 0.65f; break;
             }
 
-            if (w.SnowWater > 1f)
+            if (snowPerRoad)
+            {
+                // Lying snow and ice are the roads' own.
+            }
+            else if (w.SnowWater > 1f)
             {
                 f = Math.Min(f, 0.6f);
             }
@@ -82,7 +95,10 @@ namespace OpenSkylines.Core.Sky
         /// 2.5 times its loss: 1.5 in heavy rain, 2 on snow or in thick fog
         /// (the "double the gap in the wet" of driving advice, and more).
         /// </summary>
-        public static float TrafficHeadwayFactor(in WeatherState w) => 1f + 2.5f * (1f - TrafficSpeedFactor(w));
+        public static float TrafficHeadwayFactor(in WeatherState w) => TrafficHeadwayFactor(w, false);
+
+        /// <summary>The time-gap factor that goes with <see cref="TrafficSpeedFactor(in WeatherState, bool)"/>.</summary>
+        public static float TrafficHeadwayFactor(in WeatherState w, bool snowPerRoad) => 1f + 2.5f * (1f - TrafficSpeedFactor(w, snowPerRoad));
 
         /// <summary>
         /// Share of people who choose to be outdoors (walking, cycling, parks,

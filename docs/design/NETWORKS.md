@@ -230,8 +230,25 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
     train sets off only when every block on its way, its platform too, is
     free or already its own; it lets go of blocks as it passes them and keeps
     its platform while it stands. Held at a signal, it waits and tries again
-    every 5 s. Two trains facing each other on a single track with no passing
-    place can still wait on each other for good.
+    every 5 s.
+  - **Passing loops and single track (#204):** a single-track section is a
+    two-way block no train can get round (a bridge of the track graph,
+    `SingleTrack.Sections`); every other block is a passing place: a track of
+    a double line, or one of the two tracks of a loop or a station. A train
+    that will stop inside a section (a halt, a single-track terminus) claims
+    the rest of the section on its way on as well, up to and including the
+    track of the next passing place, and keeps that claim while it stands
+    (`Run.Onward`), so no train coming the other way gets in. Where its way is
+    held it takes the free track of a loop or station if there is one (the
+    pathfinder kept off the blocks others hold); otherwise it runs on to the
+    farthest passing place short of the single track it cannot have yet and
+    waits there, doors shut (`Run.ShortLeg`), or else waits where it stands.
+    Trains wanting the same track go in the order they first asked, then by
+    line number, then by vehicle (`SingleTrack.Before`). All of it is saved
+    with the runs. A single-track line with no passing place runs one train
+    at a time (the others wait their turn); a line with more trains than
+    its passing places and termini can hold, all heading into one another,
+    can still stick, and so can a single-track ring (no section in it).
   - **Signals (#14):** a rail-signal model at the entrance of every block,
     beside the track on the right of the trains coming up to it: red while
     the block is held, amber while the next one is, green otherwise.
@@ -255,8 +272,7 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
     junctions) follow each railway turn's own curve through the junction;
     railways hang their wires from cantilever masts beside each track, not
     street span poles.
-  - Not yet: metro underground (#16, on hold); passing loops are not
-    planned for, so single-track lines should have one train per section.
+  - Not yet: metro underground (#16, on hold).
 
 ## Public transport
 
@@ -706,6 +722,18 @@ electricity, water and gas"; console `utility costs`).
 - **Fuel:** heat from gas boilers (92 % efficient, 6 cents a kWh of gas) and
   biomass plants (85 %, 3 cents); a waste-to-energy plant burns the city's
   waste.
+
+### What customers pay (27 November 2026)
+
+Households and firms pay for the utilities they use (issue #242; see
+ECONOMY.md, "Utility bills", and `Core/Utilities/UtilityTariffs.cs`). Each
+solve writes what a building used into `UtilityService.Meter`: the power,
+gas and heat it asked for while served, the water it got, and that water
+again where a sewer takes it, plus one electricity standing charge for a
+grid connection (even through an outage). `UtilityBilling` turns the meters
+into a month of bills at `road_costs.tariffs`; the network that reaches the
+customer decides who is paid, as `UtilityCosts.CityBuys` decides who buys
+bulk supply.
 
 ### Outages at workplaces (24 November 2026)
 

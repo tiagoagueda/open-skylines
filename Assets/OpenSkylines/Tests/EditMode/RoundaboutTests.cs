@@ -311,6 +311,68 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheJunctionPanelTurnsAJunctionIntoARoundabout()
+        {
+            Crossroads();
+            var command = new SetJunctionRoundaboutCommand(new float3(3, 0, 2), RoundaboutSize.SingleLane, TerraformContext.ScenarioEditor);
+            command.Apply(Em, 0);
+            Assert.That(command.Built, Is.True, command.Reason);
+            Assert.That(command.Reason, Is.Null);
+            Assert.That(command.Plan.Centre.x, Is.EqualTo(0f).Within(0.01f), "centred on the junction");
+            Assert.That(Segments().Count(s => RoundaboutDesign.IsRing(s.section)), Is.EqualTo(4));
+            Assert.That(RoadNetworkEditor.FindNode(Em, float3.zero, 1f), Is.EqualTo(Entity.Null), "the old junction is gone");
+
+            // A node of the ring is already a roundabout.
+            float rc = RoundaboutDesign.Spec(RoundaboutSize.SingleLane).CentreRadius;
+            var again = new SetJunctionRoundaboutCommand(new float3(rc, 0, 0), RoundaboutSize.SingleLane, TerraformContext.ScenarioEditor);
+            again.Apply(Em, 0);
+            Assert.That(again.Built, Is.False);
+            Assert.That(again.Reason, Is.EqualTo("This junction is already on a roundabout."));
+        }
+
+        [Test]
+        public void TheJunctionPanelRefusesWhereNoRoundaboutFits()
+        {
+            var nothing = new SetJunctionRoundaboutCommand(new float3(500, 0, 500), RoundaboutSize.Compact, TerraformContext.ScenarioEditor);
+            nothing.Apply(Em, 0);
+            Assert.That(nothing.Reason, Is.EqualTo("There is no junction there."));
+            Assert.That(Count<RoadSegment>(), Is.EqualTo(0), "the panel never builds a ring on open ground");
+
+            // A bend is not a junction.
+            Road(new float3(-150, 0, 300), new float3(0, 0, 300));
+            Road(new float3(0, 0, 300), new float3(0, 0, 450));
+            var bend = new SetJunctionRoundaboutCommand(new float3(0, 0, 300), RoundaboutSize.Compact, TerraformContext.ScenarioEditor);
+            bend.Apply(Em, 0);
+            Assert.That(bend.Reason, Is.EqualTo("A roundabout needs a junction of three or more roads."));
+
+            // The roundabout tool's own check: a junction just outside the ring.
+            Crossroads();
+            RoundaboutSpec spec = RoundaboutDesign.Spec(RoundaboutSize.TwoLane);
+            Road(new float3(spec.CentreRadius + 4f, 0, 0), new float3(spec.CentreRadius + 4f, 0, -100));
+            uint version = RoadNetworkEditor.GetVersion(Em);
+            var tooClose = new SetJunctionRoundaboutCommand(float3.zero, RoundaboutSize.TwoLane, TerraformContext.ScenarioEditor);
+            tooClose.Apply(Em, 0);
+            Assert.That(tooClose.Built, Is.False);
+            Assert.That(tooClose.Plan.Issue, Is.EqualTo(RoundaboutPlan.Problem.JunctionTooClose));
+            Assert.That(tooClose.Reason, Is.EqualTo(JunctionArms.RoundaboutProblem(RoundaboutPlan.Problem.JunctionTooClose)));
+            Assert.That(RoadNetworkEditor.GetVersion(Em), Is.EqualTo(version), "nothing changed");
+        }
+
+        [Test]
+        public void TheJunctionPanelsRoundaboutNeedsTheJunctionsPermission()
+        {
+            Crossroads();
+            var local = new SetJunctionRoundaboutCommand(float3.zero, RoundaboutSize.SingleLane, TerraformContext.ScenarioEditor);
+            Assert.That(CommandPermissions.For(local, Em), Is.EqualTo(Permissions.RoadsTraffic));
+
+            // A trunk road ending at a junction: the state's.
+            RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(500, 0, 0), new float3(700, 0, 0)),
+                RoadPresets.Get(RoadPresets.TrunkRoad), TerraformContext.ScenarioEditor, out _);
+            var state = new SetJunctionRoundaboutCommand(new float3(700, 0, 0), RoundaboutSize.SingleLane, TerraformContext.ScenarioEditor);
+            Assert.That(CommandPermissions.For(state, Em), Is.EqualTo(Permissions.StateRoads));
+        }
+
+        [Test]
         public void TheRingIsChargedLikeRoad()
         {
             Crossroads();

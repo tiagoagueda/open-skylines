@@ -229,6 +229,17 @@ keep to it on that segment (`NetLane.CurveSpeed`, never under 15 km/h).
 Junction turns and roundabout rings are never refused; traffic keeps to the
 advised speed on a ring as on any tight curve.
 
+**Speed limits.** A road preset signed at its kind's usual limit takes its
+ruleset class's `speed_limit` (`RoadSpeedRules`). The speed row of the roads
+menu lowers or raises the chosen road's limit by 10 km/h (10 to 130) or 5 mph
+(5 to 80), per the units setting (`RoadSpeedSteps`); it shows the limit, the
+class default (click it to go back to it) and, read-only, the lower limit
+lorries and buses keep to on that kind of road (`heavy_speed_limit`), or "–".
+Like `road speed <km/h>` it changes the chosen cross-section: new roads are
+built with it, and the upgrade tool (U) signs a built road at it through
+`SetCrossSectionCommand` (the whole chosen cross-section, so pick the road's
+own preset first). Changing a state road's limit needs the state's office.
+
 **Crossings.** Where a new road crosses an existing one, it passes over it on
 a viaduct that clears the lower road's `min_clearance` plus the deck, or under
 a viaduct that clears its own; otherwise roads at the same height (within
@@ -409,9 +420,19 @@ nothing.
 - **Tolls**: a price per vehicle, paid to the municipal budget (`fee:tolls`).
   A barrier stops every vehicle (12 s by default); a gantry charges at full
   speed. Route choice weighs each cent as 3 s.
+- **Roundabout**: the panel's second row rebuilds the junction as a compact,
+  single-lane or two-lane roundabout (`SetJunctionRoundaboutCommand`), through
+  the roundabout tool's own `BuildRoundaboutCommand` centred on the junction,
+  priced and paid the same. It needs a junction of three or more roads, not
+  already on a ring; a size that does not fit (the roundabout tool's checks:
+  water, a bridge or tunnel, a road or junction too close, roads joining too
+  close together, tram track) is greyed with the reason underneath, and the
+  command refuses it with the same reason. Built, the ring replaces the
+  junction and the panel closes. There is no undo, as for the other choices.
 
 Commands: `SetJunctionCommand(point, settings, alongRoad)`,
-`SetJunctionArmCommand(point, towards, arm)`, `ResetJunctionCommand(point)`.
+`SetJunctionArmCommand(point, towards, arm)`, `ResetJunctionCommand(point)`,
+`SetJunctionRoundaboutCommand(point, size)`.
 
 Traffic side matters in two places only: presets are mirrored, and which turn
 is the easy, near-side one follows from the geometry. Lanes are matched by
@@ -457,6 +478,7 @@ motorways are the state's and every other road the municipality's.
 | Build a roundabout (`BuildRoundaboutCommand`) | `roads.build`; `state.roads` when it takes in, or becomes, a state road | The ring's owner, for the ring alone |
 | Remove it (`BulldozeRoadCommand`) | `roads.demolish`; `state.roads` for a state road | Its owner |
 | Set a junction or a toll (`SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`) | `roads.traffic`; `state.roads` when any road at the junction is a state road, or for a toll or crossing along one | Nothing to pay |
+| Make a junction a roundabout from the junction panel (`SetJunctionRoundaboutCommand`) | `roads.traffic`; `state.roads` when any road at the junction is a state road, or the ring takes in or becomes one | The ring's owner, for the ring alone |
 
 In normal play only the central government holds `state.roads`, so the
 mayor cannot build, change or remove trunk roads and motorways (their
@@ -520,7 +542,6 @@ before earthworks and viaducts, which are priced as before (terraforming,
   (the ground shows through for now).
 - Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
 - Vertical clearance under viaducts over water for shipping.
-- Roundabout control from the junction panel.
 - A state budget: the state's roads cost the city nothing and their money is
   only totalled. The mayor cannot ask the state for a road yet (lobbying).
 - Upkeep of viaducts, and roads wearing with traffic.

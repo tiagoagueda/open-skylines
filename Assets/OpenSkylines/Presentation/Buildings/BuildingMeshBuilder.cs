@@ -46,6 +46,25 @@ namespace OpenSkylines.Presentation.Buildings
         readonly List<Vector3> m_Normals = new List<Vector3>();
         readonly List<int>[] m_Triangles = new List<int>[SlotCount];
 
+        // uv2.x: whose hours the glass keeps (Core.Assets.WindowUse), for the window glow at night; 0 elsewhere.
+        // uv2.y: minus the seed of a band of glass (one floor of one building), which the shader cuts into windows.
+        readonly List<Vector2> m_Lights = new List<Vector2>();
+        float m_WindowUse;
+        float m_BandSeed;
+
+        /// <summary>The seed of one floor's band of windows, from 1 to 65536 (<see cref="OpenSkylines.Core.Assets.LitWindows"/>).</summary>
+        static float BandSeed(uint styleSeed, int floor) =>
+            (OpenSkylines.Core.Assets.LitWindows.Hash(styleSeed * 31u + (uint)floor) & OpenSkylines.Core.Assets.LitWindows.SeedMask) + 1;
+
+        /// <summary>Whose hours a generated building's windows keep, by its main use.</summary>
+        public static OpenSkylines.Core.Assets.WindowUse WindowUseOf(BuildingUse use) => use switch
+        {
+            BuildingUse.Housing => OpenSkylines.Core.Assets.WindowUse.Home,
+            BuildingUse.Shops => OpenSkylines.Core.Assets.WindowUse.Shop,
+            BuildingUse.Offices => OpenSkylines.Core.Assets.WindowUse.Office,
+            _ => OpenSkylines.Core.Assets.WindowUse.Industry,
+        };
+
         public BuildingMeshBuilder()
         {
             for (int i = 0; i < SlotCount; i++) m_Triangles[i] = new List<int>();
@@ -57,6 +76,9 @@ namespace OpenSkylines.Presentation.Buildings
         {
             m_Vertices.Clear();
             m_Normals.Clear();
+            m_Lights.Clear();
+            m_WindowUse = 0f;
+            m_BandSeed = 0f;
             foreach (List<int> t in m_Triangles) t.Clear();
         }
 
@@ -66,6 +88,7 @@ namespace OpenSkylines.Presentation.Buildings
             mesh.indexFormat = m_Vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
             mesh.SetVertices(m_Vertices);
             mesh.SetNormals(m_Normals);
+            mesh.SetUVs(2, m_Lights);
             mesh.subMeshCount = SlotCount;
             for (int i = 0; i < SlotCount; i++) mesh.SetTriangles(m_Triangles[i], i, false);
             mesh.RecalculateBounds();
@@ -85,19 +108,33 @@ namespace OpenSkylines.Presentation.Buildings
 
             BuildingUse groundUse = b.GroundFloorUse;
             bool shopFront = groundUse == BuildingUse.Shops || (groundUse == BuildingUse.Offices && main == BuildingUse.Housing);
+            // The shop front lights up with shop hours (or office hours) at night.
+            if (shopFront)
+            {
+                m_WindowUse = (float)WindowUseOf(groundUse);
+                m_BandSeed = BandSeed(b.StyleSeed, 0);
+            }
+
             AddBox(f, ground, ground + b.GroundFloorHeight, shopFront ? ShopFront : wall, top: b.Floors == 1);
+            m_WindowUse = 0f;
+            m_BandSeed = 0f;
             if (b.Floors > 1) AddBox(f, ground + b.GroundFloorHeight, ground + b.WallHeight, wall, top: true);
 
             // Window bands, slightly proud of the wall.
             if (main != BuildingUse.Industry)
             {
+                m_WindowUse = (float)WindowUseOf(main);
                 var proud = new Rect2(f.Centre, f.Forward, f.HalfSize + 0.04f);
                 for (int floor = shopFront ? 1 : 0; floor < b.Floors; floor++)
                 {
                     float y0 = ground + (floor == 0 ? 0f : b.GroundFloorHeight + (floor - 1) * b.UpperFloorHeight);
                     float h = floor == 0 ? b.GroundFloorHeight : b.UpperFloorHeight;
+                    m_BandSeed = BandSeed(b.StyleSeed, floor);
                     AddBox(proud, y0 + h * 0.3f, y0 + h * 0.75f, Windows, top: false, bottom: false);
                 }
+
+                m_WindowUse = 0f;
+                m_BandSeed = 0f;
             }
 
             float eaves = ground + b.WallHeight;
@@ -366,6 +403,7 @@ namespace OpenSkylines.Presentation.Buildings
             m_Vertices.Add(c);
             m_Vertices.Add(d);
             for (int k = 0; k < 4; k++) m_Normals.Add(n);
+            for (int k = 0; k < 4; k++) m_Lights.Add(new Vector2(m_WindowUse, -m_BandSeed));
             List<int> t = m_Triangles[slot];
             // Unity's front faces wind clockwise: (a, b, d) and (b, c, d) with the normal (b - a) x (d - a).
             t.Add(i); t.Add(i + 1); t.Add(i + 3);
@@ -380,6 +418,7 @@ namespace OpenSkylines.Presentation.Buildings
             m_Vertices.Add(b);
             m_Vertices.Add(c);
             for (int k = 0; k < 3; k++) m_Normals.Add(n);
+            for (int k = 0; k < 3; k++) m_Lights.Add(new Vector2(m_WindowUse, -m_BandSeed));
             List<int> t = m_Triangles[slot];
             t.Add(i); t.Add(i + 1); t.Add(i + 2);
         }

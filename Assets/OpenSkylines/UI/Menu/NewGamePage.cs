@@ -49,6 +49,7 @@ namespace OpenSkylines.UI
 
         // Generated.
         float m_GenWidth = 24_000f, m_GenLength = 16_000f;
+        string m_GenClimate = Core.Sky.ClimateCatalog.StationNames[0];
         Image m_Preview;
         IVisualElementScheduledItem m_PreviewUpdate;
 
@@ -332,6 +333,11 @@ namespace OpenSkylines.UI
                 seed.value = UnityEngine.Random.Range(1, int.MaxValue);
             }))));
             seed.AddToClassList("os-grow");
+            // The weather of one of the shipped stations; the map keeps it (map.json, and climate.json when saved to a folder).
+            List<string> stations = Core.Sky.ClimateCatalog.StationNames.ToList();
+            var climate = new DropdownField(stations, Math.Max(0, stations.IndexOf(m_GenClimate)));
+            climate.RegisterValueChangedCallback(e => m_GenClimate = e.newValue);
+            body.Add(Ui.Field("Climate", climate));
             body.Add(CellSizeChooser());
             body.Add(m_Preview);
             UpdatePreview();
@@ -485,7 +491,10 @@ namespace OpenSkylines.UI
 
             var rules = new List<(string, string)> { (string.Empty, Translations.T("Default ({0})", Rules.DefaultRulesetId)) };
             rules.AddRange(rulesets.Where(r => r.id != Rules.DefaultRulesetId).Select(r => (r.id, r.name)));
-            var dropdown = new DropdownField(rules.Select(r => r.Item2).ToList(), Math.Max(0, rules.FindIndex(r => r.Item1 == m_Setup.RulesetId)));
+            var dropdown = new DropdownField(rules.Select(r => r.Item2).ToList(), Math.Max(0, rules.FindIndex(r => r.Item1 == m_Setup.RulesetId)))
+            {
+                name = "ruleset",
+            };
             dropdown.RegisterValueChangedCallback(_ => m_Setup.RulesetId = rules[dropdown.index].Item1);
             side.Add(dropdown);
             var imposed = Ui.Raw(string.Empty, "os-note");
@@ -497,6 +506,14 @@ namespace OpenSkylines.UI
             side.Add(Ui.Raw(community == 0
                 ? Translations.T("Only the game's own packages. Switch community packages on in Content.")
                 : Translations.T("{0} community packages switched on (see Content).", community), "os-note"));
+            // What will load, grouped by category as on the Content page's tabs.
+            var contentRow = Ui.Box("os-row", "os-wrap-items");
+            foreach ((ModCategory category, int count) in ContentByCategory(m_Setup.EnabledMods))
+            {
+                contentRow.Add(Ui.Raw($"{Translations.T(ModCategories.EnglishName(category))} {count}", "os-badge"));
+            }
+
+            side.Add(contentRow);
 
             side.Add(Ui.Text("START DATE", "os-h3"));
             long sandboxStart = m_Setup.StartCalendarMs;
@@ -625,6 +642,28 @@ namespace OpenSkylines.UI
             parent.Add(Ui.Field(english, Ui.ToggleGroup(new List<(TrafficSide, string)> { (TrafficSide.Left, "Left"), (TrafficSide.Right, "Right") }, get, set)));
         }
 
+        /// <summary>
+        /// Packages a game started now would load (the game's own and the
+        /// switched-on community ones, newest version each), counted per
+        /// category in tab order.
+        /// </summary>
+        static List<(ModCategory Category, int Count)> ContentByCategory(string[] enabledMods)
+        {
+            var enabled = new HashSet<string>(enabledMods ?? new string[0]);
+            List<ModPackage> installed = GameContent.FindInstalled(new List<string>());
+            try
+            {
+                return ModCategories.Count(
+                    installed.Where(p => p.Manifest.IsCore || enabled.Contains(p.Id)).GroupBy(p => p.Id)
+                        .Select(g => g.OrderByDescending(p => p.Version).First()),
+                    ModCategories.Of);
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
+        }
+
         static List<(string id, string name)> FindRulesets()
         {
             var found = new List<(string, string)>();
@@ -691,7 +730,7 @@ namespace OpenSkylines.UI
                         break;
                     case Source.Generated:
                     {
-                        TerrainMap map = MapCreation.Generate(m_GenWidth, m_GenLength, m_CellSize, setup.Seed);
+                        TerrainMap map = MapCreation.Generate(m_GenWidth, m_GenLength, m_CellSize, setup.Seed, m_GenClimate);
                         Launch(setup, map, Translations.T("Generated map {0}", setup.Seed));
                         break;
                     }

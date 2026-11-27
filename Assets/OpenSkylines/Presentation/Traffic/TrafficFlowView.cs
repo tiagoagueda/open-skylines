@@ -48,6 +48,13 @@ namespace OpenSkylines.Presentation.Traffic
         /// <summary>The colour of a level on the map (and in the legend).</summary>
         public static Color ColourOf(TrafficFlowLevel level) => s_Colours[(int)level];
 
+        /// <summary>The colour of the rings round places where vehicles were taken off in gridlocks (and their legend entry).</summary>
+        public static readonly Color GridlockColour = new Color(0.75f, 0.2f, 0.9f);
+
+        /// <summary>Gridlock spots ringed now, and the vehicles taken off at them (for the legend); 0 while off.</summary>
+        public static int GridlockPlaces { get; private set; }
+        public static int GridlockVehicles { get; private set; }
+
         /// <summary>Lanes drawn: the road's own, not sidewalks, parking or railway track.</summary>
         public static bool IsDrawn(LaneKind kind) =>
             kind == LaneKind.Driving || kind == LaneKind.Bus || kind == LaneKind.Bike || kind == LaneKind.Tram;
@@ -66,8 +73,15 @@ namespace OpenSkylines.Presentation.Traffic
         float m_NextLook;
         bool m_Sort;
 
+        Mesh m_Marks;
+        Material m_MarkMaterial;
+        GridlockLog m_MarkedLog;
+        int m_MarkedRevision;
+
         void Awake()
         {
+            m_Marks = new Mesh { name = "Gridlock spots" };
+            m_MarkMaterial = CityMaterials.Unlit(GridlockColour);
             m_Mesh = new Mesh { name = "Traffic flow" };
             m_Mesh.MarkDynamic();
             m_Materials = new Material[s_Colours.Length];
@@ -78,7 +92,11 @@ namespace OpenSkylines.Presentation.Traffic
             }
         }
 
-        void OnDestroy() => Destroy(m_Mesh);
+        void OnDestroy()
+        {
+            Destroy(m_Mesh);
+            Destroy(m_Marks);
+        }
 
         void LateUpdate()
         {
@@ -90,6 +108,9 @@ namespace OpenSkylines.Presentation.Traffic
                     m_Sim = null;
                     m_Network = null;
                     s_Flow.Reset(0);
+                    m_MarkedLog = null;
+                    GridlockPlaces = 0;
+                    GridlockVehicles = 0;
                 }
 
                 return;
@@ -138,6 +159,67 @@ namespace OpenSkylines.Presentation.Traffic
                     Graphics.RenderMesh(new RenderParams(m_Materials[i]), m_Mesh, i, Matrix4x4.identity);
                 }
             }
+
+            GridlockLog log = sim.Gridlocks;
+            if (log != m_MarkedLog || log.Revision != m_MarkedRevision)
+            {
+                m_MarkedLog = log;
+                m_MarkedRevision = log.Revision;
+                LayMarks(log);
+            }
+
+            if (m_Marks.vertexCount > 0)
+            {
+                Graphics.RenderMesh(new RenderParams(m_MarkMaterial), m_Marks, 0, Matrix4x4.identity);
+            }
+        }
+
+        /// <summary>
+        /// A ring round each place where vehicles were taken off in a gridlock lately
+        /// (<see cref="TrafficSim.Gridlocks"/>), wider the more were taken off there.
+        /// Laid again only when the log changes.
+        /// </summary>
+        void LayMarks(GridlockLog log)
+        {
+            const int Segments = 20;
+            var vertices = new List<Vector3>();
+            var triangles = new List<int>();
+            int places = 0, vehicles = 0;
+            foreach (GridlockSpot spot in log.Spots)
+            {
+                places++;
+                vehicles += spot.TakenOff;
+                float outer = math.min(8f + 3f * math.sqrt(spot.TakenOff), 24f);
+                float inner = outer - 2.5f;
+                Vector3 centre = OnGround(new float3(spot.X, spot.Y, spot.Z)) + Vector3.up * 0.3f;
+                int first = vertices.Count;
+                for (int s = 0; s < Segments; s++)
+                {
+                    float angle = s * (2f * math.PI / Segments);
+                    var dir = new Vector3(math.cos(angle), 0f, math.sin(angle));
+                    vertices.Add(centre + dir * inner);
+                    vertices.Add(centre + dir * outer);
+                }
+
+                for (int s = 0; s < Segments; s++)
+                {
+                    int a = first + s * 2, b = first + (s + 1) % Segments * 2;
+                    triangles.Add(a);
+                    triangles.Add(b + 1);
+                    triangles.Add(a + 1);
+                    triangles.Add(a);
+                    triangles.Add(b);
+                    triangles.Add(b + 1);
+                }
+            }
+
+            GridlockPlaces = places;
+            GridlockVehicles = vehicles;
+            m_Marks.Clear();
+            m_Marks.indexFormat = vertices.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16;
+            m_Marks.SetVertices(vertices);
+            m_Marks.SetTriangles(triangles, 0);
+            m_Marks.RecalculateBounds();
         }
 
         /// <summary>Counts every vehicle on a drawn lane at its speed now. Returns how many lanes changed level.</summary>
