@@ -54,6 +54,9 @@ jobs:
             if ($LASTEXITCODE -ge 8) { Write-Host "Copying the Library failed ($LASTEXITCODE); Unity will import from nothing." }
           }
           "Checked out ${{ github.sha }} in $dir"
+          # robocopy exits 1-7 on SUCCESS (1 = files copied). Its code would otherwise be the
+          # step's exit status, so the first run with a seed Library failed after checking out.
+          exit 0
       - name: Run edit-mode tests
         shell: pwsh
         run: |
