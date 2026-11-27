@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 
 namespace OpenSkylines.Presentation.Audio
 {
@@ -85,9 +84,13 @@ namespace OpenSkylines.Presentation.Audio
                 return name.Length == 0 ? null : name;
             }
 
-            if (name.IndexOf('\\') >= 0 || name.IndexOf('/') >= 0)
+            // A path: keep its last part. Split on both separators by hand, since
+            // Path.GetFileName only knows the running system's (a Windows app id read
+            // on Linux, as in the CI tests, keeps its backslashes).
+            int slash = Math.Max(name.LastIndexOf('\\'), name.LastIndexOf('/'));
+            if (slash >= 0)
             {
-                name = Path.GetFileName(name);
+                name = name.Substring(slash + 1);
             }
 
             if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
