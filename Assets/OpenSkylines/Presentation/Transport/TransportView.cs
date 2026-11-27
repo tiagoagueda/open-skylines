@@ -49,10 +49,24 @@ namespace OpenSkylines.Presentation.Transport
             {
                 m_Version = version;
                 m_Facilities.Clear();
-                foreach ((Entity _, TransportFacility f) in TransportEditor.Facilities(em))
+                foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
                 {
                     // A station's platforms stand either side of the railway it faces: how far each edge is from its middle.
                     TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                    if (type != null && type.IsUndergroundStation)
+                    {
+                        // Underground (issue #203): only its stair heads show at street level; the box is in the underground view.
+                        if (em.HasBuffer<Simulation.Underground.StationEntrance>(e))
+                        {
+                            foreach (Simulation.Underground.StationEntrance x in em.GetBuffer<Simulation.Underground.StationEntrance>(e, true))
+                            {
+                                m_Facilities.Add((x.Position, math.degrees(x.Yaw), f.Type.ToString(), -1f));
+                            }
+                        }
+
+                        continue;
+                    }
+
                     float edge = -1f;
                     if (type != null && type.PlatformMetres > 0f)
                     {
@@ -67,7 +81,7 @@ namespace OpenSkylines.Presentation.Transport
             foreach ((Vector3 position, float yaw, string typeId, float edge) in m_Facilities)
             {
                 TransportFacilityType type = TransportCatalog.Type(typeId);
-                if (type != null && type.PlatformMetres > 0f)
+                if (type != null && type.PlatformMetres > 0f && !type.IsUndergroundStation)
                 {
                     // The platform in front of the building, and (on a railway with tracks each way) its twin across the line.
                     float near = type.Depth * 0.5f + TransportFacilityType.PlatformGap + TransportFacilityType.PlatformWidth * 0.5f;

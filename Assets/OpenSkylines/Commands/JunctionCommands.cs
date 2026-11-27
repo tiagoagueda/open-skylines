@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Politics;
@@ -102,6 +103,99 @@ namespace OpenSkylines.Commands
 
             Entity segment = JunctionEditor.ArmTowards(em, node, Towards);
             Applied = JunctionEditor.SetArm(em, node, segment, Arm);
+        }
+    }
+
+    /// <summary>
+    /// One movement of a signal stage as <see cref="SetSignalStagesCommand"/> names it: from
+    /// the road leaving the junction towards <see cref="FromTowards"/> to the one towards
+    /// <see cref="ToTowards"/>, or (<see cref="Crossing"/>) the pedestrian crossing over the
+    /// first. Points, not entities, so replays do not depend on entity ids.
+    /// </summary>
+    public struct SignalMovementEdit
+    {
+        public float3 FromTowards;
+        public float3 ToTowards;
+        public bool Crossing;
+
+        /// <summary>Allowed but giving way to the stage's protected movements (a left turn on a plain green).</summary>
+        public bool Yield;
+    }
+
+    /// <summary>One stage of a signal plan the player edits: its green (0 for the junction's) and its movements.</summary>
+    public sealed class SignalStageEdit
+    {
+        public int GreenMs;
+        public readonly List<SignalMovementEdit> Movements = new List<SignalMovementEdit>();
+    }
+
+    /// <summary>
+    /// Sets the signal stages of the junction nearest a point (issue #162): which
+    /// movements go in each stage, protected or giving way, and each stage's green, in
+    /// order. No stages gives the junction back the game's. The stages are kept with the
+    /// junction and used whenever it has traffic lights; movements whose roads are gone
+    /// are dropped, and a protected movement that conflicts with one already protected in
+    /// its stage gives way instead (<c>LaneNetworkBuilder.MakePlayerStages</c>).
+    /// </summary>
+    public sealed class SetSignalStagesCommand : ISimCommand, IWorldGovernedCommand
+    {
+        /// <summary>Junctions on the state's roads are the state's to set.</summary>
+        public string PermissionIn(EntityManager em) => JunctionArms.PermissionAt(em, Point, SetJunctionCommand.Radius);
+
+        public readonly float3 Point;
+        public readonly IReadOnlyList<SignalStageEdit> Stages;
+
+        public bool Applied { get; private set; }
+
+        /// <summary>Why the command did nothing, in English for the UI to translate; null when applied.</summary>
+        public string Refusal { get; private set; }
+
+        public SetSignalStagesCommand(float3 point, IReadOnlyList<SignalStageEdit> stages)
+        {
+            Point = point;
+            Stages = stages;
+        }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            Entity node = RoadNetworkEditor.FindNode(em, Point, SetJunctionCommand.Radius);
+            if (node == Entity.Null)
+            {
+                Refusal = Translations.Mark("There is no junction there.");
+                return;
+            }
+
+            int count = Stages?.Count ?? 0;
+            if (count > JunctionEditor.MaxStages)
+            {
+                Refusal = Translations.Mark("Too many stages.");
+                return;
+            }
+
+            var stages = new List<JunctionSignalStage>(count);
+            var movements = new List<JunctionStageMovement>();
+            for (int i = 0; i < count; i++)
+            {
+                SignalStageEdit stage = Stages[i];
+                stages.Add(new JunctionSignalStage { GreenMs = stage?.GreenMs ?? 0 });
+                if (stage == null)
+                {
+                    continue;
+                }
+
+                foreach (SignalMovementEdit m in stage.Movements)
+                {
+                    Entity from = JunctionEditor.ArmTowards(em, node, m.FromTowards);
+                    Entity to = m.Crossing ? from : JunctionEditor.ArmTowards(em, node, m.ToTowards);
+                    movements.Add(new JunctionStageMovement { Stage = (byte)i, From = from, To = to, Crossing = m.Crossing, Yield = m.Yield });
+                }
+            }
+
+            Applied = JunctionEditor.SetStages(em, node, stages, movements);
+            if (!Applied)
+            {
+                Refusal = Translations.Mark("Those stages do not fit this junction.");
+            }
         }
     }
 

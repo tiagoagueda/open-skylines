@@ -25,6 +25,12 @@ namespace OpenSkylines.Core.Transit
         public FareRules Fares = new FareRules();
         public ModeChoiceParams ModeChoice = new ModeChoiceParams();
 
+        /// <summary>Taxi licences and the meter (issue #184), from <c>transit.taxis</c>.</summary>
+        public TaxiRules Taxis = new TaxiRules();
+
+        /// <summary>Shared bikes and e-scooters: operator, fares, stocking and rebalancing (issue #175), from <c>transit.bike_share</c>.</summary>
+        public BikeShareRules BikeShare = new BikeShareRules();
+
         readonly List<TransitOperator> m_Operators = new List<TransitOperator>();
         readonly Dictionary<TransitMode, string> m_DefaultOperator = new Dictionary<TransitMode, string>();
 

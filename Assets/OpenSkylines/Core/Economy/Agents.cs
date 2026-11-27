@@ -214,10 +214,10 @@ namespace OpenSkylines.Core.Economy
         public int Commuters;
 
         public int Id => View.Id;
-        public bool HasRoom(long kg) => View.CapacityKgPerDay <= 0 || UsedKgToday + kg <= View.CapacityKgPerDay;
+        public bool HasRoom(long kg) => View.CapacityKgPerDay == 0 || (View.CapacityKgPerDay > 0 && UsedKgToday + kg <= View.CapacityKgPerDay);
 
-        /// <summary>Freight it can still carry today, in kilograms (long.MaxValue without a limit).</summary>
-        public long RoomKg => View.CapacityKgPerDay <= 0 ? long.MaxValue : Math.Max(0, View.CapacityKgPerDay - UsedKgToday);
+        /// <summary>Freight it can still carry today, in kilograms (long.MaxValue without a limit; 0 when it carries none).</summary>
+        public long RoomKg => View.CapacityKgPerDay == 0 ? long.MaxValue : Math.Max(0, View.CapacityKgPerDay - UsedKgToday);
 
         /// <summary>Whether it carries in-commuters at all (roads and railways that let anyone in).</summary>
         public bool CarriesCommuters => (View.Mode == TransportMode.Road || View.Mode == TransportMode.Rail) && View.CommutersPerDay >= 0;

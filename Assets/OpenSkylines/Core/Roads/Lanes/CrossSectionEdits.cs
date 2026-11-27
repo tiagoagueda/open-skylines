@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Transport;
 using Unity.Mathematics;
@@ -45,16 +46,40 @@ namespace OpenSkylines.Core.Roads.Lanes
         {
             return Change(section, index, lane =>
             {
+                if (lane.Type == type)
+                {
+                    return lane;
+                }
+
+                // A strip of another kind takes that kind's usual width, and a surface that suits it:
+                // its own when the two kinds are paved alike (setts stay setts from car to bus lane), else the usual one.
+                bool pavedAlike = lane.Type.DefaultSurface() == type.DefaultSurface();
                 lane.Type = type;
-                lane.Width = Math.Max(lane.Width, type.MinWidth());
-                if (!type.IsForMovingVehicles() && type != LaneType.Parking)
+                lane.Width = type == LaneType.Parking ? KerbParking.StripWidth(section.Kerb.Layout) : type.DefaultWidth();
+                IReadOnlyList<Surface> surfaces = LaneStripChoices.Surfaces(type);
+                bool offered = false;
+                for (int s = 0; s < surfaces.Count; s++)
+                {
+                    offered |= surfaces[s] == lane.Surface;
+                }
+
+                if (!pavedAlike || !offered)
+                {
+                    lane.Surface = type.DefaultSurface();
+                }
+
+                if (!LaneStripChoices.HasTurns(type))
                 {
                     lane.Turns = TurnMask.None;
                 }
 
-                if ((type.IsForMovingVehicles() || type == LaneType.Parking) && lane.Direction == LaneDirection.Both)
+                if (!LaneStripChoices.Directed(type))
                 {
-                    lane.Direction = section.LaneOffset(index) < 0f ? LaneDirection.Backward : LaneDirection.Forward;
+                    lane.Direction = LaneDirection.Both;
+                }
+                else if (lane.Direction == LaneDirection.Both && type != LaneType.Rail)
+                {
+                    lane.Direction = DirectionFor(type, section.Lanes, index, section.LaneOffset(index) >= 0f);
                 }
 
                 return lane;
@@ -86,6 +111,81 @@ namespace OpenSkylines.Core.Roads.Lanes
             Change(section, index, lane =>
             {
                 lane.Turns = turns;
+                return lane;
+            });
+
+        /// <summary>
+        /// Adds a strip of a type at <paramref name="index"/> (0 the left edge, Count
+        /// the right edge), at the type's usual width and surface; a lane that runs
+        /// one way runs with the traffic beside it (the lane editor's add, issue #159).
+        /// </summary>
+        public static CrossSection InsertLane(this CrossSection section, int index, LaneType type)
+        {
+            index = Math.Clamp(index, 0, section.Lanes.Count);
+            int neighbour = Math.Clamp(index == section.Lanes.Count ? index - 1 : index, 0, Math.Max(0, section.Lanes.Count - 1));
+            bool right = section.Lanes.Count == 0 ? true
+                : index == section.Lanes.Count ? true
+                : index == 0 ? false
+                : section.LaneOffset(neighbour) > 0f;
+            LaneDirection direction = DirectionFor(type, section.Lanes, neighbour, right);
+            float width = type == LaneType.Parking ? KerbParking.StripWidth(section.Kerb.Layout) : 0f;
+            return section.AddLane(index, new LaneSpec(type, direction, width));
+        }
+
+        /// <summary>
+        /// What single-lane edits leave behind, put right: wires with nothing under
+        /// them come down (tram wires without tram track, trolleybus wires without a
+        /// lane for buses) and utility lines outside a narrowed road move back
+        /// inside its edge. Used by the lane editor after each change.
+        /// </summary>
+        public static CrossSection Tidy(this CrossSection section)
+        {
+            CrossSection copy = section.Clone();
+            if (!copy.Has(LaneType.LightRail))
+            {
+                copy.Overhead &= ~OverheadWires.TramCatenary;
+            }
+
+            if (!copy.Has(LaneType.Driving) && !copy.Has(LaneType.Bus))
+            {
+                copy.Overhead &= ~OverheadWires.Trolleybus;
+            }
+
+            float limit = Math.Max(0f, copy.HalfWidth - 0.2f);
+            for (int i = 0; i < copy.Modules.Count; i++)
+            {
+                UndergroundModule module = copy.Modules[i];
+                if (Math.Abs(module.Offset) > limit)
+                {
+                    module.Offset = Math.Clamp(module.Offset, -limit, limit);
+                    copy.Modules[i] = module;
+                }
+            }
+
+            return copy;
+        }
+
+        /// <summary>Moves a strip <paramref name="by"/> places to the right (negative: left); unchanged at the edges.</summary>
+        public static CrossSection MoveLane(this CrossSection section, int index, int by)
+        {
+            CrossSection copy = section.Clone();
+            int to = index + by;
+            if (index < 0 || index >= copy.Lanes.Count || to < 0 || to >= copy.Lanes.Count || by == 0)
+            {
+                return copy;
+            }
+
+            LaneSpec lane = copy.Lanes[index];
+            copy.Lanes.RemoveAt(index);
+            copy.Lanes.Insert(to, lane);
+            return copy;
+        }
+
+        /// <summary>Switches one turn marking of a lane on or off (all off: no markings).</summary>
+        public static CrossSection ToggleTurn(this CrossSection section, int index, TurnMask turn) =>
+            Change(section, index, lane =>
+            {
+                lane.Turns ^= turn;
                 return lane;
             });
 
@@ -543,6 +643,33 @@ namespace OpenSkylines.Core.Roads.Lanes
         }
 
         // ------------------------------------------------------------ helpers
+
+        /// <summary>
+        /// The direction a new strip of the type gets next to the strip at
+        /// <paramref name="neighbourIndex"/>: directed strips run with the nearest
+        /// one-way strip (scanning out from the neighbour), else with the traffic on
+        /// their side of the middle (<paramref name="rightOfMiddle"/>); others run both ways.
+        /// </summary>
+        static LaneDirection DirectionFor(LaneType type, IReadOnlyList<LaneSpec> lanes, int neighbourIndex, bool rightOfMiddle)
+        {
+            if (!LaneStripChoices.Directed(type))
+            {
+                return LaneDirection.Both;
+            }
+
+            for (int d = 0; d < lanes.Count; d++)
+            {
+                foreach (int i in new[] { neighbourIndex - d, neighbourIndex + d })
+                {
+                    if (i >= 0 && i < lanes.Count && LaneStripChoices.Directed(lanes[i].Type) && lanes[i].Direction != LaneDirection.Both)
+                    {
+                        return lanes[i].Direction;
+                    }
+                }
+            }
+
+            return rightOfMiddle ? LaneDirection.Forward : LaneDirection.Backward;
+        }
 
         static bool[] Sides(RoadSide side) => side switch
         {

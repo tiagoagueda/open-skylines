@@ -15,13 +15,19 @@ namespace OpenSkylines.Simulation.Transport
     /// <see cref="Traffic.TrafficSaveSection"/>, which put the traffic back and
     /// built the lines on it. The stops, depots and lines themselves are in
     /// <see cref="TransportSaveSection"/>. A save without this section opens
-    /// with every vehicle at its depot and nobody waiting.
+    /// with every vehicle at its depot and nobody waiting. Version 2 (#194)
+    /// adds, at the end of the lines' block, the stop bays: the bay totals and
+    /// each vehicle's bay and wait for one (<see cref="BusService"/>,
+    /// BusService.Bays.cs); a version 1 save reads with every bus out of a bay.
+    /// Version 3 (#211) adds, after the bays, the totals of passengers to and
+    /// from beyond the map (<see cref="BusStats.OutsideIn"/>); their groups on
+    /// board are riders like any other. Older saves read with none so far.
     /// </summary>
     [SaveSection]
     public sealed class TransitRunsSaveSection : SaveSection
     {
         public override string Id => "transport.runs";
-        public override int Version => 1;
+        public override int Version => 3;
 
         /// <summary>After the traffic (520).</summary>
         public override int Order => 530;

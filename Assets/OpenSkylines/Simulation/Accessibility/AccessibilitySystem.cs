@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Accessibility;
+using OpenSkylines.Core.Routing;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Services;
 using OpenSkylines.Core.Terrain;
@@ -53,7 +54,17 @@ namespace OpenSkylines.Simulation.Accessibility
         };
 
         /// <summary>The network for walking, cycling or driving (transit: <see cref="TransitAccess.Build"/> over the walking one); null without a network.</summary>
-        public static TravelGraph Build(TrafficNetwork network, AccessMode mode)
+        public static TravelGraph Build(TrafficNetwork network, AccessMode mode) => Build(network, mode, null);
+
+        /// <summary>
+        /// As <see cref="Build(TrafficNetwork, AccessMode)"/>; for cycling (issue #177) the
+        /// riding times climb and descend with the lanes' heights (<see cref="BikeTimes"/>),
+        /// motorway lanes are left out (<see cref="TrafficNetwork.Allows(Lane, TravelMode)"/>),
+        /// the lane kept between two junctions is the one that feels quickest (cycle lanes
+        /// over busy carriageways, <see cref="BikeRules.MixedTrafficFactor"/>), and that
+        /// factor goes into <paramref name="bikeComfort"/> for each edge (when given).
+        /// </summary>
+        public static TravelGraph Build(TrafficNetwork network, AccessMode mode, BikeComfort bikeComfort)
         {
             if (network == null || network.Intersections.Count == 0)
             {
@@ -62,6 +73,7 @@ namespace OpenSkylines.Simulation.Accessibility
 
             TravelMode travel = TravelOf(mode);
             bool bothWays = mode == AccessMode.Walk;
+            bool bike = mode == AccessMode.Bike;
             var g = new TravelGraph();
             foreach (Intersection x in network.Intersections)
             {
@@ -74,13 +86,15 @@ namespace OpenSkylines.Simulation.Accessibility
             int count = network.Intersections.Count;
             foreach (Lane lane in network.Lanes)
             {
-                if (!TrafficNetwork.Allows(lane.Kind, travel) || lane.PocketOf >= 0
+                bool allowed = bike ? TrafficNetwork.Allows(lane, travel) : TrafficNetwork.Allows(lane.Kind, travel);
+                if (!allowed || lane.PocketOf >= 0
                     || (uint)lane.From >= (uint)count || (uint)lane.To >= (uint)count || lane.From == lane.To)
                 {
                     continue;
                 }
 
-                float seconds = lane.Length / SpeedOn(lane, mode);
+                // Bikes: the felt time (hills in it), so a cycle lane wins over the carriageway beside it.
+                float seconds = bike ? BikeLaneSeconds(lane) * BikeFeel(lane) : lane.Length / SpeedOn(lane, mode);
                 (int, int) key = bothWays ? (math.min(lane.From, lane.To), math.max(lane.From, lane.To)) : (lane.From, lane.To);
                 if (!best.TryGetValue(key, out (int lane, float seconds) had))
                 {
@@ -100,6 +114,7 @@ namespace OpenSkylines.Simulation.Accessibility
                 Lane lane = network.Lanes[laneId];
                 int pieces = math.max(1, (int)math.ceil(lane.Length / MaxEdgeMetres));
                 float each = seconds / pieces;
+                float feel = bike ? BikeFeel(lane) : 1f;
                 int previous = lane.From;
                 for (int k = 1; k <= pieces; k++)
                 {
@@ -120,6 +135,13 @@ namespace OpenSkylines.Simulation.Accessibility
                         float ends = (k == 1 ? junction * 0.5f : 0f) + (k == pieces ? junction * 0.5f : 0f);
                         g.AddBothWays(previous, next, each + ends);
                     }
+                    else if (bike)
+                    {
+                        // Each stretch at its own slope: up is slow, down a little quick.
+                        float ride = BikePieceSeconds(lane, k, pieces);
+                        g.AddEdge(previous, next, k == pieces ? ride + junction : ride);
+                        bikeComfort?.Set(previous, next, feel);
+                    }
                     else
                     {
                         g.AddEdge(previous, next, k == pieces ? each + junction : each);
@@ -132,12 +154,38 @@ namespace OpenSkylines.Simulation.Accessibility
             return g;
         }
 
+        /// <summary>Seconds to ride the <paramref name="k"/>-th of <paramref name="pieces"/> equal stretches of a lane, at its slope (issue #177).</summary>
+        static float BikePieceSeconds(Lane lane, int k, int pieces)
+        {
+            float d0 = lane.Length * (k - 1) / pieces, d1 = lane.Length * k / pieces;
+            float rise = lane.Path.PointAt(d1).y - lane.Path.PointAt(d0).y;
+            return BikeTimes.RideSeconds(d1 - d0, rise, lane.SpeedLimit);
+        }
+
+        /// <summary>Seconds to ride a whole lane, stretch by stretch as the graph has it.</summary>
+        static float BikeLaneSeconds(Lane lane)
+        {
+            int pieces = math.max(1, (int)math.ceil(lane.Length / MaxEdgeMetres));
+            float s = 0f;
+            for (int k = 1; k <= pieces; k++)
+            {
+                s += BikePieceSeconds(lane, k, pieces);
+            }
+
+            return s;
+        }
+
+        /// <summary>How much longer a lane feels to a cyclist than it takes: 1 on a cycle lane, more among faster cars.</summary>
+        static float BikeFeel(Lane lane) =>
+            BikeRules.MixedTrafficFactor(lane.Kind == LaneKind.Bike, lane.SpeedLimit > 0.1f ? lane.SpeedLimit : DefaultCarSpeed);
+
         static float SpeedOn(Lane lane, AccessMode mode)
         {
             float limit = lane.SpeedLimit > 0.1f ? lane.SpeedLimit : DefaultCarSpeed;
             return mode switch
             {
-                AccessMode.Walk => TravelSearch.WalkSpeed,
+                // Walkways are limited above walking pace, except a street lift's, whose pace stands for its wait and ride.
+                AccessMode.Walk => math.min(TravelSearch.WalkSpeed, lane.SpeedLimit > 0.001f ? lane.SpeedLimit : TravelSearch.WalkSpeed),
                 AccessMode.Bike => math.min(BikeSpeed, limit),
                 _ => limit,
             };

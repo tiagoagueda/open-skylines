@@ -112,6 +112,35 @@ namespace OpenSkylines.Core.Transit
             return n;
         }
 
+        /// <summary>
+        /// Takes the riders waiting for a line at one place of its round that
+        /// <paramref name="match"/> picks off the stop; returns how many people they were.
+        /// </summary>
+        public int RemoveWhere(int line, int index, Predicate<Rider> match)
+        {
+            if (!m_Queues.TryGetValue((line, index), out List<Rider> q))
+            {
+                return 0;
+            }
+
+            int people = 0;
+            for (int i = q.Count - 1; i >= 0; i--)
+            {
+                if (match(q[i]))
+                {
+                    people += q[i].Count;
+                    q.RemoveAt(i);
+                }
+            }
+
+            if (q.Count == 0)
+            {
+                m_Queues.Remove((line, index));
+            }
+
+            return people;
+        }
+
         /// <summary>Takes everyone waiting for a line off the stops (the line closed), in a fixed order.</summary>
         public List<Rider> RemoveLine(int line)
         {

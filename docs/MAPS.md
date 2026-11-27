@@ -388,7 +388,10 @@ A real place comes with its streets too (issue #149), at lane level:
 `RealMapBuilder` asks Overpass for every `highway=*` way a street can be
 (paths and cycleways included), in the same 0.05-degree squares
 (`Cache/osm/streets_*.osm`), and merges them, each way once, into
-`streets.osm` in the map's folder. When a new game imports the existing
+`streets.osm` in the map's folder, with the railways of the same squares
+(`railway=rail|narrow_gauge|light_rail|subway`, cached apart as
+`Cache/osm/railways_*.osm`; issue #206). A map imported before then has
+no railways until it is imported again. When a new game imports the existing
 city (below), `CityImport` reads it (`OsmStreetNetwork`,
 same projection as water and land use) and builds the streets through the
 road editor, as if drawn by hand. How tags become lanes and how bridges,
@@ -410,8 +413,11 @@ thread and feeds the simulation, in order: the streets
 (`ImportStreetsCommand`), the buildings (`ImportOsmBuildingsCommand`; one
 standing on a landmark is left out), then the census population
 (`SettleCensusCommand`, see [PEOPLE.md](PEOPLE.md#starting-population)),
-which needs the buildings' homes. Without the option, none of the three
-runs. A big city is tens of thousands of street pieces and hundreds of
+which needs the buildings' homes, and last the real public transport lines
+(`ImportTransitLinesCommand`, ten a batch: the GTFS feeds in the map's
+`gtfs` folder and the OpenStreetMap routes in `transit.osm`, see
+[TRANSIT.md](TRANSIT.md#real-lines-from-gtfs-and-openstreetmap)). Without
+the option, none of them runs. A big city is tens of thousands of street pieces and hundreds of
 thousands of buildings, so the work goes in batches, one command whenever
 the command queue is empty (so at most one per tick): a street batch never
 splits a street between two junctions (`OsmStreetNetwork.NextBatch`), and
@@ -541,6 +547,54 @@ The tide table is derived from EOT20 (Hart-Davis et al. 2021, DGFI-TUM,
 doi:10.17882/79489, CC BY 4.0) by `Tools/tides/build_tide_table.py`: ocean
 points next to land every 0.25 degrees, 31,777 points, 0.6 MB. See
 `Assets/ThirdParty/CREDITS.md`.
+
+## Water that changes in play
+
+The water above is the map's own and never changes. Reservoirs, dug basins
+and canals, and standing flood water live in a second, play-time layer over
+it (`Core/Terrain/PlayWater.cs`, issue #392; the base of the dam series in
+[design/DAMS.md](design/DAMS.md)):
+
+- **Bodies, each one flat level.** A body (`WaterBody`) has a kind
+  (reservoir, basin, canal, flood), a seed sample on its floor, an extent
+  (the samples it may cover), a barrier (samples water cannot pass: a dam's
+  wall, a lock gate), a full level and its level now. Change them only
+  through `TerrainMap.PlayWater` (`Add`, `Remove`, `SetLevel`, `SetVolume`,
+  `SetFullLevel`, `SetBarrier`).
+- **Wet area from the ground.** When a body is made, and again when the
+  ground under it (layers 0 + 1), its barrier or its full level change, a
+  priority flood from its lowest point gives every sample in reach its fill
+  level: the lowest surface at which it joins the water (its own ground, or
+  the lowest sill between it and the bottom). At any level the wet area is
+  exactly the samples whose fill level is below it, so the level can move
+  every tick without a new flood. Where two bodies could reach the same
+  sample, the lower id has it.
+- **Level-to-volume table** (`WaterBody.Table`): area and volume every
+  0.25 m from the bottom to the full level, from the same fill levels;
+  `LevelAt(volume)` and `VolumeAt(level)` are exact inverses. Water accounts
+  (#395) keep a volume and set the level from it.
+- **One way to read it.** `TerrainMap.WaterSample`, `WaterSurfaceAt`,
+  `WaterDepthAt` and `IsWater` give the effective water: play-time water
+  where it is wet (it wins), else the map's (`FixedWaterSample` reads the
+  map's alone). Tools, bridges, `SiteRequirement.FreshWater`, intakes,
+  sewage in rivers (`WaterPollutionSession` forgets where the water was when
+  `TerrainMap.WaterRevision` moves), the ambience and the renderer all go
+  through these. Play-time water has no tide.
+- **Drawn at its level.** `TerrainMap.WaterChanged` tells the renderer to
+  rebuild chunks when a body is made or rebuilt, or its level has moved
+  0.25 m since it was last drawn. The water mesh sits at the level; ground a
+  body covers when full but not now (`BankSample`) is drawn as bare, silty
+  bank (the terrain mesh's second UV channel, `Terrain.shader`).
+- **Saved** in `core.play-water` (the bodies only; cells and tables are
+  rebuilt on load, see [SAVES.md](SAVES.md)). Deterministic: fixed visiting
+  orders, no time or random input.
+- Not a fluid simulation: water cut off below a sill as the level falls is
+  dry, not a pond of its own. Extents are limited to 2048 x 2048 samples.
+
+Not yet: nothing in the game makes bodies (dams, #394; basins and
+canals, #38; floods, #344); river lines (`WaterLines`) are still drawn through a
+reservoir that drowns them; derived layers that read the water (heat island,
+land value) see a changed level at their next rebuild.
 
 ## Map layers and the land-use plan
 

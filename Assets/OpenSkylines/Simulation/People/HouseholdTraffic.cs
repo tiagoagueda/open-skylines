@@ -454,7 +454,8 @@ namespace OpenSkylines.Simulation.People
         {
             m_SweptDay = day;
             SyncBays();
-            var alive = new HashSet<uint>();
+            // People from outside keep their parked cars until they drive out (or a day has gone by).
+            var alive = new HashSet<uint> { OutsideVisitors.HouseholdId };
             foreach ((uint id, HouseholdCars cars) household in households)
             {
                 alive.Add(household.id);
@@ -603,7 +604,10 @@ namespace OpenSkylines.Simulation.People
             float2 to = trip.To.Position.xz;
             PeopleMode mode = trip.Mode;
             StandingCar car = null;
-            int away = trip.To.Kind == PlaceKind.Home ? FindAway(trip.HouseholdId, trip.PersonId) : -1;
+            // People from outside (issue #212) head back to where they came in; their car, if they parked one, goes with them.
+            bool visitor = OutsideVisitors.IsOutsideTrip(trip.HouseholdId, trip.PersonId);
+            bool goingBack = trip.To.Kind == PlaceKind.Home || (visitor && trip.To.Kind == PlaceKind.Outside);
+            int away = goingBack ? FindAway(trip.HouseholdId, trip.PersonId) : -1;
             if (away >= 0)
             {
                 mode = PeopleMode.Car;
@@ -612,7 +616,12 @@ namespace OpenSkylines.Simulation.People
             }
             else if (mode == PeopleMode.Car)
             {
-                if (trip.From.Kind == PlaceKind.Home && trip.CarAvailable != 0)
+                if (visitor)
+                {
+                    // A car from beyond the map comes in at the road it starts from (or the visitor's car never parked in town).
+                    if (trip.CarAvailable != 0) car = new StandingCar { HomeId = -1, At = from };
+                }
+                else if (trip.From.Kind == PlaceKind.Home && trip.CarAvailable != 0)
                 {
                     KeepHome(trip.HouseholdId, owner);
                     car = m_Home.TryGetValue(trip.HouseholdId, out List<StandingCar> home) && home.Count > 0 ? home[0] : null;
@@ -713,7 +722,9 @@ namespace OpenSkylines.Simulation.People
             float startAway = 0f, endAway = 0f;
             ParkingPlace bay = null;
             ulong building = BuildingOf(trip, owner, bays);
-            foreach (ParkingPlace candidate in BaysFor(trip, building, bays))
+            // Someone from outside driving back out of town parks nowhere: the car leaves by the road at the edge (issue #212).
+            bool leaving = trip.To.Kind == PlaceKind.Outside && OutsideVisitors.IsOutsideTrip(trip.HouseholdId, trip.PersonId);
+            foreach (ParkingPlace candidate in leaving ? new List<ParkingPlace>() : BaysFor(trip, building, bays))
             {
                 if (TryRoute(starts, candidate.DriveLane, candidate.DriveDistance, maxSpeed, tick, out agent, out startAway))
                 {
@@ -733,7 +744,7 @@ namespace OpenSkylines.Simulation.People
             {
                 bays.Reserve(bay);
             }
-            else
+            else if (!leaving)
             {
                 Stats.NoBay++;
             }
@@ -746,7 +757,7 @@ namespace OpenSkylines.Simulation.People
                 Trip = trip, Mode = PeopleMode.Car, DepartTick = tick, AccessSeconds = startWalk / WalkSpeed + endAccess, EndAccess = endAccess,
                 BayKey = bay?.Key ?? NoPlace, HasBay = bay != null, HomeId = owner.HomeId, Home = owner.Home, Building = building,
                 // Without a supply there are no bays to look for: the car stands at the roadside as before.
-                Seeking = bay == null && bays != null,
+                Seeking = bay == null && bays != null && !leaving,
             });
             return true;
         }
@@ -1190,6 +1201,13 @@ namespace OpenSkylines.Simulation.People
             {
                 if (bay.Private) Stats.ParkedInBuildings++;
                 else Stats.ParkedPublic++;
+            }
+
+            // A car from outside that drove back out, or gave up, is gone beyond the map (issue #212).
+            if (OutsideVisitors.IsOutsideTrip(j.Trip.HouseholdId, j.Trip.PersonId) && (!arrived || j.Trip.To.Kind == PlaceKind.Outside))
+            {
+                if (parked) Release(new StandingCar { PlaceKey = bay.Key });
+                return;
             }
 
             bool home = !arrived || j.Trip.To.Kind == PlaceKind.Home;

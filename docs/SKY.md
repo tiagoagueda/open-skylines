@@ -185,10 +185,12 @@ weather), which gives a `WindSample`: `Speed` in m/s, `Strength` 0 calm to
 ground vectors `UpwindX/Z` and `DownwindX/Z` (X east, Z north). Smoke
 drifts along the downwind vector; flags, vanes and turbines use it through
 `WindParts` (see [ASSETS.md](ASSETS.md), "Wind-driven parts"). It also
-has a turbine's curve for a future wind farm: `TurbineRpm`, `TurbinePower`
-(cut-in 3 m/s, rated 12 m/s, cut-out 25 m/s at the hub) and
-`TurbinePermille(w)` for an hour's output; there is no wind power plant in
-the utilities yet.
+has a turbine's curve: `TurbineRpm`, `TurbinePower` (cut-in 3 m/s, rated
+12 m/s, cut-out 25 m/s at the hub) and `TurbinePermille(w)` for an hour's
+output. The wind farms of the utilities (#43, `Core/Utilities/WindFarms.cs`)
+use that curve for every turbine, with its own hub height, the site's
+exposure, the open sea and the wakes of turbines upwind; see
+"Wind farms, on land and offshore" in [design/NETWORKS.md](design/NETWORKS.md).
 
 Traffic uses the speed and headway factors: `TrafficSystem` reads
 `WeatherNow` once a tick and passes them to `TrafficSim.SetWeather`, so cars,

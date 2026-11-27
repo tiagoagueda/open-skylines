@@ -54,6 +54,12 @@ namespace OpenSkylines.Core.Setup
                 ? Unit("{0} ft", metres / MetresPerFoot, "#,0")
                 : Unit("{0} m", metres, Math.Abs(metres) < 10 ? "#,0.#" : "#,0");
 
+        /// <summary>The width of a lane or strip, to the centimetre: "3.25 m", "10.7 ft".</summary>
+        public static string StripWidth(double metres, UnitSystem? system = null) =>
+            (system ?? System) == UnitSystem.Imperial
+                ? Unit("{0} ft", metres / MetresPerFoot, "#,0.0")
+                : Unit("{0} m", metres, "#,0.##");
+
         /// <summary>An area: "3.2 km²" or "1.2 mi²"; small areas in hectares or acres.</summary>
         public static string Area(double squareMetres, UnitSystem? system = null)
         {

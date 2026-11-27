@@ -99,6 +99,19 @@ namespace OpenSkylines.Core.Zoning
 
         public bool AllowedOn(LandUse planClass) => Array.IndexOf(PlanClasses, planClass) >= 0;
 
+        /// <summary>
+        /// These rules with a lower height limit, for a plot with less room
+        /// over it (under a bridge, issue #35); the same rules when the limit
+        /// is no lower. The copy shares the arrays of these rules.
+        /// </summary>
+        public ZoneRules WithMaxHeight(float maxHeight)
+        {
+            if (maxHeight >= MaxHeight) return this;
+            var c = (ZoneRules)MemberwiseClone();
+            c.MaxHeight = Math.Max(0f, maxHeight);
+            return c;
+        }
+
         public BuildingUse MainUse => Uses.Length > 0 ? Uses[0].Use : BuildingUse.Housing;
 
         public UseShare? Share(BuildingUse use)

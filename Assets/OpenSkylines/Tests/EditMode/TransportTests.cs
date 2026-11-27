@@ -695,6 +695,24 @@ namespace OpenSkylines.Tests
             Apply(line);
             Assert.That(line.Line, Is.Not.EqualTo(Entity.Null), line.Reason);
 
+            // Made automatic on commuter track: a commuter line, on the suburban timetable.
+            Assert.That(Em.GetComponentData<BusLine>(line.Line).Mode, Is.EqualTo(TransitMode.CommuterRail));
+            Timetable suburban = BusLinePeriod.ToTimetable(Em.GetBuffer<BusLinePeriod>(line.Line));
+            Assert.That(suburban.Periods(ServiceDay.Weekday)[1].HeadwaySeconds, Is.EqualTo(15 * 60));
+
+            // Kinds chosen in the line tool: metro trains cannot run on commuter track, an
+            // intercity train is too long for a 160 m platform, and a bus line is not a train depot's.
+            var metro = new AddBusLineCommand(At(depot), new[] { At(west), At(east) }, 1, 5f, editor: true, kind: TransitMode.Metro);
+            Apply(metro);
+            Assert.That(metro.Line, Is.EqualTo(Entity.Null));
+            Assert.That(metro.Reason, Is.Not.Null);
+            var intercity = new AddBusLineCommand(At(depot), new[] { At(west), At(east) }, 1, 5f, editor: true, kind: TransitMode.HeavyRail);
+            Apply(intercity);
+            Assert.That(intercity.Reason, Does.Contain("platform"));
+            var bus = new AddBusLineCommand(At(depot), new[] { At(west), At(east) }, 1, 5f, editor: true, kind: TransitMode.Bus);
+            Apply(bus);
+            Assert.That(bus.Reason, Does.Contain("bus depot"));
+
             // 200 m high-speed trains do not fit 160 m platforms.
             var longer = new SetBusLineServiceCommand(line.Number, vehicleType: "highspeed.8car");
             Apply(longer);
@@ -794,6 +812,44 @@ namespace OpenSkylines.Tests
             WorldSaver.Restore(loaded.EntityManager, chunks, SaveRegistry.Sections, warnings);
             Assert.That(warnings, Is.Empty);
             Assert.That(TransportEditor.Lines(loaded.EntityManager)[0].line.Colour, Is.EqualTo(next));
+        }
+
+        [Test]
+        public void ALineRunsAMixedFleetAndKeepsItThroughASave()
+        {
+            Street();
+            Entity depot = Depot();
+            float3 a = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(-150, 0, 15)).Placed).Position;
+            float3 b = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(150, 0, -15)).Placed).Position;
+            Apply(new AddBusLineCommand(Em.GetComponentData<TransportFacility>(depot).Position, new[] { a, b }, 5));
+
+            // Not a bus, or more than the line runs: refused.
+            var tram = new SetBusLineMixCommand(1, new[] { ("tram.lowfloor", 1) });
+            Apply(tram);
+            Assert.That(tram.Reason, Is.Not.Null);
+            var tooMany = new SetBusLineMixCommand(1, new[] { ("bus.articulated", 6) });
+            Apply(tooMany);
+            Assert.That(tooMany.Reason, Is.Not.Null);
+
+            var mix = new SetBusLineMixCommand(1, new[] { ("bus.articulated", 2) });
+            Apply(mix);
+            Assert.That(mix.Reason, Is.Null);
+            Entity line = TransportEditor.FindLine(Em, 1);
+            Assert.That(TransportEditor.MixOf(Em, line), Is.EqualTo(new List<(string, int)> { ("bus.articulated", 2) }));
+
+            var warnings = new List<string>();
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, SaveRegistry.Sections, warnings);
+            using var loaded = new World("Loaded");
+            Entity clock = loaded.EntityManager.CreateEntity(typeof(SimClock));
+            loaded.EntityManager.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            WorldSaver.Restore(loaded.EntityManager, chunks, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(TransportEditor.MixOf(loaded.EntityManager, TransportEditor.FindLine(loaded.EntityManager, 1)),
+                Is.EqualTo(new List<(string, int)> { ("bus.articulated", 2) }));
+
+            // Choosing the articulated bus as the line's own type takes it out of the mix.
+            Apply(new SetBusLineServiceCommand(1, vehicleType: "bus.articulated"));
+            Assert.That(TransportEditor.MixOf(Em, line), Is.Empty);
         }
 
         [Test]

@@ -92,7 +92,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Type = spec.Type,
                         Direction = spec.Direction,
                         Surface = spec.Surface,
-                        Allowed = spec.Type.Allowed(),
+                        Allowed = Core.Traffic.BikeRules.AllowedOn(spec.Type, seg.Section.Class),
                         Turns = spec.Turns,
                         Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
                         Overhead = seg.Section.Overhead,
@@ -182,7 +182,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                 }
 
                 int firstTurn = turns.Count;
-                MakeVehicleTurns(n, armList, lanes, outline, turns);
+                MakeVehicleTurns(n, armList, lanes, outline, turns, settings?.LaneRules, out LaneConnectionProblem laneProblem);
+                junction.LaneProblem = laneProblem; // the player's lane connections (issue #160)
+                junction.PlayerLanes = settings?.LaneRules != null && settings.LaneRules.Count > 0 && !LaneConnections.IsFatal(laneProblem);
                 MakeWalkingTurns(n, armList, lanes, turns, settings);
                 junction.TurnCount = turns.Count - firstTurn;
 
@@ -216,8 +218,18 @@ namespace OpenSkylines.Core.Roads.Lanes
                 if (junction.Control == IntersectionControl.Signal)
                 {
                     int greenMs = settings != null && settings.Settings.GreenMs > 0 ? settings.Settings.GreenMs : 0;
-                    MakeSignalStages(junction, turns, movements, stages, greenMs);
+                    if (settings?.Stages != null && settings.Stages.Count > 0)
+                    {
+                        junction.PlayerStages = MakePlayerStages(junction, armList, turns, movements, stages, greenMs, settings.Stages); // issue #162
+                    }
+
+                    if (!junction.PlayerStages)
+                    {
+                        MakeSignalStages(junction, turns, movements, stages, greenMs);
+                    }
+
                     junction.StageCount = stages.Count - junction.StageStart;
+                    junction.SignalMode = settings != null ? settings.Settings.Mode : default;
                     junction.SignalOffsetMs = settings != null && settings.Settings.OffsetMs >= 0
                         ? settings.Settings.OffsetMs
                         : (int)(math.hash(new int2(n, 0x5161)) % 30_000u);
@@ -353,18 +365,24 @@ namespace OpenSkylines.Core.Roads.Lanes
             return lane.ToJunction == node;
         }
 
-        static void MakeVehicleTurns(int node, List<ArmInfo> armList, List<NetLane> lanes, List<float2> outline, List<NetTurn> output)
+        static void MakeVehicleTurns(int node, List<ArmInfo> armList, List<NetLane> lanes, List<float2> outline, List<NetTurn> output,
+            List<LaneRule> laneRules, out LaneConnectionProblem laneProblem)
         {
-            int drivingArms = 0;
-            foreach (ArmInfo a in armList)
+            int drivingArms = 0, tramArms = 0, tramArm = -1;
+            for (int a = 0; a < armList.Count; a++)
             {
-                foreach (int l in a.LanesAway)
+                bool driving = false, tram = false;
+                foreach (int l in armList[a].LanesAway)
                 {
-                    if (lanes[l].Type == LaneType.Driving)
-                    {
-                        drivingArms++;
-                        break;
-                    }
+                    driving |= lanes[l].Type == LaneType.Driving;
+                    tram |= lanes[l].Type == LaneType.LightRail;
+                }
+
+                if (driving) drivingArms++;
+                if (tram)
+                {
+                    tramArms++;
+                    tramArm = a;
                 }
             }
 
@@ -383,7 +401,10 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                     for (int da = 0; da < armList.Count; da++)
                     {
-                        if (sa == da && !deadEnd)
+                        // Where tram track ends and the street goes on without it, the track ends in a
+                        // turning loop: trams come round onto the track the other way (#193).
+                        bool tramLoop = sa == da && !deadEnd && tramArms == 1 && tramArm == sa && from.Type == LaneType.LightRail;
+                        if (sa == da && !deadEnd && !tramLoop)
                         {
                             continue; // U-turns only at dead ends.
                         }
@@ -392,6 +413,11 @@ namespace OpenSkylines.Core.Roads.Lanes
                         {
                             NetLane to = lanes[dst];
                             if (!to.Type.IsForMovingVehicles() || !Leaves(to, node, out Bezier3 toCurve) || (src == dst && IsTwoWayTrack(from)))
+                            {
+                                continue;
+                            }
+
+                            if (tramLoop && to.Type != LaneType.LightRail)
                             {
                                 continue;
                             }
@@ -451,11 +477,19 @@ namespace OpenSkylines.Core.Roads.Lanes
             // A turn pocket takes the turns across the oncoming traffic from the lanes beside it.
             SplitForPockets(all, lanes, node);
 
+            // Turn bans for every vehicle (issue #161) take their movements away first; a lane
+            // marked only for banned movements is treated as unmarked (LaneNetworkBuilder.LaneRules.cs).
+            HashSet<int> unmarked = RemoveBannedMovements(all, laneRules, lanes);
+
             // Lane markings first, then no merging left and right turns; keep the result only if it orphans no lane.
-            var filtered = all.FindAll(t => PermittedByLane(lanes[t.turn.From], t.turn.Type));
+            var filtered = all.FindAll(t => PermittedByLane(lanes[t.turn.From], t.turn.Type) || unmarked != null && unmarked.Contains(t.turn.From));
             filtered = RemoveMergingTurns(filtered, lanes, armList, TurnType.Right);
             filtered = RemoveMergingTurns(filtered, lanes, armList, TurnType.Left);
+            filtered = KeepToRingLanes(filtered, lanes, armList, node);
             var chosen = VerifyConnectivity(filtered, node, armList, lanes) ? filtered : all;
+
+            // Then the player's lane connections (issue #160, LaneNetworkBuilder.LaneRules.cs).
+            chosen = ApplyLaneRules(all, chosen, laneRules, lanes, armList, out laneProblem);
             foreach (var t in chosen)
             {
                 output.Add(t.turn);
@@ -1177,6 +1211,14 @@ namespace OpenSkylines.Core.Roads.Lanes
                 onRing |= RoundaboutDesign.IsRing(a.Section);
             }
 
+            if (onRing && SignalisedRingEntry(armList))
+            {
+                // A signalised ring: lights on the entry and on the ring before it, stages as at any junction.
+                junction.Control = IntersectionControl.Signal;
+                SetAllRules(junction, armList, arms, ApproachRule.Major);
+                return;
+            }
+
             if (onRing)
             {
                 junction.Control = IntersectionControl.Roundabout;
@@ -1374,17 +1416,113 @@ namespace OpenSkylines.Core.Roads.Lanes
                     }
                 }
 
-                int green = greenMs > 0 ? greenMs : DefaultGreenMs;
-                for (int m = 0; m < count; m++)
+                stages.Add(Stage(junction, turns, movements, mask, 0, greenMs > 0 ? greenMs : DefaultGreenMs));
+            }
+        }
+
+        /// <summary>Shortest green under actuated or adaptive control, unless people need longer to cross (issue #162).</summary>
+        public const int DefaultMinGreenMs = 7_000;
+
+        /// <summary>
+        /// A stage with its timings: the green given, raised to let people on its
+        /// protected crossings walk across; the shortest green <see cref="DefaultMinGreenMs"/>
+        /// (or the walk, if longer), the longest twice the green.
+        /// </summary>
+        static SignalStage Stage(NetJunction junction, List<NetTurn> turns, List<NetMovement> movements, ulong mask, ulong yield, int green)
+        {
+            int count = math.min(junction.MovementCount, 64);
+            int walk = 0;
+            for (int m = 0; m < count; m++)
+            {
+                if ((mask & (1ul << m)) != 0 && movements[junction.MovementStart + m].Type.IsCrossing())
                 {
-                    if ((mask & (1ul << m)) != 0 && movements[junction.MovementStart + m].Type.IsCrossing())
+                    walk = math.max(walk, CrossingMs(junction, turns, junction.MovementStart + m));
+                }
+            }
+
+            green = math.max(green, walk);
+            int min = math.min(green, math.max(DefaultMinGreenMs, walk));
+            return new SignalStage
+            {
+                ProtectedMask = mask, YieldMask = yield, GreenMs = green, AmberMs = AmberMs, AllRedMs = AllRedMs,
+                MinGreenMs = min, MaxGreenMs = math.max(green, math.min(2 * green, JunctionSettings.MaxGreenMs)),
+            };
+        }
+
+        /// <summary>
+        /// The player's stages (issue #162): each movement named by its roads is found
+        /// among the junction's; a protected one that conflicts with one already protected
+        /// in the stage gives way instead, so no stage lets crossing traffic both have
+        /// right of way. Movements that are gone (a road removed) are skipped, and stages
+        /// left empty dropped. Returns false, adding nothing, when no stage is left, so
+        /// the game's stages are used.
+        /// </summary>
+        static bool MakePlayerStages(NetJunction junction, List<ArmInfo> armList, List<NetTurn> turns, List<NetMovement> movements,
+            List<SignalStage> stages, int greenMs, List<SignalStageInput> input)
+        {
+            int count = math.min(junction.MovementCount, 64);
+            var made = new List<SignalStage>();
+            foreach (SignalStageInput stage in input)
+            {
+                ulong mask = 0, yield = 0;
+                foreach (StageMovementInput movement in stage.Movements)
+                {
+                    int m = FindMovement(junction, armList, movements, count, movement);
+                    if (m < 0)
                     {
-                        green = math.max(green, CrossingMs(junction, turns, junction.MovementStart + m));
+                        continue;
+                    }
+
+                    ulong bit = 1ul << m;
+                    if (!movement.Yield && CouldBeProtected(mask, m, junction, movements))
+                    {
+                        mask |= bit;
+                        yield &= ~bit;
+                    }
+                    else if ((mask & bit) == 0)
+                    {
+                        yield |= bit;
                     }
                 }
 
-                stages.Add(new SignalStage { ProtectedMask = mask, GreenMs = green, AmberMs = AmberMs, AllRedMs = AllRedMs });
+                if ((mask | yield) == 0)
+                {
+                    continue;
+                }
+
+                int green = stage.GreenMs > 0 ? stage.GreenMs : greenMs > 0 ? greenMs : DefaultGreenMs;
+                made.Add(Stage(junction, turns, movements, mask, yield, green));
             }
+
+            stages.AddRange(made);
+            return made.Count > 0;
+        }
+
+        /// <summary>The junction's movement (index from its first) a player's stage names, or -1.</summary>
+        static int FindMovement(NetJunction junction, List<ArmInfo> armList, List<NetMovement> movements, int count, StageMovementInput wanted)
+        {
+            int from = -1, to = -1;
+            for (int a = 0; a < armList.Count; a++)
+            {
+                if (armList[a].Segment == wanted.FromSegment) from = a;
+                if (armList[a].Segment == wanted.ToSegment) to = a;
+            }
+
+            if (from < 0 || to < 0)
+            {
+                return -1;
+            }
+
+            for (int m = 0; m < count; m++)
+            {
+                NetMovement movement = movements[junction.MovementStart + m];
+                if (movement.FromArm == from && movement.ToArm == to && movement.Type.IsCrossing() == wanted.Crossing)
+                {
+                    return m;
+                }
+            }
+
+            return -1;
         }
 
         static bool CouldBeProtected(ulong stage, int m, NetJunction junction, List<NetMovement> movements) =>

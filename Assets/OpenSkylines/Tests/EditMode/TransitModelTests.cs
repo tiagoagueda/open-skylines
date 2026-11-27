@@ -450,5 +450,49 @@ namespace OpenSkylines.Tests
             Assert.That(Traction.LineWatts(TransitVehicleCatalog.Type("bus.city"), 10), Is.EqualTo(0), "diesel buses draw nothing");
             Assert.That(Traction.LineWatts(TransitVehicleCatalog.Type("tram.lowfloor"), 0), Is.EqualTo(0));
         }
+
+        [Test]
+        public void IslandTramStopsStandOnTheMedianOrBesideTheTrack()
+        {
+            var d = Core.Roads.Lanes.LaneType.Driving;
+            var r = Core.Roads.Lanes.LaneType.LightRail;
+            var m = Core.Roads.Lanes.LaneType.Median;
+            var w = Core.Roads.Lanes.LaneType.Sidewalk;
+
+            // Street with tram: pavement 3, lane 3.25, two 3 m tracks, lane 3.25, pavement 3 (18.5 m).
+            var types = new[] { w, d, r, r, d, w };
+            var widths = new[] { 3f, 3.25f, 3f, 3f, 3.25f, 3f };
+            Assert.That(TramStops.Island(types, widths, 2f, out float offset, out float facing), Is.True, "over the track");
+            Assert.That(offset, Is.EqualTo(3f + TramStops.IslandWidthMetres * 0.5f).Within(1e-4f), "beside the right-hand track");
+            Assert.That(facing, Is.EqualTo(-1f), "facing the track");
+            Assert.That(TramStops.Island(types, widths, -4f, out offset, out facing), Is.True);
+            Assert.That(offset, Is.EqualTo(-3f - TramStops.IslandWidthMetres * 0.5f).Within(1e-4f), "beside the left-hand track");
+            Assert.That(facing, Is.EqualTo(1f));
+            Assert.That(TramStops.Island(types, widths, 8f, out _, out _), Is.False, "the pavement: a kerbside stop");
+            Assert.That(TramStops.InTheStreet(4.25f, 9.25f), Is.True);
+            Assert.That(TramStops.InTheStreet(10f, 9.25f), Is.False);
+
+            // A 3 m median between the tracks takes a central platform both tracks serve.
+            var avenue = new[] { w, d, r, m, r, d, w };
+            var avenueWidths = new[] { 3f, 3.25f, 3f, 3f, 3f, 3.25f, 3f };
+            Assert.That(TramStops.Island(avenue, avenueWidths, 3.5f, out offset, out _), Is.True);
+            Assert.That(offset, Is.EqualTo(0f).Within(1e-4f));
+
+            Assert.That(TramStops.Island(new[] { w, d, d, w }, new[] { 3f, 3.5f, 3.5f, 3f }, 0f, out _, out _), Is.False, "no track: no island");
+        }
+
+        [Test]
+        public void DoubleEndedTramsChangeEndsAtTheTerminusWhenItIsQuicker()
+        {
+            Assert.That(TransitVehicleCatalog.Type("tram.lowfloor").DoubleEnded, Is.True, "rail vehicles have two cabs unless their file says one");
+            Assert.That(TransitVehicleCatalog.Type("bus.city").DoubleEnded, Is.False);
+            var single = new VehicleSpec { Seats = 40, Standing = 100, Doors = 4, Primary = EnergySource.OverheadWire, GaugeMm = 1435, Cabs = 1 };
+            Assert.That(TransitVehicleCatalog.FromSpec("tram.single", "Single-ended tram", TransitMode.Tram, "tram", single).DoubleEnded, Is.False);
+
+            Assert.That(TramStops.ChangesEnds(forwardSeconds: 300f, backSeconds: 120f), Is.True, "the crossover saves the run round the loop");
+            Assert.That(TramStops.ChangesEnds(forwardSeconds: 150f, backSeconds: 120f), Is.False, "changing ends takes longer than the loop");
+            Assert.That(TramStops.ChangesEnds(forwardSeconds: -1f, backSeconds: 500f), Is.True, "no loop: only back");
+            Assert.That(TramStops.ChangesEnds(forwardSeconds: 100f, backSeconds: -1f), Is.False, "no way back");
+        }
     }
 }

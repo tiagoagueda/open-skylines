@@ -74,6 +74,8 @@ namespace OpenSkylines.Presentation.Terrain
         // Reused build buffers.
         readonly List<Vector3> m_Vertices = new List<Vector3>();
         readonly List<Vector3> m_Normals = new List<Vector3>();
+        // Second UV channel of the ground: x is bare bank (issue #392), 0 to 1.
+        readonly List<Vector2> m_Bank = new List<Vector2>();
         readonly List<int> m_Indices = new List<int>();
         float[] m_Heights = new float[0];
         float[] m_Coarse = new float[0];
@@ -112,6 +114,8 @@ namespace OpenSkylines.Presentation.Terrain
             m_Map = map;
             m_FineLevels = TerrainDetailLevels.FineLevelCount(map.Definition.CellSize);
             m_Map.Changed += HandleTerrainChanged;
+            // Play-time water (issue #392): the surface and the bare bank follow its level.
+            m_Map.WaterChanged += HandleTerrainChanged;
             m_TerrainMaterial.SetFloat("_SeaLevel", map.Definition.SeaLevel);
         }
 
@@ -120,6 +124,7 @@ namespace OpenSkylines.Presentation.Terrain
             if (m_Map != null)
             {
                 m_Map.Changed -= HandleTerrainChanged;
+                m_Map.WaterChanged -= HandleTerrainChanged;
             }
 
             m_Map = null;
@@ -486,6 +491,8 @@ namespace OpenSkylines.Presentation.Terrain
             m_Vertices.Clear();
             m_Normals.Clear();
             m_Indices.Clear();
+            m_Bank.Clear();
+            bool banks = m_Map.PlayWater.Count > 0;
 
             for (int j = 0; j <= cellsZ; j++)
             {
@@ -494,6 +501,7 @@ namespace OpenSkylines.Presentation.Terrain
                     float2 p = LevelPosition(level, i0 + i, j0 + j) - origin;
                     float height = m_Heights[(j + 1) * w + i + 1];
                     m_Vertices.Add(new Vector3(p.x, height, p.y));
+                    m_Bank.Add(new Vector2(banks ? BankAt(level, i0 + i, j0 + j) : 0f, 0f));
 
                     float hx = m_Heights[(j + 1) * w + i + 2] - m_Heights[(j + 1) * w + i];
                     float hz = m_Heights[(j + 2) * w + i + 1] - m_Heights[j * w + i + 1];
@@ -514,10 +522,12 @@ namespace OpenSkylines.Presentation.Terrain
             }
 
             AddSkirts(cellsX, cellsZ, spacing, residual);
+            while (m_Bank.Count < m_Vertices.Count) m_Bank.Add(Vector2.zero);
 
             var mesh = new Mesh { name = $"Terrain L{level} {key.X},{key.Z}" };
             mesh.SetVertices(m_Vertices);
             mesh.SetNormals(m_Normals);
+            mesh.SetUVs(1, m_Bank);
             mesh.SetTriangles(m_Indices, 0, calculateBounds: true);
 
             Vector3 position = new Vector3(origin.x, 0f, origin.y);
@@ -672,6 +682,18 @@ namespace OpenSkylines.Presentation.Terrain
             chunk.Properties.SetTexture("_OverlayTex", chunk.Overlay);
             chunk.Properties.SetVector("_OverlayRect", new Vector4(bounds.x, bounds.y, 1f / extent, 1f / extent));
             chunk.OverlayLayer = source;
+        }
+
+        /// <summary>Bare bank of play-time water at sample (i, j) of a level, 0 to 1 (level-0 samples, as <see cref="WaterAt"/>).</summary>
+        float BankAt(int level, int i, int j)
+        {
+            if (level >= 0)
+            {
+                return m_Map.BankSample(level, i, j);
+            }
+
+            int shift = -level, half = 1 << (shift - 1);
+            return m_Map.BankSample(0, (i + half) >> shift, (j + half) >> shift);
         }
 
         /// <summary>

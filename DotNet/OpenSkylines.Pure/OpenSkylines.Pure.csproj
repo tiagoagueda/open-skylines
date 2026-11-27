@@ -42,8 +42,12 @@
     <Compile Include="$(OsDir)Core\Roads\RoadSpeedSteps.cs" />
     <Compile Include="$(OsDir)Core\Roads\Lanes\RoadClass.cs" />
     <Compile Include="$(OsDir)Core\Roads\Lanes\LaneTypes.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Lanes\LaneStripChoices.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Lanes\LaneConnections.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Lanes\TurnBans.cs" />
     <Compile Include="$(OsDir)Core\Roads\Osm\OsmStreetTags.cs" />
     <Compile Include="$(OsDir)Core\Roads\Osm\OsmStreetNetwork.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Osm\OsmStreetNetwork.Rail.cs" />
     <Compile Include="$(OsDir)Core\Networks\Parallel\**\*.cs" />
     <Compile Include="$(OsDir)Core\Utilities\**\*.cs" Exclude="$(OsDir)Core\Utilities\UtilityComponents.cs" />
     <Compile Include="$(OsDir)Core\Setup\DisplayUnits.cs" />
@@ -66,16 +70,21 @@
     <Compile Include="$(OsDir)Core\People\Crime.cs" />
     <Compile Include="$(OsDir)Core\People\Wellbeing.cs" />
     <Compile Include="$(OsDir)Core\People\NeighbourMigration.cs" />
+    <Compile Include="$(OsDir)Core\People\OutsideVisitors.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TrafficFlowMap.cs" />
     <Compile Include="$(OsDir)Core\Traffic\GridlockLog.cs" />
     <Compile Include="$(OsDir)Core\Traffic\BeforeAfter.cs" />
     <Compile Include="$(OsDir)Core\Traffic\DetailViews.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LaneChangeRules.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\BikeRules.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LaneCongestion.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\TypicalCongestion.cs" />
     <Compile Include="$(OsDir)Core\Traffic\OutsideFlows.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TrafficNoise.cs" />
     <Compile Include="$(OsDir)Core\Traffic\NoiseScreening.cs" />
     <Compile Include="$(OsDir)Core\Traffic\SignalPreemption.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\SignalControl.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\RouteOverlay.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GeoTiff.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GridSpacing.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\OsmBuildings.cs" />
@@ -83,10 +92,12 @@
     <Compile Include="$(OsDir)Core\Terrain\Import\LithologyMap.cs" />
     <Compile Include="$(OsDir)Core\Terrain\TerrainDetail.cs" />
     <Compile Include="$(OsDir)Core\Terrain\TerrainDetailLevels.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\PlayWater.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberLayer.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberLayerSet.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberRamp.cs" />
     <Compile Include="$(OsDir)Core\Accessibility\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Routing\**\*.cs" />
     <Compile Include="$(OsDir)Core\Air\**\*.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\GreenCover.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\HeatIsland.cs" />

@@ -9,6 +9,7 @@ using OpenSkylines.Core.Roads.Osm;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Import;
+using OpenSkylines.Core.Transit;
 using OpenSkylines.Simulation;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -20,7 +21,9 @@ namespace OpenSkylines.UI
     /// (issue #151, <see cref="GameSetup.ImportExistingCity"/>): the streets
     /// (<see cref="ImportStreetsCommand"/>), then the buildings
     /// (<see cref="ImportOsmBuildingsCommand"/>), then the census population
-    /// moving into their homes (<see cref="SettleCensusCommand"/>). The real
+    /// moving into their homes (<see cref="SettleCensusCommand"/>), then the
+    /// real public transport lines (<see cref="ImportTransitLinesCommand"/>,
+    /// issue #186) from the map's GTFS feeds or OpenStreetMap routes. The real
     /// landmarks are queued before it by <see cref="GameFlow"/>, so they are
     /// applied first and buildings standing on them are left out.
     ///
@@ -63,12 +66,18 @@ namespace OpenSkylines.UI
             Streets,
             Buildings,
             Population,
+            Lines,
             Done,
         }
 
         Phase m_Phase = Phase.Reading;
         Task<OsmStreetNetwork> m_ReadStreets;
         Task<List<OsmBuilding>> m_ReadBuildings;
+        Task<List<RealLine>> m_ReadLines;
+        List<RealLine> m_Lines = new List<RealLine>();
+
+        /// <summary>Real lines per batch: each places stops and depots and finds paths, so a few at a time.</summary>
+        public const int LineBatch = 10;
         IReadOnlyList<OsmStreetPiece> m_Pieces = Array.Empty<OsmStreetPiece>();
         List<OsmBuilding> m_Buildings = new List<OsmBuilding>();
         int m_Next;
@@ -82,7 +91,7 @@ namespace OpenSkylines.UI
         int m_InFlightUnits;
 
         // Totals for the closing notification.
-        int m_StreetsBuilt, m_StreetsRefused, m_Segments, m_BuildingsPlaced, m_Households, m_People;
+        int m_StreetsBuilt, m_StreetsRefused, m_Segments, m_BuildingsPlaced, m_Households, m_People, m_LinesOpened, m_LinesRefused;
 
         VisualElement m_Root;
         Label m_Title, m_Line;
@@ -117,6 +126,7 @@ namespace OpenSkylines.UI
             // Plain files and pure code: off the main thread, so the city opens while they are read.
             m_ReadStreets = Task.Run(() => ImportStreetsCommand.LoadForMap(folder, map, side));
             m_ReadBuildings = Task.Run(() => OsmBuildings.Load(folder));
+            m_ReadLines = Task.Run(() => ImportTransitLinesCommand.LoadForMap(folder, map));
         }
 
         void OnDestroy()
@@ -134,7 +144,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (m_Phase == Phase.Reading && m_ReadStreets.IsCompleted && m_ReadBuildings.IsCompleted) FinishReading();
+            if (m_Phase == Phase.Reading && m_ReadStreets.IsCompleted && m_ReadBuildings.IsCompleted && m_ReadLines.IsCompleted) FinishReading();
             if (!m_SawCity) return; // nothing goes to the simulation before the city is there
 
             if (m_Root == null) BuildPanel();
@@ -148,6 +158,9 @@ namespace OpenSkylines.UI
                     break;
                 case Phase.Population:
                     if (Applied()) Settle();
+                    break;
+                case Phase.Lines:
+                    if (Applied()) NextLines();
                     break;
                 case Phase.Done:
                     if (Time.unscaledTime - m_DoneAt > DoneShownFor) Destroy(gameObject);
@@ -170,8 +183,11 @@ namespace OpenSkylines.UI
             Progress.Plan(CityImportProgress.Stage.Streets, m_Pieces.Count, CityImportProgress.StreetPieceWeight);
             Progress.Plan(CityImportProgress.Stage.Buildings, m_Buildings.Count, CityImportProgress.BuildingWeight);
             Progress.Plan(CityImportProgress.Stage.Population, 1, CityImportProgress.PopulationWeight(m_Buildings.Count));
+            m_Lines = Read(m_ReadLines, out string linesError) ?? new List<RealLine>();
+            if (linesError != null) m_Problems.Add(Translations.T("Could not read the map's public transport lines: {0}", linesError));
             m_ReadStreets = null;
             m_ReadBuildings = null;
+            m_ReadLines = null;
             m_Next = 0;
             m_Phase = Phase.Streets;
         }
@@ -210,6 +226,10 @@ namespace OpenSkylines.UI
                     m_BuildingsPlaced += buildings.Placed;
                     Progress.Advance(CityImportProgress.Stage.Buildings, m_InFlightUnits);
                     m_BuildingBatch = Fit(m_BuildingBatch, frame, MinBuildingBatch, MaxBuildingBatch);
+                    break;
+                case ImportTransitLinesCommand lines:
+                    m_LinesOpened += lines.Opened;
+                    m_LinesRefused += lines.Refused;
                     break;
                 case SettleCensusCommand census:
                     m_Households += census.HouseholdsSettled;
@@ -292,13 +312,42 @@ namespace OpenSkylines.UI
             Send(new SettleCensusCommand(census), 1);
         }
 
+        void NextLines()
+        {
+            int count = Math.Min(LineBatch, m_Lines.Count - m_Next);
+            if (count <= 0)
+            {
+                m_Lines = new List<RealLine>();
+                Finish();
+                return;
+            }
+
+            List<RealLine> batch = m_Lines.GetRange(m_Next, count);
+            m_Next += count;
+            Send(new ImportTransitLinesCommand(batch), count);
+        }
+
         void Finish()
         {
+            if (m_Phase == Phase.Population && m_Lines.Count > 0)
+            {
+                // The population is in; the real lines go last, on the streets and tracks now built.
+                m_Phase = Phase.Lines;
+                m_Next = 0;
+                NextLines();
+                return;
+            }
+
             m_Phase = Phase.Done;
             m_DoneAt = Time.unscaledTime;
             long now = AssetCalendar.Now() ?? GameSetup.Current.StartCalendarMs;
             string body = Translations.T("{0} streets built ({1} road segments), {2} refused; {3} buildings; {4} households, {5} people.",
                 m_StreetsBuilt, m_Segments, m_StreetsRefused, m_BuildingsPlaced, m_Households, m_People);
+            if (m_LinesOpened + m_LinesRefused > 0)
+            {
+                body += " " + Translations.T("{0} public transport lines opened, {1} could not run.", m_LinesOpened, m_LinesRefused);
+            }
+
             if (m_Problems.Count > 0) body += " " + string.Join(" ", m_Problems);
             NotificationFeed.Post(now, NotificationArea.Planning, Importance.Notable, Translations.T("The existing city is imported"), body, source: "import");
             Debug.Log($"OpenSkylines: city import done: {m_StreetsBuilt} streets ({m_Segments} segments, {m_StreetsRefused} refused), " +
@@ -342,6 +391,7 @@ namespace OpenSkylines.UI
                 Phase.Buildings => Translations.T("Standing the buildings: {0} of {1}",
                     Progress.Done(CityImportProgress.Stage.Buildings), Progress.Total(CityImportProgress.Stage.Buildings)),
                 Phase.Population => Translations.T("Moving the census population into their homes…"),
+                Phase.Lines => Translations.T("Opening the public transport lines: {0} of {1}", m_Next, m_Lines.Count),
                 _ => Translations.T("Done: {0} streets, {1} buildings, {2} people.", m_StreetsBuilt, m_BuildingsPlaced, m_People),
             };
             if (m_Phase != Phase.Done && GameSpeed.Paused) line += " " + Translations.T("Paused: the import goes on when time runs.");

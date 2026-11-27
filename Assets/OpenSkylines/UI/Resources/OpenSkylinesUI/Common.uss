@@ -778,6 +778,63 @@
 /* The game's own choice, when the player has not set one: outlined, not lit. */
 .os-root .unity-button.os-icon-button.os-junction-auto { border-color: var(--os-on); border-width: 1px; }
 
+/* Lane editor (LaneEditorHud, #159): top right, while the road tool draws or upgrades. */
+.os-lane-editor {
+    position: absolute;
+    right: 10px;
+    top: 74px;
+    width: 470px;
+    padding: 8px 10px;
+}
+.os-lane-header { align-items: center; margin-bottom: 4px; }
+.os-lane-title { -unity-font-style: bold; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-lane-row { margin-top: 3px; margin-bottom: 3px; flex-wrap: wrap; align-items: center; }
+.os-lane-gap { width: 12px; }
+.os-lane-value { min-width: 64px; -unity-text-align: middle-center; }
+.os-lane-refusal { color: var(--os-warn); }
+/* The strip: each cell as wide as its lane, coloured by what it is for. */
+.os-lane-strip { margin: 4px 0 6px 0; align-items: stretch; }
+.os-root .unity-button.os-lane-cell {
+    flex-basis: 0;
+    min-width: 30px;
+    height: 72px;
+    margin: 0 1px;
+    padding: 4px 0;
+    border-radius: 4px;
+    border-width: 2px;
+    border-color: rgba(0, 0, 0, 0);
+    align-items: center;
+    justify-content: space-between;
+    color: var(--os-text);
+}
+.os-root .unity-button.os-lane-cell > .os-icon { width: 18px; height: 18px; }
+.os-root .unity-button.os-lane-cell > .os-icon.os-lane-arrow { width: 14px; height: 14px; color: var(--os-text); }
+.os-root .unity-button.os-lane-cell.os-selected { border-color: var(--os-accent); }
+.os-lane-width { font-size: 10px; color: var(--os-text); padding: 0; margin: 0; }
+.os-root .unity-button.os-lane-carriageway { background-color: #3B4650; }
+.os-root .unity-button.os-lane-bus { background-color: #7A3530; }
+.os-root .unity-button.os-lane-cycle { background-color: #2F6A4C; }
+.os-root .unity-button.os-lane-walk { background-color: #6E6A62; }
+.os-root .unity-button.os-lane-parking { background-color: #34506E; }
+.os-root .unity-button.os-lane-green { background-color: #3E6B2F; }
+.os-root .unity-button.os-lane-divider { background-color: #8A8F94; }
+.os-root .unity-button.os-lane-track { background-color: #6B5233; }
+.os-root .unity-button.os-lane-works { background-color: #8A6A1E; }
+
+/* Lane connector (LaneConnectorHud, #160): left of the junction panel. */
+.os-lane-connector {
+    position: absolute;
+    right: 440px;
+    top: 74px;
+    width: 420px;
+    padding: 8px 10px;
+}
+.os-lane-connector-road { align-items: center; margin-top: 2px; margin-bottom: 2px; }
+.os-lane-connector-road > .os-lane-strip { flex-grow: 1; }
+.os-root .os-lane-connector .unity-button.os-lane-cell { height: 52px; }
+/* A lane that could be joined to the picked one, not joined yet. */
+.os-root .unity-button.os-lane-cell.os-lane-free { border-color: var(--os-dim); }
+
 /* Lines and timetables panel (LinesPanel) */
 .os-lines {
     position: absolute;

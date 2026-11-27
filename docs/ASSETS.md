@@ -165,6 +165,13 @@ step_free = true       # low floor or level boarding
 loading_min = 0.0      # minutes to load or unload a full cargo
 max_units = 1          # rail: most cars of this kind in one train
 gauge_mm = 1435        # rail only: track gauge it runs on (1435 standard, 1000 metre); default 1435
+cabs = 2               # rail only: driving cabs, 1 single-ended (a tram turns on a loop) or 2 double-ended; default 2
+# second_gauge_mm = 1668          # rail only: a variable-gauge train's other gauge
+# power_systems = ["25kV 50Hz", "3kV DC"]  # rail only: the electrification systems it takes
+# line_kind = "high_speed"        # rail only: tram, light_rail, metro, commuter, intercity or high_speed
+# train_cars = 8                  # rail only: cars in its usual train (a whole unit or trainset)
+# end_cars = 2                    # rail only: cars of this model at the ends, 2 (a cab each end) or 1 (a locomotive)
+# middle_car = "my-trainset-car"  # rail only: the asset (same package) of the cars between, when they differ
 
 [vehicle_performance]
 acceleration_ms2 = 1.3       # from standstill at full load; 0 when hauled
@@ -231,7 +238,18 @@ The same keys serve every mode:
   `primary = "none"`, but brakes of their own. `turning_radius_m` is the
   tightest curve it can take; `max_units` how many run coupled;
   `gauge_mm` the track gauge (a metre-gauge tram only runs on metre-gauge
-  track, see the rail presets).
+  track, see the rail presets); `cabs` whether it can change ends (a
+  single-ended tram, `cabs = 1`, always turns on a loop; docs/TRANSIT.md,
+  "Termini"). A train for lines says what the route rules check
+  (`TrainRoutes`): `second_gauge_mm` for a variable-gauge train (it
+  passes gauge changers), `power_systems` the electrification it takes
+  (read with `PowerSystem.TryParse`: "25kV 50Hz", "15kV 16.7Hz", "3kV DC",
+  "750V DC"...; a bi-mode or dual-voltage train also has a `dual_mode`
+  secondary source, diesel or `third_rail`), `line_kind` the kind of line it
+  is built for (it then joins lines of that kind), and its usual formation:
+  `train_cars`, `end_cars` and the `middle_car` model, so a line runs it as
+  a whole train (docs/TRANSIT.md, "Choosing a line's vehicle"). Only rail
+  vehicles take these keys; a second gauge must differ from the first.
 - **Water.** Acceleration and braking are tiny (a ferry's crash stop is
   about 0.1 m/s²); `turning_radius_m` is the turning circle; no axles.
 - **Air.** Acceleration is on the take-off run and braking on the landing
@@ -700,6 +718,54 @@ python3 Tools/assets/europe_vehicles.py [--list]
 
 `EuropeVehiclesPackTests` checks them the same way as the starter assets and
 spot-checks real dimensions.
+
+## The rolling stock packs by country
+
+Ten packs, `core.vehicles-<country>`, hold each country's typical trains,
+metro and trams (and buses for France and the UK), as stylised low-poly
+models at true scale with general livery colours: original designs in the
+manner of the country's stock, with no operator's logos, names or exact
+liveries. Ids start with the country's code (`pt-`, `es-`, `fr-`, `it-`,
+`ch-`, `de-`, `uk-`, `us-`, `cn-`, `jp-`).
+
+| Pack | Trains | Metro, trams, buses |
+| --- | --- | --- |
+| `core.vehicles-portugal` | Iberian-gauge 25 kV suburban unit, a 1.5 kV DC riverside unit, diesel railcar, tilting intercity unit, locomotive and coaches; a standard-gauge high-speed train available from 2031 | Lisbon-style metro (third rail), Porto-style light metro, articulated tram |
+| `core.vehicles-spain` | Iberian-gauge 3 kV commuter unit and diesel unit, metre-gauge units of the north (1977-2008 and current), standard-gauge high-speed train, a variable-gauge high-speed train (1435 and 1668 mm, 25 kV and 3 kV) | Metro (overhead), tram |
+| `core.vehicles-france` | Double-deck suburban unit and regional bi-mode unit (25 kV and 1.5 kV DC), double-deck high-speed trainset with power cars, dual-voltage locomotive and coaches | Rubber-tyred and steel-wheeled metros, 43 m tram, city bus and battery articulated bus |
+| `core.vehicles-italy` | 3 kV double-deck and single-deck regional units, high-speed train (25 kV and 3 kV), locomotive and coaches | Metro (overhead), 600 V tram |
+| `core.vehicles-switzerland` | 15 kV 16.7 Hz double-deck commuter unit, locomotive and double-deck coaches, metre-gauge mountain unit (7 %), metre-gauge rack railcar (25 %) | Automated rubber-tyred metro, metre-gauge tram |
+| `core.vehicles-germany` | S-Bahn units for 15 kV wire and for 750 V third rail, double-deck regional unit, high-speed train, locomotive and coaches | U-Bahn (third rail), tram |
+| `core.vehicles-united-kingdom` | Third-rail and dual-voltage commuter units, regional diesel unit, slam-door unit (1951-1974), bi-mode intercity train, domestic high-speed unit, all to the smaller loading gauge | Deep-level tube, tram, double-deck and single-deck buses with `-lh` versions |
+| `core.vehicles-united-states` | Diesel push-pull bilevel commuter train, overhead and third-rail commuter unit, diesel intercity train with bilevel coaches, high-speed trainset, to the large loading gauge | Subway, light rail, streetcar |
+| `core.vehicles-china` | 350 km/h high-speed trainset (3.36 m wide), suburban unit, six-axle locomotive and long-distance coaches | Wide-bodied metro, tram |
+| `core.vehicles-japan` | 1067 mm commuter units (current and 1963-1984), limited express unit, diesel car; 16-car standard-gauge Shinkansen | Subway, tram |
+
+Every rail vehicle has a `line_kind`, its gauge (and `second_gauge_mm`
+for variable-gauge trains), its `power_systems` and, for trains, its
+formation (`train_cars`, `end_cars`, `middle_car`): multiple units are one
+model coupled `train_cars` times; high-speed trains an `-end` car at each
+end and `-car` middle cars; locomotive trains the locomotive and its
+coaches. Figures are per car, except a powered car's acceleration, power
+and energy, which are for its usual train. Lines of each kind offer these
+trains whole (docs/TRANSIT.md). Trains have doors on both sides, so
+left-running countries need no mirrored trains (the platform side opens);
+the UK buses come twice, doors right and doors left (`-lh`), and the French
+buses are for right-hand traffic only. Dates (#31) are those of each kind of
+train, kept in the script with each vehicle.
+
+```
+python3 Tools/assets/country_vehicles.py [--country portugal] [--list]
+```
+
+`CountryVehiclesPackTests` reads every pack, runs the asset checks (no
+warnings), checks each country's kinds, gauges, power systems and loading
+gauges, and builds the line types from all ten packs to check that lines
+run them as whole trains and that the route rules let them through where
+they should. Not yet: Japan's narrow-gauge stock (1067 mm) waits for a
+1067 mm track preset in the rail rules, Lisbon's 900 mm trams are left out
+for the same reason, there are no wagons or freight locomotives by country,
+and the route rules check only whether a line is wired, not its voltage.
 
 ## The base game's city assets
 
@@ -1401,6 +1467,7 @@ achievement that allows asset packages.
 | `Tests/EditMode/AssetEditorTests.cs` | Schema, measuring, checks and packing |
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
 | `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check and have plausible figures |
+| `Tests/EditMode/CountryVehiclesPackTests.cs` | The rolling stock packs by country pass every check, carry their route figures and run on lines as whole trains |
 | `Tests/EditMode/BasePackDatesTests.cs` | The base packs' dates leave every zone, row place and vehicle role offered on the default start date |
 | `Tests/EditMode/VehicleSpecTests.cs` | Vehicle tables, defaults, checks and the ageing arithmetic |
 | `Tests/EditMode/EuropeCityPackTests.cs` | The city assets and the site kit pass every check |

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
@@ -288,6 +289,87 @@ namespace OpenSkylines.Tests
             int created = Build(Bezier3.Line(new float3(x, 0, -300), new float3(x, 0, 300)), RoadVerticalMode.FollowTerrain, out _, out _);
             Assert.That(created, Is.EqualTo(1));
             Assert.That(Segments().Count, Is.EqualTo(2), "no junction up on the viaduct");
+        }
+
+        [Test]
+        public void AViaductCrossingAnotherAtItsHeightJoinsItInTheAir()
+        {
+            Open(60f, -40f);
+            Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeElevated, out _, out _);
+
+            // A second viaduct over the same valley, level with the first where they cross (#164).
+            Bezier3 across = Bezier3.Line(new float3(0, 0, -300), new float3(0, 0, 300));
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, across, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.True, plan.Issue.ToString());
+            Assert.That(plan.Junctions, Is.EqualTo(1));
+
+            Assert.That(Build(across, RoadVerticalMode.ConstantSlopeElevated, out _, out _), Is.EqualTo(2), "split at the junction");
+            Assert.That(Segments().Count, Is.EqualTo(4));
+            Entity junction = RoadNetworkEditor.FindNode(Em, float3.zero, 2f);
+            Assert.That(junction, Is.Not.EqualTo(Entity.Null));
+            Assert.That(Em.GetBuffer<NodeSegment>(junction).Length, Is.EqualTo(4));
+            Assert.That(Em.GetComponentData<RoadNode>(junction).Position.y - Map.HeightAt(float2.zero), Is.GreaterThan(30f), "up in the air");
+            foreach (RoadSegment s in Segments())
+            {
+                Assert.That(s.Vertical, Is.EqualTo(RoadVerticalMode.ConstantSlopeElevated));
+            }
+
+            // A road on the ground still passes under it, never joining it up there.
+            RoadPlan below = RoadNetworkEditor.Plan(Em, Bezier3.Line(new float3(-300, 0, 30), new float3(300, 0, 30)), null,
+                RoadVerticalMode.FollowTerrain, TerraformContext.Game);
+            Assert.That(below.Junctions, Is.Zero);
+        }
+
+        /// <summary>A viaduct 15 m above flat ground at 20 m, from x = -400 to 400 along z = 0.</summary>
+        void HighViaductOnTheFlat()
+        {
+            Open(20f, 0f);
+            int created = RoadNetworkEditor.BuildRoad(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeElevated, TerraformContext.Game,
+                out _, out RoadGrading.StructureResult structures, shape: new RoadShape(BridgeStyle.Auto, 15f, 15f));
+            Assert.That(created, Is.EqualTo(1));
+            Assert.That(structures.Length, Is.GreaterThan(700.0), "on a viaduct all along");
+        }
+
+        [Test]
+        public void ARoadLeavingAViaductIsARampBuiltElevatedWhereHigh()
+        {
+            HighViaductOnTheFlat();
+
+            // Drawn to follow the terrain from the viaduct's deck down to the ground: 15 m over 300 m (#164).
+            Bezier3 ramp = Bezier3.Line(new float3(100, 0, 0), new float3(100, 0, 300));
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, ramp, null, RoadVerticalMode.FollowTerrain, TerraformContext.Game);
+            Assert.That(plan.Valid, Is.True, plan.Issue.ToString());
+            Assert.That(plan.Ramp, Is.True);
+            Assert.That(plan.Mode, Is.EqualTo(RoadVerticalMode.ConstantSlopeElevated));
+            Assert.That(plan.StartHeight, Is.EqualTo(35f).Within(0.1f));
+            Assert.That(plan.EndHeight, Is.EqualTo(20f).Within(0.1f), "the free end on the ground");
+            Assert.That(plan.OnStructure.Contains(true), "the high part on structures");
+
+            Assert.That(RoadNetworkEditor.BuildRoad(Em, ramp, null, RoadVerticalMode.FollowTerrain, TerraformContext.Game, out _, out _),
+                Is.EqualTo(1));
+            Assert.That(Segments().Count, Is.EqualTo(3), "the viaduct split at the ramp");
+            int elevated = 0;
+            foreach (RoadSegment s in Segments())
+            {
+                elevated += s.Vertical == RoadVerticalMode.ConstantSlopeElevated ? 1 : 0;
+            }
+
+            Assert.That(elevated, Is.EqualTo(3));
+
+            // No earth piled under the deck where the ramp leaves it.
+            Assert.That(Map.HeightAt(new float2(100f, 20f)), Is.EqualTo(20f).Within(0.5f));
+        }
+
+        [Test]
+        public void ARampTooShortForItsHeightSaysHowLongItMustBe()
+        {
+            HighViaductOnTheFlat();
+
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, Bezier3.Line(new float3(100, 0, 0), new float3(100, 0, 60)), null,
+                RoadVerticalMode.FollowTerrain, TerraformContext.Game);
+            Assert.That(plan.Ramp, Is.True);
+            Assert.That(plan.Issue, Is.EqualTo(RoadPlan.Problem.TooSteep));
+            Assert.That(plan.LeastLength, Is.EqualTo(15f / plan.MaxGrade).Within(0.5f));
         }
 
         [Test]

@@ -12,14 +12,16 @@ namespace OpenSkylines.Simulation.Roads
     /// right of way, crossings, signal timings and tolls per node, and the wires
     /// over each segment, the gauge of its tram track (version 2) and the layout
     /// and reserved bays of its kerb parking (version 3) and its noise walls
-    /// (version 4, issue #111). Kept apart from core.roads so each can change on its own;
+    /// (version 4, issue #111); per node (version 5, issue #162) the signals' mode
+    /// (fixed time, actuated, adaptive) and the player's own signal stages; per node
+    /// (version 6, issue #160) the player's lane rules (lane connections, turn bans). Kept apart from core.roads so each can change on its own;
     /// read after it, since it refers to its nodes and segments.
     /// </summary>
     [SaveSection]
     public sealed class JunctionSaveSection : SaveSection
     {
         public override string Id => "core.junctions";
-        public override int Version => 4;
+        public override int Version => 6;
         public override int Order => 101;
 
         public override void Write(SaveWriter w)
@@ -28,12 +30,16 @@ namespace OpenSkylines.Simulation.Roads
             var nodes = new List<Entity>();
             foreach (Entity node in w.Owned(ComponentType.ReadOnly<RoadNode>()))
             {
-                if (em.HasComponent<RoadJunctionSettings>(node) || em.HasBuffer<JunctionArmSetting>(node))
+                if (em.HasComponent<RoadJunctionSettings>(node) || em.HasBuffer<JunctionArmSetting>(node) || em.HasBuffer<JunctionSignalStage>(node) ||
+                    em.HasBuffer<JunctionLaneRule>(node))
                 {
                     nodes.Add(node);
                 }
             }
 
+            var stages = new List<JunctionSignalStage>();
+            var movements = new List<JunctionStageMovement>();
+            var laneRules = new List<JunctionLaneRule>();
             w.Out.Write(nodes.Count);
             foreach (Entity node in nodes)
             {
@@ -45,6 +51,7 @@ namespace OpenSkylines.Simulation.Roads
                 w.Out.Write(s.OffsetMs);
                 w.Out.Write(s.TollCents);
                 w.Out.Write(s.TollServiceMs);
+                w.Out.Write((byte)s.Mode); // version 5
 
                 var arms = new List<JunctionArmSetting>();
                 if (em.HasBuffer<JunctionArmSetting>(node))
@@ -65,6 +72,37 @@ namespace OpenSkylines.Simulation.Roads
                     w.Out.Write(a.Arm.OverrideRule);
                     w.Out.Write((byte)a.Arm.Rule);
                     w.Out.Write((byte)a.Arm.Crossing);
+                }
+
+                // Version 5: the player's signal stages and their movements.
+                JunctionEditor.GetStages(em, node, stages, movements);
+                w.Out.Write(stages.Count);
+                foreach (JunctionSignalStage stage in stages)
+                {
+                    w.Out.Write(stage.GreenMs);
+                }
+
+                w.Out.Write(movements.Count);
+                foreach (JunctionStageMovement m in movements)
+                {
+                    w.Out.Write(m.Stage);
+                    w.WriteEntity(m.From);
+                    w.WriteEntity(m.To);
+                    w.Out.Write(m.Crossing);
+                    w.Out.Write(m.Yield);
+                }
+
+                // Version 6: the player's lane rules (issue #160), on roads still there.
+                LaneConnectionEditor.GetRules(em, node, laneRules);
+                w.Out.Write(laneRules.Count);
+                foreach (JunctionLaneRule rule in laneRules)
+                {
+                    w.WriteEntity(rule.FromSegment);
+                    w.Out.Write(rule.FromLane);
+                    w.WriteEntity(rule.ToSegment);
+                    w.Out.Write(rule.ToLane);
+                    w.Out.Write((byte)rule.Kind);
+                    w.Out.Write((byte)rule.Vehicles);
                 }
             }
 
@@ -119,6 +157,11 @@ namespace OpenSkylines.Simulation.Roads
                     TollServiceMs = r.In.ReadInt32(),
                 };
 
+                if (r.Version >= 5)
+                {
+                    s.Mode = (Core.Traffic.SignalMode)r.In.ReadByte();
+                }
+
                 if (!s.IsAuto)
                 {
                     em.AddComponentData(node, new RoadJunctionSettings { Settings = s });
@@ -139,6 +182,48 @@ namespace OpenSkylines.Simulation.Roads
                         },
                     };
                     buffer.Add(a);
+                }
+
+                if (r.Version >= 5)
+                {
+                    int stageCount = r.In.ReadInt32();
+                    DynamicBuffer<JunctionSignalStage> stages = stageCount > 0 ? em.AddBuffer<JunctionSignalStage>(node) : default;
+                    for (int k = 0; k < stageCount; k++)
+                    {
+                        stages.Add(new JunctionSignalStage { GreenMs = r.In.ReadInt32() });
+                    }
+
+                    int movementCount = r.In.ReadInt32();
+                    DynamicBuffer<JunctionStageMovement> movements = movementCount > 0 ? em.AddBuffer<JunctionStageMovement>(node) : default;
+                    for (int k = 0; k < movementCount; k++)
+                    {
+                        movements.Add(new JunctionStageMovement
+                        {
+                            Stage = r.In.ReadByte(),
+                            From = r.ReadEntity(),
+                            To = r.ReadEntity(),
+                            Crossing = r.In.ReadBoolean(),
+                            Yield = r.In.ReadBoolean(),
+                        });
+                    }
+                }
+
+                if (r.Version >= 6)
+                {
+                    int ruleCount = r.In.ReadInt32();
+                    DynamicBuffer<JunctionLaneRule> rules = ruleCount > 0 ? em.AddBuffer<JunctionLaneRule>(node) : default;
+                    for (int k = 0; k < ruleCount; k++)
+                    {
+                        rules.Add(new JunctionLaneRule
+                        {
+                            FromSegment = r.ReadEntity(),
+                            FromLane = r.In.ReadByte(),
+                            ToSegment = r.ReadEntity(),
+                            ToLane = r.In.ReadByte(),
+                            Kind = (LaneRuleKind)r.In.ReadByte(),
+                            Vehicles = (VehicleMask)r.In.ReadByte(),
+                        });
+                    }
                 }
             }
 

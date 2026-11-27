@@ -94,11 +94,37 @@ the municipality builds the rest (ownership is not enforced yet).
 Whole-road edits: `WithSidewalks`, `WithParking`, `WithBikeLanes`,
 `WithMedian`, `Narrow`, `SetSurface(type, surface)`, `WithSpeedLimit`,
 `WithModule(kind, on, rating)`. Single-lane edits, as A/B Street's lane
-editor: `AddLane`, `RemoveLane`, `SetLaneType`, `SetDirection`, `SetWidth`,
-`SetSurface(index, surface)`, `SetTurns`. Also `WithBusLanes(side, on)`
+editor: `AddLane`, `RemoveLane`, `SetLaneType` (the new kind's usual width,
+a surface that suits it, a direction only when it runs one way),
+`SetDirection`, `SetWidth`, `SetSurface(index, surface)`, `SetTurns`,
+`ToggleTurn`, `InsertLane(index, type)` (usual width, running with the
+traffic beside it), `MoveLane(index, by)` and `Tidy()` (takes down wires with
+nothing under them, pulls utility lines back inside a narrowed road). Also `WithBusLanes(side, on)`
 (converts the kerbmost general lane when there are two or more that way,
 else adds one), `WithSidewalkWidth(m)`, `WithTramTracks(on)` (setts track in
 the middle, catenary added) and `WithOverhead(wires, on)`.
+
+**Lane editor** (issue #159, `UI/Hud/LaneEditorHud.cs`): the lane
+pictogram in the roads menu's street row opens a panel with the chosen road
+(`RoadTool.Section`) as a lane strip, every strip left to right looking the
+way the road is drawn, as wide as it is, with its pictogram, direction arrow
+and width. Click a strip to retype it, turn it round, narrow or widen it
+(0.25 m steps, from the type's minimum to three times its usual width), repave
+it, mark its turns, move it, add a strip like it beside it or remove it. What
+is offered for each type is `LaneStripChoices` (Core, plain .NET; roadworks
+and railway track are not offered). Every change goes through
+`CrossSectionEdits`, is tidied, and is taken only when the road stays valid.
+Like the rest of the roads menu it edits the road the tool builds: new roads
+get it, and the upgrade tool (U) rebuilds a built road with it through
+`SetCrossSectionCommand`, so the permission (`roads.build`, the state's office
+for state roads), the price of what grows and phased roadworks apply as for
+any rebuild. The panel's pick button, or Ctrl+click with the upgrade tool,
+takes a built road's lanes to start from (`RoadTool.PickingLanes`,
+`RoadTool.LanesPicked`); another button goes back to the preset. For later
+tools: `LaneEditorHud.RegisterSection` adds a block under the selected
+strip's rows (it gets the road, the selected strip and an `Edit` that
+applies a change the same way), and `LaneStrip.Build` draws any road's lanes
+(a junction's arms, for the lane connector and turn bans).
 
 **Supplements** (`RoadSupplements`) are the named extras the HUD and console
 toggle on any road: under the road water main (150 mm), gas main (110 mm),
@@ -259,7 +285,24 @@ own preset first). Changing a state road's limit needs the state's office.
 a viaduct that clears the lower road's `min_clearance` plus the deck, or under
 a viaduct that clears its own; otherwise roads at the same height (within
 1.5 m for a constant slope) meet at a junction at the existing road's height,
-and anything else is refused. A junction is never made on a viaduct.
+and anything else is refused. On a viaduct only a road carried on
+structures too (elevated where high) joins it, level with it there: a
+junction in the air (#164).
+
+**Junctions and ramps on viaducts** (issue #164, `ViaductRamps` in
+Core/Roads/Bridges). A road may end on a viaduct, or cross one at its
+height while elevated itself; the viaduct is split there and keeps its spans
+on both pieces. A road with an end on a road 6 m or more above the ground
+(`BridgeRules.ViaductFrom`) is a ramp: whatever slope mode it was drawn
+with, it is built as "constant slope, elevated where high", its free end on
+the ground, so it comes down at an even grade on structures and then on an
+embankment, never as earth piled under the deck (the road tool says so).
+A ramp steeper than its class allows is refused, and the road tool says how
+long it must be (its rise over the grade limit). Where a bridge ends in the
+air, at a junction or a dead end, it stands on a pier rather than an
+abutment wall (`RoadMeshBuilder.AddBridges`); the junction is a deck at the
+node's height. Slip ramps are ordinary one-way roads joined this way: the
+junction's corners are worked out like any other's.
 
 `RoadNetworkEditor.Plan` works all this out without changing anything: the
 profile with its viaduct parts, the grade against the limit, the earthworks
@@ -279,8 +322,9 @@ Elevated roads are carried on bridges designed from the road's profile by
    its abutments.
 2. **What it passes over** (`BridgeObstacle`): water, from the map, with its
    highest tide where the sea comes in; roads it crosses above (they keep their
-   class's `min_clearance`, no pier on them); buildings under the deck (their
-   roof plus 2.5 m, no pier on them). Water is classed by the width crossed
+   class's `min_clearance`, no pier on them); buildings, public services,
+   car parks, depots, stations and utility works under the deck (their roof
+   plus 2.5 m, `building_clearance`, no pier on them). Water is classed by the width crossed
    (`BridgeRules.Navigation`): under 25 m no boats, spanned without a pier in it
    and 1 m of freeboard; 25 m and wider keeps a **navigation channel** free of
    piers over its deepest part with headroom above the water: 5 m (canals,
@@ -328,6 +372,105 @@ The road tool's preview draws the same structures.
 
 Rulesets can change all of it in a `bridges` table (see [RULESETS.md](RULESETS.md)).
 
+### Building under bridges
+
+One rule (issue #35, `OverheadClearance` in Core/Roads/Bridges, plain .NET)
+for anything placed under a bridge or viaduct: it may stand where it fits
+below the underside of every deck over it less the clearance its kind needs,
+and never on a support. `OverheadStructures` (Simulation/Roads) reads the decks
+from the kept spans (`RoadBridgeSpan`), cut into pieces at most 4 m long, each
+with its lowest underside (haunched girders deeper over their piers, an arch
+under the deck filling the room down to its springings); a pier or abutment
+stands where each span starts and where a run of spans ends, as wide as the
+deck and 2 m thick, kept 2 m clear (`pier_margin`).
+
+- **Roads and railways** under a bridge are checked where they cross it: they
+  pass where the deck clears their class's `min_clearance` and no pier stands
+  (`RoadPlan.Problem.Pier`); too close under it, the tool says by how much
+  (`RoadPlan.ClearanceShort`).
+- **Transport facilities** (car parks, depots, stations, lay-bys),
+  **public services** and **utility works** are no longer refused merely
+  because a road runs overhead in plan: only road on the ground or on an
+  embankment runs through them (`TransportEditor.OverlapsRoad(..., underDecks: true)`),
+  and under a deck they must fit with `building_clearance` (2.5 m) over their
+  roof: "Too tall to fit under the bridge: 1.5 m short of clearance", or "A
+  bridge pier stands here". Their height is the model's, or by kind where it
+  has none (`TransportEditor.StandingHeight`, `UtilityEditor.StandingHeight`).
+- **Placed assets** (props, trees, buildings placed by hand) are left out
+  where they do not fit, with the reason on the command; real landmarks
+  (unique assets) stand where they stand in reality.
+- **Zoned buildings** grow only as tall as fits: under a deck the zone's
+  height limit drops to the room left (`ZoneRules.WithMaxHeight`), nothing
+  grows with less than 3 m (`BuildingPlacement.MinHeadroom`) or on a pier, and
+  the building as shaped is checked again on its graded ground.
+
+Over what is there: a new bridge keeps its clearance over roads and viaducts
+below (their class's clearance over their deck, no pier on them) and over
+buildings, services, transport facilities and utility works (their roofs plus
+`building_clearance`).
+
+### Bridges and tunnels carrying more than one kind of transport
+
+A bridge or tunnel stretch can carry a second deck (issue #34): a railway
+beside a road on one wider deck, a barrier between (a second cell of the
+tunnel underground), or a second level under or over the structure's own,
+like the railway slung under the road of Lisbon's 25 de Abril bridge. The
+console's `structure add <preset> right|left|below|above` adds one to the
+structure where the camera looks (`AddStructureDeckCommand`,
+`RoadNetworkEditor.AddToStructure`); `structure` lists what it carries.
+
+- **Each deck joins its own network.** The new deck is a segment of its own
+  (a railway preset makes a railway, a road preset a road) with new nodes
+  at its ends: lay its approaches with the road tool, so road lanes meet
+  roads and tracks meet railways. Its `SharedStructure` names the segment
+  whose structure carries it (saved in `roads.shared-structures`).
+- **Where it runs.** Beside: the length of the bridge (spans end to end,
+  the one holding the longest span) or of the tunnel stretch, its centre
+  line half of each deck and a 1 m barrier off the structure's
+  (`SharedStructures.SideOffset`). Under: the deck's running surface lies the
+  lower deck's clearance plus the deck depth below the bridge's (7.5 m for a
+  main line under wire), and only where it stays at least `viaduct_from`
+  over the ground or water (`LowerDeckReach`); its ends hang in the air for
+  ramps to reach (#164). Over: the upper deck's surface stands the lower
+  traffic's clearance plus the deck depth above.
+- **Strictest rules.** The structure must suit both decks: the steeper
+  grade and tighter curve allowed are those of the stricter traffic (a
+  road-and-rail bridge keeps to the railway's grade and least radius,
+  `SharedStructures.CheckLine`). A deck under an arch under the deck, or
+  over cables, stays or a tied arch, does not fit; tunnels take a second
+  cell beside, not a second level. What passes under the new deck keeps its
+  clearance (roads, roofs, boats), checked as for any bridge.
+- **Price.** Beside: the deck at the span's price per square metre (its
+  width and the barrier), plus half the price of taller piers (they are
+  widened, not built again). A second level: its deck at the span's price
+  times 1.25 (the bracing between decks), no piers. A tunnel cell: three
+  quarters of digging its own bore; the fit-out and safety works, upkeep and
+  power stay the tunnel's. The deck's own paving or track is paid as any
+  road's; bridges take their construction days (#152) like a new bridge.
+- **Drawn.** Beside: piers widened under the new deck and a barrier wall
+  with a fence between the decks; the structure's towers, cables and arches
+  are drawn once, with it. Two levels: a Warren truss each side from one
+  deck to the other; the structure's piers carry both.
+- **Wires.** Trolleybus and tram wires on a bridge hang from masts on its
+  parapets (railway masts too, however near the track); in a tunnel there
+  are no masts: the wires hang lower (4.7 m for trolleybuses, 4.5 m for
+  trams, railway catenary 0.4 m lower) from brackets fixed to the roof, and
+  the bore is sized with room for them (`TunnelProfiles.WiredClearance`).
+
+Splitting the structure's segment (a junction on it) hands the decks it
+carries to the piece nearest them; a carried deck split in two stays
+carried. Demolishing the structure leaves the deck standing as a bridge of
+its own.
+
+Not yet: a road tool mode to draw the second deck (only the console adds
+one); a single cross-section holding road lanes and tracks (each deck is
+its own segment); the barrier is drawn, not a lane strip; carried decks are
+not drawn in the road tool's preview, and a lower deck under the same plan
+line is hard to pick with the mouse (bulldozing or upgrading takes the
+nearer in plan); double-deck tunnels; the structure's upkeep is not shared
+between its decks (each pays for its own deck area); a roundabout cutting a
+structure does not hand its decks on.
+
 ## Junction shapes
 
 `IntersectionGeometry.Compute` follows osm2streets: each road is a centre line
@@ -355,6 +498,32 @@ inscribed circle diameter is kerb to kerb across the ring):
 | Compact | 26 m | 1 lane, 5.5 m | 1.5 m | 2.5 m | 30 km/h |
 | Single-lane | 36 m | 1 lane, 6 m | 2 m | 2.5 m | 30 km/h |
 | Two-lane | 50 m | 2 lanes, 4.5 m | 1 m | 2.5 m | 40 km/h |
+| Turbo | 46 m | 2 lanes, 5 m, 0.3 m divider | 1 m | 2.5 m | 35 km/h |
+| Signalised | 60 m | 2 lanes, 4.5 m | 1 m | 2.5 m | 40 km/h |
+
+The design is part of the ring's preset id (`core.roundabout-two-lane`,
+`-turbo`, `-signalised`; `RoundaboutDesign.TryDesignOf`), so saves need
+nothing new for these either.
+
+- **Spiral markings** (two-lane and signalised rings,
+  `RingLaneDiscipline.Spiral`): where a road leaves the ring, the outer ring
+  lane must leave with it, and the inner lane keeps its place or spirals out
+  into the outer lane beyond; elsewhere each lane keeps its place. The inner
+  lane leaves too only by a two-lane exit's inner lane. An entry's near-side lane joins the outer ring lane and
+  its other lane the inner one (A/B Street's lane matching). Drawn as the
+  lane line sweeping out to the outer kerb on each ring segment that ends
+  where a road joins.
+- **Turbo** (CROW's basic turbo, `RingLaneDiscipline.Turbo`): the lanes are
+  kept apart by a low kerbed divider (a 0.3 m buffer strip), so drivers pick
+  their lane before entering; the same turn rules as the spiral.
+- **Signalised**: every ring node where a road enters gets traffic lights
+  instead of give way, with stages built as at any signalled junction (the
+  entry and the ring before it take turns); the junction panel's signal
+  settings apply to each node.
+
+Each ring segment also draws its wedge of the central island: grass a little
+above the footway, behind a kerb, from the circle's centre to the inner edge
+of the apron, so the island closes into a disc.
 
 Traffic goes round anticlockwise where it drives on the right and clockwise
 where it drives on the left, the footway always outside. Each ring segment
@@ -473,9 +642,95 @@ nothing.
   command refuses it with the same reason. Built, the ring replaces the
   junction and the panel closes. There is no undo, as for the other choices.
 
+- **Lane connector** (issue #160, `UI/Hud/LaneConnectorHud.cs`): the spline
+  button in the junction panel's header opens it beside the panel. Each road's
+  lanes coming in are a lane strip (`LaneStrip.Build`), looking towards the
+  junction as a driver arriving sees them; pick one and each road's lanes going
+  out (looking away) are lit where they are joined to it and outlined where they
+  could be; click one to join or part them. The junction's connections are drawn
+  over it, the picked lane's in yellow. What the player sets overrides the
+  game's connections lane by lane; the rest stay as the turn markings and the
+  merging filters made them (`LaneNetworkBuilder.MakeVehicleTurns`).
+
+  The rules are kept per node, in order, as `JunctionLaneRule` (a road entity and
+  the lane's index in its cross-section at each end, either one "any"; join or
+  part; the vehicles it is for, none for all), saved by `core.junctions`
+  (version 6) and read into `JunctionInput.LaneRules` (`LaneRule`, by segment
+  index). `LaneConnections.Apply` (Core, plain .NET) applies them to the
+  junction's possible connections (`LaneLink`: every turn the lanes allow, the
+  game's marked): every join first, then every part, so a ban wins. Parting for
+  some vehicles only takes them off the connection. A turn pocket is named by the
+  index of the strip it takes its room from. The store is shared with turn bans
+  (issue #161): a rule with "any" lane is a movement rule, and the lane
+  connector's reset (`ResetLaneConnectionsCommand`) leaves those; the junction
+  panel's reset drops them all.
+
+  Checks (`LaneConnectionProblem`, worst last): a lane that is not there, lanes
+  that cannot be joined (kinds that do not meet, a U-turn away from a dead end,
+  a railway turn sharper than a switch, a banned turn), two lanes from one road
+  running into one lane, or crossing on their way to one road (only where the
+  player added a connection: the game's own straight-on merges stand), and a
+  lane left with no way on or in. `SetLaneConnectionCommand` refuses a change
+  from a merge on, with the reason; the builder ignores a junction's rules that
+  strand a lane (a road rebuilt since) and keeps the game's, setting
+  `NetJunction.LaneProblem` (`PlayerLanes` says the rules are in use). The
+  command tries the change on the junction alone (`LaneNetworkBuilder.JunctionOnly`:
+  the node, its roads and their far ends, whose turns at the node are the same),
+  and stores only what differs from the game. Rules whose road is gone are
+  ignored, and those on lanes no longer there are dropped at the next change.
+  Not yet: clicking lanes in the world (the panel's strips do it), and keeping
+  rules on the right lanes when a road is rebuilt with lanes added or moved
+  (they follow the lane index).
+
+- **Turn bans** (issue #161, `Core/Roads/Lanes/TurnBans.cs`): a movement, from
+  one road to another (the same road for a U-turn, where the junction has one:
+  dead ends and tram loops), banned for every vehicle or for some ("no left
+  turn for lorries", buses exempt). In the junction panel, below the roads (at
+  junctions of three roads or more), each road coming in has a row: its arrow,
+  then a button per way on pointing the way it leaves. Clicking one goes round:
+  banned for every vehicle, for lorries only, for every vehicle but buses,
+  allowed again; a ban set another way (a policy, a command) is lifted by the
+  next click. A refused ban says why under the rows.
+
+  A ban is a movement rule in the lane connector's store: a `Disconnect` rule
+  with any lane at both ends (`TurnBans.Ban`), for the vehicles it names, none
+  for all. Saved with the rest (`core.junctions` version 6: no format change).
+  A ban for every vehicle takes the movement away before the lane markings are
+  read (`LaneNetworkBuilder.RemoveBannedMovements`): a lane marked only for
+  banned movements (a left-turn lane under "no left turn") counts as unmarked,
+  so it gets the junction's other ways on instead of none; a lane whose every
+  turn is banned keeps them (old saves, rebuilt roads). A ban for some vehicles
+  takes them off the movement's connections (`LaneConnections.Apply`), and the
+  traffic network closes those turns to them (`Turn.ClosedTo`, classes car,
+  lorry, bus, bike: `TrafficNetworkAdapter.ClassesOf`; taxis route as cars).
+  The pathfinder skips a turn closed to the searching vehicle's class
+  (`Pathfinder.Find(..., vehicle)`, `AgentProfile.ClassFor`: a lorry drives as
+  a car and is told apart by length). A ban for every vehicle wins over the
+  lane connector's joins, which then cannot be made ("a banned turn").
+  `LaneNetworkBuilder.SetTurnBan` refuses a ban on a movement the junction does
+  not have, or one leaving a lane with no way on (`LaneStranded`) or a road
+  reached from nowhere (`LaneUnreached`): a ban closes a movement, not a road
+  (make the road one-way for that). Lifting a ban is never refused.
+
+  For other code (policies such as heavy-traffic bans, M7): in the simulation,
+  `LaneConnectionEditor.SetTurnBan(em, node, fromRoad, toRoad, vehicles, banned,
+  out problem)` (checked as above; bumps the road version, so lanes, traffic
+  and routes rebuild) and `LaneConnectionEditor.TurnMovements(em, node)` (every
+  movement and whom it is banned for); in plain .NET, `TurnBans.WithBan`,
+  `BannedFor`, `Movements` and `Check` on a rule list. A policy that bans many
+  junctions should set them in one tick, since each change rebuilds the lane
+  network. Not yet: bans by time of day (the lane network is built once per
+  road version; a timed ban would close turns in the traffic network by the
+  clock instead), signs drawn at banned movements, and the hierarchical route
+  layer for a class some turn is closed to (those trips keep the plain search).
+
 Commands: `SetJunctionCommand(point, settings, alongRoad)`,
 `SetJunctionArmCommand(point, towards, arm)`, `ResetJunctionCommand(point)`,
-`SetJunctionRoundaboutCommand(point, size)`.
+`SetJunctionRoundaboutCommand(point, size)`,
+`SetLaneConnectionCommand(point, fromTowards, fromLane, toTowards, toLane, connected)`
+`ResetLaneConnectionsCommand(point)` and
+`SetTurnBanCommand(point, fromTowards, toTowards, vehicles, banned)` (permission as for the junction:
+`roads.traffic`, the state's office where a state road meets it).
 
 Traffic side matters in two places only: presets are mirrored, and which turn
 is the easy, near-side one follows from the geometry. Lanes are matched by
@@ -691,6 +946,29 @@ government's permission (it builds state roads); a new game that imports
 the existing city queues it from the rules, in batches that never split a
 street (`UI/CityImport.cs`, [MAPS.md](MAPS.md#importing-the-existing-city)). The roads are ordinary roads from then on, saved as any.
 
+**Railways** (issue #206; `OsmStreetNetwork.Rail.cs`). The same file holds
+the place's railways (`railway=rail|narrow_gauge|light_rail|subway`;
+trams stay street track, crossovers and yards are left out), read into the
+same network as the streets, so a railway bridge over a street is lifted
+like a street's, a street on a bridge over a railway climbs over it, and a
+street and a railway that share an OSM node meet at a level crossing. Each
+way's profile carries its formation from `OsmRail.Section` (kind, tracks,
+gauge, electrification and power, `maxspeed`), and `OsmStreetSections`
+turns it into the railway's cross-section (`RailSections.FromRail`, the
+preset's id, laid out for the running side of its kind). OSM draws each
+track as its own way, so before the ways are split, ways of the same line
+(same kind, gauge, power and level) lying side by side, within 1.6 track
+spacings and running the same way, are folded into the longest: when it in
+turn lies beside them for most of its length they are its other tracks (up
+to four in all, its line moved to their middle); otherwise the shorter way
+is a passing loop or siding beside it and is left out. Nodes that other
+ways use on a folded way are moved onto the line, so branches and level
+crossings stay joined. Railways are built with the motorways, before the
+streets that cross them. Not yet: a line whose tracks part and rejoin is
+laid with one track count all along; passing loops, sidings and yards;
+stations and platforms (`railway=station`, `public_transport=platform`);
+signals; switches are only where OSM joins ways.
+
 Not yet: dual carriageways stay two one-way roads (osm2streets merges
 them); `width:lanes`, `change:lanes`, `placement`, `divider` and medians;
 tram tracks in the street (`railway=tram` ways); street names; crossings
@@ -808,18 +1086,34 @@ condition in the road inspector; widened decks are priced but not timed.
 - A roundabout's ring, the scripted road grid and streets imported from
   OpenStreetMap are built at once; so are junctions made where a new road
   crosses an old one (the old road stays open).
-- Editing single lanes with pictograms in the HUD. The roads menu picks the
-  preset and toggles supplements; single lanes and surfaces are still changed
-  with the `road` console command.
+- The lane editor edits the road the tool builds, not a built road in
+  place: a built road is changed by taking its lanes (pick or Ctrl+click),
+  editing them and clicking it with the upgrade tool. It shows no price
+  before the click, no per-direction speed limits, and nothing for the
+  utility lines under the road beyond the supplements.
 - Trams and trolleybuses running on their tracks and wires.
 - Turn pockets: drawing the road wider (the median cut back, arrows on the
   pocket), pockets on roads with no median or turning lane (the kerb moving
   out), near-side turn lanes, lengths set per junction, and vehicles changing
   into the pocket over its taper rather than choosing it at the junction before.
-- Tunnels. Roundabouts: spiral lane markings
-  on two-lane rings, turbo roundabouts, signalised rings, and a drawn island
-  (the ground shows through for now).
-- Junctions or ramps on viaducts.
+- Tunnels. Roundabouts: a turbo's lanes are drawn as concentric circles
+  with a straight divider (a real turbo's lanes spiral, with lane arrows and
+  raised entry splitters); a spiral line is drawn wherever a road joins at a
+  ring segment's end, even a one-way road that only enters; lights on the
+  ring itself are not drawn; and the island is plain grass (no planting,
+  monument or player decoration). An existing ring cannot be changed to another
+  design yet.
+- On viaducts: ramps leave or join through a junction, not as a lane
+  tapering off beside the deck (no auxiliary lanes or gores yet); junctions
+  in the air are drawn as a flat deck on the node's pier, without the
+  wider cap beam or extra columns a real one has, and their works are not
+  timed apart from the roads' bridges.
+- Under bridges (#35): landmark bridges (placed assets such as the Ponte 25
+  de Abril) do not yet declare their solid parts (towers, piers, anchorages)
+  or their deck's underside in asset.toml, so nothing keeps clear of them or
+  under them; a new bridge does not yet see a landmark deck below it. A
+  utility facility's footprint is checked as an unturned square. Rail-only
+  clearances follow the line's road class as roads do.
 - Vertical clearance under viaducts over water for shipping.
 - A state budget: the state's roads cost the city nothing and their money is
   only totalled. The mayor cannot ask the state for a road yet (lobbying).

@@ -95,6 +95,18 @@ namespace OpenSkylines.Presentation.Traffic
                 Matrix4x4 at = Matrix4x4.TRS(new Vector3(link.Position.X, ground + height * 0.5f, link.Position.Z), Quaternion.identity, new Vector3(Width, height, Width));
                 Graphics.RenderMesh(new RenderParams(m_Materials[(int)level]), m_Box, 0, at);
             }
+
+            // Railways leaving the map (#211): the same posts, by their freight capacity (the shortest for passenger-only track).
+            foreach (RailLinkInfo link in connections.RailLinks)
+            {
+                ExternalLink used = EconomyLink(link.Id);
+                TrafficFlowLevel level = LevelOf(used == null ? 0f : RoadLinkCapacity.UseShare(used));
+                float tonnes = Mathf.Max(0f, link.CapacityKgPerDay / 1000f);
+                float height = Mathf.Clamp(MinHeight + 8f * Mathf.Log(Mathf.Max(1f, tonnes / 1000f), 2f), MinHeight, MaxHeight);
+                float ground = MapSession.GroundHeight(link.Position.X, link.Position.Z);
+                Matrix4x4 at = Matrix4x4.TRS(new Vector3(link.Position.X, ground + height * 0.5f, link.Position.Z), Quaternion.identity, new Vector3(Width, height, Width));
+                Graphics.RenderMesh(new RenderParams(m_Materials[(int)level]), m_Box, 0, at);
+            }
         }
 
         /// <summary>A unit cube centred on the origin (unlit, so its faces share corners).</summary>

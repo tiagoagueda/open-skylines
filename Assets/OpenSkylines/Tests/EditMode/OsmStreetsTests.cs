@@ -5,6 +5,7 @@ using System.Linq;
 using System.Numerics;
 using System.Text;
 using NUnit.Framework;
+using OpenSkylines.Core.Rail;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Roads.Osm;
 
@@ -405,6 +406,136 @@ namespace OpenSkylines.Tests
             Assert.That(tiles.Max(t => t.north), Is.GreaterThanOrEqualTo(38.79));
             Assert.That(OsmStreetNetwork.TileFileName(-9.25, 38.65), Is.EqualTo("streets_-9.250_38.650_0.05.osm"));
             StringAssert.Contains("highway", OsmStreetNetwork.OverpassQuery(-9.2, 38.7, -9.1, 38.8));
+        }
+
+        // ---------------------------------------------------------------- railways (issue #206)
+
+        static OsmStreetProfile Railway(params string[] tags)
+        {
+            var dictionary = new Dictionary<string, string>();
+            for (int i = 0; i < tags.Length; i += 2) dictionary[tags[i]] = tags[i + 1];
+            return OsmStreetNetwork.RailProfile(dictionary, new OsmStreetOptions { RailRules = RailRules.Default() });
+        }
+
+        [Test]
+        public void RailwayWaysCarryTheirFormation()
+        {
+            OsmStreetProfile line = Railway("railway", "rail", "electrified", "contact_line", "gauge", "1435", "bridge", "yes", "name", "Linha");
+            Assert.That(line.Rail, Is.Not.Null);
+            Assert.That(line.Rail.Kind, Is.EqualTo(RailKind.Heavy));
+            Assert.That(line.Rail.Electrification, Is.EqualTo(Electrification.Overhead));
+            Assert.That(line.Rail.GaugeMm, Is.EqualTo(1435));
+            Assert.That(line.Level, Is.EqualTo(1), "a railway bridge has a level, like a street's");
+            Assert.That(line.Name, Is.EqualTo("Linha"));
+            Assert.That(Railway("railway", "subway", "tunnel", "yes").Level, Is.EqualTo(-1));
+
+            Assert.That(Railway("railway", "rail", "service", "crossover"), Is.Null, "the tracks of a line are one formation");
+            Assert.That(Railway("railway", "rail", "service", "yard"), Is.Null);
+            Assert.That(Railway("railway", "tram"), Is.Null, "trams are street track");
+            Assert.That(Railway("railway", "abandoned"), Is.Null);
+            var tags = new Dictionary<string, string> { ["railway"] = "rail" };
+            Assert.That(OsmStreetNetwork.RailProfile(tags, new OsmStreetOptions { Railways = false }), Is.Null);
+            Assert.That(OsmStreetTags.Read(tags), Is.Null, "a railway is not a street");
+        }
+
+        [Test]
+        public void TwoTracksSideBySideAreLaidAsADoubleTrackLine()
+        {
+            // OSM draws each track as a way, 4.5 m apart; one is split in two.
+            var positions = new Dictionary<long, Vector2>
+            {
+                [1] = new Vector2(-400, 2.25f), [2] = new Vector2(0, 2.25f), [3] = new Vector2(400, 2.25f),
+                [4] = new Vector2(-400, -2.25f), [5] = new Vector2(50, -2.25f), [6] = new Vector2(400, -2.25f),
+            };
+            OsmStreetProfile track = Railway("railway", "rail", "electrified", "contact_line");
+            OsmStreetNetwork n = Network(positions,
+                (20, track, new long[] { 1, 2, 3 }),
+                (21, track, new long[] { 4, 5 }),
+                (22, track, new long[] { 5, 6 }));
+            Assert.That(n.RailWays, Is.EqualTo(3));
+            Assert.That(n.MergedTracks, Is.EqualTo(2));
+            Assert.That(n.Pieces.Count, Is.GreaterThan(0));
+            Assert.That(n.Pieces.All(p => p.WayId == 20), Is.True, "the other track is part of the first way's line");
+            Assert.That(n.Pieces.All(p => p.Profile.Rail.TrackCount == 2), Is.True);
+            Assert.That(n.Pieces.All(p => Math.Abs(p.A.Y) < 0.01f && Math.Abs(p.D.Y) < 0.01f), Is.True, "laid down the middle of the two");
+            Assert.That(n.Pieces[0].Profile.Rail.Electrification, Is.EqualTo(Electrification.Overhead), "keeps its power");
+        }
+
+        [Test]
+        public void ALoopBesideTheLineIsFoldedIntoIt()
+        {
+            var positions = new Dictionary<long, Vector2>
+            {
+                [1] = new Vector2(-500, 0), [2] = new Vector2(-100, 0), [3] = new Vector2(100, 0), [4] = new Vector2(500, 0),
+                [5] = new Vector2(-80, 4.5f), [6] = new Vector2(80, 4.5f),
+                [7] = new Vector2(0, 300),
+            };
+            OsmStreetProfile track = Railway("railway", "rail");
+            OsmStreetNetwork n = Network(positions,
+                (30, track, new long[] { 1, 2, 3, 4 }),
+                (31, track, new long[] { 2, 5, 6, 3 }),     // a passing loop
+                (32, Street("highway", "residential"), new long[] { 6, 7 }));   // a road to the loop's far end
+            Assert.That(n.MergedTracks, Is.EqualTo(1));
+            Assert.That(n.Pieces.Where(p => p.Profile.Rail != null).All(p => p.WayId == 30 && p.Profile.Rail.TrackCount == 1), Is.True,
+                "a loop along a small part of the line does not double it");
+            OsmStreetPiece road = n.Pieces.First(p => p.WayId == 32);
+            Vector2 end = road.A.Y < road.D.Y ? road.A : road.D;
+            Assert.That(Math.Abs(end.Y), Is.LessThan(0.01f), "the road still meets the railway, now at the line");
+            Assert.That(n.Pieces.Count(p => p.Profile.Rail != null && (p.A == end || p.D == end)), Is.EqualTo(2), "a level crossing joins them");
+        }
+
+        [Test]
+        public void ARailwayBridgeOverAStreetIsLifted()
+        {
+            var positions = new Dictionary<long, Vector2>
+            {
+                [1] = new Vector2(-300, 0), [2] = new Vector2(-60, 0), [3] = new Vector2(60, 0), [4] = new Vector2(300, 0),
+                [5] = new Vector2(0, -100), [6] = new Vector2(0, 100),
+            };
+            OsmStreetNetwork n = Network(positions,
+                (40, Railway("railway", "rail"), new long[] { 1, 2 }),
+                (41, Railway("railway", "rail", "bridge", "yes", "layer", "1"), new long[] { 2, 3 }),
+                (42, Railway("railway", "rail"), new long[] { 3, 4 }),
+                (43, Street("highway", "secondary"), new long[] { 5, 6 }));
+            OsmStreetPiece bridge = n.Pieces[0];
+            Assert.That(bridge.WayId, Is.EqualTo(41));
+            Assert.That(bridge.Lifted && bridge.Bridge, Is.True);
+            Assert.That(n.MergedTracks, Is.Zero, "one line split into ways end to end is not side by side");
+            int street = n.Pieces.FindIndex(p => p.WayId == 43);
+            int rail = n.Pieces.FindIndex(p => p.WayId == 40);
+            Assert.That(rail, Is.LessThan(street), "railways are laid before the streets that cross them");
+        }
+
+        [Test]
+        public void ReadsRailwaysWithTheStreets()
+        {
+            const string osm = @"<osm version=""0.6"">
+  <node id=""1"" lat=""0.0"" lon=""-0.002""/>
+  <node id=""2"" lat=""0.0"" lon=""0.0""/>
+  <node id=""3"" lat=""0.0"" lon=""0.002""/>
+  <node id=""4"" lat=""-0.002"" lon=""0.0""/>
+  <node id=""5"" lat=""0.002"" lon=""0.0""/>
+  <way id=""1""><nd ref=""1""/><nd ref=""2""/><nd ref=""3""/><tag k=""highway"" v=""tertiary""/></way>
+  <way id=""2""><nd ref=""4""/><nd ref=""2""/><nd ref=""5""/><tag k=""railway"" v=""rail""/><tag k=""gauge"" v=""1668""/>
+    <tag k=""electrified"" v=""contact_line""/><tag k=""voltage"" v=""25000""/><tag k=""frequency"" v=""50""/><tag k=""tracks"" v=""2""/></way>
+  <way id=""3""><nd ref=""1""/><nd ref=""4""/><tag k=""railway"" v=""tram""/></way>
+</osm>";
+            var bounds = (min: new Vector2(-5000, -5000), max: new Vector2(5000, 5000));
+            OsmStreetNetwork n = OsmStreetNetwork.Read(Text(osm), 0, 0, bounds.min, bounds.max, false,
+                new OsmStreetOptions { RailRules = RailRules.Default() });
+            Assert.That(n.Ways, Is.EqualTo(2));
+            Assert.That(n.SkippedWays, Is.EqualTo(1), "the tram line on its own");
+            OsmStreetPiece[] rails = n.Pieces.Where(p => p.Profile.Rail != null).ToArray();
+            Assert.That(rails.Length, Is.EqualTo(2), "split at the level crossing");
+            Assert.That(rails[0].Profile.Rail.GaugeMm, Is.EqualTo(1668));
+            Assert.That(rails[0].Profile.Rail.TrackCount, Is.EqualTo(2));
+            Assert.That(rails[0].Profile.Rail.Power, Is.EqualTo(PowerSystem.Ac25kV50Hz));
+            Assert.That(n.Pieces.Count(p => p.A.Length() < 0.01f || p.D.Length() < 0.01f), Is.EqualTo(4), "street and railway meet at node 2");
+
+            n = OsmStreetNetwork.Read(Text(osm), 0, 0, bounds.min, bounds.max, false, new OsmStreetOptions { Railways = false });
+            Assert.That(n.Pieces.All(p => p.Profile.Rail == null), Is.True);
+            StringAssert.Contains("railway", OsmStreetNetwork.RailOverpassQuery(-9.2, 38.7, -9.1, 38.8));
+            Assert.That(OsmStreetNetwork.RailTileFileName(-9.25, 38.65), Is.EqualTo("railways_-9.250_38.650_0.05.osm"));
         }
     }
 }

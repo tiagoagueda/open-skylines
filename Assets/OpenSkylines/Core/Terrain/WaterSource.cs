@@ -6,7 +6,8 @@ namespace OpenSkylines.Core.Terrain
     /// <summary>
     /// Where the map's water is: the height of the water surface at every
     /// sample, NaN where it is dry. Same tile pyramid as layer 0, and part of
-    /// the original map (it does not change in play).
+    /// the original map (it does not change in play: water that does is
+    /// <see cref="PlayWater"/>, over this; readers ask <see cref="TerrainMap.WaterSurfaceAt"/>).
     ///
     /// Water need not be at sea level: a river's surface falls as it runs
     /// downhill and a reservoir sits behind its dam.

@@ -93,7 +93,8 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
 - Electrification types (for example 25 kV AC overhead, 1.5 kV DC overhead,
   third rail) or none: electric trains need matching electrification;
   diesel trains run anywhere.
-- Signalling as fixed blocks at first; moving block (CBTC) later for metros.
+- Signalling as fixed blocks; moving block (CBTC) for metro lines (#205,
+  below under "Moving block").
 - Traffic side: heavy rail runs on the left track by default; light rail,
   trams and metro on the right.
 
@@ -129,7 +130,9 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
 - Real maps: `OsmRail.Section` turns an OpenStreetMap railway way's tags
   (`railway`, `usage`, `highspeed`, `railway:traffic_mode`, `tracks`,
   `electrified`, `voltage`, `frequency`, `gauge`, `maxspeed`) into a
-  section, so imported lines keep their real gauge and power.
+  section, so imported lines keep their real gauge and power. A new game
+  that imports the existing city lays them with its streets (issue #206,
+  see ROADS.md "Streets from OpenStreetMap", Railways).
 - **Track networks (24 November 2026).** Railways and tram track are their
   own networks, laid on the road network's segments and junctions so they
   share its tool, curves, bridges, tunnels and saves. A segment's network
@@ -252,6 +255,32 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
   - **Signals (#14):** a rail-signal model at the entrance of every block,
     beside the track on the right of the trains coming up to it: red while
     the block is held, amber while the next one is, green otherwise.
+  - **Moving block (#205):** metro lines (`TransitMode.Metro`) run like
+    CBTC (`Core/Rail/MovingBlock.cs`): a metro train may follow another
+    metro train into a block it holds instead of waiting for the whole block
+    to clear, keeping its braking distance plus a 50 m margin behind that
+    train's tail (`MovingBlock.DesiredGap`, in the traffic's car-following
+    model through `AgentProfile.MovingBlockMargin`). It may share a block
+    only when the block is one-way track (not single or reversible track)
+    and every other train holding it is a metro train already on its way,
+    ahead of it on its way, and not going to stand in that block, unless
+    the follower stops short of where it will stand (`BusService.CanHave`,
+    `MovingBlock.MayShare`). A metro train standing at a platform keeps the
+    block ahead of its tail: a follower whose way it blocks runs up to the
+    margin short of its tail (or of the rearmost train waiting there), on a
+    short leg (`Run.ShortLeg`, `BusService.WaitBehind`), waits there doors
+    shut, and pulls in as soon as the train ahead leaves; a train waiting
+    behind never holds up the one ahead. Fixed and moving
+    blocks meet safely: a block held by a train of another kind is whole to
+    a metro train, and one held by any metro train is whole to other
+    trains. A metro train held at a signal asks again every 2 s, not 5 s.
+    At 80 km/h with 0.9 m/s² braking and 120 m trains, that is about 20 s
+    between trains on moving blocks against 40 s on 500 m fixed blocks
+    (`MovingBlock.HeadwaySeconds`, `FixedBlockHeadwaySeconds`). A block's
+    holders are saved in the order they took it (`transport.runs`, same
+    layout). Not yet: in event mode (lanes away from the views) a follower
+    pulling in may overlap the tail of a train held at the junction just
+    past its platform; signals still show the block aspects.
   - **Level crossings (#15):** a train closes every level crossing within
     300 m ahead on its route, and keeps it closed until its last car is
     clear, along its own path through the junction whatever the angle.
@@ -317,6 +346,11 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
   The same fields serve rail, water and air vehicles.
 - Depots are real buildings sized to the fleet they hold; lines need a
   depot within reach.
+- Built (issue #188, see [TRANSIT.md](../TRANSIT.md) "Fleet"): a fleet per
+  operator, vehicles bought one by one as lines need them (or in advance),
+  ageing, wearing faster when the transport budget is cut, breaking down by
+  their reliability with spares standing in, repaired, and sold at their
+  depreciated value. Not yet: repairs limited by depot workshops.
 
 ## Utilities
 
@@ -610,6 +644,123 @@ each manhole, so where a network branches, sewage that the flow sends down
 a worse branch is not held to that branch's depth; rising mains lose no
 head to friction; one lift station's rising mains cannot be shared with
 another's (the first in build order claims them).
+
+### Solar power plants drawn as a site (issue #42, 28 November 2026)
+
+A municipal solar power plant is drawn, not placed: the player clicks the
+corners of its site (electricity menu, "Municipal power plant", the first
+type), closes it on the first corner or with Enter, and the game does the rest
+(`BuildSolarPlantCommand`, `Simulation/Utilities/SolarPlants.cs`, the maths in
+`Core/Utilities/SolarFarm.cs`).
+
+- **The site.** A simple polygon of 0.25 ha to 250 ha, up to 64 corners, not
+  overlapping another plant, refused where any of it is a protected area
+  (#118). Its **service building** (`power.solar_plant`, 16 m, with the
+  15 kV transformer and switchgear) goes inside the site at the edge nearest a
+  road, which must come within 40 m, facing it. It is the plant's facility in
+  the network: a 15 kV line must join its transformer to the grid, or the
+  plant gives nothing. The old fixed `power.solar` farm stays for older
+  saves and is no longer offered.
+- **The layout.** Rows run east-west, the panels facing the equator, tilted
+  0.76 × |latitude| + 3.1° (5° to 50°; 32.5° at Lisbon). Tables of 2 × 2
+  450 W panels in portrait (4.2 m up the tilt, 2.1 m across). The rows are
+  spaced so the top edge's shadow at noon on the winter solstice just reaches
+  the next row; the shadow is shorter on ground falling towards the equator
+  and longer on ground falling away, from the site's mean slope. A table
+  stands only where all of it is inside the fence with a 6 m perimeter track,
+  on open ground (no water, road, rail, building plot or other facility, from
+  a 2 m grid rasterised once for the site), no steeper than 15° and not tilted
+  away from the sun by more than 8°. Access tracks cross the rows every 100 m
+  and every 12 rows, and 18 m are kept clear round the service building.
+  The same outline and ground always give the same layout.
+- **Output.** Hour by hour (each solve) the panels' peak times what reaches
+  them: the global light on the level from `WeatherEffects.SolarIrradiance`
+  for the real sun over the map (`SkySession`) and the cloud of the weather,
+  split into direct and diffuse light by the cloud; the direct beam at its
+  angle of incidence on the tilted panels, cut where the row in front shades
+  them when the sun is low (by the sun's profile angle, the pitch and the
+  tilt); the sky's diffuse light and the ground's reflection by the tilt;
+  times a performance ratio of 0.82. Nothing at night, much less under cloud.
+  The power solver takes it as the plant's capacity.
+- **Cost.** €1.2 million for the service building, transformer, fence and
+  tracks, plus €180 a panel (about €0.40 a peak watt). Upkeep is the
+  producers' 3 % a year of what stands; one person runs it.
+- **Redrawing.** Drawing a site that starts inside a plant redraws that
+  plant's site: the panels are laid out again, the service building stays
+  (the new outline must keep it), and the city pays for the panels added.
+- **Seen.** The rows of panels drawn tilted on the ground in steps, with
+  their frames and the fence (`SolarPlantView`); a click on the site opens
+  its panel: panels, peak, now and what this sun and cloud allow, the tilt,
+  facing and row pitch, the cost and upkeep, and pulling it down.
+- **Saved** in `utilities.solar-plants`: the outline, the layout's numbers
+  and the rows of panels, so a plant keeps its panels whatever is built
+  round it later.
+
+Not yet: dragging single corners (the whole site is redrawn), single-axis
+trackers, per-row pitch on uneven ground (one pitch per site), panels on
+slopes laid along the ground rather than stepped, the land-use plan's say on
+where a plant may go, ageing of the panels, and batteries.
+
+### Wind farms, on land and offshore (issue #43, 28 November 2026)
+
+A wind farm is built part by part from the Electricity menu's **Wind farm**
+button (`UtilityTool.WindFarmParts`, `[` and `]` step through them); the
+maths is in `Core/Utilities/WindFarms.cs`.
+
+- **Turbines, one by one.** `power.wind_turbine` (3 MW, 80 m hub, 100 m
+  rotor) stands on land only; `power.wind_turbine_offshore` (8 MW, 110 m
+  hub above the sea, 164 m rotor, on a monopile, dearer to build and keep)
+  stands in the sea only, in water no deeper than 50 m. The tool swaps to
+  the model that fits under the cursor; the editor refuses the wrong one
+  (`UtilityEditor.CheckFacility` through `WindFarms.PlacementRefusal`). Two
+  turbines keep at least three rotor diameters of the larger apart
+  (`WindFarms.Spacing`). Protected areas refuse them like any utility (#118).
+  A turbine's site (`Size`) is its rotor's span, so nothing else stands
+  under the blades.
+- **The service building**: a farm substation, `power.wind_substation`
+  (30/60 kV, 60 MVA) or `power.wind_substation_mv` (30/15 kV, 20 MVA), a
+  transformer whose low side is the 30 kV array (`WindFarms.ArrayRating`).
+  Its other side takes a 60 kV or 15 kV line to the grid. It stands on land
+  (an offshore farm's on the coast), like every facility not made for the sea.
+- **Array cables**: `power.wind_array_cable`, 30 kV, buried on land and laid
+  on the sea bed offshore, drawn by the player from turbine to turbine and to
+  the substation's 30 kV side. Nothing else connects to them (no other line
+  or building is at 30 kV). The power solver does the rest: a turbine with
+  no cable path to a substation, or a farm whose substation is not on the
+  grid, has nowhere to send its power and gives nothing.
+- **Output**, every solve, from the hour's mean wind (`WeatherNow`, saved
+  with the weather; a steady 5.5 m/s north-westerly without a sky):
+  the wind at the hub (`WeatherEffects.WindAtHeight`, log profile over land;
+  offshore 1.2 times the land reading over smooth sea), times the site's
+  exposure on land (`WindFarms.Relief`: its height above the mean of the
+  ground 600 m round it, +0.2 % a metre, between 0.85 and 1.3), less the
+  wakes of the turbines upwind (`WindFarms.WakePermille`: a Jensen wake,
+  thrust coefficient 0.8, widening 0.075 a metre over land and 0.04 at sea,
+  wakes adding as the root of the sum of squares, in whole thousandths so the
+  order never matters), through `WindField.TurbinePower`: nothing below 3 m/s,
+  full from 12 m/s, stopped from 25 m/s. A lone onshore turbine on flat
+  ground gives exactly `WindField.TurbinePermille`. Nothing new is saved:
+  turbines, cables and substations are ordinary facilities and lines
+  (`utilities` save section), and everything else follows from them, the map
+  and the weather.
+- **Noise**: each turbine is a 105 dB(A) source at its hub in the noise
+  layers (`NoiseSystem.AddWindTurbines`, `WindFarms.NoiseOf`), so homes near
+  a farm hear it and lose land value as by a road (#110). The layers rebuild
+  when turbines are placed or removed.
+- **Seen**: the models in `core.europe-utilities` (`power-wind-turbine`,
+  `power-wind-turbine-offshore`, `power-wind-substation`,
+  `power-wind-substation-mv`, from `Tools/assets/europe_utilities.py`); the
+  rotor and nacelle are `rotor:wind` and `nacelle:wind` parts, so they face
+  the wind and turn by the wind at the hub (`WindParts`, #383). An offshore
+  turbine is drawn from the sea's surface. The tool's hint shows the farm
+  under the cursor (its substation: turbines cabled to it, output now and
+  rating) or all farms together (`UtilityStatus.WindFarms`).
+
+Not yet: a proper info panel for the farm (the hint carries it for now), a
+dearer price for cables on the sea bed, floating foundations for deep water,
+visual impact on land value (only the noise counts), a clearance from
+airports (there are none yet), wakes that depend on whether the upwind
+turbine is turning, and turbines that wear and need repair.
 
 ### Buildings on the networks, and outages felt (24 November 2026)
 

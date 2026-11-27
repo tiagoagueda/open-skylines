@@ -362,7 +362,7 @@ namespace OpenSkylines.Core.Assets
         {
             double[] amounts =
             {
-                s.Seats, s.Standing, s.WheelchairSpaces, s.Crew, s.CargoCubicMetres, s.Doors, s.BoardingSeconds, s.LoadingMinutes, s.MaxUnits, s.GaugeMm,
+                s.Seats, s.Standing, s.WheelchairSpaces, s.Crew, s.CargoCubicMetres, s.Doors, s.BoardingSeconds, s.LoadingMinutes, s.MaxUnits, s.GaugeMm, s.Cabs, s.SecondGaugeMm, s.TrainCars, s.EndCars,
                 s.AccelerationMs2, s.BrakingMs2, s.EmergencyBrakingMs2, s.PowerKw, s.EmptyMassTonnes, s.GrossMassTonnes, s.Axles, s.TurningRadiusMetres, s.MaxGradientPercent,
                 s.PrimaryPerKm, s.PrimaryRangeKm, s.SecondaryPerKm, s.SecondaryRangeKm, s.Co2GramsPerKm, s.NoxGramsPerKm, s.ParticulatesMgPerKm, s.NoiseDb,
                 s.PriceEuros, s.LifeYears, s.LifeKm, s.DepreciationPercentPerYear, s.ResidualPercent, s.MaintenanceEurosPerKm, s.MaintenanceEurosPerYear,
@@ -418,6 +418,18 @@ namespace OpenSkylines.Core.Assets
             else if (asset.Mode != VehicleMode.Rail && s.GaugeMm != 0)
             {
                 add(CheckSeverity.Warning, "vehicle-performance", T("Only rail vehicles have a track gauge."));
+            }
+
+            if (asset.Mode == VehicleMode.Rail
+                ? s.SecondGaugeMm != 0 && (s.SecondGaugeMm < MinGaugeMm || s.SecondGaugeMm > MaxGaugeMm || s.SecondGaugeMm == s.GaugeMm)
+                : s.SecondGaugeMm != 0 || s.PowerSystems.Length > 0 || s.LineKind.Length > 0 || s.TrainCars > 0 || s.EndCars > 0 || s.MiddleCar.Length > 0)
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("Only rail vehicles have a second gauge, power systems, a line kind or a train formation; a second gauge is another gauge between {0} and {1} mm.", MinGaugeMm, MaxGaugeMm));
+            }
+
+            if (asset.Mode == VehicleMode.Rail && s.TrainCars > 0 && (s.EndCars > s.TrainCars || s.EndCars > 2 || (s.MiddleCar.Length > 0 && s.TrainCars < 3 && s.EndCars != 1)))
+            {
+                add(CheckSeverity.Warning, "vehicle-performance", T("A train has at most two end cars, no more than its cars, and room for its middle cars."));
             }
 
             bool onGround = asset.Mode == VehicleMode.Road || asset.Mode == VehicleMode.Rail;

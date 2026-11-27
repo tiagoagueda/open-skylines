@@ -267,7 +267,9 @@ namespace OpenSkylines.Presentation.Tools
                 if (Rect2.Overlap(footprint, Footprint(other))) return Translations.Mark("Another public service stands here.");
             }
 
-            if (TransportEditor.OverlapsRoad(em, footprint)) return Translations.Mark("A road runs through it.");
+            if (TransportEditor.OverlapsRoad(em, footprint, underDecks: true)) return Translations.Mark("A road runs through it.");
+            // Under a bridge or viaduct it fits below the deck, clear of the piers (issue #35).
+            if (OpenSkylines.Simulation.Roads.OverheadStructures.BuildingRefusal(em, footprint, BaseHeight(size, position, yawDegrees), size.y) is string overhead) return overhead;
             if (TransportEditor.OverlapsBuilding(em, footprint) || TransportEditor.OverlapsUtility(em, footprint) ||
                 OverlapsTransport(em, footprint) || OverlapsLandmark(em, footprint))
             {

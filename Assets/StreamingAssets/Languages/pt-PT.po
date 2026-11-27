@@ -438,7 +438,7 @@ msgstr "Isso fica fora do mapa."
 msgid "The ground here is clean."
 msgstr "O solo aqui está limpo."
 
-#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/GalleryCommands.cs Assets/OpenSkylines/Commands/MallCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/FunicularCommands.cs Assets/OpenSkylines/Commands/GalleryCommands.cs Assets/OpenSkylines/Commands/HubCommands.cs Assets/OpenSkylines/Commands/MallCommands.cs Assets/OpenSkylines/Commands/RopewayCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Commands/StreetLiftCommands.cs Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "The city cannot afford it."
 msgstr "A cidade não o pode pagar."
 
@@ -493,9 +493,33 @@ msgstr "Destituir o titular de {0}"
 msgid "Fill the office of {0}"
 msgstr "Preencher o cargo de {0}"
 
-#: Assets/OpenSkylines/Commands/JunctionCommands.cs
+#: Assets/OpenSkylines/Commands/HubCommands.cs
+msgid "There is no public transport here."
+msgstr "Não há transportes públicos aqui."
+
+#: Assets/OpenSkylines/Commands/HubCommands.cs Assets/OpenSkylines/Core/Transit/TransitHubs.cs
+msgid "A hub needs a stop or station."
+msgstr "Uma interface precisa de uma paragem ou estação."
+
+#: Assets/OpenSkylines/Commands/HubCommands.cs
+msgid "There is no stop, station, rank or dock there."
+msgstr "Não há nenhuma paragem, estação, praça de táxis ou cais ali."
+
+#: Assets/OpenSkylines/Commands/HubCommands.cs
+msgid "It is in no hub."
+msgstr "Não está em nenhuma interface."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
 msgid "There is no junction there."
 msgstr "Não há nenhum cruzamento aí."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs
+msgid "Too many stages."
+msgstr "Demasiadas fases."
+
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs
+msgid "Those stages do not fit this junction."
+msgstr "Essas fases não se adequam a este cruzamento."
 
 #: Assets/OpenSkylines/Commands/JunctionCommands.cs
 msgid "This junction is already on a roundabout."
@@ -532,6 +556,42 @@ msgstr "A via de elétrico ainda não pode atravessar uma rotunda."
 #: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "A junction is too close to the ring."
 msgstr "Um cruzamento está demasiado perto do anel."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "That lane is not at this junction."
+msgstr "Essa via não está neste cruzamento."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "Those lanes cannot be joined here."
+msgstr "Essas vias não podem ser ligadas aqui."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "Two lanes from one road would run into one lane inside the junction."
+msgstr "Duas vias de uma mesma estrada convergiriam numa só via dentro do cruzamento."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "Two lanes from one road would cross each other inside the junction."
+msgstr "Duas vias de uma mesma estrada cruzar-se-iam dentro do cruzamento."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "A lane coming in would have nowhere to go."
+msgstr "Uma via de entrada ficaria sem saída."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "A lane going out would be reached from nowhere."
+msgstr "Uma via de saída ficaria sem acesso."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "There is no such turn at this junction."
+msgstr "Não existe essa viragem neste cruzamento."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "Vehicles on a lane coming in would have nowhere to go: ban fewer turns, or make the road one-way."
+msgstr "Os veículos de uma via de entrada ficariam sem saída: proíba menos viragens, ou torne a estrada de sentido único."
+
+#: Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+msgid "A road would be reached from nowhere: make it one-way instead."
+msgstr "Uma estrada ficaria sem acesso: torne-a antes de sentido único."
 
 #: Assets/OpenSkylines/Commands/ParallelCommands.cs
 msgid "Nothing to build."
@@ -634,6 +694,67 @@ msgstr "Não há nenhum edifício aí."
 msgid "The building is not social housing."
 msgstr "O edifício não é habitação social."
 
+#: Assets/OpenSkylines/Commands/SolarPlantCommands.cs
+msgid "No solar plant there."
+msgstr "Não há nenhuma central fotovoltaica ali."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "The city cannot afford this deck."
+msgstr "A cidade não pode pagar este tabuleiro."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "There is no bridge or tunnel there to carry it."
+msgstr "Não há nenhuma ponte ou túnel ali para o suportar."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "The structure is too steep for what it would carry."
+msgstr "A estrutura é demasiado inclinada para o que iria suportar."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "The structure curves too tightly for what it would carry."
+msgstr "A estrutura curva demasiado apertada para o que iria suportar."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "This structure cannot carry a deck there."
+msgstr "Esta estrutura não pode suportar um tabuleiro ali."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "There is no room for a deck under this bridge."
+msgstr "Não há espaço para um tabuleiro por baixo desta ponte."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "The deck would pass too low over what is under it."
+msgstr "O tabuleiro passaria demasiado baixo sobre o que está por baixo."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "The structure already carries a deck there."
+msgstr "A estrutura já suporta um tabuleiro ali."
+
+#: Assets/OpenSkylines/Commands/StructureCommands.cs
+msgid "That cross-section cannot be built."
+msgstr "Esse perfil transversal não pode ser construído."
+
+#: Assets/OpenSkylines/Commands/TransitImportCommands.cs Assets/OpenSkylines/UI/CityImport.cs
+#, csharp-format
+msgid "{0} public transport lines opened, {1} could not run."
+msgstr "{0} linhas de transportes públicos abertas, {1} não puderam funcionar."
+
+#: Assets/OpenSkylines/Commands/TransitImportCommands.cs
+msgid "Real public transport lines"
+msgstr "Linhas reais de transportes públicos"
+
+#: Assets/OpenSkylines/Commands/TransitImportCommands.cs
+msgid "Its stops could not be placed."
+msgstr "Não foi possível colocar as suas paragens."
+
+#: Assets/OpenSkylines/Commands/TransitImportCommands.cs
+msgid "There was no room for its depot."
+msgstr "Não havia espaço para o seu depósito."
+
+#: Assets/OpenSkylines/Commands/TransitImportCommands.cs
+msgid "The line could not open."
+msgstr "Não foi possível abrir a linha."
+
 #: Assets/OpenSkylines/Commands/TransportCommands.cs
 msgid "Proposed: the line opens once it is approved."
 msgstr "Proposta: a linha abre quando for aprovada."
@@ -641,6 +762,14 @@ msgstr "Proposta: a linha abre quando for aprovada."
 #: Assets/OpenSkylines/Commands/TransportCommands.cs
 msgid "The approved transit line could not open"
 msgstr "A linha de transportes aprovada não pôde abrir"
+
+#: Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "There is no transport here."
+msgstr "Não há transportes aqui."
+
+#: Assets/OpenSkylines/Commands/UtilityCommands.cs
+msgid "A solar power plant is built by drawing its site."
+msgstr "Uma central fotovoltaica constrói-se desenhando o seu terreno."
 
 #: Assets/OpenSkylines/Commands/ZoningCommands.cs
 msgid "Proposed: the plan changes once it is approved."
@@ -1245,6 +1374,15 @@ msgstr "Um veículo ferroviário precisa de uma bitola entre {0} e {1} mm, como 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "Only rail vehicles have a track gauge."
 msgstr "Só os veículos ferroviários têm bitola."
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#, csharp-format
+msgid "Only rail vehicles have a second gauge, power systems, a line kind or a train formation; a second gauge is another gauge between {0} and {1} mm."
+msgstr "Só os veículos ferroviários têm segunda bitola, sistemas de alimentação, tipo de linha ou composição; a segunda bitola é outra bitola entre {0} e {1} mm."
+
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+msgid "A train has at most two end cars, no more than its cars, and room for its middle cars."
+msgstr "Uma composição tem no máximo duas carruagens de extremidade, não mais do que as suas carruagens, e espaço para as carruagens intermédias."
 
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "A road or rail vehicle needs its number of axles."
@@ -1881,7 +2019,7 @@ msgstr "Silte"
 msgid "Sand"
 msgstr "Areia"
 
-#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
+#: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
 msgid "Gravel"
 msgstr "Cascalho"
 
@@ -3116,7 +3254,7 @@ msgstr "Comboio suburbano"
 msgid "Main line"
 msgstr "Linha principal"
 
-#: Assets/OpenSkylines/Core/Rail/RailPresets.cs
+#: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/Core/Transit/LineKinds.cs
 msgid "High-speed line"
 msgstr "Linha de alta velocidade"
 
@@ -3147,6 +3285,132 @@ msgstr "catenária"
 #: Assets/OpenSkylines/Core/Rail/RailPresets.cs
 msgid "third rail"
 msgstr "terceiro carril"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "General traffic lane"
+msgstr "Via de trânsito geral"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Parking lane"
+msgstr "Faixa de estacionamento"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Pavement"
+msgstr "Passeio"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Shoulder"
+msgstr "Berma"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Cycle lane"
+msgstr "Ciclofaixa"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Bus lane"
+msgstr "Faixa BUS"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Shared turning lane"
+msgstr "Via central de viragem partilhada"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Roadworks"
+msgstr "Obras"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Kerb or buffer"
+msgstr "Lancil ou zona tampão"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Median"
+msgstr "Separador central"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
+msgid "Tram track"
+msgstr "Via de elétrico"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Trees and verge"
+msgstr "Árvores e faixa verde"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Railway track"
+msgstr "Via ferroviária"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Runs the way the road was drawn"
+msgstr "Segue o sentido em que a estrada foi desenhada"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Runs against the way the road was drawn"
+msgstr "Segue contra o sentido em que a estrada foi desenhada"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Both ways"
+msgstr "Ambos os sentidos"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Straight on"
+msgstr "Em frente"
+
+#. name of the asset core.europe-signs/turn-left-ahead.
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-left-ahead/asset.toml
+msgid "Turn left"
+msgstr "Virar à esquerda"
+
+#. name of the asset core.europe-signs/turn-right-ahead.
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-right-ahead/asset.toml
+msgid "Turn right"
+msgstr "Virar à direita"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Bear left"
+msgstr "Ligeiramente à esquerda"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Bear right"
+msgstr "Ligeiramente à direita"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "U-turn"
+msgstr "Inversão de marcha"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "No markings: every movement the junction offers"
+msgstr "Sem marcas: todos os movimentos que o cruzamento oferece"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Asphalt"
+msgstr "Asfalto"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Concrete"
+msgstr "Betão"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Setts (cobbles)"
+msgstr "Paralelepípedos (calçada)"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Portuguese pavement"
+msgstr "Calçada portuguesa"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Dirt"
+msgstr "Terra batida"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Block pavers"
+msgstr "Blocos de betão"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Grass"
+msgstr "Relva"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Ballast"
+msgstr "Balastro"
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/RailSections.cs
 msgid "Gauge changer"
@@ -3384,6 +3648,14 @@ msgid "Two-lane roundabout"
 msgstr "Rotunda de duas vias"
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Turbo roundabout"
+msgstr "Rotunda turbo"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
+msgid "Signalised roundabout"
+msgstr "Rotunda semaforizada"
+
+#: Assets/OpenSkylines/Core/Roads/Lanes/RoundaboutDesign.cs
 msgid "Compact roundabout"
 msgstr "Rotunda compacta"
 
@@ -3414,10 +3686,6 @@ msgstr "Rua do OpenStreetMap"
 #: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
 msgid "Pipes and cables"
 msgstr "Condutas e cabos"
-
-#: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
-msgid "Tram track"
-msgstr "Via de elétrico"
 
 #: Assets/OpenSkylines/Core/Roads/RoadCostRules.cs
 msgid "Overhead wires"
@@ -3725,6 +3993,191 @@ msgstr "Esse preço do passe mensal está fora dos limites."
 msgid "That price per extra zone is out of range."
 msgstr "Esse preço por zona adicional está fora dos limites."
 
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "Street funicular"
+msgstr "Ascensor de rua"
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "Hill funicular"
+msgstr "Funicular de encosta"
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs Assets/OpenSkylines/Simulation/Transport/FunicularLines.cs
+msgid "Unknown funicular type."
+msgstr "Tipo de funicular desconhecido."
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "Too short for a funicular."
+msgstr "Demasiado curto para um funicular."
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "Too long for this funicular."
+msgstr "Demasiado comprido para este funicular."
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "Not steep enough for a funicular: a tram would do."
+msgstr "Não é íngreme o suficiente para um funicular: um elétrico serviria."
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "The street must climb all the way up."
+msgstr "A rua tem de subir sempre até ao cimo."
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "Too steep for this funicular."
+msgstr "Demasiado íngreme para este funicular."
+
+#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
+msgid "The ground is too uneven for one steady grade."
+msgstr "O terreno é demasiado irregular para uma inclinação constante."
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "A tram line runs from a tram depot."
+msgstr "Uma linha de elétrico parte de um depósito de elétricos."
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A coach terminal's lines run coaches."
+msgstr "As linhas de um terminal rodoviário são servidas por autocarros de turismo."
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "A train line runs from a train depot."
+msgstr "Uma linha de comboio parte de um depósito de comboios."
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "A bus, trolleybus or coach line runs from a bus depot."
+msgstr "Uma linha de autocarro, troleicarro ou autocarro de turismo parte de um depósito de autocarros."
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "No depot runs this kind of line yet."
+msgstr "Ainda nenhum depósito serve este tipo de linha."
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Bus line"
+msgstr "Linha de autocarro"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Trolleybus line"
+msgstr "Linha de troleicarro"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Coach line"
+msgstr "Linha de autocarro de turismo"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Tram line"
+msgstr "Linha de elétrico"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Light rail line"
+msgstr "Linha de metro ligeiro"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Metro line"
+msgstr "Linha de metro"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Commuter rail line"
+msgstr "Linha de comboio suburbano"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Intercity line"
+msgstr "Linha intercidades"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Ferry line"
+msgstr "Linha de ferry"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Funicular"
+msgstr "Funicular"
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Cable car line"
+msgstr "Linha de teleférico"
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "Gondola lift, 10-seat cabins"
+msgstr "Telecabine, cabinas de 10 lugares"
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "Tricable gondola, 30-seat cabins"
+msgstr "Telecabine tricabo, cabinas de 30 lugares"
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs
+msgid "Unknown cable car type."
+msgstr "Tipo de teleférico desconhecido."
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "A cable car needs at least two stations."
+msgstr "Um teleférico precisa de pelo menos duas estações."
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "Too many stations for this cable car."
+msgstr "Demasiadas estações para este teleférico."
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "Two stations are too close together."
+msgstr "Há duas estações demasiado próximas."
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "Two stations are too far apart."
+msgstr "Há duas estações demasiado afastadas."
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "The line turns back on itself at a station."
+msgstr "A linha volta para trás numa estação."
+
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+msgid "The ground is too steep or rough for the rope here."
+msgstr "O terreno é demasiado íngreme ou acidentado para o cabo aqui."
+
+#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
+msgid "Street lift tower, two cabins"
+msgstr "Elevador urbano em torre, duas cabinas"
+
+#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
+msgid "Panoramic street lift, one cabin"
+msgstr "Elevador urbano panorâmico, uma cabina"
+
+#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
+msgid "Unknown lift type."
+msgstr "Tipo de elevador desconhecido."
+
+#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
+msgid "The two ends are nearly level: a lift needs a climb."
+msgstr "As duas pontas estão quase ao mesmo nível: um elevador precisa de um desnível."
+
+#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
+msgid "The climb is too high for this lift."
+msgstr "O desnível é demasiado alto para este elevador."
+
+#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
+msgid "The upper street is too far from the shaft for a footbridge."
+msgstr "A rua de cima está demasiado longe do poço para uma passagem pedonal."
+
+#: Assets/OpenSkylines/Core/Transit/TransitHubs.cs
+#, csharp-format
+msgid "Hub {0}"
+msgstr "Interface {0}"
+
+#: Assets/OpenSkylines/Core/Transit/TransitHubs.cs
+msgid "Part of it is already in another hub."
+msgstr "Parte dela já está noutra interface."
+
+#: Assets/OpenSkylines/Core/Transit/TransitHubs.cs
+msgid "There is nothing near it to group with."
+msgstr "Não há nada perto com que agrupar."
+
+#: Assets/OpenSkylines/Core/Transit/TransitHubs.cs
+msgid "There is no such hub."
+msgstr "Essa interface não existe."
+
+#: Assets/OpenSkylines/Core/Transit/TransitHubs.cs
+msgid "It is already in another hub."
+msgstr "Já está noutra interface."
+
+#: Assets/OpenSkylines/Core/Transit/TransitHubs.cs
+msgid "It is too far from the hub."
+msgstr "Está demasiado longe da interface."
+
 #: Assets/OpenSkylines/Core/Transit/TransitRules.cs
 msgid "Municipal transport company"
 msgstr "Empresa municipal de transportes"
@@ -3794,7 +4247,8 @@ msgstr "Comboio intercidades, locomotiva e 6 carruagens"
 msgid "High-speed train, 8 cars"
 msgstr "Comboio de alta velocidade, 8 carruagens"
 
-#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs
+#. name of the asset core.vehicles-spain/es-variable-gauge-end.
+#: Assets/OpenSkylines/Core/Transit/TransitVehicleType.cs Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-variable-gauge-end/asset.toml
 msgid "Variable-gauge high-speed train, 8 cars"
 msgstr "Comboio de alta velocidade de bitola variável, 8 carruagens"
 
@@ -3823,6 +4277,18 @@ msgstr "Paragem de autocarro"
 msgid "Bus stop with a shelter"
 msgstr "Paragem de autocarro com abrigo"
 
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Bus stop with a shelter in a lay-by"
+msgstr "Paragem de autocarro com abrigo numa baia"
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Bus interchange, 3 bays"
+msgstr "Interface de autocarros, 3 cais"
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Bus terminus with a fast charger"
+msgstr "Terminal de autocarros com carregador rápido"
+
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
 msgid "Tram depot, 12 trams"
 msgstr "Depósito de elétricos, 12 elétricos"
@@ -3834,6 +4300,14 @@ msgstr "Estação ferroviária, plataforma de 160 m"
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Main rail station, 240 m platform"
 msgstr "Estação ferroviária principal, plataforma de 240 m"
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Underground station, 120 m platforms"
+msgstr "Estação subterrânea, plataformas de 120 m"
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Coach terminal, 3 bays, 12 coaches"
+msgstr "Terminal rodoviário, 3 cais, 12 autocarros de turismo"
 
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
 msgid "Train depot, 6 trains"
@@ -3987,6 +4461,14 @@ msgstr "Cortar o terreno até uma profundidade"
 msgid "Above ground"
 msgstr "Acima do solo"
 
+#: Assets/OpenSkylines/Core/Underground/UndergroundStations.cs
+msgid "The track is too shallow here for a station box."
+msgstr "A via está demasiado pouco funda aqui para a caixa de uma estação."
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundStations.cs
+msgid "The track is too deep here for a station box."
+msgstr "A via está demasiado funda aqui para a caixa de uma estação."
+
 #: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
 msgid "Compact utility gallery"
 msgstr "Galeria técnica compacta"
@@ -4018,6 +4500,26 @@ msgstr "O gás só passa numa galeria com uma célula própria."
 #: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
 msgid "Too big for this gallery."
 msgstr "Demasiado grande para esta galeria."
+
+#: Assets/OpenSkylines/Core/Utilities/SolarFarm.cs
+msgid "Draw at least three corners."
+msgstr "Desenhe pelo menos três vértices."
+
+#: Assets/OpenSkylines/Core/Utilities/SolarFarm.cs
+msgid "Too many corners."
+msgstr "Demasiados vértices."
+
+#: Assets/OpenSkylines/Core/Utilities/SolarFarm.cs
+msgid "The outline crosses itself."
+msgstr "O contorno cruza-se a si próprio."
+
+#: Assets/OpenSkylines/Core/Utilities/SolarFarm.cs
+msgid "The site is too small for a solar plant."
+msgstr "O terreno é demasiado pequeno para uma central fotovoltaica."
+
+#: Assets/OpenSkylines/Core/Utilities/SolarFarm.cs
+msgid "The site is too large: draw it as several plants."
+msgstr "O terreno é demasiado grande: desenhe-o como várias centrais."
 
 #: Assets/OpenSkylines/Core/Utilities/Telecom.cs
 msgid "Telephone"
@@ -4171,6 +4673,10 @@ msgstr "Posto de transformação, 15 kV/400 V, 630 kVA"
 msgid "Solar farm, 5 MW"
 msgstr "Central solar, 5 MW"
 
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+msgid "Solar power plant"
+msgstr "Central fotovoltaica"
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Waste-to-energy plant, 10 MW"
 msgstr "Central de valorização energética de resíduos, 10 MW"
@@ -4178,6 +4684,22 @@ msgstr "Central de valorização energética de resíduos, 10 MW"
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Small hydro plant, 2 MW"
 msgstr "Mini-hídrica, 2 MW"
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wind turbine, 3 MW"
+msgstr "Aerogerador, 3 MW"
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Offshore wind turbine, 8 MW"
+msgstr "Aerogerador offshore, 8 MW"
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wind farm substation, 30/60 kV, 60 MVA"
+msgstr "Subestação de parque eólico, 30/60 kV, 60 MVA"
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wind farm substation, 30/15 kV, 20 MVA"
+msgstr "Subestação de parque eólico, 30/15 kV, 20 MVA"
 
 #. name of the asset core.europe-utilities/water-bulk-connection.
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-bulk-connection/asset.toml
@@ -4304,6 +4826,10 @@ msgid "Industry (100 jobs, stand-in)"
 msgstr "Indústria (100 empregos, provisório)"
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Wind farm array cable, 30 kV"
+msgstr "Cabo interno de parque eólico, 30 kV"
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 #, csharp-format
 msgid "Water main, {0} mm"
 msgstr "Conduta de água, {0} mm"
@@ -4322,6 +4848,22 @@ msgstr "Coletor pluvial, {0} mm"
 #, csharp-format
 msgid "Rising main, {0} mm"
 msgstr "Conduta elevatória, {0} mm"
+
+#: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
+msgid "An offshore turbine stands in the sea: use an onshore model on land."
+msgstr "Um aerogerador offshore fica no mar: use um modelo terrestre em terra."
+
+#: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
+msgid "The sea is too deep here for the turbine's foundation."
+msgstr "O mar é demasiado fundo aqui para a fundação do aerogerador."
+
+#: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
+msgid "An onshore turbine stands on land: use an offshore model in the sea."
+msgstr "Um aerogerador terrestre fica em terra: use um modelo offshore no mar."
+
+#: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
+msgid "Too close to another wind turbine: each would steal the other's wind."
+msgstr "Demasiado perto de outro aerogerador: um roubaria o vento ao outro."
 
 #: Assets/OpenSkylines/Core/Zoning/Zoning.cs
 msgid "The land-use plan does not allow this zone here."
@@ -4541,8 +5083,12 @@ msgid "Click or drag over roads to remove them."
 msgstr "Clique ou arraste sobre estradas para as remover."
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Click a road to rebuild it as the road chosen in the roads menu, with its supplements."
-msgstr "Clique numa estrada para a reconstruir como a estrada escolhida no menu de estradas, com os seus complementos."
+msgid "Click a road to take its lanes into the lane editor. Esc to stop."
+msgstr "Clique numa estrada para levar as suas vias para o editor de vias. Esc para parar."
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click a road to rebuild it as the road chosen in the roads menu, with its supplements. Ctrl+click takes a road's lanes to edit."
+msgstr "Clique numa estrada para a reconstruir como a estrada escolhida no menu de estradas, com os seus complementos. Ctrl+clique leva as vias de uma estrada para edição."
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Choose lights, signs and crossings in the junction panel. Esc to pick another."
@@ -4787,6 +5333,10 @@ msgid "Moves utility lines in the way for {0}."
 msgstr "Desvia as redes que estão no caminho por {0}."
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A ramp off a road in the air: elevated where high."
+msgstr "Uma rampa de saída de uma estrada elevada: elevada onde for alta."
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
 msgid "Passes over or under {0} roads."
 msgstr "Passa por cima ou por baixo de {0} estradas."
@@ -4836,8 +5386,18 @@ msgid "Too steep: {0}, the limit for this road is {1}."
 msgstr "Demasiado inclinada: {0}, o limite para esta estrada é {1}."
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "It needs to be at least {0} long."
+msgstr "Tem de ter pelo menos {0} de comprimento."
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Cannot run through water here."
 msgstr "Não pode passar pela água aqui."
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Passes too close under a bridge: {0} short of clearance. Lower the road, or raise it to join."
+msgstr "Passa demasiado perto por baixo de uma ponte: faltam {0} de gabarito. Baixe a estrada, ou suba-a para a ligar."
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Crosses a road at a height where it can neither join nor clear it."
@@ -4878,11 +5438,11 @@ msgstr "Demasiado curto."
 msgid "Not available on this date."
 msgstr "Não disponível nesta data."
 
-#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UndergroundMallEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/FunicularLines.cs Assets/OpenSkylines/Simulation/Transport/StreetLiftEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UndergroundMallEditor.cs Assets/OpenSkylines/Simulation/Underground/UndergroundStationEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Outside the map."
 msgstr "Fora do mapa."
 
-#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/StreetLiftEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Cannot stand in the water."
 msgstr "Não pode ficar na água."
 
@@ -4965,9 +5525,44 @@ msgstr "Aponte para um lote livre junto a uma estrada numa zona."
 msgid "Click a building or building site to demolish it."
 msgstr "Clique num edifício ou numa obra para o demolir."
 
+#: Assets/OpenSkylines/Presentation/Transport/RopewayTool.cs
+#, csharp-format
+msgid "Cable car {0} is open."
+msgstr "O teleférico {0} está aberto."
+
+#: Assets/OpenSkylines/Presentation/Transport/RopewayTool.cs
+#, csharp-format
+msgid "Cable car {0} was taken down."
+msgstr "O teleférico {0} foi desmontado."
+
+#: Assets/OpenSkylines/Presentation/Transport/RopewayTool.cs
+#, csharp-format
+msgid "Click the stations in order ({0} so far); Enter builds the line. Right click takes a station back."
+msgid_plural "Click the stations in order ({0} so far); Enter builds the line. Right click takes a station back."
+msgstr[0] "Clique nas estações por ordem ({0} até agora); Enter constrói a linha. O clique direito retira uma estação."
+msgstr[1] "Clique nas estações por ordem ({0} até agora); Enter constrói a linha. O clique direito retira uma estação."
+
+#: Assets/OpenSkylines/Presentation/Transport/RopewayTool.cs
+#, csharp-format
+msgid "{0} people an hour each way."
+msgstr "{0} pessoas por hora em cada sentido."
+
+#: Assets/OpenSkylines/Presentation/Transport/RopewayTool.cs
+#, csharp-format
+msgid "{0} m, {1} towers, {2} min end to end, {3}."
+msgstr "{0} m, {1} torres, {2} min de ponta a ponta, {3}."
+
+#: Assets/OpenSkylines/Presentation/Transport/RopewayTool.cs
+msgid "Click a cable car station or tower to take the line down."
+msgstr "Clique numa estação ou torre de teleférico para desmontar a linha."
+
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A stop stands beside a road."
 msgstr "Uma paragem fica junto a uma estrada."
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs Assets/OpenSkylines/UI/Hud/ServicesHud.cs
+msgid "Not unlocked yet in this scenario."
+msgstr "Ainda não desbloqueado neste cenário."
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
 msgid "Click a depot."
@@ -4987,8 +5582,24 @@ msgid "Click beside a road to place a stop."
 msgstr "Clique junto a uma estrada para colocar uma paragem."
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Click over a railway tunnel to dig a station round it; its entrances go by the streets on the side you point at."
+msgstr "Clique sobre um túnel ferroviário para escavar uma estação à volta dele; as entradas ficam junto às ruas do lado para onde apontar."
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
 msgid "Click to place; it faces the nearest road. R turns it."
 msgstr "Clique para colocar; fica virado para a estrada mais próxima. R roda-o."
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+#, csharp-format
+msgid "Rails {0} below ground."
+msgstr "Carris {0} abaixo do solo."
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+#, csharp-format
+msgid "{0} entrance."
+msgid_plural "{0} entrances."
+msgstr[0] "{0} entrada."
+msgstr[1] "{0} entradas."
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
 #, csharp-format
@@ -4998,8 +5609,8 @@ msgstr[0] "{0} piso de cave, {1} lugares, {2} m de profundidade ([ e ] mudam-no)
 msgstr[1] "{0} pisos de cave, {1} lugares, {2} m de profundidade ([ e ] mudam-no)."
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
-msgid "Click the bus depot the line runs from."
-msgstr "Clique no depósito de autocarros de onde a linha parte."
+msgid "Click the depot the line runs from."
+msgstr "Clique no depósito de onde a linha parte."
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
 #, csharp-format
@@ -5014,6 +5625,10 @@ msgid "{0} bus ([ and ] change it)."
 msgid_plural "{0} buses ([ and ] change it)."
 msgstr[0] "{0} autocarro ([ e ] mudam-no)."
 msgstr[1] "{0} autocarros ([ e ] mudam-no)."
+
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
+msgid "Kind of line: automatic, from the depot and the track."
+msgstr "Tipo de linha: automático, a partir do depósito e da via."
 
 #: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs
 msgid "Click a car park, depot or stop to remove it."
@@ -5080,6 +5695,21 @@ msgid "No road here."
 msgstr "Não há estrada aqui."
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+#, csharp-format
+msgid "{0} panels, {1} MW at peak. Join its transformer to a 15 kV line."
+msgstr "{0} painéis, {1} MW na ponta. Ligue o seu transformador a uma linha de 15 kV."
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+#, csharp-format
+msgid "This wind farm: {0} turbines, {1} now of {2}."
+msgstr "Este parque eólico: {0} aerogeradores, {1} agora de {2}."
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+#, csharp-format
+msgid "Wind farms: {0}, with {1} turbines cabled to them, {2} now of {3}."
+msgstr "Parques eólicos: {0}, com {1} aerogeradores ligados por cabo, {2} agora de {3}."
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "Click where the line goes next. Esc to stop."
 msgstr "Clique onde a linha segue. Esc para parar."
 
@@ -5144,6 +5774,18 @@ msgid "Lines drawn along it are laid inside, for a third of a trench."
 msgstr "As redes traçadas ao longo dela ficam no seu interior, por um terço do custo de uma vala."
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click the corners of the solar plant's site, next to a road; start inside a plant to redraw its site."
+msgstr "Clique nos vértices do terreno da central fotovoltaica, junto a uma estrada; comece dentro de uma central para redesenhar o seu terreno."
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click the next corner; click the first corner again or press Enter to finish. Esc starts again."
+msgstr "Clique no vértice seguinte; clique de novo no primeiro vértice ou prima Enter para terminar. Esc recomeça."
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Redrawing this plant's site lays its panels out again."
+msgstr "Redesenhar o terreno desta central volta a dispor os seus painéis."
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "[ and ] change the size or type."
 msgstr "[ e ] mudam o tamanho ou o tipo."
 
@@ -5189,6 +5831,15 @@ msgstr "Uma inspeção encontrou uma ponte a precisar de reparações estruturai
 #: Assets/OpenSkylines/Simulation/Roads/BridgeUpkeepSystem.cs
 msgid "Bridges and viaducts"
 msgstr "Pontes e viadutos"
+
+#: Assets/OpenSkylines/Simulation/Roads/OverheadStructures.cs
+msgid "A bridge pier stands here."
+msgstr "Está aqui um pilar de ponte."
+
+#: Assets/OpenSkylines/Simulation/Roads/OverheadStructures.cs
+#, csharp-format
+msgid "Too tall to fit under the bridge: {0} short of clearance."
+msgstr "Demasiado alto para caber por baixo da ponte: faltam {0} de gabarito."
 
 #: Assets/OpenSkylines/Simulation/Roads/RoadUpkeepSystem.cs
 msgid "Roads and streets"
@@ -5249,6 +5900,54 @@ msgstr "Voltam a tentar dentro de alguns minutos."
 msgid "Trips given up after too many tries: {0}. The others will try again in a few minutes."
 msgstr "Viagens abandonadas após demasiadas tentativas: {0}. As outras voltam a tentar dentro de alguns minutos."
 
+#: Assets/OpenSkylines/Simulation/Transport/FunicularLines.cs
+msgid "Cannot cross the water."
+msgstr "Não pode atravessar a água."
+
+#: Assets/OpenSkylines/Simulation/Transport/FunicularLines.cs
+msgid "Buildings are in the way."
+msgstr "Há edifícios no caminho."
+
+#: Assets/OpenSkylines/Simulation/Transport/FunicularLines.cs
+msgid "Another funicular is in the way."
+msgstr "Há outro funicular no caminho."
+
+#: Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs
+msgid "A station cannot stand in water."
+msgstr "Uma estação não pode ficar na água."
+
+#: Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs
+msgid "Something is in the way of a station."
+msgstr "Há algo no caminho de uma estação."
+
+#: Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs
+msgid "A tower would stand on a road or a building."
+msgstr "Uma torre ficaria sobre uma estrada ou um edifício."
+
+#: Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs
+msgid "A tower would stand in water: move the stations so the rope spans it."
+msgstr "Uma torre ficaria na água: mova as estações para que o cabo passe por cima."
+
+#: Assets/OpenSkylines/Simulation/Transport/RopewaySystem.cs
+msgid "Cable cars"
+msgstr "Teleféricos"
+
+#: Assets/OpenSkylines/Simulation/Transport/StreetLiftEditor.cs
+msgid "Its foot must be near a street with a sidewalk."
+msgstr "A sua base tem de ficar perto de uma rua com passeio."
+
+#: Assets/OpenSkylines/Simulation/Transport/StreetLiftEditor.cs
+msgid "Its footbridge must land near a street with a sidewalk on the upper level."
+msgstr "A sua passagem pedonal tem de chegar perto de uma rua com passeio no nível de cima."
+
+#: Assets/OpenSkylines/Simulation/Transport/StreetLiftEditor.cs
+msgid "Another lift stands there."
+msgstr "Já está ali outro elevador."
+
+#: Assets/OpenSkylines/Simulation/Transport/StreetLiftEditor.cs
+msgid "Street lifts: running costs"
+msgstr "Elevadores urbanos: custos de exploração"
+
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "trains"
 msgstr "comboios"
@@ -5256,6 +5955,10 @@ msgstr "comboios"
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "trams"
 msgstr "elétricos"
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "coaches"
+msgstr "autocarros de turismo"
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "buses"
@@ -5274,6 +5977,10 @@ msgstr "Os comboios têm {0} de comprimento; a plataforma na paragem {1} tem {2}
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "the depot"
 msgstr "o depósito"
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "the edge of the map"
+msgstr "o limite do mapa"
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 #, csharp-format
@@ -5300,10 +6007,6 @@ msgstr "Operadores privados constroem e exploram isto, não o município."
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Unknown facility type."
 msgstr "Tipo de instalação desconhecido."
-
-#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs Assets/OpenSkylines/UI/Hud/ServicesHud.cs
-msgid "Not unlocked yet in this scenario."
-msgstr "Ainda não desbloqueado neste cenário."
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "There is a stop here already."
@@ -5338,6 +6041,10 @@ msgid "A tram stops only beside tram track."
 msgstr "Um elétrico só para junto a uma via de elétrico."
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Only trams call at a stop on an island in the street."
+msgstr "Só os elétricos param numa paragem numa ilha no meio da rua."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A line needs at least two stops."
 msgstr "Uma linha precisa de pelo menos duas paragens."
 
@@ -5357,7 +6064,7 @@ msgstr "O veículo desta linha já não é fabricado: escolha outro antes de enc
 msgid "A line colour is red, green and blue, from 000000 to FFFFFF."
 msgstr "A cor de uma linha é vermelho, verde e azul, de 000000 a FFFFFF."
 
-#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "There is no such vehicle."
 msgstr "Esse veículo não existe."
 
@@ -5368,6 +6075,14 @@ msgstr "Esse veículo não pode ser encomendado nesta data: ainda não é fabric
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A tram depot's lines run trams."
 msgstr "As linhas de um depósito de elétricos são servidas por elétricos."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A line that leaves the map by railway runs commuter, intercity or high-speed trains."
+msgstr "Uma linha que sai do mapa por ferrovia é servida por comboios suburbanos, intercidades ou de alta velocidade."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "A line that leaves the map runs coaches."
+msgstr "Uma linha que sai do mapa é servida por autocarros de turismo."
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A train depot's lines run trains."
@@ -5390,8 +6105,51 @@ msgid "Headways run from 1 to 240 minutes."
 msgstr "As frequências vão de 1 a 240 minutos."
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+#, csharp-format
+msgid "A line runs at most {0} kinds of vehicle."
+msgstr "Uma linha tem no máximo {0} tipos de veículo."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Name each other kind of vehicle once, not the line's own."
+msgstr "Indique cada um dos outros tipos de veículo uma só vez, sem o da própria linha."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "That vehicle cannot share a line with the line's own: it needs the same kind of vehicle, track and wires."
+msgstr "Esse veículo não pode partilhar uma linha com o da própria linha: precisa do mesmo tipo de veículo, via e fios."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Each kind of vehicle runs at least one."
+msgstr "Cada tipo de veículo tem pelo menos um em serviço."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "The other kinds of vehicle cannot take more than the line runs: add vehicles to the line first."
+msgstr "Os outros tipos de veículo não podem ser mais do que os que a linha tem em serviço: junte primeiro veículos à linha."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A day's service ends by midnight."
 msgstr "O serviço de um dia acaba até à meia-noite."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Only coach lines and commuter, intercity or high-speed train lines leave the map."
+msgstr "Só as linhas de autocarro de turismo e as linhas de comboio suburbano, intercidades ou de alta velocidade saem do mapa."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "No railway leaves the map near there."
+msgstr "Nenhuma ferrovia sai do mapa perto dali."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "No road leaves the map near there."
+msgstr "Nenhuma estrada sai do mapa perto dali."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.Batteries.cs
+#, csharp-format
+msgid "Line {0}: a bus is charging"
+msgstr "Linha {0}: um autocarro está a carregar"
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.Batteries.cs
+#, csharp-format
+msgid "Bus {0} ran low on charge and went back to the depot; a spare takes its runs if the line has one. A fast charger at a terminus keeps battery buses on the road."
+msgstr "O autocarro {0} ficou com pouca carga e voltou ao depósito; um de reserva assume os seus serviços se a linha tiver algum. Um carregador rápido num terminal mantém os autocarros a bateria na estrada."
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 #, csharp-format
@@ -5409,12 +6167,24 @@ msgid "Line {0} is running again"
 msgstr "A linha {0} volta a circular"
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "There is no such operator."
+msgstr "Esse operador não existe."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "Buy from 1 to 100 vehicles at a time."
+msgstr "Compre de 1 a 100 veículos de cada vez."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+msgid "That vehicle is not on sale now."
+msgstr "Esse veículo não está à venda neste momento."
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "Car parks, bus depots and stops"
 msgstr "Parques de estacionamento, depósitos de autocarros e paragens"
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
-msgid "Buses: leasing and insurance"
-msgstr "Autocarros: aluguer e seguros"
+msgid "Transit vehicles: maintenance and insurance"
+msgstr "Veículos de transporte público: manutenção e seguro"
 
 #: Assets/OpenSkylines/Simulation/Underground/GalleryUpkeepSystem.cs
 msgid "Utility galleries: upkeep"
@@ -5463,6 +6233,22 @@ msgstr "Não pode ficar debaixo de água."
 #: Assets/OpenSkylines/Simulation/Underground/UndergroundMallEditor.cs
 msgid "Its stairs must reach a street."
 msgstr "As suas escadas têm de chegar a uma rua."
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundStationEditor.cs
+msgid "Its entrances have no room."
+msgstr "As suas entradas não têm espaço."
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundStationEditor.cs
+msgid "Its entrances must reach a street."
+msgstr "As suas entradas têm de chegar a uma rua."
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundStationEditor.cs
+msgid "An underground station goes on railway track in a tunnel."
+msgstr "Uma estação subterrânea fica sobre uma via ferroviária num túnel."
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundStationEditor.cs
+msgid "Cannot dig a station box under the water."
+msgstr "Não é possível escavar a caixa de uma estação por baixo da água."
 
 #: Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
 msgid "Cannot run under the water."
@@ -5519,6 +6305,26 @@ msgstr "Escavação abaixo do nível freático"
 #, csharp-format
 msgid "{0} new digs are pumped dry while they are built, lowering the water table around them."
 msgstr "{0} novas escavações são mantidas secas por bombagem durante a construção, rebaixando o nível freático à sua volta."
+
+#: Assets/OpenSkylines/Simulation/Utilities/SolarPlants.cs
+msgid "Overlaps another solar plant."
+msgstr "Sobrepõe-se a outra central fotovoltaica."
+
+#: Assets/OpenSkylines/Simulation/Utilities/SolarPlants.cs
+msgid "The site must keep its service building."
+msgstr "O terreno tem de manter o seu edifício de serviço."
+
+#: Assets/OpenSkylines/Simulation/Utilities/SolarPlants.cs
+msgid "Draw the site next to a road: its service building needs one within 40 m."
+msgstr "Desenhe o terreno junto a uma estrada: o seu edifício de serviço precisa de uma a menos de 40 m."
+
+#: Assets/OpenSkylines/Simulation/Utilities/SolarPlants.cs
+msgid "Cannot be built in a protected area."
+msgstr "Não pode ser construído numa área protegida."
+
+#: Assets/OpenSkylines/Simulation/Utilities/SolarPlants.cs
+msgid "No room for panels here: the ground is built on, too steep or faces away from the sun."
+msgstr "Não há espaço para painéis aqui: o terreno está construído, é demasiado íngreme ou está virado para o lado contrário ao sol."
 
 #: Assets/OpenSkylines/Simulation/Utilities/UnconnectedBuildings.cs
 msgid "Buildings never connected"
@@ -6148,6 +6954,11 @@ msgstr "Este mapa não tem edifícios: foi criado antes de passarem a ser transf
 
 #: Assets/OpenSkylines/UI/CityImport.cs
 #, csharp-format
+msgid "Could not read the map's public transport lines: {0}"
+msgstr "Não foi possível ler as linhas de transportes públicos do mapa: {0}"
+
+#: Assets/OpenSkylines/UI/CityImport.cs
+#, csharp-format
 msgid "{0} streets built ({1} road segments), {2} refused; {3} buildings; {4} households, {5} people."
 msgstr "{0} ruas construídas ({1} segmentos de estrada), {2} recusadas; {3} edifícios; {4} agregados, {5} pessoas."
 
@@ -6176,6 +6987,11 @@ msgstr "A erguer os edifícios: {0} de {1}"
 #: Assets/OpenSkylines/UI/CityImport.cs
 msgid "Moving the census population into their homes…"
 msgstr "A instalar a população do censo nas suas casas…"
+
+#: Assets/OpenSkylines/UI/CityImport.cs
+#, csharp-format
+msgid "Opening the public transport lines: {0} of {1}"
+msgstr "A abrir as linhas de transportes públicos: {0} de {1}"
 
 #: Assets/OpenSkylines/UI/CityImport.cs
 #, csharp-format
@@ -6325,6 +7141,55 @@ msgstr "Mostra as pontes e os viadutos: o tabuleiro, a manutenção, o estado, e
 #, csharp-format
 msgid "Bridges: {0} segments, {1} m² of deck · the city's upkeep {2} a year · worst at {3} condition · {4} being inspected, {5} due for repair, {6} being repaired, {7} waiting for money · inspections and repairs paid so far {8}"
 msgstr "Pontes: {0} segmentos, {1} m² de tabuleiro · manutenção a cargo da cidade {2} por ano · pior estado {3} · {4} em inspeção, {5} a precisar de reparação, {6} em reparação, {7} à espera de dinheiro · inspeções e reparações pagas até agora {8}"
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+msgid "Lists the cable cars, builds one through stations at the points given (in order), or takes one down."
+msgstr "Lista os teleféricos, constrói um passando por estações nos pontos indicados (por ordem), ou desmonta um."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No city is open."
+msgstr "Não há nenhuma cidade aberta."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+msgid "Use: cablecar remove <number>."
+msgstr "Uso: cablecar remove <número>."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+#, csharp-format
+msgid "There is no cable car {0}."
+msgstr "Não existe o teleférico {0}."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+#, csharp-format
+msgid "Taking down cable car {0}."
+msgstr "A desmontar o teleférico {0}."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+msgid "Use: cablecar gondola|tricable <x1> <z1> <x2> <z2> [<x3> <z3>...]."
+msgstr "Uso: cablecar gondola|tricable <x1> <z1> <x2> <z2> [<x3> <z3>...]."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+#, csharp-format
+msgid "'{0}' is not a number."
+msgstr "'{0}' não é um número."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+#, csharp-format
+msgid "Building a {0}: {1:0} m of rope, {2} towers, {3} people an hour each way, for {4}."
+msgstr "A construir um {0}: {1:0} m de cabo, {2} torres, {3} pessoas por hora em cada sentido, por {4}."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+msgid "Use: cablecar, cablecar gondola|tricable <x1> <z1> <x2> <z2> [<x3> <z3>...] or cablecar remove <number>."
+msgstr "Uso: cablecar, cablecar gondola|tricable <x1> <z1> <x2> <z2> [<x3> <z3>...] ou cablecar remove <número>."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+#, csharp-format
+msgid "Cable car {0}, {1}: {2} stations, {3:0} m, {4} towers; {5} riders this month ({6} last month), fares {7} this month."
+msgstr "Teleférico {0}, {1}: {2} estações, {3:0} m, {4} torres; {5} passageiros este mês ({6} no mês passado), tarifas {7} este mês."
+
+#: Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs
+msgid "No cable cars yet."
+msgstr "Ainda não há teleféricos."
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
 #, csharp-format
@@ -6559,6 +7424,45 @@ msgstr "ativas"
 msgid "off"
 msgstr "desativadas"
 
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+msgid "Lists the funiculars, builds one from where the camera looks (a heading in degrees and a length in metres across the map, or two points), or takes up the one there."
+msgstr "Lista os funiculares, constrói um a partir de onde a câmara olha (um rumo em graus e um comprimento em metros no mapa, ou dois pontos), ou remove o que lá estiver."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+msgid "Use: funicular street|hill <heading> <length>, or funicular street|hill <x1> <z1> <x2> <z2>."
+msgstr "Uso: funicular street|hill <rumo> <comprimento>, ou funicular street|hill <x1> <z1> <x2> <z2>."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+msgid "Use: funicular, funicular street|hill <heading> <length>, funicular street|hill <x1> <z1> <x2> <z2> or funicular remove."
+msgstr "Uso: funicular, funicular street|hill <rumo> <comprimento>, funicular street|hill <x1> <z1> <x2> <z2> ou funicular remove."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "There is no '{0}'."
+msgstr "Não existe '{0}'."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+#, csharp-format
+msgid "Building a {0}: {1:0} m of track climbing {2:0} m ({3:0.#} %, steepest {4:0.#} %), {5} riders an hour, for {6}."
+msgstr "A construir um {0}: {1:0} m de via a subir {2:0} m ({3:0.#} %, máximo {4:0.#} %), {5} passageiros por hora, por {6}."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+msgid "No funicular where the camera looks."
+msgstr "Não há nenhum funicular onde a câmara olha."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+msgid "Taking up the funicular where the camera looks."
+msgstr "A remover o funicular onde a câmara olha."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+#, csharp-format
+msgid "{0} {1} from {2:0}, {3:0} up to {4:0}, {5:0}: {6:0} m climbing {7:0} m; yesterday {8} riders, fares {9}, costs {10}; today so far {11} riders."
+msgstr "{0} {1} de {2:0}, {3:0} até {4:0}, {5:0}: {6:0} m a subir {7:0} m; ontem {8} passageiros, tarifas {9}, custos {10}; hoje até agora {11} passageiros."
+
+#: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
+msgid "No funiculars yet."
+msgstr "Ainda não há funiculares."
+
 #: Assets/OpenSkylines/UI/Console/GameConsole.cs
 msgid "Console"
 msgstr "Consola"
@@ -6732,18 +7636,9 @@ msgstr "Manutenção por mês: {0}. O município paga {1} dos custos."
 msgid "Lists the underground shopping malls, builds one under where the camera looks (its levels, and the heading of its main entrance in degrees), or fills in the one there."
 msgstr "Lista os centros comerciais subterrâneos, constrói um por baixo do ponto para onde a câmara olha (os seus pisos e o rumo da entrada principal em graus) ou aterra o que lá estiver."
 
-#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
-msgid "No city is open."
-msgstr "Não há nenhuma cidade aberta."
-
 #: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
 msgid "Use: mall, mall arcade [levels] [heading], mall centre [levels] [heading] or mall remove."
 msgstr "Uso: mall, mall arcade [pisos] [rumo], mall centre [pisos] [rumo] ou mall remove."
-
-#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-#, csharp-format
-msgid "There is no '{0}'."
-msgstr "Não existe '{0}'."
 
 #: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
 #, csharp-format
@@ -7064,6 +7959,10 @@ msgid "Shows or sets how the junction where the camera looks is controlled, and 
 msgstr "Mostra ou define como é controlado o cruzamento para onde a câmara olha, e o sinal e a passadeira de cada estrada (estradas numeradas como mostrado). toll e gantry ao longo de uma estrada criam aí um nó."
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Shows what the bridge or tunnel where the camera looks carries, or adds a deck to it (issue #34): a railway or road beside its own deck (right or left, a barrier between; in a tunnel, a second cell), or on a second level below or above it (bridges only). The new deck has its own ends: lay its approaches with the road tool."
+msgstr "Mostra o que suporta a ponte ou o túnel para onde a câmara olha, ou junta-lhe um tabuleiro (issue #34): uma ferrovia ou estrada ao lado do seu próprio tabuleiro (à direita ou à esquerda, com uma barreira entre ambos; num túnel, uma segunda célula), ou num segundo nível abaixo ou acima dele (só pontes). O novo tabuleiro tem as suas próprias pontas: construa os acessos com a ferramenta de estradas."
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Counts the lanes, turns and junctions of the lane network, by how junctions are controlled."
 msgstr "Conta as vias, viragens e cruzamentos da rede de vias, por forma de controlo dos cruzamentos."
 
@@ -7098,8 +7997,8 @@ msgid "Slopes: terrain, adapt, elevated, tunnel."
 msgstr "Inclinações: terrain, adapt, elevated, tunnel."
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Roundabout sizes: compact, single, two-lane."
-msgstr "Tamanhos de rotunda: compact, single, two-lane."
+msgid "Roundabouts: compact, single, two-lane, turbo, signalised."
+msgstr "Rotundas: compacta, de uma via, de duas vias, turbo, semaforizada."
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Placing it where the camera looks."
@@ -7127,6 +8026,49 @@ msgid "Tunnel services: road, own, utilities, energy, all."
 msgstr "Serviços do túnel: road, own, utilities, energy, all."
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "No road or railway where the camera looks."
+msgstr "Não há nenhuma estrada ou ferrovia onde a câmara olha."
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Tunnel carrying:"
+msgstr "O túnel suporta:"
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Bridge carrying:"
+msgstr "A ponte suporta:"
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "below, {0} lower"
+msgstr "abaixo, {0} mais abaixo"
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "above, {0} higher"
+msgstr "acima, {0} mais acima"
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "beside, on the left"
+msgstr "ao lado, à esquerda"
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "beside, on the right"
+msgstr "ao lado, à direita"
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Usage: structure [add <preset> right|left|below|above]"
+msgstr "Uso: structure [add <predefinição> right|left|below|above]"
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+#, csharp-format
+msgid "No preset called {0}."
+msgstr "Não há nenhuma predefinição chamada {0}."
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Adding a deck to the structure where the camera looks."
+msgstr "A juntar um tabuleiro à estrutura onde a câmara olha."
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "Putting a toll where the camera looks."
 msgstr "A pôr uma portagem onde a câmara olha."
 
@@ -7149,8 +8091,8 @@ msgid "Road {0}: {1}."
 msgstr "Estrada {0}: {1}."
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
-msgid "Use: junction, junction auto|none|priority|stop|lights, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset."
-msgstr "Uso: junction, junction auto|none|priority|stop|lights, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset."
+msgid "Use: junction, junction auto|none|priority|stop|lights, fixed|actuated|adaptive, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset."
+msgstr "Uso: junction, junction auto|none|priority|stop|lights, fixed|actuated|adaptive, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset."
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 #, csharp-format
@@ -7313,6 +8255,36 @@ msgstr "Serviço de inverno: {0} camiões, {1} por mês."
 msgid "Winter service {0}: {1} trucks · {2} roads with snow, {3} slowed by snow or ice · last hour {4} ploughed, {5} gritted"
 msgstr "Serviço de inverno {0}: {1} camiões · {2} estradas com neve, {3} mais lentas por neve ou gelo · na última hora {4} limpas de neve, {5} com sal"
 
+#: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
+msgid "Lists the street lifts, builds one between two points (or from where the camera looks to a point; the lower end is the foot of the shaft, the upper where its footbridge lands), or takes down the one where the camera looks."
+msgstr "Lista os elevadores urbanos, constrói um entre dois pontos (ou de onde a câmara olha até um ponto; a ponta de baixo é a base do poço, a de cima onde chega a passagem pedonal), ou desmonta o que está onde a câmara olha."
+
+#: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
+msgid "Use: lift, lift tower [x z] x z, lift panoramic [x z] x z or lift remove."
+msgstr "Uso: lift, lift tower [x z] x z, lift panoramic [x z] x z ou lift remove."
+
+#: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
+#, csharp-format
+msgid "Building {0}: {1:0} m up, {2:0} m of footbridge, about {3:0} s across, for {4}."
+msgstr "A construir {0}: {1:0} m de subida, {2:0} m de passagem pedonal, cerca de {3:0} s de percurso, por {4}."
+
+#: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
+msgid "No street lift where the camera looks."
+msgstr "Não há nenhum elevador urbano onde a câmara olha."
+
+#: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
+msgid "Taking down the street lift where the camera looks."
+msgstr "A desmontar o elevador urbano onde a câmara olha."
+
+#: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
+#, csharp-format
+msgid "{0} from {1:0}, {2:0} up {3:0} m to {4:0}, {5:0}: a cabin every {6:0} s, {7} people an hour each way, {8:0} s across (stairs: {9:0} s)"
+msgstr "{0} de {1:0}, {2:0} sobe {3:0} m até {4:0}, {5:0}: uma cabina a cada {6:0} s, {7} pessoas por hora em cada sentido, {8:0} s de percurso (escadas: {9:0} s)"
+
+#: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
+msgid "No street lifts yet."
+msgstr "Ainda não há elevadores urbanos."
+
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
 msgid "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none)."
 msgstr "Mostra o município governado, os vizinhos e qual deles está onde a câmara olha (ou num ponto do mapa); ou redesenha o limite no editor de cenários (1 o município governado, 2 a 254 um vizinho, 0 nenhum)."
@@ -7414,12 +8386,12 @@ msgid "Parking: bays on the kerb and in car parks and how full they are, electri
 msgstr "Estacionamento: lugares na rua e em parques e a sua ocupação, carros elétricos e carregadores, os parques de estacionamento, colocar um onde a câmara olha, ou removê-lo."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type, stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms."
-msgstr "Autocarros: depósitos, paragens e linhas; colocar um depósito ou paragem onde a câmara olha, abrir uma linha por paragens numeradas (ver bus list), definir os autocarros, a forma, o horário (período a período), o tipo de autocarro, as paragens ou o operador, ou fechá-la; bus vehicles compara o que cada veículo precisaria e custaria numa linha; bus lines mostra a oferta e a procura por linha. O painel de linhas (B) faz o mesmo com pictogramas."
+msgid "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type (or a mix of types: bus mix), stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus fleet lists the vehicles owned (age, distance, condition, breakdowns, value), bus buy and bus sell buy and sell them; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms."
+msgstr "Autocarros: depósitos, paragens e linhas; coloque um depósito ou paragem onde a câmara olha, abra uma linha por paragens numeradas (ver bus list), defina os seus autocarros, traçado, horário (período a período), tipo de autocarro (ou uma mistura de tipos: bus mix), paragens ou operador, ou encerre-a; bus vehicles compara o que cada veículo precisaria e custaria numa linha; bus fleet lista os veículos próprios (idade, distância, estado, avarias, valor), bus buy e bus sell compram-nos e vendem-nos; bus lines mostra a oferta e a procura por linha. O painel de linhas (B) faz o mesmo com pictogramas."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Public transport and deliveries: how today's trips were made, riders, fares and costs, and vans and lorries at loading bays."
-msgstr "Transportes públicos e entregas: como foram feitas as viagens de hoje, passageiros, tarifas e custos, e carrinhas e camiões em lugares de cargas e descargas."
+msgid "Public transport and deliveries: how today's trips were made, riders, fares and costs, and vans and lorries at loading bays; import opens the map's real lines (GTFS feeds in its gtfs folder, else OpenStreetMap routes)."
+msgstr "Transportes públicos e entregas: como foram feitas as viagens de hoje, passageiros, tarifas e custos, e carrinhas e camiões em zonas de cargas e descargas; import abre as linhas reais do mapa (feeds GTFS na sua pasta gtfs, senão rotas do OpenStreetMap)."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels] or parking remove."
@@ -7478,8 +8450,37 @@ msgid "Line {0} will be run by {1}."
 msgstr "A linha {0} vai ser explorada por {1}."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station|main-station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove."
-msgstr "Uso: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station|main-station, bus line <depósito #> <paragem #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <linha> ..., bus close <linha> ou bus remove."
+msgid "Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station|main-station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line>, bus fleet, bus buy <type> [n], bus sell <vehicle #>|idle|old or bus remove."
+msgstr "Uso: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station|main-station, bus line <depósito #> <paragem #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <linha> ..., bus close <linha>, bus fleet, bus buy <tipo> [n], bus sell <veículo #>|idle|old ou bus remove."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Use: bus mix <line> <type> <number> [<type> <number>...] | bus mix <line> off; the line's own type runs the rest. Types: {0}"
+msgstr "Uso: bus mix <linha> <tipo> <número> [<tipo> <número>...] | bus mix <linha> off; o tipo próprio da linha assegura o resto. Tipos: {0}"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run only its own vehicle type."
+msgstr "A linha {0} vai ter só o seu próprio tipo de veículo."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will run a mixed fleet."
+msgstr "A linha {0} vai ter uma frota mista."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus outside <line> <x> <z> [km] | bus outside <line> off"
+msgstr "Uso: bus outside <linha> <x> <z> [km] | bus outside <linha> off"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will stay in town."
+msgstr "A linha {0} vai ficar dentro da cidade."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Line {0} will leave the map by the road nearest ({1:0}, {2:0})."
+msgstr "A linha {0} vai sair do mapa pela estrada mais próxima de ({1:0}, {2:0})."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes> | preset urban|frequent|suburban|rural | weekday|saturday|sunday <hh:mm-hh:mm/minutes>..."
@@ -7515,6 +8516,80 @@ msgstr "A linha {0} vai passar a cada {1} minutos."
 #, csharp-format
 msgid "Line {0} will run every {1} minutes at peak and {2} off-peak."
 msgstr "A linha {0} vai passar a cada {1} minutos na ponta e {2} fora da ponta."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "in service"
+msgstr "em serviço"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "spare"
+msgstr "de reserva"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "in the workshop"
+msgstr "na oficina"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "charging at the depot"
+msgstr "a carregar no depósito"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "idle"
+msgstr "parado"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0}, {1}, line {2}, {3}: {4:0.0} years, {5} km, condition {6} %, {7} breakdowns, worth {8}"
+msgstr "{0}, {1}, linha {2}, {3}: {4:0.0} anos, {5} km, estado {6} %, {7} avarias, valor {8}"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "(past its service life)"
+msgstr "(para além da sua vida útil)"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "battery {0} %"
+msgstr "bateria {0} %"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} vehicles, {1} in the workshop, worth {2}."
+msgstr "{0} veículos, {1} na oficina, valor {2}."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Short of vehicles (not on sale, or not affordable): lines {0}."
+msgstr "Faltam veículos (não estão à venda ou não há dinheiro): linhas {0}."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Use: bus buy <type> [number] [operator], type one of: {0}"
+msgstr "Uso: bus buy <tipo> [número] [operador], com o tipo um de: {0}"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Buying {0} × {1}."
+msgstr "A comprar {0} × {1}."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus sell <vehicle #>... | idle | old"
+msgstr "Uso: bus sell <veículo #>... | idle | old"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "'{0}' is not a number from bus fleet."
+msgstr "'{0}' não é um número da bus fleet."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No vehicles to sell."
+msgstr "Não há veículos para vender."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Selling {0} vehicle; lines that lose one buy a new one."
+msgid_plural "Selling {0} vehicles; lines that lose one buy new ones."
+msgstr[0] "A vender {0} veículo; as linhas que perdem um compram um novo."
+msgstr[1] "A vender {0} veículos; as linhas que perdem um compram novos."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "Use: bus vehicles <line>"
@@ -7588,13 +8663,18 @@ msgstr "Ainda não há transportes públicos."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
-msgid "{0} trips: walking {1}, cycling {2}, car {3}, public transport {4}"
-msgstr "{0} viagens: a pé {1}, de bicicleta {2}, de carro {3}, de transportes públicos {4}"
+msgid "{0} trips: walking {1}, cycling {2}, car {3}, public transport {4}, taxi {5}"
+msgstr "{0} viagens: a pé {1}, de bicicleta {2}, de carro {3}, de transportes públicos {4}, de táxi {5}"
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "{0} trips found no public transport journey · {1} riders gave up or were stranded · {2} riding now"
 msgstr "{0} viagens não encontraram percurso de transportes públicos · {1} passageiros desistiram ou ficaram retidos · {2} a viajar agora"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Taxis: {0} on the road ({1} waiting at {2} ranks) · {3} rides, {4} gave up waiting · {5} in fares"
+msgstr "Táxis: {0} na estrada ({1} à espera em {2} praças) · {3} corridas, {4} desistiram de esperar · {5} em tarifas"
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
@@ -7607,6 +8687,15 @@ msgid "{0} fare zones, {1} more for each zone beyond the first"
 msgstr "{0} zonas tarifárias, mais {1} por cada zona além da primeira"
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "This map has no real lines: add GTFS feeds (zip files) to its gtfs folder, or build the place again to download its OpenStreetMap routes."
+msgstr "Este mapa não tem linhas reais: junte feeds GTFS (ficheiros zip) à sua pasta gtfs, ou construa de novo o local para descarregar as rotas do OpenStreetMap."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Opening {0} real lines; the notifications say how many could run."
+msgstr "A abrir {0} linhas reais; as notificações dizem quantas puderam funcionar."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "No deliveries yet."
 msgstr "Ainda não há entregas."
 
@@ -7616,8 +8705,8 @@ msgid "{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · h
 msgstr "{0} na estrada · enviadas {1} carrinhas, {2} camiões rígidos, {3} articulados · descarregadas na rua {4}, em pátios {5}, em cais {6} · {7} em zonas de cargas e descargas, {8} sem nenhuma perto · {9} em segunda fila · {10:0} min em fila para lugares · {11} entregues, {12} por estimativa"
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: transit, transit yesterday or transit freight."
-msgstr "Uso: transit, transit yesterday ou transit freight."
+msgid "Use: transit, transit yesterday, transit freight or transit import."
+msgstr "Uso: transit, transit yesterday, transit freight ou transit import."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "No road within 150 m of where the camera looks."
@@ -7663,8 +8752,13 @@ msgid "Line {0}: {1} stops, {2} buses"
 msgstr "Linha {0}: {1} paragens, {2} autocarros"
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: bus line <depot #> <stop #> <stop #>... [buses <n>], numbers from bus list."
-msgstr "Uso: bus line <depósito #> <paragem #> <paragem #>... [buses <n>], números de bus list."
+#, csharp-format
+msgid "'{0}' is not a kind of line: bus, trolleybus, coach, tram, metro, commuter, intercity or high_speed."
+msgstr "'{0}' não é um tipo de linha: bus, trolleybus, coach, tram, metro, commuter, intercity ou high_speed."
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: bus line <depot #> <stop #> <stop #>... [buses <n>] [kind <metro|commuter|intercity|high_speed...>], numbers from bus list."
+msgstr "Uso: bus line <depósito #> <paragem #> <paragem #>... [buses <n>] [kind <metro|commuter|intercity|high_speed...>], números da bus list."
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
@@ -7710,6 +8804,16 @@ msgstr "{0} linhas, {1} autocarros na estrada com {2} passageiros · {3} paragen
 #, csharp-format
 msgid "{0} tram and trolleybus lines, {1} without power on the wires · {2} departures held for want of power or battery · {3} trolleybus legs on the battery"
 msgstr "{0} linhas de elétrico e troleicarro, {1} sem corrente nos fios · {2} partidas retidas por falta de corrente ou bateria · {3} trajetos de troleicarro a bateria"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Stop bays: {0} times a bus found them all taken and waited, {1:0} min in all · {2:0.0} bus-hours standing in the traffic lane (kerbside bays and queues)"
+msgstr "Cais de paragem: {0} vezes um autocarro encontrou-os todos ocupados e esperou, {1:0} min no total · {2:0.0} horas-autocarro paradas na via de trânsito (cais junto ao passeio e filas)"
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Beyond the map: {0} passengers came in and got off in town, {1} left the map, {2} left behind by full vehicles"
+msgstr "Para além do mapa: {0} passageiros chegaram e saíram na cidade, {1} saíram do mapa, {2} deixados para trás por veículos cheios"
 
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
 msgid "Lists the city's road tunnels, or sizes a tunnel's bores for a road or a railway by the tunnel rules."
@@ -8253,7 +9357,7 @@ msgstr "Orçamento"
 msgid "Economy"
 msgstr "Economia"
 
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
 msgid "Close"
 msgstr "Fechar"
 
@@ -8788,7 +9892,7 @@ msgstr "Nada foi emitido na última hora."
 msgid "Last hour: traffic {0} %, industry {1} %, power {2} %, heating {3} %."
 msgstr "Última hora: trânsito {0} %, indústria {1} %, energia {2} %, aquecimento {3} %."
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
 msgid "north"
 msgstr "norte"
 
@@ -8804,7 +9908,7 @@ msgstr "leste"
 msgid "south-east"
 msgstr "sudeste"
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
 msgid "south"
 msgstr "sul"
 
@@ -9278,6 +10382,14 @@ msgstr "Rotunda de uma via, 36 m de diâmetro"
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Two-lane roundabout, 50 m across"
 msgstr "Rotunda de duas vias, 50 m de diâmetro"
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Turbo roundabout, 46 m across, two lanes kept apart: pick your lane before entering"
+msgstr "Rotunda turbo, 46 m de diâmetro, duas vias separadas: escolha a sua via antes de entrar"
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Signalised roundabout, 60 m across, two lanes, traffic lights at every entry"
+msgstr "Rotunda semaforizada, 60 m de diâmetro, duas vias, semáforos em todas as entradas"
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Follow the terrain (G)"
@@ -9758,6 +10870,86 @@ msgstr "Travessia sem marcas"
 msgid "No crossing"
 msgstr "Sem travessia"
 
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Turn bans for the road coming in from here"
+msgstr "Proibições de viragem para a estrada que entra por aqui"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Turn allowed. Click to ban it."
+msgstr "Viragem permitida. Clique para a proibir."
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Turn banned. Click to ban it for lorries only."
+msgstr "Viragem proibida. Clique para a proibir só a camiões."
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Turn banned for lorries. Click to ban it for all but buses."
+msgstr "Viragem proibida a camiões. Clique para a proibir a todos exceto autocarros."
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Turn banned except for buses. Click to allow it."
+msgstr "Viragem proibida exceto a autocarros. Clique para a permitir."
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Turn banned for some vehicles. Click to allow it."
+msgstr "Viragem proibida a alguns veículos. Clique para a permitir."
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Fixed time: every stage in turn, the same each cycle"
+msgstr "Tempo fixo: cada fase por sua vez, igual em cada ciclo"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Actuated: detectors extend a green while traffic comes and skip stages nobody waits for"
+msgstr "Atuado: os detetores prolongam o verde enquanto chega trânsito e saltam as fases sem ninguém à espera"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Adaptive: cycle and green times worked out each cycle from the traffic measured"
+msgstr "Adaptativo: tempos de ciclo e de verde calculados em cada ciclo a partir do trânsito medido"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Signal stage"
+msgstr "Fase semafórica"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Add a stage"
+msgstr "Juntar uma fase"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Back to the game's stages"
+msgstr "Voltar às fases do jogo"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Green time of this stage"
+msgstr "Tempo de verde desta fase"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Move this stage earlier"
+msgstr "Antecipar esta fase"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Remove this stage"
+msgstr "Remover esta fase"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Straight on: off, green arrow, or green giving way"
+msgstr "Em frente: desligado, seta verde, ou verde com cedência de passagem"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Left turn: off, green arrow, or green giving way"
+msgstr "Viragem à esquerda: desligado, seta verde, ou verde com cedência de passagem"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Right turn: off, green arrow, or green giving way"
+msgstr "Viragem à direita: desligado, seta verde, ou verde com cedência de passagem"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "U-turn: off, green arrow, or green giving way"
+msgstr "Inversão de marcha: desligado, seta verde, ou verde com cedência de passagem"
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Pedestrian crossing over this road: off or green"
+msgstr "Passagem para peões sobre esta estrada: desligado ou verde"
+
 #: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Pick a class, then paint on the map; [ and ] change the brush size."
 msgstr "Escolha uma classe e pinte no mapa; [ e ] mudam o tamanho do pincel."
@@ -9819,6 +11011,99 @@ msgstr "Onde a câmara olha: sem estrada perto, por isso não é terreno edific�
 #, csharp-format
 msgid "Where the camera looks: {0} per m², {1} of an ordinary plot. Rents and what developers pay follow it."
 msgstr "Onde a câmara olha: {0} por m², {1} de um lote comum. As rendas e o que os promotores pagam acompanham-no."
+
+#: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
+msgid "Lane connector: which lane leads to which across the junction"
+msgstr "Ligações de vias: que via leva a que via através do cruzamento"
+
+#: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
+msgid "Lane connector"
+msgstr "Ligações de vias"
+
+#: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
+msgid "Back to the game's lane connections"
+msgstr "Voltar às ligações de vias do jogo"
+
+#: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
+msgid "These connections would leave a lane with no way on or in, so the game's are used."
+msgstr "Estas ligações deixariam uma via sem saída ou sem acesso, por isso são usadas as do jogo."
+
+#: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
+msgid "Coming in: pick a lane."
+msgstr "Entrada: escolha uma via."
+
+#: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
+msgid "Going out: click a lane to join it to the picked one, or to part them."
+msgstr "Saída: clique numa via para a ligar à escolhida, ou para as separar."
+
+#: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
+msgid "Lit: joined. Outlined: can be joined. Your connections replace the game's at this junction; the rest stay as the game made them."
+msgstr "Acesa: ligada. Contornada: pode ser ligada. As suas ligações substituem as do jogo neste cruzamento; as restantes ficam como o jogo as fez."
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Lane editor: add, remove and change single lanes of the chosen road"
+msgstr "Editor de vias: juntar, remover e alterar vias individuais da estrada escolhida"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Left to right, looking the way the road is drawn. Click a strip to change it."
+msgstr "Da esquerda para a direita, olhando no sentido em que a estrada foi desenhada. Clique numa faixa para a alterar."
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "New roads get these lanes. The upgrade tool (U) rebuilds a road with them, priced and phased like any rebuild."
+msgstr "As estradas novas recebem estas vias. A ferramenta de conversão (U) reconstrói uma estrada com elas, com preço e faseamento como qualquer reconstrução."
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Custom road"
+msgstr "Estrada personalizada"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+#, csharp-format
+msgid "{0}, {1} wide"
+msgstr "{0}, {1} de largura"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Take a built road's lanes: click it next (or Ctrl+click it with the upgrade tool)"
+msgstr "Usar as vias de uma estrada construída: clique nela a seguir (ou Ctrl+clique com a ferramenta de conversão)"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Rebuild built roads with these lanes: the upgrade tool (U)"
+msgstr "Reconstruir estradas construídas com estas vias: a ferramenta de conversão (U)"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Back to the preset, as it comes"
+msgstr "Voltar à predefinição original"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Narrower"
+msgstr "Mais estreita"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Wider"
+msgstr "Mais larga"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Move it left"
+msgstr "Mover para a esquerda"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Move it right"
+msgstr "Mover para a direita"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Add a strip like it on its left"
+msgstr "Juntar uma faixa igual à esquerda"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Add a strip like it on its right"
+msgstr "Juntar uma faixa igual à direita"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "Remove it"
+msgstr "Remover"
+
+#: Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs
+msgid "That change would leave the road unusable, so it was not made."
+msgstr "Essa alteração deixaria a estrada inutilizável, por isso não foi feita."
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.Fares.cs
 msgid "Fares: what a ticket and a monthly pass cost"
@@ -10022,6 +11307,28 @@ msgid "A charge lasts {0} km: the line needs {1} vehicles so each charges overni
 msgstr "Uma carga dura {0} km: a linha precisa de {1} veículos para que cada um carregue durante a noite"
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Mixed fleet: other vehicles the line runs besides its own, which runs the rest"
+msgstr "Frota mista: outros veículos que a linha tem em serviço além do seu próprio, que assegura o resto"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0}: {1} on the line"
+msgstr "{0}: {1} na linha"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "One vehicle of this kind fewer"
+msgstr "Menos um veículo deste tipo"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "One vehicle of this kind more, in place of one of the line's own"
+msgstr "Mais um veículo deste tipo, em vez de um dos da própria linha"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "Run some {0} on this line too, {1} places each"
+msgstr "Pôr também alguns {0} nesta linha, {1} lugares cada"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 #, csharp-format
 msgid "{0}M"
 msgstr "{0}M"
@@ -10141,6 +11448,35 @@ msgstr "Parar a seguir na paragem de autocarro mais próxima do centro do ecrã"
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 msgid "Stop calling here"
 msgstr "Deixar de parar aqui"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Leave the map by the railway nearest the middle of the screen, to a town beyond"
+msgstr "Sair do mapa pela ferrovia mais próxima do centro do ecrã, para uma localidade mais além"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Leave the map by the road nearest the middle of the screen, to a town beyond"
+msgstr "Sair do mapa pela estrada mais próxima do centro do ecrã, para uma localidade mais além"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#, csharp-format
+msgid "{0} km beyond the map"
+msgstr "{0} km para além do mapa"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Show where the line leaves the map"
+msgstr "Mostrar onde a linha sai do mapa"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "A nearer town"
+msgstr "Uma localidade mais próxima"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "A town further away"
+msgstr "Uma localidade mais distante"
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Stay in town"
+msgstr "Ficar na cidade"
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 msgid "Yesterday"
@@ -10710,6 +12046,22 @@ msgstr "Voltar ao limite de velocidade habitual para este tipo de estrada"
 #: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
 msgid "Speed limit for lorries and buses on this kind of road, from the ruleset"
 msgstr "Limite de velocidade para camiões e autocarros neste tipo de estrada, segundo as regras"
+
+#: Assets/OpenSkylines/UI/Hud/RopewayHud.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Buses"
+msgstr "Autocarros"
+
+#: Assets/OpenSkylines/UI/Hud/RopewayHud.cs
+msgid "Cable car: gondola lift"
+msgstr "Teleférico: telecabine"
+
+#: Assets/OpenSkylines/UI/Hud/RopewayHud.cs
+msgid "Cable car: tricable gondola"
+msgstr "Teleférico: telecabine tricabo"
+
+#: Assets/OpenSkylines/UI/Hud/RopewayHud.cs
+msgid "Take down a cable car"
+msgstr "Desmontar um teleférico"
 
 #: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Scenario"
@@ -11367,6 +12719,11 @@ msgid "{0} ({1} lanes in, {2} out): {3} of {4} t of freight today; {5} of {6} in
 msgstr "{0} ({1} vias de entrada, {2} de saída): {3} de {4} t de mercadorias hoje; {5} de {6} trabalhadores vindos de fora."
 
 #: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
+#, csharp-format
+msgid "Railway ({0} tracks, {1} lines out of the map): {2} of {3} t of freight today; {4} of {5} in-commuters."
+msgstr "Ferrovia ({0} vias, {1} linhas para fora do mapa): {2} de {3} t de mercadorias hoje; {4} de {5} trabalhadores vindos de fora."
+
+#: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
 msgid "Arterial road"
 msgstr "Estrada arterial"
 
@@ -11374,10 +12731,6 @@ msgstr "Estrada arterial"
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/parking/asset.toml
 msgid "Parking"
 msgstr "Estacionamento"
-
-#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Buses"
-msgstr "Autocarros"
 
 #. name of the asset core.europe-starter/surface-car-park.
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/surface-car-park/asset.toml
@@ -11394,6 +12747,10 @@ msgstr "Parque de estacionamento de vários pisos"
 msgid "Bus depot"
 msgstr "Depósito de autocarros"
 
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "Coach terminal"
+msgstr "Terminal rodoviário"
+
 #. name of the asset core.europe-starter/tram-depot.
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/tram-depot/asset.toml
 msgid "Tram depot"
@@ -11405,12 +12762,32 @@ msgid "Train depot"
 msgstr "Depósito de comboios"
 
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Bus line"
-msgstr "Linha de autocarro"
+msgid "Automatic kind of line: the depot's, or what its track takes"
+msgstr "Tipo de linha automático: o do depósito, ou o que a sua via aceita"
 
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Remove a car park, depot or stop"
 msgstr "Remover um parque de estacionamento, depósito ou paragem"
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "LR"
+msgstr "ML"
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "M"
+msgstr "M"
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "C"
+msgstr "S"
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "IC"
+msgstr "IC"
+
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs
+msgid "HS"
+msgstr "AV"
 
 #: Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
 msgid "See through the ground (U)"
@@ -11463,6 +12840,10 @@ msgstr "Ligação à rede nacional"
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Municipal power plant"
 msgstr "Central elétrica municipal"
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Wind farm: turbines, substation, array cables"
+msgstr "Parque eólico: aerogeradores, subestação, cabos internos"
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Water main under roads"
@@ -12990,11 +14371,11 @@ msgstr "Para as habitações que serve"
 msgid "{0}: {1} points"
 msgstr "{0}: {1} pontos"
 
-#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
 msgid "Pull it down"
 msgstr "Demoli-lo"
 
-#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
 msgid "Pull down"
 msgstr "Demolir"
 
@@ -13125,6 +14506,55 @@ msgstr "Locais de lazer"
 #: Assets/OpenSkylines/UI/Inspect/ServiceFacts.cs
 msgid "A place of worship"
 msgstr "Um local de culto"
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#, csharp-format
+msgid "{0} panels on {1}"
+msgstr "{0} painéis em {1}"
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#, csharp-format
+msgid "Peak output: {0}"
+msgstr "Potência de ponta: {0}"
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+msgid "The panels' rated output, in sunlight of 1000 W/m²."
+msgstr "A potência nominal dos painéis, com uma irradiância de 1000 W/m²."
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#, csharp-format
+msgid "Now: {0}, of {1} in this sun and cloud"
+msgstr "Agora: {0}, de {1} com este sol e nebulosidade"
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+msgid "The power solver takes what the grid needs, up to what the sun gives the panels now."
+msgstr "O cálculo da rede elétrica retira o que a rede precisa, até ao que o sol dá agora aos painéis."
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+msgid "No sun on the panels now."
+msgstr "Não há sol nos painéis agora."
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+msgid "It gives nothing to the grid: join its transformer to a 15 kV line."
+msgstr "Não fornece nada à rede: ligue o seu transformador a uma linha de 15 kV."
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#, csharp-format
+msgid "Panels tilted {0}°, facing {1}, rows {2} apart"
+msgstr "Painéis inclinados {0}°, virados a {1}, filas a {2} de distância"
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+msgid "Facing the equator, tilted for the latitude, with the rows far enough apart not to shade each other at noon in midwinter."
+msgstr "Virados para o equador, inclinados de acordo com a latitude, com as filas afastadas o suficiente para não se fazerem sombra ao meio-dia em pleno inverno."
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#, csharp-format
+msgid "Built for {0}; upkeep {1} a year"
+msgstr "Construída por {0}; manutenção de {1} por ano"
+
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+msgid "Draw its site again with the solar plant tool, starting inside it, to lay the panels out again."
+msgstr "Desenhe de novo o seu terreno com a ferramenta de centrais fotovoltaicas, começando dentro dele, para voltar a dispor os painéis."
 
 #: Assets/OpenSkylines/UI/Inspect/VehicleFacts.cs
 msgid "Electric car"
@@ -17666,20 +19096,10 @@ msgstr "O anel vermelho com 90: não mais de 90 km/h a partir daqui."
 msgid "The red octagon with STOP in white: stop at the line, then give way."
 msgstr "O octógono vermelho com STOP a branco: pare na linha e depois ceda a passagem."
 
-#. name of the asset core.europe-signs/turn-left-ahead.
-#: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-left-ahead/asset.toml
-msgid "Turn left"
-msgstr "Virar à esquerda"
-
 #. description of the asset core.europe-signs/turn-left-ahead.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-left-ahead/asset.toml
 msgid "A white arrow turning left on a blue disc: turn left only."
 msgstr "Uma seta branca a virar à esquerda num disco azul: só virar à esquerda."
-
-#. name of the asset core.europe-signs/turn-right-ahead.
-#: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-right-ahead/asset.toml
-msgid "Turn right"
-msgstr "Virar à direita"
 
 #. description of the asset core.europe-signs/turn-right-ahead.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/turn-right-ahead/asset.toml
@@ -18477,6 +19897,46 @@ msgstr "Central de valorização energética de resíduos"
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-waste-to-energy/asset.toml
 msgid "A 10 MW plant burning the town's waste: tipping hall, boiler house, flue-gas cleaning, a 70 m stack and air-cooled condensers."
 msgstr "Uma central de 10 MW que queima os resíduos da localidade: nave de descarga, casa das caldeiras, tratamento de gases, uma chaminé de 70 m e condensadores arrefecidos a ar."
+
+#. name of the asset core.europe-utilities/power-wind-substation.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-substation/asset.toml
+msgid "Wind farm substation"
+msgstr "Subestação de parque eólico"
+
+#. description of the asset core.europe-utilities/power-wind-substation.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-substation/asset.toml
+msgid "The service building of a wind farm: the 30 kV switchgear where the array cables come in, a 30/60 kV transformer of 60 MVA, the outgoing gantry and the control and maintenance building, fenced."
+msgstr "O edifício de serviço de um parque eólico: a aparelhagem de 30 kV onde chegam os cabos internos, um transformador de 30/60 kV de 60 MVA, o pórtico de saída e o edifício de comando e manutenção, vedado."
+
+#. name of the asset core.europe-utilities/power-wind-substation-mv.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-substation-mv/asset.toml
+msgid "Small wind farm substation"
+msgstr "Subestação de pequeno parque eólico"
+
+#. description of the asset core.europe-utilities/power-wind-substation-mv.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-substation-mv/asset.toml
+msgid "The service building of a small wind farm: a 30/15 kV transformer of 20 MVA and the switchgear and control building, fenced."
+msgstr "O edifício de serviço de um pequeno parque eólico: um transformador de 30/15 kV de 20 MVA e o edifício de aparelhagem e comando, vedado."
+
+#. name of the asset core.europe-utilities/power-wind-turbine.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-turbine/asset.toml
+msgid "Wind turbine"
+msgstr "Aerogerador"
+
+#. description of the asset core.europe-utilities/power-wind-turbine.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-turbine/asset.toml
+msgid "A 3 MW onshore wind turbine: an 80 m tower on its foundation, the nacelle and a 100 m three-bladed rotor that turns into the wind, with the crane pad at its foot."
+msgstr "Um aerogerador terrestre de 3 MW: uma torre de 80 m sobre a sua fundação, a nacelle e um rotor de três pás com 100 m que se orienta para o vento, com a plataforma de grua na base."
+
+#. name of the asset core.europe-utilities/power-wind-turbine-offshore.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-turbine-offshore/asset.toml
+msgid "Offshore wind turbine"
+msgstr "Aerogerador offshore"
+
+#. description of the asset core.europe-utilities/power-wind-turbine-offshore.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-wind-turbine-offshore/asset.toml
+msgid "An 8 MW offshore wind turbine on a monopile: the yellow transition piece with its boat landing, a 110 m tower and a 164 m rotor that turns into the wind."
+msgstr "Um aerogerador offshore de 8 MW sobre monoestaca: a peça de transição amarela com o seu cais de acostagem, uma torre de 110 m e um rotor de 164 m que se orienta para o vento."
 
 #. description of the asset core.europe-utilities/radio-cell-mast.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/radio-cell-mast/asset.toml
@@ -19462,3 +20922,902 @@ msgstr "Viaduto Norte da Ponte 25 de Abril"
 #: Assets/StreamingAssets/Packages/core.landmarks-portugal/assets/ponte-25-de-abril-viaduto-norte/asset.toml
 msgid "The Lisbon approach to the 25 de Abril Bridge: nearly a kilometre from Pilar 7, where the bridge's deck ends, over Alcântara and up the side of the valley, curving to the north-east. The motorway runs on a concrete deck, three lanes each way; since 1999 the railway hangs beneath it in a red steel truss, carried between twin concrete columns up to 65 m tall. Placed with the bridge, it meets its deck at Pilar 7."
 msgstr "O acesso de Lisboa à Ponte 25 de Abril: quase um quilómetro desde o Pilar 7, onde termina o tabuleiro da ponte, sobre Alcântara e pela encosta do vale acima, a curvar para nordeste. A autoestrada segue num tabuleiro de betão, com três vias em cada sentido; desde 1999 a ferrovia está suspensa por baixo numa treliça de aço vermelha, apoiada entre pares de colunas de betão com até 65 m de altura. Colocado com a ponte, encontra o seu tabuleiro no Pilar 7."
+
+#. name of the asset core.vehicles-china/cn-high-speed-car.
+#. name of the asset core.vehicles-united-states/us-high-speed-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-high-speed-car/asset.toml
+msgid "High-speed trainset, middle car"
+msgstr "Composição de alta velocidade, carruagem intermédia"
+
+#. description of the asset core.vehicles-china/cn-high-speed-car.
+#. description of the asset core.vehicles-united-states/us-high-speed-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-high-speed-car/asset.toml
+msgid "A middle car of the high-speed trainset, for the cars between its ends."
+msgstr "Uma carruagem intermédia da composição de alta velocidade, para as carruagens entre as extremidades."
+
+#. name of the asset core.vehicles-china/cn-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-high-speed-end/asset.toml
+msgid "High-speed trainset, China, 8 cars"
+msgstr "Composição de alta velocidade, China, 8 carruagens"
+
+#. description of the asset core.vehicles-china/cn-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-high-speed-end/asset.toml
+msgid "An eight-car 350 km/h high-speed multiple unit at 25 kV, wider than European trains."
+msgstr "Uma automotora de alta velocidade de oito carruagens a 350 km/h e 25 kV, mais larga do que os comboios europeus."
+
+#. name of the asset core.vehicles-china/cn-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-intercity-coach/asset.toml
+msgid "Long-distance coach, China"
+msgstr "Carruagem de longo curso, China"
+
+#. description of the asset core.vehicles-china/cn-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-intercity-coach/asset.toml
+msgid "A 25.5 m air-conditioned long-distance coach, green with a yellow line."
+msgstr "Uma carruagem de longo curso climatizada de 25,5 m, verde com uma risca amarela."
+
+#. name of the asset core.vehicles-china/cn-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-intercity-loco/asset.toml
+msgid "Electric locomotive, China"
+msgstr "Locomotiva elétrica, China"
+
+#. description of the asset core.vehicles-china/cn-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-intercity-loco/asset.toml
+msgid "A six-axle 25 kV locomotive for long-distance passenger trains."
+msgstr "Uma locomotiva de 25 kV com seis eixos para comboios de passageiros de longo curso."
+
+#. name of the asset core.vehicles-china/cn-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-metro-car/asset.toml
+msgid "Metro car, China"
+msgstr "Carruagem de metro, China"
+
+#. description of the asset core.vehicles-china/cn-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-metro-car/asset.toml
+msgid "One 22 m wide-bodied car of a six-car metro train, 1.5 kV DC from overhead wires."
+msgstr "Uma carruagem larga de 22 m de um metro de seis carruagens, 1,5 kV DC por catenária."
+
+#. name of the asset core.vehicles-china/cn-suburban-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-suburban-emu/asset.toml
+msgid "Suburban electric unit, China"
+msgstr "Automotora elétrica suburbana, China"
+
+#. description of the asset core.vehicles-china/cn-suburban-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-suburban-emu/asset.toml
+msgid "An eight-car 25 kV suburban unit for city-region lines, with three doors a side."
+msgstr "Uma automotora suburbana de oito carruagens a 25 kV para linhas da região urbana, com três portas de cada lado."
+
+#. name of the asset core.vehicles-china/cn-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-tram/asset.toml
+msgid "Low-floor tram, China"
+msgstr "Elétrico de piso rebaixado, China"
+
+#. description of the asset core.vehicles-china/cn-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-china/assets/cn-tram/asset.toml
+msgid "A 35 m five-section low-floor tram, 750 V."
+msgstr "Um elétrico de piso rebaixado de 35 m com cinco módulos, 750 V."
+
+#. name of the asset core.vehicles-france/fr-articulated-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-articulated-bus/asset.toml
+msgid "Battery articulated bus, France"
+msgstr "Autocarro articulado a bateria, França"
+
+#. description of the asset core.vehicles-france/fr-articulated-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-articulated-bus/asset.toml
+msgid "An 18 m battery-electric articulated bus for high-level bus lines, with four doors."
+msgstr "Um autocarro articulado elétrico a bateria de 18 m para linhas de autocarro de alto nível de serviço, com quatro portas."
+
+#. name of the asset core.vehicles-france/fr-city-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-city-bus/asset.toml
+msgid "City bus, France"
+msgstr "Autocarro urbano, França"
+
+#. description of the asset core.vehicles-france/fr-city-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-city-bus/asset.toml
+msgid "A 12 m low-floor city bus with three double doors."
+msgstr "Um autocarro urbano de piso rebaixado de 12 m com três portas duplas."
+
+#. name of the asset core.vehicles-france/fr-high-speed-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-high-speed-car/asset.toml
+msgid "Double-deck high-speed car"
+msgstr "Carruagem de alta velocidade de dois pisos"
+
+#. description of the asset core.vehicles-france/fr-high-speed-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-high-speed-car/asset.toml
+msgid "A middle car of the double-deck high-speed train, for the cars between its ends."
+msgstr "Uma carruagem intermédia do comboio de alta velocidade de dois pisos, para as carruagens entre as extremidades."
+
+#. name of the asset core.vehicles-france/fr-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-high-speed-end/asset.toml
+msgid "Double-deck high-speed train, 10 cars"
+msgstr "Comboio de alta velocidade de dois pisos, 10 carruagens"
+
+#. description of the asset core.vehicles-france/fr-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-high-speed-end/asset.toml
+msgid "A high-speed trainset of two power cars and eight double-deck cars, 25 kV and 1.5 kV DC, 320 km/h."
+msgstr "Uma composição de alta velocidade com duas motoras e oito carruagens de dois pisos, 25 kV e 1,5 kV DC, 320 km/h."
+
+#. name of the asset core.vehicles-france/fr-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-intercity-coach/asset.toml
+msgid "Intercity coach, France"
+msgstr "Carruagem intercidades, França"
+
+#. description of the asset core.vehicles-france/fr-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-intercity-coach/asset.toml
+msgid "A 26.4 m air-conditioned intercity coach."
+msgstr "Uma carruagem intercidades climatizada de 26,4 m."
+
+#. name of the asset core.vehicles-france/fr-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-intercity-loco/asset.toml
+msgid "Dual-voltage electric locomotive"
+msgstr "Locomotiva elétrica bitensão"
+
+#. description of the asset core.vehicles-france/fr-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-intercity-loco/asset.toml
+msgid "A four-axle locomotive for 25 kV and 1.5 kV DC, hauling intercity trains."
+msgstr "Uma locomotiva de quatro eixos para 25 kV e 1,5 kV DC, que reboca comboios intercidades."
+
+#. name of the asset core.vehicles-france/fr-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-metro-car/asset.toml
+msgid "Steel-wheeled metro car, France"
+msgstr "Carruagem de metro de rodas de aço, França"
+
+#. description of the asset core.vehicles-france/fr-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-metro-car/asset.toml
+msgid "One 15 m car of a five-car steel-wheeled metro train, 750 V from a third rail."
+msgstr "Uma carruagem de 15 m de um metro de rodas de aço com cinco carruagens, 750 V por terceiro carril."
+
+#. name of the asset core.vehicles-france/fr-regional-bimode.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-regional-bimode/asset.toml
+msgid "Regional bi-mode unit"
+msgstr "Automotora regional bimodo"
+
+#. description of the asset core.vehicles-france/fr-regional-bimode.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-regional-bimode/asset.toml
+msgid "A four-car regional unit that runs under 25 kV or 1.5 kV DC wires and on diesel where there are none."
+msgstr "Uma automotora regional de quatro carruagens que circula sob catenária de 25 kV ou 1,5 kV DC e a diesel onde não há."
+
+#. name of the asset core.vehicles-france/fr-rubber-metro.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-rubber-metro/asset.toml
+msgid "Rubber-tyred metro car"
+msgstr "Carruagem de metro sobre pneus"
+
+#. description of the asset core.vehicles-france/fr-rubber-metro.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-rubber-metro/asset.toml
+msgid "One 15 m car of a five-car metro train on rubber tyres, steered by guide bars that also carry the 750 V current."
+msgstr "Uma carruagem de 15 m de um metro de cinco carruagens sobre pneus, guiado por barras de guiamento que também conduzem a corrente de 750 V."
+
+#. name of the asset core.vehicles-france/fr-suburban-double-deck.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-suburban-double-deck/asset.toml
+msgid "Double-deck suburban unit"
+msgstr "Automotora suburbana de dois pisos"
+
+#. description of the asset core.vehicles-france/fr-suburban-double-deck.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-suburban-double-deck/asset.toml
+msgid "A five-car double-deck suburban unit for the busiest commuter lines, dual voltage (25 kV and 1.5 kV DC), with three wide doors a side."
+msgstr "Uma automotora suburbana de dois pisos com cinco carruagens para as linhas suburbanas mais movimentadas, bitensão (25 kV e 1,5 kV DC), com três portas largas de cada lado."
+
+#. name of the asset core.vehicles-france/fr-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-tram/asset.toml
+msgid "Long low-floor tram, France"
+msgstr "Elétrico longo de piso rebaixado, França"
+
+#. description of the asset core.vehicles-france/fr-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-france/assets/fr-tram/asset.toml
+msgid "A 43 m seven-section low-floor tram for the busiest standard-gauge lines."
+msgstr "Um elétrico de piso rebaixado de 43 m com sete módulos para as linhas de bitola normal mais movimentadas."
+
+#. name of the asset core.vehicles-germany/de-double-deck-regional.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-double-deck-regional/asset.toml
+msgid "Double-deck regional unit, Germany"
+msgstr "Automotora regional de dois pisos, Alemanha"
+
+#. description of the asset core.vehicles-germany/de-double-deck-regional.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-double-deck-regional/asset.toml
+msgid "A four-car double-deck regional unit at 15 kV 16.7 Hz."
+msgstr "Uma automotora regional de dois pisos com quatro carruagens a 15 kV 16,7 Hz."
+
+#. name of the asset core.vehicles-germany/de-high-speed-car.
+#. name of the asset core.vehicles-italy/it-high-speed-car.
+#. name of the asset core.vehicles-portugal/pt-high-speed-car.
+#. name of the asset core.vehicles-spain/es-high-speed-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-high-speed-car/asset.toml
+msgid "High-speed train, middle car"
+msgstr "Comboio de alta velocidade, carruagem intermédia"
+
+#. description of the asset core.vehicles-germany/de-high-speed-car.
+#. description of the asset core.vehicles-italy/it-high-speed-car.
+#. description of the asset core.vehicles-portugal/pt-high-speed-car.
+#. description of the asset core.vehicles-spain/es-high-speed-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-high-speed-car/asset.toml Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-high-speed-car/asset.toml
+msgid "A middle car of the high-speed train, for the cars between its ends."
+msgstr "Uma carruagem intermédia do comboio de alta velocidade, para as carruagens entre as extremidades."
+
+#. name of the asset core.vehicles-germany/de-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-high-speed-end/asset.toml
+msgid "High-speed train, Germany, 8 cars"
+msgstr "Comboio de alta velocidade, Alemanha, 8 carruagens"
+
+#. description of the asset core.vehicles-germany/de-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-high-speed-end/asset.toml
+msgid "An eight-car high-speed multiple unit for 15 kV 16.7 Hz and 25 kV, 300 km/h."
+msgstr "Uma automotora de alta velocidade de oito carruagens para 15 kV 16,7 Hz e 25 kV, 300 km/h."
+
+#. name of the asset core.vehicles-germany/de-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-intercity-coach/asset.toml
+msgid "Intercity coach, Germany"
+msgstr "Carruagem intercidades, Alemanha"
+
+#. description of the asset core.vehicles-germany/de-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-intercity-coach/asset.toml
+msgid "A 26.4 m intercity open coach."
+msgstr "Uma carruagem intercidades de salão de 26,4 m."
+
+#. name of the asset core.vehicles-germany/de-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-intercity-loco/asset.toml
+msgid "Electric locomotive, Germany"
+msgstr "Locomotiva elétrica, Alemanha"
+
+#. description of the asset core.vehicles-germany/de-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-intercity-loco/asset.toml
+msgid "A four-axle 15 kV 16.7 Hz locomotive for intercity trains."
+msgstr "Uma locomotiva de 15 kV 16,7 Hz com quatro eixos para comboios intercidades."
+
+#. name of the asset core.vehicles-germany/de-s-bahn-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-s-bahn-emu/asset.toml
+msgid "S-Bahn unit, overhead wire"
+msgstr "Automotora S-Bahn, catenária"
+
+#. description of the asset core.vehicles-germany/de-s-bahn-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-s-bahn-emu/asset.toml
+msgid "A four-car S-Bahn unit for 15 kV 16.7 Hz, three wide doors a side."
+msgstr "Uma automotora S-Bahn de quatro carruagens para 15 kV 16,7 Hz, com três portas largas de cada lado."
+
+#. name of the asset core.vehicles-germany/de-s-bahn-third-rail.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-s-bahn-third-rail/asset.toml
+msgid "S-Bahn unit, third rail"
+msgstr "Automotora S-Bahn, terceiro carril"
+
+#. description of the asset core.vehicles-germany/de-s-bahn-third-rail.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-s-bahn-third-rail/asset.toml
+msgid "A four-car S-Bahn unit taking 750 V from a third rail, for the cities whose S-Bahn has no wires."
+msgstr "Uma automotora S-Bahn de quatro carruagens alimentada a 750 V por terceiro carril, para as cidades cuja S-Bahn não tem catenária."
+
+#. name of the asset core.vehicles-germany/de-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-tram/asset.toml
+msgid "Articulated tram, Germany"
+msgstr "Elétrico articulado, Alemanha"
+
+#. description of the asset core.vehicles-germany/de-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-tram/asset.toml
+msgid "A 30 m low-floor tram for the standard-gauge networks, 750 V."
+msgstr "Um elétrico de piso rebaixado de 30 m para as redes de bitola normal, 750 V."
+
+#. name of the asset core.vehicles-germany/de-u-bahn-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-u-bahn-car/asset.toml
+msgid "U-Bahn car, Germany"
+msgstr "Carruagem de U-Bahn, Alemanha"
+
+#. description of the asset core.vehicles-germany/de-u-bahn-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-germany/assets/de-u-bahn-car/asset.toml
+msgid "One 16 m car of a six-car U-Bahn train, 750 V from a third rail."
+msgstr "Uma carruagem de 16 m de um comboio de U-Bahn de seis carruagens, 750 V por terceiro carril."
+
+#. name of the asset core.vehicles-italy/it-double-deck-regional.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-double-deck-regional/asset.toml
+msgid "Double-deck regional unit, Italy"
+msgstr "Automotora regional de dois pisos, Itália"
+
+#. description of the asset core.vehicles-italy/it-double-deck-regional.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-double-deck-regional/asset.toml
+msgid "A five-car double-deck regional unit at 3 kV DC."
+msgstr "Uma automotora regional de dois pisos com cinco carruagens a 3 kV DC."
+
+#. name of the asset core.vehicles-italy/it-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-high-speed-end/asset.toml
+msgid "High-speed train, Italy, 8 cars"
+msgstr "Comboio de alta velocidade, Itália, 8 carruagens"
+
+#. description of the asset core.vehicles-italy/it-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-high-speed-end/asset.toml
+msgid "An eight-car high-speed multiple unit for the 25 kV high-speed lines and 3 kV DC main lines, 300 km/h."
+msgstr "Uma automotora de alta velocidade de oito carruagens para as linhas de alta velocidade de 25 kV e as linhas principais de 3 kV DC, 300 km/h."
+
+#. name of the asset core.vehicles-italy/it-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-intercity-coach/asset.toml
+msgid "Intercity coach, Italy"
+msgstr "Carruagem intercidades, Itália"
+
+#. description of the asset core.vehicles-italy/it-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-intercity-coach/asset.toml
+msgid "A 26.4 m intercity coach."
+msgstr "Uma carruagem intercidades de 26,4 m."
+
+#. name of the asset core.vehicles-italy/it-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-intercity-loco/asset.toml
+msgid "Electric locomotive, 3 kV DC"
+msgstr "Locomotiva elétrica, 3 kV DC"
+
+#. description of the asset core.vehicles-italy/it-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-intercity-loco/asset.toml
+msgid "A four-axle 3 kV DC locomotive for intercity and regional trains."
+msgstr "Uma locomotiva de 3 kV DC com quatro eixos para comboios intercidades e regionais."
+
+#. name of the asset core.vehicles-italy/it-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-metro-car/asset.toml
+msgid "Metro car, Italy"
+msgstr "Carruagem de metro, Itália"
+
+#. description of the asset core.vehicles-italy/it-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-metro-car/asset.toml
+msgid "One 17 m car of a six-car metro train, 1.5 kV DC from overhead wires."
+msgstr "Uma carruagem de 17 m de um metro de seis carruagens, 1,5 kV DC por catenária."
+
+#. name of the asset core.vehicles-italy/it-regional-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-regional-emu/asset.toml
+msgid "Regional electric unit, Italy"
+msgstr "Automotora elétrica regional, Itália"
+
+#. description of the asset core.vehicles-italy/it-regional-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-regional-emu/asset.toml
+msgid "A four-car single-deck regional unit at 3 kV DC with low floors at the doors."
+msgstr "Uma automotora regional de um piso com quatro carruagens a 3 kV DC, com piso rebaixado junto às portas."
+
+#. name of the asset core.vehicles-italy/it-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-tram/asset.toml
+msgid "Articulated tram, Italy"
+msgstr "Elétrico articulado, Itália"
+
+#. description of the asset core.vehicles-italy/it-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-italy/assets/it-tram/asset.toml
+msgid "A 35 m low-floor tram at 600 V for the standard-gauge city networks."
+msgstr "Um elétrico de piso rebaixado de 35 m a 600 V para as redes urbanas de bitola normal."
+
+#. name of the asset core.vehicles-japan/jp-commuter-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-commuter-emu/asset.toml
+msgid "Commuter electric unit, Japan"
+msgstr "Automotora elétrica suburbana, Japão"
+
+#. description of the asset core.vehicles-japan/jp-commuter-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-commuter-emu/asset.toml
+msgid "A 20 m stainless-steel commuter car with four doors a side, in ten-car trains on 1067 mm narrow gauge at 1.5 kV DC."
+msgstr "Uma carruagem suburbana de aço inoxidável de 20 m com quatro portas de cada lado, em comboios de dez carruagens em via estreita de 1067 mm a 1,5 kV DC."
+
+#. name of the asset core.vehicles-japan/jp-commuter-emu-painted.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-commuter-emu-painted/asset.toml
+msgid "Painted commuter unit, Japan"
+msgstr "Automotora suburbana pintada, Japão"
+
+#. description of the asset core.vehicles-japan/jp-commuter-emu-painted.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-commuter-emu-painted/asset.toml
+msgid "A 20 m painted steel commuter car of the older kind, four doors a side, narrow gauge; no longer built."
+msgstr "Uma carruagem suburbana de aço pintado de 20 m do tipo antigo, quatro portas de cada lado, via estreita; já não se fabrica."
+
+#. name of the asset core.vehicles-japan/jp-limited-express.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-limited-express/asset.toml
+msgid "Limited express unit, Japan"
+msgstr "Automotora expresso limitado, Japão"
+
+#. description of the asset core.vehicles-japan/jp-limited-express.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-limited-express/asset.toml
+msgid "A narrow-gauge limited express car for 1.5 kV DC and 20 kV AC, in nine-car trains at 130 km/h."
+msgstr "Uma carruagem de expresso limitado de via estreita para 1,5 kV DC e 20 kV AC, em comboios de nove carruagens a 130 km/h."
+
+#. name of the asset core.vehicles-japan/jp-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-regional-dmu/asset.toml
+msgid "Regional diesel car, Japan"
+msgstr "Automotora diesel regional, Japão"
+
+#. description of the asset core.vehicles-japan/jp-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-regional-dmu/asset.toml
+msgid "A single 20 m diesel railcar with a cab at each end, run alone or in pairs on rural narrow-gauge lines."
+msgstr "Uma automotora diesel isolada de 20 m com cabina em cada extremidade, que circula sozinha ou aos pares em linhas rurais de via estreita."
+
+#. name of the asset core.vehicles-japan/jp-shinkansen-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-shinkansen-car/asset.toml
+msgid "Shinkansen trainset, middle car"
+msgstr "Composição Shinkansen, carruagem intermédia"
+
+#. description of the asset core.vehicles-japan/jp-shinkansen-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-shinkansen-car/asset.toml
+msgid "A middle car of the shinkansen trainset, for the cars between its ends."
+msgstr "Uma carruagem intermédia da composição Shinkansen, para as carruagens entre as extremidades."
+
+#. name of the asset core.vehicles-japan/jp-shinkansen-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-shinkansen-end/asset.toml
+msgid "Shinkansen trainset, 16 cars"
+msgstr "Composição Shinkansen, 16 carruagens"
+
+#. description of the asset core.vehicles-japan/jp-shinkansen-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-shinkansen-end/asset.toml
+msgid "A sixteen-car standard-gauge high-speed train at 25 kV 60 Hz, 300 km/h, with a very long nose against tunnel boom."
+msgstr "Um comboio de alta velocidade de dezasseis carruagens em bitola normal, a 25 kV 60 Hz, 300 km/h, com um nariz muito comprido contra o estrondo nos túneis."
+
+#. name of the asset core.vehicles-japan/jp-subway-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-subway-car/asset.toml
+msgid "Subway car, Japan"
+msgstr "Carruagem de metro, Japão"
+
+#. description of the asset core.vehicles-japan/jp-subway-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-subway-car/asset.toml
+msgid "One 16 m car of a six-car subway train on standard gauge, 600 V from a third rail."
+msgstr "Uma carruagem de 16 m de um metro de seis carruagens em bitola normal, 600 V por terceiro carril."
+
+#. name of the asset core.vehicles-japan/jp-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-tram/asset.toml
+msgid "Low-floor tram, Japan"
+msgstr "Elétrico de piso rebaixado, Japão"
+
+#. description of the asset core.vehicles-japan/jp-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-japan/assets/jp-tram/asset.toml
+msgid "A 30 m five-section low-floor tram on standard gauge, 600 V."
+msgstr "Um elétrico de piso rebaixado de 30 m com cinco módulos em bitola normal, 600 V."
+
+#. name of the asset core.vehicles-portugal/pt-high-speed-end.
+#. name of the asset core.vehicles-spain/es-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-high-speed-end/asset.toml Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-high-speed-end/asset.toml
+msgid "High-speed train, standard gauge, 8 cars"
+msgstr "Comboio de alta velocidade, bitola normal, 8 carruagens"
+
+#. description of the asset core.vehicles-portugal/pt-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-high-speed-end/asset.toml
+msgid "A standard-gauge 25 kV high-speed multiple unit for the new lines to come, with a streamlined end car at each end."
+msgstr "Uma automotora de alta velocidade de 25 kV em bitola normal para as novas linhas que hão de vir, com uma carruagem de extremidade aerodinâmica em cada ponta."
+
+#. name of the asset core.vehicles-portugal/pt-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-intercity-coach/asset.toml
+msgid "Intercity coach, Iberian gauge"
+msgstr "Carruagem intercidades, bitola ibérica"
+
+#. description of the asset core.vehicles-portugal/pt-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-intercity-coach/asset.toml
+msgid "A 26 m air-conditioned intercity coach on Iberian gauge."
+msgstr "Uma carruagem intercidades climatizada de 26 m em bitola ibérica."
+
+#. name of the asset core.vehicles-portugal/pt-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-intercity-loco/asset.toml
+msgid "Intercity electric locomotive, Iberian gauge"
+msgstr "Locomotiva elétrica intercidades, bitola ibérica"
+
+#. description of the asset core.vehicles-portugal/pt-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-intercity-loco/asset.toml
+msgid "A four-axle 25 kV electric locomotive for intercity trains on Iberian gauge."
+msgstr "Uma locomotiva elétrica de 25 kV com quatro eixos para comboios intercidades em bitola ibérica."
+
+#. name of the asset core.vehicles-portugal/pt-light-metro.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-light-metro/asset.toml
+msgid "Light metro unit, Porto style"
+msgstr "Veículo de metro ligeiro, estilo Porto"
+
+#. description of the asset core.vehicles-portugal/pt-light-metro.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-light-metro/asset.toml
+msgid "A 35 m low-floor light metro unit under 750 V wires, two coupled on busy lines."
+msgstr "Um veículo de metro ligeiro de piso rebaixado de 35 m sob catenária de 750 V, dois acoplados nas linhas movimentadas."
+
+#. name of the asset core.vehicles-portugal/pt-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-metro-car/asset.toml
+msgid "Metro car, Lisbon style"
+msgstr "Carruagem de metro, estilo Lisboa"
+
+#. description of the asset core.vehicles-portugal/pt-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-metro-car/asset.toml
+msgid "One 16 m car of a six-car metro train on standard gauge, from a 750 V third rail."
+msgstr "Uma carruagem de 16 m de um metro de seis carruagens em bitola normal, alimentada por terceiro carril de 750 V."
+
+#. name of the asset core.vehicles-portugal/pt-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-regional-dmu/asset.toml
+msgid "Regional diesel railcar"
+msgstr "Automotora diesel regional"
+
+#. description of the asset core.vehicles-portugal/pt-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-regional-dmu/asset.toml
+msgid "A two-car diesel railcar for unelectrified Iberian-gauge regional lines."
+msgstr "Uma automotora diesel de duas carruagens para linhas regionais de bitola ibérica não eletrificadas."
+
+#. name of the asset core.vehicles-portugal/pt-riverside-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-riverside-emu/asset.toml
+msgid "Riverside line unit, 1.5 kV DC"
+msgstr "Automotora da linha ribeirinha, 1,5 kV DC"
+
+#. description of the asset core.vehicles-portugal/pt-riverside-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-riverside-emu/asset.toml
+msgid "A three-car stainless-steel unit of the coastal commuter line still wired at 1.5 kV DC, on Iberian gauge."
+msgstr "Uma automotora de aço inoxidável com três carruagens da linha suburbana costeira ainda eletrificada a 1,5 kV DC, em bitola ibérica."
+
+#. name of the asset core.vehicles-portugal/pt-suburban-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-suburban-emu/asset.toml
+msgid "Suburban electric unit, Iberian gauge"
+msgstr "Automotora elétrica suburbana, bitola ibérica"
+
+#. description of the asset core.vehicles-portugal/pt-suburban-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-suburban-emu/asset.toml
+msgid "A four-car electric suburban unit for the commuter lines around Lisbon and Porto: Iberian gauge, 25 kV."
+msgstr "Uma automotora elétrica suburbana de quatro carruagens para as linhas suburbanas de Lisboa e do Porto: bitola ibérica, 25 kV."
+
+#. name of the asset core.vehicles-portugal/pt-tilting-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-tilting-emu/asset.toml
+msgid "Tilting intercity unit"
+msgstr "Automotora pendular intercidades"
+
+#. description of the asset core.vehicles-portugal/pt-tilting-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-tilting-emu/asset.toml
+msgid "A six-car tilting electric unit for the main line between the big cities: Iberian gauge, 25 kV, 220 km/h."
+msgstr "Uma automotora elétrica pendular de seis carruagens para a linha principal entre as grandes cidades: bitola ibérica, 25 kV, 220 km/h."
+
+#. name of the asset core.vehicles-portugal/pt-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-tram/asset.toml
+msgid "Articulated tram, Portugal"
+msgstr "Elétrico articulado, Portugal"
+
+#. description of the asset core.vehicles-portugal/pt-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-portugal/assets/pt-tram/asset.toml
+msgid "A 32 m five-section low-floor tram in yellow and white for the standard-gauge networks."
+msgstr "Um elétrico de piso rebaixado de 32 m com cinco módulos, amarelo e branco, para as redes de bitola normal."
+
+#. name of the asset core.vehicles-spain/es-commuter-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-commuter-emu/asset.toml
+msgid "Commuter electric unit, Iberian gauge"
+msgstr "Automotora elétrica de cercanias, bitola ibérica"
+
+#. description of the asset core.vehicles-spain/es-commuter-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-commuter-emu/asset.toml
+msgid "A four-car walk-through commuter unit on Iberian gauge at 3 kV DC, with level boarding at high platforms."
+msgstr "Uma automotora suburbana de quatro carruagens com intercomunicação, em bitola ibérica a 3 kV DC, com acesso de nível em plataformas altas."
+
+#. description of the asset core.vehicles-spain/es-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-high-speed-end/asset.toml
+msgid "A standard-gauge 25 kV high-speed multiple unit for the 300 km/h lines."
+msgstr "Uma automotora de alta velocidade de 25 kV em bitola normal para as linhas de 300 km/h."
+
+#. name of the asset core.vehicles-spain/es-metre-gauge-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-metre-gauge-emu/asset.toml
+msgid "Metre-gauge electric unit"
+msgstr "Automotora elétrica de via métrica"
+
+#. description of the asset core.vehicles-spain/es-metre-gauge-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-metre-gauge-emu/asset.toml
+msgid "A three-car metre-gauge electric unit at 1.5 kV DC for the narrow-gauge commuter lines of the north coast."
+msgstr "Uma automotora elétrica de via métrica com três carruagens a 1,5 kV DC para as linhas suburbanas de via estreita da costa norte."
+
+#. name of the asset core.vehicles-spain/es-metre-gauge-unit.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-metre-gauge-unit/asset.toml
+msgid "Metre-gauge unit, current"
+msgstr "Automotora de via métrica, atual"
+
+#. description of the asset core.vehicles-spain/es-metre-gauge-unit.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-metre-gauge-unit/asset.toml
+msgid "A three-car metre-gauge unit at 1.5 kV DC for the narrow-gauge lines of the north, with low floors at the doors."
+msgstr "Uma automotora de via métrica com três carruagens a 1,5 kV DC para as linhas de via estreita do norte, com piso rebaixado junto às portas."
+
+#. name of the asset core.vehicles-spain/es-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-metro-car/asset.toml
+msgid "Metro car, Spain"
+msgstr "Carruagem de metro, Espanha"
+
+#. description of the asset core.vehicles-spain/es-metro-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-metro-car/asset.toml
+msgid "One 18 m car of a six-car metro train under 1.5 kV DC overhead conductor rail, standard gauge."
+msgstr "Uma carruagem de 18 m de um metro de seis carruagens sob catenária rígida de 1,5 kV DC, bitola normal."
+
+#. name of the asset core.vehicles-spain/es-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-regional-dmu/asset.toml
+msgid "Regional diesel unit, Iberian gauge"
+msgstr "Automotora diesel regional, bitola ibérica"
+
+#. description of the asset core.vehicles-spain/es-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-regional-dmu/asset.toml
+msgid "A three-car diesel unit for unelectrified Iberian-gauge regional lines."
+msgstr "Uma automotora diesel de três carruagens para linhas regionais de bitola ibérica não eletrificadas."
+
+#. name of the asset core.vehicles-spain/es-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-tram/asset.toml
+msgid "Articulated tram, Spain"
+msgstr "Elétrico articulado, Espanha"
+
+#. description of the asset core.vehicles-spain/es-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-tram/asset.toml
+msgid "A 32 m low-floor tram for the standard-gauge networks, with doors on both sides."
+msgstr "Um elétrico de piso rebaixado de 32 m para as redes de bitola normal, com portas dos dois lados."
+
+#. name of the asset core.vehicles-spain/es-variable-gauge-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-variable-gauge-car/asset.toml
+msgid "Variable-gauge high-speed train, middle car"
+msgstr "Comboio de alta velocidade de bitola variável, carruagem intermédia"
+
+#. description of the asset core.vehicles-spain/es-variable-gauge-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-variable-gauge-car/asset.toml
+msgid "A middle car of the variable-gauge high-speed train, for the cars between its ends."
+msgstr "Uma carruagem intermédia do comboio de alta velocidade de bitola variável, para as carruagens entre as extremidades."
+
+#. description of the asset core.vehicles-spain/es-variable-gauge-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-spain/assets/es-variable-gauge-end/asset.toml
+msgid "A high-speed train whose wheelsets change gauge on the move, from standard-gauge high-speed lines onto Iberian-gauge main lines; 25 kV and 3 kV DC."
+msgstr "Um comboio de alta velocidade cujos rodados mudam de bitola em andamento, das linhas de alta velocidade de bitola normal para as linhas principais de bitola ibérica; 25 kV e 3 kV DC."
+
+#. name of the asset core.vehicles-switzerland/ch-double-deck-commuter.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-double-deck-commuter/asset.toml
+msgid "Double-deck commuter unit, Switzerland"
+msgstr "Automotora suburbana de dois pisos, Suíça"
+
+#. description of the asset core.vehicles-switzerland/ch-double-deck-commuter.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-double-deck-commuter/asset.toml
+msgid "A four-car double-deck commuter unit at 15 kV 16.7 Hz."
+msgstr "Uma automotora suburbana de dois pisos com quatro carruagens a 15 kV 16,7 Hz."
+
+#. name of the asset core.vehicles-switzerland/ch-intercity-double-deck.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-intercity-double-deck/asset.toml
+msgid "Double-deck intercity coach"
+msgstr "Carruagem intercidades de dois pisos"
+
+#. description of the asset core.vehicles-switzerland/ch-intercity-double-deck.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-intercity-double-deck/asset.toml
+msgid "A 26.8 m double-deck intercity coach."
+msgstr "Uma carruagem intercidades de dois pisos de 26,8 m."
+
+#. name of the asset core.vehicles-switzerland/ch-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-intercity-loco/asset.toml
+msgid "Electric locomotive, 15 kV 16.7 Hz"
+msgstr "Locomotiva elétrica, 15 kV 16,7 Hz"
+
+#. description of the asset core.vehicles-switzerland/ch-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-intercity-loco/asset.toml
+msgid "A four-axle 15 kV 16.7 Hz locomotive for double-deck intercity trains."
+msgstr "Uma locomotiva de 15 kV 16,7 Hz com quatro eixos para comboios intercidades de dois pisos."
+
+#. name of the asset core.vehicles-switzerland/ch-metre-gauge-unit.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-metre-gauge-unit/asset.toml
+msgid "Metre-gauge regional unit"
+msgstr "Automotora regional de via métrica"
+
+#. description of the asset core.vehicles-switzerland/ch-metre-gauge-unit.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-metre-gauge-unit/asset.toml
+msgid "A three-car metre-gauge unit at 11 kV 16.7 Hz for the mountain lines, climbing 7 % on adhesion."
+msgstr "Uma automotora de via métrica com três carruagens a 11 kV 16,7 Hz para as linhas de montanha, que sobe rampas de 7 % por aderência."
+
+#. name of the asset core.vehicles-switzerland/ch-rack-railcar.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rack-railcar/asset.toml
+msgid "Rack railcar"
+msgstr "Automotora de cremalheira"
+
+#. description of the asset core.vehicles-switzerland/ch-rack-railcar.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rack-railcar/asset.toml
+msgid "A two-car metre-gauge railcar with a cogwheel for rack sections up to 25 %, at 1.5 kV DC."
+msgstr "Uma automotora de via métrica com duas carruagens e roda dentada para troços de cremalheira até 25 %, a 1,5 kV DC."
+
+#. name of the asset core.vehicles-switzerland/ch-rubber-metro.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rubber-metro/asset.toml
+msgid "Automated rubber-tyred metro"
+msgstr "Metro automático sobre pneus"
+
+#. description of the asset core.vehicles-switzerland/ch-rubber-metro.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rubber-metro/asset.toml
+msgid "A two-car driverless rubber-tyred metro unit for steep city lines, 750 V from a third rail."
+msgstr "Uma unidade de metro sem condutor sobre pneus com duas carruagens para linhas urbanas íngremes, 750 V por terceiro carril."
+
+#. name of the asset core.vehicles-switzerland/ch-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-tram/asset.toml
+msgid "Metre-gauge tram, Switzerland"
+msgstr "Elétrico de via métrica, Suíça"
+
+#. description of the asset core.vehicles-switzerland/ch-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-tram/asset.toml
+msgid "A 42 m low-floor tram for metre-gauge city networks, 600 V."
+msgstr "Um elétrico de piso rebaixado de 42 m para redes urbanas de via métrica, 600 V."
+
+#. name of the asset core.vehicles-united-kingdom/uk-city-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-city-bus/asset.toml
+msgid "Single-deck city bus, United Kingdom"
+msgstr "Autocarro urbano de um piso, Reino Unido"
+
+#. description of the asset core.vehicles-united-kingdom/uk-city-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-city-bus/asset.toml
+msgid "A 12 m low-floor single-deck bus with two doors."
+msgstr "Um autocarro de um só piso, de piso rebaixado, com 12 m e duas portas."
+
+#. name of the asset core.vehicles-united-kingdom/uk-city-bus-lh.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-city-bus-lh/asset.toml
+msgid "Single-deck city bus, United Kingdom (left-hand traffic)"
+msgstr "Autocarro urbano de um piso, Reino Unido (circulação pela esquerda)"
+
+#. description of the asset core.vehicles-united-kingdom/uk-city-bus-lh.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-city-bus-lh/asset.toml
+msgid "A 12 m low-floor single-deck bus with two doors. Doors on the left, for driving on the left."
+msgstr "Um autocarro de um só piso, de piso rebaixado, com 12 m e duas portas. Portas à esquerda, para circulação pela esquerda."
+
+#. name of the asset core.vehicles-united-kingdom/uk-double-deck-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-double-deck-bus/asset.toml
+msgid "Double-deck bus"
+msgstr "Autocarro de dois pisos"
+
+#. description of the asset core.vehicles-united-kingdom/uk-double-deck-bus.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-double-deck-bus/asset.toml
+msgid "An 11 m two-axle low-floor double-deck hybrid bus, 4.3 m high."
+msgstr "Um autocarro híbrido de dois pisos de piso rebaixado com 11 m e dois eixos, 4,3 m de altura."
+
+#. name of the asset core.vehicles-united-kingdom/uk-double-deck-bus-lh.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-double-deck-bus-lh/asset.toml
+msgid "Double-deck bus (left-hand traffic)"
+msgstr "Autocarro de dois pisos (circulação pela esquerda)"
+
+#. description of the asset core.vehicles-united-kingdom/uk-double-deck-bus-lh.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-double-deck-bus-lh/asset.toml
+msgid "An 11 m two-axle low-floor double-deck hybrid bus, 4.3 m high. Doors on the left, for driving on the left."
+msgstr "Um autocarro híbrido de dois pisos de piso rebaixado com 11 m e dois eixos, 4,3 m de altura. Portas à esquerda, para circulação pela esquerda."
+
+#. name of the asset core.vehicles-united-kingdom/uk-dual-voltage-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-dual-voltage-emu/asset.toml
+msgid "Dual-voltage commuter unit"
+msgstr "Automotora suburbana bitensão"
+
+#. description of the asset core.vehicles-united-kingdom/uk-dual-voltage-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-dual-voltage-emu/asset.toml
+msgid "A twelve-car commuter unit for 25 kV wires and 750 V third rail, through the city centre."
+msgstr "Uma automotora suburbana de doze carruagens para catenária de 25 kV e terceiro carril de 750 V, através do centro da cidade."
+
+#. name of the asset core.vehicles-united-kingdom/uk-high-speed-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-high-speed-emu/asset.toml
+msgid "Domestic high-speed unit"
+msgstr "Automotora de alta velocidade doméstica"
+
+#. description of the asset core.vehicles-united-kingdom/uk-high-speed-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-high-speed-emu/asset.toml
+msgid "A six-car domestic high-speed unit for 25 kV high-speed lines and 750 V third rail beyond, 225 km/h."
+msgstr "Uma automotora de alta velocidade doméstica de seis carruagens para linhas de alta velocidade de 25 kV e terceiro carril de 750 V mais além, 225 km/h."
+
+#. name of the asset core.vehicles-united-kingdom/uk-intercity-bimode-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-intercity-bimode-car/asset.toml
+msgid "Bi-mode intercity car"
+msgstr "Carruagem intercidades bimodo"
+
+#. description of the asset core.vehicles-united-kingdom/uk-intercity-bimode-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-intercity-bimode-car/asset.toml
+msgid "A middle car of the bi-mode intercity train, for the cars between its ends."
+msgstr "Uma carruagem intermédia do comboio intercidades bimodo, para as carruagens entre as extremidades."
+
+#. name of the asset core.vehicles-united-kingdom/uk-intercity-bimode-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-intercity-bimode-end/asset.toml
+msgid "Bi-mode intercity train, United Kingdom, 9 cars"
+msgstr "Comboio intercidades bimodo, Reino Unido, 9 carruagens"
+
+#. description of the asset core.vehicles-united-kingdom/uk-intercity-bimode-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-intercity-bimode-end/asset.toml
+msgid "A nine-car intercity unit for 25 kV wires and diesel beyond them, 200 km/h, to Britain's loading gauge."
+msgstr "Uma automotora intercidades de nove carruagens para catenária de 25 kV e diesel para além dela, 200 km/h, no gabarito britânico."
+
+#. name of the asset core.vehicles-united-kingdom/uk-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-regional-dmu/asset.toml
+msgid "Regional diesel unit, United Kingdom"
+msgstr "Automotora diesel regional, Reino Unido"
+
+#. description of the asset core.vehicles-united-kingdom/uk-regional-dmu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-regional-dmu/asset.toml
+msgid "A two-car diesel unit for Britain's unelectrified branch and regional lines."
+msgstr "Uma automotora diesel de duas carruagens para os ramais e linhas regionais britânicos não eletrificados."
+
+#. name of the asset core.vehicles-united-kingdom/uk-slam-door-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-slam-door-emu/asset.toml
+msgid "Slam-door suburban unit"
+msgstr "Automotora suburbana de portas de batente"
+
+#. description of the asset core.vehicles-united-kingdom/uk-slam-door-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-slam-door-emu/asset.toml
+msgid "A four-car third-rail unit of the old kind with a door to every seating bay, no longer built."
+msgstr "Uma automotora de terceiro carril com quatro carruagens do tipo antigo, com uma porta para cada compartimento de lugares; já não se fabrica."
+
+#. name of the asset core.vehicles-united-kingdom/uk-third-rail-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-third-rail-emu/asset.toml
+msgid "Third-rail suburban unit"
+msgstr "Automotora suburbana de terceiro carril"
+
+#. description of the asset core.vehicles-united-kingdom/uk-third-rail-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-third-rail-emu/asset.toml
+msgid "A five-car 750 V third-rail suburban unit, built to Britain's smaller loading gauge."
+msgstr "Uma automotora suburbana de terceiro carril de 750 V com cinco carruagens, construída para o gabarito britânico, mais pequeno."
+
+#. name of the asset core.vehicles-united-kingdom/uk-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-tram/asset.toml
+msgid "Articulated tram, United Kingdom"
+msgstr "Elétrico articulado, Reino Unido"
+
+#. description of the asset core.vehicles-united-kingdom/uk-tram.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-tram/asset.toml
+msgid "A 32 m low-floor tram for Britain's street-running light rail, 750 V."
+msgstr "Um elétrico de piso rebaixado de 32 m para o metro ligeiro britânico que circula na rua, 750 V."
+
+#. name of the asset core.vehicles-united-kingdom/uk-tube-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-tube-car/asset.toml
+msgid "Deep-level tube car"
+msgstr "Carruagem de metro de túnel profundo"
+
+#. description of the asset core.vehicles-united-kingdom/uk-tube-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-kingdom/assets/uk-tube-car/asset.toml
+msgid "One 16 m car of a seven-car deep-level tube train, low and round to fit the small tunnels, 630 V from conductor rails."
+msgstr "Uma carruagem de 16 m de um comboio de metro de túnel profundo com sete carruagens, baixa e arredondada para caber nos túneis estreitos, 630 V por carris condutores."
+
+#. name of the asset core.vehicles-united-states/us-bilevel-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-bilevel-coach/asset.toml
+msgid "Bilevel commuter coach"
+msgstr "Carruagem suburbana de dois pisos"
+
+#. description of the asset core.vehicles-united-states/us-bilevel-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-bilevel-coach/asset.toml
+msgid "A 26 m bilevel commuter coach for the large North American loading gauge."
+msgstr "Uma carruagem suburbana de dois pisos de 26 m para o grande gabarito norte-americano."
+
+#. name of the asset core.vehicles-united-states/us-commuter-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-commuter-emu/asset.toml
+msgid "Commuter electric unit, United States"
+msgstr "Automotora elétrica suburbana, Estados Unidos"
+
+#. description of the asset core.vehicles-united-states/us-commuter-emu.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-commuter-emu/asset.toml
+msgid "A 26 m electric commuter car for overhead wire and third rail, run in married pairs up to twelve."
+msgstr "Uma carruagem suburbana elétrica de 26 m para catenária e terceiro carril, em pares acoplados até doze."
+
+#. name of the asset core.vehicles-united-states/us-commuter-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-commuter-loco/asset.toml
+msgid "Commuter diesel locomotive"
+msgstr "Locomotiva diesel suburbana"
+
+#. description of the asset core.vehicles-united-states/us-commuter-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-commuter-loco/asset.toml
+msgid "A four-axle diesel locomotive for push-pull bilevel commuter trains."
+msgstr "Uma locomotiva diesel de quatro eixos para comboios suburbanos reversíveis de dois pisos."
+
+#. name of the asset core.vehicles-united-states/us-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-high-speed-end/asset.toml
+msgid "High-speed trainset, United States, 9 cars"
+msgstr "Composição de alta velocidade, Estados Unidos, 9 carruagens"
+
+#. description of the asset core.vehicles-united-states/us-high-speed-end.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-high-speed-end/asset.toml
+msgid "A nine-car tilting high-speed trainset for 12.5 kV and 25 kV 60 Hz, 240 km/h."
+msgstr "Uma composição pendular de alta velocidade de nove carruagens para 12,5 kV e 25 kV 60 Hz, 240 km/h."
+
+#. name of the asset core.vehicles-united-states/us-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-intercity-coach/asset.toml
+msgid "Bilevel long-distance coach"
+msgstr "Carruagem de longo curso de dois pisos"
+
+#. description of the asset core.vehicles-united-states/us-intercity-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-intercity-coach/asset.toml
+msgid "A 26 m bilevel coach for long-distance trains."
+msgstr "Uma carruagem de dois pisos de 26 m para comboios de longo curso."
+
+#. name of the asset core.vehicles-united-states/us-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-intercity-loco/asset.toml
+msgid "Intercity diesel locomotive"
+msgstr "Locomotiva diesel intercidades"
+
+#. description of the asset core.vehicles-united-states/us-intercity-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-intercity-loco/asset.toml
+msgid "A four-axle 200 km/h diesel locomotive for long-distance trains."
+msgstr "Uma locomotiva diesel de quatro eixos a 200 km/h para comboios de longo curso."
+
+#. name of the asset core.vehicles-united-states/us-light-rail.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-light-rail/asset.toml
+msgid "Light rail vehicle, United States"
+msgstr "Veículo de metro ligeiro, Estados Unidos"
+
+#. description of the asset core.vehicles-united-states/us-light-rail.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-light-rail/asset.toml
+msgid "A 28 m high-floor articulated light rail vehicle under 750 V wires, coupled in trains of three."
+msgstr "Um veículo de metro ligeiro articulado de piso alto de 28 m sob catenária de 750 V, acoplado em composições de três."
+
+#. name of the asset core.vehicles-united-states/us-streetcar.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-streetcar/asset.toml
+msgid "Modern streetcar"
+msgstr "Elétrico moderno"
+
+#. description of the asset core.vehicles-united-states/us-streetcar.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-streetcar/asset.toml
+msgid "A 20 m three-section low-floor streetcar for downtown loops, 750 V."
+msgstr "Um elétrico de piso rebaixado de 20 m com três módulos para circuitos no centro da cidade, 750 V."
+
+#. name of the asset core.vehicles-united-states/us-subway-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-subway-car/asset.toml
+msgid "Subway car, United States"
+msgstr "Carruagem de metro, Estados Unidos"
+
+#. description of the asset core.vehicles-united-states/us-subway-car.
+#: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-subway-car/asset.toml
+msgid "One 18 m car of an eight-car subway train, 625 V from a third rail."
+msgstr "Uma carruagem de 18 m de um metro de oito carruagens, 625 V por terceiro carril."

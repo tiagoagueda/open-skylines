@@ -29,6 +29,11 @@ namespace OpenSkylines.Simulation.Traffic
                     continue; // turn pockets lie over the lane they widen out of: trips start and end on that one
                 }
 
+                if (Core.Roads.Lanes.StreetLiftLinks.IsLift(lane))
+                {
+                    continue; // a street lift's way is walked through, never started or ended on
+                }
+
                 var seen = new HashSet<(int, int)>();
                 Polyline path = lane.Path;
                 for (float d = 0f; ; d += Cell * 0.5f)
@@ -75,7 +80,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                     foreach (int id in lanes)
                     {
-                        if (!seen.Add(id) || !TrafficNetwork.Allows(m_Network.Lanes[id].Kind, mode))
+                        if (!seen.Add(id) || !TrafficNetwork.Allows(m_Network.Lanes[id], mode))
                         {
                             continue;
                         }
@@ -119,7 +124,7 @@ namespace OpenSkylines.Simulation.Traffic
                         foreach (int id in lanes)
                         {
                             Lane candidate = m_Network.Lanes[id];
-                            if (!TrafficNetwork.Allows(candidate.Kind, mode))
+                            if (!TrafficNetwork.Allows(candidate, mode))
                             {
                                 continue;
                             }

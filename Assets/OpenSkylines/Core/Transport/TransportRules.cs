@@ -57,7 +57,7 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Who owns public off-street car parks (network <c>parking</c>, part <c>off_street</c>).</summary>
         public TransportOwner ParkingOwner = TransportOwner.Municipal;
 
-        /// <summary>Who runs the buses, their depots and stops (network <c>transit</c>, part <c>bus</c>).</summary>
+        /// <summary>Who runs the buses, their depots and stops, and builds coach terminals (network <c>transit</c>, part <c>bus</c>).</summary>
         public TransportOwner BusOwner = TransportOwner.Municipal;
 
         /// <summary>Who runs the trams and builds their depots (network <c>rail</c>, part <c>tram</c>).</summary>
@@ -92,7 +92,7 @@ namespace OpenSkylines.Core.Transport
 
         public TransportOwner OwnerOf(TransportFacilityKind kind) => kind switch
         {
-            TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop => BusOwner,
+            TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop or TransportFacilityKind.CoachTerminal => BusOwner,
             TransportFacilityKind.TramDepot => TramOwner,
             TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation => RailOwner,
             _ => ParkingOwner,
@@ -101,7 +101,7 @@ namespace OpenSkylines.Core.Transport
         /// <summary>The ruleset's network and part for a kind, as in its <c>networks</c> table.</summary>
         public static (string network, string part) RulesetPart(TransportFacilityKind kind) => kind switch
         {
-            TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop => ("transit", "bus"),
+            TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop or TransportFacilityKind.CoachTerminal => ("transit", "bus"),
             TransportFacilityKind.TramDepot => ("rail", "tram"),
             TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation => ("rail", "commuter"),
             _ => ("parking", "off_street"),
@@ -150,7 +150,11 @@ namespace OpenSkylines.Core.Transport
         /// multi-storey bay, €30 000 an underground bay on the first level and
         /// 15 % more for each level below, €200 000 a bus bay in a depot,
         /// €1.5 million a tram bay (track, wires, the traction substation and
-        /// workshop share), €2 000 a stop pole and €12 000 a shelter; €1 an hour
+        /// workshop share), €2 000 a stop pole and €12 000 a shelter (€45 000
+        /// in a lay-by, the kerb built out round the bay), €600 000 a three-bay
+        /// bus interchange, €450 000 a lay-by terminus with a 450 kW bus charger,
+        /// a coach terminal €1.5 million and €50 000 for each
+        /// coach it keeps; €1 an hour
         /// in a municipal car park.
         /// </summary>
         public static TransportRules Default()
@@ -164,8 +168,15 @@ namespace OpenSkylines.Core.Transport
             r.SetCost("rail_depot", new TransportCost { PerBayCents = 400_000_000, UpkeepPerBayCents = 6_000_000 });
             r.SetCost("rail_station", new TransportCost { FixedCents = 250_000_000, UpkeepFixedCents = 4_000_000 });
             r.SetCost("rail_station_main", new TransportCost { FixedCents = 420_000_000, UpkeepFixedCents = 6_500_000 });
+            // Underground: the fit-out (platforms, systems, signalling); the box and its stair heads come on top (UndergroundStations.BuildCostCents).
+            r.SetCost("rail_station_underground", new TransportCost { FixedCents = 2_500_000_000, UpkeepFixedCents = 120_000_000 });
             r.SetCost("bus_stop", new TransportCost { FixedCents = 200_000, UpkeepFixedCents = 15_000 });
             r.SetCost("bus_shelter", new TransportCost { FixedCents = 1_200_000, UpkeepFixedCents = 60_000 });
+            r.SetCost("bus_layby", new TransportCost { FixedCents = 4_500_000, UpkeepFixedCents = 90_000 });
+            r.SetCost("bus_interchange", new TransportCost { FixedCents = 60_000_000, UpkeepFixedCents = 1_500_000 });
+            // A lay-by shelter with a 450 kW pantograph mast and its grid connection (#189).
+            r.SetCost("bus_charger", new TransportCost { FixedCents = 45_000_000, UpkeepFixedCents = 900_000 });
+            r.SetCost("coach_terminal", new TransportCost { FixedCents = 150_000_000, PerBayCents = 5_000_000, UpkeepFixedCents = 4_000_000, UpkeepPerBayCents = 200_000 });
             return r;
         }
     }

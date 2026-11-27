@@ -202,7 +202,9 @@ namespace OpenSkylines.Simulation.Underground
                 Lanes = math.max(1, lanes),
                 OneWay = section.IsOneWay,
                 LaneWidth = lanes > 0 ? width / lanes : 3.5f,
-                Clearance = RoadEngineering.MinClearance(section.Class),
+                // Trolleybus wires and tram contact wire hang from the roof: room for the wire and its hangers (#34).
+                Clearance = TunnelProfiles.WiredClearance(RoadEngineering.MinClearance(section.Class),
+                    (section.Overhead & OverheadWires.Trolleybus) != 0, (section.Overhead & OverheadWires.TramCatenary) != 0),
             };
         }
 
@@ -541,7 +543,16 @@ namespace OpenSkylines.Simulation.Underground
                     Volumes(owner, profile[k - 1], profile[k], design.Section, volumes);
                 }
 
-                ClashResolution clash = ClashCheck.Resolve(volumes, others, Surface, RoadEngineering.TunnelMinCover);
+                // A railway through a station box at its rails' level, between its platforms, is the
+                // station's own track (#16): laid later, or extended from track ending there.
+                List<UndergroundVolume> against = others;
+                if (IsRailway(section))
+                {
+                    against = others.FindAll(v => !(v.Kind == UndergroundKind.Station && v.Owner.Detail == UndergroundStations.BoxDetail
+                                                     && UndergroundStations.RunsThrough(v, route, section.HalfWidth)));
+                }
+
+                ClashResolution clash = ClashCheck.Resolve(volumes, against, Surface, RoadEngineering.TunnelMinCover);
                 if (!clash.Clear)
                 {
                     if (clash.CanRelocate)
@@ -554,7 +565,7 @@ namespace OpenSkylines.Simulation.Underground
                     }
                     else if (run.Problem == null)
                     {
-                        List<Clash> clashes = ClashCheck.Find(volumes, others);
+                        List<Clash> clashes = ClashCheck.Find(volumes, against);
                         foreach (Clash c in clashes)
                         {
                             if (c.Owner.Kind != UndergroundKind.UtilityLine)

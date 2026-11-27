@@ -7,7 +7,8 @@ points are marked **Open**. Issues: #392 to #401 (table at the end).
 ## Where things stand
 
 - The map's water is fixed for the whole game (`IWaterSource` in
-  `Core/Terrain/WaterSource.cs`: "it does not change in play"). Reservoirs
+  `Core/Terrain/WaterSource.cs`: "it does not change in play"); water that
+  changes in play goes in a layer over it (#392, built). Reservoirs
   imported from OpenStreetMap (`landuse=reservoir`, see
   [MAPS.md](../MAPS.md)) are lakes; the dam that holds them is not an object.
 - River flow is one figure a month for the whole map
@@ -42,6 +43,21 @@ several purposes at once, as most real ones do.
   shows as bare bank.
 - Not a fluid simulation. Moving flood water belongs to the flood simulation
   (#344), which can draw through the same layer.
+
+**Built (27 November 2026).** `Core/Terrain/PlayWater.cs`, reached as
+`TerrainMap.PlayWater`; how it works is in [MAPS.md](../MAPS.md), "Water
+that changes in play". The wet area at every level comes from one priority
+flood (each sample's fill level), so the level can move each step without
+working the area out again; the 0.25 m step only paces redrawing. What the
+later issues build on:
+
+| For | Use |
+| --- | --- |
+| #394 making a reservoir | `PlayWater.Add(WaterBodyKind.Reservoir, seed, extent, fullLevel, level, barrier)`: the wall's samples as the barrier, the crest or spillway sill as the full level; `Table.FullVolume` and `Table.AreaAt` for the preview; `SetBarrier` and `SetFullLevel` when the wall is redrawn or raised |
+| #395 the water account | Keep the volume; `SetVolume(id, m3)` sets the level; `Table.AreaAt(level)` for rain on and evaporation from the surface; `Table.Bottom` is dead storage's floor |
+| #396, #397, #398 intakes and outlets | `TerrainMap.WaterSurfaceAt` and `WaterDepthAt` at the intake; `WaterBody.Level` for the head |
+| #399 what is drowned | `FillLevelAt(i, j, out owner)` below `FullLevel`; `BankSample` shows what lies bare when the level is low |
+| #401 floods, dam break | `WaterBodyKind.Flood` bodies through the same layer; `Remove` empties a reservoir |
 
 ## Rivers carry real flow (#393)
 

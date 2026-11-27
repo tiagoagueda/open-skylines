@@ -14,13 +14,22 @@ namespace OpenSkylines.Simulation.Transport
     /// version 3 each line's own timetable, period by period; version 4 each
     /// line's colour (older lines load with none, so they keep their number's);
     /// version 5 the player's fares and fare zones (<see cref="FareState"/>;
-    /// older games load with the ruleset's fares and no zones).
+    /// older games load with the ruleset's fares and no zones); version 6 where
+    /// a coach line leaves the map and how far it goes (<see cref="BusLine.OutsideAt"/>,
+    /// <see cref="BusLine.OutsideKm"/>; older lines stay in town); version 7 the
+    /// fleet, every operator's vehicles (<see cref="Core.Transit.TransitFleet"/>,
+    /// issue #188; an older game's lines get their vehicles handed over new,
+    /// free, on loading); version 8 each line's mixed fleet, the other vehicle
+    /// types it runs and how many (<see cref="BusLineVehicleMix"/>, issue #190;
+    /// older lines run their own type only); version 9 each fleet vehicle's
+    /// battery charge and the batteries' clock (<see cref="Core.Transit.TransitFleet.Format"/> 2,
+    /// issue #189; older games load every battery full).
     /// </summary>
     [SaveSection]
     public sealed class TransportSaveSection : SaveSection
     {
         public override string Id => "transport.facilities";
-        public override int Version => 5;
+        public override int Version => 9;
 
         /// <summary>After the roads and utilities they stand beside.</summary>
         public override int Order => 160;
@@ -66,6 +75,9 @@ namespace OpenSkylines.Simulation.Transport
                 w.Out.Write(line.PeakMinutes);
                 w.Out.Write(line.OffPeakMinutes);
                 w.Out.Write(line.Colour);
+                w.Out.Write(line.OutsideAt.x);
+                w.Out.Write(line.OutsideAt.y);
+                w.Out.Write(line.OutsideKm);
                 if (em.HasBuffer<BusLinePeriod>(e))
                 {
                     DynamicBuffer<BusLinePeriod> periods = em.GetBuffer<BusLinePeriod>(e, true);
@@ -90,9 +102,23 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     w.WriteEntity(s.Stop);
                 }
+
+                // Version 8: the mixed fleet (issue #190).
+                List<(string type, int count)> mix = TransportEditor.MixOf(em, e);
+                w.Out.Write(mix.Count);
+                foreach ((string type, int count) in mix)
+                {
+                    w.Out.Write(type);
+                    w.Out.Write(count);
+                }
             }
 
             WriteFares(w, em);
+
+            // Version 7: the fleet (issue #188).
+            TransportSystem transport = TransportSystem.Of(em.World);
+            w.Out.Write(transport != null);
+            transport?.WriteFleet(w.Out);
         }
 
         static void WriteFares(SaveWriter w, EntityManager em)
@@ -186,6 +212,12 @@ namespace OpenSkylines.Simulation.Transport
                     line.Colour = r.In.ReadInt32();
                 }
 
+                if (r.Version >= 6)
+                {
+                    line.OutsideAt = new Unity.Mathematics.float2(r.In.ReadSingle(), r.In.ReadSingle());
+                    line.OutsideKm = r.In.ReadUInt16();
+                }
+
                 em.AddComponentData(e, line);
                 if (r.Version >= 3)
                 {
@@ -213,6 +245,19 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     stops.Add(new BusLineStop { Stop = r.ReadEntity() });
                 }
+
+                if (r.Version >= 8)
+                {
+                    int mixCount = r.In.ReadInt32();
+                    if (mixCount > 0)
+                    {
+                        DynamicBuffer<BusLineVehicleMix> mix = em.AddBuffer<BusLineVehicleMix>(e);
+                        for (int m = 0; m < mixCount; m++)
+                        {
+                            mix.Add(new BusLineVehicleMix { VehicleType = new FixedString32Bytes(r.In.ReadString()), Count = r.In.ReadInt32() });
+                        }
+                    }
+                }
             }
 
             // The networks singleton outlives loads: drop the fares of the game before.
@@ -221,12 +266,32 @@ namespace OpenSkylines.Simulation.Transport
             {
                 ReadFares(r);
             }
+
+            // The fleet; a game saved before fleets hands its lines' vehicles over, new, at no cost.
+            TransportSystem transport = TransportSystem.Of(em.World);
+            if (r.Version >= 7 && r.In.ReadBoolean())
+            {
+                int format = r.Version >= 9 ? 2 : 1;
+                if (transport != null)
+                {
+                    transport.ReadFleet(r.In, format);
+                }
+                else
+                {
+                    new Core.Transit.TransitFleet().Read(r.In, format);
+                }
+            }
+            else
+            {
+                transport?.ReadFleet(null);
+            }
         }
 
         public override void ReadMissing(SaveReader r)
         {
             TransportEditor.GetOrCreateNetworks(r.EntityManager);
             FareState.Clear(r.EntityManager);
+            TransportSystem.Of(r.EntityManager.World)?.ReadFleet(null);
         }
     }
 }

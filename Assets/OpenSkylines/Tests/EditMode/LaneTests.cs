@@ -120,6 +120,70 @@ namespace OpenSkylines.Tests
             Assert.That(street.Lanes[0].Surface, Is.EqualTo(Surface.Calcada));
             Assert.That(street.Lanes[1].Surface, Is.EqualTo(Surface.Asphalt));
         }
+
+        // ---- The lane editor's edits (issue #159)
+
+        [Test]
+        public void AddedLanesRunWithTheTrafficBesideThem()
+        {
+            CrossSection street = RoadPresets.Get(RoadPresets.LocalStreet); // S D< D> S
+            CrossSection left = street.InsertLane(1, LaneType.Biking);
+            Assert.That(left.Lanes[1].Type, Is.EqualTo(LaneType.Biking));
+            Assert.That(left.Lanes[1].Direction, Is.EqualTo(LaneDirection.Backward));
+            CrossSection right = street.InsertLane(3, LaneType.Driving);
+            Assert.That(right.Lanes[3].Direction, Is.EqualTo(LaneDirection.Forward));
+            Assert.That(right.Lanes[3].Width, Is.EqualTo(LaneType.Driving.DefaultWidth()));
+            Assert.That(street.InsertLane(4, LaneType.Planting).Lanes[4].Direction, Is.EqualTo(LaneDirection.Both));
+            Assert.That(right.Validate(), Is.Empty);
+            Assert.That(street.Lanes.Count, Is.EqualTo(4), "the input is left alone");
+        }
+
+        [Test]
+        public void RetypingAStripGivesItTheNewKindsWidthSurfaceAndDirection()
+        {
+            CrossSection street = RoadPresets.Get(RoadPresets.LocalStreet);
+            CrossSection bus = street.SetLaneType(2, LaneType.Bus).SetTurns(2, TurnMask.Straight);
+            Assert.That(bus.Lanes[2].Direction, Is.EqualTo(LaneDirection.Forward));
+            CrossSection walk = bus.SetLaneType(2, LaneType.Sidewalk);
+            Assert.That(walk.Lanes[2].Direction, Is.EqualTo(LaneDirection.Both));
+            Assert.That(walk.Lanes[2].Turns, Is.EqualTo(TurnMask.None));
+            Assert.That(walk.Lanes[2].Width, Is.EqualTo(LaneType.Sidewalk.DefaultWidth()));
+
+            CrossSection verge = street.SetLaneType(0, LaneType.Planting);
+            Assert.That(verge.Lanes[0].Surface, Is.EqualTo(Surface.Grass));
+            CrossSection drive = verge.SetLaneType(0, LaneType.Driving);
+            Assert.That(drive.Lanes[0].Surface, Is.EqualTo(Surface.Asphalt), "no driving on grass");
+            Assert.That(drive.Lanes[0].Direction, Is.EqualTo(LaneDirection.Backward), "with the traffic on its side");
+            Assert.That(drive.Validate(), Is.Empty);
+        }
+
+        [Test]
+        public void LanesMoveAndTurnMarkingsToggle()
+        {
+            CrossSection street = RoadPresets.Get(RoadPresets.LocalStreet);
+            CrossSection moved = street.MoveLane(0, 1);
+            Assert.That(moved.Lanes[0].Type, Is.EqualTo(LaneType.Driving));
+            Assert.That(moved.Lanes[1].Type, Is.EqualTo(LaneType.Sidewalk));
+            Assert.That(street.MoveLane(0, -1).ToString(), Is.EqualTo(street.ToString()), "nothing past the edge");
+            CrossSection marked = street.ToggleTurn(2, TurnMask.Left).ToggleTurn(2, TurnMask.Straight);
+            Assert.That(marked.Lanes[2].Turns, Is.EqualTo(TurnMask.Left | TurnMask.Straight));
+            Assert.That(marked.ToggleTurn(2, TurnMask.Left).Lanes[2].Turns, Is.EqualTo(TurnMask.Straight));
+        }
+
+        [Test]
+        public void TidyingTakesDownWiresWithNothingUnderThemAndPullsLinesInside()
+        {
+            CrossSection tram = RoadPresets.Get(RoadPresets.LocalStreet).WithTramTracks(true).WithModule(UtilityKind.Water, true);
+            int track = tram.Lanes.FindIndex(l => l.Type == LaneType.LightRail);
+            CrossSection lessTrack = tram.RemoveLane(track);
+            lessTrack = lessTrack.RemoveLane(lessTrack.Lanes.FindIndex(l => l.Type == LaneType.LightRail));
+            Assert.That(lessTrack.Validate(), Is.Not.Empty, "tram wires with no track");
+            CrossSection tidy = lessTrack.Tidy();
+            Assert.That(tidy.Overhead & OverheadWires.TramCatenary, Is.EqualTo(OverheadWires.None));
+
+            CrossSection narrow = tidy.RemoveLane(tidy.Lanes.Count - 1).RemoveLane(0);
+            Assert.That(narrow.Tidy().Validate(), Is.Empty);
+        }
     }
 
     public class IntersectionGeometryTests

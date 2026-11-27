@@ -236,6 +236,10 @@ namespace OpenSkylines.Core.Roads.Lanes
         public int AmberMs;
         public int AllRedMs;
 
+        /// <summary>Shortest and longest green under actuated or adaptive control, in milliseconds (issue #162).</summary>
+        public int MinGreenMs;
+        public int MaxGreenMs;
+
         public readonly int TotalMs => GreenMs + AmberMs + AllRedMs;
     }
 
@@ -257,6 +261,12 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Signal cycle offset, so neighbouring signals do not all switch together.</summary>
         public int SignalOffsetMs;
 
+        /// <summary>Fixed-time, actuated or adaptive signals (issue #162).</summary>
+        public OpenSkylines.Core.Traffic.SignalMode SignalMode;
+
+        /// <summary>True when the stages are the player's (<see cref="JunctionInput.Stages"/>), not the game's.</summary>
+        public bool PlayerStages;
+
         /// <summary>Toll each vehicle pays here, in cents (toll barriers and gantries).</summary>
         public int TollCents;
 
@@ -265,5 +275,11 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         /// <summary>True when the player chose the control rather than the game.</summary>
         public bool PlayerControl;
+
+        /// <summary>True when the player's lane rules (<see cref="JunctionInput.LaneRules"/>, issue #160) shaped its vehicle turns.</summary>
+        public bool PlayerLanes;
+
+        /// <summary>The worst problem of the player's lane rules here; the rules are not used when it is fatal (<see cref="LaneConnections.IsFatal"/>).</summary>
+        public LaneConnectionProblem LaneProblem;
     }
 }

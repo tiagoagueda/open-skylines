@@ -206,7 +206,16 @@ namespace OpenSkylines.Presentation.Roads
                 bool elevated = s.Vertical.Elevates();
                 CrossSection section = SegmentCrossSection.Read(em, entities[i]);
                 List<RoadBridgeSpan> bridges = elevated ? RoadNetworkEditor.BridgeSpans(em, entities[i]) : null;
-                m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, section, deck: elevated, piers: bridges == null || bridges.Count == 0);
+                if (!elevated && RoundaboutDesign.IsRing(section))
+                {
+                    // A roundabout's ring: its wedge of the island, and spiral markings where a road leaves at its end.
+                    bool roadAtEnd = em.HasBuffer<NodeSegment>(s.End) && em.GetBuffer<NodeSegment>(s.End, isReadOnly: true).Length > 2;
+                    m_Builder.AddRingSegment(s.TrimmedCurve, trimmedLength, s.Curve, section, roadAtEnd);
+                }
+                else
+                {
+                    m_Builder.AddSegment(s.TrimmedCurve, trimmedLength, section, deck: elevated, piers: bridges == null || bridges.Count == 0);
+                }
                 if (bridges != null && bridges.Count > 0)
                 {
                     var path = new BridgePath(RoadGrading.CurveProfile(s.Curve));
@@ -216,7 +225,24 @@ namespace OpenSkylines.Presentation.Roads
                         spans.Add(new BridgeSpan(path.AlongAt(b.T0), path.AlongAt(b.T1), b.Type, b.Above != 0));
                     }
 
-                    m_Builder.AddBridges(path, spans, section.HalfWidth);
+                    if (RoadNetworkEditor.IsCarriedDeck(em, entities[i], out SharedStructure share))
+                    {
+                        // A deck carried by another structure (#34): the structure's towers, cables and arches are drawn
+                        // once, with it. Beside it, only piers widened under it and a barrier; on another level, the truss
+                        // between the decks (the structure's piers carry both).
+                        if (share.Level == StructureLevel.Beside)
+                        {
+                            var plain = new List<BridgeSpan>(spans.Count);
+                            foreach (BridgeSpan b in spans) plain.Add(new BridgeSpan(b.From, b.To, BridgeType.Viaduct));
+                            m_Builder.AddBridges(path, plain, section.HalfWidth);
+                        }
+
+                        m_Builder.AddSharedDeck(path, spans, section.HalfWidth, share.Level, share.Offset, SegmentCrossSection.HalfWidth(em, share.Host));
+                    }
+                    else
+                    {
+                        m_Builder.AddBridges(path, spans, section.HalfWidth);
+                    }
                 }
 
                 m_Builder.ToMesh(view.Mesh);

@@ -283,6 +283,35 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void PlayTimeWaterWinsOverTheMapsWater()
+        {
+            // Issue #392: a basin over dry ground, then over the sea.
+            var dry = new TerrainMap(MapDefinition.Create(2048f, 2048f, 8f), new FlatHeightSource(5f));
+            var redraws = new List<float4>();
+            dry.WaterChanged += redraws.Add;
+            uint revision = dry.WaterRevision;
+            WaterBody basin = dry.PlayWater.Add(WaterBodyKind.Basin, 128, 128, 120, 120, 136, 136, fullLevel: 8f, level: 6f);
+            Assert.That(dry.WaterSurfaceAt(float2.zero), Is.EqualTo(6f));
+            Assert.That(dry.WaterSample(0, 128, 128), Is.EqualTo(6f));
+            Assert.That(dry.IsWater(float2.zero), Is.True);
+            Assert.That(dry.WaterDepthAt(float2.zero), Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(dry.IsWater(new float2(200f, 0f)), Is.False, "outside its extent");
+            Assert.That(redraws.Count, Is.EqualTo(1));
+            Assert.That(dry.WaterRevision, Is.Not.EqualTo(revision));
+
+            dry.PlayWater.SetLevel(basin.Id, 4f);
+            Assert.That(dry.IsWater(float2.zero), Is.False, "drawn down to the bottom");
+            Assert.That(dry.BankSample(0, 128, 128), Is.GreaterThan(0f), "bare bank where it was");
+
+            var sea = new TerrainMap(MapDefinition.Create(2048f, 2048f, 8f), new FlatHeightSource(-3f));
+            sea.PlayWater.Add(WaterBodyKind.Flood, 128, 128, 120, 120, 136, 136, 2f, 1.5f);
+            Assert.That(sea.WaterSurfaceAt(float2.zero), Is.EqualTo(1.5f), "the play-time level wins");
+            Assert.That(sea.FixedWaterSample(0, 128, 128), Is.EqualTo(0f), "the map's water is still there under it");
+            Assert.That(sea.WaterSurfaceAt(new float2(400f, 0f)), Is.EqualTo(0f));
+            Assert.That(sea.BankSample(0, 128, 128), Is.EqualTo(0f));
+        }
+
+        [Test]
         public void ImportedWaterIsSavedAndLoaded()
         {
             string folder = Path.Combine(Path.GetTempPath(), "os_watermap_" + Guid.NewGuid().ToString("N"));

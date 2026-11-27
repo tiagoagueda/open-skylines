@@ -90,6 +90,8 @@ namespace OpenSkylines.Core.Utilities
         RiverFlow,
         /// <summary>A lake's level: it stores the winter's water, so it swings far less than a river (see <see cref="UtilityCatalog.SeasonalPermille"/>).</summary>
         LakeLevel,
+        /// <summary>A wind turbine: follows the wind at its hub, its site's exposure and the wakes of the turbines upwind (see <see cref="WindFarms"/>, issue #43).</summary>
+        Wind,
     }
 
     /// <summary>Where a facility may stand.</summary>
@@ -106,6 +108,8 @@ namespace OpenSkylines.Core.Utilities
         River,
         /// <summary>Within reach of a lake or reservoir (fresh, still water away from any river's course).</summary>
         Lake,
+        /// <summary>Standing in the sea itself, on the sea bed no deeper than <see cref="FacilityType.MaxWaterDepthM"/> (offshore wind turbines).</summary>
+        OpenSea,
     }
 
     /// <summary>A kind of power line, cable or water pipe the player can lay.</summary>
@@ -213,6 +217,22 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Transmitter: a small cell (4G and 5G only, a few hundred metres) rather than a macro mast.</summary>
         public bool SmallCell;
+
+        /// <summary>
+        /// Solar power plant built by drawing its site (issue #42, <see cref="SolarFarm"/>):
+        /// this is its service building with the transformer; its panels and
+        /// output come from the drawn site's layout, not <see cref="Capacity"/>.
+        /// </summary>
+        public bool SolarSite;
+
+        /// <summary>Wind turbines: height of the hub above its foundation (the ground, or the sea's surface offshore), metres.</summary>
+        public float HubHeightM;
+
+        /// <summary>Wind turbines: diameter of the rotor, metres; sets the spacing and the wakes (see <see cref="WindFarms"/>).</summary>
+        public float RotorDiameterM;
+
+        /// <summary>Offshore wind turbines: deepest water its foundation stands in, metres.</summary>
+        public float MaxWaterDepthM;
     }
 
     /// <summary>
@@ -255,6 +275,8 @@ namespace OpenSkylines.Core.Utilities
                 Power("power.mv_overhead", Translations.Mark("Medium-voltage overhead line, 15 kV"), UtilityLayer.PowerMediumVoltage, 150, 8_000_000, true, 4_500_000),
                 Power("power.hv_overhead", Translations.Mark("High-voltage overhead line, 60 kV"), UtilityLayer.PowerHighVoltage, 600, 60_000_000, true, 20_000_000),
                 Power("power.hv_cable", Translations.Mark("High-voltage cable, 60 kV"), UtilityLayer.PowerHighVoltage, 600, 50_000_000, false, 90_000_000),
+                // A wind farm's array cable (issue #43): buried on land, laid on the sea bed offshore, joining the turbines to the farm's substation only.
+                WindArray(),
             };
 
             foreach (int mm in new[] { 100, 150, 200, 300 })
@@ -324,10 +346,26 @@ namespace OpenSkylines.Core.Utilities
                     Role = FacilityRole.Transformer, Rating = 150, LowRating = 4, Capacity = 630_000, Size = 4, CostCents = 3_500_000 },
                 new FacilityType { Id = "power.solar", Name = Translations.Mark("Solar farm, 5 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 150, Capacity = 5_000_000, Output = OutputProfile.Solar, Size = 320, CostCents = 400_000_000 },
+                // Drawn solar plants (issue #42): the player draws the site, the game lays out the panels (SolarFarm).
+                // This is the service building with the 15 kV transformer; the panels are paid for on top.
+                new FacilityType { Id = SolarFarm.FacilityTypeId, Name = Translations.Mark("Solar power plant"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 150, Capacity = 0, Output = OutputProfile.Solar, Size = 16, CostCents = SolarFarm.ServiceCostCents, SolarSite = true },
                 new FacilityType { Id = "power.waste_to_energy", Name = Translations.Mark("Waste-to-energy plant, 10 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 150, Capacity = 10_000_000, Size = 120, CostCents = 9_000_000_000 },
                 new FacilityType { Id = "power.small_hydro", Name = Translations.Mark("Small hydro plant, 2 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 150, Capacity = 2_000_000, Output = OutputProfile.RiverFlow, Site = SiteRequirement.FreshWater, Size = 30, CostCents = 600_000_000 },
+                // Wind farms (issue #43): turbines placed one by one, joined by array cables to the farm's substation (see WindFarms).
+                // Size is the rotor's span across, so the site keeps the blades clear of anything else.
+                new FacilityType { Id = "power.wind_turbine", Name = Translations.Mark("Wind turbine, 3 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = WindFarms.ArrayRating, Capacity = 3_000_000, Output = OutputProfile.Wind,
+                    HubHeightM = 80, RotorDiameterM = 100, Size = 86.8f, CostCents = 360_000_000 },
+                new FacilityType { Id = "power.wind_turbine_offshore", Name = Translations.Mark("Offshore wind turbine, 8 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = WindFarms.ArrayRating, Capacity = 8_000_000, Output = OutputProfile.Wind, Site = SiteRequirement.OpenSea,
+                    HubHeightM = 110, RotorDiameterM = 164, MaxWaterDepthM = 50, Size = 142.2f, CostCents = 2_400_000_000 },
+                new FacilityType { Id = "power.wind_substation", Name = Translations.Mark("Wind farm substation, 30/60 kV, 60 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Transformer, Rating = 600, LowRating = WindFarms.ArrayRating, Capacity = 60_000_000, Size = 40, CostCents = 450_000_000 },
+                new FacilityType { Id = "power.wind_substation_mv", Name = Translations.Mark("Wind farm substation, 30/15 kV, 20 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Transformer, Rating = 150, LowRating = WindFarms.ArrayRating, Capacity = 20_000_000, Size = 25, CostCents = 180_000_000 },
 
                 new FacilityType { Id = "water.bulk_connection", Name = Translations.Mark("Bulk water connection"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterBulk,
                     Role = FacilityRole.OutsideConnection, Capacity = 300_000, HeadAboveGroundMm = 50_000, Size = 10 },
@@ -403,6 +441,14 @@ namespace OpenSkylines.Core.Utilities
 
         static LineType Power(string id, string name, UtilityLayer layer, ushort rating, long watts, bool overhead, long centsPerKm) =>
             new LineType { Id = id, Name = name, Kind = UtilityKind.Power, Layer = layer, Rating = rating, Capacity = watts, Overhead = overhead, CostCentsPerKm = centsPerKm };
+
+        /// <summary>The 30 kV array cable of a wind farm: about €300k/km in a trench (more on the sea bed, not modelled), nothing taps it on the way.</summary>
+        static LineType WindArray()
+        {
+            LineType l = Power(WindFarms.ArrayCableId, Translations.Mark("Wind farm array cable, 30 kV"), UtilityLayer.PowerGeneration, WindFarms.ArrayRating, 40_000_000, false, 30_000_000);
+            l.ServiceConnections = false;
+            return l;
+        }
 
         static LineType Pipe(int mm, UtilityLayer layer, bool service) => new LineType
         {

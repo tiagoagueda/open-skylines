@@ -160,6 +160,8 @@ namespace OpenSkylines.Presentation.Utilities
             "power.solar" => 2.5f,
             "power.waste_to_energy" => 30f,
             "power.small_hydro" => 10f,
+            "power.wind_substation" => 8f,
+            "power.wind_substation_mv" => 6f,
             "water.tower" => 35f,
             "water.reservoir" => 6f,
             "water.desalination" => 14f,
@@ -175,7 +177,7 @@ namespace OpenSkylines.Presentation.Utilities
             "storm.outfall" => 1.5f,
             "storm.basin" => 0.5f,
             "storm.pump" => 6f,
-            _ => type.Role == FacilityRole.Consumer ? 3f * math.max(1, type.Floors) : 4f,
+            _ => type.Role == FacilityRole.Consumer ? 3f * math.max(1, type.Floors) : type.HubHeightM > 0f ? type.HubHeightM : 4f,
         };
 
         void Rebuild(EntityManager em)
@@ -236,11 +238,18 @@ namespace OpenSkylines.Presentation.Utilities
                     if (!overlay && type.Role != FacilityRole.Consumer && ModelOf(type) is CatalogAsset model)
                     {
                         float3 at = f.Position;
-                        m_Models.Add((model.Key, new Vector3(at.x, MapSession.GroundHeight(at.x, at.z), at.z), math.degrees(f.Yaw)));
+                        float baseY = MapSession.GroundHeight(at.x, at.z);
+                        // An offshore turbine's model starts at the sea's surface, its foundation below it (issue #43).
+                        if (WindFarms.IsOffshore(type) && MapSession.HasMap && MapSession.Current.IsWater(at.xz))
+                        {
+                            baseY = math.max(baseY, MapSession.Current.WaterSurfaceAt(at.xz));
+                        }
+
+                        m_Models.Add((model.Key, new Vector3(at.x, baseY, at.z), math.degrees(f.Yaw)));
                         continue;
                     }
 
-                    float side = type.Role == FacilityRole.Consumer ? type.Size * 0.8f : type.Size;
+                    float side = type.Role == FacilityRole.Consumer ? type.Size * 0.8f : WindFarms.IsTurbine(type) ? 6f : type.Size;   // a turbine: its tower, not its rotor's sweep
                     m_Builder.AddBox(bucket, f.Position, f.Yaw, new float3(side, FacilityHeight(type), side));
 
                     if (overlay && Overlay != UtilityOverlay.Groundwater && Overlay != UtilityOverlay.Unconnected && em.HasComponent<UtilityService>(entities[i]))

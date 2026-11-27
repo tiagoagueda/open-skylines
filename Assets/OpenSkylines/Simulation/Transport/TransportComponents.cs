@@ -90,6 +90,19 @@ namespace OpenSkylines.Simulation.Transport
         /// </summary>
         public int Colour;
 
+        /// <summary>
+        /// Lines that leave the map: coaches by a road (issue #185), commuter,
+        /// intercity and high-speed trains by a railway (#211). Where on the map
+        /// edge (the road or railway end nearest it, within <see cref="CoachLinks.SnapMetres"/>)
+        /// and how many km beyond it the town at the other end is. 0 km: the
+        /// line stays in town. See <see cref="OutsideLinks"/>.
+        /// </summary>
+        public float2 OutsideAt;
+        public ushort OutsideKm;
+
+        /// <summary>Whether the line runs out of the map through an external connection.</summary>
+        public readonly bool LeavesMap => OutsideKm > 0;
+
         /// <summary>The line's colour on the map and in the lines panel, 0xRRGGBB.</summary>
         public readonly int ColourRgb => LineColours.Of(Colour, Number);
 
@@ -209,5 +222,35 @@ namespace OpenSkylines.Simulation.Transport
     public struct BusLineStop : IBufferElementData
     {
         public Entity Stop;
+    }
+
+    /// <summary>
+    /// A mixed fleet (issue #190): the other vehicle types a <see cref="BusLine"/>
+    /// runs besides its own (<see cref="BusLine.VehicleType"/>) and how many of
+    /// each, in order; its own type runs the rest of <see cref="BusLine.Buses"/>
+    /// (<see cref="Core.Transit.FleetMix.Split"/>). None: all of its own type.
+    /// </summary>
+    [InternalBufferCapacity(0)]
+    public struct BusLineVehicleMix : IBufferElementData
+    {
+        public FixedString32Bytes VehicleType;
+        public int Count;
+
+        /// <summary>A line's mix as the fleet takes it, or null when it has none.</summary>
+        public static Core.Transit.FleetShare[] ToShares(DynamicBuffer<BusLineVehicleMix> mix)
+        {
+            if (mix.Length == 0)
+            {
+                return null;
+            }
+
+            var shares = new Core.Transit.FleetShare[mix.Length];
+            for (int i = 0; i < mix.Length; i++)
+            {
+                shares[i] = new Core.Transit.FleetShare(mix[i].VehicleType.ToString(), mix[i].Count);
+            }
+
+            return shares;
+        }
     }
 }

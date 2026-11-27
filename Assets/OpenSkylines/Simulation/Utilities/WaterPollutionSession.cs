@@ -17,6 +17,7 @@ namespace OpenSkylines.Simulation.Utilities
     {
         static SurfaceWaterPollution s_Model;
         static TerrainMap s_Map;
+        static uint s_WaterRevision;
 
         /// <summary>The model over the open map; null without a map.</summary>
         public static SurfaceWaterPollution Current
@@ -32,6 +33,13 @@ namespace OpenSkylines.Simulation.Utilities
                 {
                     s_Map = map;
                     s_Model = new SurfaceWaterPollution(layer, (x, z) => map.WaterSurfaceAt(new float2(x, z)));
+                    s_WaterRevision = map.WaterRevision;
+                }
+                else if (s_WaterRevision != map.WaterRevision)
+                {
+                    // Play-time water rose or fell (issue #392): read where the water is again.
+                    s_WaterRevision = map.WaterRevision;
+                    s_Model.ForgetWater();
                 }
 
                 return s_Model;
@@ -64,6 +72,7 @@ namespace OpenSkylines.Simulation.Utilities
         {
             s_Model = null;
             s_Map = null;
+            s_WaterRevision = 0;
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

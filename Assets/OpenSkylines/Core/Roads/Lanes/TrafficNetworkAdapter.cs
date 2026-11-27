@@ -43,8 +43,10 @@ namespace OpenSkylines.Core.Roads.Lanes
         public const ulong ReverseKeyBit = 1UL << 62;
 
         /// <param name="turnOnRed">The ruleset's <c>turn_on_red</c>; the near side follows the lanes' traffic side.</param>
+        /// <param name="lifts">Street lifts to join to the walking network (<see cref="StreetLiftLinks"/>), or null.</param>
         public static Result Build(LaneNetwork lanes, PriorityRule priority = PriorityRule.YieldToRight, bool pedestriansFirstAtCrossings = true,
-            bool roundaboutEntriesGiveWay = true, TurnOnRedRule turnOnRed = TurnOnRedRule.Never)
+            bool roundaboutEntriesGiveWay = true, TurnOnRedRule turnOnRed = TurnOnRedRule.Never,
+            IReadOnlyList<Transit.StreetLiftSpan> lifts = null)
         {
             var builder = new TrafficNetworkBuilder
             {
@@ -108,6 +110,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                 if (kind == LaneKind.Parking)
                 {
                     builder.SetKerbParking(trafficLane[i], lane.Kerb);
+                }
+
+                // Cyclists keep off lanes the road's rules close to them (a motorway's carriageway, BikeRules).
+                if (kind == LaneKind.Driving && (lane.Allowed & VehicleMask.Bike) == 0)
+                {
+                    builder.SetNoBikes(trafficLane[i]);
                 }
 
                 // Lorries and buses keep to the road class's lower limit for them, slowed by the surface like the rest.
@@ -184,6 +192,16 @@ namespace OpenSkylines.Core.Roads.Lanes
                     _ => builder.AddTurn(from, to, path, KindOf(turn.Type)),
                 };
 
+                // A turn banned for some vehicles only (issue #161) is closed to them.
+                if (!turn.Type.IsPedestrian())
+                {
+                    VehicleClasses closed = ClassesOf(lanes.Lanes[turn.From].Allowed & lanes.Lanes[turn.To].Allowed & ~turn.Allowed);
+                    if (closed != VehicleClasses.None)
+                    {
+                        builder.SetTurnClosedTo(trafficTurn[t], closed);
+                    }
+                }
+
                 // Until vehicles change lanes, those for a turn pocket take it from the junction before,
                 // by the same way in as the lane it widens out of, and give way as that lane does.
                 if (!turn.Type.IsPedestrian() && pocketOf[turn.To] >= 0)
@@ -191,6 +209,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                     pocketTwin[t] = builder.AddTurn(from, trafficLane[pocketOf[turn.To]], path, KindOf(turn.Type));
                 }
             }
+
+            // Street lifts last, so the roads' lanes and turns keep their numbers.
+            StreetLiftLinks.Add(builder, lanes, trafficLane, lifts);
 
             TrafficNetwork network = builder.Build();
 
@@ -272,12 +293,16 @@ namespace OpenSkylines.Core.Roads.Lanes
                         AmberTicks = Ticks(LaneNetworkBuilder.AmberMs),
                         AllRedTicks = Ticks(LaneNetworkBuilder.AllRedMs),
                         OffsetTicks = Ticks(junction.SignalOffsetMs),
+                        Mode = junction.SignalMode, // issue #162
                     };
 
                     for (int s = 0; s < junction.StageCount; s++)
                     {
                         Lanes.SignalStage stage = lanes.Stages[junction.StageStart + s];
-                        var trafficStage = new TrafficSignalStage { GreenTicks = Ticks(stage.GreenMs) };
+                        var trafficStage = new TrafficSignalStage
+                        {
+                            GreenTicks = Ticks(stage.GreenMs), MinGreenTicks = Ticks(stage.MinGreenMs), MaxGreenTicks = Ticks(stage.MaxGreenMs),
+                        };
                         for (int t = junction.TurnStart; t < junction.TurnStart + junction.TurnCount; t++)
                         {
                             NetTurn turn = lanes.Turns[t];
@@ -400,6 +425,17 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
 
             return new Polyline(points);
+        }
+
+        /// <summary>The traffic network's vehicle classes in a lane mask (taxis route as cars, so only cars count for them).</summary>
+        public static VehicleClasses ClassesOf(VehicleMask mask)
+        {
+            var classes = VehicleClasses.None;
+            if ((mask & VehicleMask.Car) != 0) classes |= VehicleClasses.Car;
+            if ((mask & VehicleMask.Lorry) != 0) classes |= VehicleClasses.Lorry;
+            if ((mask & VehicleMask.Bus) != 0) classes |= VehicleClasses.Bus;
+            if ((mask & VehicleMask.Bike) != 0) classes |= VehicleClasses.Bike;
+            return classes;
         }
     }
 }

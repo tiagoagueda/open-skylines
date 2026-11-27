@@ -53,9 +53,10 @@ namespace OpenSkylines.Simulation.Traffic
     /// Water on a street slows it, and closes it to whoever cannot wade that
     /// deep (<see cref="TrafficNetwork.IsFloodedFor"/>).
     /// Ties are broken by state number, so the same query always gives the same
-    /// route. A hierarchical layer for 200 km maps comes later.
+    /// route. On large maps, long trips cross whole cells of the map in one step
+    /// (Pathfinder.Hierarchy.cs, <see cref="RouteOverlay"/>).
     /// </summary>
-    public sealed class Pathfinder
+    public sealed partial class Pathfinder
     {
         const float LeftTurnPenalty = 3f;
         const float UTurnPenalty = 20f;
@@ -80,6 +81,9 @@ namespace OpenSkylines.Simulation.Traffic
         readonly MinHeap<float, int> m_Open = new();
         int m_Search;
         Func<Lane, bool> m_LaneOk;
+
+        /// <summary>The searching vehicle's class, for turns closed to some (<see cref="Turn.ClosedTo"/>).</summary>
+        VehicleClasses m_Class;
 
         public Pathfinder(TrafficNetwork network)
         {
@@ -115,13 +119,16 @@ namespace OpenSkylines.Simulation.Traffic
         /// along <paramref name="endLane"/> (both from the lane's start), or null.
         /// <paramref name="laneOk"/>, when given, narrows the lanes it may use
         /// further: under the wire, track of the right gauge, slopes it climbs.
+        /// <paramref name="vehicle"/> is the kind of vehicle, for turns banned to some
+        /// (<see cref="Turn.ClosedTo"/>, issue #161); none for the mode's usual one (a lorry
+        /// drives as a car: pass <see cref="VehicleClasses.Lorry"/>, <see cref="AgentProfile.ClassFor"/>).
         /// </summary>
         public Route Find(TravelMode mode, float speed, int startLane, float startDist, int endLane, float endDist,
-            ICollection<int> bannedTurns = null, Func<Lane, bool> laneOk = null)
+            ICollection<int> bannedTurns = null, Func<Lane, bool> laneOk = null, VehicleClasses vehicle = VehicleClasses.None)
         {
             Lane start = m_Network.Lanes[startLane];
             Lane end = m_Network.Lanes[endLane];
-            if (!TrafficNetwork.Allows(start.Kind, mode) || !TrafficNetwork.Allows(end.Kind, mode))
+            if (!TrafficNetwork.Allows(start, mode) || !TrafficNetwork.Allows(end, mode))
             {
                 return null;
             }
@@ -132,6 +139,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             m_LaneOk = laneOk;
+            m_Class = TrafficNetwork.ClassOf(mode, vehicle);
 
             m_Search++;
             m_Open.Clear();
@@ -139,6 +147,7 @@ namespace OpenSkylines.Simulation.Traffic
             bool walking = mode == TravelMode.Walk;
             float maxSpeed = walking ? speed : math.min(speed, m_Network.MaxSpeed);
             float3 goal = end.Path.PointAt(endDist);
+            BeginHierarchy(mode, speed, laneOk, bannedTurns, startLane, start.Path.PointAt(startDist), endLane, goal);
 
             float best = float.PositiveInfinity;
             int bestState = -1;
@@ -205,6 +214,11 @@ namespace OpenSkylines.Simulation.Traffic
                     }
                 }
 
+                if (m_Overlay != null && !startSegment && CrossCell(state, laneId, g, mode, speed, maxSpeed, goal))
+                {
+                    continue;
+                }
+
                 Expand(state, laneId, forward, g + lane.Length / v, mode, speed, maxSpeed, goal, bannedTurns);
                 if (!walking)
                 {
@@ -229,6 +243,14 @@ namespace OpenSkylines.Simulation.Traffic
                 while (true)
                 {
                     int parent = m_Parent[s];
+                    if (m_ViaTurn[s] == ViaClique)
+                    {
+                        // Across a cell in one step: the overlay gives back the lanes and turns.
+                        UnpackClique(parent >> 1, s >> 1, reversed);
+                        s = parent;
+                        continue;
+                    }
+
                     if (m_ViaTurn[s] < 0)
                     {
                         // A lane change: the route keeps the lane the vehicle came onto this street by,
@@ -266,7 +288,7 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         void Expand(int fromState, int laneId, bool forward, float exitCost, TravelMode mode, float speed, float maxSpeed,
-            float3 goal, ICollection<int> bannedTurns)
+            float3 goal, ICollection<int> bannedTurns, int leaveCell = -1)
         {
             Lane lane = m_Network.Lanes[laneId];
             bool walking = mode == TravelMode.Walk;
@@ -276,7 +298,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 int turnId = turns[i];
                 Turn turn = m_Network.Turns[turnId];
-                if (bannedTurns != null && bannedTurns.Contains(turnId) || !m_Network.Allows(turn, mode))
+                if (bannedTurns != null && bannedTurns.Contains(turnId) || !m_Network.Allows(turn, mode) || (turn.ClosedTo & m_Class) != 0)
                 {
                     continue;
                 }
@@ -301,7 +323,7 @@ namespace OpenSkylines.Simulation.Traffic
                     continue;
                 }
 
-                if (!walking && !nextForward)
+                if (!walking && !nextForward || leaveCell >= 0 && m_Overlay.CellOf(m_LeaveLevel, nextLane) == leaveCell)
                 {
                     continue;
                 }
@@ -350,7 +372,8 @@ namespace OpenSkylines.Simulation.Traffic
         /// beside the start lane go to the neighbours' odd states, so a route that comes back
         /// round to them later is still found.
         /// </summary>
-        void ExpandChanges(int fromState, int laneId, float entryCost, TravelMode mode, float maxSpeed, float3 goal, bool startSegment)
+        void ExpandChanges(int fromState, int laneId, float entryCost, TravelMode mode, float maxSpeed, float3 goal, bool startSegment,
+            int leaveCell = -1)
         {
             if (!m_Network.HasLaneChanges || startSegment && StayOnStartLane)
             {
@@ -362,7 +385,7 @@ namespace OpenSkylines.Simulation.Traffic
             for (int side = 0; side < 2; side++)
             {
                 int nextLane = side == 0 ? lane.LeftLane : lane.RightLane;
-                if (!m_Network.MayChange(laneId, nextLane, mode))
+                if (!m_Network.MayChange(laneId, nextLane, mode) || leaveCell >= 0 && m_Overlay.CellOf(m_LeaveLevel, nextLane) == leaveCell)
                 {
                     continue;
                 }
@@ -426,9 +449,12 @@ namespace OpenSkylines.Simulation.Traffic
             return penalty;
         }
 
+        // Cyclists count a metre among cars as more than one on a cycle lane (BikeRules.MixedTrafficFactor), so their
+        // routes take cycle lanes and quiet streets where the detour is modest. Only the cost: they ride at their own speed.
         float LaneSpeed(Lane lane, float speed, TravelMode mode) =>
             math.max(0.1f, math.min(speed, m_Network.WetLanes > 0 ? m_Network.SpeedLimitOf(lane.Id, mode) : lane.SpeedLimit)
-                * (Congestion != null && FeelsCongestion(mode) ? Congestion.CostShareOf(lane.Id) : 1f));
+                * (Congestion != null && FeelsCongestion(mode) ? Congestion.CostShareOf(lane.Id) : 1f)
+                / (mode == TravelMode.Bike ? BikeRules.MixedTrafficFactor(lane.Kind == LaneKind.Bike, lane.SpeedLimit) : 1f));
 
         /// <summary>Whether a mode's route costs follow the measured congestion: road vehicles (trams and trains run to signals, people walk).</summary>
         public static bool FeelsCongestion(TravelMode mode) => mode is TravelMode.Car or TravelMode.Bus or TravelMode.Bike;

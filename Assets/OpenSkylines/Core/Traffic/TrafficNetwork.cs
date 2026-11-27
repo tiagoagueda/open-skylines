@@ -41,6 +41,21 @@ namespace OpenSkylines.Core.Traffic
         Train,
     }
 
+    /// <summary>
+    /// Kinds of road vehicle a turn can be closed to (a turn ban for some vehicles,
+    /// issue #161). Lorries and vans over 3.5 t drive as <see cref="TravelMode.Car"/>,
+    /// told apart by length; taxis route as cars.
+    /// </summary>
+    [Flags]
+    public enum VehicleClasses : byte
+    {
+        None = 0,
+        Car = 1 << 0,
+        Lorry = 1 << 1,
+        Bus = 1 << 2,
+        Bike = 1 << 3,
+    }
+
     /// <summary>The kind of movement through an intersection.</summary>
     public enum TurnKind : byte
     {
@@ -168,6 +183,12 @@ namespace OpenSkylines.Core.Traffic
         public bool NoLaneChange { get; internal set; }
 
         /// <summary>
+        /// Bicycles may not ride here although the lane's kind lets them (a motorway's
+        /// carriageway, <see cref="BikeRules.BikesBarred"/>). Set by the road code.
+        /// </summary>
+        public bool NoBikes { get; internal set; }
+
+        /// <summary>
         /// Time gap road vehicles keep on this lane against the open road (1; longer in
         /// tunnels, from <c>TunnelRules.HeadwayBp</c>). Multiplies the weather's factor.
         /// </summary>
@@ -257,6 +278,13 @@ namespace OpenSkylines.Core.Traffic
         /// markings, where people may cross but have no priority.
         /// </summary>
         public bool Marked { get; internal set; }
+
+        /// <summary>
+        /// Vehicles the turn is closed to (a turn ban for some vehicles only, issue #161);
+        /// none for a turn open to every vehicle its lanes take. A turn banned for every
+        /// vehicle is not in the network at all.
+        /// </summary>
+        public VehicleClasses ClosedTo { get; internal set; }
 
         /// <summary>Turns at the same intersection that may not be used at the same time as this one.</summary>
         public IReadOnlyCollection<int> Conflicts => ConflictSet;
@@ -480,6 +508,12 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Changes whenever the snow on any lane changes.</summary>
         public uint SnowRevision { get; private set; }
 
+        /// <summary>
+        /// Changes whenever an intersection's control, stop or give-way lanes or toll change
+        /// (the costs the pathfinder gives turns), so cached route costs know to look again.
+        /// </summary>
+        public uint ControlRevision { get; private set; }
+
         /// <summary>Speed the snow and ice on a lane take from road users, thousandths (0 when clear).</summary>
         public int SnowLossOn(int lane) => m_SnowLossPermille == null ? 0 : m_SnowLossPermille[lane];
 
@@ -638,6 +672,7 @@ namespace OpenSkylines.Core.Traffic
         {
             plan.Validate(this, intersection);
             Intersection i = IntersectionList[intersection];
+            ControlRevision++;
             i.Control = IntersectionControl.Signal;
             i.Signals = plan;
             i.StopLaneSet.Clear();
@@ -657,6 +692,7 @@ namespace OpenSkylines.Core.Traffic
         public void SetPriority(int intersection, IEnumerable<int> stopLanes, IEnumerable<int> yieldLanes)
         {
             Intersection i = IntersectionList[intersection];
+            ControlRevision++;
             i.Control = IntersectionControl.StopSign;
             i.Signals = null;
             i.StopLaneSet.Clear();
@@ -686,6 +722,7 @@ namespace OpenSkylines.Core.Traffic
         public void SetToll(int intersection, int cents, int stopTicks)
         {
             Intersection i = IntersectionList[intersection];
+            ControlRevision++;
             if (stopTicks > 0)
             {
                 var lanes = new List<int>();
@@ -722,6 +759,7 @@ namespace OpenSkylines.Core.Traffic
         public void SetRoundabout(int intersection, IEnumerable<int> giveWayLanes, bool ringGivesWay = false)
         {
             Intersection i = IntersectionList[intersection];
+            ControlRevision++;
             i.Control = IntersectionControl.Roundabout;
             i.RingGivesWay = ringGivesWay;
             i.Signals = null;
@@ -739,6 +777,7 @@ namespace OpenSkylines.Core.Traffic
         public void SetUncontrolled(int intersection)
         {
             Intersection i = IntersectionList[intersection];
+            ControlRevision++;
             i.Control = IntersectionControl.Uncontrolled;
             i.Signals = null;
             i.StopLaneSet.Clear();
@@ -773,6 +812,9 @@ namespace OpenSkylines.Core.Traffic
             _ => false,
         };
 
+        /// <summary>Whether <paramref name="mode"/> may travel along this very lane: its kind allows it and no rule of the road keeps the mode off (<see cref="Lane.NoBikes"/>).</summary>
+        public static bool Allows(Lane lane, TravelMode mode) => Allows(lane.Kind, mode) && !(mode == TravelMode.Bike && lane.NoBikes);
+
         /// <summary>Whether any lane has a neighbour to change into (else traffic skips lane changing).</summary>
         public bool HasLaneChanges { get; internal set; }
 
@@ -793,7 +835,7 @@ namespace OpenSkylines.Core.Traffic
 
             Lane a = LaneList[from];
             Lane b = LaneList[to];
-            return (a.LeftLane == to || a.RightLane == to) && !a.NoLaneChange && !b.NoLaneChange && Allows(b.Kind, mode);
+            return (a.LeftLane == to || a.RightLane == to) && !a.NoLaneChange && !b.NoLaneChange && Allows(b, mode);
         }
 
         /// <summary>
@@ -845,8 +887,29 @@ namespace OpenSkylines.Core.Traffic
                 return false;
             }
 
-            return Allows(LaneList[turn.FromLane].Kind, mode) && Allows(LaneList[turn.ToLane].Kind, mode);
+            return Allows(LaneList[turn.FromLane], mode) && Allows(LaneList[turn.ToLane], mode);
         }
+
+        /// <summary>
+        /// Whether a vehicle of <paramref name="mode"/> and <paramref name="vehicle"/> class may
+        /// use <paramref name="turn"/>: <see cref="Allows(Turn, TravelMode)"/>, and the turn is not
+        /// closed to the class (<see cref="Turn.ClosedTo"/>; none: the mode's usual class).
+        /// </summary>
+        public bool Allows(Turn turn, TravelMode mode, VehicleClasses vehicle) =>
+            Allows(turn, mode) && (turn.ClosedTo & ClassOf(mode, vehicle)) == 0;
+
+        /// <summary>The class a vehicle counts as: <paramref name="vehicle"/> when given, else the mode's usual one.</summary>
+        public static VehicleClasses ClassOf(TravelMode mode, VehicleClasses vehicle = VehicleClasses.None) =>
+            vehicle != VehicleClasses.None ? vehicle : mode switch
+            {
+                TravelMode.Car => VehicleClasses.Car,
+                TravelMode.Bus => VehicleClasses.Bus,
+                TravelMode.Bike => VehicleClasses.Bike,
+                _ => VehicleClasses.None,
+            };
+
+        /// <summary>Every class some turn is closed to (<see cref="Turn.ClosedTo"/>); none on most networks.</summary>
+        public VehicleClasses ClosedClasses { get; internal set; }
     }
 
     /// <summary>
@@ -930,6 +993,23 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Forbids changing lanes into or out of a lane (a solid line, as in tunnels).</summary>
         public void SetNoLaneChange(int lane, bool noChange = true) => m_Network.LaneList[lane].NoLaneChange = noChange;
+
+        /// <summary>
+        /// Slows walking on a walkway below <see cref="WalkSpeedLimit"/>, m/s: a street lift's way,
+        /// whose pace stands for the wait and the ride (<see cref="Roads.Lanes.StreetLiftLinks"/>).
+        /// </summary>
+        public void SetWalkSpeedLimit(int lane, float speedLimit) =>
+            m_Network.LaneList[lane].SpeedLimit = math.clamp(speedLimit, 0.01f, WalkSpeedLimit);
+
+        /// <summary>Closes a vehicle turn to some vehicles (<see cref="Turn.ClosedTo"/>, a turn ban for them).</summary>
+        public void SetTurnClosedTo(int turn, VehicleClasses closedTo)
+        {
+            m_Network.TurnList[turn].ClosedTo = closedTo;
+            m_Network.ClosedClasses |= closedTo;
+        }
+
+        /// <summary>Keeps bicycles off a lane (<see cref="Lane.NoBikes"/>).</summary>
+        public void SetNoBikes(int lane, bool noBikes = true) => m_Network.LaneList[lane].NoBikes = noBikes;
 
         /// <summary>Sets the time-gap factor road vehicles keep on a lane (<see cref="Lane.HeadwayFactor"/>), clamped to 1-3.</summary>
         public void SetHeadwayFactor(int lane, float factor) => m_Network.LaneList[lane].HeadwayFactor = math.clamp(factor, 1f, 3f);

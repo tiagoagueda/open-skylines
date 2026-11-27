@@ -59,6 +59,9 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Tick of the last measure (0 before the first).</summary>
         public ulong MeasuredTick { get; private set; }
 
+        /// <summary>Changes whenever any share may have changed (a measure, a load, a set), so cached route costs know to look again.</summary>
+        public uint Revision { get; private set; }
+
         /// <summary>Lanes below a share of 1 now.</summary>
         public int SlowedLanes
         {
@@ -85,6 +88,9 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>The share a route cost uses: <see cref="ShareOf"/>, no lower than <see cref="MinShare"/>.</summary>
         public float CostShareOf(int lane) => Math.Max(MinShare, ShareOf(lane));
+
+        /// <summary>Vehicles the last measure counted on the lane (0 before the first, or for an unknown lane); read by <see cref="TypicalCongestion"/>, issue #179.</summary>
+        public int MeasuredVehicles(int lane) => (uint)lane < (uint)m_Count.Length ? m_Count[lane] : 0;
 
         /// <summary>Starts a measure.</summary>
         public void Begin()
@@ -113,6 +119,7 @@ namespace OpenSkylines.Core.Traffic
         public int End(ulong tick)
         {
             MeasuredTick = tick;
+            Revision++;
             int slowed = 0;
             for (int i = 0; i < m_Share.Length; i++)
             {
@@ -143,6 +150,7 @@ namespace OpenSkylines.Core.Traffic
             if ((uint)lane < (uint)m_Share.Length)
             {
                 m_Share[lane] = Math.Min(1f, Math.Max(0f, share));
+                Revision++;
             }
         }
 
@@ -153,6 +161,7 @@ namespace OpenSkylines.Core.Traffic
         public void CarryFrom(LaneCongestion old, Func<int, int> newLaneOf)
         {
             MeasuredTick = old.MeasuredTick;
+            Revision++;
             for (int l = 0; l < old.m_Share.Length; l++)
             {
                 if (old.m_Share[l] < 1f)
@@ -216,6 +225,7 @@ namespace OpenSkylines.Core.Traffic
         public void Restore(Saved saved, bool sameLanes, Func<long, int> laneOfKey)
         {
             MeasuredTick = saved.MeasuredTick;
+            Revision++;
             if (saved.Lanes == null)
             {
                 return;

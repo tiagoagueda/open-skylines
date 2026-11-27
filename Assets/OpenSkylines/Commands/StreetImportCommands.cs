@@ -26,6 +26,11 @@ namespace OpenSkylines.Commands
     /// that cannot be built as one on the ground, and a street refused over
     /// water (an untagged bridge) as a viaduct.
     ///
+    /// Railways come the same way (issue #206): a piece whose profile carries a
+    /// railway formation is laid as that railway, with its gauge, power and
+    /// speed, on the running side of its kind; where OSM has a street and a
+    /// railway share a node they meet at a level crossing.
+    ///
     /// The existing city is already there, so it costs nothing and nothing is
     /// graded at a price (scenario-editor context). Only the central government
     /// may issue it, as it builds state roads too; a new game queues it from the
@@ -84,7 +89,7 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            var sections = new OsmStreetSections();
+            var sections = new OsmStreetSections { RailSides = GameSetup.Current.TrafficSides };
             var edgeHeights = new Dictionary<int, float2>();
             RoadNetworkEditor.WithEndpointSnap(JoinRadius, () =>
             {

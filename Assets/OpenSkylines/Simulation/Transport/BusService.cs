@@ -33,6 +33,21 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>Legs a trolleybus ran partly off the wire, on its battery.</summary>
         public int BatteryLegs;
+
+        /// <summary>Times a bus found every bay of a stop taken and waited for one, the seconds it waited, and the seconds buses stood in the traffic lane: at kerbside bays, or waiting for a bay (#194).</summary>
+        public int BayWaits;
+        public double BayWaitSeconds;
+        public double StreetSeconds;
+
+        /// <summary>
+        /// Passengers to and from the outside world on lines that leave the map
+        /// (#211, <see cref="OutsideLinks"/>): come in from beyond the map and got
+        /// off in town, got off at the map edge for beyond it, and left on the
+        /// platform or at the stop because the vehicle was full.
+        /// </summary>
+        public long OutsideIn;
+        public long OutsideOut;
+        public long OutsideTurnedAway;
     }
 
     /// <summary>A line as the game hands it to the buses.</summary>
@@ -47,8 +62,29 @@ namespace OpenSkylines.Simulation.Transport
         public readonly List<(long key, float2 at)> Stops = new List<(long, float2)>();
         public int Buses;
 
+        /// <summary>The fleet vehicles in service on it, in run order (<see cref="Core.Transit.TransitFleet"/>); runs beyond them have none (0).</summary>
+        public readonly List<int> Vehicles = new List<int>();
+
+        /// <summary>A mixed fleet (#190): the other types it runs and how many (<see cref="Core.Transit.FleetMix.Split"/>); null for its own type only.</summary>
+        public Core.Transit.FleetShare[] Mix;
+
+        /// <summary>The type of each of <see cref="Vehicles"/>, in run order; runs beyond them are of <see cref="VehicleType"/>.</summary>
+        public readonly List<string> VehicleTypes = new List<string>();
+
         /// <summary>Whether the depot's feed has power, so the line's wires are live (trams and trolleybuses).</summary>
         public bool Powered = true;
+
+        /// <summary>
+        /// A line that leaves the map (coaches #185, trains #211): its way out (<see cref="CoachLinks.EdgeKey"/>
+        /// and the road or railway end at the map edge), its far terminus after the stops; null
+        /// for a line that stays in town. <see cref="OutsideKm"/> is how far the town
+        /// at the other end is.
+        /// </summary>
+        public (long key, float2 at)? Outside;
+        public int OutsideKm;
+
+        /// <summary>No road leaves the map near the line's chosen edge any more: the line is suspended (its last stop to the edge is cut).</summary>
+        public bool OutsideGone;
     }
 
     /// <summary>
@@ -73,7 +109,7 @@ namespace OpenSkylines.Simulation.Transport
     /// and whenever lines, stops or depots change; buses on the road and their
     /// riders carry across when their line is unchanged.
     /// </summary>
-    public sealed class BusService
+    public sealed partial class BusService
     {
         /// <summary>Time a bus waits before trying again after a leg with no route or a lost bus.</summary>
         public static readonly int RetryTicks = 60 * SimConstants.TicksPerSecond;
@@ -89,6 +125,9 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>How often a train held at a signal (its way's block taken) tries again.</summary>
         public const int BlockWaitTicks = 5 * SimConstants.TicksPerSecond;
+
+        /// <summary>The same for a metro train on moving blocks (#205): it follows the train ahead as soon as that one is on its way.</summary>
+        public const int MovingBlockWaitTicks = 2 * SimConstants.TicksPerSecond;
 
         /// <summary>How far short of the end of a passing place's track a train waiting there for the single track ahead stops, metres.</summary>
         public const float HoldShortMetres = 5f;
@@ -112,8 +151,23 @@ namespace OpenSkylines.Simulation.Transport
 
         public sealed class Run
         {
+            /// <summary>The bay it stands in at a stop (0 the first; -1 none), the stop's key and the side of the street (the lane's road key; off-street bays are both sides'), see BusService.Bays.cs (#194).</summary>
+            public int Bay = -1;
+            public long BayStop;
+            public long BaySide;
+
+            /// <summary>Whether it is waiting for a bay at the stop it is at (doors shut), and since which movement-clock tick.</summary>
+            public bool WaitingForBay;
+            public ulong BaySince;
+
             /// <summary>A trolleybus's traction battery (full at the depot).</summary>
             public TrolleyBattery Battery;
+
+            /// <summary>The fleet vehicle doing this run (<see cref="Core.Transit.FleetVehicle.Id"/>), 0 for none; it is credited the distance run.</summary>
+            public int VehicleId;
+
+            /// <summary>Its vehicle's type in a mixed fleet (#190), for its capacity, model and length; null: the line's (<see cref="Line.TypeOf"/>).</summary>
+            public TransitVehicleType Type;
 
             /// <summary>The bus on the road, or -1 while it waits at a stop or the depot.</summary>
             public int Agent = -1;
@@ -158,6 +212,12 @@ namespace OpenSkylines.Simulation.Transport
 
             /// <summary>Trains held at a signal: the blocks they asked for last.</summary>
             public readonly List<long> Wants = new List<long>();
+
+            /// <summary>Trains of a metro line: it runs on moving blocks (#205, <see cref="Core.Rail.MovingBlock"/>), set from its line whenever the lines are built.</summary>
+            public bool MovingBlock;
+
+            /// <summary>Trains: the train's length, metres (from its profile; set when the lines are built and as it sets off), for a follower on moving blocks to stop short of it.</summary>
+            public float TrainLength;
         }
 
         /// <summary>A train not held at a signal (<see cref="Run.WaitingSince"/>).</summary>
@@ -180,6 +240,42 @@ namespace OpenSkylines.Simulation.Transport
 
             /// <summary>A trolleybus on its battery: any lane buses use.</summary>
             public AgentProfile OffWire;
+
+            /// <summary>The type a run's vehicle is: its own in a mixed fleet (#190), else the line's.</summary>
+            public TransitVehicleType TypeOf(Run run) => run?.Type ?? Type;
+
+            readonly Dictionary<string, AgentProfile> m_RunProfiles = new Dictionary<string, AgentProfile>();
+
+            /// <summary>
+            /// The profile a run's vehicle drives with: the line's, with the model,
+            /// length, speed and acceleration of its own type in a mixed fleet
+            /// (#190); the lanes it keeps to stay the line's.
+            /// </summary>
+            public AgentProfile ProfileFor(Run run)
+            {
+                TransitVehicleType type = run?.Type;
+                if (type == null || type == Type || Profile == null)
+                {
+                    return Profile;
+                }
+
+                if (!m_RunProfiles.TryGetValue(type.Id, out AgentProfile profile))
+                {
+                    var own = new Line { Type = type };
+                    MakeProfiles(own);
+                    profile = Profile.Clone();
+                    profile.AssetKey = own.Profile.AssetKey;
+                    profile.Length = own.Profile.Length;
+                    profile.MaxSpeed = own.Profile.MaxSpeed;
+                    profile.Accel = own.Profile.Accel;
+                    profile.Cars = own.Profile.Cars;
+                    profile.EndCars = own.Profile.EndCars;
+                    profile.MiddleAssetKey = own.Profile.MiddleAssetKey;
+                    m_RunProfiles[type.Id] = profile;
+                }
+
+                return profile;
+            }
 
             /// <summary>Whether the depot's feed has power (always for diesel buses).</summary>
             public bool Powered = true;
@@ -221,6 +317,15 @@ namespace OpenSkylines.Simulation.Transport
             public ServicePlan Plan => ServicePlan.Of(Def, LegSeconds, 0f);
 
             public bool IsTerminus(int index) => Termini.Contains(index);
+
+            /// <summary>Lines that leave the map (coaches #185, trains #211): the place in the round at the map edge (-1: none), the seconds and metres each trip runs beyond it, and how far the town there is.</summary>
+            public int OutsideIndex = -1;
+            public int OutsideSeconds;
+            public float OutsideMetres;
+            public int OutsideKm;
+
+            /// <summary>Whether a vehicle is away beyond the map (it stands at the edge in the simulation; not drawn there).</summary>
+            public bool IsAway(Run run) => OutsideIndex >= 0 && run.Agent < 0 && run.At == OutsideIndex && !run.ShortLeg;
 
             /// <summary>Riders aboard every bus of the line.</summary>
             public int OnBoard
@@ -306,6 +411,53 @@ namespace OpenSkylines.Simulation.Transport
             costs.AddRange(m_Costs);
             m_Income.Clear();
             m_Costs.Clear();
+        }
+
+        readonly List<(int vehicle, long metres)> m_Odometer = new List<(int, long)>();
+        readonly List<(int vehicle, long stop, long seconds)> m_Layovers = new List<(int, long, long)>();
+
+        /// <summary>Battery buses that pulled in at a terminus since the last call: the fleet vehicle, the stop's key and the calendar seconds it stands there; for opportunity charging (#189).</summary>
+        public void TakeLayovers(List<(int vehicle, long stop, long seconds)> into)
+        {
+            into.AddRange(m_Layovers);
+            m_Layovers.Clear();
+        }
+
+        /// <summary>Distance each fleet vehicle ran since the last call (real metres), in the order run; for <see cref="Core.Transit.TransitFleet.AddMetres"/>.</summary>
+        public void TakeOdometer(List<(int vehicle, long metres)> into)
+        {
+            into.AddRange(m_Odometer);
+            m_Odometer.Clear();
+        }
+
+        /// <summary>
+        /// The fleet vehicles doing a line's runs now, in run order (a spare took
+        /// over from one that broke down), and their types in a mixed fleet (null:
+        /// as they were); runs beyond them have none.
+        /// </summary>
+        public void SetVehicles(int number, IReadOnlyList<int> vehicles, IReadOnlyList<string> types = null)
+        {
+            Line line = LineByNumber(number);
+            if (line == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < line.Runs.Count; i++)
+            {
+                line.Runs[i].VehicleId = vehicles != null && i < vehicles.Count ? vehicles[i] : 0;
+                if (types != null)
+                {
+                    line.Runs[i].Type = RunType(line, i < types.Count ? types[i] : null);
+                }
+            }
+        }
+
+        /// <summary>A run's type in a mixed fleet: the one named if it fits the line's own (<see cref="TransportEditor.MixFits"/>), else null (the line's).</summary>
+        static TransitVehicleType RunType(Line line, string typeId)
+        {
+            TransitVehicleType type = typeId == null ? null : TransitVehicleCatalog.Type(typeId);
+            return type == null || type == line.Type || !TransportEditor.MixFits(line.Type, type) ? null : type;
         }
 
         /// <summary>A rider starts a journey: they wait at the stop of their first leg.</summary>
@@ -413,6 +565,7 @@ namespace OpenSkylines.Simulation.Transport
             m_Crossings.Clear();
             if (sim != null) m_Crossings.UnionWith(LevelCrossings(sim.Network));
             m_Sections = sim != null ? SectionsOf(sim.Network) : new HashSet<long>();
+            m_TwoWay = sim != null ? TwoWayBlocks(sim.Network) : new HashSet<long>();
             m_LastMinute = -1;
             var kept = new HashSet<int>();
             if (sim != null)
@@ -422,7 +575,11 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     Line line = Build(locator, input);
                     line.Powered = input.Powered || !line.Type.UsesWire;
-                    if (!Reachable(sim, input, out long cutFrom, out long cutTo))
+                    if (input.OutsideGone && input.Outside.HasValue && input.Stops.Count > 0)
+                    {
+                        line.CutLeg = (input.Stops[input.Stops.Count - 1].key, input.Outside.Value.key);
+                    }
+                    else if (!Reachable(sim, input, out long cutFrom, out long cutTo))
                     {
                         line.CutLeg = (cutFrom, cutTo);
                     }
@@ -436,7 +593,7 @@ namespace OpenSkylines.Simulation.Transport
                             line.LastDeparture[d.Key] = d.Value;
                         }
 
-                        for (int i = 0; i < before.LegSeconds.Count && i < line.LegSeconds.Count; i++)
+                        for (int i = 0; i < before.LegSeconds.Count && i < line.LegSeconds.Count && before.OutsideSeconds == line.OutsideSeconds; i++)
                         {
                             line.LegSeconds[i] = before.LegSeconds[i];
                         }
@@ -445,6 +602,8 @@ namespace OpenSkylines.Simulation.Transport
                     for (int i = 0; i < input.Buses; i++)
                     {
                         Run run = same && i < before.Runs.Count ? before.Runs[i] : new Run { ReadyTick = tick + (ulong)(i * 10 * SimConstants.TicksPerSecond), Battery = TrolleyBattery.Full(line.Type) };
+                        run.VehicleId = i < input.Vehicles.Count ? input.Vehicles[i] : 0;
+                        run.Type = RunType(line, i < input.VehicleTypes.Count ? input.VehicleTypes[i] : null);
 
                         // Lane numbers belong to the old network: find the stops' lanes again.
                         bool stays = Stays(run, out int stoodOn, out float stoodAt);
@@ -495,6 +654,8 @@ namespace OpenSkylines.Simulation.Transport
 
                         // Blocks are held afresh on the new lanes: a standing train keeps its platform; a moving one holds the rest of its way.
                         run.Blocks.Clear();
+                        run.MovingBlock = line.Travel == TravelMode.Train && Core.Rail.MovingBlock.Uses(line.Mode);
+                        run.TrainLength = line.ProfileFor(run)?.Length ?? 0f;
                         if (line.Travel == TravelMode.Train)
                         {
                             if (run.Agent >= 0 && m_ByAgent.ContainsKey(run.Agent))
@@ -613,8 +774,8 @@ namespace OpenSkylines.Simulation.Transport
                 return arrivals.Count > 0;
             }
 
-            IEnumerable<(int, float)> StartsAt(Point p, HashSet<(int, float)> arrived, bool stuck) =>
-                stuck && ReverseHere(line) ? p.Candidates : arrived;
+            IEnumerable<(int, float)> StartsAt(Point p, int index, HashSet<(int, float)> arrived, bool stuck) =>
+                stuck && ReverseHere(line, index) ? p.Candidates : arrived;
 
             // Depot to the first stop.
             var arrivals = new HashSet<(int, float)>[n];
@@ -631,7 +792,7 @@ namespace OpenSkylines.Simulation.Transport
             {
                 int i = step % n, j = (i + 1) % n;
                 bool any = Leg(line.Round[i], arrivals[i], line.Round[j], arrivals[j]) ||
-                           (ReverseHere(line) && Leg(line.Round[i], StartsAt(line.Round[i], arrivals[i], true), line.Round[j], arrivals[j]));
+                           (ReverseHere(line, i) && Leg(line.Round[i], StartsAt(line.Round[i], i, arrivals[i], true), line.Round[j], arrivals[j]));
                 if (!any)
                 {
                     fromKey = keys[i];
@@ -643,7 +804,7 @@ namespace OpenSkylines.Simulation.Transport
             // And back to the depot from the last stop.
             Point last = line.Round[n - 1];
             var home = new HashSet<(int, float)>();
-            if (!Leg(last, arrivals[n - 1], line.Depot, home) && !(ReverseHere(line) && Leg(last, last.Candidates, line.Depot, home)))
+            if (!Leg(last, arrivals[n - 1], line.Depot, home) && !(ReverseHere(line, n - 1) && Leg(last, last.Candidates, line.Depot, home)))
             {
                 fromKey = keys[n - 1];
                 toKey = input.Depot.key;
@@ -653,8 +814,16 @@ namespace OpenSkylines.Simulation.Transport
             return true;
         }
 
-        /// <summary>Whether the line's vehicles may change ends at a stop and leave on the track the other way: trains (double-ended, or a locomotive running round).</summary>
-        static bool ReverseHere(Line line) => line.Travel == TravelMode.Train;
+        /// <summary>
+        /// Whether the line's vehicles may change ends at a place of its round
+        /// (<paramref name="index"/>, -1 the depot) and leave on the track the
+        /// other way: trains anywhere (double-ended, or a locomotive running
+        /// round); a double-ended tram at a terminus, over the crossover there
+        /// (#193). A single-ended tram turns on the loop at the end of the track.
+        /// </summary>
+        static bool ReverseHere(Line line, int index) =>
+            line.Travel == TravelMode.Train ||
+            (line.Travel == TravelMode.Tram && line.Type.DoubleEnded && index >= 0 && line.IsTerminus(index));
 
         /// <summary>Whether a vehicle of the line can get from one place to another: on its own profile, or a trolleybus on its battery.</summary>
         static bool Routes(TrafficSim sim, Line line, int fromLane, float fromAlong, int toLane, float toAlong) =>
@@ -773,6 +942,13 @@ namespace OpenSkylines.Simulation.Transport
                 positions[s.key] = s.at;
             }
 
+            // A coach line that leaves the map runs out to the edge and back (#185).
+            if (input.Outside.HasValue)
+            {
+                CoachLinks.LeaveFrom(def, input.Outside.Value.key);
+                positions[input.Outside.Value.key] = input.Outside.Value.at;
+            }
+
             TransitVehicleType type = TransitVehicleCatalog.Type(input.VehicleType) ?? TransitVehicleCatalog.DefaultFor(TransitMode.Bus);
             var line = new Line
             {
@@ -787,9 +963,17 @@ namespace OpenSkylines.Simulation.Transport
             line.Depot = Locate(locator, line, input.Depot.key, input.Depot.gate, DepotReach);
 
             List<long> round = def.RoundStops();
+            if (input.Outside.HasValue)
+            {
+                line.OutsideIndex = round.IndexOf(input.Outside.Value.key);
+                line.OutsideKm = OutsideLinks.ClampKm(type.Mode, input.OutsideKm);
+                line.OutsideSeconds = OutsideLinks.OutsideSeconds(type.Mode, input.OutsideKm);
+                line.OutsideMetres = OutsideLinks.OutsideMetres(type.Mode, input.OutsideKm);
+            }
+
             foreach (long key in round)
             {
-                Point stop = Locate(locator, line, key, positions[key], StopReach);
+                Point stop = Locate(locator, line, key, positions[key], CoachLinks.IsEdgeKey(key) ? DepotReach : StopReach);
                 if (line.Travel == TravelMode.Train)
                 {
                     // A train stands along the platform, centred on the station: its front half its length past it.
@@ -813,6 +997,12 @@ namespace OpenSkylines.Simulation.Transport
                 line.LegSeconds.Add(metres / RunningSpeed + dwell);
             }
 
+            // The trip beyond the map counts in the leg back from the edge, as the coach's rest there does (see Serve).
+            if (line.OutsideIndex >= 0)
+            {
+                line.LegSeconds[line.OutsideIndex] += line.OutsideSeconds;
+            }
+
             return line;
         }
 
@@ -823,14 +1013,28 @@ namespace OpenSkylines.Simulation.Transport
             {
                 foreach (Point p in line.Round)
                 {
-                    g.AddStop(p.Key, p.Position.x, p.Position.y);
+                    // The map edge is no stop people in town walk to (riders from outside: #212).
+                    if (!CoachLinks.IsEdgeKey(p.Key)) g.AddStop(p.Key, p.Position.x, p.Position.y);
                 }
 
                 g.AddLine(TransitGraph.Line.Of(line.Def, line.LegSeconds, line.LegMetres, line.HeadwayNow));
             }
 
+            // Underground stations: reached from their stair heads at street level (issue #203).
+            foreach (KeyValuePair<long, List<TransitGraph.StopEntrance>> access in StopAccess)
+            {
+                g.SetEntrances(access.Key, access.Value);
+            }
+
             Graph = g;
         }
+
+        /// <summary>
+        /// The ways in of underground stops, by stop key (set by the transport
+        /// system before each rebuild, derived from the stations; issue #203).
+        /// Stops not here are reached where they stand.
+        /// </summary>
+        public readonly SortedDictionary<long, List<TransitGraph.StopEntrance>> StopAccess = new SortedDictionary<long, List<TransitGraph.StopEntrance>>();
 
         /// <summary>
         /// The agent profiles of a line's vehicles: the model and its length,
@@ -899,6 +1103,7 @@ namespace OpenSkylines.Simulation.Transport
             profile.MiddleAssetKey = type.MiddleAssetId;
             if (type.MaxSpeedKmh > 1f) profile.MaxSpeed = type.MaxSpeedKmh / 3.6f;
             if (type.AccelerationMs2 > 0f) profile.Accel = math.min(type.AccelerationMs2, 1.2f);
+            if (Core.Rail.MovingBlock.Uses(type.Mode)) profile.MovingBlockMargin = Core.Rail.MovingBlock.MarginMetres; // braking distance behind the train ahead (#205)
             int gauge = TrainRoutes.GaugeOf(type, OpenSkylines.Core.Rail.RailRules.Current);
             profile.LaneFilter = lane => lane.Kind == LaneKind.Rail &&
                 TrainRoutes.CanRun(type, gauge, lane.RailKind, lane.GaugeMm, lane.Wired, lane.ThirdRail, lane.GaugeChanger) &&
@@ -940,8 +1145,15 @@ namespace OpenSkylines.Simulation.Transport
         /// </summary>
         // ---------------------------------------------------------------- blocks
 
-        /// <summary>Who holds each block of railway track: one train per block, so trains keep apart and share a single track safely.</summary>
-        readonly Dictionary<long, Run> m_Blocks = new Dictionary<long, Run>();
+        /// <summary>
+        /// Who holds each block of railway track, in the order they took it: one train per block, so
+        /// trains keep apart and share a single track safely; several metro trains following one
+        /// another on moving blocks (#205, <see cref="CanHave"/>).
+        /// </summary>
+        readonly Dictionary<long, List<Run>> m_Blocks = new Dictionary<long, List<Run>>();
+
+        /// <summary>Blocks of two-way track (single and reversible tracks): never shared on moving blocks.</summary>
+        HashSet<long> m_TwoWay = new HashSet<long>();
 
         /// <summary>Set by <see cref="AddLeg"/> when a train could go but its way is held by another: it waits, it is not lost.</summary>
         bool m_HeldBack;
@@ -957,7 +1169,163 @@ namespace OpenSkylines.Simulation.Transport
         public int HeldBlocks => m_Blocks.Count;
 
         /// <summary>Whether a block is held by another train than <paramref name="run"/>.</summary>
-        public bool BlockHeld(long block, Run run = null) => m_Blocks.TryGetValue(block, out Run holder) && holder != run;
+        public bool BlockHeld(long block, Run run = null)
+        {
+            if (!m_Blocks.TryGetValue(block, out List<Run> holders)) return false;
+            foreach (Run holder in holders)
+            {
+                if (holder != run) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Trains holding a block now (more than one only for metro trains on moving blocks), for tests and the debug overlay.</summary>
+        public int HoldersOf(long block) => m_Blocks.TryGetValue(block, out List<Run> holders) ? holders.Count : 0;
+
+        /// <summary>
+        /// The blocks of two-way railway track of a network (single and reversible tracks): those
+        /// with a traffic lane each way. (Lane keys are hashes, so <see cref="Core.Roads.Lanes.TrafficNetworkAdapter.ReverseKeyBit"/>
+        /// is set in about half of all one-way tracks' keys too; it cannot tell them apart by itself.)
+        /// </summary>
+        public static HashSet<long> TwoWayBlocks(TrafficNetwork network)
+        {
+            var lanes = new HashSet<long>();
+            var twoWay = new HashSet<long>();
+            foreach (Lane lane in network.Lanes)
+            {
+                if (lane.Kind == LaneKind.Rail && !lanes.Add(BlockOf(lane))) twoWay.Add(BlockOf(lane));
+            }
+
+            return twoWay;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="run"/> may have <paramref name="block"/> for a leg along
+        /// <paramref name="route"/> ending at <paramref name="endLane"/>: nobody else holds it or,
+        /// on moving blocks (#205), everyone who does is a metro train it can only follow
+        /// (<see cref="Core.Rail.MovingBlock.MayShare"/>). Without a route, the block must be free.
+        /// </summary>
+        bool CanHave(long block, Run run, Route route, int endLane, float endDistance)
+        {
+            if (!m_Blocks.TryGetValue(block, out List<Run> holders)) return true;
+            foreach (Run holder in holders)
+            {
+                if (holder == run) continue;
+                if (!run.MovingBlock || route == null || !MayFollow(block, run, holder, route, endLane, endDistance)) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Whether metro train <paramref name="run"/> leaving along <paramref name="route"/> may share
+        /// <paramref name="block"/> with <paramref name="holder"/> on moving blocks: following it on
+        /// its way, stopping short of where it stands or will stand, or with it behind.
+        /// </summary>
+        bool MayFollow(long block, Run run, Run holder, Route route, int endLane, float endDistance)
+        {
+            var h = new Core.Rail.MovingBlock.Holder { MovingBlock = holder.MovingBlock };
+            TrafficAgent agent = MovingAgent(holder);
+            h.Moving = agent != null;
+            float length = agent != null ? agent.Profile.Length : holder.TrainLength;
+            float margin = Core.Rail.MovingBlock.MarginMetres;
+            if (h.Moving)
+            {
+                TrafficNetwork network = m_Sim.Network;
+                h.AheadOnWay = AheadOn(route, agent);
+                h.StopsInBlock = holder.NextLane >= 0 && BlockOf(network.Lanes[holder.NextLane]) == block;
+                h.AskerStopsShort = h.StopsInBlock && endLane == holder.NextLane && endDistance + margin <= holder.NextDistance - length;
+                h.BehindAsker = !h.AheadOnWay && Behind(route, run, agent.Spawned ? agent.CurrentStep.Traversable : agent.Route.Steps[0].Traversable,
+                    agent.Spawned ? m_Sim.CurrentDistance(agent) : agent.Route.StartOffset) &&
+                    (holder.NextLane != route.Steps[0].Traversable || holder.NextDistance <= route.StartOffset - run.TrainLength);
+            }
+            else if (holder.Lane >= 0)
+            {
+                // Standing at a platform (or behind another train): come up behind it, or leave it behind.
+                h.AskerStopsShort = endLane == holder.Lane && endDistance + margin <= holder.Distance - length;
+                h.BehindAsker = Behind(route, run, holder.Lane, holder.Distance);
+            }
+
+            bool shareable = !m_Sections.Contains(block) && !m_TwoWay.Contains(block);
+            return Core.Rail.MovingBlock.MayShare(shareable, h);
+        }
+
+        /// <summary>A train's vehicle on the traffic while it is on its way, else null.</summary>
+        TrafficAgent MovingAgent(Run run)
+        {
+            if (run.Agent < 0 || run.Agent >= m_Sim.Agents.Count) return null;
+            TrafficAgent agent = m_Sim.Agents[run.Agent];
+            return agent.Finished || agent.Route == null ? null : agent;
+        }
+
+        /// <summary>Whether a train with its front at <paramref name="along"/> on <paramref name="lane"/> is behind the tail of <paramref name="run"/> setting off along <paramref name="route"/>, on the lane it sets off on.</summary>
+        static bool Behind(Route route, Run run, int lane, float along) =>
+            route.Steps.Count > 0 && lane == route.Steps[0].Traversable && along <= route.StartOffset - run.TrainLength;
+
+        /// <summary>
+        /// Moving blocks (#205): where on <paramref name="route"/> a metro train may go meanwhile, up
+        /// behind the metro trains that stand, or will stand, in the first block of its way it cannot
+        /// have: the margin short of the rearmost one's tail, on the lane of the way through that block.
+        /// False when there is no such place ahead of it.
+        /// </summary>
+        bool WaitBehind(Run run, Route route, List<long> way, int fromLane, float fromDistance, out int lane, out float at)
+        {
+            lane = -1;
+            at = -1f;
+            foreach (long b in way)
+            {
+                if (CanHave(b, run, route, -1, 0f)) continue;
+                if (m_Sections.Contains(b) || m_TwoWay.Contains(b)) return false;
+                lane = LastLaneOn(route, b);
+                if (lane < 0) return false;
+                float tail = float.MaxValue;
+                foreach (Run holder in m_Blocks[b])
+                {
+                    if (holder == run) continue;
+                    if (!holder.MovingBlock) return false;
+                    TrafficAgent agent = MovingAgent(holder);
+                    if (agent != null && BlockOf(m_Sim.Network.Lanes[holder.NextLane >= 0 ? holder.NextLane : lane]) != b) continue; // running on through: followed in the traffic
+                    int stands = agent != null ? holder.NextLane : holder.Lane;
+                    float front = agent != null ? holder.NextDistance : holder.Distance;
+                    if (agent == null && Behind(route, run, holder.Lane, holder.Distance)) continue; // waiting behind it
+                    if (stands != lane) return false;
+                    tail = math.min(tail, front - (agent != null ? agent.Profile.Length : holder.TrainLength));
+                }
+
+                if (tail == float.MaxValue) return false;
+                at = Core.Rail.MovingBlock.WaitBehind(tail, lane == fromLane ? fromDistance : -1f);
+                return at >= 0f;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Whether a train on its way is on <paramref name="route"/> ahead of where that route
+        /// starts: on one of its lanes (past the start on the first), or on the turn just before one.
+        /// </summary>
+        bool AheadOn(Route route, TrafficAgent agent)
+        {
+            TrafficNetwork network = m_Sim.Network;
+            int step = agent.Spawned ? agent.Step : 0;
+            float along = agent.Spawned ? m_Sim.CurrentDistance(agent) : agent.Route.StartOffset;
+            while (step < agent.Route.Steps.Count && network.IsTurnTraversable(agent.Route.Steps[step].Traversable))
+            {
+                step++;
+                along = 0f;
+            }
+
+            if (step >= agent.Route.Steps.Count) return false;
+            int lane = agent.Route.Steps[step].Traversable;
+            for (int i = 0; i < route.Steps.Count; i++)
+            {
+                if (route.Steps[i].Traversable != lane) continue;
+                return i > 0 || along > route.StartOffset;
+            }
+
+            return false;
+        }
 
         /// <summary>The blocks a route runs through (lanes only; turns are inside junctions), in order.</summary>
         List<long> BlocksOn(Route route)
@@ -979,7 +1347,8 @@ namespace OpenSkylines.Simulation.Transport
             foreach (long b in blocks)
             {
                 if (b == NoBlock) continue;
-                m_Blocks[b] = run;
+                if (!m_Blocks.TryGetValue(b, out List<Run> holders)) m_Blocks[b] = holders = new List<Run>();
+                if (!holders.Contains(run)) holders.Add(run);
                 if (!run.Blocks.Contains(b)) run.Blocks.Add(b);
             }
         }
@@ -991,9 +1360,17 @@ namespace OpenSkylines.Simulation.Transport
             {
                 long b = run.Blocks[i];
                 if (b == keep || run.Onward.Contains(b)) continue;
-                if (m_Blocks.TryGetValue(b, out Run holder) && holder == run) m_Blocks.Remove(b);
+                LetGo(b, run);
                 run.Blocks.RemoveAt(i);
             }
+        }
+
+        /// <summary>Takes a train off the holders of a block.</summary>
+        void LetGo(long block, Run run)
+        {
+            if (!m_Blocks.TryGetValue(block, out List<Run> holders)) return;
+            holders.Remove(run);
+            if (holders.Count == 0) m_Blocks.Remove(block);
         }
 
         /// <summary>A moving train lets go of the blocks it has left behind (none of its route from the step it is on).</summary>
@@ -1020,7 +1397,7 @@ namespace OpenSkylines.Simulation.Transport
             {
                 long b = run.Blocks[i];
                 if (ahead.Contains(b)) continue;
-                if (m_Blocks.TryGetValue(b, out Run holder) && holder == run) m_Blocks.Remove(b);
+                LetGo(b, run);
                 run.Blocks.RemoveAt(i);
             }
         }
@@ -1037,10 +1414,11 @@ namespace OpenSkylines.Simulation.Transport
         public static HashSet<long> SectionsOf(TrafficNetwork network)
         {
             var tracks = new List<Core.Rail.SingleTrack.Track>();
+            HashSet<long> twoWayBlocks = TwoWayBlocks(network);
             foreach (Lane lane in network.Lanes)
             {
                 if (lane.Kind != LaneKind.Rail) continue;
-                bool twoWay = ((ulong)lane.RoadId & Core.Roads.Lanes.TrafficNetworkAdapter.ReverseKeyBit) != 0;
+                bool twoWay = twoWayBlocks.Contains(BlockOf(lane));
                 tracks.Add(new Core.Rail.SingleTrack.Track(BlockOf(lane), lane.From, lane.To, twoWay));
             }
 
@@ -1056,11 +1434,12 @@ namespace OpenSkylines.Simulation.Transport
             run.Wants.Clear();
         }
 
-        bool Free(List<long> blocks, Run run)
+        /// <summary>Whether every block of <paramref name="blocks"/> is free or the train's own, or (metro trains on moving blocks, given the leg's route and end) one it may follow another train into (<see cref="CanHave"/>).</summary>
+        bool Free(List<long> blocks, Run run, Route route = null, int endLane = -1, float endDistance = 0f)
         {
             foreach (long b in blocks)
             {
-                if (BlockHeld(b, run)) return false;
+                if (!CanHave(b, run, route, endLane, endDistance)) return false;
             }
 
             return true;
@@ -1070,9 +1449,9 @@ namespace OpenSkylines.Simulation.Transport
         AgentProfile Avoiding(Line line, Run run)
         {
             var held = new HashSet<long>();
-            foreach (KeyValuePair<long, Run> kv in m_Blocks)
+            foreach (KeyValuePair<long, List<Run>> kv in m_Blocks)
             {
-                if (kv.Value != run) held.Add(kv.Key);
+                if (BlockHeld(kv.Key, run)) held.Add(kv.Key);
             }
 
             if (held.Count == 0) return line.Profile;
@@ -1178,9 +1557,9 @@ namespace OpenSkylines.Simulation.Transport
             if (plain == null) return -1;
             List<long> way = BlocksOn(plain);
             List<long> claim = ClaimFor(line, way, endLane, endDistance, toIndex, line.Profile, out List<long> onward, out _);
-            if (Free(claim, run) && !Yields(line, run, claim, tick))
+            if (Free(claim, run, plain, endLane, endDistance) && !Yields(line, run, claim, tick))
             {
-                return SetOff(line, run, line.Profile, plain, claim, onward, false, fromLane, fromDistance, endLane, endDistance, tick);
+                return SetOff(line, run, line.ProfileFor(run), plain, claim, onward, false, fromLane, fromDistance, endLane, endDistance, tick);
             }
 
             AgentProfile avoiding = Avoiding(line, run);
@@ -1188,9 +1567,9 @@ namespace OpenSkylines.Simulation.Transport
             {
                 // The single track on beyond its stop, to the free track of the passing place there.
                 List<long> on = ClaimFor(line, way, endLane, endDistance, toIndex, avoiding, out List<long> onOnward, out bool onReached);
-                if (onReached && Free(on, run) && !Yields(line, run, on, tick))
+                if (onReached && Free(on, run, plain, endLane, endDistance) && !Yields(line, run, on, tick))
                 {
-                    return SetOff(line, run, line.Profile, plain, on, onOnward, false, fromLane, fromDistance, endLane, endDistance, tick);
+                    return SetOff(line, run, line.ProfileFor(run), plain, on, onOnward, false, fromLane, fromDistance, endLane, endDistance, tick);
                 }
 
                 // Round the held track: the free track of a loop or a station.
@@ -1198,7 +1577,7 @@ namespace OpenSkylines.Simulation.Transport
                 if (other != null)
                 {
                     List<long> otherClaim = ClaimFor(line, BlocksOn(other), otherLane, otherDistance, toIndex, avoiding, out List<long> otherOnward, out bool otherReached);
-                    if (otherReached && Free(otherClaim, run) && !Yields(line, run, otherClaim, tick))
+                    if (otherReached && Free(otherClaim, run, other, otherLane, otherDistance) && !Yields(line, run, otherClaim, tick))
                     {
                         endLane = otherLane;
                         endDistance = otherDistance;
@@ -1208,7 +1587,9 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             // Meanwhile as far as a passing place short of the single track, to wait there.
-            int k = Core.Rail.SingleTrack.HoldAt(way, m_Sections, b => !BlockHeld(b, run));
+            int plainEnd = endLane;
+            float plainEndDistance = endDistance;
+            int k = Core.Rail.SingleTrack.HoldAt(way, m_Sections, b => CanHave(b, run, plain, plainEnd, plainEndDistance));
             int holdLane = k > 0 ? LastLaneOn(plain, way[k]) : -1;
             if (holdLane >= 0)
             {
@@ -1217,11 +1598,27 @@ namespace OpenSkylines.Simulation.Transport
                 if (part != null)
                 {
                     List<long> partWay = BlocksOn(part);
-                    if (Free(partWay, run) && !Yields(line, run, partWay, tick))
+                    if (Free(partWay, run, part, holdLane, holdAt) && !Yields(line, run, partWay, tick))
                     {
                         endLane = holdLane;
                         endDistance = holdAt;
-                        return SetOff(line, run, line.Profile, part, partWay, new List<long>(), true, fromLane, fromDistance, endLane, endDistance, tick);
+                        return SetOff(line, run, line.ProfileFor(run), part, partWay, new List<long>(), true, fromLane, fromDistance, endLane, endDistance, tick);
+                    }
+                }
+            }
+
+            // Moving blocks (#205): up behind the train standing at the platform ahead, to wait there until it leaves.
+            if (run.MovingBlock && WaitBehind(run, plain, way, fromLane, fromDistance, out int behindLane, out float behindAt))
+            {
+                Route part = m_Sim.Pathfinder.Find(line.Travel, line.Profile.MaxSpeed, fromLane, fromDistance, behindLane, behindAt, null, line.Profile.LaneFilter);
+                if (part != null)
+                {
+                    List<long> partWay = BlocksOn(part);
+                    if (Free(partWay, run, part, behindLane, behindAt) && !Yields(line, run, partWay, tick))
+                    {
+                        endLane = behindLane;
+                        endDistance = behindAt;
+                        return SetOff(line, run, line.ProfileFor(run), part, partWay, new List<long>(), true, fromLane, fromDistance, endLane, endDistance, tick);
                     }
                 }
             }
@@ -1239,6 +1636,7 @@ namespace OpenSkylines.Simulation.Transport
             int fromLane, float fromDistance, int endLane, float endDistance, ulong tick)
         {
             Hold(run, claim);
+            run.TrainLength = profile.Length;
             run.Onward.Clear();
             run.Onward.AddRange(onward);
             run.ShortLeg = shortLeg;
@@ -1360,7 +1758,7 @@ namespace OpenSkylines.Simulation.Transport
                         run.Battery.Run((int)math.round(RouteMetres(wired)), wired: true);
                     }
 
-                    return m_Sim.AddTrip(line.Travel, fromLane, fromDistance, endLane, endDistance, tick, line.Profile);
+                    return m_Sim.AddTrip(line.Travel, fromLane, fromDistance, endLane, endDistance, tick, line.ProfileFor(run));
                 }
             }
 
@@ -1521,7 +1919,7 @@ namespace OpenSkylines.Simulation.Transport
                     run.Lane = run.NextLane;
                     Release(run, run.Lane >= 0 ? BlockOf(m_Sim.Network.Lanes[run.Lane]) : NoBlock);
                     run.Distance = run.NextDistance;
-                    Serve(line, run, next, tick, hour);
+                    Arrive(line, run, next, tick, hour);
                 }
                 else
                 {
@@ -1572,6 +1970,9 @@ namespace OpenSkylines.Simulation.Transport
                     Depart(line, run, tick, hour);
                 }
             }
+
+            // Buses waiting for a bay go in as buses leave (#194).
+            AdmitWaiting(tick, hour);
         }
 
         void UpdateHeadways(ServiceDay day, int minute)
@@ -1602,7 +2003,8 @@ namespace OpenSkylines.Simulation.Transport
         {
             if (line.Suspended)
             {
-                // The depot cannot reach every stop: nothing sets off until the way is open again.
+                // The depot cannot reach every stop: nothing sets off until the way is open again; its bay is left for other lines.
+                LeaveBay(run, tick);
                 run.ReadyTick = tick + (ulong)RetryTicks;
                 return;
             }
@@ -1657,8 +2059,8 @@ namespace OpenSkylines.Simulation.Transport
                     // Those who came while it stood get on as it leaves.
                     m_Alighted.Clear();
                     m_Boarded.Clear();
-                    StopCall late = Boarding.Serve(line.Type, run.Load, Queues, line.Number, run.At, tick, m_Alighted, m_Boarded);
-                    RecordBoarding(line, run.At, tick, hour, late, m_Boarded, includeLeg: false);
+                    StopCall late = Boarding.Serve(line.TypeOf(run), run.Load, Queues, line.Number, run.At, tick, m_Alighted, m_Boarded);
+                    RecordBoarding(line, run.At, tick, hour, late, m_Boarded, includeLeg: false, run: run);
                     line.LastDeparture[run.At] = tick;
                     Book.Line(line.Number).Departures[hour]++;
                 }
@@ -1668,11 +2070,15 @@ namespace OpenSkylines.Simulation.Transport
                 fromDistance = run.Lane >= 0 ? run.Distance : from.Distance;
                 to = line.Round[(run.At + 1) % line.Round.Count];
                 run.FromDepot = false;
+                if (line.Travel == TravelMode.Tram && ReverseHere(line, run.At) && fromLane >= 0 && to.Reachable)
+                {
+                    CrossOver(line, from, to, ref fromLane, ref fromDistance);
+                }
             }
 
             m_HeldBack = false;
             int agent = fromLane >= 0 && to.Reachable ? AddLeg(line, run, fromLane, fromDistance, to, tick, out run.NextLane, out run.NextDistance, toIndex) : -1;
-            if (agent < 0 && to.Reachable && ReverseHere(line) && !goingOn)
+            if (agent < 0 && to.Reachable && ReverseHere(line, run.At) && !goingOn)
             {
                 // A train that cannot go on forwards changes ends and leaves on the track the other way, from the same place.
                 Point here = run.At < 0 ? line.Depot : line.Round[run.At];
@@ -1687,7 +2093,7 @@ namespace OpenSkylines.Simulation.Transport
             if (agent < 0 && m_HeldBack)
             {
                 // The way is clear but another train holds a block of it: wait where it stands and try again shortly.
-                run.ReadyTick = tick + (ulong)BlockWaitTicks;
+                run.ReadyTick = tick + (ulong)(run.MovingBlock ? MovingBlockWaitTicks : BlockWaitTicks);
                 return;
             }
             if (agent < 0)
@@ -1712,9 +2118,42 @@ namespace OpenSkylines.Simulation.Transport
 
             run.Agent = agent;
             m_ByAgent[agent] = (line, run);
+            LeaveBay(run, tick);
             if (goingOn) return;
             run.LegStart = tick;
             Stats.Legs++;
+        }
+
+        /// <summary>
+        /// A double-ended tram at a terminus (#193): it changes ends at the
+        /// crossover and leaves from the track the other way when that is the
+        /// only way on, or quicker than going on to the loop at the end of the
+        /// track (<see cref="TramStops.ChangesEnds"/>). Moves the start of its
+        /// next leg to that track; leaves it as it is otherwise.
+        /// </summary>
+        void CrossOver(Line line, Point here, Point to, ref int fromLane, ref float fromDistance)
+        {
+            Route forward = Best(line.Travel, line.Profile, fromLane, fromDistance, to, out _, out _);
+            float forwardSeconds = forward != null ? forward.Seconds : -1f;
+            int backLane = -1;
+            float backDistance = 0f, backSeconds = -1f;
+            foreach ((int lane, float along) in here.Candidates)
+            {
+                if (lane == fromLane) continue;
+                Route back = Best(line.Travel, line.Profile, lane, along, to, out _, out _);
+                if (back != null && (backSeconds < 0f || back.Seconds < backSeconds))
+                {
+                    backSeconds = back.Seconds;
+                    backLane = lane;
+                    backDistance = along;
+                }
+            }
+
+            if (backLane >= 0 && TramStops.ChangesEnds(forwardSeconds, backSeconds))
+            {
+                fromLane = backLane;
+                fromDistance = backDistance;
+            }
         }
 
         /// <summary>A bus pulls in at a place of its round: people get off, then on, and it stands for the dwell.</summary>
@@ -1722,11 +2161,23 @@ namespace OpenSkylines.Simulation.Transport
         {
             m_Alighted.Clear();
             m_Boarded.Clear();
-            StopCall call = Boarding.Serve(line.Type, run.Load, Queues, line.Number, index, tick, m_Alighted, m_Boarded);
+            bool outside = QueueOutsideRiders(line, index, tick, hour);
+            StopCall call = Boarding.Serve(line.TypeOf(run), run.Load, Queues, line.Number, index, tick, m_Alighted, m_Boarded);
+            if (outside)
+            {
+                SettleOutsideRiders(line, index);
+            }
+
             Stats.StopCalls++;
             foreach (Rider r in m_Alighted)
             {
-                if (r.OnLastLeg)
+                if (OutsideLinks.IsOutsideRider(r))
+                {
+                    // Passengers to or from beyond the map (#211): they need no trip in town.
+                    if (index == line.OutsideIndex) Stats.OutsideOut += r.Count;
+                    else Stats.OutsideIn += r.Count;
+                }
+                else if (r.OnLastLeg)
                 {
                     m_Finished.Add((r, true, tick));
                     Stats.RidersArrived++;
@@ -1738,7 +2189,7 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            RecordBoarding(line, index, tick, hour, call, m_Boarded, includeLeg: true);
+            RecordBoarding(line, index, tick, hour, call, m_Boarded, includeLeg: true, run: run);
             run.ArrivedTick = tick;
             run.DwellSeconds = call.DwellSeconds;
             run.ReadyTick = tick + (ulong)math.ceil(call.DwellSeconds * SimConstants.TicksPerSecond);
@@ -1746,10 +2197,92 @@ namespace OpenSkylines.Simulation.Transport
             {
                 ulong layover = (ulong)line.Plan.LayoverSeconds * (ulong)SimConstants.TicksPerSecond;
                 run.ReadyTick = math.max(run.ReadyTick, tick + layover);
+                if (run.VehicleId > 0 && Core.Transit.BusBatteries.HasBattery(line.Type))
+                {
+                    // A battery bus may charge while it stands here (#189): the calendar time its layover stands for.
+                    List<long> round = line.Def.RoundStops();
+                    long standing = (long)((run.ReadyTick - tick) / (ulong)SimConstants.TicksPerSecond) * TimeScale;
+                    if (index < round.Count && standing > 0) m_Layovers.Add((run.VehicleId, round[index], standing));
+                }
+            }
+
+            if (index == line.OutsideIndex)
+            {
+                // Off the map: out to the town beyond, its rest there and back, before it comes in again (#185).
+                run.DwellSeconds = line.OutsideSeconds;
+                run.ReadyTick = math.max(run.ReadyTick, tick + (ulong)line.OutsideSeconds * (ulong)SimConstants.TicksPerSecond);
+                if (line.Travel == TravelMode.Train)
+                {
+                    // A train away beyond the map is not on the track at the edge: the next one may run in there (#211).
+                    Release(run);
+                }
             }
         }
 
-        void RecordBoarding(Line line, int index, ulong tick, int hour, in StopCall call, List<Rider> boarded, bool includeLeg)
+        /// <summary>
+        /// Passengers to and from the outside world on a line that leaves the map
+        /// (#211, <see cref="OutsideLinks"/>), put on the stop just before the
+        /// vehicle serves it, behind everyone already waiting: at the map edge
+        /// those from the far town, a group for each stop back in town; at a
+        /// stop before the edge its share of those going beyond. How many, from
+        /// the vehicle's places and the calendar hour. False when none.
+        /// </summary>
+        bool QueueOutsideRiders(Line line, int index, ulong tick, int hour)
+        {
+            if (line.OutsideIndex < 0 || index < 0 || index >= line.Round.Count)
+            {
+                return false;
+            }
+
+            TransitMode mode = line.Type.Mode;
+            bool any = false;
+            if (index == line.OutsideIndex)
+            {
+                List<int> places = OutsideLinks.TownPlaces(line.Round.Count, index, beforeEdge: false);
+                int[] shares = OutsideLinks.Spread(OutsideLinks.Passengers(mode, line.Type.Capacity, hour, intoTown: true), places.Count);
+                for (int i = 0; i < places.Count; i++)
+                {
+                    if (shares[i] <= 0) continue;
+                    Queues.Enqueue(OutsideLinks.MakeRider(line.Number, index, places[i], shares[i], tick * 1024UL + (ulong)i), tick);
+                    any = true;
+                }
+            }
+            else if (index < line.OutsideIndex)
+            {
+                int[] shares = OutsideLinks.Spread(OutsideLinks.Passengers(mode, line.Type.Capacity, hour, intoTown: false), line.OutsideIndex);
+                if (shares[index] > 0)
+                {
+                    Queues.Enqueue(OutsideLinks.MakeRider(line.Number, index, line.OutsideIndex, shares[index], tick * 1024UL + (ulong)index), tick);
+                    any = true;
+                }
+            }
+
+            return any;
+        }
+
+        /// <summary>
+        /// After a stop is served: those to or from beyond the map who got on pay
+        /// their ticket (<see cref="OutsideLinks.FareCents"/>); those left behind
+        /// because the vehicle was full do not wait for the next one.
+        /// </summary>
+        void SettleOutsideRiders(Line line, int index)
+        {
+            long fare = OutsideLinks.FareCents(line.Type.Mode, line.OutsideKm);
+            long people = 0;
+            foreach (Rider r in m_Boarded)
+            {
+                if (OutsideLinks.IsOutsideRider(r)) people += r.Count;
+            }
+
+            if (people > 0)
+            {
+                ChargeFare(line.Number, people * fare);
+            }
+
+            Stats.OutsideTurnedAway += Queues.RemoveWhere(line.Number, index, OutsideLinks.IsOutsideRider);
+        }
+
+        void RecordBoarding(Line line, int index, ulong tick, int hour, in StopCall call, List<Rider> boarded, bool includeLeg, Run run = null)
         {
             float wait = 0f;
             foreach (Rider r in boarded)
@@ -1758,7 +2291,7 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             float metres = includeLeg ? line.LegMetres[index] : 0f;
-            Book.RecordCall(line.Number, hour, call, wait, line.Type.ComfortCapacity, line.Type.Capacity, metres);
+            Book.RecordCall(line.Number, hour, call, wait, line.TypeOf(run).ComfortCapacity, line.TypeOf(run).Capacity, metres);
         }
 
         /// <summary>The leg just run: learn how long it takes, and pay for it.</summary>
@@ -1778,13 +2311,19 @@ namespace OpenSkylines.Simulation.Transport
                 gl.LegSeconds[index] = line.LegSeconds[index];
             }
 
-            double km = line.LegMetres[index] / 1000.0 * TimeScale;
+            double km = (line.LegMetres[index] + (index == line.OutsideIndex ? line.OutsideMetres : 0f)) / 1000.0 * TimeScale;
             double hours = seconds / 3600.0 * TimeScale;
+            if (run.VehicleId > 0)
+            {
+                // The fleet vehicle ages by the real distance this leg stands for.
+                m_Odometer.Add((run.VehicleId, (long)math.round(line.LegMetres[index] * TimeScale)));
+            }
+
             Book.Line(line.Number).VehicleKm += km;
             Book.Line(line.Number).VehicleHours += hours;
 
             // Running costs by the operator's terms; the fleet's fixed costs are a monthly line (TransportSystem).
-            LineAccounts a = TransitAccounting.Settle(line.Operator, line.Type, new LineMonth { VehicleKm = km, VehicleHours = hours });
+            LineAccounts a = TransitAccounting.Settle(line.Operator, line.TypeOf(run), new LineMonth { VehicleKm = km, VehicleHours = hours });
             m_OperatingCarry += a.OperatingCostCents;
             m_ConcessionCarry += a.ConcessionPaymentCents;
             Flush(ref m_OperatingCarry, OperatingCostLine);
@@ -2000,22 +2539,29 @@ namespace OpenSkylines.Simulation.Transport
                     }
                 }
 
+                // Each block's holders in the order they took it: several on moving blocks (#205), one otherwise.
                 var blocks = new List<long>(m_Blocks.Keys);
                 blocks.Sort();
                 int known = 0;
                 foreach (long held in blocks)
                 {
-                    if (runPlace.ContainsKey(m_Blocks[held])) known++;
+                    foreach (Run holder in m_Blocks[held])
+                    {
+                        if (runPlace.ContainsKey(holder)) known++;
+                    }
                 }
 
                 b.Write(known);
                 foreach (long held in blocks)
                 {
-                    if (runPlace.TryGetValue(m_Blocks[held], out (int line, int run) at))
+                    foreach (Run holder in m_Blocks[held])
                     {
-                        b.Write(held);
-                        b.Write(at.line);
-                        b.Write(at.run);
+                        if (runPlace.TryGetValue(holder, out (int line, int run) at))
+                        {
+                            b.Write(held);
+                            b.Write(at.line);
+                            b.Write(at.run);
+                        }
                     }
                 }
 
@@ -2032,6 +2578,14 @@ namespace OpenSkylines.Simulation.Transport
                         foreach (long want in run.Wants) b.Write(want);
                     }
                 }
+
+                // Stop bays (#194), after that so saves from before them still read.
+                WriteBays(b);
+
+                // Passengers to and from beyond the map (#211), after the bays so saves from before them still read.
+                b.Write(Stats.OutsideIn);
+                b.Write(Stats.OutsideOut);
+                b.Write(Stats.OutsideTurnedAway);
             }
 
             byte[] bytes = block.ToArray();
@@ -2146,6 +2700,24 @@ namespace OpenSkylines.Simulation.Transport
                         }
                     }
                 }
+
+                // Stop bays (#194); a save from before them has every bus out of a bay and nobody waiting.
+                if (block.Position < block.Length)
+                {
+                    var saved = new List<Run>();
+                    foreach (SavedLine line in s.Lines)
+                    {
+                        foreach ((Run run, bool _, long _, long _) in line.Runs) saved.Add(run);
+                    }
+
+                    ReadBays(b, saved);
+                }
+
+                // Passengers to and from beyond the map (#211); a save from before them has none so far.
+                bool outside = block.Position < block.Length;
+                Stats.OutsideIn = outside ? b.ReadInt64() : 0;
+                Stats.OutsideOut = outside ? b.ReadInt64() : 0;
+                Stats.OutsideTurnedAway = outside ? b.ReadInt64() : 0;
             }
 
             m_Saved = s;
@@ -2259,7 +2831,7 @@ namespace OpenSkylines.Simulation.Transport
                         {
                             // On its way: the traffic has the vehicle; it keeps to the line's lanes again.
                             m_ByAgent[run.Agent] = (line, run);
-                            AgentProfile profile = offWire && line.OffWire != null ? line.OffWire : line.Profile;
+                            AgentProfile profile = offWire && line.OffWire != null ? line.OffWire : line.ProfileFor(line.Runs[i]);
                             m_Sim.Agents[run.Agent].Profile = profile;
                         }
                         else
@@ -2275,6 +2847,11 @@ namespace OpenSkylines.Simulation.Transport
                         }
                     }
 
+                    run.VehicleId = line.Runs[i].VehicleId;
+                    run.Type = line.Runs[i].Type;
+                    run.MovingBlock = line.Runs[i].MovingBlock;
+                    run.TrainLength = line.ProfileFor(run)?.Length ?? 0f;
+                    foreach (long held in line.Runs[i].Blocks) LetGo(held, line.Runs[i]);
                     line.Runs[i] = run;
                 }
             }
@@ -2283,7 +2860,9 @@ namespace OpenSkylines.Simulation.Transport
             {
                 if (kept.TryGetValue(number, out Line line) && index < line.Runs.Count && line.Runs[index].Blocks.Contains(held))
                 {
-                    m_Blocks[held] = line.Runs[index];
+                    // Several holders only on moving blocks (#205); a save from before them has one a block.
+                    if (!m_Blocks.TryGetValue(held, out List<Run> holders)) m_Blocks[held] = holders = new List<Run>();
+                    if (!holders.Contains(line.Runs[index])) holders.Add(line.Runs[index]);
                 }
             }
 
@@ -2391,6 +2970,7 @@ namespace OpenSkylines.Simulation.Transport
             m_Ended.Clear();
             m_Blocks.Clear();
             m_Sections = new HashSet<long>();
+            m_TwoWay = new HashSet<long>();
             Queues.Clear();
             Graph = new TransitGraph();
         }

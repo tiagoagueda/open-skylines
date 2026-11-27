@@ -3,11 +3,14 @@ using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Transit;
+using OpenSkylines.Core.Underground;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Utilities;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Underground;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -135,22 +138,279 @@ namespace OpenSkylines.Presentation.Roads
             using EntityQuery query = em.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            var junctions = new Dictionary<Entity, List<TrolleyArm>>();
+            var order = new List<Entity>();
             for (int i = 0; i < entities.Length; i++)
             {
                 CrossSection section = SegmentCrossSection.Read(em, entities[i]);
-                if (section == null || section.Overhead == OverheadWires.None)
+                if (section == null)
                 {
                     continue;
                 }
 
-                AddStreet(segments[i].TrimmedCurve, section);
+                Bezier3 curve = segments[i].TrimmedCurve;
+                AddArm(junctions, order, segments[i].Start, curve, section, atEnd: false);
+                AddArm(junctions, order, segments[i].End, curve, section, atEnd: true);
+                if (section.Overhead == OverheadWires.None)
+                {
+                    continue;
+                }
+
+                AddStreet(em, entities[i], segments[i], curve, section);
+            }
+
+            foreach (Entity node in order)
+            {
+                AddTrolleyJunction(junctions[node]);
             }
 
             m_Builder.ToMesh(m_Mesh);
         }
 
-        /// <summary>The wires of one street: which lines run where across it, then masts, span wires and the wires between them.</summary>
-        void AddStreet(in Bezier3 curve, CrossSection section)
+        // ------------------------------------------------- trolleybus junctions
+
+        /// <summary>Metres from the junction's mouth to a turnout or merge, and the length of a pole funnel.</summary>
+        const float FrogSetBack = 1.5f, FunnelLength = 4f, FunnelHalfWidth = 1.6f, FunnelDrop = 0.4f;
+
+        /// <summary>A street at a junction, for the trolleybus wires: where its wires come in and go out, and which way it leaves.</summary>
+        struct TrolleyArm
+        {
+            public bool Wired, HasIn, HasOut;
+            public float3 Mouth, Outward, InPoint, OutPoint;
+        }
+
+        /// <summary>
+        /// Notes one end of a street at its junction: every street that
+        /// trolleybuses could use counts, wired or not, so wires end (and pole
+        /// funnels start) where a wired street meets one without wires.
+        /// </summary>
+        static void AddArm(Dictionary<Entity, List<TrolleyArm>> junctions, List<Entity> order, Entity node, in Bezier3 curve, CrossSection section, bool atEnd)
+        {
+            if (node == Entity.Null || section.Network == TrackNetwork.Rail)
+            {
+                return;
+            }
+
+            float t = atEnd ? 1f : 0f;
+            // Forward lanes run Start to End: at the End they come in, at the Start they go out.
+            int inLane = Kerbside(section, atEnd ? LaneDirection.Forward : LaneDirection.Backward);
+            int outLane = Kerbside(section, atEnd ? LaneDirection.Backward : LaneDirection.Forward);
+            if (inLane < 0 && outLane < 0)
+            {
+                return;
+            }
+
+            float3 mouth = curve.Position(t), right = curve.Right(t);
+            var arm = new TrolleyArm
+            {
+                Wired = (section.Overhead & OverheadWires.Trolleybus) != 0,
+                HasIn = inLane >= 0,
+                HasOut = outLane >= 0,
+                Mouth = mouth,
+                Outward = atEnd ? -curve.Direction(1f) : curve.Direction(0f),
+                InPoint = inLane >= 0 ? mouth + right * section.LaneOffset(inLane) : mouth,
+                OutPoint = outLane >= 0 ? mouth + right * section.LaneOffset(outLane) : mouth,
+            };
+
+            if (!junctions.TryGetValue(node, out List<TrolleyArm> arms))
+            {
+                junctions[node] = arms = new List<TrolleyArm>();
+                order.Add(node);
+            }
+
+            arms.Add(arm);
+        }
+
+        /// <summary>
+        /// The trolleybus wires through one junction (<see cref="TrolleyWires"/>):
+        /// a pair from each wired approach to each other wired exit, turnouts
+        /// where an approach's wires split, merges where they join, crossing
+        /// pieces where two pairs cross, and where wired streets meet unwired
+        /// ones an end to the wires coming in and a pole funnel on those going out.
+        /// </summary>
+        void AddTrolleyJunction(List<TrolleyArm> geometry)
+        {
+            bool anyWired = false;
+            float3 centre = float3.zero;
+            foreach (TrolleyArm a in geometry)
+            {
+                anyWired |= a.Wired;
+                centre += a.Mouth;
+            }
+
+            if (!anyWired)
+            {
+                return;
+            }
+
+            centre /= geometry.Count;
+            var arms = new List<TrolleyWires.Arm>(geometry.Count);
+            foreach (TrolleyArm a in geometry)
+            {
+                float3 i = a.InPoint - centre, o = a.OutPoint - centre;
+                arms.Add(new TrolleyWires.Arm
+                {
+                    Wired = a.Wired,
+                    HasIn = a.HasIn,
+                    InAngle = math.atan2(i.z, i.x),
+                    HasOut = a.HasOut,
+                    OutAngle = math.atan2(o.z, o.x),
+                });
+            }
+
+            TrolleyWires.Plan plan = TrolleyWires.PlanJunction(arms);
+            var up = new float3(0f, TrolleyWireHeight, 0f);
+            var runs = new List<Bezier3>(plan.Runs.Count);
+            foreach (TrolleyWires.Run run in plan.Runs)
+            {
+                TrolleyArm from = geometry[run.From], to = geometry[run.To];
+                float3 p0 = from.InPoint + up, p1 = to.OutPoint + up;
+                float reach = math.max(1f, math.distance(p0, p1) * 0.45f);
+                var path = new Bezier3(p0, p0 - from.Outward * reach, p1 - to.Outward * reach, p1);
+                runs.Add(path);
+                foreach (float side in new[] { -TrolleyWireHalfGap, TrolleyWireHalfGap })
+                {
+                    Bezier3 wire = path.Offset(side);
+                    float3 previous = wire.Position(0f);
+                    for (int p = 1; p <= WirePieces * 2; p++)
+                    {
+                        float3 next = wire.Position(p / (float)(WirePieces * 2));
+                        m_Builder.AddSpan(Wire, previous, next, 0.02f, true);
+                        previous = next;
+                    }
+                }
+            }
+
+            foreach ((int arm, int _) in plan.Turnouts)
+            {
+                TrolleyArm a = geometry[arm];
+                AddFrog(a.InPoint - a.Outward * FrogSetBack, a.Outward, new float3(0.9f, 0.12f, 1.6f));
+            }
+
+            foreach ((int arm, int _) in plan.Merges)
+            {
+                TrolleyArm a = geometry[arm];
+                AddFrog(a.OutPoint - a.Outward * FrogSetBack, a.Outward, new float3(0.9f, 0.12f, 1.6f));
+            }
+
+            foreach ((int a, int b) in plan.Crossings)
+            {
+                if (Intersect(runs[a], runs[b], out float3 at))
+                {
+                    AddFrog(at - up, runs[a].Direction(0.5f), new float3(1.2f, 0.1f, 1.2f));
+                }
+            }
+
+            foreach (int arm in plan.WireEnds)
+            {
+                // The wires coming in end at an insulated terminal: the poles come down here.
+                TrolleyArm a = geometry[arm];
+                AddFrog(a.InPoint, a.Outward, new float3(TrolleyWireHalfGap * 2f + 0.3f, 0.2f, 0.3f));
+            }
+
+            foreach (int arm in plan.PoleFunnels)
+            {
+                // The pole funnel: the wires going out splay back into the junction so the poles find them going up.
+                TrolleyArm a = geometry[arm];
+                float3 across = Bezier3.RightOf(a.Outward);
+                float3 start = a.OutPoint + up, mouth = a.OutPoint - a.Outward * FunnelLength + up - new float3(0f, FunnelDrop, 0f);
+                foreach (float side in new[] { -1f, 1f })
+                {
+                    m_Builder.AddSpan(Wire, start + across * (side * TrolleyWireHalfGap), mouth + across * (side * FunnelHalfWidth), 0.025f, true);
+                }
+
+                AddFrog(a.OutPoint, a.Outward, new float3(0.8f, 0.15f, 0.5f));
+            }
+        }
+
+        /// <summary>A small fitting hung in the wires (turnout, merge, crossing, terminal), its top at the wire height.</summary>
+        void AddFrog(float3 at, float3 along, float3 size)
+        {
+            float3 across = Bezier3.RightOf(math.normalizesafe(new float3(along.x, 0f, along.z), new float3(0f, 0f, 1f)));
+            m_Builder.AddBoxAt(Wire, at, at.y + TrolleyWireHeight - size.y, math.atan2(across.z, -across.x), size);
+        }
+
+        /// <summary>Where two runs' centre lines cross, seen from above (the height between them), if they do.</summary>
+        static bool Intersect(in Bezier3 a, in Bezier3 b, out float3 at)
+        {
+            const int Steps = 12;
+            for (int i = 0; i < Steps; i++)
+            {
+                float3 a0 = a.Position(i / (float)Steps), a1 = a.Position((i + 1) / (float)Steps);
+                for (int j = 0; j < Steps; j++)
+                {
+                    float3 b0 = b.Position(j / (float)Steps), b1 = b.Position((j + 1) / (float)Steps);
+                    float2 r = a1.xz - a0.xz, s = b1.xz - b0.xz;
+                    float denom = r.x * s.y - r.y * s.x;
+                    if (math.abs(denom) < 1e-6f) continue;
+                    float2 q = b0.xz - a0.xz;
+                    float u = (q.x * s.y - q.y * s.x) / denom, v = (q.x * r.y - q.y * r.x) / denom;
+                    if (u < 0f || u > 1f || v < 0f || v > 1f) continue;
+                    at = (math.lerp(a0, a1, u) + math.lerp(b0, b1, v)) * 0.5f;
+                    return true;
+                }
+            }
+
+            at = default;
+            return false;
+        }
+
+        /// <summary>The kerbside driving or bus lane of a direction, the one trolleybus wires hang over; -1 when the street has none that way.</summary>
+        static int Kerbside(CrossSection section, LaneDirection direction)
+        {
+            int kerbside = -1;
+            for (int i = 0; i < section.Lanes.Count; i++)
+            {
+                LaneSpec lane = section.Lanes[i];
+                if ((lane.Type == LaneType.Driving || lane.Type == LaneType.Bus) && lane.Direction == direction &&
+                    (kerbside < 0 || math.abs(section.LaneOffset(i)) > math.abs(section.LaneOffset(kerbside))))
+                {
+                    kerbside = i;
+                }
+            }
+
+            return kerbside;
+        }
+
+        /// <summary>What the wires of a street hang from at one point (#34): masts on the ground, masts on a bridge's parapets, the roof of a tunnel.</summary>
+        enum Mount
+        {
+            Ground,
+            Deck,
+            Tunnel,
+        }
+
+        /// <summary>How far in from a deck's edge its masts stand, on the parapet, metres.</summary>
+        const float MastFromDeckEdge = 0.3f;
+
+        /// <summary>What a point of a segment's wires hangs from: a tunnel's roof where it is in its tunnel, a deck's parapet where on a structure.</summary>
+        static Mount MountAt(in RoadSegment segment, bool stretch, RoadClass roadClass, float3 p)
+        {
+            float ground = MapSession.GroundHeight(p.x, p.z);
+            if (segment.Vertical.Tunnels() && (stretch || ground - p.y >= RoadEngineering.TunnelFrom(roadClass)))
+            {
+                return Mount.Tunnel;
+            }
+
+            return segment.Vertical.Elevates() && p.y - ground >= RoadEngineering.ViaductFrom ? Mount.Deck : Mount.Ground;
+        }
+
+        /// <summary>
+        /// A wire's height in a tunnel: trolleybus and tram wires as low as in an
+        /// underpass (<see cref="TunnelProfiles.TrolleyWireInTunnel"/>, <see cref="TunnelProfiles.TramWireInTunnel"/>),
+        /// railway catenary lowered by the tunnel rules' reduction.
+        /// </summary>
+        static float TunnelHeight(float streetHeight) =>
+            streetHeight == TrolleyWireHeight ? TunnelProfiles.TrolleyWireInTunnel
+            : streetHeight == TramWireHeight ? TunnelProfiles.TramWireInTunnel
+            : streetHeight - TunnelRules.Current.OverheadReductionInTunnel;
+
+        /// <summary>
+        /// The wires of one street: which lines run where across it, then masts, span wires and the wires between them.
+        /// On a bridge the masts stand on its parapets; in a tunnel there are none: the wires hang lower, from
+        /// brackets fixed to the roof (#34).
+        /// </summary>
+        void AddStreet(EntityManager em, Entity entity, in RoadSegment segment, in Bezier3 curve, CrossSection section)
         {
             var lines = WireLines(section);
             if (lines.Count == 0)
@@ -159,20 +419,36 @@ namespace OpenSkylines.Presentation.Roads
             }
 
             List<float> stations = Stations(curve, lines);
+            bool stretch = segment.Vertical.Tunnels() && UndergroundTunnels.IsStretch(em, entity);
+            var mounts = new Mount[stations.Count];
+            for (int k = 0; k < stations.Count; k++)
+            {
+                mounts[k] = MountAt(segment, stretch, section.Class, curve.Position(stations[k]));
+            }
+
             if (section.Network == TrackNetwork.Rail)
             {
-                AddRailMasts(curve, section, stations);
+                AddRailMasts(curve, section, stations, mounts);
             }
 
             float2 kerbs = section.CarriagewayEdges();
             float left = kerbs.x - MastFromKerb, right = kerbs.y + MastFromKerb;
-            foreach (float t in stations)
+            for (int k = 0; k < stations.Count; k++)
             {
-                if (section.Network == TrackNetwork.Rail) break; // A railway hangs its wires from its own masts, no span wires.
+                float t = stations[k];
                 float3 centre = curve.Position(t);
                 float3 across = curve.Right(t);
+                if (mounts[k] == Mount.Tunnel)
+                {
+                    AddRoofBracket(centre, across, lines);
+                    continue;
+                }
+
+                if (section.Network == TrackNetwork.Rail) continue; // A railway hangs its wires from its own masts, no span wires.
                 float yaw = math.atan2(across.z, -across.x);
-                float3 a = centre + across * left, b = centre + across * right;
+                bool deck = mounts[k] == Mount.Deck;
+                float3 a = centre + across * (deck ? -section.HalfWidth + MastFromDeckEdge : left);
+                float3 b = centre + across * (deck ? section.HalfWidth - MastFromDeckEdge : right);
                 AddMast(a, across, centre.y, yaw);
                 AddMast(b, -across, centre.y, yaw);
                 float3 eyeA = a + across * (m_MastKey != 0 ? EyeBeforeMast : 0f), eyeB = b - across * (m_MastKey != 0 ? EyeBeforeMast : 0f);
@@ -185,8 +461,10 @@ namespace OpenSkylines.Presentation.Roads
                 {
                     // Pulled alternately to either side at each mast (the zigzag), straight between.
                     float before = offset + (k % 2 == 0 ? stagger : -stagger), after = offset + (k % 2 == 0 ? -stagger : stagger);
-                    NVector3 from = N(curve.Position(stations[k - 1]) + curve.Right(stations[k - 1]) * before + new float3(0f, height, 0f));
-                    NVector3 to = N(curve.Position(stations[k]) + curve.Right(stations[k]) * after + new float3(0f, height, 0f));
+                    float h0 = mounts[k - 1] == Mount.Tunnel ? TunnelHeight(height) : height;
+                    float h1 = mounts[k] == Mount.Tunnel ? TunnelHeight(height) : height;
+                    NVector3 from = N(curve.Position(stations[k - 1]) + curve.Right(stations[k - 1]) * before + new float3(0f, h0, 0f));
+                    NVector3 to = N(curve.Position(stations[k]) + curve.Right(stations[k]) * after + new float3(0f, h1, 0f));
                     float3 previous = F(from);
                     for (int p = 1; p <= WirePieces; p++)
                     {
@@ -203,10 +481,12 @@ namespace OpenSkylines.Presentation.Roads
         /// outside of the formation (the right of a single track), its
         /// cantilever reaching back over the track to the wires.
         /// </summary>
-        void AddRailMasts(in Bezier3 curve, CrossSection section, List<float> stations)
+        void AddRailMasts(in Bezier3 curve, CrossSection section, List<float> stations, Mount[] mounts)
         {
-            foreach (float t in stations)
+            for (int k = 0; k < stations.Count; k++)
             {
+                if (mounts[k] == Mount.Tunnel) continue; // Hung from the roof instead (AddRoofBracket).
+                float t = stations[k];
                 float3 centre = curve.Position(t);
                 float3 across = curve.Right(t);
                 for (int i = 0; i < section.Lanes.Count; i++)
@@ -214,7 +494,10 @@ namespace OpenSkylines.Presentation.Roads
                     if (section.Lanes[i].Type != LaneType.Rail) continue;
                     float offset = section.LaneOffset(i);
                     float side = offset >= 0f ? 1f : -1f;
-                    float3 foot = centre + across * (offset + side * CantileverReach);
+                    // On a bridge the mast stands on the parapet, however near the track that is.
+                    float reach = offset + side * CantileverReach;
+                    if (mounts[k] == Mount.Deck) reach = math.clamp(reach, -section.HalfWidth + MastFromDeckEdge, section.HalfWidth - MastFromDeckEdge);
+                    float3 foot = centre + across * reach;
                     float3 toward = -across * side;
                     if (m_RailMastKey != 0)
                     {
@@ -225,6 +508,30 @@ namespace OpenSkylines.Presentation.Roads
                         m_Builder.AddBoxAt(Mast, foot, centre.y, math.atan2(across.z, -across.x), new float3(0.3f, MastHeight, 0.3f));
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// A bracket fixed to a tunnel's roof (#34): a cross beam
+        /// <see cref="TunnelProfiles.WireSuspension"/> above the highest wire,
+        /// and a hanger down to each wire at its tunnel height.
+        /// </summary>
+        void AddRoofBracket(float3 centre, float3 across, List<(float offset, float height, float stagger)> lines)
+        {
+            float lo = float.MaxValue, hi = float.MinValue, top = 0f;
+            foreach ((float offset, float height, float _) in lines)
+            {
+                lo = math.min(lo, offset);
+                hi = math.max(hi, offset);
+                top = math.max(top, TunnelHeight(height) + TunnelProfiles.WireSuspension);
+            }
+
+            var up = new float3(0f, top, 0f);
+            m_Builder.AddSpan(Mast, centre + across * (lo - 0.5f) + up, centre + across * (hi + 0.5f) + up, 0.06f, true);
+            foreach ((float offset, float height, float _) in lines)
+            {
+                float3 at = centre + across * offset;
+                m_Builder.AddSpan(Mast, at + up, at + new float3(0f, TunnelHeight(height), 0f), 0.03f, true);
             }
         }
 
@@ -272,17 +579,7 @@ namespace OpenSkylines.Presentation.Roads
             {
                 foreach (LaneDirection direction in new[] { LaneDirection.Forward, LaneDirection.Backward })
                 {
-                    int kerbside = -1;
-                    for (int i = 0; i < section.Lanes.Count; i++)
-                    {
-                        LaneSpec lane = section.Lanes[i];
-                        if ((lane.Type == LaneType.Driving || lane.Type == LaneType.Bus) && lane.Direction == direction &&
-                            (kerbside < 0 || math.abs(section.LaneOffset(i)) > math.abs(section.LaneOffset(kerbside))))
-                        {
-                            kerbside = i;
-                        }
-                    }
-
+                    int kerbside = Kerbside(section, direction);
                     if (kerbside >= 0)
                     {
                         float o = section.LaneOffset(kerbside);

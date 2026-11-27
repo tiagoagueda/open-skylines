@@ -306,6 +306,7 @@ namespace OpenSkylines.Simulation.Utilities
 
             Weather(clock, out WeatherSample weather, out int solar);
             int river = StandInClimate.RiverFlowPermille(now);
+            Dictionary<Entity, long> solarPlants = SolarPlants.Available(em, now, weather.CloudPermille);
 
             using NativeArray<Entity> pointEntities = m_Points.ToEntityArray(Allocator.Temp);
             using NativeArray<UtilityPoint> points = m_Points.ToComponentDataArray<UtilityPoint>(Allocator.Temp);
@@ -421,6 +422,9 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
+            // Wind turbines (issue #43): each one's share of its rating this hour, from the wind at its hub and the wakes upwind.
+            Dictionary<Entity, int> windPermille = WindOutputs(facilities);
+
             // Power facilities: connections, plants, transformers.
             var powerSource = new Dictionary<Entity, int>();
             var transformerLink = new Dictionary<Entity, int>();
@@ -442,9 +446,12 @@ namespace OpenSkylines.Simulation.Utilities
                         {
                             OutputProfile.Solar => solar,
                             OutputProfile.RiverFlow => math.min(1000, river),
+                            OutputProfile.Wind => windPermille.TryGetValue(f.Entity, out int wp) ? wp : 0,
                             _ => 1000,
                         };
                         long cap = f.Type.Capacity * permille / 1000;
+                        // A drawn solar plant (issue #42): its panels in the sun and cloud of the moment.
+                        if (solarPlants.TryGetValue(f.Entity, out long solarWatts)) cap = solarWatts;
                         powerSource[f.Entity] = power.Graph.AddSource(na, cap, 0, f.Entity.Index);
                         break;
                     case FacilityRole.Transformer when Point(f.Data.PointB, pointIndex, out int pb):
@@ -1044,6 +1051,8 @@ namespace OpenSkylines.Simulation.Utilities
                 UtilityStatus.Facilities[f.Entity] = st;
             }
 
+            SummariseWindFarms(facilities, pointEntities, lines, pointIndex);
+
             // ---- write back: lines and modules
             UtilityStatus.Lines.Clear();
             foreach (KeyValuePair<Entity, (UtilityKind kind, int link)> kv in lineLink)
@@ -1163,6 +1172,117 @@ namespace OpenSkylines.Simulation.Utilities
 
             weather = StandInClimate.Sample(clock.WorldSeed, clock.CalendarMs);
             solarPermille = StandInClimate.SolarFactorPermille(clock.WorldSeed, clock.CalendarMs);
+        }
+
+        /// <summary>
+        /// Each wind turbine's output this hour, thousandths of its rating
+        /// (issue #43, <see cref="WindFarms"/>): the hour's wind (saved with
+        /// the weather; the stand-in wind without a sky), each site's relief on
+        /// the map, and the wakes of the turbines upwind. The wakes add up as
+        /// whole numbers, so the order of the facilities does not matter.
+        /// </summary>
+        Dictionary<Entity, int> WindOutputs(List<FacilityRef> facilities)
+        {
+            var result = new Dictionary<Entity, int>();
+            var turbines = new List<FacilityRef>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (WindFarms.IsTurbine(f.Type))
+                {
+                    turbines.Add(f);
+                }
+            }
+
+            if (turbines.Count == 0)
+            {
+                return result;
+            }
+
+            WeatherState w = !TestWeather.HasValue && m_Weather.TryGetSingleton(out WeatherNow sky) ? sky.State : WindFarms.StandInWind;
+            Func<float, float, float> ground = null;
+            if (MapSession.HasMap)
+            {
+                ground = (x, z) => MapSession.GroundHeight(x, z);
+            }
+
+            var types = new List<FacilityType>(turbines.Count);
+            var sites = new List<WindTurbineSite>(turbines.Count);
+            var reliefs = new List<float>(turbines.Count);
+            foreach (FacilityRef f in turbines)
+            {
+                float3 p = f.Data.Position;
+                types.Add(f.Type);
+                sites.Add(new WindTurbineSite(p.x, p.z, f.Type.RotorDiameterM, WindFarms.IsOffshore(f.Type)));
+                reliefs.Add(WindFarms.IsOffshore(f.Type) ? 0f : WindFarms.Relief(ground, p.x, p.z));
+            }
+
+            int[] permille = WindFarms.OutputsPermille(w, types, sites, reliefs);
+            for (int i = 0; i < turbines.Count; i++)
+            {
+                result[turbines[i].Entity] = permille[i];
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// The wind farms after a solve (<see cref="UtilityStatus.WindFarms"/>):
+        /// for each farm substation, the turbines its array cables reach and
+        /// what they give now. A turbine cabled to two substations counts for
+        /// the first only.
+        /// </summary>
+        static void SummariseWindFarms(List<FacilityRef> facilities, NativeArray<Entity> pointEntities, NativeArray<UtilityLine> lines, Dictionary<Entity, int> pointIndex)
+        {
+            UtilityStatus.WindFarms.Clear();
+            var substations = new List<(FacilityRef f, int point)>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (WindFarms.IsSubstation(f.Type) && Point(f.Data.PointB, pointIndex, out int pb))
+                {
+                    substations.Add((f, pb));
+                }
+            }
+
+            if (substations.Count == 0)
+            {
+                return;
+            }
+
+            var cables = new List<(int a, int b)>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                if (lines[i].Type.ToString() == WindFarms.ArrayCableId && Point(lines[i].A, pointIndex, out int a) && Point(lines[i].B, pointIndex, out int b))
+                {
+                    cables.Add((a, b));
+                }
+            }
+
+            int[] roots = WindFarms.Arrays(pointEntities.Length, cables);
+            var farmOf = new Dictionary<int, Entity>();
+            foreach ((FacilityRef f, int point) in substations)
+            {
+                farmOf.TryAdd(roots[point], f.Entity);
+                UtilityStatus.WindFarms[f.Entity] = new WindFarmSummary();
+            }
+
+            foreach (FacilityRef f in facilities)
+            {
+                if (!WindFarms.IsTurbine(f.Type) || !Point(f.Data.PointA, pointIndex, out int pa) || !farmOf.TryGetValue(roots[pa], out Entity farm))
+                {
+                    continue;
+                }
+
+                WindFarmSummary s = UtilityStatus.WindFarms[farm];
+                s.Turbines++;
+                s.RatedWatts += f.Type.Capacity;
+                if (UtilityStatus.Facilities.TryGetValue(f.Entity, out FacilityStatus st))
+                {
+                    s.OutputWatts += st.Output;
+                    s.AvailableWatts += st.Available;
+                }
+
+                UtilityStatus.WindFarms[farm] = s;
+            }
         }
 
         static bool Point(Entity e, Dictionary<Entity, int> index, out int i)

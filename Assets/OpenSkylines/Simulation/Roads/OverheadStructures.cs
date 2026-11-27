@@ -1,0 +1,163 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Bridges;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Zoning;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Vector2 = System.Numerics.Vector2;
+
+namespace OpenSkylines.Simulation.Roads
+{
+    /// <summary>
+    /// The structures over a place (issue #35): the decks of the bridges and
+    /// viaducts kept on road and rail segments (<see cref="RoadBridgeSpan"/>),
+    /// cut into short pieces with the height of their underside, and their
+    /// supports (a pier or abutment where each span ends). Facilities, placed
+    /// assets and growing buildings ask here whether they fit under them
+    /// (<see cref="OverheadClearance"/>). Derived from the saved spans; never saved.
+    /// </summary>
+    public static class OverheadStructures
+    {
+        /// <summary>Half a pier's thickness along the deck, metres (a pier is as wide as the deck it carries).</summary>
+        public const float PierHalfThickness = 1f;
+
+        /// <summary>The plan box of a footprint.</summary>
+        public static PlanBox Box(in Rect2 r) =>
+            new PlanBox(new Vector2(r.Centre.x, r.Centre.y), new Vector2(r.Forward.x, r.Forward.y), r.HalfSize.y, r.HalfSize.x);
+
+        /// <summary>
+        /// Adds the deck pieces and supports of every bridge whose segment comes
+        /// within <paramref name="bounds"/> (min x, min z, max x, max z).
+        /// </summary>
+        public static void Collect(EntityManager em, float4 bounds, List<OverheadDeck> decks, List<PlanBox> supports)
+        {
+            BridgeRules rules = BridgeRules.Current;
+            using EntityQuery query = em.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            for (int i = 0; i < entities.Length; i++)
+            {
+                Entity e = entities[i];
+                if (!em.HasBuffer<RoadBridgeSpan>(e))
+                {
+                    continue;
+                }
+
+                DynamicBuffer<RoadBridgeSpan> spans = em.GetBuffer<RoadBridgeSpan>(e, isReadOnly: true);
+                if (spans.Length == 0)
+                {
+                    continue;
+                }
+
+                RoadSegment s = segments[i];
+                float half = SegmentCrossSection.HalfWidth(em, e);
+                float4 b = s.Curve.BoundsXZ();
+                if (b.z + half < bounds.x || b.x - half > bounds.z || b.w + half < bounds.y || b.y - half > bounds.w)
+                {
+                    continue;
+                }
+
+                for (int k = 0; k < spans.Length; k++)
+                {
+                    RoadBridgeSpan span = spans[k];
+                    float length = math.max(0.01f, (span.T1 - span.T0) * s.Length);
+                    int pieces = math.max(1, (int)math.ceil(length / OverheadClearance.PieceLength));
+                    float3 p0 = s.Curve.Position(span.T0);
+                    float under0 = p0.y - OverheadClearance.DepthUnder(span.Type, length, 0f, span.Above != 0, rules);
+                    for (int j = 1; j <= pieces; j++)
+                    {
+                        float u = j / (float)pieces;
+                        float3 p1 = s.Curve.Position(math.lerp(span.T0, span.T1, u));
+                        float under1 = p1.y - OverheadClearance.DepthUnder(span.Type, length, u, span.Above != 0, rules);
+                        decks?.Add(new OverheadDeck(PlanBox.Between(new Vector2(p0.x, p0.z), new Vector2(p1.x, p1.z), half), math.min(under0, under1)));
+                        p0 = p1;
+                        under0 = under1;
+                    }
+
+                    if (supports == null)
+                    {
+                        continue;
+                    }
+
+                    // A support where each span starts, and where the last of a run of spans ends (an abutment).
+                    supports.Add(Support(s.Curve, span.T0, half));
+                    bool runEnds = k == spans.Length - 1 || math.abs(spans[k + 1].T0 - span.T1) > 1e-4f;
+                    if (runEnds)
+                    {
+                        supports.Add(Support(s.Curve, span.T1, half));
+                    }
+                }
+            }
+        }
+
+        static PlanBox Support(in Bezier3 curve, float t, float half)
+        {
+            float3 at = curve.Position(t);
+            float2 along = math.normalizesafe(curve.Direction(t).xz, new float2(1f, 0f));
+            return new PlanBox(new Vector2(at.x, at.z), new Vector2(along.x, along.y), PierHalfThickness, half);
+        }
+
+        /// <summary>
+        /// Whether something <paramref name="height"/> metres tall standing at
+        /// <paramref name="baseHeight"/> on a footprint fits under the bridges
+        /// there with <paramref name="clearance"/> kept over it, clear of their supports.
+        /// </summary>
+        public static OverheadVerdict Check(EntityManager em, in Rect2 footprint, float baseHeight, float height, float clearance)
+        {
+            var decks = new List<OverheadDeck>();
+            var supports = new List<PlanBox>();
+            Collect(em, footprint.Bounds(), decks, supports);
+            return OverheadClearance.Check(decks, supports, Box(footprint), baseHeight, height, clearance, BridgeRules.Current.PierMargin);
+        }
+
+        /// <summary>
+        /// How tall a building standing at <paramref name="baseHeight"/> on a
+        /// footprint may be under the bridges there (their building clearance
+        /// kept); infinite with none over it, at most 0 on a support or with no room.
+        /// </summary>
+        public static float BuildingHeadroom(EntityManager em, in Rect2 footprint, float baseHeight)
+        {
+            OverheadVerdict v = Check(em, footprint, baseHeight, 0f, BridgeRules.Current.BuildingClearance);
+            return v.Problem == OverheadProblem.Support ? 0f : v.Headroom;
+        }
+
+        /// <summary>
+        /// Why a building <paramref name="height"/> metres tall may not stand at
+        /// <paramref name="baseHeight"/> on a footprint under a bridge (translated,
+        /// saying by how much it is too tall), or null when it fits.
+        /// </summary>
+        public static string BuildingRefusal(EntityManager em, in Rect2 footprint, float baseHeight, float height) =>
+            Reason(Check(em, footprint, baseHeight, height, BridgeRules.Current.BuildingClearance));
+
+        /// <summary>The player's reason for a verdict, or null when it is clear.</summary>
+        public static string Reason(in OverheadVerdict verdict) => verdict.Problem switch
+        {
+            OverheadProblem.Support => Translations.T("A bridge pier stands here."),
+            OverheadProblem.LowClearance => Translations.T("Too tall to fit under the bridge: {0} short of clearance.", DisplayUnits.Height(verdict.Short)),
+            _ => null,
+        };
+
+        /// <summary>Whether a parameter of a segment's curve lies on one of its bridge spans, at least <paramref name="inset"/> inside it.</summary>
+        public static bool OnDeck(EntityManager em, Entity segment, float t, float inset = 1e-4f)
+        {
+            if (!em.HasBuffer<RoadBridgeSpan>(segment))
+            {
+                return false;
+            }
+
+            DynamicBuffer<RoadBridgeSpan> spans = em.GetBuffer<RoadBridgeSpan>(segment, isReadOnly: true);
+            for (int i = 0; i < spans.Length; i++)
+            {
+                if (t > spans[i].T0 + inset && t < spans[i].T1 - inset)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+}

@@ -103,6 +103,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Length of one car, metres.</summary>
         public float CarMetres => LengthMetres / Math.Max(1, Cars);
 
+        /// <summary>Rail vehicles: whether it has a cab at each end, so it can change ends at a crossover and go back (trains, most trams); a single-ended tram turns on a loop. False for road vehicles.</summary>
+        public bool DoubleEnded;
+
         /// <summary>Steepest slope it climbs, rise per thousand (the spec's percent times ten); 0 when not given.</summary>
         public int MaxGradientPermille;
 
@@ -120,6 +123,13 @@ namespace OpenSkylines.Core.Transit
 
         /// <summary>Channels people get on through: all of them with all-door boarding, else the front door's.</summary>
         public int BoardingChannels => AllDoorBoarding ? Math.Max(1, DoorChannels) : Math.Min(2, Math.Max(1, DoorChannels));
+
+        /// <summary>
+        /// The spec it was made from (price, life, maintenance; for a whole train
+        /// the consist's), for the fleet's ageing (<see cref="FleetEconomics"/>).
+        /// A property, not a field: the pack test compares the fields only.
+        /// </summary>
+        public VehicleSpec Spec { get; set; }
     }
 
     /// <summary>
@@ -261,10 +271,28 @@ namespace OpenSkylines.Core.Transit
             {
                 var known = new HashSet<string>(BaseTypes.Select(t => t.AssetId));
                 var ids = new HashSet<string>(BaseTypes.Select(t => t.Id));
+                // A trainset's middle cars run inside its type, not as types of their own.
+                var middles = new HashSet<string>();
                 foreach (CatalogAsset a in catalog.Vehicles)
                 {
-                    TransitMode? mode = ModeOfRole(AssetCatalog.RoleOf(a.Definition));
-                    if (mode == null || a.Definition.Passengers <= 0 || known.Contains(a.FullId))
+                    if (a.Definition.Spec.MiddleCar.Length > 0 && a.Package != null)
+                    {
+                        middles.Add(AssetDefinition.FullId(a.Package.Id, a.Definition.Spec.MiddleCar));
+                    }
+                }
+
+                foreach (CatalogAsset a in catalog.Vehicles)
+                {
+                    TransitMode? mode = ModeOf(a.Definition);
+                    CatalogAsset middle = null;
+                    if (mode != null && a.Definition.Spec.MiddleCar.Length > 0 && a.Package != null)
+                    {
+                        middle = catalog.Find(AssetDefinition.FullId(a.Package.Id, a.Definition.Spec.MiddleCar));
+                        if (middle == null) continue; // A trainset without its coaches is no train.
+                    }
+
+                    int capacity = a.Definition.Spec.TrainCars > 1 ? Consist(a.Definition, middle?.Definition).Passengers : a.Definition.Passengers;
+                    if (mode == null || capacity <= 0 || known.Contains(a.FullId) || middles.Contains(a.FullId))
                     {
                         continue;
                     }
@@ -284,11 +312,78 @@ namespace OpenSkylines.Core.Transit
                     }
 
                     ids.Add(id);
-                    all.Add(FromAsset(id, a.Definition.Name, mode.Value, a.FullId, a.Definition));
+                    all.Add(a.Definition.Spec.TrainCars > 1
+                        ? FromTrain(id, a.Definition.Name, mode.Value, a.FullId, a.Definition, middle?.FullId, middle?.Definition)
+                        : FromAsset(id, a.Definition.Name, mode.Value, a.FullId, a.Definition));
                 }
             }
 
             s_All = all;
+        }
+
+        /// <summary>
+        /// The kind of line a vehicle asset runs: a rail vehicle's
+        /// <c>line_kind</c> when it has one (a country pack's commuter, intercity
+        /// or high-speed train), else by its role (<see cref="ModeOfRole"/>).
+        /// Null for vehicles that carry nobody on a line.
+        /// </summary>
+        public static TransitMode? ModeOf(AssetDefinition a)
+        {
+            if (a == null) return null;
+            if (a.Mode == VehicleMode.Rail && a.Spec.LineKind.Length > 0 && LineKinds.TryParse(a.Spec.LineKind, out TransitMode kind) &&
+                (kind == TransitMode.Tram || TrainRoutes.KindOf(kind) != null))
+            {
+                return kind;
+            }
+
+            return ModeOfRole(AssetCatalog.RoleOf(a));
+        }
+
+        /// <summary>
+        /// The figures of a whole train of a rail asset with <c>train_cars</c>:
+        /// its end cars and (of <paramref name="middle"/>, or of itself) the
+        /// cars between, added up: seats, standing, doors, masses, price and
+        /// maintenance. Acceleration, power, energy and emissions are the
+        /// powered car's, which are for its usual train (docs/ASSETS.md). One
+        /// car's own spec when it is no train.
+        /// </summary>
+        public static VehicleSpec Consist(AssetDefinition end, AssetDefinition middle)
+        {
+            VehicleSpec e = end.Spec;
+            int cars = e.TrainCars;
+            if (cars <= 1) return e;
+            int endCars = Math.Min(cars, e.EndCars == 1 ? 1 : 2);
+            int mids = cars - endCars;
+            VehicleSpec m = middle?.Spec ?? e;
+            VehicleSpec s = e.Clone();
+            s.Seats = e.Seats * endCars + m.Seats * mids;
+            s.Standing = e.Standing * endCars + m.Standing * mids;
+            s.WheelchairSpaces = e.WheelchairSpaces * endCars + m.WheelchairSpaces * mids;
+            s.Doors = e.Doors * endCars + m.Doors * mids;
+            s.BoardingSeconds = Math.Max(e.BoardingSeconds, m.BoardingSeconds);
+            s.EmptyMassTonnes = e.EmptyMassTonnes * endCars + m.EmptyMassTonnes * mids;
+            s.GrossMassTonnes = e.GrossMassTonnes * endCars + m.GrossMassTonnes * mids;
+            s.Axles = e.Axles * endCars + m.Axles * mids;
+            s.PriceEuros = e.PriceEuros * endCars + m.PriceEuros * mids;
+            s.MaintenanceEurosPerKm = e.MaintenanceEurosPerKm * endCars + m.MaintenanceEurosPerKm * mids;
+            s.MaintenanceEurosPerYear = e.MaintenanceEurosPerYear * endCars + m.MaintenanceEurosPerYear * mids;
+            s.Crew = Math.Max(1, e.Crew + m.Crew * mids);
+            return s;
+        }
+
+        /// <summary>A whole train from a rail asset with <c>train_cars</c> (and its middle car's asset, if any).</summary>
+        public static TransitVehicleType FromTrain(string id, string name, TransitMode mode, string assetId, AssetDefinition end, string middleAssetId, AssetDefinition middle)
+        {
+            VehicleSpec s = Consist(end, middle);
+            TransitVehicleType t = FromSpec(id, name, mode, assetId, s);
+            int cars = Math.Max(1, end.Spec.TrainCars);
+            int endCars = Math.Min(cars, end.Spec.EndCars == 1 ? 1 : 2);
+            t.Cars = cars;
+            t.EndCars = endCars;
+            t.MiddleAssetId = middle != null ? middleAssetId : null;
+            t.LengthMetres = (float)(end.DepthMetres * endCars + (middle ?? end).DepthMetres * (cars - endCars));
+            t.MaxSpeedKmh = (float)Math.Min(end.MaxSpeedKmh, middle?.MaxSpeedKmh ?? end.MaxSpeedKmh);
+            return t;
         }
 
         static string CutToBytes(string s, int bytes)
@@ -400,11 +495,15 @@ namespace OpenSkylines.Core.Transit
                 RangeKm = (float)spec.PrimaryRangeKm,
                 Co2GramsPerKm = (float)spec.Co2GramsPerKm,
                 GaugeMm = rail ? (spec.GaugeMm > 0 ? spec.GaugeMm : Traction.StandardGaugeMm) : 0,
+                SecondGaugeMm = rail ? spec.SecondGaugeMm : 0,
+                SecondEnergy = rail && spec.Powertrain == PowertrainKind.DualMode ? spec.Secondary : EnergySource.None,
+                DoubleEnded = rail && spec.Cabs != 1,
                 MaxGradientPermille = (int)Math.Round(spec.MaxGradientPercent * 10),
                 UsesWire = wire,
-                NeedsWire = wire && !battery,
+                NeedsWire = wire && !battery && !(rail && spec.Powertrain == PowertrainKind.DualMode && spec.Secondary != EnergySource.None),
                 BatteryRangeMetres = battery ? (int)Math.Round(spec.SecondaryRangeKm * 1000) : 0,
                 WireWhPerKm = wire ? spec.PrimaryMilliPerKm : 0,
+                Spec = spec,
             };
         }
     }

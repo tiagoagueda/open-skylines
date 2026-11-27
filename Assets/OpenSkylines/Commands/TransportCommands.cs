@@ -104,7 +104,9 @@ namespace OpenSkylines.Commands
     /// <summary>
     /// Opens a bus line from the depot at one point through the stops at
     /// others, in order and back round to the first, with a number of buses
-    /// from the depot.
+    /// from the depot. <see cref="Kind"/> is the kind of line the player chose
+    /// in the line tool (metro, commuter rail, intercity, high-speed...), null
+    /// for automatic (<see cref="LineKinds"/>).
     ///
     /// While politics runs, a player's new line goes through it first
     /// (decision kind <c>transit_line</c>): where the ruleset wants a vote, the
@@ -123,6 +125,9 @@ namespace OpenSkylines.Commands
         /// <summary>Already approved by politics: open without asking.</summary>
         public readonly bool Approved;
 
+        /// <summary>The kind of line chosen, or null for automatic (the depot's usual kind, or what the track takes).</summary>
+        public readonly TransitMode? Kind;
+
         public Entity Line { get; private set; }
         public int Number { get; private set; }
         public string Reason { get; private set; }
@@ -130,13 +135,13 @@ namespace OpenSkylines.Commands
         /// <summary>Politics took it as a proposal: no line yet; <see cref="Reason"/> says so.</summary>
         public bool Proposed { get; private set; }
 
-        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius = 15f)
-            : this(depot, stops, buses, radius, GameSession.IsScenarioEditor)
+        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius = 15f, TransitMode? kind = null)
+            : this(depot, stops, buses, radius, GameSession.IsScenarioEditor, kind: kind)
         {
         }
 
         /// <summary>With <paramref name="editor"/>, as the scenario editor: whoever owns the network.</summary>
-        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius, bool editor, bool approved = false)
+        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius, bool editor, bool approved = false, TransitMode? kind = null)
         {
             Depot = depot;
             Stops = new List<float3>(stops).ToArray();
@@ -144,6 +149,7 @@ namespace OpenSkylines.Commands
             Radius = radius;
             Editor = editor;
             Approved = approved;
+            Kind = kind;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -155,7 +161,7 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            Line = TransportEditor.AddLine(entityManager, Depot, Stops, Buses, Radius, Editor, out string reason);
+            Line = TransportEditor.AddLine(entityManager, Depot, Stops, Buses, Radius, Editor, out string reason, Kind);
             Reason = reason;
             Number = Line == Entity.Null ? 0 : entityManager.GetComponentData<BusLine>(Line).Number;
             if (Approved && reason != null)
@@ -166,7 +172,7 @@ namespace OpenSkylines.Commands
             }
         }
 
-        public AddBusLineCommand AsApproved() => new AddBusLineCommand(Depot, Stops, Buses, Radius, Editor, approved: true);
+        public AddBusLineCommand AsApproved() => new AddBusLineCommand(Depot, Stops, Buses, Radius, Editor, approved: true, kind: Kind);
 
         // Kept in saved games while its proposal is open (PoliticalGate.TransitLine): bus, tram and train lines alike.
         public string PayloadId => "transport.line";
@@ -180,6 +186,8 @@ namespace OpenSkylines.Commands
             o.Write(Radius);
             o.Write(Editor);
             o.Write(Approved);
+            // Layout 2 (line kinds): the kind, 0 for automatic, else the mode + 1. Layout 1 ends before it.
+            o.Write(Kind.HasValue ? (byte)((byte)Kind.Value + 1) : (byte)0);
         }
 
         [ProposalPayloadReader("transport.line")]
@@ -188,7 +196,12 @@ namespace OpenSkylines.Commands
             float3 depot = ReadPoint(i);
             var stops = new float3[i.ReadInt32()];
             for (int k = 0; k < stops.Length; k++) stops[k] = ReadPoint(i);
-            return new AddBusLineCommand(depot, stops, i.ReadInt32(), i.ReadSingle(), i.ReadBoolean(), i.ReadBoolean());
+            int buses = i.ReadInt32();
+            float radius = i.ReadSingle();
+            bool editor = i.ReadBoolean(), approved = i.ReadBoolean();
+            // Saved before line kinds: no kind byte, an automatic line.
+            byte kind = i.BaseStream.Position < i.BaseStream.Length ? i.ReadByte() : (byte)0;
+            return new AddBusLineCommand(depot, stops, buses, radius, editor, approved, kind == 0 ? null : (TransitMode?)(kind - 1));
         }
 
         static void WritePoint(BinaryWriter o, float3 p)
@@ -274,6 +287,27 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineTimetable(entityManager, Number, Timetable);
     }
 
+    /// <summary>
+    /// Gives a line a mixed fleet (issue #190): besides its own vehicle type,
+    /// these types and how many of each (empty: all of its own). Its own type
+    /// runs the rest of its vehicles. See <see cref="TransportEditor.SetLineMix"/>.
+    /// </summary>
+    public sealed class SetBusLineMixCommand : ISimCommand
+    {
+        public readonly int Number;
+        public readonly (string type, int count)[] Mix;
+
+        public string Reason { get; private set; }
+
+        public SetBusLineMixCommand(int number, IEnumerable<(string type, int count)> mix)
+        {
+            Number = number;
+            Mix = mix == null ? new (string, int)[0] : new List<(string, int)>(mix).ToArray();
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineMix(entityManager, Number, Mix);
+    }
+
     /// <summary>Gives a line a new list of stops, in order, by position: to add, drop or reorder stops.</summary>
     public sealed class SetBusLineStopsCommand : ISimCommand
     {
@@ -293,6 +327,29 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineStops(entityManager, Number, Stops, Radius);
     }
 
+    /// <summary>
+    /// Sends a coach line out of the map by the road end at the map edge
+    /// nearest <see cref="At"/>, to a town <see cref="DistanceKm"/> beyond (0:
+    /// the line's, or the default); null <see cref="At"/> keeps it in town (#185).
+    /// </summary>
+    public sealed class SetBusLineOutsideCommand : ISimCommand
+    {
+        public readonly int Number;
+        public readonly float3? At;
+        public readonly int DistanceKm;
+
+        public string Reason { get; private set; }
+
+        public SetBusLineOutsideCommand(int number, float3? at, int distanceKm = 0)
+        {
+            Number = number;
+            At = at;
+            DistanceKm = distanceKm;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick) => Reason = TransportEditor.SetLineOutside(entityManager, Number, At, DistanceKm);
+    }
+
     /// <summary>Closes a bus line; its buses finish the leg they are on and go no further.</summary>
     public sealed class RemoveBusLineCommand : ISimCommand
     {
@@ -306,5 +363,63 @@ namespace OpenSkylines.Commands
         }
 
         public void Apply(EntityManager entityManager, ulong tick) => Removed = TransportEditor.RemoveLine(entityManager, Number);
+    }
+
+    /// <summary>
+    /// Buys transit vehicles of one type for an operator's fleet (the
+    /// municipal company's by default), idle until a line of that type needs
+    /// them (issue #188). Lines also buy what they lack on their own; this is
+    /// for stocking up. Refused, with <see cref="Reason"/>, when the vehicle is
+    /// not on sale or the city cannot afford it.
+    /// </summary>
+    public sealed class BuyTransitVehiclesCommand : ISimCommand
+    {
+        public readonly string VehicleType;
+        public readonly string Operator;
+        public readonly int Count;
+
+        public string Reason { get; private set; }
+
+        public BuyTransitVehiclesCommand(string vehicleType, int count = 1, string operatorId = null)
+        {
+            VehicleType = vehicleType;
+            Count = count;
+            Operator = operatorId;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            TransportSystem transport = TransportSystem.Of(entityManager.World);
+            Reason = transport == null ? Translations.Mark("There is no transport here.") : transport.BuyVehicles(VehicleType, Operator, Count);
+        }
+    }
+
+    /// <summary>
+    /// Sells fleet vehicles by fleet number (issue #188); the city is paid what
+    /// its own are worth. A line that loses one buys a new one in its place, so
+    /// selling an old vehicle in service replaces it.
+    /// </summary>
+    public sealed class SellTransitVehiclesCommand : ISimCommand
+    {
+        public readonly int[] Vehicles;
+
+        public int Sold { get; private set; }
+        public long Cents { get; private set; }
+
+        public SellTransitVehiclesCommand(IEnumerable<int> vehicles)
+        {
+            Vehicles = new List<int>(vehicles).ToArray();
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            TransportSystem transport = TransportSystem.Of(entityManager.World);
+            if (transport != null)
+            {
+                (int sold, long cents) = transport.SellVehicles(Vehicles);
+                Sold = sold;
+                Cents = cents;
+            }
+        }
     }
 }

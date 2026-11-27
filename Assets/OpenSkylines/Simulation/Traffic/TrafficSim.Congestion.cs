@@ -20,6 +20,16 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public LaneCongestion Congestion => m_Pathfinder.Congestion;
 
+        LaneCongestion m_CommuteCongestion;
+
+        /// <summary>
+        /// The congestion commuters expect (<see cref="TypicalCongestion"/>, issue #179): a slow,
+        /// traffic-weighted mean of the measured lane speeds, folded every
+        /// <see cref="TypicalCongestion.FoldTicks"/> ticks. Commute times for the economy and mode
+        /// choice route on it (TrafficTravelTimes); saved with the traffic (version 8) and carried across road edits.
+        /// </summary>
+        public LaneCongestion CommuteCongestion => m_CommuteCongestion ??= new LaneCongestion(m_Network.Lanes.Count);
+
         /// <summary>Drivers that took another way round a jam since this traffic was made or loaded (not saved; for tests and the console).</summary>
         public int JamReroutes { get; private set; }
 
@@ -51,6 +61,10 @@ namespace OpenSkylines.Simulation.Traffic
 
             MeasureOutside(congestion); // the summed flows beyond the municipality: TrafficSim.Outside.cs
             congestion.End(Tick);
+            if (TypicalCongestion.IsDue(Tick))
+            {
+                TypicalCongestion.Fold(CommuteCongestion, congestion);
+            }
         }
 
         /// <summary>
@@ -86,7 +100,7 @@ namespace OpenSkylines.Simulation.Traffic
             float distance = CurrentDistance(agent);
             float along = agent.CurrentStep.Forward ? distance : m_Network.LengthOf(lane) - distance;
             Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null,
-                agent.Profile.LaneFilter);
+                agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode));
             if (route == null || route.Steps[0].Traversable != lane || route.Steps[0].Forward != agent.CurrentStep.Forward)
             {
                 return true;

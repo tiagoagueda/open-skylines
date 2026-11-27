@@ -248,6 +248,34 @@ detail `TunnelWorks.Detail` plus the kind), so the underground view shows
 and names them and basements, car parks and new tunnels are checked
 against them.
 
+## Wires and shared tunnels (#34)
+
+A road tunnel for trolleybuses or trams has no masts: the wires hang from
+brackets on the roof, lower than in the street (4.7 m for trolleybus wires,
+4.5 m for tram contact wire, as in underpasses), with 0.4 m for hangers and
+insulators above them; the bore's clear height grows to fit
+(`TunnelProfiles.WiredClearance`, read by `UndergroundTunnels.NeedsOf`).
+Railway catenary in a tunnel hangs from roof brackets too, lowered by the
+rules' `overhead_reduction`.
+
+A tunnel stretch can carry a second cell beside its own (`structure add
+<preset> right|left`): a railway beside a road, each joining its own network
+at its portals. The cell is a tunnel segment of its own, opened when the
+tunnel is; it pays three quarters of digging its own bore and none of the
+fit-out, upkeep or power, which stay the tunnel's. See "Bridges and tunnels
+carrying more than one kind of transport" in [ROADS.md](ROADS.md).
+
+## Underground stations
+
+A station box can be dug round a railway tunnel 9 to 60 m down, with stair
+heads to the streets (issue #203): see "Underground stations" in
+[TRANSIT.md](TRANSIT.md). Its envelope (kind `Station`) keeps other works
+out; the running tunnels it was built round are its own, and so is a
+railway tunnel laid later that runs through the box at its rails' level
+between the platforms (`UndergroundStations.RunsThrough`, #16: "A metro
+underground" in TRANSIT.md). The underground view draws the box open with
+its platforms and the trains below ground.
+
 ## Open
 
 - The lane rules and longer gaps go by the segment's vertical mode, which
@@ -266,6 +294,11 @@ against them.
   stay; the land approaches of an immersed tube do not close the surface.
   Progress is per tunnel by time; split pieces of one tunnel each show the
   whole tunnel's.
+- A shared tunnel's cells are sized, drawn and checked for clashes as two
+  bores side by side, not one wider box with a dividing wall; the cell
+  added is not checked against what is already underground; there are no
+  double-deck tunnels; tunnel depth (`TunnelFrom`) does not yet count the
+  wires' extra height.
 - The safety works are placed on built tunnels only: a planned road's
   clash check sees its bores, not yet its shafts. An escape gallery and
   emergency stations are priced but not drawn; a tunnel split into

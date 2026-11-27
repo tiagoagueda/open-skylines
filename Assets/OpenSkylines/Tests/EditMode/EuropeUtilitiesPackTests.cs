@@ -55,12 +55,15 @@ namespace OpenSkylines.Tests
         public void EveryFacilityTheGameBuildsHasAModelThatFillsItsSite()
         {
             Dictionary<string, AssetDefinition> models = Assets();
-            foreach (FacilityType type in UtilityCatalog.Facilities.Where(f => f.Role != FacilityRole.Consumer))
+            // A drawn solar plant's service building (issue #42) is drawn as a box until the pack has its model.
+            foreach (FacilityType type in UtilityCatalog.Facilities.Where(f => f.Role != FacilityRole.Consumer && !f.SolarSite))
             {
                 string id = type.Id.Replace('.', '-').Replace('_', '-');
                 Assert.That(models.TryGetValue(id, out AssetDefinition model), Is.True, $"{type.Id} has no model {Works}/{id}");
                 Assert.That(model.WidthMetres, Is.EqualTo(type.Size).Within(0.05), $"{id}: as wide as its site");
-                Assert.That(model.DepthMetres, Is.EqualTo(type.Size).Within(0.05), $"{id}: as deep as its site");
+                // A wind turbine's site is its rotor's span across; front to back it is only the nacelle and the pad.
+                if (WindFarms.IsTurbine(type)) Assert.That(model.DepthMetres, Is.LessThanOrEqualTo(type.Size), $"{id}: within its site");
+                else Assert.That(model.DepthMetres, Is.EqualTo(type.Size).Within(0.05), $"{id}: as deep as its site");
                 Assert.That(model.Type, Is.EqualTo(BuildingType.Utility), id);
             }
         }
@@ -95,6 +98,8 @@ namespace OpenSkylines.Tests
             Assert.That(a["power-waste-to-energy"].HeightMetres, Is.InRange(60, 90), "with its stack");
             Assert.That(a["power-transformer"].HeightMetres, Is.InRange(2.0, 3.0), "a kiosk");
             Assert.That(a["power-solar"].HeightMetres, Is.LessThan(4), "panels at a few metres");
+            Assert.That(a["power-wind-turbine"].HeightMetres, Is.EqualTo(130).Within(0.5), "an 80 m hub and 50 m blades");
+            Assert.That(a["power-wind-turbine-offshore"].HeightMetres, Is.EqualTo(192).Within(0.5), "a 110 m hub above the sea and 82 m blades");
         }
 
         [Test]

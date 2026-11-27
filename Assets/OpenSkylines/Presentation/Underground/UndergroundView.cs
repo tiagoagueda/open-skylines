@@ -4,11 +4,16 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Traffic;
 using OpenSkylines.Core.Underground;
 using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Presentation.Tools;
+using OpenSkylines.Presentation.Traffic;
+using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Transport;
 using OpenSkylines.Simulation.Underground;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
@@ -20,7 +25,9 @@ namespace OpenSkylines.Presentation.Underground
     /// ground drawn through the ground) and a depth slice (the ground cut away
     /// down to a depth, what lies above it hidden); I and K move the slice up
     /// and down. Everything is drawn at true scale from <see cref="UndergroundIndex"/>,
-    /// coloured by what it is. Display only: it never changes the city.
+    /// coloured by what it is; station boxes open, with their platforms
+    /// inside, and the trains below ground as they run (#16). Display only:
+    /// it never changes the city.
     /// </summary>
     public sealed class UndergroundView : MonoBehaviour
     {
@@ -74,7 +81,7 @@ namespace OpenSkylines.Presentation.Underground
 
         // Colour buckets: utility kinds, then the other kinds of works.
         const int Water = 0, Power = 1, Sewage = 2, Heating = 3, Fibre = 4, Gas = 5, OtherLine = 6;
-        const int Foundation = 7, CarPark = 8, Tunnel = 9, Station = 10, Gallery = 11, Buckets = 12;
+        const int Foundation = 7, CarPark = 8, Tunnel = 9, Station = 10, Gallery = 11, Platform = 12, Train = 13, Buckets = 14;
 
         static readonly Color[] s_Colours =
         {
@@ -90,6 +97,8 @@ namespace OpenSkylines.Presentation.Underground
             new Color(0.85f, 0.85f, 0.80f),   // tunnels: pale
             new Color(0.95f, 0.45f, 0.65f),   // stations: pink
             new Color(0.45f, 0.80f, 0.35f),   // utility galleries: green
+            new Color(0.92f, 0.88f, 0.70f),   // platforms: light stone
+            new Color(0.15f, 0.70f, 0.95f),   // trains below ground: cyan
         };
 
         // Ground colours of the cut: soil, soft rock, hard rock.
@@ -104,6 +113,9 @@ namespace OpenSkylines.Presentation.Underground
         Material m_Cut;
         Mesh m_Mesh;
         readonly List<UndergroundVolume> m_Volumes = new List<UndergroundVolume>();
+        readonly List<UndergroundVolume> m_Platforms = new List<UndergroundVolume>();
+        readonly List<Matrix4x4> m_TrainCars = new List<Matrix4x4>();
+        Mesh m_Cube;
         readonly List<Vector3> m_Vertices = new List<Vector3>();
         readonly List<Vector3> m_Normals = new List<Vector3>();
         readonly List<int>[] m_Triangles = new List<int>[Buckets];
@@ -124,6 +136,7 @@ namespace OpenSkylines.Presentation.Underground
             m_Cut = new Material(Resources.Load<Shader>("Shaders/GroundCut")) { name = "Ground cut" };
             m_Mesh = new Mesh { name = "Underground" };
             m_Mesh.MarkDynamic();
+            m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
         }
 
         void OnEnable() => Changed += MarkDirty;
@@ -181,6 +194,7 @@ namespace OpenSkylines.Presentation.Underground
 
             UpdateHover();
             Draw();
+            DrawTrains(world);
         }
 
         /// <summary>The cut takes the colour of the ground at the slice depth below the view's centre.</summary>
@@ -224,7 +238,26 @@ namespace OpenSkylines.Presentation.Underground
                 }
 
                 Shown[(int)v.Kind]++;
-                AddBox(Bucket(v), v);
+                if (v.Kind == UndergroundKind.Station && v.Owner.Detail == UndergroundStations.BoxDetail)
+                {
+                    // A station box is drawn open, so its platforms and trains show inside it.
+                    AddShell(Bucket(v), v);
+                }
+                else
+                {
+                    AddBox(Bucket(v), v);
+                }
+            }
+
+            m_Platforms.Clear();
+            UndergroundStationEditor.AddPlatformVolumes(em, m_Platforms);
+            foreach (UndergroundVolume v in m_Platforms)
+            {
+                Vector3 mid = (ToUnity(v.A) + ToUnity(v.B)) * 0.5f;
+                if (UndergroundSlice.Shown(v, Mode, SliceDepth, MapSession.GroundHeight(mid.x, mid.z)))
+                {
+                    AddBox(Platform, v);
+                }
             }
 
             m_Mesh.Clear();
@@ -294,6 +327,110 @@ namespace OpenSkylines.Presentation.Underground
             Face(bucket, c - r, u, l, -r.normalized);                 // left side
             Face(bucket, c + l, u, r, n);                             // far end
             Face(bucket, c - l, r, u, -n);                            // near end
+        }
+
+        /// <summary>A box without its roof, its walls seen from both sides: a station box with what is inside it showing.</summary>
+        void AddShell(int bucket, in UndergroundVolume v)
+        {
+            Axes(v, out Vector3 c, out Vector3 l, out Vector3 r, out Vector3 u);
+            Vector3 n = Vector3.Cross(Vector3.up, r).normalized;
+            Face(bucket, c - u, l, r, Vector3.up);                    // floor, seen from above
+            Face(bucket, c - u, l, r, Vector3.down);
+            foreach (float sign in new[] { 1f, -1f })
+            {
+                Face(bucket, c + r * sign, l, u, r.normalized);
+                Face(bucket, c + r * sign, l, u, -r.normalized);
+                Face(bucket, c + l * sign, u, r, n);
+                Face(bucket, c + l * sign, u, r, -n);
+            }
+        }
+
+        /// <summary>Breadth and height of a train car drawn below ground, metres.</summary>
+        const float CarWidth = 2.8f, CarHeight = 3.6f;
+
+        /// <summary>
+        /// The trains below ground, car by car, where they run and where they
+        /// stand at a station: as boxes in the trains' colour, every frame (they move).
+        /// </summary>
+        void DrawTrains(World world)
+        {
+            m_TrainCars.Clear();
+            TrafficSim sim = world.GetExistingSystemManaged<TrafficSystem>()?.Sim;
+            if (sim == null || m_Cube == null)
+            {
+                return;
+            }
+
+            foreach (int id in sim.Active)
+            {
+                TrafficAgent agent = sim.Agents[id];
+                if (agent.Finished || agent.Mode != TravelMode.Train || agent.Profile == null)
+                {
+                    continue;
+                }
+
+                int cars = Mathf.Max(1, agent.Profile.Cars);
+                float car = agent.Profile.Length / cars;
+                for (int k = 0; k < cars; k++)
+                {
+                    sim.GetPoseBehind(agent, k * car, out float3 at, out float3 dir);
+                    AddCar(at, dir, car);
+                }
+            }
+
+            BusService buses = world.GetExistingSystemManaged<TransportSystem>()?.Buses;
+            if (buses != null)
+            {
+                IReadOnlyList<Lane> lanes = sim.Network.Lanes;
+                foreach (BusService.Line line in buses.Lines)
+                {
+                    if (line.Travel != TravelMode.Train || line.Profile == null)
+                    {
+                        continue;
+                    }
+
+                    // Standing at a station (not an agent while it dwells), as the traffic presenter draws it.
+                    foreach (BusService.Run run in line.Runs)
+                    {
+                        if (run.Agent >= 0 || (run.At < 0 && !run.ShortLeg) || run.Lane < 0 || run.Lane >= lanes.Count || sim.Tick >= run.ReadyTick || line.IsAway(run))
+                        {
+                            continue;
+                        }
+
+                        Polyline path = lanes[run.Lane].Path;
+                        float d = Mathf.Clamp(run.Distance - buses.StandBack(line, run), 0f, path.Length);
+                        int cars = Mathf.Max(1, line.Profile.Cars);
+                        float car = line.Profile.Length / cars;
+                        for (int k = 0; k < cars; k++)
+                        {
+                            float b = Mathf.Clamp(d - k * car, 0f, path.Length);
+                            AddCar(path.PointAt(b), path.DirectionAt(b), car);
+                        }
+                    }
+                }
+            }
+
+            Material material = m_Materials[Train];
+            var rp = new RenderParams(material) { shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, layer = gameObject.layer };
+            foreach (Matrix4x4 m in m_TrainCars)
+            {
+                Graphics.RenderMesh(rp, m_Cube, 0, m);
+            }
+        }
+
+        /// <summary>A car whose front is at <paramref name="front"/>, when it is below ground (and below the slice).</summary>
+        void AddCar(float3 front, float3 direction, float length)
+        {
+            float surface = MapSession.GroundHeight(front.x, front.z);
+            if (surface - front.y <= TrafficPresenter.BelowGroundFrom || (Mode == UndergroundViewMode.Slice && front.y >= surface - SliceDepth))
+            {
+                return;
+            }
+
+            var f = new Vector3(direction.x, 0f, direction.z);
+            f = f.sqrMagnitude > 1e-6f ? f.normalized : Vector3.forward;
+            Vector3 centre = (Vector3)front - f * (length * 0.5f) + Vector3.up * (CarHeight * 0.5f);
+            m_TrainCars.Add(Matrix4x4.TRS(centre, Quaternion.LookRotation(f), new Vector3(CarWidth, CarHeight, Mathf.Max(1f, length - 0.6f))));
         }
 
         /// <summary>A rectangle centred on c spanning ±a and ±b, facing <paramref name="normal"/>.</summary>

@@ -389,5 +389,21 @@ namespace OpenSkylines.Tests
             Assert.That(network.Turns.Any(t => network.Lanes[t.From].Type == LaneType.Driving && network.Lanes[t.To].Type == LaneType.LightRail), Is.False,
                 "cars do not drive onto the tram track");
         }
+
+        [Test]
+        public void TramTrackEndingWhereTheStreetGoesOnEndsInATurningLoop()
+        {
+            // #193: the tram street meets two plain streets; its track ends here, so trams come round onto the other track.
+            // Only the junction (node 0) counts: the far ends of the arms are dead ends, where everyone may U-turn.
+            float3 west = new float3(-1, 0, 0), east = new float3(1, 0, 0), north = new float3(0, 0, 1);
+            LaneNetwork end = LaneNetworkBuilder.Build(Junction((west, RoadPresets.TramStreet), (east, RoadPresets.LocalStreet), (north, RoadPresets.LocalStreet)));
+            Assert.That(end.Turns.Count(t => t.Junction == 0 && t.Type == TurnType.UTurn && end.Lanes[t.From].Type == LaneType.LightRail && end.Lanes[t.To].Type == LaneType.LightRail),
+                Is.EqualTo(1), "a turning loop from the arriving track onto the leaving one");
+            Assert.That(end.Turns.Any(t => t.Junction == 0 && t.Type == TurnType.UTurn && end.Lanes[t.From].Type == LaneType.Driving), Is.False, "cars still do not U-turn at a junction");
+
+            // Where the track goes on, trams go on too: no loop.
+            LaneNetwork through = LaneNetworkBuilder.Build(Junction((west, RoadPresets.TramStreet), (east, RoadPresets.TramStreet), (north, RoadPresets.LocalStreet)));
+            Assert.That(through.Turns.Any(t => t.Junction == 0 && t.Type == TurnType.UTurn && through.Lanes[t.From].Type == LaneType.LightRail), Is.False);
+        }
     }
 }

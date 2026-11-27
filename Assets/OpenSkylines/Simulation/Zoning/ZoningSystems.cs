@@ -265,6 +265,14 @@ namespace OpenSkylines.Simulation.Zoning
         {
             ZoneRules zone = ZoneCatalog.FromValue(plot.Zone);
             Random random = SimRandom.ForEntity(clock.WorldSeed, GenerateStream, clock.Tick, (int)(plot.Key ^ (plot.Key >> 32)));
+            // Under a bridge or viaduct (issue #35) a building grows only as tall as fits below the deck, its clearance kept,
+            // and nothing grows on a pier.
+            float headroom = OverheadStructures.BuildingHeadroom(em, plot.Area, PlotBase(map, plot.Area));
+            if (zone != null && headroom < zone.MaxHeight)
+            {
+                if (headroom < MinHeadroom) return Entity.Null;
+                zone = zone.WithMaxHeight(headroom);
+            }
             // A package model that fits the plot first; a generated building when none does.
             // Only models the calendar offers today grow (docs/ASSETS.md "Dates"); what stands already stays.
             IReadOnlyList<Core.Assets.CatalogAsset> growables = Core.Assets.AssetAvailability.FilterCached(Core.Assets.AssetCatalog.Current.Growables, clock.CalendarMs);
@@ -294,6 +302,13 @@ namespace OpenSkylines.Simulation.Zoning
                 building.GroundLevel = SlopedSite.GroundLevel(ground);
             }
             else building.GroundLevel = 0f;
+
+            // The building as shaped, on its graded ground, under any deck over it (issue #35).
+            if (!float.IsPositiveInfinity(headroom) &&
+                !OverheadStructures.Check(em, building.Footprint, building.GroundLevel, building.Height, Core.Roads.Bridges.BridgeRules.Current.BuildingClearance).Clear)
+            {
+                return Entity.Null;
+            }
 
             // Below the surface (issue #231): no basement cuts into a tunnel, car park or station.
             if (!OpenSkylines.Simulation.Underground.UndergroundIndex.BasementClear(em, building, out _)) return Entity.Null;
@@ -409,6 +424,20 @@ namespace OpenSkylines.Simulation.Zoning
             map == null ? 0f : SlopedSite.GroundLevel(Survey(map, footprint));
 
         /// <summary>The ground at a footprint's corners and centre, for building on slopes (<see cref="SlopedSite"/>).</summary>
+        /// <summary>Least room over a plot worth building under a bridge, metres: one low storey.</summary>
+        public const float MinHeadroom = 3f;
+
+        /// <summary>The highest ground under a plot, where a building on it stands at most (0 with no map).</summary>
+        static float PlotBase(TerrainMap map, in Rect2 area)
+        {
+            if (map == null) return 0f;
+            System.Span<float2> corners = stackalloc float2[4];
+            area.Corners(corners);
+            float high = map.HeightAt(area.Centre);
+            foreach (float2 c in corners) high = math.max(high, map.HeightAt(c));
+            return high;
+        }
+
         public static SlopeSurvey Survey(TerrainMap map, in Rect2 footprint)
         {
             System.Span<float2> corners = stackalloc float2[4];

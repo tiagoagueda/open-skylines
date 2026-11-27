@@ -57,11 +57,16 @@ namespace OpenSkylines.Presentation
             AddIfMissing<GeologyTool>(city);
             AddIfMissing<DistrictTool>(city);
             AddIfMissing<UtilityView>(city);
+            AddIfMissing<SolarPlantView>(city);
             AddIfMissing<Underground.UndergroundView>(city);
             AddIfMissing<Underground.TunnelPresenter>(city);
             AddIfMissing<UtilityTool>(city);
             AddIfMissing<TransportView>(city);
+            AddIfMissing<FunicularView>(city);
+            AddIfMissing<StreetLiftView>(city);
             AddIfMissing<TransportTool>(city);
+            AddIfMissing<RopewayView>(city);
+            AddIfMissing<RopewayTool>(city);
             AddIfMissing<ZoningTool>(city);
             AddIfMissing<Buildings.BuildingPresenter>(city);
             AddIfMissing<Assets.PlacedAssetPresenter>(city);

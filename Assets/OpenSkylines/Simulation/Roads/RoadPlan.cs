@@ -71,7 +71,20 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>The cross-section is a railway's (its curves follow the kind's limits, not a road class's).</summary>
         public bool Railway;
 
+        /// <summary>The slope mode it is built with: the one asked for, or elevated for a <see cref="Ramp"/>.</summary>
         public RoadVerticalMode Mode;
+
+        /// <summary>
+        /// A ramp (#164): an end joins a road in the air, so a road drawn to keep
+        /// to the ground is built elevated where high instead, its free end on the ground.
+        /// </summary>
+        public bool Ramp;
+
+        /// <summary>
+        /// When <see cref="Problem.TooSteep"/>: how long the road would have to be,
+        /// metres along the ground, to climb from end to end within the limit; 0 when its length is not the trouble.
+        /// </summary>
+        public float LeastLength;
 
         /// <summary>The bridge type asked for, and how high the road's new ends stand above the ground.</summary>
         public RoadShape Shape;
@@ -147,6 +160,13 @@ namespace OpenSkylines.Simulation.Roads
 
         /// <summary>Why the bridge cannot be built, when <see cref="Issue"/> is <see cref="Problem.Bridge"/>.</summary>
         public BridgeIssue BridgeIssue;
+
+        /// <summary>
+        /// For <see cref="Problem.CrossingHeight"/> under a bridge (issue #35):
+        /// metres the road would have to go lower to keep its clearance under
+        /// the deck; 0 when the crossing is not under one.
+        /// </summary>
+        public float ClearanceShort;
 
         /// <summary>The longest span of all the road's bridges (default when there are none).</summary>
         public BridgeSpan MainSpan

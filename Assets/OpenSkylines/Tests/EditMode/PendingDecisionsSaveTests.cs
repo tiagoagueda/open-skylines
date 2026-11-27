@@ -185,7 +185,7 @@ namespace OpenSkylines.Tests
             rules.Approvals[Decisions.TransitLine] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
             PoliticsWorld w = StartPolitics(rules);
             GoverningMajority(w);
-            var line = new AddBusLineCommand(depot, new[] { a, b }, 2, 15f, editor: false);
+            var line = new AddBusLineCommand(depot, new[] { a, b }, 2, 15f, editor: false, kind: Core.Transit.TransitMode.Bus);
             Apply(line);
             Assert.That(line.Proposed, Is.True);
             int proposalId = w.Proposals.Single(p => p.Kind == Decisions.TransitLine).Id;
@@ -209,11 +209,48 @@ namespace OpenSkylines.Tests
             Assert.That(kept.Depot, Is.EqualTo(depot));
             Assert.That(kept.Stops, Is.EqualTo(new[] { a, b }));
             Assert.That(kept.Buses, Is.EqualTo(2));
+            Assert.That(kept.Kind, Is.EqualTo(Core.Transit.TransitMode.Bus), "the kind chosen in the line tool is kept");
             Assert.That(TransportEditor.Lines(Em), Is.Empty, "nothing opens before the vote");
 
             RunUntilDecided(loaded, p);
             Assert.That(kept.Line, Is.Not.EqualTo(Entity.Null), kept.Reason);
             Assert.That(TransportEditor.Lines(Em).Count, Is.EqualTo(1), "approved after the load, the line opens");
+        }
+
+        [Test]
+        public void ALineProposalSavedBeforeLineKindsLoadsAsAutomatic()
+        {
+            // Layout 1 of "transport.line": depot, stops, buses, radius, editor, approved; no kind byte.
+            var bytes = new System.IO.MemoryStream();
+            using (var o = new System.IO.BinaryWriter(bytes, System.Text.Encoding.UTF8, true))
+            {
+                foreach (float v in new[] { 1f, 0f, 2f }) o.Write(v);
+                o.Write(2);
+                foreach (float v in new[] { 10f, 0f, 0f, 20f, 0f, 0f }) o.Write(v);
+                o.Write(3);
+                o.Write(15f);
+                o.Write(false);
+                o.Write(true);
+            }
+
+            bytes.Position = 0;
+            var old = (AddBusLineCommand)ProposalPayloads.Reader("transport.line")(new System.IO.BinaryReader(bytes));
+            Assert.That(old.Buses, Is.EqualTo(3));
+            Assert.That(old.Approved, Is.True);
+            Assert.That(old.Kind, Is.Null);
+
+            // Layout 2 keeps a chosen kind.
+            var metro = new AddBusLineCommand(new float3(1, 0, 2), new[] { new float3(10, 0, 0), new float3(20, 0, 0) }, 3, 15f, false, kind: Core.Transit.TransitMode.Metro);
+            var written = new System.IO.MemoryStream();
+            using (var o = new System.IO.BinaryWriter(written, System.Text.Encoding.UTF8, true))
+            {
+                metro.WritePayload(o);
+            }
+
+            written.Position = 0;
+            var back = (AddBusLineCommand)ProposalPayloads.Reader("transport.line")(new System.IO.BinaryReader(written));
+            Assert.That(back.Kind, Is.EqualTo(Core.Transit.TransitMode.Metro));
+            Assert.That(back.Stops, Is.EqualTo(metro.Stops));
         }
 
         static GovernanceDefinition TownWithAVotedAdjoint()

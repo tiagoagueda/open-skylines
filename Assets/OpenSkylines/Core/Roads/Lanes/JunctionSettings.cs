@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using SignalMode = OpenSkylines.Core.Traffic.SignalMode;
 
 namespace OpenSkylines.Core.Roads.Lanes
 {
@@ -53,13 +54,16 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Time each vehicle stops at a toll barrier, in milliseconds; 0 for <see cref="DefaultTollServiceMs"/>.</summary>
         public int TollServiceMs;
 
+        /// <summary>How the signals time their stages: fixed time, actuated or adaptive (issue #162).</summary>
+        public SignalMode Mode;
+
         /// <summary>No override: the game chooses everything.</summary>
         public static JunctionSettings Auto => new JunctionSettings { OffsetMs = -1 };
 
         public static JunctionSettings Of(IntersectionControl control) =>
             new JunctionSettings { Override = true, Control = control, OffsetMs = -1 };
 
-        public bool IsAuto => !Override && GreenMs == 0 && OffsetMs < 0 && TollCents == 0 && TollServiceMs == 0;
+        public bool IsAuto => !Override && GreenMs == 0 && OffsetMs < 0 && TollCents == 0 && TollServiceMs == 0 && Mode == SignalMode.FixedTime;
 
         public bool IsToll => Override && (Control == IntersectionControl.TollBarrier || Control == IntersectionControl.TollGantry);
 
@@ -78,6 +82,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             s.OffsetMs = s.OffsetMs < 0 ? -1 : s.OffsetMs % 600_000;
             s.TollCents = Math.Max(0, s.TollCents);
             s.TollServiceMs = Math.Clamp(s.TollServiceMs, 0, 300_000);
+            s.Mode = s.Mode <= SignalMode.Adaptive ? s.Mode : SignalMode.FixedTime;
             return s;
         }
 
@@ -99,15 +104,16 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public bool Equals(JunctionSettings other) =>
             Override == other.Override && Control == other.Control && GreenMs == other.GreenMs && OffsetMs == other.OffsetMs &&
-            TollCents == other.TollCents && TollServiceMs == other.TollServiceMs;
+            TollCents == other.TollCents && TollServiceMs == other.TollServiceMs && Mode == other.Mode;
 
         public override bool Equals(object obj) => obj is JunctionSettings other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Override, (int)Control, GreenMs, OffsetMs, TollCents, TollServiceMs);
+        public override int GetHashCode() => HashCode.Combine(Override, (int)Control, GreenMs, OffsetMs, TollCents, TollServiceMs, (int)Mode);
 
         public override string ToString() =>
             (Override ? Control.ToString() : "Auto") + (GreenMs > 0 ? $" green {GreenMs / 1000f:0.#} s" : string.Empty) +
             (OffsetMs >= 0 ? $" offset {OffsetMs / 1000f:0.#} s" : string.Empty) +
+            (Mode != SignalMode.FixedTime ? $" {Mode.ToString().ToLowerInvariant()}" : string.Empty) +
             (TollCents > 0 ? $" toll {TollCents / 100f:0.00}" : string.Empty);
     }
 
@@ -146,6 +152,39 @@ namespace OpenSkylines.Core.Roads.Lanes
         public JunctionSettings Settings = JunctionSettings.Auto;
         public readonly Dictionary<int, ArmSettings> Arms = new Dictionary<int, ArmSettings>();
 
+        /// <summary>The player's signal stages, in order (issue #162); null or empty for the game's.</summary>
+        public List<SignalStageInput> Stages;
+
+        /// <summary>
+        /// The player's lane rules, in order (issue #160, the lane connector; issue #161's
+        /// movement rules use them too); null or empty for the game's connections.
+        /// </summary>
+        public List<LaneRule> LaneRules;
+
         public ArmSettings Arm(int segment) => Arms.TryGetValue(segment, out ArmSettings a) ? a : default;
+    }
+
+    /// <summary>
+    /// One movement of a player's signal stage: from one road to another, or the
+    /// crossing over one road (<see cref="Crossing"/>, both roads the same), by
+    /// segment index in <see cref="NetworkInput.Segments"/>.
+    /// </summary>
+    public struct StageMovementInput
+    {
+        public int FromSegment;
+        public int ToSegment;
+        public bool Crossing;
+
+        /// <summary>Allowed but giving way to the stage's protected movements (a left turn on a plain green).</summary>
+        public bool Yield;
+    }
+
+    /// <summary>One stage of a player's signal plan (issue #162): its movements and its green.</summary>
+    public sealed class SignalStageInput
+    {
+        /// <summary>Green time in milliseconds; 0 for the junction's (<see cref="JunctionSettings.GreenMs"/>, else the game's).</summary>
+        public int GreenMs;
+
+        public readonly List<StageMovementInput> Movements = new List<StageMovementInput>();
     }
 }

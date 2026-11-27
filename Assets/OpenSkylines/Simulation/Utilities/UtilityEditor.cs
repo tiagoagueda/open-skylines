@@ -223,6 +223,11 @@ namespace OpenSkylines.Simulation.Utilities
                 return Translations.Mark("Outside the map.");
             }
 
+            if (WindFarms.IsTurbine(type) && WindTurbineRefusal(em, type, position) is string wind)
+            {
+                return wind;
+            }
+
             using (var query = em.CreateEntityQuery(typeof(UtilityFacility)))
             using (NativeArray<UtilityFacility> others = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp))
             {
@@ -237,7 +242,7 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
-            if (type.Site != SiteRequirement.Anywhere && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site))
+            if (type.Site != SiteRequirement.Anywhere && type.Site != SiteRequirement.OpenSea && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site))
             {
                 return type.Site switch
                 {
@@ -254,7 +259,67 @@ namespace OpenSkylines.Simulation.Utilities
                 return Translations.Mark("Cannot stand in the water.");
             }
 
+            // Under a bridge or viaduct it fits below the deck, clear of the piers (issue #35).
+            if (type.Size > 0f)
+            {
+                var footprint = new Core.Zoning.Rect2(position.xz, new float2(0f, 1f), new float2(type.Size, type.Size) * 0.5f);
+                float ground = MapSession.HasMap ? MapSession.GroundHeight(position.x, position.z) : position.y;
+                if (OverheadStructures.BuildingRefusal(em, footprint, ground, StandingHeight(type)) is string overhead)
+                {
+                    return overhead;
+                }
+            }
+
             return null;
+        }
+
+        /// <summary>
+        /// How tall a facility stands above the ground, for the room it needs
+        /// under a bridge (issue #35): masts are tall, stand-ins have their
+        /// floors, works and stations about two storeys.
+        /// </summary>
+        public static float StandingHeight(FacilityType type) =>
+            type == null ? 0f
+            : type.Role == FacilityRole.Transmitter ? (type.SmallCell ? 6f : 30f)
+            : type.HubHeightM > 0f ? type.HubHeightM + type.RotorDiameterM * 0.5f   // a wind turbine, to the tip of its blade
+
+            : type.Floors > 0 ? type.Floors * 3f
+            : 8f;
+
+        /// <summary>
+        /// Why a wind turbine cannot stand here (issue #43, <see cref="WindFarms.PlacementRefusal"/>):
+        /// onshore models on land, offshore ones in the sea no deeper than
+        /// their foundation allows, every turbine clear of the others' wind.
+        /// </summary>
+        static string WindTurbineRefusal(EntityManager em, FacilityType type, float3 position)
+        {
+            bool water = false, sea = false;
+            float depth = 0f;
+            if (MapSession.HasMap)
+            {
+                TerrainMap map = MapSession.Current;
+                water = map.IsWater(position.xz);
+                if (water)
+                {
+                    float surface = map.WaterSurfaceAt(position.xz);
+                    sea = map.Definition.IsTidal(surface);
+                    depth = math.max(0f, surface - MapSession.GroundHeight(position.x, position.z));
+                }
+            }
+            else
+            {
+                sea = water = WindFarms.IsOffshore(type);   // no map (tests): anywhere will do
+            }
+
+            using var query = em.CreateEntityQuery(typeof(UtilityFacility));
+            using NativeArray<UtilityFacility> facilities = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
+            var others = new List<(FacilityType, float, float)>(facilities.Length);
+            foreach (UtilityFacility f in facilities)
+            {
+                others.Add((UtilityCatalog.Facility(f.Type.ToString()), f.Position.x, f.Position.z));
+            }
+
+            return WindFarms.PlacementRefusal(type, position.x, position.z, water, sea, depth, others);
         }
 
         /// <summary>Why a line cannot go from a to b, or null if it can.</summary>

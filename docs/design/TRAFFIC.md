@@ -73,8 +73,59 @@ travel times plus small penalties (left turn 3 s, U-turn 20 s, signals 6 s,
 stop signs 4 s, a lane change 2 s; see Lane changes). Each travel mode uses its own lanes: cars driving lanes,
 buses driving and bus lanes, bikes bike and driving lanes, pedestrians
 sidewalks and shoulders, walking either way. Ties break by state number, so a
-query always gives the same route. **Open:** a hierarchical layer for 200 km
-maps, and mode choice per trip.
+query always gives the same route. Whole trips across modes (walk, bike, car with parking, public
+transport and the changes between them) are routed on one graph: see
+[ROUTING.md](ROUTING.md) (issue #181).
+
+### Hierarchical layer for large maps (issue #165)
+
+`Core/Traffic/RouteOverlay.cs` is a multi-level overlay (the "customizable
+route planning" idea) on any graph that implements `IRouteGraph`: numbered
+nodes with a place on the ground, arcs with costs that may change. The map is
+cut into square cells (500 m by default), grouped four by four into levels
+(2 km, 8 km). A node is an entry of its cell when an arc from another cell
+reaches it, an exit when it has an arc out. Each cell keeps a clique: the
+cheapest cost inside the cell from every entry to every exit, worked out
+over the cliques of the level below. A search follows plain arcs in the
+cells of its two ends and crosses every other cell in one step, at the
+highest level whose cell holds neither end, then unpacks those steps into
+arcs by the same search that made the clique. Routes cost exactly what a
+search of the whole graph finds; only which of equal routes wins can
+differ.
+
+`Pathfinder.Hierarchy.cs` puts one overlay per travel mode and speed on the
+lane graph (lanes are nodes, turns and lane changes arcs, with the costs of
+the plain search). A vehicle trip uses it when the network has at least
+`HierarchyMinLanes` lanes (6 000) and its ends are at least
+`HierarchyMinMetres` (3 km) apart; everything near the ends (the start
+lane's own lane changes included) is the plain lane A*. Trips with banned
+turns or a lane filter (trams, trains, trolleybuses), vehicles of a class
+some turn is closed to (a turn ban for lorries, issue #161: `Turn.ClosedTo`,
+`TrafficNetwork.ClosedClasses`) and people on foot keep the plain search. A
+turn ban for every vehicle takes the turn out of the network, so the layer
+follows it. Whether the layer is used depends only on the query, so
+runs stay deterministic.
+
+Cliques are worked out lazily, when a search first crosses a cell, and kept
+until the costs inside change: a lane's congestion moving to another step of
+`Pathfinder.CongestionSteps` (shares about 12 % apart, so crossed cells count
+congestion to within about 6 %; the ends count it exactly), water on a lane
+or in a junction (the cells of the arcs it touches), or any junction's
+control or toll (`TrafficNetwork.ControlRevision`: every cell). A clique is a
+pure function of the costs at that moment, so the layer is a cache, never
+saved, and a loaded game routes as the running one did.
+
+Measured in .NET (28 November 2026, a busy machine): on a 200 km region of
+country roads and 400 towns (100 000 nodes), a 40 km route settles 2 000
+nodes instead of 22 000 and takes 4.5 ms instead of 41; on a 6 km city of
+signalled blocks (28 000 lanes, a plain grid, the layer's worst case, as many
+streets cross a cell's edge as its size allows) a route over 3 km takes 16
+ms instead of 32. Working every cell out again costs about 4 s for the region;
+it only happens cell by cell, as routes cross cells whose costs changed.
+**Open:** cells cut along the network's natural seams (rivers, rail, the
+edges of towns) rather than a square grid would shrink the cliques; working
+cells out in parallel after a congestion measure; and the multi-modal graph
+(issue #181) can sit on the same overlay through `IRouteGraph`.
 
 ### Live congestion (27 November 2026)
 
@@ -105,6 +156,79 @@ moment of the measure counts as slow (the blend softens it; the signal penalty
 already counts waiting there); the share of slow lanes a driver is told about
 (all of them, now) could depend on radio or navigation; tuning the interval
 and thresholds against real counts.
+
+### Expected congestion and commute times (issue #179)
+
+Commuters choose a job, and between the car and the bus, from the traffic
+they expect, not the queue at this instant (the economy hires at midnight,
+when the roads are empty). `TrafficSim.CommuteCongestion` is a second
+`LaneCongestion` with that expectation (`Core/Traffic/TypicalCongestion.cs`):
+every 5 minutes of the movement clock (`TypicalCongestion.FoldTicks`, with
+that tick's measure) each lane that had vehicles moves towards its live share
+by 0.02 a vehicle, at most 0.2; lanes with nobody on them keep theirs. So busy
+hours weigh most, a night of empty roads does not wash out the morning's
+queue, and a lasting jam is learnt in about an hour of traffic. It is saved
+with the traffic (section version 8; older saves start it from their measured
+lane speeds) and carried across road edits by lane key, like the live one.
+
+`TrafficTravelTimes` (the economy's `ITravelTimes`) gives two times:
+
+- `DriveSeconds`: walk to the nearest driving lane (within 1 km), the quickest
+  drive at the expected congestion (its own `Pathfinder` over the sim's
+  network with `CommuteCongestion`), walk to the door. Mode choice's car time
+  (`TransitDemandSystem`) uses it.
+- `CommuteSeconds`: the better of that and public transport door to door
+  (`TransitSeconds`, from `TransitDemandSystem.CommuteTransitSeconds`: walks,
+  waits at the weekday 8:00 headways, rides and changes on the route graph;
+  see [ROUTING.md](ROUTING.md) "Commute times"). The economy's job matching
+  (45 minutes at most) and in-commuters use it.
+
+Drives are cached per pair of (lane, 25 m stretch) and routed between the
+stretches' middles, so a cached time depends only on where the ends are and on
+saved state (expected congestion, water, snow, junction controls), never on
+which query came first; the cache empties when any of those changes (at most
+every 5 minutes for the congestion) or past 200 000 pairs. **Open:** whether a
+job seeker has a car (the commute assumes the better of both); the time of day
+of the trip (one expectation for all hours); accessibility and land value
+still use the free-flow travel graphs (#117).
+
+### Cyclists (28 November 2026)
+
+Household trips whose mode choice (`Core/Transit/ModeChoice.cs`, run by
+`TransitDemandSystem`) picks the bicycle become bike agents
+(`HouseholdTraffic.TryHandOver`): the rider joins the nearest lane a bike may
+use, rides with the `AgentProfile.Bike` profile (5.5 m/s) and is drawn on a
+bicycle. The rules of where and how they ride live in `Core/Traffic/BikeRules.cs`
+so every router (this pathfinder, the multi-modal route graph, bike sharing)
+uses the same ones (issue #174):
+
+- **Where.** Cycle lanes and tracks, and the carriageway of every road but a
+  motorway. The lane graph takes `VehicleMask.Bike` off a motorway's lanes
+  (`BikeRules.AllowedOn`, so no turn leads a cyclist onto one) and the traffic
+  adapter marks their traffic lanes `Lane.NoBikes`; `TrafficNetwork.Allows(Lane,
+  TravelMode)` is the lane-level check the pathfinder, turns and the lane
+  locator use.
+- **Which way.** A metre among cars counts for more than a metre on a cycle
+  lane, the more the faster the cars (`BikeRules.MixedTrafficFactor`: 1 up to
+  20 km/h, then 1.5 % more per km/h, at most 2.2; 1.45 at 50 km/h). The
+  pathfinder divides a bike's lane speed by it, so routes take cycle lanes and
+  quiet streets when the detour is modest. Only the cost changes: the rider
+  still rides at its own speed, and a bike's `Route.Seconds` is its felt time.
+- **Counted.** `TrafficStats` keeps rides that arrived and the metres ridden on
+  cycle lanes and among cars (as each lane is left), saved in `traffic.agents`
+  version 7. `BikeRules.CycleLaneShare` gives the share on cycle lanes.
+
+Mode choice weighs cycling by the route over the streets with the same rules
+(issue #177): the cycling layer leaves motorways out, takes the lane that feels
+quickest between two junctions, slows the climbs and carries the mixed-traffic
+factor as a comfort cost (see "Cycling for mode choice" in
+[ROUTING.md](ROUTING.md)).
+
+**Open:** cyclists keep to their lane (no overtaking each other,
+no lane changes on a multi-lane road); bike parking at the ends; shared
+footways; e-bikes and private scooters. Shared bikes and e-scooters (issue
+#175, see "Bike and scooter sharing" in docs/TRANSIT.md) are chosen in mode
+choice by people without a bike of their own but do not ride as agents yet.
 
 ## Movement: one model, two levels of detail
 
@@ -197,6 +321,46 @@ room. Requests are served in the order they were made, then by agent id.
   finish before the green ends. `SignalPlan.Opposing` makes a default plan
   for any junction: facing approaches share a stage, pedestrians cross
   whatever the stage leaves alone.
+- **Stages the player sets** (issue #162). The junction panel lists the
+  stages in force; the player picks one and sets its green, moves it
+  earlier, removes it or adds one, and clicks each movement of each approach
+  through off, protected (green arrow) and giving way (plain green;
+  crossings are off or on). Every change sends the whole plan
+  (`SetSignalStagesCommand`, movements named by points along their roads);
+  it is kept on the node (`JunctionSignalStage`, `JunctionStageMovement`,
+  saved in `core.junctions` version 5) and used whenever the junction has
+  lights. `LaneNetworkBuilder.MakePlayerStages` finds each movement among
+  the junction's; one named protected that conflicts with one already
+  protected in its stage gives way instead, movements on roads that are gone
+  are dropped, empty stages too, and with none left the game's stages come
+  back. A movement in no stage never gets green. Each stage gets a minimum
+  green (7 s, or the walk across its crossings if longer) and a maximum (twice
+  its green, up to 120 s) for the two modes below.
+- **Actuated and adaptive signals** (issue #162, `Core/Traffic/SignalControl.cs`,
+  `Simulation/Traffic/TrafficSim.Signals.cs`). The junction panel and the
+  console (`junction fixed|actuated|adaptive`) set the mode
+  (`JunctionSettings.Mode`, `SignalPlan.Mode`). Fixed-time plans are a
+  function of the tick, as before; the others keep a running state per
+  junction (`SignalControl`), stepped at the start of every tick before
+  pre-emption, started where the fixed-time plan is and saved
+  (`traffic.signal-control`, docs/SAVES.md); a road edit starts them over.
+  *Actuated:* detectors count, per stage, the vehicles within 40 m of the
+  line heading for one of its movements (`TrafficSim.DetectorMetres`) and the
+  people waiting to cross on it. A green runs at least its minimum; while no
+  other stage is wanted it rests on green, always promising its minimum ahead
+  (so people may start across); once another is wanted, it is extended 3 s at
+  a time while its own detectors see traffic, up to its maximum from its
+  start; then amber, all-red and the next stage in order that someone wants
+  (the rest are skipped). *Adaptive:* stages run in order, and at the start
+  of every cycle the cycle and splits are worked out again from the vehicles
+  each stage let through in the last (counted when granted on its green):
+  Webster's cycle (1.5 L + 5 s) / (1 − Y), L the lost time (amber and
+  all-red), Y the summed flow ratios against 1800 vehicles an hour per lane
+  the stage lets go (capped at 0.9), up to 180 s; the green is shared in
+  proportion to the flow ratios, each stage kept between its minimum and
+  maximum and averaged with its last split. Integer arithmetic on ticks and
+  counts only. `TrafficSim.PlanState` is what the plan shows, and
+  `TrafficSim.SignalState` puts any pre-emption over it.
 - **Turning on red** (`traffic.turn_on_red`): a car, bus or bike facing red
   may turn to the near side (right where traffic keeps right, left where it
   keeps left; `TrafficNetwork.NearSideTurn` follows the lanes' side) once it
@@ -270,7 +434,8 @@ stored on the agents, so a loaded game agrees.
   its amber and all-red at once (an amber or all-red under way is finished,
   not restarted), then the called stage goes green and stays green while the
   vehicle calls, approaching and crossing, plus 1 s; then it runs its own
-  amber and all-red and the junction goes back to its fixed-time plan
+  amber and all-red and the junction goes back to its plan (fixed time, or
+  the actuated or adaptive control, which keeps running underneath)
   wherever that is by then. A held green shows people on foot no time left,
   so nobody starts across. One call per junction at a time: a vehicle
   wanting another stage meanwhile waits or goes through red. A green held
@@ -298,8 +463,11 @@ queue) is not modelled yet: it waits in the queue like anyone, though
 pre-emption clears the queue ahead of it at signals. Nor do emergency
 vehicles drive faster than their own top speed or the lane's limit.
 
-**Open:** actuated and adaptive signals, and the ruleset hooks for these;
-pulling aside for emergency vehicles; placing turn-on-red signs from
+**Open:** ruleset hooks for actuated and adaptive signals (detector
+distance, extension, saturation flow are constants), coordinating adaptive
+junctions with each other (offsets are ignored once a junction is actuated
+or adaptive), keeping their running state across a road edit, showing the
+live splits in the junction panel; pulling aside for emergency vehicles; placing turn-on-red signs from
 the junction editor (the traffic network has them, the road data doesn't
 yet).
 
@@ -476,10 +644,12 @@ colouring whole road segments instead of lanes when zoomed out.
   for rail, sea, air and pipelines until they exist, a shipment arrives after
   1.3 times the straight line at a typical speed per mode. Times are on the
   movement clock, like the trucks.
-- **`TravelTimes`** (`ITravelTimes`): walk to the nearest driving lane, the
-  quickest free-flow drive, walk to the door; -1 when either end is more
-  than 1 km from a road or there is no route; a straight-line estimate when
-  there is no network yet. **Open:** congestion and transit in commute times.
+- **`TravelTimes`** (`ITravelTimes`): the better of driving (walk to the
+  nearest driving lane, the quickest drive at the congestion commuters
+  expect, walk to the door) and public transport door to door with its waits
+  and changes (issue #179, see "Expected congestion and commute times"); -1
+  when neither goes; a straight-line estimate for the drive when there is no
+  network yet.
 - **`ExternalConnections`** (`IExternalConnections`): every road node within
   40 m of the map edge with a road that has driving lanes links to the
   outside world, with a capacity from that road's class and lanes (see
@@ -525,8 +695,30 @@ day's hiring, so they are the same in a loaded game; the commuter capacity
 is saved with the economy (version 4). All in whole numbers and fixed
 orders, so runs replay the same.
 
+**Railways at the map edge (issue #211).** A node within 40 m of the map
+edge that commuter, main-line or high-speed railway meets is a rail link to
+the outside world too (`RoadExternalConnections`, `TransportMode.Rail`, ids
+from `RailIdBase` = 2^20 so road links keep theirs; metro and light rail
+track is none). What it carries (`Core/Economy/RailLinkCapacity.cs`, pure,
+tested in `RailLinksTests`):
+
+- **Freight** a day, both ways: per track 30 freight trains on a main line,
+  10 on a commuter line, none on high-speed track, of 1 000 t each (a
+  double-track main line: 60 000 t a day). A link that carries no freight
+  has a capacity below 0 (`ExternalLinkView.CapacityKgPerDay`; 0 still means
+  no limit), so the economy passes it over for trade. Rail freight costs
+  less a tonne-km than road freight (`EconomyWorld.FreightPerUnit`) and
+  reaches its buyer after the rail estimate (`TrafficFreightCarrier`), not as
+  vehicles on the track yet.
+- **In-commuters** each weekday morning (6 to 10): the places of the trains
+  of the passenger lines that leave the map by it (docs/TRANSIT.md, "Lines
+  beyond the map"), from their timetables; none without such a line.
+  A railway with neither is no link for the economy. The links are read
+  again when the roads or the lines change.
+
 **On the map.** In the Traffic map mode, a post stands at each road
-leaving the map (`Presentation/Traffic/ExternalLinkMarkers.cs`), taller for
+leaving the map (`Presentation/Traffic/ExternalLinkMarkers.cs`) and at each
+railway leaving it, taller for
 more freight capacity and coloured by how full it is today (the larger of
 freight and commuters against capacity): grey unused, green under half,
 yellow under four fifths, orange under full, red full. The legend lists
@@ -699,7 +891,7 @@ again a minute later; a bus lost on the way starts again from the depot.
 
 **Open:** passengers, timetables and frequencies (see
 [NETWORKS.md](NETWORKS.md) "Service"), fares, fleets of real vehicle types
-with ages and breakdowns, stops' bays (more than one bus at once), bus bays
+with ages and breakdowns (since built: [TRANSIT.md](../TRANSIT.md) "Fleet"), stops' bays (more than one bus at once), bus bays
 off the carriageway.
 
 ## Car parks, depots and stops
@@ -731,6 +923,7 @@ typical Portuguese and Western European prices. Underground car parks follow
 | Signal plans | `Core/Traffic/SignalPlan.cs` |
 | Demo and test street grid | `Core/Traffic/GridNetwork.cs` |
 | A* routes | `Simulation/Traffic/Pathfinder.cs` |
+| Hierarchical layer for long routes | `Core/Traffic/RouteOverlay.cs`, `Simulation/Traffic/Pathfinder.Hierarchy.cs` |
 | Measured lane speeds for route costs | `Core/Traffic/LaneCongestion.cs`, `Simulation/Traffic/TrafficSim.Congestion.cs` |
 | Engine | `Simulation/Traffic/TrafficSim.cs`, `TrafficAgent.cs` |
 | Keeping vehicles out of each other | `Simulation/Traffic/TrafficSim.Collisions.cs` |
@@ -763,7 +956,8 @@ forgotten id reads as a bare finished agent. Memory and saves hold only the
 agents on their way and those that ended within the hour, however many trips a
 game makes (issue #143, `TrafficSim.Agents.cs`).
 
-Not yet: passengers on buses and bikes on their own lanes in the demo. The
+Not yet: passengers on buses and bikes on their own lanes in the demo (the
+game's cyclists ride since issue #174, see Cyclists). The
 first performance pass (issue #143) found the step within its budget and kept
 the engine in plain C# objects; why the hot loops are not Burst jobs yet, and
 what moving them would take, is in [PERFORMANCE.md](../PERFORMANCE.md).

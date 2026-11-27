@@ -1,4 +1,5 @@
-// Terrain colour from height and slope: sea floor, beach, grass, rock, snow.
+// Terrain colour from height and slope: sea floor, beach, grass, rock, snow,
+// and the bare bank a play-time reservoir leaves as it falls (uv1.x, issue #392).
 // Lives under Resources so player builds always include it.
 Shader "OpenSkylines/Terrain"
 {
@@ -55,6 +56,8 @@ Shader "OpenSkylines/Terrain"
             {
                 float4 positionOS : POSITION;
                 float3 normalOS : NORMAL;
+                // x: bare bank of play-time water, 0 to 1 (TerrainRenderer sets it on every chunk).
+                float2 uv1 : TEXCOORD1;
             };
 
             struct Varyings
@@ -63,6 +66,7 @@ Shader "OpenSkylines/Terrain"
                 float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float fogFactor : TEXCOORD2;
+                float bank : TEXCOORD3;
             };
 
             Varyings Vert(Attributes input)
@@ -73,6 +77,7 @@ Shader "OpenSkylines/Terrain"
                 output.positionWS = position.positionWS;
                 output.normalWS = TransformObjectToWorldNormal(input.normalOS);
                 output.fogFactor = ComputeFogFactor(position.positionCS.z);
+                output.bank = saturate(input.uv1.x);
                 return output;
             }
 
@@ -122,6 +127,9 @@ Shader "OpenSkylines/Terrain"
                 snowAmount = max(snowAmount, h > 0.3 ? lying : 0.0);
                 albedo = lerp(albedo, snow, snowAmount);
                 albedo = h < 0.0 ? seabed : albedo;
+                // Ground a reservoir covers when full but not now: bare, silty bank, no grass or snow.
+                half3 bankMud = lerp(half3(0.47, 0.42, 0.34), half3(0.38, 0.34, 0.28), variation);
+                albedo = lerp(albedo, bankMud, smoothstep(0.0, 0.25, input.bank));
                 // Wet ground is darker.
                 albedo *= sky ? 1.0 - 0.25 * _OsWetness * (1.0 - snowAmount) : 1.0;
                 // Flat colours read as pastel under URP's bright ambient; deepen them.

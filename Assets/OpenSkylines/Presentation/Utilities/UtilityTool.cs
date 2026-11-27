@@ -39,6 +39,8 @@ namespace OpenSkylines.Presentation.Utilities
             RoadModule,
             Remove,
             Gallery,
+            /// <summary>Drawing a solar plant's site corner by corner (issue #42).</summary>
+            SolarSite,
         }
 
         public Mode CurrentMode { get; private set; }
@@ -63,6 +65,10 @@ namespace OpenSkylines.Presentation.Utilities
         Vector2 m_RightPress;
         ISimCommand m_Pending;
         long m_GalleryCost;
+
+        /// <summary>Solar plant site: the corners drawn so far, and a point in the plant being redrawn (null for a new one).</summary>
+        readonly System.Collections.Generic.List<float3> m_Corners = new System.Collections.Generic.List<float3>();
+        float2? m_RedrawAt;
 
         Mesh m_Mesh;
         readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(3);
@@ -97,7 +103,10 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] Cables = { "power.lv_cable", "power.mv_cable", "power.hv_cable" };
         public static readonly string[] Transformers = { "power.transformer", "power.substation" };
         public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv" };
-        public static readonly string[] Plants = { "power.solar", "power.waste_to_energy", "power.small_hydro" };
+        public static readonly string[] Plants = { SolarFarm.FacilityTypeId, "power.waste_to_energy", "power.small_hydro" };
+
+        /// <summary>A wind farm's parts (issue #43): turbines one by one, the substation, and the array cables between them.</summary>
+        public static readonly string[] WindFarmParts = { "power.wind_turbine", "power.wind_turbine_offshore", "power.wind_substation", "power.wind_substation_mv", WindFarms.ArrayCableId };
         public static readonly string[] Mains = { "water.pipe_100", "water.pipe_150", "water.pipe_200", "water.pipe_300", "water.pipe_400", "water.pipe_600", "water.pipe_800" };
         public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.river_intake", "water.lake_intake", "water.well", "water.wellfield", "water.desalination" };
         public static readonly string[] WaterTreatment = { "water.treatment_works" };
@@ -214,7 +223,11 @@ namespace OpenSkylines.Presentation.Utilities
         public void SelectFacility(string id)
         {
             FacilityType type = UtilityCatalog.Facility(id);
-            if (type != null)
+            if (type != null && type.SolarSite)
+            {
+                Enter(Mode.SolarSite, id, UtilityKind.Power);   // drawn, not placed (issue #42)
+            }
+            else if (type != null)
             {
                 Enter(Mode.Facility, id, type.Kind == UtilityKind.None ? UtilityKind.Power : type.Kind);
             }
@@ -258,6 +271,8 @@ namespace OpenSkylines.Presentation.Utilities
             CurrentMode = Mode.None;
             TypeId = null;
             m_HasStart = false;
+            m_Corners.Clear();
+            m_RedrawAt = null;
         }
 
         /// <summary>Is this exact tool on? For the HUD's button states.</summary>
@@ -271,6 +286,8 @@ namespace OpenSkylines.Presentation.Utilities
             TypeId = id;
             m_Family = null;
             m_HasStart = false;
+            m_Corners.Clear();
+            m_RedrawAt = null;
             LastMessage = null;
             UtilityView.Overlay = OverlayOf(kind);
             ToolCoordinator.Activate(this);
@@ -305,6 +322,11 @@ namespace OpenSkylines.Presentation.Utilities
             if (keyboard.escapeKey.wasPressedThisFrame || rightClick)
             {
                 if (m_HasStart) m_HasStart = false;
+                else if (m_Corners.Count > 0)
+                {
+                    m_Corners.Clear();   // start the site again
+                    m_RedrawAt = null;
+                }
                 else Leave();
                 return;
             }
@@ -351,6 +373,18 @@ namespace OpenSkylines.Presentation.Utilities
                 case Mode.Facility:
                 {
                     FacilityType type = UtilityCatalog.Facility(TypeId);
+                    // Wind turbines: only the models that fit where the cursor is, onshore on land, offshore at sea.
+                    if (WindFarms.IsTurbine(type))
+                    {
+                        bool sea = MapSession.HasMap && MapSession.Current.IsWater(ground.xz);
+                        System.Collections.Generic.List<FacilityType> fit = WindFarms.ModelsFor(sea);
+                        if (fit.Count > 0 && !fit.Contains(type))
+                        {
+                            type = fit[0];
+                            TypeId = type.Id;
+                        }
+                    }
+
                     m_Reason = UtilityEditor.CheckFacility(em, type, ground, editor);
                     m_Valid = m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
@@ -416,6 +450,80 @@ namespace OpenSkylines.Presentation.Utilities
 
                     break;
                 }
+
+                case Mode.SolarSite:
+                {
+                    // Click the corners; the first corner again (or Enter) closes the site. A first click
+                    // inside a standing plant redraws that plant's site and lays its panels out again.
+                    bool closes = m_Corners.Count >= 3 && math.distance(ground.xz, m_Corners[0].xz) < 10f;
+                    m_Reason = m_Corners.Count >= 2 ? SiteOutlineReason(closes ? null : (float3?)ground) : null;
+                    m_Valid = m_Reason == null;
+                    if (m_Corners.Count >= 3 && ((closes && mouse.leftButton.wasPressedThisFrame) || keyboard.enterKey.wasPressedThisFrame))
+                    {
+                        if (SiteOutlineReason(null) is string why)
+                        {
+                            LastMessage = Translations.T(why);
+                        }
+                        else
+                        {
+                            Send(new BuildSolarPlantCommand(SiteOutline(null), m_RedrawAt));
+                            m_Corners.Clear();
+                            m_RedrawAt = null;
+                        }
+                    }
+                    else if (mouse.leftButton.wasPressedThisFrame)
+                    {
+                        if (m_Corners.Count == 0)
+                        {
+                            m_RedrawAt = SolarPlants.FindAt(em, ground.xz) != Entity.Null ? ground.xz : (float2?)null;
+                        }
+
+                        m_Corners.Add(ground);
+                    }
+
+                    break;
+                }
+            }
+        }
+
+        /// <summary>The site drawn so far, with the cursor as its next corner when given.</summary>
+        float2[] SiteOutline(float3? next)
+        {
+            var outline = new float2[m_Corners.Count + (next.HasValue ? 1 : 0)];
+            for (int i = 0; i < m_Corners.Count; i++)
+            {
+                outline[i] = m_Corners[i].xz;
+            }
+
+            if (next.HasValue)
+            {
+                outline[outline.Length - 1] = next.Value.xz;
+            }
+
+            return outline;
+        }
+
+        /// <summary>Why the site drawn so far (and the cursor) cannot close, from its outline alone; null when it can.</summary>
+        string SiteOutlineReason(float3? next)
+        {
+            float2[] outline = SiteOutline(next);
+            if (outline.Length < 3)
+            {
+                return null;
+            }
+
+            SiteArrays(outline, out double[] xs, out double[] zs);
+            return SolarFarm.CheckOutline(xs, zs);
+        }
+
+        static void SiteArrays(float2[] outline, out double[] xs, out double[] zs)
+        {
+            xs = new double[outline.Length];
+            zs = new double[outline.Length];
+            for (int i = 0; i < outline.Length; i++)
+            {
+                xs[i] = outline[i].x;
+                zs[i] = outline[i].y;
             }
         }
 
@@ -444,6 +552,13 @@ namespace OpenSkylines.Presentation.Utilities
                     break;
                 case PlaceUtilityFacilityCommand place when place.Placed != Entity.Null || place.Reason != null:
                     LastMessage = (place.Reason != null ? Translations.T(place.Reason) : null) ?? (place.CostCents > 0 ? DisplayUnits.Money(place.CostCents / 100.0) : null);
+                    m_Pending = null;
+                    break;
+                case BuildSolarPlantCommand solar when solar.Built != Entity.Null || solar.Reason != null:
+                    LastMessage = solar.Reason != null ? Translations.T(solar.Reason)
+                        : Translations.T("{0} panels, {1} MW at peak. Join its transformer to a 15 kV line.", DisplayUnits.Count(solar.Panels),
+                            DisplayUnits.Number(solar.Panels * (double)SolarFarm.PanelWatts / 1_000_000.0, "0.0"))
+                          + (solar.CostCents > 0 ? " " + DisplayUnits.Money(solar.CostCents / 100.0) : string.Empty);
                     m_Pending = null;
                     break;
             }
@@ -534,6 +649,31 @@ namespace OpenSkylines.Presentation.Utilities
                     m_Builder.AddBox(bucket, m_Hover, m_Yaw, new float3(type.Size, math.min(6f, UtilityView.FacilityHeight(type)), type.Size));
                     break;
                 }
+                case Mode.SolarSite:
+                {
+                    // The fence drawn so far, on to the cursor, and back to the first corner.
+                    for (int i = 0; i + 1 < m_Corners.Count; i++)
+                    {
+                        m_Builder.AddRibbon(0, m_Corners[i], m_Corners[i + 1], 0.8f, 0.6f);
+                    }
+
+                    if (m_Corners.Count > 0)
+                    {
+                        m_Builder.AddRibbon(bucket, m_Corners[m_Corners.Count - 1], m_Hover, 0.8f, 0.6f);
+                        if (m_Corners.Count >= 2)
+                        {
+                            m_Builder.AddRibbon(2, m_Hover, m_Corners[0], 0.5f, 0.6f);
+                        }
+                    }
+
+                    foreach (float3 c in m_Corners)
+                    {
+                        m_Builder.AddDisc(2, c, 3f, 0.9f);
+                    }
+
+                    m_Builder.AddDisc(bucket, m_Hover, 3f, 0.9f);
+                    break;
+                }
                 default:
                     m_Builder.AddDisc(bucket, m_Hover, 8f, 1f);
                     break;
@@ -555,6 +695,34 @@ namespace OpenSkylines.Presentation.Utilities
         public static string LineName(LineType type) =>
             type == null ? string.Empty : type.NameArgument != 0 ? Translations.T(type.Name, type.NameArgument) : Translations.T(type.Name);
 
+        /// <summary>
+        /// The wind farms in a line (issue #43): the farm under the cursor, by
+        /// its substation, or all of them together.
+        /// </summary>
+        string DescribeWindFarms()
+        {
+            WindFarmSummary farm = default;
+            int farms = 0;
+            World world = World.DefaultGameObjectInjectionWorld;
+            Entity hovered = m_HasHover && world != null && world.IsCreated ? UtilityEditor.FindFacility(world.EntityManager, m_Hover, 30f) : Entity.Null;
+            if (hovered != Entity.Null && UtilityStatus.WindFarms.TryGetValue(hovered, out WindFarmSummary one))
+            {
+                return Translations.T("This wind farm: {0} turbines, {1} now of {2}.", one.Turbines, Megawatts(one.OutputWatts), Megawatts(one.RatedWatts));
+            }
+
+            foreach (WindFarmSummary s in UtilityStatus.WindFarms.Values)
+            {
+                farms++;
+                farm.Turbines += s.Turbines;
+                farm.OutputWatts += s.OutputWatts;
+                farm.RatedWatts += s.RatedWatts;
+            }
+
+            return Translations.T("Wind farms: {0}, with {1} turbines cabled to them, {2} now of {3}.", farms, farm.Turbines, Megawatts(farm.OutputWatts), Megawatts(farm.RatedWatts));
+        }
+
+        static string Megawatts(long watts) => $"{watts / 1_000_000.0:0.0} MW";
+
         /// <summary>One line for the HUD: what to do now, and why the cursor spot is refused.</summary>
         public string Hint()
         {
@@ -567,6 +735,11 @@ namespace OpenSkylines.Presentation.Utilities
                     break;
                 case Mode.Facility:
                     what = Translations.T("Click to place. R turns it.") + " " + (UtilityCatalog.Facility(TypeId) is FacilityType f ? Translations.T(f.Name) : string.Empty);
+                    if (UtilityCatalog.Facility(TypeId) is FacilityType windPart && (WindFarms.IsTurbine(windPart) || WindFarms.IsSubstation(windPart)))
+                    {
+                        what += "\n" + DescribeWindFarms();
+                    }
+
                     break;
                 case Mode.RoadModule:
                     what = ModuleKind switch
@@ -598,6 +771,25 @@ namespace OpenSkylines.Presentation.Utilities
                     if (m_HasStart && m_Valid && m_GalleryCost > 0)
                     {
                         what += " " + DisplayUnits.Money(m_GalleryCost / 100.0);
+                    }
+
+                    break;
+                }
+                case Mode.SolarSite:
+                {
+                    what = m_Corners.Count == 0
+                        ? Translations.T("Click the corners of the solar plant's site, next to a road; start inside a plant to redraw its site.")
+                        : Translations.T("Click the next corner; click the first corner again or press Enter to finish. Esc starts again.");
+                    what += " " + (UtilityCatalog.Facility(TypeId) is FacilityType solar ? Translations.T(solar.Name) : string.Empty);
+                    if (m_RedrawAt.HasValue)
+                    {
+                        what += " " + Translations.T("Redrawing this plant's site lays its panels out again.");
+                    }
+
+                    if (m_Corners.Count >= 2 && m_HasHover)
+                    {
+                        SiteArrays(SiteOutline(m_Hover), out double[] xs, out double[] zs);
+                        what += " " + DisplayUnits.Area(SolarFarm.Area(xs, zs));
                     }
 
                     break;

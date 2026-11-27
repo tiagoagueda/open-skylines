@@ -110,7 +110,7 @@ namespace OpenSkylines.UI
         public static string ExternalLinksNote()
         {
             OpenSkylines.Simulation.Traffic.RoadExternalConnections connections = ExternalLinkMarkers.Connections();
-            if (connections == null || connections.Links.Count == 0)
+            if (connections == null || (connections.Links.Count == 0 && connections.RailLinks.Count == 0))
             {
                 return string.Empty;
             }
@@ -131,6 +131,14 @@ namespace OpenSkylines.UI
                 int commuters = used?.Commuters ?? 0;
                 text.Append('\n').Append(Translations.T("{0} ({1} lanes in, {2} out): {3} of {4} t of freight today; {5} of {6} in-commuters.",
                     ClassName(link.Class), link.LanesIn, link.LanesOut, tonnes, link.CapacityKgPerDay / 1000, commuters, System.Math.Max(0, link.CommutersPerDay)));
+            }
+
+            // Railways leaving the map (#211): freight by their tracks, in-commuters by the trains that leave the map there.
+            foreach (OpenSkylines.Simulation.Traffic.RailLinkInfo link in connections.RailLinks)
+            {
+                OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
+                text.Append('\n').Append(Translations.T("Railway ({0} tracks, {1} lines out of the map): {2} of {3} t of freight today; {4} of {5} in-commuters.",
+                    link.Tracks, link.Lines, (used?.UsedKgToday ?? 0) / 1000, System.Math.Max(0L, link.CapacityKgPerDay) / 1000, used?.Commuters ?? 0, System.Math.Max(0, link.CommutersPerDay)));
             }
 
             return text.ToString();

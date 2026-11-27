@@ -219,6 +219,8 @@ return {
     tram_depot = { cost_per_bay = 1600000, upkeep_per_bay = 26000 },
     bus_stop = { cost = 2500, upkeep = 150 },
     bus_shelter = { cost = 10000, upkeep = 600 },
+    bus_layby = { cost = 50000, upkeep = 900 },          -- a shelter, the kerb built out round a lay-by
+    bus_interchange = { cost = 650000, upkeep = 16000 },  -- three off-street bays under one canopy
     parking_fee_per_hour = 2.00,          -- town-centre car parks
     street_parking_fee_per_hour = 1.50,   -- stationnement payant, a municipal charge since 2018 (FPS)
     charging_fee_per_kwh = 0.40,

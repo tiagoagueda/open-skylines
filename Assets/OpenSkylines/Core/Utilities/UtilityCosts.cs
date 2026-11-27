@@ -15,6 +15,9 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>What it gives out: watts of power or heat, millilitres per second of water.</summary>
         public long Output;
+
+        /// <summary>What it cost to build when that is not its type's cost (a drawn solar plant's panels, issue #42), cents; 0 for the type's.</summary>
+        public long BuiltCents;
     }
 
     /// <summary>A month of the utilities the municipality pays for, in euro cents.</summary>
@@ -108,8 +111,11 @@ namespace OpenSkylines.Core.Utilities
         public static double Staff(FacilityType f) => f.Id switch
         {
             "power.waste_to_energy" => 25,
-            "power.solar" => 1,
+            "power.solar" or SolarFarm.FacilityTypeId => 1,
             "power.small_hydro" => 2,
+            "power.wind_turbine" => 0.05,              // a visiting technician's share (issue #43)
+            "power.wind_turbine_offshore" => 0.15,     // by boat, more often
+            "power.wind_substation" or "power.wind_substation_mv" => 1,
             "water.river_works" => 8,
             "water.treatment_works" => 7,
             "water.river_intake" or "water.lake_intake" => 0.5,
@@ -234,7 +240,7 @@ namespace OpenSkylines.Core.Utilities
 
             return new UtilityMonthlyCosts
             {
-                UpkeepCents = (long)Math.Round(f.CostCents * (double)UpkeepBp(f) / 10_000.0 / 12.0),
+                UpkeepCents = (long)Math.Round((run.BuiltCents > 0 ? run.BuiltCents : f.CostCents) * (double)UpkeepBp(f) / 10_000.0 / 12.0),
                 StaffCents = (long)Math.Round(Staff(f) * StaffCentsPerYear / 12.0),
                 EnergyCents = (long)Math.Round(kwh(run.PowerDrawW) * ElectricityCentsPerKwh),
                 FuelCents = (long)Math.Round(fuel),

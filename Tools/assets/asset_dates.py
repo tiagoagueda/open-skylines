@@ -303,6 +303,10 @@ DATES = {
     "power-substation": ("1930", None),
     "power-transformer": ("1950", None),
     "power-waste-to-energy": ("1970", None),
+    "power-wind-substation": ("1995", None),
+    "power-wind-substation-mv": ("1995", None),
+    "power-wind-turbine": ("2000", None),           # multi-megawatt onshore turbines
+    "power-wind-turbine-offshore": ("2010", None),  # 8 MW class at sea
     "radio-cell-mast": ("1991", None),          # GSM
     "radio-small-cell": ("2012", None),
     "radio-tv-transmitter": ("1950", None),

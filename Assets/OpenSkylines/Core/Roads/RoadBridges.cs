@@ -21,6 +21,25 @@ namespace OpenSkylines.Core.Roads
     }
 
     /// <summary>
+    /// A deck carried by another segment's bridge or tunnel (issue #34): a
+    /// railway beside a road on one wider deck or in a second cell of its
+    /// tunnel, or a second level under or over it. The segment is a road or
+    /// railway of its own, with its own ends and approaches; this says whose
+    /// structure carries it. A host that no longer exists (demolished) leaves
+    /// the deck standing as a structure of its own. Saved by roads.shared-structures.
+    /// </summary>
+    public struct SharedStructure : IComponentData
+    {
+        /// <summary>The segment whose bridge or tunnel carries this deck.</summary>
+        public Entity Host;
+
+        public StructureLevel Level;
+
+        /// <summary>Beside: metres from the host's centre line to this deck's, positive to the host's right. Above or below: the rise between the decks' running surfaces.</summary>
+        public float Offset;
+    }
+
+    /// <summary>
     /// How a new road is shaped beyond its curve and slope mode: the bridge type
     /// the player chose, and how high above the ground its ends stand where they
     /// do not join an existing road (constant-slope roads only).

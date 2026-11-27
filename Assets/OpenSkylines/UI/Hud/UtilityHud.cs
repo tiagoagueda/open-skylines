@@ -60,6 +60,8 @@ namespace OpenSkylines.UI
             Family("power.transformer", power, 30, Translations.Mark("Transformer or substation"), IconKind.Transformer, null, UtilityTool.Transformers);
             Family("power.connection", power, 30, Translations.Mark("Connection to the national grid"), IconKind.Connection, null, UtilityTool.Connections);
             Family("power.plant", power, 30, Translations.Mark("Municipal power plant"), IconKind.Sun, null, UtilityTool.Plants);
+            InspectPanel.Register(SolarPlantInspector.Instance);   // a click on a drawn solar plant's site (issue #42)
+            Family("power.wind", power, 30, Translations.Mark("Wind farm: turbines, substation, array cables"), IconKind.Wind, null, UtilityTool.WindFarmParts);
             Family("power.gallery", power, 30, Translations.Mark("Utility gallery"), IconKind.Underground, null, UtilityTool.Galleries);
 
             Family("water.main", water, 31, Translations.Mark("Water main"), IconKind.Water, "0", UtilityTool.Mains);

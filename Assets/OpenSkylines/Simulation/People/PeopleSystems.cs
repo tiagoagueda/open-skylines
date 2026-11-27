@@ -418,7 +418,8 @@ namespace OpenSkylines.Simulation.People
     /// <summary>
     /// Every tick, hands the trips whose departure time has come to traffic by
     /// appending them to the <see cref="TripRequest"/> buffer. Trips of
-    /// households that left in the meantime are dropped.
+    /// households that left in the meantime are dropped; those of people from
+    /// outside (<see cref="OutsideVisitorSystem"/>) always go.
     /// </summary>
     [UpdateInGroup(typeof(PeopleSystemGroup))]
     [UpdateAfter(typeof(PopulationStatsSystem))]
@@ -449,7 +450,9 @@ namespace OpenSkylines.Simulation.People
             {
                 TripRequest trip = schedule[cursor].Trip;
                 cursor++;
-                if (households.TryGetComponent(trip.Household, out Household h) && h.Id == trip.HouseholdId)
+                // People from outside (issue #212) have no household here: their trips always go.
+                if ((households.TryGetComponent(trip.Household, out Household h) && h.Id == trip.HouseholdId)
+                    || OutsideVisitors.IsOutsideTrip(trip.HouseholdId, trip.PersonId))
                 {
                     outbox.Add(trip);
                     exchange.ValueRW.RequestedToday++;

@@ -24,6 +24,12 @@ accessibility (#117), wellbeing (#126), crime (#287: `crime`, saved,
 (#114: `water-pollution`, saved, moved cell to cell down rivers by its owner
 with `HasTile` and `Get`/`Set`; see NETWORKS.md).
 
+Water that changes in play (#392, `PlayWater`) is a layer of its own beside
+these, on the terrain's samples in the same sparse 64x64 tiles: each sample
+holds the body that can reach it and the level at which it joins that
+body's water, so one flat level per body gives the wet area. See "Water that
+changes in play" in [MAPS.md](../MAPS.md).
+
 ## Cells
 
 A number layer covers the whole map. Cell (i, j) is centred on world

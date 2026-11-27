@@ -184,6 +184,9 @@ namespace OpenSkylines.Simulation.Traffic
         TerrainMap m_ScreeningMap;
         uint m_BuiltTerrain;
         readonly List<NoiseWall> m_Walls = new List<NoiseWall>();
+        EntityQuery m_Networks, m_UtilityFacilities;
+        uint m_UtilityVersion = uint.MaxValue;
+        long m_TurbineSignature = long.MinValue;
 
         /// <summary>Longest straight panel a curved noise wall is cut into, metres.</summary>
         public const float WallPieceMetres = 20f;
@@ -200,6 +203,8 @@ namespace OpenSkylines.Simulation.Traffic
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
+            m_Networks = GetEntityQuery(ComponentType.ReadOnly<Core.Utilities.UtilityNetworks>());
+            m_UtilityFacilities = GetEntityQuery(ComponentType.ReadOnly<Core.Utilities.UtilityFacility>());
         }
 
         protected override void OnUpdate()
@@ -215,7 +220,7 @@ namespace OpenSkylines.Simulation.Traffic
             long last = NoiseSession.LastHour;
             // Terraforming changes what the ground hides: rebuild with it, as a load would.
             bool build = NoiseSession.Stale || segments != m_BuiltSegments || MapSession.Current.DeltaRevision != m_BuiltTerrain ||
-                         MapSession.Current != m_ScreeningMap;
+                         MapSession.Current != m_ScreeningMap || TurbinesChanged();
             if (last == long.MinValue || hour < last)
             {
                 NoiseSession.LastHour = hour; // a new game: start counting from this hour
@@ -313,6 +318,7 @@ namespace OpenSkylines.Simulation.Traffic
                 }
             }
 
+            AddWindTurbines(lines, map);
             CollectWalls(segments, map);
             m_Screening.SetWalls(m_Walls);
             INoiseAttenuation attenuation = CombinedNoiseAttenuation.Of(m_Screening, NoiseSession.Attenuation);
@@ -402,6 +408,71 @@ namespace OpenSkylines.Simulation.Traffic
             float2 across = math.normalizesafe(right.xz);
             float3 centre = curve.Position(t);
             return new float3(centre.x + across.x * offset, centre.y, centre.z + across.y * offset);
+        }
+
+        /// <summary>
+        /// The wind turbines (issue #43), as sources of their own: the whirr of
+        /// the blades at the hub (<see cref="Core.Utilities.WindFarms.NoiseOf"/>),
+        /// so homes near a wind farm hear it and lose land value like those by
+        /// a busy road. In a fixed order (by position), so a load builds the same layers.
+        /// </summary>
+        void AddWindTurbines(List<NoiseLine> lines, TerrainMap map)
+        {
+            List<(float x, float z, Core.Utilities.FacilityType type, float y)> turbines = Turbines();
+            m_TurbineSignature = Signature(turbines);
+            foreach ((float x, float z, Core.Utilities.FacilityType type, float y) in turbines)
+            {
+                // Offshore, the hub stands above the sea's surface, not the sea bed.
+                float baseY = map.IsWater(new float2(x, z)) ? math.max(y, map.WaterSurfaceAt(new float2(x, z))) : y;
+                lines.Add(Core.Utilities.WindFarms.NoiseOf(type, x, baseY, z));
+            }
+        }
+
+        /// <summary>Whether turbines were placed or removed since the last build (checked only when the utility networks change).</summary>
+        bool TurbinesChanged()
+        {
+            if (m_Networks.CalculateEntityCount() != 1)
+            {
+                return false;
+            }
+
+            uint version = m_Networks.GetSingleton<Core.Utilities.UtilityNetworks>().Version;
+            if (version == m_UtilityVersion)
+            {
+                return false;
+            }
+
+            m_UtilityVersion = version;
+            return Signature(Turbines()) != m_TurbineSignature;
+        }
+
+        List<(float x, float z, Core.Utilities.FacilityType type, float y)> Turbines()
+        {
+            var turbines = new List<(float x, float z, Core.Utilities.FacilityType type, float y)>();
+            using Unity.Collections.NativeArray<Core.Utilities.UtilityFacility> all = m_UtilityFacilities.ToComponentDataArray<Core.Utilities.UtilityFacility>(Unity.Collections.Allocator.Temp);
+            foreach (Core.Utilities.UtilityFacility f in all)
+            {
+                Core.Utilities.FacilityType type = Core.Utilities.UtilityCatalog.Facility(f.Type.ToString());
+                if (Core.Utilities.WindFarms.IsTurbine(type))
+                {
+                    turbines.Add((f.Position.x, f.Position.z, type, f.Position.y));
+                }
+            }
+
+            turbines.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
+            return turbines;
+        }
+
+        static long Signature(List<(float x, float z, Core.Utilities.FacilityType type, float y)> turbines)
+        {
+            long s = turbines.Count;
+            foreach (var t in turbines)
+            {
+                s = s * 31 + (long)math.round(t.x * 10f);
+                s = s * 31 + (long)math.round(t.z * 10f);
+            }
+
+            return s;
         }
 
         /// <summary>Cuts a segment's centre line into straight pieces, leaving out those in a tunnel.</summary>

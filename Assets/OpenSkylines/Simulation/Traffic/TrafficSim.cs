@@ -65,6 +65,14 @@ namespace OpenSkylines.Simulation.Traffic
         public int HandedOut;
         public int HandedIn;
         public int ArrivedBeyond;
+
+        /// <summary>
+        /// Cyclists (issue #174): rides that arrived, and the metres ridden on cycle lanes and
+        /// tracks and among cars, counted as each lane is left (<see cref="BikeRules.CycleLaneShare"/>).
+        /// </summary>
+        public int BikesArrived;
+        public double BikeLaneMetres;
+        public double BikeMixedMetres;
     }
 
     /// <summary>
@@ -262,7 +270,8 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Stats.TripsAdded++;
             profile ??= AgentProfile.For(mode);
-            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist, null, profile.LaneFilter);
+            Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist, null, profile.LaneFilter,
+                profile.ClassFor(mode));
             if (route == null)
             {
                 Stats.NoRoute++;
@@ -341,6 +350,7 @@ namespace OpenSkylines.Simulation.Traffic
         public void Step(ulong tick)
         {
             Tick = tick;
+            StepSignals(); // actuated and adaptive signals: TrafficSim.Signals.cs
             FindEmergencies(); // signal pre-emption: TrafficSim.Emergency.cs
             m_JamSearchesLeft = JamSearchesPerTick;
             m_OutsideFlows.Advance(tick); // the summed flows beyond the municipality forget what is an hour old
@@ -484,6 +494,7 @@ namespace OpenSkylines.Simulation.Traffic
 
             // Lanes that are still there keep their measured speeds, before anyone looks for a new route.
             sim.Congestion.CarryFrom(old.Congestion, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1);
+            sim.CommuteCongestion.CarryFrom(old.CommuteCongestion, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1); // issue #179
 
             // The same territory on the new lanes, and their summed flows beyond the municipality (TrafficSim.Outside.cs).
             sim.SetTerritory(old.m_TerritoryAt);
@@ -546,7 +557,8 @@ namespace OpenSkylines.Simulation.Traffic
                 Route route = null;
                 if (Map(laneId, along, out int startLane, out float startDist) && Map(previous.EndLane, previous.EndDistance, out int endLane, out float endDist))
                 {
-                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, previous.Profile.LaneFilter);
+                    route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, previous.Profile.LaneFilter,
+                        previous.Profile.ClassFor(previous.Mode));
                     agent.EndLane = endLane;
                     agent.EndDistance = endDist;
                 }
@@ -764,6 +776,7 @@ namespace OpenSkylines.Simulation.Traffic
         void Advance(TrafficAgent agent, float overflow)
         {
             float speed = agent.Speed;
+            CountRide(agent, -1f);
             Leave(agent);
             Enter(agent, agent.Step + 1, overflow, speed);
             agent.LastProgressTick = Tick;
@@ -812,11 +825,48 @@ namespace OpenSkylines.Simulation.Traffic
 
         void Arrive(TrafficAgent agent)
         {
+            if (agent.Mode == TravelMode.Bike)
+            {
+                CountRide(agent, agent.Route.EndOffset);
+                Stats.BikesArrived++;
+            }
+
             Leave(agent);
             agent.Arrived = true;
             Finish(agent);
             Stats.Arrived++;
             Stats.TripSeconds += (Tick - agent.SpawnTick) * (double)Dt;
+        }
+
+        /// <summary>
+        /// Adds what a cyclist rode on its current step, when that is a lane, to the cycling totals:
+        /// to <paramref name="upTo"/> metres along it, or the lane's end when negative, from where it
+        /// came onto it (the route's start offset on the first step).
+        /// </summary>
+        void CountRide(TrafficAgent agent, float upTo)
+        {
+            if (agent.Mode != TravelMode.Bike || agent.Route == null)
+            {
+                return;
+            }
+
+            int trav = agent.CurrentStep.Traversable;
+            if (m_Network.IsTurnTraversable(trav))
+            {
+                return;
+            }
+
+            Lane lane = m_Network.Lanes[trav];
+            float from = agent.Step == 0 ? agent.Route.StartOffset : 0f;
+            float metres = math.max(0f, (upTo < 0f ? lane.Length : upTo) - from);
+            if (lane.Kind == LaneKind.Bike)
+            {
+                Stats.BikeLaneMetres += metres;
+            }
+            else
+            {
+                Stats.BikeMixedMetres += metres;
+            }
         }
 
         void Finish(TrafficAgent agent)
@@ -1148,7 +1198,7 @@ namespace OpenSkylines.Simulation.Traffic
             int trav = agent.CurrentStep.Traversable;
             float v = agent.Speed;
             float v0 = FreeSpeed(agent, trav);
-            (float gap, float leaderSpeed) = GapAhead(agent);
+            (float gap, float leaderSpeed, bool vehicle) = GapAhead(agent);
             float free = 1f - math.pow(v / v0, 4f);
             if (float.IsPositiveInfinity(gap))
             {
@@ -1156,13 +1206,15 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             float s = math.max(gap, 0.01f);
-            float desired = p.MinGap + math.max(0f, v * p.Headway * HeadwayOf(agent.Mode, trav) + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
+            float desired = vehicle && p.MovingBlockMargin > 0f
+                ? Core.Rail.MovingBlock.DesiredGap(v, leaderSpeed, p.Accel, p.Decel, p.MovingBlockMargin) // a metro train on moving blocks: its braking distance and a margin behind the train ahead (#205)
+                : p.MinGap + math.max(0f, v * p.Headway * HeadwayOf(agent.Mode, trav) + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
             float accel = p.Accel * (free - (desired / s) * (desired / s));
             return math.max(accel, -9f);
         }
 
-        /// <summary>Bumper gap to the next obstacle (vehicle or stop line) within two steps, and its speed.</summary>
-        (float gap, float speed) GapAhead(TrafficAgent agent)
+        /// <summary>Bumper gap to the next obstacle (vehicle or stop line) within two steps, its speed, and whether it is a vehicle.</summary>
+        (float gap, float speed, bool vehicle) GapAhead(TrafficAgent agent)
         {
             int trav = agent.CurrentStep.Traversable;
             List<int> queue = m_Queues[trav];
@@ -1170,19 +1222,19 @@ namespace OpenSkylines.Simulation.Traffic
             if (index > 0)
             {
                 TrafficAgent leader = m_Agents[queue[index - 1]];
-                return (CurrentDistance(leader) - leader.Profile.Length - agent.Distance, LeaderSpeed(leader));
+                return (CurrentDistance(leader) - leader.Profile.Length - agent.Distance, LeaderSpeed(leader), true);
             }
 
             float ahead = m_Network.LengthOf(trav) - agent.Distance;
             if (agent.OnLastStep)
             {
-                return (float.PositiveInfinity, 0f);
+                return (float.PositiveInfinity, 0f, false);
             }
 
             // A stop line counts as a stopped vehicle at the line, less the stopping gap.
             if (!m_Network.IsTurnTraversable(trav) && !agent.Granted)
             {
-                return (ahead + agent.Profile.MinGap, 0f);
+                return (ahead + agent.Profile.MinGap, 0f, false);
             }
 
             for (int step = agent.Step + 1; step < agent.Route.Steps.Count && step <= agent.Step + 2; step++)
@@ -1192,18 +1244,18 @@ namespace OpenSkylines.Simulation.Traffic
                 if (nextQueue.Count > 0)
                 {
                     TrafficAgent last = m_Agents[nextQueue[nextQueue.Count - 1]];
-                    return (ahead + CurrentDistance(last) - last.Profile.Length, LeaderSpeed(last));
+                    return (ahead + CurrentDistance(last) - last.Profile.Length, LeaderSpeed(last), true);
                 }
 
                 ahead += m_Network.LengthOf(next);
                 bool isLane = !m_Network.IsTurnTraversable(next);
                 if (isLane && step + 1 < agent.Route.Steps.Count)
                 {
-                    return (ahead + agent.Profile.MinGap, 0f); // next junction's line; we haven't asked for it yet
+                    return (ahead + agent.Profile.MinGap, 0f, false); // next junction's line; we haven't asked for it yet
                 }
             }
 
-            return (float.PositiveInfinity, 0f);
+            return (float.PositiveInfinity, 0f, false);
         }
 
         float LeaderSpeed(TrafficAgent leader) => leader.Ticked ? leader.Speed : leader.Queued ? 0f : leader.Speed;
@@ -1302,7 +1354,8 @@ namespace OpenSkylines.Simulation.Traffic
             int lane = agent.CurrentStep.Traversable;
             float distance = CurrentDistance(agent);
             float along = agent.CurrentStep.Forward ? distance : m_Network.LengthOf(lane) - distance;
-            Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance);
+            Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null, null,
+                agent.Profile.ClassFor(agent.Mode));
             if (route == null || route.Steps[0].Traversable != lane || route.Steps[0].Forward != agent.CurrentStep.Forward)
             {
                 Remove(agent);
@@ -1390,6 +1443,7 @@ namespace OpenSkylines.Simulation.Traffic
             agent.Waiting = WaitReason.None;
             agent.BlockedLane = -1;
             m_TurnUsers[turn.Id]++;
+            CountServed(turn); // adaptive signals measure flows: TrafficSim.Signals.cs
             if (agent.IsVehicle)
             {
                 int toll = m_Network.Intersections[turn.Intersection].TollCents;
@@ -1973,7 +2027,7 @@ namespace OpenSkylines.Simulation.Traffic
                 int lane = agent.CurrentStep.Traversable;
                 float distance = CurrentDistance(agent);
                 Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance,
-                    new[] { agent.RequestedTurn }, agent.Profile.LaneFilter);
+                    new[] { agent.RequestedTurn }, agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode));
                 if (route == null || route.Steps.Count < 2)
                 {
                     continue;
@@ -2019,7 +2073,8 @@ namespace OpenSkylines.Simulation.Traffic
             if (GridlockLog.MayRetry(agent.GridlockRetries))
             {
                 OnLane(agent, out int lane, out float along);
-                route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null, agent.Profile.LaneFilter);
+                route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null, agent.Profile.LaneFilter,
+                    agent.Profile.ClassFor(agent.Mode));
             }
 
             Gridlocks.Record(at.x, at.y, at.z, route == null, Tick);

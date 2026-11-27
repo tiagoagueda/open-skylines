@@ -21,7 +21,8 @@ namespace OpenSkylines.Presentation.Transport
     /// face the nearest road until R turns them by hand; [ and ] choose the
     /// basement levels of an underground car park), drawing bus lines (click
     /// a depot, then the stops in order, Enter to open the line, [ and ] for
-    /// the number of buses), and removal. Every change goes through a
+    /// the number of buses; the kind of line, metro, commuter, intercity or
+    /// high-speed among others, is chosen in the menu, see <see cref="LineKind"/>), and removal. Every change goes through a
     /// command; the preview uses the same snapping and checks as the build.
     /// </summary>
     public sealed class TransportTool : MonoBehaviour
@@ -45,6 +46,9 @@ namespace OpenSkylines.Presentation.Transport
         /// <summary>Buses for the next line.</summary>
         public int Buses { get; private set; } = 3;
 
+        /// <summary>The kind of the next line, or null for automatic (the depot's usual kind, or what its track takes). Kept between lines.</summary>
+        public Core.Transit.TransitMode? LineKind { get; private set; }
+
         public string LastMessage { get; private set; }
 
         bool m_HasHover;
@@ -53,6 +57,11 @@ namespace OpenSkylines.Presentation.Transport
         bool m_ManualYaw;
         bool m_Valid;
         string m_Reason;
+
+        // An underground station under the cursor (issue #203): where its box and stair heads would go, and its price.
+        Simulation.Underground.UndergroundStationEditor.Plan m_Station;
+        bool m_HasStation;
+        long m_StationCents;
         Vector2 m_RightPress;
         ISimCommand m_Pending;
         float3? m_Depot;
@@ -99,6 +108,16 @@ namespace OpenSkylines.Presentation.Transport
         }
 
         public void SelectLine() => Enter(Mode.Line);
+
+        /// <summary>The line tool, for lines of a kind (null: automatic).</summary>
+        public void SelectLine(Core.Transit.TransitMode? kind)
+        {
+            LineKind = kind;
+            if (!Is(Mode.Line))
+            {
+                Enter(Mode.Line);
+            }
+        }
 
         public void SelectRemove() => Enter(Mode.Remove);
 
@@ -163,7 +182,7 @@ namespace OpenSkylines.Presentation.Transport
             World world = World.DefaultGameObjectInjectionWorld;
             if (CurrentMode == Mode.Line && (keyboard.enterKey.wasPressedThisFrame || keyboard.numpadEnterKey.wasPressedThisFrame) && m_Depot.HasValue && m_Stops.Count >= 2)
             {
-                Send(new AddBusLineCommand(m_Depot.Value, m_Stops, Buses));
+                Send(new AddBusLineCommand(m_Depot.Value, m_Stops, Buses, kind: LineKind));
                 m_Depot = null;
                 m_Stops.Clear();
             }
@@ -187,8 +206,22 @@ namespace OpenSkylines.Presentation.Transport
                     TransportFacilityType type = TransportCatalog.Type(TypeId);
                     if (type.Kind == TransportFacilityKind.BusStop)
                     {
-                        m_Valid = TransportEditor.SnapStop(em, ground, out m_Hover, out m_Yaw);
+                        m_Valid = TransportEditor.SnapStop(em, type, ground, out m_Hover, out m_Yaw);
                         m_Reason = m_Valid ? TransportEditor.Check(em, type, m_Hover, m_Yaw, editor) : Translations.Mark("A stop stands beside a road.");
+                    }
+                    else if (type.IsUndergroundStation)
+                    {
+                        // On the tunnel under the cursor; the box, its stair heads and price come with the check.
+                        m_Reason = !editor && !TransportEditor.Unlocked(em, type) ? Translations.Mark("Not unlocked yet in this scenario.")
+                            : !editor && TransportEditor.OwnerReason(TransportRules.Current.OwnerOf(type.Kind)) is string stationOwner ? stationOwner
+                            : Simulation.Underground.UndergroundStationEditor.Check(em, type, ground, out m_Station);
+                        m_HasStation = m_Reason == null || Simulation.Underground.UndergroundStationEditor.Snap(em, type, ground, out m_Station);
+                        m_StationCents = m_Reason == null ? m_Station.BuildCents + m_Station.RelocateCents : 0;
+                        if (m_HasStation)
+                        {
+                            m_Hover = m_Station.Position;
+                            m_Yaw = m_Station.Yaw;
+                        }
                     }
                     else
                     {
@@ -343,13 +376,36 @@ namespace OpenSkylines.Presentation.Transport
             else if (m_HasHover && CurrentMode == Mode.Place)
             {
                 TransportFacilityType type = TransportCatalog.Type(TypeId);
-                float height = type.Kind == TransportFacilityKind.BusStop ? 3f : type.IsUnderground ? 0.5f : 2f;
-                m_Builder.AddBox(bucket, m_Hover, m_Yaw, new float3(math.max(type.Width, 1f), height, math.max(type.Depth, 1f)));
+                if (type.IsUndergroundStation)
+                {
+                    // The box flat on the ground over the tunnel, and a block for each stair head.
+                    if (m_HasStation)
+                    {
+                        m_Builder.AddBox(bucket, m_Station.Position, m_Station.Yaw, new float3(m_Station.BoxLength, 0.3f, m_Station.BoxWidth));
+                        if (m_Station.Entrances != null)
+                        {
+                            foreach (Core.Underground.StationEntranceSpot spot in m_Station.Entrances)
+                            {
+                                var at = new float3(spot.X, MapSession.HasMap ? MapSession.GroundHeight(spot.X, spot.Z) : m_Hover.y, spot.Z);
+                                m_Builder.AddBox(bucket, at, spot.Yaw, new float3(type.Width, 3f, type.Depth));
+                            }
+                        }
+                    }
+                    else
+                    {
+                        m_Builder.AddDisc(bucket, m_Hover, 6f, 1f);
+                    }
+                }
+                else
+                {
+                    float height = type.Kind == TransportFacilityKind.BusStop ? 3f : type.IsUnderground ? 0.5f : 2f;
+                    m_Builder.AddBox(bucket, m_Hover, m_Yaw, new float3(math.max(type.Width, 1f), height, math.max(type.Depth, 1f)));
 
-                // The entrance: an arrow of discs towards the road.
-                float2 forward = new float2(math.sin(m_Yaw), math.cos(m_Yaw));
-                float2 gate = m_Hover.xz + forward * (type.Depth * 0.5f + 2f);
-                m_Builder.AddDisc(2, new float3(gate.x, m_Hover.y, gate.y), 1.5f, 1f);
+                    // The entrance: an arrow of discs towards the road.
+                    float2 forward = new float2(math.sin(m_Yaw), math.cos(m_Yaw));
+                    float2 gate = m_Hover.xz + forward * (type.Depth * 0.5f + 2f);
+                    m_Builder.AddDisc(2, new float3(gate.x, m_Hover.y, gate.y), 1.5f, 1f);
+                }
             }
             else if (m_HasHover)
             {
@@ -379,8 +435,23 @@ namespace OpenSkylines.Presentation.Transport
                     TransportFacilityType type = TransportCatalog.Type(TypeId);
                     what = type.Kind == TransportFacilityKind.BusStop
                         ? Translations.T("Click beside a road to place a stop.")
-                        : Translations.T("Click to place; it faces the nearest road. R turns it.");
+                        : type.IsUndergroundStation
+                            ? Translations.T("Click over a railway tunnel to dig a station round it; its entrances go by the streets on the side you point at.")
+                            : Translations.T("Click to place; it faces the nearest road. R turns it.");
                     what += " " + Translations.T(type.Name);
+                    if (type.IsUndergroundStation && m_HasHover && m_HasStation)
+                    {
+                        float depth = m_Station.RailDepth;
+                        what += " " + Translations.T("Rails {0} below ground.", DisplayUnits.Length(depth));
+                        if (m_Reason == null)
+                        {
+                            what += " " + Translations.N(m_Station.Entrances.Count, "{0} entrance.", "{0} entrances.", m_Station.Entrances.Count);
+                            what += " " + DisplayUnits.Money(m_StationCents / 100.0);
+                        }
+
+                        break;
+                    }
+
                     if (type.IsUnderground)
                     {
                         what += " " + Translations.N(Levels, "{0} basement level, {1} spaces, {2} m deep ([ and ] change it).",
@@ -397,10 +468,11 @@ namespace OpenSkylines.Presentation.Transport
 
                 case Mode.Line:
                     what = !m_Depot.HasValue
-                        ? Translations.T("Click the bus depot the line runs from.")
+                        ? Translations.T("Click the depot the line runs from.")
                         : Translations.N(m_Stops.Count, "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back.",
                             "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back.", m_Stops.Count);
                     what += " " + Translations.N(Buses, "{0} bus ([ and ] change it).", "{0} buses ([ and ] change it).", Buses);
+                    what += " " + (LineKind.HasValue ? Translations.T(Core.Transit.LineKinds.Name(LineKind.Value)) : Translations.T("Kind of line: automatic, from the depot and the track."));
                     break;
                 case Mode.Remove:
                     what = Translations.T("Click a car park, depot or stop to remove it.");

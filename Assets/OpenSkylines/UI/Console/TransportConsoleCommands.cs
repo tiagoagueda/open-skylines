@@ -32,16 +32,16 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "bus",
-                Usage = "[stats] | list | lines | place depot|stop|shelter|tram-depot|rail-depot|station|main-station | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | remove",
-                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type, stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms.",
+                Usage = "[stats] | list | lines | place depot|stop|shelter|layby|interchange|tram-depot|rail-depot|station|main-station|coach-terminal | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | mix <line> <type> <n> [<type> <n>...]|off | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | outside <line> <x> <z> [km]|off | fleet [line] | buy <type> [n] [operator] | sell <vehicle #>...|idle|old | remove",
+                Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type (or a mix of types: bus mix), stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus fleet lists the vehicles owned (age, distance, condition, breakdowns, value), bus buy and bus sell buy and sell them; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms.",
                 Run = Bus,
             });
 
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "transit",
-                Usage = "[stats] | yesterday | freight",
-                Help = "Public transport and deliveries: how today's trips were made, riders, fares and costs, and vans and lorries at loading bays.",
+                Usage = "[stats] | yesterday | freight | import",
+                Help = "Public transport and deliveries: how today's trips were made, riders, fares and costs, and vans and lorries at loading bays; import opens the map's real lines (GTFS feeds in its gtfs folder, else OpenStreetMap routes).",
                 Run = Transit,
             });
         }
@@ -92,6 +92,7 @@ namespace OpenSkylines.UI
                         "rail-depot" or "train-depot" => "rail.depot",
                         "station" or "rail-station" => "rail.station",
                         "main-station" => "rail.station.main",
+                        "coach" or "coach-terminal" or "terminal" => "coach.terminal",
                         _ => "bus." + what,
                     }, 0);
                 }
@@ -148,10 +149,20 @@ namespace OpenSkylines.UI
                     return Translations.T("Line {0} will run {1}.", line, args[2]);
                 }
 
+                case "mix":
+                    return SetMix(args);
                 case "vehicles":
                     return CompareVehicles(args);
+                case "fleet":
+                    return FleetList(args);
+                case "buy":
+                    return BuyVehicles(args);
+                case "sell":
+                    return SellVehicles(args);
                 case "stops":
                     return SetStops(args);
+                case "outside":
+                    return SetOutside(args);
                 case "operator":
                 {
                     if (args.Length < 3 || !int.TryParse(args[1], out int line))
@@ -166,8 +177,73 @@ namespace OpenSkylines.UI
                 case "remove":
                     return Remove();
                 default:
-                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station|main-station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line> or bus remove.");
+                    return Translations.T("Use: bus stats, bus list, bus lines, bus place depot|stop|shelter|tram-depot|rail-depot|station|main-station, bus line <depot #> <stop #>..., bus buses|shape|timetable|vehicle|vehicles|stops|operator <line> ..., bus close <line>, bus fleet, bus buy <type> [n], bus sell <vehicle #>|idle|old or bus remove.");
             }
+        }
+
+        /// <summary>bus mix &lt;line&gt; &lt;type&gt; &lt;n&gt; [&lt;type&gt; &lt;n&gt;...] | off: other vehicle types a line runs besides its own, and how many (#190).</summary>
+        static string SetMix(string[] args)
+        {
+            string usage = Translations.T("Use: bus mix <line> <type> <number> [<type> <number>...] | bus mix <line> off; the line's own type runs the rest. Types: {0}", VehicleTypes());
+            if (args.Length < 3 || !int.TryParse(args[1], out int line))
+            {
+                return usage;
+            }
+
+            var mix = new List<(string, int)>();
+            if (args[2].ToLowerInvariant() != "off")
+            {
+                if ((args.Length - 2) % 2 != 0)
+                {
+                    return usage;
+                }
+
+                for (int i = 2; i + 1 < args.Length; i += 2)
+                {
+                    if (!int.TryParse(args[i + 1], out int count))
+                    {
+                        return usage;
+                    }
+
+                    mix.Add((args[i], count));
+                }
+            }
+
+            CommandQueue.Enqueue(new SetBusLineMixCommand(line, mix));
+            return mix.Count == 0
+                ? Translations.T("Line {0} will run only its own vehicle type.", line)
+                : Translations.T("Line {0} will run a mixed fleet.", line);
+        }
+
+        /// <summary>bus outside &lt;line&gt; &lt;x&gt; &lt;z&gt; [km] | off: a coach line out of the map by the road end nearest (x, z), to a town km beyond (#185).</summary>
+        static string SetOutside(string[] args)
+        {
+            string usage = Translations.T("Use: bus outside <line> <x> <z> [km] | bus outside <line> off");
+            if (args.Length < 3 || !int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int line))
+            {
+                return usage;
+            }
+
+            if (args[2].ToLowerInvariant() == "off")
+            {
+                CommandQueue.Enqueue(new SetBusLineOutsideCommand(line, null));
+                return Translations.T("Line {0} will stay in town.", line);
+            }
+
+            if (args.Length < 4 || !float.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float x) ||
+                !float.TryParse(args[3], NumberStyles.Float, CultureInfo.InvariantCulture, out float z))
+            {
+                return usage;
+            }
+
+            int km = 0;
+            if (args.Length > 4 && !int.TryParse(args[4], NumberStyles.Integer, CultureInfo.InvariantCulture, out km))
+            {
+                return usage;
+            }
+
+            CommandQueue.Enqueue(new SetBusLineOutsideCommand(line, new float3(x, 0f, z), km));
+            return Translations.T("Line {0} will leave the map by the road nearest ({1:0}, {2:0}).", line, x, z);
         }
 
         static string SetTimetable(string[] args)
@@ -277,6 +353,116 @@ namespace OpenSkylines.UI
         {
             Entity e = TransportEditor.FindLine(Em, number);
             return e == Entity.Null ? null : TransportEditor.TimetableOf(Em, e, Em.GetComponentData<BusLine>(e)).Clone();
+        }
+
+        static long Today()
+        {
+            using EntityQuery query = Em.CreateEntityQuery(typeof(OpenSkylines.Core.SimClock));
+            return query.TryGetSingleton(out OpenSkylines.Core.SimClock clock) ? Core.Calendar.GameCalendar.DayNumber(clock.CalendarMs) : 0;
+        }
+
+        static string FleetState(FleetVehicleState s) => s switch
+        {
+            FleetVehicleState.InService => Translations.T("in service"),
+            FleetVehicleState.Spare => Translations.T("spare"),
+            FleetVehicleState.Workshop => Translations.T("in the workshop"),
+            FleetVehicleState.Charging => Translations.T("charging at the depot"),
+            _ => Translations.T("idle"),
+        };
+
+        /// <summary>bus fleet [line]: every vehicle owned, or a line's.</summary>
+        static string FleetList(string[] args)
+        {
+            TransportSystem transport = TransportSystem.Of(World);
+            if (transport == null)
+            {
+                return Translations.T("There is no transport here.");
+            }
+
+            int only = args.Length > 1 && int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int n) ? n : 0;
+            long day = Today();
+            var sb = new StringBuilder();
+            int count = 0, broken = 0;
+            long value = 0;
+            foreach (FleetVehicle v in transport.Fleet.Vehicles)
+            {
+                if (only != 0 && v.Line != only) continue;
+                count++;
+                if (v.State == FleetVehicleState.Workshop) broken++;
+                long worth = FleetEconomics.ValueCents(v, day);
+                value += worth;
+                TransitVehicleType type = TransitVehicleCatalog.Type(v.TypeId);
+                sb.Append('#').Append(v.Id.ToString(CultureInfo.InvariantCulture)).Append(' ');
+                sb.Append(Translations.T("{0}, {1}, line {2}, {3}: {4:0.0} years, {5} km, condition {6} %, {7} breakdowns, worth {8}",
+                    type != null ? Translations.T(type.Name) : v.TypeId, v.OperatorId, v.Line, FleetState(v.State),
+                    v.AgeDays(day) / 365.0, v.Metres / 1000, v.ConditionBp / 100, v.Breakdowns, MunicipalBudget.Money(worth)));
+                if (FleetEconomics.IsPastLife(v, day)) sb.Append(' ').Append(Translations.T("(past its service life)"));
+                if (BusBatteries.CapacityWh(v) > 0) sb.Append(' ').Append(Translations.T("battery {0} %", BusBatteries.Permille(v) / 10));
+                sb.Append('\n');
+            }
+
+            sb.Append(Translations.T("{0} vehicles, {1} in the workshop, worth {2}.", count, broken, MunicipalBudget.Money(value)));
+            if (transport.Fleet.Short.Count > 0)
+            {
+                sb.Append('\n').Append(Translations.T("Short of vehicles (not on sale, or not affordable): lines {0}.", string.Join(", ", transport.Fleet.Short)));
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>bus buy &lt;type&gt; [n] [operator]</summary>
+        static string BuyVehicles(string[] args)
+        {
+            if (args.Length < 2)
+            {
+                return Translations.T("Use: bus buy <type> [number] [operator], type one of: {0}", VehicleTypes());
+            }
+
+            int count = args.Length > 2 && int.TryParse(args[2], NumberStyles.Integer, CultureInfo.InvariantCulture, out int c) ? c : 1;
+            string op = args.Length > 3 ? args[3] : null;
+            CommandQueue.Enqueue(new BuyTransitVehiclesCommand(args[1], count, op));
+            return Translations.T("Buying {0} × {1}.", count, args[1]);
+        }
+
+        /// <summary>bus sell &lt;vehicle #&gt;... | idle | old</summary>
+        static string SellVehicles(string[] args)
+        {
+            TransportSystem transport = TransportSystem.Of(World);
+            if (transport == null || args.Length < 2)
+            {
+                return Translations.T("Use: bus sell <vehicle #>... | idle | old");
+            }
+
+            long day = Today();
+            var ids = new List<int>();
+            string what = args[1].ToLowerInvariant();
+            if (what == "idle" || what == "old")
+            {
+                foreach (FleetVehicle v in transport.Fleet.Vehicles)
+                {
+                    if (what == "idle" ? v.State == FleetVehicleState.Idle : FleetEconomics.IsPastLife(v, day)) ids.Add(v.Id);
+                }
+            }
+            else
+            {
+                for (int i = 1; i < args.Length; i++)
+                {
+                    if (!int.TryParse(args[i].TrimStart('#'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int id))
+                    {
+                        return Translations.T("'{0}' is not a number from bus fleet.", args[i]);
+                    }
+
+                    ids.Add(id);
+                }
+            }
+
+            if (ids.Count == 0)
+            {
+                return Translations.T("No vehicles to sell.");
+            }
+
+            CommandQueue.Enqueue(new SellTransitVehiclesCommand(ids));
+            return Translations.N(ids.Count, "Selling {0} vehicle; lines that lose one buy a new one.", "Selling {0} vehicles; lines that lose one buy new ones.", ids.Count);
         }
 
         static string CompareVehicles(string[] args)
@@ -424,10 +610,19 @@ namespace OpenSkylines.UI
 
                     ModeSplit m = verb == "yesterday" ? buses.Book.ModesYesterday : buses.Book.Modes;
                     var sb = new StringBuilder();
-                    sb.Append(Translations.T("{0} trips: walking {1}, cycling {2}, car {3}, public transport {4}",
-                        m.Total, Percent(m.ShareBp(TripMode.Walk)), Percent(m.ShareBp(TripMode.Bike)), Percent(m.ShareBp(TripMode.Car)), Percent(m.ShareBp(TripMode.PublicTransport)))).Append('\n');
+                    sb.Append(Translations.T("{0} trips: walking {1}, cycling {2}, car {3}, public transport {4}, taxi {5}",
+                        m.Total, Percent(m.ShareBp(TripMode.Walk)), Percent(m.ShareBp(TripMode.Bike)), Percent(m.ShareBp(TripMode.Car)), Percent(m.ShareBp(TripMode.PublicTransport)),
+                        Percent(m.ShareBp(TripMode.Taxi)))).Append('\n');
                     sb.Append(Translations.T("{0} trips found no public transport journey · {1} riders gave up or were stranded · {2} riding now",
                         m.NoTransitJourney, m.GaveUp, World.GetExistingSystemManaged<TransitDemandSystem>()?.Riding ?? 0)).Append('\n');
+                    TaxiFleet taxis = TaxiSystem.Of(World)?.Fleet;
+                    if (taxis != null)
+                    {
+                        int ranks = 0;
+                        foreach (TaxiRank _ in taxis.Ranks) ranks++;
+                        sb.Append(Translations.T("Taxis: {0} on the road ({1} waiting at {2} ranks) · {3} rides, {4} gave up waiting · {5} in fares",
+                            taxis.Count, taxis.Waiting, ranks, taxis.Stats.Rides, taxis.Stats.GaveUp, MunicipalBudget.Money(taxis.Stats.FareCents))).Append('\n');
+                    }
                     FareRules f = FareState.Effective(Em, TransitRules.Current.Fares);
                     sb.Append(Translations.T("Fares: single {0}, monthly pass {1}, {2} minutes to change", MunicipalBudget.Money(f.SingleFor(0)), MunicipalBudget.Money(f.MonthlyPassCents), f.TransferMinutes));
                     if (f.Zones != null)
@@ -435,6 +630,14 @@ namespace OpenSkylines.UI
                         sb.Append('\n').Append(Translations.T("{0} fare zones, {1} more for each zone beyond the first", f.Zones.Count, MunicipalBudget.Money(f.PerZoneCents)));
                     }
                     return sb.ToString();
+                }
+
+                case "import":
+                {
+                    ImportTransitLinesCommand import = ImportTransitLinesCommand.EnqueueFromMap();
+                    return import == null
+                        ? Translations.T("This map has no real lines: add GTFS feeds (zip files) to its gtfs folder, or build the place again to download its OpenStreetMap routes.")
+                        : Translations.T("Opening {0} real lines; the notifications say how many could run.", import.Lines.Count);
                 }
 
                 case "freight":
@@ -452,7 +655,7 @@ namespace OpenSkylines.UI
                 }
 
                 default:
-                    return Translations.T("Use: transit, transit yesterday or transit freight.");
+                    return Translations.T("Use: transit, transit yesterday, transit freight or transit import.");
             }
         }
 
@@ -543,11 +746,24 @@ namespace OpenSkylines.UI
             List<(Entity e, TransportFacility f)> all = TransportEditor.Facilities(Em);
             var points = new List<float3>();
             int buses = 2;
+            Core.Transit.TransitMode? kind = null;
             for (int i = 1; i < args.Length; i++)
             {
                 if (args[i].ToLowerInvariant() == "buses" && i + 1 < args.Length && int.TryParse(args[i + 1], out int b))
                 {
                     buses = b;
+                    i++;
+                    continue;
+                }
+
+                if (args[i].ToLowerInvariant() == "kind" && i + 1 < args.Length)
+                {
+                    if (!Core.Transit.LineKinds.TryParse(args[i + 1], out Core.Transit.TransitMode k))
+                    {
+                        return Translations.T("'{0}' is not a kind of line: bus, trolleybus, coach, tram, metro, commuter, intercity or high_speed.", args[i + 1]);
+                    }
+
+                    kind = k;
                     i++;
                     continue;
                 }
@@ -563,10 +779,10 @@ namespace OpenSkylines.UI
 
             if (points.Count < 3)
             {
-                return Translations.T("Use: bus line <depot #> <stop #> <stop #>... [buses <n>], numbers from bus list.");
+                return Translations.T("Use: bus line <depot #> <stop #> <stop #>... [buses <n>] [kind <metro|commuter|intercity|high_speed...>], numbers from bus list.");
             }
 
-            CommandQueue.Enqueue(new AddBusLineCommand(points[0], points.GetRange(1, points.Count - 1), buses, 1f));
+            CommandQueue.Enqueue(new AddBusLineCommand(points[0], points.GetRange(1, points.Count - 1), buses, 1f, kind));
             return Translations.N(points.Count - 1, "Opening a line through {0} stop with {1} buses.", "Opening a line through {0} stops with {1} buses.", points.Count - 1, buses);
         }
 
@@ -656,6 +872,18 @@ namespace OpenSkylines.UI
             {
                 text += "\n" + Translations.T("{0} tram and trolleybus lines, {1} without power on the wires · {2} departures held for want of power or battery · {3} trolleybus legs on the battery",
                     electric, unpowered, st.NoPower, st.BatteryLegs);
+            }
+
+            if (st.BayWaits > 0 || st.StreetSeconds > 0)
+            {
+                text += "\n" + Translations.T("Stop bays: {0} times a bus found them all taken and waited, {1:0} min in all · {2:0.0} bus-hours standing in the traffic lane (kerbside bays and queues)",
+                    st.BayWaits, st.BayWaitSeconds / 60.0, st.StreetSeconds / 3600.0);
+            }
+
+            if (st.OutsideIn > 0 || st.OutsideOut > 0 || st.OutsideTurnedAway > 0)
+            {
+                text += "\n" + Translations.T("Beyond the map: {0} passengers came in and got off in town, {1} left the map, {2} left behind by full vehicles",
+                    st.OutsideIn, st.OutsideOut, st.OutsideTurnedAway);
             }
 
             return text;

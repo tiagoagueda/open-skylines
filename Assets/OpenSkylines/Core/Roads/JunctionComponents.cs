@@ -22,4 +22,62 @@ namespace OpenSkylines.Core.Roads
 
         public ArmSettings Arm;
     }
+
+    /// <summary>
+    /// One stage of the player's own signal plan at this node (issue #162), in order: its
+    /// green. Absent means the game's stages. Its movements are <see cref="JunctionStageMovement"/>.
+    /// Saved by the core.junctions section.
+    /// </summary>
+    [InternalBufferCapacity(0)]
+    public struct JunctionSignalStage : IBufferElementData
+    {
+        /// <summary>Green time in milliseconds; 0 for the junction's.</summary>
+        public int GreenMs;
+    }
+
+    /// <summary>A movement in one of the player's signal stages at this node: from one road to another, or across one.</summary>
+    [InternalBufferCapacity(0)]
+    public struct JunctionStageMovement : IBufferElementData
+    {
+        /// <summary>Index in the node's <see cref="JunctionSignalStage"/> buffer.</summary>
+        public byte Stage;
+
+        /// <summary>The roads it comes from and goes to; the same road for a crossing. Ignored once either is gone.</summary>
+        public Entity From;
+        public Entity To;
+
+        public bool Crossing;
+
+        /// <summary>Allowed but giving way to the stage's protected movements.</summary>
+        public bool Yield;
+    }
+
+    /// <summary>
+    /// One of the player's lane rules at this node, in order (<see cref="LaneRule"/>):
+    /// the lane connector's connections (issue #160), and movement rules such as turn
+    /// bans (issue #161). Absent means the game's connections. Saved by the
+    /// core.junctions section (version 6).
+    /// </summary>
+    [InternalBufferCapacity(0)]
+    public struct JunctionLaneRule : IBufferElementData
+    {
+        /// <summary>For any lane of the road.</summary>
+        public const byte AnyLane = byte.MaxValue;
+
+        /// <summary>The road the lanes come from; <see cref="Entity.Null"/> for any. A rule on a road that is gone is ignored.</summary>
+        public Entity FromSegment;
+
+        /// <summary>Lane index in that road's cross-section (<see cref="NetLane.Index"/>), or <see cref="AnyLane"/>.</summary>
+        public byte FromLane;
+
+        /// <summary>The road the lanes go to; <see cref="Entity.Null"/> for any.</summary>
+        public Entity ToSegment;
+
+        public byte ToLane;
+
+        public LaneRuleKind Kind;
+
+        /// <summary>Who the rule is for; none for every vehicle.</summary>
+        public VehicleMask Vehicles;
+    }
 }

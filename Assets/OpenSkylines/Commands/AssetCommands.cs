@@ -31,6 +31,9 @@ namespace OpenSkylines.Commands
         /// <summary>Id of the first copy placed, 0 when none.</summary>
         public int FirstId { get; private set; }
 
+        /// <summary>Why a copy was left out under a bridge or viaduct (issue #35), or null when none was.</summary>
+        public string Reason { get; private set; }
+
         public PlaceAssetsCommand(string assetId, float2[] positions, float[] yaws)
         {
             AssetId = assetId;
@@ -94,11 +97,29 @@ namespace OpenSkylines.Commands
             {
                 float2 p = Positions[i];
                 if (p.x < min.x || p.y < min.y || p.x > max.x || p.y > max.y) continue;
+                // Under a bridge or viaduct a copy fits below the deck, clear of the piers (issue #35).
+                // Real landmarks stand where they stand in reality.
+                if (!unique && UnderStructure(entityManager, asset.Definition, p, Yaws[i]) is string refused)
+                {
+                    Reason = refused;
+                    continue;
+                }
+
                 int id = PlacedAssets.Place(entityManager, asset.Key, p, Yaws[i]);
                 if (Placed == 0) FirstId = id;
                 Placed++;
                 if (unique) break; // a real landmark exists once
             }
+        }
+
+        /// <summary>Why a copy may not stand at a point under a bridge, or null when it fits (or has no size).</summary>
+        static string UnderStructure(EntityManager entityManager, AssetDefinition d, float2 p, float yawDegrees)
+        {
+            if (d.WidthMetres <= 0 || d.DepthMetres <= 0 || d.HeightMetres <= 0) return null;
+            float yaw = math.radians(yawDegrees);
+            var footprint = new Core.Zoning.Rect2(p, new float2(math.sin(yaw), math.cos(yaw)), new float2((float)d.WidthMetres, (float)d.DepthMetres) * 0.5f);
+            float ground = MapSession.GroundHeight(p.x, p.y);
+            return Simulation.Roads.OverheadStructures.BuildingRefusal(entityManager, footprint, ground, (float)d.HeightMetres);
         }
 
         /// <summary>

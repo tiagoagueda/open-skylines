@@ -29,6 +29,28 @@ namespace OpenSkylines.Simulation.Traffic
     {
         LaneNetwork m_Lanes;
         TrafficPriorityRules m_Rules;
+        uint m_LiftVersion = uint.MaxValue;
+
+        /// <summary>The street lifts the running network was built with (their walkways are part of it).</summary>
+        System.Collections.Generic.List<OpenSkylines.Core.Transit.StreetLiftSpan> m_LiftSpans;
+
+        /// <summary>
+        /// Whether this world's street lifts differ from those the running network was built with.
+        /// <see cref="Transport.StreetLiftEditor.Version"/> is shared by every world in the process (a
+        /// game being loaded beside the running one touches it), so it only says when to look: the
+        /// network is rebuilt only when this world's own lifts changed, or a load beside it would
+        /// rebuild the traffic of a game that never saw an edit and it would no longer replay the same.
+        /// </summary>
+        bool LiftsChanged()
+        {
+            if (m_LiftVersion == Transport.StreetLiftEditor.Version)
+            {
+                return false;
+            }
+
+            m_LiftVersion = Transport.StreetLiftEditor.Version;
+            return m_LiftSpans == null || !OpenSkylines.Core.Transit.StreetLifts.SameSpans(m_LiftSpans, Transport.StreetLiftEditor.Spans(EntityManager));
+        }
 
         /// <summary>Road segment of each traffic lane of the running network (Entity.Null for none).</summary>
         Entity[] m_LaneSegment;
@@ -81,7 +103,11 @@ namespace OpenSkylines.Simulation.Traffic
         {
             RequireForUpdate<SimClock>();
             Freight = new TrafficFreightCarrier(() => Sim, () => Tick);
-            TravelTimes = new TrafficTravelTimes(() => Sim);
+            TravelTimes = new TrafficTravelTimes(() => Sim)
+            {
+                // Commutes by public transport too (issue #179): the route graph of the lines in play.
+                TransitSeconds = (from, to) => World.GetExistingSystemManaged<OpenSkylines.Simulation.Transport.TransitDemandSystem>()?.CommuteTransitSeconds(from, to) ?? -1,
+            };
             ExternalConnections = new RoadExternalConnections(World);
         }
 
@@ -386,13 +412,14 @@ namespace OpenSkylines.Simulation.Traffic
         {
             LaneNetwork lanes = LaneNetworkSystem.Get(EntityManager)?.Network;
             TrafficPriorityRules rules = TrafficPriorityRules.Current;
-            if (lanes == m_Lanes && rules.Equals(m_Rules))
+            if (lanes == m_Lanes && rules.Equals(m_Rules) && !LiftsChanged())
             {
                 return;
             }
 
             m_Lanes = lanes;
             m_Rules = rules;
+            m_LiftVersion = Transport.StreetLiftEditor.Version;
             if (lanes == null)
             {
                 Sim = null;
@@ -407,8 +434,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>The traffic network of a lane network under the ruleset's priority rules; notes each lane's road segment.</summary>
         TrafficNetwork BuildNetwork(LaneNetworkSingleton singleton, TrafficPriorityRules rules)
         {
+            System.Collections.Generic.List<OpenSkylines.Core.Transit.StreetLiftSpan> lifts = Transport.StreetLiftEditor.Spans(EntityManager);
             TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(singleton.Network, rules.Junction, rules.PedestriansFirstAtCrossings,
-                rules.RoundaboutEntriesGiveWay, rules.TurnOnRed);
+                rules.RoundaboutEntriesGiveWay, rules.TurnOnRed, lifts);
+            m_LiftVersion = Transport.StreetLiftEditor.Version;
+            m_LiftSpans = lifts;
             m_LaneSegment = LaneSegments(singleton, built);
             m_IntersectionNode = singleton?.Nodes;
             return built.Network;

@@ -16,6 +16,16 @@ namespace OpenSkylines.Core.Traffic
         public readonly List<int> Permitted = new();
 
         public int GreenTicks;
+
+        /// <summary>Shortest and longest green under actuated or adaptive control (issue #162); 0 for the defaults (<see cref="MinGreen"/>, <see cref="MaxGreen"/>).</summary>
+        public int MinGreenTicks;
+        public int MaxGreenTicks;
+
+        /// <summary>The shortest green when none is set: 7 s, never more than the planned green.</summary>
+        public int MinGreen => MinGreenTicks > 0 ? MinGreenTicks : math.max(1, math.min(GreenTicks, 7 * SimConstants.TicksPerSecond));
+
+        /// <summary>The longest green when none is set: twice the planned green.</summary>
+        public int MaxGreen => math.max(MinGreen, MaxGreenTicks > 0 ? MaxGreenTicks : 2 * GreenTicks);
     }
 
     /// <summary>
@@ -31,6 +41,28 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Shifts the cycle, so neighbouring signals can be coordinated (a green wave).</summary>
         public int OffsetTicks;
+
+        /// <summary>
+        /// Fixed time (<see cref="StateAt"/>), or actuated or adaptive control, which the
+        /// traffic runs with a <see cref="SignalControl"/> (issue #162).
+        /// </summary>
+        public SignalMode Mode;
+
+        /// <summary>The plan's timing as <see cref="SignalControl"/> reads it; <paramref name="lanesOf"/> counts the lanes a stage lets go.</summary>
+        public SignalTiming Timing(Func<SignalStage, int> lanesOf)
+        {
+            SignalTiming timing = SignalTiming.Of(Mode, Stages.Count, AmberTicks, AllRedTicks);
+            for (int i = 0; i < Stages.Count; i++)
+            {
+                SignalStage stage = Stages[i];
+                timing.Green[i] = math.max(1, stage.GreenTicks);
+                timing.Min[i] = stage.MinGreen;
+                timing.Max[i] = stage.MaxGreen;
+                timing.Lanes[i] = lanesOf != null ? lanesOf(stage) : 1;
+            }
+
+            return timing;
+        }
 
         public int CycleTicks
         {

@@ -317,7 +317,8 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             curve.A.y = curve.B.y = curve.C.y = curve.D.y = 0f;
-            if (curve.Length() < RoadSpec.MinSegmentLength)
+            float flatLength = curve.Length();
+            if (flatLength < RoadSpec.MinSegmentLength)
             {
                 plan.Issue = RoadPlan.Problem.TooShort;
                 return plan;
@@ -329,6 +330,21 @@ namespace OpenSkylines.Simulation.Roads
                 return plan;
             }
 
+            Entity startNode = PeekEndpoint(em, curve.A, out float3 start, out bool startFree);
+            Entity endNode = PeekEndpoint(em, curve.D, out float3 end, out bool endFree);
+
+            // A road with an end on a road in the air is a ramp (#164): it comes down on structures
+            // where high and on an embankment lower down, never as earth piled under the deck; its
+            // free end stands on the ground. BuildRoad builds it with the plan's mode and shape.
+            if (ViaductRamps.MustElevate(mode.Elevates(), !startFree && Aloft(start), !endFree && Aloft(end)))
+            {
+                mode = RoadVerticalMode.ConstantSlopeElevated;
+                shape.StartElevation = shape.EndElevation = 0f;
+                plan.Mode = mode;
+                plan.Shape = shape;
+                plan.Ramp = true;
+            }
+
             // Bridges come with viaducts; other roads stay out of the water.
             if (!mode.Elevates() && !IsBuildable(curve))
             {
@@ -336,8 +352,6 @@ namespace OpenSkylines.Simulation.Roads
                 return plan;
             }
 
-            Entity startNode = PeekEndpoint(em, curve.A, out float3 start, out bool startFree);
-            Entity endNode = PeekEndpoint(em, curve.D, out float3 end, out bool endFree);
             if (startFree) start.y += EndElevation(mode, shape.StartElevation);
             if (endFree) end.y += EndElevation(mode, shape.EndElevation);
             var exempt = new HashSet<int>();
@@ -382,6 +396,8 @@ namespace OpenSkylines.Simulation.Roads
                         break;
                     default:
                         plan.Issue = RoadPlan.Problem.CrossingHeight;
+                        plan.ClearanceShort = UnderDeckShort(em, crossing.segment, crossing.tOnSegment, crossing.tOnRoad, crossing.point,
+                            start.y, end.y, section, mode);
                         break;
                 }
             }
@@ -494,6 +510,13 @@ namespace OpenSkylines.Simulation.Roads
                 plan.Issue = RoadPlan.Problem.TooSteep;
             }
 
+            // How long it would have to be to climb from end to end within the limit (a ramp off a viaduct, #164).
+            if (plan.Issue == RoadPlan.Problem.TooSteep)
+            {
+                float least = ViaductRamps.LeastLength(plan.EndHeight - plan.StartHeight, plan.MaxGrade);
+                plan.LeastLength = least > flatLength + 0.5f ? least : 0f;
+            }
+
             return plan;
         }
 
@@ -526,9 +549,10 @@ namespace OpenSkylines.Simulation.Roads
         /// Whether a new road meets an existing one where they cross, or passes
         /// over or under it: a viaduct passes over a road it clears by that road's
         /// clearance plus the deck, and any road passes under a viaduct that clears
-        /// it. Level roads join (the junction takes the existing road's height);
-        /// a junction on a viaduct, or a crossing too close to pass and too far
-        /// apart to join, is refused.
+        /// it. Level roads join (the junction takes the existing road's height),
+        /// on a viaduct only when the new road is carried on structures too (a
+        /// junction in the air, #164); any other road meeting a viaduct, or a
+        /// crossing too close to pass and too far apart to join, is refused.
         /// </summary>
         static CrossingKind DecideCrossing(EntityManager em, Entity segment, float tOnSegment, float tOnRoad, float3 point,
             float startHeight, float endHeight, CrossSection section, RoadVerticalMode mode, out float height)
@@ -566,7 +590,8 @@ namespace OpenSkylines.Simulation.Roads
                 return CrossingKind.Separate;
             }
 
-            if (existingOnStructure)
+            // On the viaduct only a road carried on structures too, level with it there, joins it: in the air (#164).
+            if (existingOnStructure && !ViaductRamps.JoinsAtHeight(mode.Elevates(), over, RoadEngineering.JoinTolerance))
             {
                 return CrossingKind.Refused;
             }
@@ -663,6 +688,10 @@ namespace OpenSkylines.Simulation.Roads
             {
                 return 0;
             }
+
+            // A ramp off a viaduct is built elevated, its free end on the ground (#164).
+            mode = checkedPlan.Mode;
+            shape = checkedPlan.Shape;
 
             // Tunnels are priced as road structures, like viaducts.
             structures.Length += checkedPlan.Tunnel.Length;
@@ -1222,6 +1251,8 @@ namespace OpenSkylines.Simulation.Roads
             RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(segment) : default;
             bool underWorks = em.HasComponent<RoadWorks>(segment);
             RoadWorks works = underWorks ? em.GetComponentData<RoadWorks>(segment) : default;
+            bool carried = em.HasComponent<SharedStructure>(segment);
+            SharedStructure share = carried ? em.GetComponentData<SharedStructure>(segment) : default;
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
@@ -1232,6 +1263,8 @@ namespace OpenSkylines.Simulation.Roads
             {
                 SplitTunnel(em, tunnel, left.Length(), right.Length(), leftSegment, rightSegment);
             }
+
+            CarrySharedStructure(em, segment, carried, share, leftSegment, rightSegment);   // #34
 
             foreach (Entity piece in new[] { leftSegment, rightSegment })
             {

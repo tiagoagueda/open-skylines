@@ -58,6 +58,13 @@ namespace OpenSkylines.Core.Roads.Osm
         public string Name;
         public bool LeftHandTraffic;
 
+        /// <summary>
+        /// A railway rather than a street (issue #206): its formation from
+        /// <see cref="OsmRail"/>, laid out for right-hand running (the importer
+        /// mirrors it for the kind's side). <see cref="Lanes"/> is empty then.
+        /// </summary>
+        public RailCrossSection Rail;
+
         public float TotalWidth
         {
             get
@@ -137,6 +144,14 @@ namespace OpenSkylines.Core.Roads.Osm
         /// gets a sidewalk on the street instead.
         /// </summary>
         public bool Paths;
+
+        /// <summary>
+        /// Railways (main line, commuter, high speed, light rail, metro), laid
+        /// with their gauge and power (issue #206), by these rules (null: the
+        /// rules in force). Trams stay street track.
+        /// </summary>
+        public bool Railways = true;
+        public RailRules RailRules;
 
         public static OsmStreetOptions Default => new OsmStreetOptions();
     }

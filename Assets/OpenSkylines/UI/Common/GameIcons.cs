@@ -18,6 +18,17 @@ namespace OpenSkylines.UI
         public const string BridgeSuspension = "os-bridge-suspension";
         public const string RoadHeight = "os-road-height";
 
+        // Lane editor (issue #159): directions along the strip and turn markings. Names used by Core's LaneStripChoices.
+        public const string LaneForward = "os-lane-forward";
+        public const string LaneBackward = "os-lane-backward";
+        public const string LaneBoth = "os-lane-both";
+        public const string TurnStraight = "os-turn-straight";
+        public const string TurnLeft = "os-turn-left";
+        public const string TurnRight = "os-turn-right";
+        public const string TurnSlightLeft = "os-turn-slight-left";
+        public const string TurnSlightRight = "os-turn-slight-right";
+        public const string TurnU = "os-turn-u";
+
         public static readonly Dictionary<string, string> Shapes = new Dictionary<string, string>
         {
             // A deck on piers, a spark over it: the game picks.
@@ -34,6 +45,19 @@ namespace OpenSkylines.UI
             [BridgeSuspension] = "<path d=\"M2 16h20\" /> <path d=\"M6 3v18\" /> <path d=\"M18 3v18\" /> <path d=\"M2 12 6 4Q12 16 18 4L22 12\" /> <path d=\"M10 9v7\" /> <path d=\"M14 9v7\" />",
             // A road end held up above the ground, with its height marked.
             [RoadHeight] = "<path d=\"M3 21h18\" /> <path d=\"M5 8h10\" /> <path d=\"M10 8v13\" /> <path d=\"M19 4v14\" /> <path d=\"m17 6 2-2 2 2\" /> <path d=\"m17 16 2 2 2-2\" />",
+            // An arrow up the strip: the way the road was drawn.
+            [LaneForward] = "<path d=\"M12 21V3\" /> <path d=\"m6 9 6-6 6 6\" />",
+            // An arrow down the strip.
+            [LaneBackward] = "<path d=\"M12 3v18\" /> <path d=\"m6 15 6 6 6-6\" />",
+            // Arrows both ways.
+            [LaneBoth] = "<path d=\"M12 3v18\" /> <path d=\"m7 7 5-5 5 5\" /> <path d=\"m7 17 5 5 5-5\" />",
+            // Turn markings as painted on the lane.
+            [TurnStraight] = "<path d=\"M12 21V4\" /> <path d=\"m7 9 5-5 5 5\" />",
+            [TurnLeft] = "<path d=\"M14 21v-8a4 4 0 0 0-4-4H4\" /> <path d=\"m8 5-4 4 4 4\" />",
+            [TurnRight] = "<path d=\"M10 21v-8a4 4 0 0 1 4-4h6\" /> <path d=\"m16 5 4 4-4 4\" />",
+            [TurnSlightLeft] = "<path d=\"M14 21v-7l-6-6\" /> <path d=\"M8 13V8h5\" />",
+            [TurnSlightRight] = "<path d=\"M10 21v-7l6-6\" /> <path d=\"M16 13V8h-5\" />",
+            [TurnU] = "<path d=\"M16 21V10a4 4 0 0 0-8 0v6\" /> <path d=\"m4 12 4 4 4-4\" />",
         };
     }
 }

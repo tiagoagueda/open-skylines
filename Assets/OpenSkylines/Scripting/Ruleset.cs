@@ -881,7 +881,8 @@ namespace OpenSkylines.Scripting
 
         /// <summary>
         /// The <c>transit</c> table: <c>fares</c>, how people choose a mode
-        /// (<c>mode_choice</c>), the <c>operators</c> lines can have and the
+        /// (<c>mode_choice</c>), taxi licences and the meter (<c>taxis</c>, issue #184), bike and
+        /// scooter sharing (<c>bike_share</c>, issue #175), the <c>operators</c> lines can have and the
         /// <c>default_operator</c> of each mode, and <c>max_wait_minutes</c>.
         /// Money in euros, discounts as fractions (0.5 is half price). Every
         /// entry is optional; what is left out keeps the defaults of
@@ -934,6 +935,52 @@ namespace OpenSkylines.Scripting
                     BikeBias = Minutes("bike_bias", d.BikeBias),
                     CarBias = Minutes("car_bias", d.CarBias),
                     TransitBias = Minutes("transit_bias", d.TransitBias),
+                    TaxiBias = Minutes("taxi_bias", d.TaxiBias),
+                    SharedBias = Minutes("shared_bias", d.SharedBias),
+                    OwnBikeShare = m.Fixed("own_bike_share", 100, (long)Math.Round(d.OwnBikeShare * 100), 0, 100) / 100f,
+                };
+            }
+
+            LuaTableReader taxis = t.Table("taxis");
+            if (taxis != null)
+            {
+                Core.Transit.TaxiRules d = rules.Taxis;
+                rules.Taxis = new Core.Transit.TaxiRules
+                {
+                    LicencesPer10kResidents = (int)taxis.Fixed("licences_per_1000", 10, d.LicencesPer10kResidents, 0, 10_000),
+                    MinLicences = (int)taxis.Integer("min_licences", d.MinLicences, 0, 100_000),
+                    MaxLicences = (int)taxis.Integer("max_licences", d.MaxLicences, 0, 1_000_000),
+                    FlagFallCents = taxis.Fixed("flag_fall", 100, d.FlagFallCents, 0, MaxCents),
+                    PerKmCents = taxis.Fixed("per_km", 100, d.PerKmCents, 0, MaxCents),
+                    PerHourCents = taxis.Fixed("per_hour", 100, d.PerHourCents, 0, MaxCents),
+                    MeteredSpeed = d.MeteredSpeed,
+                    MaxWaitSeconds = (int)taxis.Integer("max_wait_minutes", d.MaxWaitSeconds / 60, 1, 240) * 60,
+                    MaxPickupMetres = taxis.Fixed("max_pickup_km", 1000, (long)d.MaxPickupMetres, 0, 100_000),
+                };
+            }
+
+            LuaTableReader share = t.Table("bike_share");
+            if (share != null)
+            {
+                Core.Transit.BikeShareRules d = rules.BikeShare;
+                rules.BikeShare = new Core.Transit.BikeShareRules
+                {
+                    Operator = share.Enum("operator", d.Operator),
+                    BikeUnlockCents = share.Fixed("bike_unlock", 100, d.BikeUnlockCents, 0, MaxCents),
+                    BikePerMinuteCents = share.Fixed("bike_per_minute", 100, d.BikePerMinuteCents, 0, MaxCents),
+                    ScooterUnlockCents = share.Fixed("scooter_unlock", 100, d.ScooterUnlockCents, 0, MaxCents),
+                    ScooterPerMinuteCents = share.Fixed("scooter_per_minute", 100, d.ScooterPerMinuteCents, 0, MaxCents),
+                    BikeSpeed = d.BikeSpeed,
+                    ScooterSpeed = d.ScooterSpeed,
+                    ScooterMaxMetres = share.Fixed("scooter_max_km", 1000, (long)d.ScooterMaxMetres, 0, 100_000),
+                    MaxWalkMetres = share.Integer("max_walk_m", (long)d.MaxWalkMetres, 50, 5_000),
+                    TargetFill = share.Fixed("target_fill", 100, (long)Math.Round(d.TargetFill * 100), 0, 100) / 100f,
+                    ScootersPerStation = (int)share.Integer("scooters_per_station", d.ScootersPerStation, 0, 1_000),
+                    RebalanceMinutes = (int)share.Integer("rebalance_minutes", d.RebalanceMinutes, 5, 24 * 60),
+                    VanCapacity = (int)share.Integer("van_capacity", d.VanCapacity, 0, 1_000),
+                    StationsPerVan = (int)share.Integer("stations_per_van", d.StationsPerVan, 1, 10_000),
+                    RebalanceCentsPerVehicle = share.Fixed("rebalance_per_vehicle", 100, d.RebalanceCentsPerVehicle, 0, MaxCents),
+                    VehicleCentsPerDay = share.Fixed("vehicle_per_day", 100, d.VehicleCentsPerDay, 0, MaxCents),
                 };
             }
 

@@ -137,8 +137,8 @@ namespace OpenSkylines.Core.Sky
         /// <summary>
         /// A turbine's output against its rating in this wind at its hub, 0 to
         /// 1: the cube of the speed between cut-in and rated, full up to cut-out,
-        /// none beyond. For a wind farm's output (a utility profile; there is no
-        /// wind power plant yet).
+        /// none beyond. Every wind turbine of the utilities follows it
+        /// (<see cref="OpenSkylines.Core.Utilities.WindFarms"/>, issue #43).
         /// </summary>
         public static float TurbinePower(float hubSpeed)
         {

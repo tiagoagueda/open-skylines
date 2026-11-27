@@ -172,6 +172,11 @@ namespace OpenSkylines.Presentation.Roads
                     continue;
                 }
 
+                if (AddSpiralLine(centre, length, section, edges, k))
+                {
+                    continue;
+                }
+
                 float offset = edges[k].x;
                 for (float d = DashGap * 0.5f; d + DashLength <= length; d += DashLength + DashGap)
                 {

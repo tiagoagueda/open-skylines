@@ -90,6 +90,25 @@ namespace OpenSkylines.Core.Underground
         public const float BoxGallery = 1.5f;
         public const float BoxInnerWall = 0.6f;
 
+        /// <summary>
+        /// Overhead wires in a road tunnel (issue #34), metres above the road:
+        /// trolleybus wires and tram contact wire hang lower than in the street
+        /// (5.8 and 6 m there), as in underpasses, and the hangers, insulators
+        /// and fixings to the roof take <see cref="WireSuspension"/> above them.
+        /// </summary>
+        public const float TrolleyWireInTunnel = 4.7f, TramWireInTunnel = 4.5f, WireSuspension = 0.4f;
+
+        /// <summary>
+        /// Clear height a road tunnel needs over the carriageway for its wires:
+        /// the road's own <paramref name="clearance"/>, or the wire's height and
+        /// its suspension when that is more.
+        /// </summary>
+        public static float WiredClearance(float clearance, bool trolleybus, bool tram)
+        {
+            float wire = Math.Max(trolleybus ? TrolleyWireInTunnel : 0f, tram ? TramWireInTunnel : 0f);
+            return wire > 0f ? Math.Max(clearance, wire + WireSuspension) : clearance;
+        }
+
         /// <summary>Kinematic envelope width of a train for a gauge: about the gauge plus 1.7 m (3.15 m for standard gauge).</summary>
         public static float TrainWidth(int gaugeMm) => (gaugeMm > 0 ? gaugeMm : RailRules.StandardGaugeMm) / 1000f + 1.715f;
 

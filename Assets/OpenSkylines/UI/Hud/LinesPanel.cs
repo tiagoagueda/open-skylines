@@ -228,6 +228,9 @@ namespace OpenSkylines.UI
             public BusService.Line Running;
             public LineGeometry Geometry;
             public List<float3> Stops = new List<float3>();
+
+            /// <summary>Its mixed fleet (#190): the other types it runs and how many.</summary>
+            public List<(string type, int count)> Mix;
         }
 
         static LineInfo Read(EntityManager em, BusService service, Entity e, BusLine line)
@@ -240,6 +243,7 @@ namespace OpenSkylines.UI
                 Type = TransitVehicleCatalog.Type(line.VehicleTypeId) ?? TransitVehicleCatalog.DefaultFor(TransitMode.Bus),
                 Timetable = TransportEditor.TimetableOf(em, e, line),
                 Running = service?.LineByNumber(line.Number),
+                Mix = TransportEditor.MixOf(em, e),
             };
             info.Mode = info.Type.Mode;
             foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true))
@@ -445,6 +449,7 @@ namespace OpenSkylines.UI
             }
 
             m_Detail.Add(fleet);
+            BuildMix(number, info, today);
 
             // Timetable.
             m_Detail.Add(SectionTitle(IconKind.Calendar, "Timetable: how often vehicles leave, by time of day"));
@@ -453,6 +458,10 @@ namespace OpenSkylines.UI
             // Stops.
             m_Detail.Add(SectionTitle(IconKind.BusStop, "Stops, in order"));
             BuildStops(number, ColourOf(info.Line), info.Stops);
+            if (OutsideLinks.CanLeaveMap(info.Mode))
+            {
+                BuildOutside(number, info.Line, info.Mode);
+            }
 
             // Yesterday (or today so far).
             m_Stats = Ui.Box("os-col");
@@ -503,6 +512,77 @@ namespace OpenSkylines.UI
             }
 
             return card;
+        }
+
+        /// <summary>
+        /// A mixed fleet (#190): the other vehicles the line runs besides its
+        /// own (which runs the rest), each with one fewer or one more, and those
+        /// on sale that could join it.
+        /// </summary>
+        void BuildMix(int number, LineInfo info, long? today)
+        {
+            var row = Ui.Box("os-row", "os-lines-section");
+            Ui.LocaliseTooltip(row, "Mixed fleet: other vehicles the line runs besides its own, which runs the rest");
+            int own = info.Line.Buses;
+            foreach ((string _, int n) in info.Mix) own -= n;
+            var ownStat = Ui.Box("os-row", "os-lines-stat");
+            ownStat.Add(new Icon(ModeIcon(info.Type)).Classes("os-lead-sm"));
+            ownStat.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(info.Type.LengthMetres, "0.#")), "os-vehicle-card-small"));
+            ownStat.Add(Ui.Raw(Math.Max(0, own).ToString(Translations.Culture), "os-stat-value"));
+            ownStat.tooltip = Translations.T("{0}: {1} on the line", Translations.T(info.Type.Name), Math.Max(0, own));
+            row.Add(ownStat);
+
+            for (int i = 0; i < info.Mix.Count; i++)
+            {
+                int at = i;
+                TransitVehicleType t = TransitVehicleCatalog.Type(info.Mix[i].type);
+                if (t == null) continue;
+                row.Add(Ui.IconButton(IconKind.Minus, "One vehicle of this kind fewer", () => SetMix(number, info.Mix, at, info.Mix[at].count - 1)));
+                var stat = Ui.Box("os-row", "os-lines-stat");
+                stat.Add(new Icon(ModeIcon(t)).Classes("os-lead-sm"));
+                stat.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+                stat.Add(Ui.Raw(info.Mix[i].count.ToString(Translations.Culture), "os-stat-value"));
+                stat.tooltip = Translations.T("{0}: {1} on the line", Translations.T(t.Name), info.Mix[i].count);
+                row.Add(stat);
+                row.Add(Ui.IconButton(IconKind.Plus, "One vehicle of this kind more, in place of one of the line's own", () => SetMix(number, info.Mix, at, info.Mix[at].count + 1)));
+            }
+
+            if (info.Mix.Count < FleetMix.MaxTypes - 1 && info.Line.Buses > 1)
+            {
+                foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
+                {
+                    if (t.Id == info.Type.Id || info.Mix.Exists(m => m.type == t.Id) || !TransportEditor.MixFits(info.Type, t) ||
+                        (today.HasValue && !TransitVehicleCatalog.Offered(t, today.Value)))
+                    {
+                        continue;
+                    }
+
+                    string id = t.Id;
+                    var add = new Button(() => SetMix(number, info.Mix, -1, 1, id));
+                    add.AddToClassList("os-row");
+                    add.Add(new Icon(IconKind.Plus).Classes("os-icon-sm"));
+                    add.Add(new Icon(ModeIcon(t)).Classes("os-icon-sm"));
+                    add.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+                    add.tooltip = Translations.T("Run some {0} on this line too, {1} places each", Translations.T(t.Name), t.Capacity);
+                    row.Add(add);
+                }
+            }
+
+            m_Detail.Add(row);
+        }
+
+        /// <summary>The line's mix with one type's count changed (0 drops it; <paramref name="index"/> -1 adds <paramref name="addType"/>).</summary>
+        static void SetMix(int number, List<(string type, int count)> mix, int index, int count, string addType = null)
+        {
+            var changed = new List<(string type, int count)>();
+            for (int i = 0; i < mix.Count; i++)
+            {
+                int n = i == index ? count : mix[i].count;
+                if (n > 0) changed.Add((mix[i].type, n));
+            }
+
+            if (index < 0 && addType != null) changed.Add((addType, count));
+            CommandQueue.Enqueue(new SetBusLineMixCommand(number, changed));
         }
 
         static VisualElement Figure(IconKind icon, string value)
@@ -691,6 +771,42 @@ namespace OpenSkylines.UI
 
                 m_Detail.Add(row);
             }
+        }
+
+        /// <summary>A coach (#185) or train (#211) line out of the map: the road or railway it leaves by and how far the town beyond is, or a way to send it out.</summary>
+        void BuildOutside(int number, BusLine line, TransitMode mode)
+        {
+            var row = Ui.Box("os-row", "os-stop-row");
+            row.Add(new Icon(IconKind.Globe).Classes("os-lead-sm"));
+            if (!line.LeavesMap)
+            {
+                row.Add(Ui.Box("os-grow"));
+                if (OutsideLinks.ByRail(mode))
+                {
+                    row.Add(Small(IconKind.Plus, "Leave the map by the railway nearest the middle of the screen, to a town beyond", () =>
+                        CommandQueue.Enqueue(new SetBusLineOutsideCommand(number, ViewCentre()))));
+                }
+                else
+                {
+                    row.Add(Small(IconKind.Plus, "Leave the map by the road nearest the middle of the screen, to a town beyond", () =>
+                        CommandQueue.Enqueue(new SetBusLineOutsideCommand(number, ViewCentre()))));
+                }
+
+                m_Detail.Add(row);
+                return;
+            }
+
+            var km = Ui.Raw(Translations.T("{0} km beyond the map", line.OutsideKm), "os-note");
+            row.Add(km);
+            row.Add(Ui.Box("os-grow"));
+            float3 edge = new float3(line.OutsideAt.x, 0f, line.OutsideAt.y);
+            row.Add(Small(IconKind.Follow, "Show where the line leaves the map", () => FlyTo(edge)));
+            row.Add(Small(IconKind.Minus, "A nearer town", () =>
+                CommandQueue.Enqueue(new SetBusLineOutsideCommand(number, edge, OutsideLinks.ClampKm(mode, line.OutsideKm * 2 / 3)))));
+            row.Add(Small(IconKind.Plus, "A town further away", () =>
+                CommandQueue.Enqueue(new SetBusLineOutsideCommand(number, edge, OutsideLinks.ClampKm(mode, line.OutsideKm * 3 / 2)))));
+            row.Add(Small(IconKind.Remove, "Stay in town", () => CommandQueue.Enqueue(new SetBusLineOutsideCommand(number, null))));
+            m_Detail.Add(row);
         }
 
         static List<float3> Moved(List<float3> stops, int index, int by)

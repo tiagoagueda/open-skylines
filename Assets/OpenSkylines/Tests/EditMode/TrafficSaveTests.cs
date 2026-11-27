@@ -306,6 +306,7 @@ namespace OpenSkylines.Tests
 
             List<SaveChunk> chunks = a.Save();
             ulong hash = WorldSaver.StateHash(a.Em);
+            TrafficSim simA = a.Traffic.Sim;
             using TrafficTestWorld b = TrafficTestWorld.Load(chunks, "Loaded");
             Assert.That(WorldSaver.StateHash(b.Em), Is.EqualTo(hash), "the loaded world is the saved one");
 
@@ -331,6 +332,7 @@ namespace OpenSkylines.Tests
                 finishedB += loaded.TakeFinished().Count;
             }
 
+            Assert.That(a.Traffic.Sim, Is.SameAs(simA), "loading a game beside it (shared street-lift version) did not rebuild the original's traffic");
             Assert.That(finishedA, Is.GreaterThan(0));
             Assert.That(finishedB, Is.EqualTo(finishedA));
             Assert.That(loaded.Stats.RidersArrived, Is.EqualTo(buses.Stats.RidersArrived));

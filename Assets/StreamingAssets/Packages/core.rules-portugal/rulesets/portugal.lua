@@ -283,6 +283,8 @@ return {
     tram_depot = { cost_per_bay = 1300000, upkeep_per_bay = 22000 },
     bus_stop = { cost = 1500, upkeep = 120 },
     bus_shelter = { cost = 9000, upkeep = 500 },
+    bus_layby = { cost = 35000, upkeep = 700 },          -- a shelter, the kerb built out round a lay-by
+    bus_interchange = { cost = 480000, upkeep = 12000 },  -- three off-street bays under one canopy
     parking_fee_per_hour = 0.80,
     street_parking_fee_per_hour = 0.60,
     charging_fee_per_kwh = 0.30,        -- municipal kerb chargers, AC (7.4 and 22 kW)

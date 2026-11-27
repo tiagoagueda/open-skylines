@@ -249,12 +249,16 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Region the link leads to (an index into the economy's regions; 0 is the outside world).</summary>
         public int RegionId;
 
-        /// <summary>Most freight it carries in a day, both ways together, in kilograms; 0 for no limit.</summary>
+        /// <summary>
+        /// Most freight it carries in a day, both ways together, in kilograms; 0 for no
+        /// limit, below 0 for none (a high-speed railway: <see cref="RailLinkCapacity"/>).
+        /// </summary>
         public long CapacityKgPerDay;
 
         /// <summary>
         /// Most in-commuters who come in by it each morning; 0 for no limit, below 0
-        /// for none (a one-way road leaving the map). Roads: <see cref="RoadLinkCapacity"/>.
+        /// for none (a one-way road leaving the map, a railway no passenger line comes in by).
+        /// Roads: <see cref="RoadLinkCapacity"/>; railways: <see cref="RailLinkCapacity"/>.
         /// </summary>
         public int CommutersPerDay;
     }

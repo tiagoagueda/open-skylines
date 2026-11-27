@@ -381,6 +381,23 @@ transit = {
     car_cost_per_km = 0.12,
     car_park_minutes = 5,
     walk_bias = 0, bike_bias = -15, car_bias = 0, transit_bias = -5,   -- minutes
+    taxi_bias = -5, shared_bias = -10,   -- minutes
+    own_bike_share = 0.5,       -- share of households with bicycles (everyone aged 8 to 80 in them has one)
+  },
+  taxis = {
+    licences_per_1000 = 1.3,    -- residents
+    min_licences = 2, max_licences = 0,   -- 0: no cap
+    flag_fall = 3.25, per_km = 0.50, per_hour = 15.00,   -- euros
+    max_wait_minutes = 15, max_pickup_km = 4,
+  },
+  bike_share = {
+    operator = "municipal",     -- or "concession" / "authority": private, the city neither earns nor pays
+    bike_unlock = 0, bike_per_minute = 0.10,          -- euros
+    scooter_unlock = 0.50, scooter_per_minute = 0.15,
+    scooter_max_km = 5, max_walk_m = 400,
+    target_fill = 0.6, scooters_per_station = 4,
+    rebalance_minutes = 60, van_capacity = 20, stations_per_van = 10,
+    rebalance_per_vehicle = 1.50, vehicle_per_day = 1.50,
   },
   operators = {
     municipal = { name = "Municipal transport company", kind = "municipal" },
@@ -403,7 +420,15 @@ operator does) or `authority` (a regional or state operator: the municipality
 neither pays nor earns). `default_operator` names the operator new lines of a
 mode get (`bus`, `trolleybus`, `coach`, `tram`, `light_rail`, `metro`,
 `commuter_rail`, `heavy_rail`, `high_speed_rail`, `ferry`, `cable_car`).
-People give up waiting after `max_wait_minutes`. Every entry is optional; what
+People give up waiting after `max_wait_minutes`. `taxis` sets the taxi
+licences the municipality issues for its population and the meter (flag
+fall, per km, per hour of slow or standing time); people wait for one at most
+its own `max_wait_minutes`, and a taxi comes from at most `max_pickup_km`
+away (see "Taxis" in [TRANSIT.md](TRANSIT.md)). `bike_share` sets who runs
+the shared bikes and e-scooters, their fares (unlock plus each started
+minute), how the stations are stocked and how often vans rebalance them; and
+`mode_choice.own_bike_share` how many households own bikes (everyone aged 8 to 80 in them has one, issue #177; see
+"Bike and scooter sharing" in [TRANSIT.md](TRANSIT.md)). Every entry is optional; what
 is left out keeps the defaults above. See [TRANSIT.md](TRANSIT.md).
 
 ### Telecommunications

@@ -21,6 +21,10 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>True for slope modes whose high parts go on bridges. (Becomes mode.Elevates() with tunnels.)</summary>
         static bool Bridged(RoadVerticalMode mode) => mode.Elevates();
 
+        /// <summary>Whether a point of road stands in the air, high enough above the ground to be on a viaduct (#164).</summary>
+        static bool Aloft(float3 p) =>
+            ViaductRamps.Aloft(p.y, MapSession.HasMap ? MapSession.Current.HeightAt(p.xz) : 0f, BridgeRules.Current);
+
         /// <summary>
         /// A new free-standing end's height above the ground: only constant slopes
         /// leave the ground, and only modes that tunnel may start below it.
@@ -132,9 +136,9 @@ namespace OpenSkylines.Simulation.Roads
             {
                 for (int i = 0; i < segments.Length; i++)
                 {
-                    if (entities[i] == self)
+                    if (entities[i] == self || (self != Entity.Null && SameStructure(em, self, entities[i])))
                     {
-                        continue;
+                        continue; // Itself, or another deck of its own structure (#34).
                     }
 
                     found.Clear();
@@ -173,33 +177,87 @@ namespace OpenSkylines.Simulation.Roads
             {
                 foreach (Building b in buildings)
                 {
-                    Rect2 f = b.Footprint;
-                    float radius = math.length(f.HalfSize) + reach;
-                    if (f.Centre.x + radius < bounds.x || f.Centre.x - radius > bounds.z || f.Centre.y + radius < bounds.y || f.Centre.y - radius > bounds.w)
+                    AddUnder(path, bounds, reach, b.Footprint, b.GroundLevel + b.Height, obstacles);
+                }
+            }
+
+            // Public services, car parks, depots and stations, and utility works under it (issue #35): their roofs too.
+            float GroundUnder(float2 p) => MapSession.HasMap ? MapSession.GroundHeight(p.x, p.y) : 0f;
+            Core.Assets.AssetCatalog catalog = Core.Assets.AssetCatalog.Current;
+            using (var query = em.CreateEntityQuery(typeof(Services.ServiceBuilding)))
+            using (NativeArray<Services.ServiceBuilding> services = query.ToComponentDataArray<Services.ServiceBuilding>(Allocator.Temp))
+            {
+                foreach (Services.ServiceBuilding b in services)
+                {
+                    Core.Assets.AssetDefinition d = catalog?.Find(b.AssetKey)?.Definition;
+                    bool sized = d != null && d.WidthMetres > 0 && d.DepthMetres > 0;
+                    float2 size = sized ? new float2((float)d.WidthMetres, (float)d.DepthMetres) : new float2(20f);
+                    float height = sized ? (float)math.max(3.0, d.HeightMetres) : 8f;
+                    float yaw = math.radians(b.Yaw);
+                    var f = new Rect2(b.Position, new float2(math.sin(yaw), math.cos(yaw)), size * 0.5f);
+                    AddUnder(path, bounds, reach, f, GroundUnder(b.Position) + height, obstacles);
+                }
+            }
+
+            foreach ((Entity _, Transport.TransportFacility t) in Transport.TransportEditor.Facilities(em))
+            {
+                Core.Transport.TransportFacilityType type = Core.Transport.TransportCatalog.Type(t.Type.ToString());
+                if (type == null || type.IsUndergroundStation || type.Kind == Core.Transport.TransportFacilityKind.BusStop && !type.OffStreet)
+                {
+                    continue; // Below the street, or a stop at the kerb of a road the bridge already clears.
+                }
+
+                AddUnder(path, bounds, reach, t.Footprint(type), GroundUnder(t.Position.xz) + Transport.TransportEditor.StandingHeight(type, t.Levels), obstacles);
+            }
+
+            using (var query = em.CreateEntityQuery(typeof(Core.Utilities.UtilityFacility)))
+            using (NativeArray<Core.Utilities.UtilityFacility> works = query.ToComponentDataArray<Core.Utilities.UtilityFacility>(Allocator.Temp))
+            {
+                foreach (Core.Utilities.UtilityFacility u in works)
+                {
+                    Core.Utilities.FacilityType type = Core.Utilities.UtilityCatalog.Facility(u.Type.ToString());
+                    if (type == null || type.Size <= 0f)
                     {
                         continue;
                     }
 
-                    int first = -1;
-                    for (int k = 0; k <= path.Points.Length; k++)
-                    {
-                        bool inside = k < path.Points.Length && Under(f, path.Points[k].xz, reach);
-                        if (inside && first < 0)
-                        {
-                            first = k;
-                        }
-                        else if (!inside && first >= 0)
-                        {
-                            float from = path.Along[math.max(0, first - 1)], to = path.Along[math.min(path.Points.Length - 1, k)];
-                            obstacles.Add(new BridgeObstacle(ObstacleKind.Building, (path.Along[first] + from) * 0.5f, (path.Along[k - 1] + to) * 0.5f,
-                                b.GroundLevel + b.Height + BridgeRules.Current.BuildingClearance, noPiers: true));
-                            first = -1;
-                        }
-                    }
+                    var f = new Rect2(u.Position.xz, new float2(math.sin(u.Yaw), math.cos(u.Yaw)), new float2(type.Size) * 0.5f);
+                    AddUnder(path, bounds, reach, f, GroundUnder(u.Position.xz) + Utilities.UtilityEditor.StandingHeight(type), obstacles);
                 }
             }
 
             return obstacles;
+        }
+
+        /// <summary>
+        /// Adds a building-like obstacle for each stretch of the road's centre
+        /// line over a footprint whose roof is at <paramref name="roof"/>: the
+        /// deck keeps the building clearance over it and stands no pier on it.
+        /// </summary>
+        static void AddUnder(BridgePath path, float4 bounds, float reach, in Rect2 f, float roof, List<BridgeObstacle> obstacles)
+        {
+            float radius = math.length(f.HalfSize) + reach;
+            if (f.Centre.x + radius < bounds.x || f.Centre.x - radius > bounds.z || f.Centre.y + radius < bounds.y || f.Centre.y - radius > bounds.w)
+            {
+                return;
+            }
+
+            int first = -1;
+            for (int k = 0; k <= path.Points.Length; k++)
+            {
+                bool inside = k < path.Points.Length && Under(f, path.Points[k].xz, reach);
+                if (inside && first < 0)
+                {
+                    first = k;
+                }
+                else if (!inside && first >= 0)
+                {
+                    float from = path.Along[math.max(0, first - 1)], to = path.Along[math.min(path.Points.Length - 1, k)];
+                    obstacles.Add(new BridgeObstacle(ObstacleKind.Building, (path.Along[first] + from) * 0.5f, (path.Along[k - 1] + to) * 0.5f,
+                        roof + BridgeRules.Current.BuildingClearance, noPiers: true));
+                    first = -1;
+                }
+            }
         }
 
         /// <summary>Whether a point of the road's centre line is within <paramref name="reach"/> of a footprint.</summary>
@@ -329,6 +387,26 @@ namespace OpenSkylines.Simulation.Roads
             float ground = MapSession.HasMap ? MapSession.Current.HeightAt(point.xz) : 0f;
             float mine = mode == RoadVerticalMode.FollowTerrain ? ground : math.lerp(startHeight, endHeight, tOnRoad);
             return existing.Curve.Position(tOnSegment).y > mine && PierInTheWay(em, segment, tOnSegment, halfWidth);
+        }
+
+        /// <summary>
+        /// How much lower a new road passing under an existing bridge where they
+        /// cross would have to go to keep its class's clearance under the deck,
+        /// metres (issue #35); 0 when it does not pass under one.
+        /// </summary>
+        static float UnderDeckShort(EntityManager em, Entity segment, float tOnSegment, float tOnRoad, float3 point,
+            float startHeight, float endHeight, CrossSection section, RoadVerticalMode mode)
+        {
+            RoadSegment existing = em.GetComponentData<RoadSegment>(segment);
+            float ground = MapSession.HasMap ? MapSession.Current.HeightAt(point.xz) : 0f;
+            float mine = mode == RoadVerticalMode.FollowTerrain ? ground : math.lerp(startHeight, endHeight, tOnRoad);
+            float over = mine - existing.Curve.Position(tOnSegment).y;
+            if (over >= 0f || !existing.OnStructureAt(tOnSegment, ground))
+            {
+                return 0f;
+            }
+
+            return math.max(0f, RoadEngineering.MinClearance(section.Class) + RoadEngineering.DeckDepth + over);
         }
 
         /// <summary>

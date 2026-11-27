@@ -61,6 +61,7 @@ namespace OpenSkylines.Simulation.Underground
             Register("55 tunnel works", UndergroundTunnels.AddWorkVolumes, UndergroundKind.Tunnel);
             Register("60 utility galleries", UtilityGalleryEditor.AddVolumes, UndergroundKind.Gallery);
             Register("70 underground malls", UndergroundMallEditor.AddVolumes, UndergroundKind.Station);
+            Register("75 underground stations", UndergroundStationEditor.AddVolumes, UndergroundKind.Station);
         }
 
         /// <summary>

@@ -71,6 +71,8 @@ inside one tick fits the worst tick with room for the rest.
 | --- | --- | --- | --- |
 | Traffic step | 12 × 12 signalled grid (1.1 km), 2 000 car trips leaving over a minute, timed for 30 s after a minute | 2 ms a tick | `SimulationBenchmarks.TrafficTickOfABusyGrid` |
 | Pathfinding | One car route between seeded lanes of a 20 × 20 grid | 0.5 ms a route | `SimulationBenchmarks.PathfindingAcrossATown` |
+| Pathfinding, hierarchical | One car route over 3 km across a 60 × 60 signalled grid (28 000 lanes), cells worked out in the warm-up | 12 ms a route (plain search: 40 ms) | `PathfinderHierarchyBenchmarks.PathfindingAcrossACity` |
+| Route overlay | One route over 40 km across a 200 km region of country roads and towns (100 000 nodes); every cell worked out again | 5 ms a route (plain A*: 60 ms); 5 s for every cell | `RouteOverlayBenchmarks.RoutesAcrossARegion` |
 | Utility solve, power | 50 × 50 corners 100 m apart, a consumer at each, 100 transformer kiosks | 8 ms a solve | `CoreBenchmarks.PowerSolveOfATown` |
 | Utility solve, water | The same streets as mains on rolling ground, two works on a hill | 16 ms a solve | `CoreBenchmarks.WaterSolveOfATown` |
 | Economy day | 8 000 stand-in households, 244 firms, one road link, after a month | 48 ms a day (24 hours, 2 ms an hour) | `CoreBenchmarks.EconomyDayOfATown` |

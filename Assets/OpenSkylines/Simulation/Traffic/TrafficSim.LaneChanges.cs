@@ -438,7 +438,7 @@ namespace OpenSkylines.Simulation.Traffic
             try
             {
                 route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance, null,
-                    agent.Profile.LaneFilter);
+                    agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode));
             }
             finally
             {

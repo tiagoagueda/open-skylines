@@ -6,7 +6,10 @@ using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Roads.Lanes
 {
-    /// <summary>The roundabout sizes the road tool builds. Part of the save format through the ring's preset id. Append only.</summary>
+    /// <summary>
+    /// The roundabout designs (sizes and kinds) the road tool builds. Part of the save
+    /// format through the ring's preset id. Append only.
+    /// </summary>
     public enum RoundaboutSize : byte
     {
         /// <summary>A small urban roundabout: 26 m across, one ring lane, a truck apron round the island.</summary>
@@ -15,8 +18,35 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>The common single-lane roundabout: 36 m across.</summary>
         SingleLane,
 
-        /// <summary>A two-lane roundabout for main roads: 50 m across.</summary>
+        /// <summary>A two-lane roundabout for main roads: 50 m across, with spiral lane markings.</summary>
         TwoLane,
+
+        /// <summary>
+        /// A Dutch turbo roundabout: 46 m across, two lanes kept apart by a raised
+        /// divider, so drivers pick their lane before entering and never weave on the ring.
+        /// </summary>
+        Turbo,
+
+        /// <summary>A large two-lane roundabout with traffic lights at every entry and on the ring before it: 60 m across.</summary>
+        Signalised,
+    }
+
+    /// <summary>How traffic keeps to the lanes of a ring with more than one.</summary>
+    public enum RingLaneDiscipline : byte
+    {
+        /// <summary>Any lane to any lane, as on an unmarked ring.</summary>
+        Free,
+
+        /// <summary>
+        /// Spiral markings: the outer lane leaves at the next exit, the inner lane keeps
+        /// going and spirals out to the outer lane before the exit it wants (or leaves by a
+        /// two-lane exit's inner lane); an entry's near-side lane joins the outer lane, its
+        /// other lanes the inner ones.
+        /// </summary>
+        Spiral,
+
+        /// <summary>As <see cref="Spiral"/>, but the lanes are kerbed apart (drawn with a divider, no line to spiral).</summary>
+        Turbo,
     }
 
     /// <summary>Real dimensions of one roundabout size, in metres.</summary>
@@ -38,8 +68,13 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Speed limit on the ring, in m/s.</summary>
         public readonly float SpeedLimit;
 
-        public RoundaboutSpec(RoundaboutSize size, float inscribedDiameter, int ringLanes, float laneWidth, float apronWidth, float sidewalkWidth, float speedLimit)
+        /// <summary>Raised kerb between the ring lanes of a turbo roundabout; 0 for none.</summary>
+        public readonly float DividerWidth;
+
+        public RoundaboutSpec(RoundaboutSize size, float inscribedDiameter, int ringLanes, float laneWidth, float apronWidth, float sidewalkWidth, float speedLimit,
+            float dividerWidth = 0f)
         {
+            DividerWidth = dividerWidth;
             Size = size;
             InscribedDiameter = inscribedDiameter;
             RingLanes = ringLanes;
@@ -49,8 +84,8 @@ namespace OpenSkylines.Core.Roads.Lanes
             SpeedLimit = speedLimit;
         }
 
-        /// <summary>Width of the circulating carriageway, lanes only.</summary>
-        public float CarriagewayWidth => RingLanes * LaneWidth;
+        /// <summary>Width of the circulating carriageway: the lanes and any divider between them.</summary>
+        public float CarriagewayWidth => RingLanes * LaneWidth + (RingLanes > 1 ? DividerWidth * (RingLanes - 1) : 0f);
 
         /// <summary>Radius of the central island, inside the apron.</summary>
         public float IslandRadius => InscribedDiameter * 0.5f - CarriagewayWidth - ApronWidth;
@@ -86,12 +121,18 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Room left along the ring between the kerbs of two roads that join it, in metres.</summary>
         public const float MinGapBetweenArms = 4f;
 
-        public static readonly RoundaboutSize[] Sizes = { RoundaboutSize.Compact, RoundaboutSize.SingleLane, RoundaboutSize.TwoLane };
+        public static readonly RoundaboutSize[] Sizes =
+        {
+            RoundaboutSize.Compact, RoundaboutSize.SingleLane, RoundaboutSize.TwoLane, RoundaboutSize.Turbo, RoundaboutSize.Signalised,
+        };
 
         public static RoundaboutSpec Spec(RoundaboutSize size) => size switch
         {
             RoundaboutSize.SingleLane => new RoundaboutSpec(size, 36f, 1, 6f, 2f, 2.5f, 30f * Kmh),
             RoundaboutSize.TwoLane => new RoundaboutSpec(size, 50f, 2, 4.5f, 1f, 2.5f, 40f * Kmh),
+            // CROW's basic turbo: lanes of about 5 m round an 11 to 12 m island, a 0.3 m mountable divider.
+            RoundaboutSize.Turbo => new RoundaboutSpec(size, 46f, 2, 5f, 1f, 2.5f, 35f * Kmh, 0.3f),
+            RoundaboutSize.Signalised => new RoundaboutSpec(size, 60f, 2, 4.5f, 1f, 2.5f, 40f * Kmh),
             _ => new RoundaboutSpec(RoundaboutSize.Compact, 26f, 1, 5.5f, 1.5f, 2.5f, 30f * Kmh),
         };
 
@@ -99,25 +140,67 @@ namespace OpenSkylines.Core.Roads.Lanes
         {
             RoundaboutSize.SingleLane => PresetPrefix + "single-lane",
             RoundaboutSize.TwoLane => PresetPrefix + "two-lane",
+            RoundaboutSize.Turbo => PresetPrefix + "turbo",
+            RoundaboutSize.Signalised => PresetPrefix + "signalised",
             _ => PresetPrefix + "compact",
         };
+
+        /// <summary>The design of a ring segment from its preset id; false for a segment that is not part of a ring.</summary>
+        public static bool TryDesignOf(CrossSection section, out RoundaboutSize size)
+        {
+            size = RoundaboutSize.Compact;
+            if (!IsRing(section))
+            {
+                return false;
+            }
+
+            foreach (RoundaboutSize s in Sizes)
+            {
+                if (section.Id == PresetId(s))
+                {
+                    size = s;
+                    return true;
+                }
+            }
+
+            return true; // a ring of a design this version does not know: drawn and driven as a compact one
+        }
+
+        /// <summary>Whether the ring is signalised: lights at every entry instead of giving way.</summary>
+        public static bool IsSignalised(CrossSection section) =>
+            TryDesignOf(section, out RoundaboutSize size) && size == RoundaboutSize.Signalised;
+
+        /// <summary>How traffic keeps to the ring's lanes (single-lane rings are <see cref="RingLaneDiscipline.Free"/>).</summary>
+        public static RingLaneDiscipline Discipline(CrossSection section)
+        {
+            if (!TryDesignOf(section, out RoundaboutSize size) || Spec(size).RingLanes < 2)
+            {
+                return RingLaneDiscipline.Free;
+            }
+
+            return size == RoundaboutSize.Turbo ? RingLaneDiscipline.Turbo : RingLaneDiscipline.Spiral;
+        }
 
         /// <summary>English name, marked for translation.</summary>
         public static string Name(RoundaboutSize size) => size switch
         {
             RoundaboutSize.SingleLane => Translations.Mark("Single-lane roundabout"),
             RoundaboutSize.TwoLane => Translations.Mark("Two-lane roundabout"),
+            RoundaboutSize.Turbo => Translations.Mark("Turbo roundabout"),
+            RoundaboutSize.Signalised => Translations.Mark("Signalised roundabout"),
             _ => Translations.Mark("Compact roundabout"),
         };
 
-        /// <summary>Parses "compact", "single", "single-lane", "two", "two-lane" (and 1, 2, 3).</summary>
+        /// <summary>Parses "compact", "single", "single-lane", "two", "two-lane", "turbo", "signals", "signalised" (and 1 to 5).</summary>
         public static bool TryParse(string text, out RoundaboutSize size)
         {
             switch ((text ?? string.Empty).Trim().ToLowerInvariant())
             {
                 case "compact": case "small": case "1": size = RoundaboutSize.Compact; return true;
                 case "single": case "single-lane": case "normal": case "2": size = RoundaboutSize.SingleLane; return true;
-                case "two": case "two-lane": case "double": case "large": case "3": size = RoundaboutSize.TwoLane; return true;
+                case "two": case "two-lane": case "double": case "large": case "spiral": case "3": size = RoundaboutSize.TwoLane; return true;
+                case "turbo": case "4": size = RoundaboutSize.Turbo; return true;
+                case "signals": case "signalised": case "signalized": case "lights": case "5": size = RoundaboutSize.Signalised; return true;
                 default: size = RoundaboutSize.Compact; return false;
             }
         }
@@ -149,6 +232,12 @@ namespace OpenSkylines.Core.Roads.Lanes
 
             for (int i = 0; i < spec.RingLanes; i++)
             {
+                if (i > 0 && spec.DividerWidth > 0f)
+                {
+                    // A turbo roundabout's lane divider: a low kerb, mountable by long vehicles.
+                    lanes.Add(new LaneSpec(LaneType.Buffer, LaneDirection.Both, spec.DividerWidth, Surface.Concrete));
+                }
+
                 lanes.Add(new LaneSpec(LaneType.Driving, LaneDirection.Forward, spec.LaneWidth));
             }
 

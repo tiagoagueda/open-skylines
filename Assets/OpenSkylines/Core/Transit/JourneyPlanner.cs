@@ -16,6 +16,79 @@ namespace OpenSkylines.Core.Transit
             public long Key;
             public float X;
             public float Z;
+
+            /// <summary>The multimodal hub it is in (<see cref="TransitHub.Id"/>, set by <see cref="TransitHubs.ApplyTo"/>; issue #195); 0 for none.</summary>
+            public int Hub;
+
+            /// <summary>
+            /// The ways in from the street of an underground station (issue #203):
+            /// people walk the streets to one of them, then down to the platform.
+            /// Empty for a stop on the street, reached at <see cref="X"/>, <see cref="Z"/>.
+            /// </summary>
+            public readonly List<StopEntrance> Entrances = new List<StopEntrance>();
+
+            /// <summary>
+            /// Seconds on foot from (x, z) to the platform: the streets to the
+            /// stop, or to the way in that is quickest overall and then inside to
+            /// the platform. <paramref name="metres"/> is the walk on the streets
+            /// (straight line), what the stop's reach is measured by. The same back.
+            /// </summary>
+            public float AccessSeconds(float x, float z, out float metres)
+            {
+                if (Entrances.Count == 0)
+                {
+                    metres = Distance(x, z, X, Z);
+                    return JourneyPlanner.WalkSeconds(metres);
+                }
+
+                float best = float.PositiveInfinity;
+                metres = 0f;
+                foreach (StopEntrance e in Entrances)
+                {
+                    float d = Distance(x, z, e.X, e.Z);
+                    float seconds = JourneyPlanner.WalkSeconds(d) + e.InsideSeconds;
+                    if (seconds < best)
+                    {
+                        best = seconds;
+                        metres = d;
+                    }
+                }
+
+                return best;
+            }
+
+            /// <summary>Seconds from the street to the platform by the quickest way in; 0 for a stop on the street.</summary>
+            public float InsideSeconds
+            {
+                get
+                {
+                    if (Entrances.Count == 0) return 0f;
+                    float best = float.PositiveInfinity;
+                    foreach (StopEntrance e in Entrances) best = Math.Min(best, e.InsideSeconds);
+                    return best;
+                }
+            }
+
+            static float Distance(float ax, float az, float bx, float bz)
+            {
+                float dx = ax - bx, dz = az - bz;
+                return (float)Math.Sqrt(dx * dx + dz * dz);
+            }
+        }
+
+        /// <summary>A way in to an underground stop at street level, and the seconds from it down to the platform (stairs, escalators, gates).</summary>
+        public readonly struct StopEntrance
+        {
+            public readonly float X;
+            public readonly float Z;
+            public readonly float InsideSeconds;
+
+            public StopEntrance(float x, float z, float insideSeconds)
+            {
+                X = x;
+                Z = z;
+                InsideSeconds = insideSeconds;
+            }
         }
 
         public sealed class Line
@@ -75,6 +148,21 @@ namespace OpenSkylines.Core.Transit
         }
 
         public Stop StopOf(long key) => m_Stops.TryGetValue(key, out Stop s) ? s : null;
+
+        /// <summary>Sets the ways in of an underground stop (see <see cref="Stop.Entrances"/>); nothing when the graph has no such stop.</summary>
+        public void SetEntrances(long key, IEnumerable<StopEntrance> entrances)
+        {
+            if (!m_Stops.TryGetValue(key, out Stop s))
+            {
+                return;
+            }
+
+            s.Entrances.Clear();
+            if (entrances != null)
+            {
+                s.Entrances.AddRange(entrances);
+            }
+        }
 
         public void AddLine(Line line)
         {
@@ -244,10 +332,9 @@ namespace OpenSkylines.Core.Transit
             var heap = new SortedSet<(float cost, int stop)>();
             for (int i = 0; i < stops.Count; i++)
             {
-                float d = Distance(fromX, fromZ, stops[i].X, stops[i].Z);
+                float walk = stops[i].AccessSeconds(fromX, fromZ, out float d);
                 if (d <= reachOf(stops[i].Key))
                 {
-                    float walk = WalkSeconds(d);
                     labels[i] = new Label { Cost = walk * WalkWeight, FromStop = -1, Line = -1, Walk = walk };
                     heap.Add((labels[i].Cost, i));
                 }
@@ -322,7 +409,8 @@ namespace OpenSkylines.Core.Transit
                             continue;
                         }
 
-                        float walk = WalkSeconds(d);
+                        // Up from one platform and down to the other where either is underground.
+                        float walk = WalkSeconds(d) + stop.InsideSeconds + stops[t].InsideSeconds;
                         float c = cost + walk * WalkWeight;
                         if (c < labels[t].Cost)
                         {
@@ -348,13 +436,12 @@ namespace OpenSkylines.Core.Transit
                     continue;
                 }
 
-                float d = Distance(toX, toZ, stops[i].X, stops[i].Z);
+                float egress = stops[i].AccessSeconds(toX, toZ, out float d);
                 if (d > reachOf(stops[i].Key))
                 {
                     continue;
                 }
 
-                float egress = WalkSeconds(d);
                 float c = labels[i].Cost + egress * WalkWeight;
                 if (c < bestCost)
                 {

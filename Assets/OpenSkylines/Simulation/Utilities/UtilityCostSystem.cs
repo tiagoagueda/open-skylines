@@ -80,7 +80,12 @@ namespace OpenSkylines.Simulation.Utilities
                 for (int i = 0; i < all.Length; i++)
                 {
                     UtilityStatus.Facilities.TryGetValue(entities[i], out FacilityStatus status);
-                    runs.Add(new FacilityRun { Type = UtilityCatalog.Facility(all[i].Type.ToString()), PowerDrawW = status.PowerDraw, Output = status.Output });
+                    runs.Add(new FacilityRun
+                    {
+                        Type = UtilityCatalog.Facility(all[i].Type.ToString()), PowerDrawW = status.PowerDraw, Output = status.Output,
+                        // A drawn solar plant's upkeep follows its panels (issue #42).
+                        BuiltCents = em.HasComponent<SolarSite>(entities[i]) ? em.GetComponentData<SolarSite>(entities[i]).BuiltCents : 0,
+                    });
                 }
             }
 

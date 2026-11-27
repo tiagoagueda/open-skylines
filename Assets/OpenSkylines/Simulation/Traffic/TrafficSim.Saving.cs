@@ -375,10 +375,24 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 WriteOutside(w);
             }
+
+            // Since version 7 (issue #174): the cycling totals.
+            if (agentLayout >= 7)
+            {
+                w.Write(Stats.BikesArrived);
+                w.Write(Stats.BikeLaneMetres);
+                w.Write(Stats.BikeMixedMetres);
+            }
+
+            // Since version 8 (issue #179): the congestion commuters expect, by lane and road key.
+            if (agentLayout >= 8)
+            {
+                CommuteCongestion.Write(w, l => m_Network.Lanes[l].RoadId);
+            }
         }
 
         /// <summary>The section version whose layout <see cref="WriteState"/> writes (see <see cref="TrafficSaveSection"/>).</summary>
-        public const int StateVersion = 6;
+        public const int StateVersion = 8;
 
         /// <summary>Top bit of the saved detail mode: the players' views (<see cref="Views"/>) follow the detail area.</summary>
         const byte ViewsSavedFlag = 0x80;
@@ -419,7 +433,8 @@ namespace OpenSkylines.Simulation.Traffic
         /// before version 4 no lane changes were kept (nobody has changed lately); before version 5
         /// every agent ever was saved, finished ones without their finish tick (those are forgotten
         /// on loading, TrafficSim.Agents.cs); before version 6 nobody was beyond the municipality and nothing was
-        /// counted there (TrafficSim.Outside.cs).
+        /// counted there (TrafficSim.Outside.cs); before version 7 nobody had cycled (the cycling totals start at nought); before version 8 there was no
+        /// congestion commuters expect (it starts as the measured lane speeds, issue #179).
         /// </summary>
         public static TrafficSim ReadState(BinaryReader r, TrafficNetwork network, int version = StateVersion)
         {
@@ -598,6 +613,17 @@ namespace OpenSkylines.Simulation.Traffic
             // Version 6: traffic beyond the municipality. Older saves had none: nobody is out there, nothing is counted.
             OutsideFlows.Saved outside = version >= 6 ? ReadOutside(r, stats, byId) : default;
 
+            // Version 7: the cycling totals. Older saves start them at nought.
+            if (version >= 7)
+            {
+                stats.BikesArrived = r.ReadInt32();
+                stats.BikeLaneMetres = r.ReadDouble();
+                stats.BikeMixedMetres = r.ReadDouble();
+            }
+
+            // Version 8: the congestion commuters expect. Older saves start it from the measured lane speeds.
+            LaneCongestion.Saved commuteCongestion = version >= 8 ? LaneCongestion.Read(r) : congestion;
+
             var sim = new TrafficSim(network) { Tick = tick, Stats = stats, Gridlocks = gridlocks };
             sim.SetWeather(speedFactor, headwayFactor);
             if (views != null)
@@ -619,6 +645,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             sim.Congestion.Restore(congestion, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
+            sim.CommuteCongestion.Restore(commuteCongestion, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
             sim.m_OutsideFlows.Restore(outside, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
             if (signature == Signature(network))
             {
@@ -692,7 +719,8 @@ namespace OpenSkylines.Simulation.Traffic
                 if (places[i].shared && Map(places[i].laneKey, places[i].along, places[i].length, out int startLane, out float startDist) &&
                     Map(places[i].endKey, saved.EndLane >= 0 ? saved.EndDistance : 0f, places[i].endLength, out int endLane, out float endDist))
                 {
-                    route = sim.m_Pathfinder.Find(saved.Mode, saved.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, saved.Profile.LaneFilter);
+                    route = sim.m_Pathfinder.Find(saved.Mode, saved.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, saved.Profile.LaneFilter,
+                        saved.Profile.ClassFor(saved.Mode));
                     agent.EndLane = endLane;
                     agent.EndDistance = endDist;
                 }

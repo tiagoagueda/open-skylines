@@ -59,12 +59,12 @@ namespace OpenSkylines.Presentation.Roads
                     }
                     else
                     {
-                        AddAbutment(path, span.From, rules.DepthOverPier(span.Type, span.Length), halfWidth, solidSubMesh);
+                        AddEnd(path, span.From, rules.DepthOverPier(span.Type, span.Length), halfWidth, solidSubMesh, rules);
                     }
 
                     if (!joinedAfter)
                     {
-                        AddAbutment(path, span.To, rules.DepthOverPier(span.Type, span.Length), halfWidth, solidSubMesh);
+                        AddEnd(path, span.To, rules.DepthOverPier(span.Type, span.Length), halfWidth, solidSubMesh, rules);
                     }
 
                     switch (span.Type)
@@ -122,6 +122,24 @@ namespace OpenSkylines.Presentation.Roads
             else
             {
                 AddBox(subMesh, new float3(p.x, 0f, p.z), halfAlong, right * (halfWidth * 0.6f), ground - 0.5f, top);
+            }
+        }
+
+        /// <summary>
+        /// Where a span ends with no span after it: an abutment against the bank,
+        /// or, in the air (a junction or ramp on a viaduct, #164, where the deck
+        /// goes on in another segment), a pier under the deck.
+        /// </summary>
+        void AddEnd(BridgePath path, float along, float depth, float halfWidth, int subMesh, BridgeRules rules)
+        {
+            float3 p = path.PositionAt(along);
+            if (ViaductRamps.Aloft(p.y, MapSession.GroundHeight(p.x, p.z), rules))
+            {
+                AddPier(path, along, depth, halfWidth, subMesh);
+            }
+            else
+            {
+                AddAbutment(path, along, depth, halfWidth, subMesh);
             }
         }
 

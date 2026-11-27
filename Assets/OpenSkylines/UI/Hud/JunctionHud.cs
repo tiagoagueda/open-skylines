@@ -18,7 +18,7 @@ namespace OpenSkylines.UI
     /// The junction panel: what the junction tool (J) picked. For a junction, who
     /// goes first (the game's choice, no signs, a priority road, an all-way stop,
     /// traffic lights, or rebuilt as a roundabout), the signal timings, and each road's sign and pedestrian
-    /// crossing. For a point along a road, a toll barrier, an electronic toll, a
+    /// crossing, and turn bans (issue #161). For a point along a road, a toll barrier, an electronic toll, a
     /// zebra crossing or a light-controlled crossing. Pictograms, names in the
     /// tooltips; every change is a command.
     /// </summary>
@@ -78,6 +78,8 @@ namespace OpenSkylines.UI
         {
             m_Dirty = true;
             m_RoundaboutRefusal = null;
+            m_BanRefusal = null;
+            m_Stage = 0;
         }
 
         /// <summary>A roundabout built replaces the junction, so the panel closes; one refused says why.</summary>
@@ -118,6 +120,7 @@ namespace OpenSkylines.UI
             }
 
             CollectRoundabout();
+            CollectTurnBan();
             RoadTool.JunctionPick pick = RoadTool.Picked;
             m_Root.SetShown(pick.Has);
             if (!pick.Has || Em == null)
@@ -168,6 +171,7 @@ namespace OpenSkylines.UI
                     CommandQueue.Enqueue(new ResetJunctionCommand(Position(em, node))));
                 reset.SetEnabled(m_May);
                 header.Add(reset);
+                header.Add(LaneConnectorHud.ToggleButton()); // the lane connector (issue #160)
             }
 
             header.Add(Ui.IconButton(IconKind.Close, "Close (Esc)", RoadTool.ClearPick));
@@ -227,6 +231,8 @@ namespace OpenSkylines.UI
                     settings.OffsetMs < 0 ? "auto" : $"{offset / 1000} s",
                     () => Send(at, Changed(settings, s => s.OffsetMs = offset - OffsetStepMs < 0 ? -1 : offset - OffsetStepMs)),
                     () => Send(at, Changed(settings, s => s.OffsetMs = settings.OffsetMs < 0 ? 0 : offset + OffsetStepMs))));
+                SignalModeRow(at, settings);
+                StageEditor(em, node, at);
             }
 
             if (settings.IsToll)
@@ -256,6 +262,11 @@ namespace OpenSkylines.UI
                 ApproachRule shown = EffectiveRule(em, node, s.Segment, arm);
                 m_Body.Add(ArmRow(at, towards, direction, yaw, arm, shown, priority));
             }
+
+            if (arms >= 3)
+            {
+                TurnBanRows(em, node, at, yaw); // where two roads just join there is nothing to ban
+            }
         }
 
         /// <summary>
@@ -284,6 +295,8 @@ namespace OpenSkylines.UI
             Size("circle-dot", RoundaboutSize.Compact);
             Size("circle", RoundaboutSize.SingleLane);
             Size("target", RoundaboutSize.TwoLane);
+            Size("refresh-ccw", RoundaboutSize.Turbo);
+            Size("ellipsis-vertical", RoundaboutSize.Signalised);
             m_Body.Add(row);
 
             string shown = m_RoundaboutRefusal ?? problem;
@@ -395,7 +408,395 @@ namespace OpenSkylines.UI
             public int OffsetMs { set => Value.OffsetMs = value; }
             public int TollCents { set => Value.TollCents = value; }
             public int TollServiceMs { set => Value.TollServiceMs = value; }
+            public Core.Traffic.SignalMode Mode { set => Value.Mode = value; }
         }
+
+        // ---------------------------------------------------------------- turn bans (issue #161)
+
+        /// <summary>The turn ban sent last, until the simulation has applied or refused it.</summary>
+        SetTurnBanCommand m_PendingBan;
+
+        /// <summary>Why the last turn ban was refused, in English; null when none was.</summary>
+        string m_BanRefusal;
+
+        void CollectTurnBan()
+        {
+            if (m_PendingBan == null)
+            {
+                return;
+            }
+
+            if (m_PendingBan.Applied)
+            {
+                m_PendingBan = null;
+            }
+            else if (m_PendingBan.Refusal != null)
+            {
+                m_BanRefusal = m_PendingBan.Refusal;
+                m_PendingBan = null;
+                m_Dirty = true;
+            }
+        }
+
+        /// <summary>
+        /// Turn bans: per road coming in (its arrow first), a button for each way on, pointing
+        /// the way it leaves (a U-turn's own icon). Clicked in turn: banned for every vehicle,
+        /// for lorries only, for all but buses, allowed again. A ban set some other way (a
+        /// policy, a command) is lifted by the next click.
+        /// </summary>
+        void TurnBanRows(EntityManager em, Entity node, float3 at, float yaw)
+        {
+            List<(Entity From, Entity To, VehicleMask BannedFor)> movements = LaneConnectionEditor.TurnMovements(em, node);
+            float Heading(Entity road) => math.degrees(math.atan2(Direction(road).x, Direction(road).z)) - yaw - 45f;
+            float3 Direction(Entity road)
+            {
+                RoadSegment data = em.GetComponentData<RoadSegment>(road);
+                return RoadGeometry.ArmDirection(data.Curve, data.Start == node);
+            }
+
+            VisualElement row = null;
+            Entity rowFrom = Entity.Null;
+            foreach ((Entity from, Entity to, VehicleMask bannedFor) in movements)
+            {
+                if (!em.Exists(from) || !em.Exists(to) || !em.HasComponent<RoadSegment>(from) || !em.HasComponent<RoadSegment>(to))
+                {
+                    continue;
+                }
+
+                if (row == null || from != rowFrom)
+                {
+                    row = Ui.Box("os-row", "os-junction-row");
+                    var lead = new Icon("ban").Classes("os-lead");
+                    Ui.LocaliseTooltip(lead, Translations.Mark("Turn bans for the road coming in from here"));
+                    row.Add(lead);
+                    var approach = new Icon("arrow-up-right");
+                    approach.style.rotate = new Rotate(new Angle(Heading(from) + 180f, AngleUnit.Degree));
+                    row.Add(approach);
+                    row.Add(Ui.Box("os-junction-gap"));
+                    m_Body.Add(row);
+                    rowFrom = from;
+                }
+
+                // Allowed -> banned for everyone -> for lorries -> for all but buses -> allowed.
+                string name, badge;
+                VehicleMask next;
+                bool ban;
+                if (bannedFor == VehicleMask.None)
+                {
+                    (name, badge, next, ban) = (Translations.Mark("Turn allowed. Click to ban it."), null, VehicleMask.None, true);
+                }
+                else if (bannedFor == TurnBans.Everyone)
+                {
+                    (name, badge, next, ban) = (Translations.Mark("Turn banned. Click to ban it for lorries only."), "ban", VehicleMask.Lorry, true);
+                }
+                else if (bannedFor == VehicleMask.Lorry)
+                {
+                    (name, badge, next, ban) = (Translations.Mark("Turn banned for lorries. Click to ban it for all but buses."), "truck", TurnBans.ExceptBuses, true);
+                }
+                else if (bannedFor == TurnBans.ExceptBuses)
+                {
+                    (name, badge, next, ban) = (Translations.Mark("Turn banned except for buses. Click to allow it."), "bus", VehicleMask.None, false);
+                }
+                else
+                {
+                    (name, badge, next, ban) = (Translations.Mark("Turn banned for some vehicles. Click to allow it."), "ban", VehicleMask.None, false);
+                }
+
+                float3 fromTowards = Towards(em, node, at, from), toTowards = Towards(em, node, at, to);
+                var button = new Button(() =>
+                {
+                    m_PendingBan = new SetTurnBanCommand(at, fromTowards, toTowards, next, ban);
+                    m_BanRefusal = null;
+                    CommandQueue.Enqueue(m_PendingBan);
+                });
+                button.AddToClassList("os-icon-button");
+                var arrow = new Icon(from == to ? "undo-2" : "arrow-up-right");
+                if (from != to)
+                {
+                    arrow.style.rotate = new Rotate(new Angle(Heading(to), AngleUnit.Degree));
+                }
+
+                button.Add(arrow);
+                if (badge != null)
+                {
+                    button.Add(new Icon(badge));
+                }
+
+                Ui.LocaliseTooltip(button, name);
+                button.SetSelected(bannedFor != VehicleMask.None);
+                row.Add(button);
+            }
+
+            if (m_BanRefusal != null)
+            {
+                m_Body.Add(Ui.Raw(Translations.T(m_BanRefusal), "os-note"));
+            }
+        }
+
+        // ---------------------------------------------------------------- signal stages (issue #162)
+
+        /// <summary>The stage being edited in the panel.</summary>
+        int m_Stage;
+
+        /// <summary>Fixed time, actuated (detectors) or adaptive (measured flows).</summary>
+        void SignalModeRow(float3 at, JunctionSettings settings)
+        {
+            var row = Ui.Box("os-row", "os-junction-row");
+            void Mode(string icon, string name, Core.Traffic.SignalMode mode) =>
+                row.Add(ControlButton(icon, name, settings.Mode == mode, true, () => Send(at, Changed(settings, s => s.Mode = mode))));
+            Mode("clock", Translations.Mark("Fixed time: every stage in turn, the same each cycle"), Core.Traffic.SignalMode.FixedTime);
+            Mode("scan", Translations.Mark("Actuated: detectors extend a green while traffic comes and skip stages nobody waits for"), Core.Traffic.SignalMode.Actuated);
+            Mode("refresh-ccw-dot", Translations.Mark("Adaptive: cycle and green times worked out each cycle from the traffic measured"), Core.Traffic.SignalMode.Adaptive);
+            m_Body.Add(row);
+        }
+
+        /// <summary>
+        /// The stages in force (the player's or the game's): pick one, change its green,
+        /// move it earlier, remove it, add one; and per approach, each movement off,
+        /// protected (green arrow) or giving way (plain green), clicked in turn. Every
+        /// change sends the whole plan as a <see cref="SetSignalStagesCommand"/>.
+        /// </summary>
+        void StageEditor(EntityManager em, Entity node, float3 at)
+        {
+            LaneNetworkSingleton lanes = LaneNetworkSystem.Get(em);
+            int j = lanes?.Nodes == null ? -1 : System.Array.IndexOf(lanes.Nodes, node);
+            if (j < 0 || j >= lanes.Network.Junctions.Length)
+            {
+                return;
+            }
+
+            LaneNetwork network = lanes.Network;
+            NetJunction junction = network.Junctions[j];
+            List<SignalStageEdit> plan = CurrentStages(em, node, at, lanes, junction);
+            if (plan.Count == 0)
+            {
+                return;
+            }
+
+            m_Stage = math.clamp(m_Stage, 0, plan.Count - 1);
+            int count = math.min(junction.MovementCount, 64);
+
+            // Stages: pick one, or add one.
+            var stages = Ui.Box("os-row", "os-junction-row");
+            stages.Add(new Icon("rows-3").Classes("os-lead"));
+            for (int s = 0; s < plan.Count; s++)
+            {
+                int stage = s;
+                var pick = new Button(() =>
+                {
+                    m_Stage = stage;
+                    m_Dirty = true;
+                }) { text = (s + 1).ToString() };
+                pick.AddToClassList("os-icon-button");
+                Ui.LocaliseTooltip(pick, Translations.Mark("Signal stage"));
+                pick.SetSelected(s == m_Stage);
+                stages.Add(pick);
+            }
+
+            Button add = Ui.IconButton(IconKind.Plus, "Add a stage", () =>
+            {
+                plan.Add(new SignalStageEdit());
+                m_Stage = plan.Count - 1;
+                SendStages(at, plan);
+            });
+            add.SetEnabled(plan.Count < JunctionEditor.MaxStages);
+            stages.Add(add);
+            if (JunctionEditor.HasStages(em, node))
+            {
+                stages.Add(Ui.IconButton(IconKind.Restore, "Back to the game's stages", () => SendStages(at, null)));
+            }
+
+            m_Body.Add(stages);
+
+            // The stage picked: its green, its place, removing it.
+            SignalStageEdit current = plan[m_Stage];
+            JunctionSettings junctionSettings = JunctionEditor.Get(em, node);
+            int shownGreen = current.GreenMs > 0 ? current.GreenMs
+                : junctionSettings.GreenMs > 0 ? junctionSettings.GreenMs : LaneNetworkBuilder.DefaultGreenMs;
+            var timing = Stepper("timer", Translations.Mark("Green time of this stage"), $"{shownGreen / 1000} s",
+                () =>
+                {
+                    current.GreenMs = math.max(JunctionSettings.MinGreenMs, shownGreen - GreenStepMs);
+                    SendStages(at, plan);
+                },
+                () =>
+                {
+                    current.GreenMs = math.min(JunctionSettings.MaxGreenMs, shownGreen + GreenStepMs);
+                    SendStages(at, plan);
+                });
+            Button earlier = Ui.IconButton(IconKind.MoveUp, "Move this stage earlier", () =>
+            {
+                plan.RemoveAt(m_Stage);
+                plan.Insert(m_Stage - 1, current);
+                m_Stage--;
+                SendStages(at, plan);
+            });
+            earlier.SetEnabled(m_Stage > 0);
+            timing.Add(earlier);
+            Button remove = Ui.IconButton(IconKind.Remove, "Remove this stage", () =>
+            {
+                plan.RemoveAt(m_Stage);
+                m_Stage = math.max(0, m_Stage - 1);
+                SendStages(at, plan);
+            });
+            remove.SetEnabled(plan.Count > 1);
+            timing.Add(remove);
+            m_Body.Add(timing);
+
+            // Per approach, each movement from it: off, protected, giving way.
+            float yaw = CameraYaw();
+            for (int a = 0; a < junction.ArmCount; a++)
+            {
+                NetArm arm = network.Arms[junction.ArmStart + a];
+                var row = Ui.Box("os-row", "os-junction-row");
+                var arrow = new Icon("arrow-up-right").Classes("os-lead");
+                float angle = math.degrees(math.atan2(arm.Direction.x, arm.Direction.y)) - yaw - 45f;
+                arrow.style.rotate = new Rotate(new Angle(angle, AngleUnit.Degree));
+                row.Add(arrow);
+                bool any = false;
+                for (int m = 0; m < count; m++)
+                {
+                    NetMovement movement = network.Movements[junction.MovementStart + m];
+                    if (movement.FromArm != a)
+                    {
+                        continue;
+                    }
+
+                    any = true;
+                    SignalMovementEdit edit = MovementEdit(em, node, lanes, junction, movement, at);
+                    int found = current.Movements.FindIndex(e => SameMovement(e, edit));
+                    bool isProtected = found >= 0 && !current.Movements[found].Yield;
+                    bool yields = found >= 0 && current.Movements[found].Yield;
+                    (string icon, string name, float turn) = MovementLook(movement.Type);
+                    Button chip = ControlButton(icon, name, isProtected, true, () =>
+                    {
+                        // Off, then protected, then giving way, then off again.
+                        if (found < 0)
+                        {
+                            current.Movements.Add(edit);
+                        }
+                        else if (!current.Movements[found].Yield && !edit.Crossing)
+                        {
+                            SignalMovementEdit y = current.Movements[found];
+                            y.Yield = true;
+                            current.Movements[found] = y;
+                        }
+                        else
+                        {
+                            current.Movements.RemoveAt(found);
+                        }
+
+                        SendStages(at, plan);
+                    });
+                    chip.EnableInClassList("os-junction-auto", yields);
+                    if (turn != 0f)
+                    {
+                        chip.Q<Icon>().style.rotate = new Rotate(new Angle(turn, AngleUnit.Degree));
+                    }
+
+                    row.Add(chip);
+                }
+
+                if (any)
+                {
+                    m_Body.Add(row);
+                }
+            }
+        }
+
+        /// <summary>The icon and name of a movement in the stage editor, and how far the icon turns.</summary>
+        static (string icon, string name, float turn) MovementLook(TurnType type) => type switch
+        {
+            TurnType.Straight => ("arrow-big-up", Translations.Mark("Straight on: off, green arrow, or green giving way"), 0f),
+            TurnType.Left => ("arrow-up-right", Translations.Mark("Left turn: off, green arrow, or green giving way"), -90f),
+            TurnType.Right => ("arrow-up-right", Translations.Mark("Right turn: off, green arrow, or green giving way"), 0f),
+            TurnType.UTurn => ("undo-2", Translations.Mark("U-turn: off, green arrow, or green giving way"), 0f),
+            _ => ("footprints", Translations.Mark("Pedestrian crossing over this road: off or green"), 0f),
+        };
+
+        /// <summary>
+        /// The stages at the node as edits: the player's as set (empty ones included, so a
+        /// stage just added can be filled), or else the game's in force, to start from.
+        /// </summary>
+        static List<SignalStageEdit> CurrentStages(EntityManager em, Entity node, float3 at, LaneNetworkSingleton lanes, NetJunction junction)
+        {
+            var plan = new List<SignalStageEdit>();
+            if (JunctionEditor.HasStages(em, node))
+            {
+                var stored = new List<Core.Roads.JunctionSignalStage>();
+                var moves = new List<Core.Roads.JunctionStageMovement>();
+                JunctionEditor.GetStages(em, node, stored, moves);
+                foreach (Core.Roads.JunctionSignalStage stage in stored)
+                {
+                    plan.Add(new SignalStageEdit { GreenMs = stage.GreenMs });
+                }
+
+                foreach (Core.Roads.JunctionStageMovement m in moves)
+                {
+                    plan[m.Stage].Movements.Add(new SignalMovementEdit
+                    {
+                        FromTowards = Towards(em, node, at, m.From),
+                        ToTowards = Towards(em, node, at, m.To),
+                        Crossing = m.Crossing,
+                        Yield = m.Yield,
+                    });
+                }
+
+                return plan;
+            }
+
+            int count = math.min(junction.MovementCount, 64);
+            for (int s = 0; s < junction.StageCount; s++)
+            {
+                SignalStage stage = lanes.Network.Stages[junction.StageStart + s];
+                var edit = new SignalStageEdit();
+                for (int m = 0; m < count; m++)
+                {
+                    ulong bit = 1ul << m;
+                    if (((stage.ProtectedMask | stage.YieldMask) & bit) == 0)
+                    {
+                        continue;
+                    }
+
+                    SignalMovementEdit movement = MovementEdit(em, node, lanes, junction, lanes.Network.Movements[junction.MovementStart + m], at);
+                    movement.Yield = (stage.ProtectedMask & bit) == 0;
+                    edit.Movements.Add(movement);
+                }
+
+                plan.Add(edit);
+            }
+
+            return plan;
+        }
+
+        /// <summary>A movement as the command names it: points along the roads it comes from and goes to.</summary>
+        static SignalMovementEdit MovementEdit(EntityManager em, Entity node, LaneNetworkSingleton lanes, NetJunction junction, NetMovement movement, float3 at)
+        {
+            Entity Road(int arm) => lanes.Segments[lanes.Network.Arms[junction.ArmStart + arm].Segment];
+            return new SignalMovementEdit
+            {
+                FromTowards = Towards(em, node, at, Road(movement.FromArm)),
+                ToTowards = Towards(em, node, at, Road(movement.ToArm)),
+                Crossing = movement.Type.IsCrossing(),
+            };
+        }
+
+        /// <summary>A point 20 m along a road from the junction (the command finds the road again from it).</summary>
+        static float3 Towards(EntityManager em, Entity node, float3 at, Entity segment)
+        {
+            if (!em.Exists(segment) || !em.HasComponent<RoadSegment>(segment))
+            {
+                return at;
+            }
+
+            RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+            return at + math.normalizesafe(RoadGeometry.ArmDirection(data.Curve, data.Start == node)) * 20f;
+        }
+
+        static bool SameMovement(SignalMovementEdit a, SignalMovementEdit b) =>
+            a.Crossing == b.Crossing && math.all(a.FromTowards == b.FromTowards) && math.all(a.ToTowards == b.ToTowards);
+
+        static void SendStages(float3 at, List<SignalStageEdit> plan) => CommandQueue.Enqueue(new SetSignalStagesCommand(at, plan));
 
         static void Send(float3 at, JunctionSettings settings) => CommandQueue.Enqueue(new SetJunctionCommand(at, settings));
 

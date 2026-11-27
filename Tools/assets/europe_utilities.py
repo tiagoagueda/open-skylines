@@ -6,7 +6,9 @@
 core.europe-utilities: a model for every utility facility the game builds
 (Core/Utilities/UtilityCatalog.cs), so the network is drawn as real works
 instead of boxes: grid connections, substations and transformer kiosks, a
-solar farm, a waste-to-energy plant and a small hydro plant; water intakes,
+solar farm, a waste-to-energy plant and a small hydro plant, wind turbines on
+land and at sea with their farms' substations (each turbine fills its site
+across only: its rotor's span); water intakes,
 wells, a desalination plant, reservoirs, a water tower and pumping
 stations; wastewater treatment works, lift stations, storm outfalls,
 retention basins and storm pumps.
@@ -41,13 +43,15 @@ VERSION = "1.0.0"
 SCRIPT = "Tools/assets/europe_utilities.py"
 
 
-def works(facility, name, description, size, jobs=0, basement_levels=0, depth_m=2.0, icon=None):
-    """Registers the model of a facility type: size is its square footprint (UtilityCatalog Size)."""
+def works(facility, name, description, size, jobs=0, basement_levels=0, depth_m=2.0, icon=None, rotor=False, parts=None):
+    """Registers the model of a facility type: size is its square footprint (UtilityCatalog Size).
+    A wind turbine (rotor=True) fills its size across only: the rotor's span; parts are its wind-driven nodes."""
     def wrap(fn):
         PACK["assets"].append(dict(
             id=facility.replace(".", "-").replace("_", "-"), facility=facility, name=name, description=description,
             type="utility", zones=[], storeys=1, households=0, jobs=jobs, visitors=0,
             basement_levels=basement_levels, depth_m=depth_m, footing=None, centred=True, icon=icon, size=size,
+            rotor=rotor, parts=parts or [],
             build=lambda m, fn=fn, size=size: fn(m, size / 2)))
         return fn
     return wrap
@@ -280,6 +284,60 @@ def small_hydro(m, h):
 
 
 # ================================================================= water
+
+# Wind farms (issue #43): turbines placed one by one, their substation. The rotor faces +Z with one blade up;
+# the game turns the nacelle and rotor into the wind and spins the rotor by the wind at its hub (WindParts).
+
+def wind_turbine(m, hub, radius, tower_r0, tower_r1, nacelle, offshore):
+    """A three-bladed turbine: tower to the hub, the nacelle (node "nacelle") and the rotor (node "rotor") turning about +Z."""
+    base = 0.0
+    if offshore:
+        m.frustum("concrete_dark", 0.0, 0.0, tower_r0 + 0.6, tower_r0 + 0.6, -8.0, 0.0, seg=16)       # the monopile, into the sea bed
+        m.frustum("yellow_paint", 0.0, 0.0, tower_r0 + 0.6, tower_r0 + 0.6, 0.0, 14.0, seg=16)        # the transition piece
+        m.frustum("steel", 0.0, 0.0, 5.5, 5.5, 14.0, 14.4, seg=16)                                     # its working platform
+        m.box("yellow_paint", tower_r0 + 0.4, tower_r0 + 1.2, 0.0, 14.0, -0.6, 0.6)                    # the boat landing
+        base = 14.4
+    m.frustum("trim_white", 0.0, 0.0, tower_r0, tower_r1, base, hub - nacelle[2] / 2, seg=16)
+    w, h, back, front = nacelle
+    n = m.child("nacelle", (0.0, hub, 0.0))
+    n.box("trim_white", -w / 2, w / 2, -h / 2, h / 2, back, front)
+    r = m.child("rotor", (0.0, hub, front + 1.5))
+    r.ellipsoid("trim_white", 0.0, 0.0, 0.6, 1.8, 1.8, 2.4, seg=12, rings=6)                             # the spinner
+    for k in range(3):
+        a = math.pi / 2 + k * 2 * math.pi / 3
+        d = (math.cos(a), math.sin(a), 0.0)
+        r.tube("trim_white", (d[0] * 1.6, d[1] * 1.6, 0.0), (d[0] * radius, d[1] * radius, 0.0), radius * 0.03, 0.2, seg=6)
+
+
+@works("power.wind_turbine", "Wind turbine", "A 3 MW onshore wind turbine: an 80 m tower on its foundation, the nacelle and a 100 m three-bladed rotor that turns into the wind, with the crane pad at its foot.", 86.8, depth_m=3.5, icon="wind", rotor=True, parts=["rotor:wind", "nacelle:wind"])
+def wind_turbine_onshore(m, h):
+    m.box("gravel", -9.0, 9.0, 0.0, 0.08, -9.0, 9.0)                                                    # the crane pad over the foundation
+    m.cbox("concrete", 0.0, 0.0, 6.0, 6.0, 0.0, 0.4)
+    wind_turbine(m, 80.0, 50.0, 2.2, 1.4, (3.6, 3.8, -6.0, 3.5), False)
+    m.box("door", -0.6, 0.6, 0.4, 2.6, 2.05, 2.2)
+
+
+@works("power.wind_turbine_offshore", "Offshore wind turbine", "An 8 MW offshore wind turbine on a monopile: the yellow transition piece with its boat landing, a 110 m tower and a 164 m rotor that turns into the wind.", 142.2, depth_m=8.0, icon="wind", rotor=True, parts=["rotor:wind", "nacelle:wind"])
+def wind_turbine_offshore(m, h):
+    wind_turbine(m, 110.0, 82.0, 3.2, 2.2, (5.0, 5.0, -9.0, 5.0), True)
+
+
+@works("power.wind_substation", "Wind farm substation", "The service building of a wind farm: the 30 kV switchgear where the array cables come in, a 30/60 kV transformer of 60 MVA, the outgoing gantry and the control and maintenance building, fenced.", 40.0, jobs=1, basement_levels=1, depth_m=4.5, icon="wind")
+def wind_substation(m, h):
+    yard(m, h)
+    gantry(m, -12.0, 12.0, -14.0, 14.0)
+    for x in (-8.0, 0.0, 8.0):
+        breaker(m, x, -7.0)
+    transformer(m, -6.0, 4.0, 1.1)
+    building(m, 9.0, 8.0, 12.0, 14.0, 4.5, wall="concrete_light", rows=[1.2])
+
+
+@works("power.wind_substation_mv", "Small wind farm substation", "The service building of a small wind farm: a 30/15 kV transformer of 20 MVA and the switchgear and control building, fenced.", 25.0, jobs=1, basement_levels=1, depth_m=3.0, icon="wind")
+def wind_substation_mv(m, h):
+    yard(m, h, gate=4.0)
+    transformer(m, -4.5, -2.0, 0.8)
+    building(m, 5.5, 2.0, 7.0, 12.0, 3.8, wall="concrete_light", rows=[1.2])
+
 
 @works("water.bulk_connection", "Bulk water connection", "The meter and valve house where the town takes drinking water from the regional supplier.", 10.0, depth_m=2.5, icon="droplet")
 def bulk_connection(m, h):
@@ -631,13 +689,16 @@ def write_pack(out, listing):
         m = Mesh()
         a["build"](m)
         lo, hi = m.bounds()
-        if abs((hi[0] - lo[0]) - a["size"]) > 0.05 or abs((hi[2] - lo[2]) - a["size"]) > 0.05:
+        if abs((hi[0] - lo[0]) - a["size"]) > 0.05 or (not a["rotor"] and abs((hi[2] - lo[2]) - a["size"]) > 0.05):
             sys.exit(f"{a['id']}: model is {hi[0]-lo[0]:.2f} x {hi[2]-lo[2]:.2f} m, its site is {a['size']} m square")
         folder = os.path.join(assets_dir, a["id"])
         os.makedirs(folder, exist_ok=True)
         write_glb(m, os.path.join(folder, "model.glb"), a["id"])
         with open(os.path.join(folder, "asset.toml"), "w", encoding="utf-8", newline="\n") as f:
             f.write(asset_toml(a, lo, hi, SCRIPT))
+            if a["parts"]:
+                parts = ", ".join(f'"{p}"' for p in a["parts"])
+                f.write(f"\n[animation]\nparts = [{parts}]\n")
         if listing:
             print(f"{a['id']:26} {hi[0]-lo[0]:6.1f} x {hi[2]-lo[2]:6.1f} x {hi[1]-max(0, lo[1]):5.1f} m  {m.triangles():6d} tris")
     write_metas(out)

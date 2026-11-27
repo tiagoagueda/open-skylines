@@ -195,7 +195,10 @@ Not saved: they follow the saved weather.
 
 Four skill levels (no qualification, vocational, degree, expert). Each day
 every vacancy goes to the nearest job seeker of that skill (or one level
-above) whose commute is under 45 minutes; failing that, to an in-commuter
+above) whose commute is under 45 minutes (the better of driving at the
+congestion commuters expect and public transport door to door with its waits
+and changes, issue #179: see [design/TRAFFIC.md](design/TRAFFIC.md) "Expected
+congestion and commute times"); failing that, to an in-commuter
 from a region linked by road or rail. Each month the wage of a level moves by
 up to 3 % with the gap between vacancies and seekers, never below the
 ruleset's minimum wage. Rises reach people already in work; cuts only reach
@@ -324,7 +327,7 @@ within its allocation, or does what its rule says:
 | Department | Its costs | Over its allocation |
 | --- | --- | --- |
 | Roads | `roads`, `roads.*` (road and tunnel upkeep) | **Puts maintenance off**: pays up to its allocation; the rest becomes a backlog, paid first (`backlog:roads`) in a month with room |
-| Transport | `transport.*`, `transit.*` (car parks, depots and stops; the fleet's leasing) | **Cuts its service**: pays up to its allocation, costs in id order; nothing is carried over. `ServiceLevelBp("transport")` is the share of its costs it paid |
+| Transport | `transport.*`, `transit.*` (car parks, depots and stops; the transit fleet's maintenance and insurance) | **Cuts its service**: pays up to its allocation, costs in id order; nothing is carried over. `ServiceLevelBp("transport")` is the share of its costs it paid |
 | Utilities | `utilities.*` (networks, works, bought-in supply) | **Overspends with a warning**: the water and power cannot stop |
 | Services and administration | everything else | **Overspends with a warning** |
 
@@ -346,7 +349,7 @@ economy uses until the real systems plug in through
 | `IHouseholdDirectory`: households (home, persons, cash, income, home value), job seekers, `Credit`/`TryDebit`, `SetEmployment(person, firm, workplace, wage)`, `TakeLeavers` (people who died, retired or moved away; drained daily, their jobs reopen) | People | `NoHouseholds` (empty); `SyntheticHouseholds` for the demo and tests |
 | `IFirmSites`: find a free site by land use, pollution class, floor area and resource; its rent and assessed value; occupy and vacate | Zoning and buildings (`FirmSites`), with the shop units of underground malls (see design/UNDERGROUND.md) | `VirtualSites`: premises on demand, typical rents and values per m², resources only where listed |
 | `IFreightCarrier`: `Dispatch(shipment)`, `CollectDelivered(now, ids)` | Traffic | `DirectFreight`: arrival after the trip time at typical speeds plus 30 minutes of loading |
-| `ITravelTimes`: commute seconds between two points | Traffic, pathfinding | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |
+| `ITravelTimes`: commute seconds between two points | Traffic, pathfinding: `TrafficTravelTimes`, the better of driving at the expected congestion and public transport (issue #179) | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |
 | `IExternalConnections`: links out of the map, with mode, region and capacity | Networks | `RoadExternalConnections` (traffic): every road within 40 m of the map edge leads to the outside world, carrying freight and in-commuters by its class and lanes (`RoadLinkCapacity`, see [design/TRAFFIC.md](design/TRAFFIC.md) "Roads at the map edge"); a full link is passed over for the next one, and what none can take waits for another day |
 | `ISiteServices`: power, water and broadband at a site now | Utilities (`FirmSiteServices`, from each building's `UtilityService` after the last solve; a building off the water mains uses its own well) | `AllServices`: everything everywhere |
 | `IUtilityBilling`: a month's utility bill for a household or a site, with the lines the city collects | Utilities (`UtilityBilling`, from each building's `UtilityService.Meter` after the last solve) | `NoUtilityBills`: nobody is billed |

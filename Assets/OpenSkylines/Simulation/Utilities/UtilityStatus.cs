@@ -115,6 +115,9 @@ namespace OpenSkylines.Simulation.Utilities
 
         public static readonly Dictionary<Entity, FacilityStatus> Facilities = new Dictionary<Entity, FacilityStatus>();
 
+        /// <summary>Wind farms by their substation (issue #43): the turbines its array cables reach and what they give now.</summary>
+        public static readonly Dictionary<Entity, WindFarmSummary> WindFarms = new Dictionary<Entity, WindFarmSummary>();
+
         public static UtilityTotals Power;
         public static UtilityTotals Water;
         public static ChargerTotals Chargers;
@@ -189,6 +192,7 @@ namespace OpenSkylines.Simulation.Utilities
             Lines.Clear();
             Modules.Clear();
             Facilities.Clear();
+            WindFarms.Clear();
             Power = default;
             Water = default;
             Chargers = default;

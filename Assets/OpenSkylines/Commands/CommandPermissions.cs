@@ -52,6 +52,7 @@ namespace OpenSkylines.Commands
             { typeof(BuildRoadGridCommand), Permissions.RoadsBuild },
             { typeof(SetCrossSectionCommand), Permissions.RoadsBuild },
             { typeof(BuildRoundaboutCommand), Permissions.RoadsBuild },
+            { typeof(AddStructureDeckCommand), Permissions.RoadsBuild },
             { typeof(BulldozeRoadCommand), Permissions.RoadsDemolish },
             { typeof(TerraformCommand), Permissions.TerrainShape },
             { typeof(CleanUpContaminationCommand), Permissions.TerrainShape },
@@ -70,6 +71,10 @@ namespace OpenSkylines.Commands
             { typeof(PlaceUndergroundMallCommand), Permissions.BuildingsPlace },
             { typeof(RemoveUndergroundMallCommand), Permissions.BuildingsDemolish },
             // Social housing is a public service (issue #267): taking a building into the stock or giving it back.
+            // Cable cars (issue #196): built and removed as transport facilities, coloured like lines.
+            { typeof(AddCableCarLineCommand), Permissions.TransportFacilities },
+            { typeof(RemoveCableCarLineCommand), Permissions.TransportRemove },
+            { typeof(SetCableCarColourCommand), Permissions.TransportLines },
             { typeof(TakeIntoSocialHousingCommand), Permissions.ServicesBuild },
             { typeof(ReleaseSocialHousingCommand), Permissions.ServicesBuild },
             // Public service buildings name their own (services.build, services.level or
@@ -80,6 +85,7 @@ namespace OpenSkylines.Commands
 
             // Utilities.
             { typeof(PlaceUtilityFacilityCommand), Permissions.UtilitiesBuild },
+            { typeof(BuildSolarPlantCommand), Permissions.UtilitiesBuild },
             { typeof(BuildUtilityLineCommand), Permissions.UtilitiesBuild },
             { typeof(LayRoadUtilityCommand), Permissions.UtilitiesBuild },
             { typeof(RemoveUtilityCommand), Permissions.UtilitiesRemove },
@@ -95,8 +101,12 @@ namespace OpenSkylines.Commands
             { typeof(RemoveBusLineCommand), Permissions.TransportLines },
             { typeof(SetBusLineServiceCommand), Permissions.TransportLines },
             { typeof(SetBusLineTimetableCommand), Permissions.TransportLines },
+            { typeof(SetBusLineMixCommand), Permissions.TransportLines },
             { typeof(SetBusLineStopsCommand), Permissions.TransportLines },
+            { typeof(SetBusLineOutsideCommand), Permissions.TransportLines },
             { typeof(SetTransitFaresCommand), Permissions.TransportLines },
+            { typeof(BuyTransitVehiclesCommand), Permissions.TransportLines },
+            { typeof(SellTransitVehiclesCommand), Permissions.TransportLines },
 
             // Money.
             { typeof(SetTaxRateCommand), Permissions.FinanceTaxes },

@@ -199,6 +199,7 @@ namespace OpenSkylines.Core.Terrain.Import
             if (includeStreets)
             {
                 ImportStreets(bounds, outputFolder, cancel);
+                ImportTransitRoutes(bounds, outputFolder, cancel);
             }
 
             if (includePlots)
@@ -314,7 +315,8 @@ namespace OpenSkylines.Core.Terrain.Import
         /// <see cref="Roads.Osm.OsmStreetNetwork.TileDegrees"/>, each cached on
         /// its own, and stores them on the map in its folder
         /// (<see cref="Roads.Osm.OsmStreetNetwork.FileName"/>), which a new game
-        /// that imports the existing city builds (<c>ImportStreetsCommand</c>).
+        /// that imports the existing city builds (<c>ImportStreetsCommand</c>),
+        /// with the railways of the same squares (issue #206) in the same file.
         /// A square that cannot be downloaded is skipped.
         /// </summary>
         void ImportStreets(double4 bounds, string outputFolder, CancellationToken cancel)
@@ -341,10 +343,56 @@ namespace OpenSkylines.Core.Terrain.Import
                 }
 
                 if (File.Exists(path)) files.Add(path);
+
+                // Its railways (issue #206), cached apart so street caches made before them stay good.
+                string rails = Path.Combine(folder, Roads.Osm.OsmStreetNetwork.RailTileFileName(west, south));
+                if (!File.Exists(rails))
+                {
+                    Status?.Invoke($"Downloading railways from OpenStreetMap ({i + 1} of {tiles.Count})");
+                    try
+                    {
+                        DownloadOverpass(Roads.Osm.OsmStreetNetwork.RailOverpassQuery(west, south, east, north), rails, cancel);
+                    }
+                    catch (IOException e)
+                    {
+                        Status?.Invoke($"Some railways are missing ({e.GetBaseException().Message})");
+                    }
+                }
+
+                if (File.Exists(rails)) files.Add(rails);
             }
 
             int ways = Roads.Osm.OsmStreetNetwork.Merge(files, Path.Combine(outputFolder, Roads.Osm.OsmStreetNetwork.FileName));
             Status?.Invoke($"{ways} streets");
+        }
+
+        /// <summary>
+        /// Downloads the public transport routes that run through the place
+        /// from OpenStreetMap (issue #186, <see cref="Transit.OsmTransitRoutes.OverpassQuery"/>),
+        /// cached under <c>Cache/osm/</c>, and stores them on the map in its
+        /// folder (<see cref="Transit.OsmTransitRoutes.FileName"/>), whose lines
+        /// a new game that imports the existing city opens. Skipped when they
+        /// cannot be downloaded: GTFS feeds in the map's <c>gtfs</c> folder still serve.
+        /// </summary>
+        void ImportTransitRoutes(double4 bounds, string outputFolder, CancellationToken cancel)
+        {
+            string folder = Path.Combine(CacheFolder, "osm");
+            Directory.CreateDirectory(folder);
+            string path = Path.Combine(folder, Transit.OsmTransitRoutes.CacheFileName(bounds.x, bounds.y, bounds.z, bounds.w));
+            if (!File.Exists(path))
+            {
+                Status?.Invoke("Downloading public transport routes from OpenStreetMap");
+                try
+                {
+                    DownloadOverpass(Transit.OsmTransitRoutes.OverpassQuery(bounds.x, bounds.y, bounds.z, bounds.w), path, cancel);
+                }
+                catch (IOException e)
+                {
+                    Status?.Invoke($"No public transport routes ({e.GetBaseException().Message})");
+                }
+            }
+
+            if (File.Exists(path)) File.Copy(path, Path.Combine(outputFolder, Transit.OsmTransitRoutes.FileName), true);
         }
 
         /// <summary>

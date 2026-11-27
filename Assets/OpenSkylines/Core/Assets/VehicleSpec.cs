@@ -108,6 +108,31 @@ namespace OpenSkylines.Core.Assets
         public int MaxUnits = 1;
         /// <summary>Rail only: the track gauge it runs on, millimetres (1435 standard, 1668 Iberian, 1000 metre gauge). 0 for road, water and air.</summary>
         public int GaugeMm;
+        /// <summary>Rail only: driving cabs, 1 (single-ended: turns on a loop) or 2 (double-ended: changes ends at a crossover); 0 when the file does not say, taken as 2.</summary>
+        public int Cabs;
+        /// <summary>Rail only: the other gauge of a variable-gauge train (it changes at a gauge changer), millimetres; 0 for one gauge.</summary>
+        public int SecondGaugeMm;
+        /// <summary>
+        /// Rail only: the electrification systems an electric train takes
+        /// (25 kV 50 Hz, 1.5 kV DC...): one, or several for a multi-system
+        /// train. Empty when the file does not say (any system of its kind).
+        /// </summary>
+        public OpenSkylines.Core.Rail.PowerSystem[] PowerSystems = Array.Empty<OpenSkylines.Core.Rail.PowerSystem>();
+        /// <summary>
+        /// Rail only: the kind of line it is built for, one of <see cref="LineKindWords"/>
+        /// (the line kinds' words); empty when not given. A train with a line
+        /// kind is offered to lines of that kind (TransitVehicleCatalog.Refresh).
+        /// </summary>
+        public string LineKind = string.Empty;
+        /// <summary>Rail only: cars in its usual train (a whole multiple unit or trainset); 0 when it is one car on its own.</summary>
+        public int TrainCars;
+        /// <summary>Rail only: how many of the train's cars are this model, at its ends: 2 for a unit with a cab each end, 1 for a locomotive with its coaches; 0 when not given (2).</summary>
+        public int EndCars;
+        /// <summary>Rail only: the asset id, in the same package, of the cars between the end cars when they differ (a trainset's coaches); empty for all alike.</summary>
+        public string MiddleCar = string.Empty;
+
+        /// <summary>The words <c>line_kind</c> takes, as the line kinds read them.</summary>
+        public static readonly string[] LineKindWords = { "tram", "light_rail", "metro", "commuter", "intercity", "high_speed" };
 
         /// <summary>The standard gauge, 1435 mm: what a rail vehicle runs on unless its file says otherwise.</summary>
         public const int StandardGaugeMm = 1435;
@@ -382,6 +407,42 @@ namespace OpenSkylines.Core.Assets
             s.LoadingMinutes = num(id, vehicle, "loading_min", s.LoadingMinutes);
             s.MaxUnits = (int)num(id, vehicle, "max_units", s.MaxUnits);
             s.GaugeMm = (int)num(id, vehicle, "gauge_mm", s.GaugeMm);
+            s.Cabs = (int)num(id, vehicle, "cabs", s.Cabs);
+            s.SecondGaugeMm = (int)num(id, vehicle, "second_gauge_mm", s.SecondGaugeMm);
+            s.TrainCars = (int)num(id, vehicle, "train_cars", s.TrainCars);
+            s.EndCars = (int)num(id, vehicle, "end_cars", s.EndCars);
+            s.MiddleCar = str(vehicle, "middle_car") ?? s.MiddleCar;
+            string lineKind = str(vehicle, "line_kind");
+            if (lineKind != null)
+            {
+                if (!LineKindWords.Contains(lineKind))
+                {
+                    throw new ModException($"{id}: unknown line_kind '{lineKind}' (expected {string.Join(", ", LineKindWords)})");
+                }
+
+                s.LineKind = lineKind;
+            }
+
+            if (vehicle.TryGetValue("power_systems", out object systems))
+            {
+                if (!(systems is List<object> list))
+                {
+                    throw new ModException($"{id}: \"power_systems\" must be a list, such as [\"25kV 50Hz\", \"1.5kV DC\"]");
+                }
+
+                var parsed = new List<OpenSkylines.Core.Rail.PowerSystem>();
+                foreach (object o in list)
+                {
+                    if (!(o is string text) || !OpenSkylines.Core.Rail.PowerSystem.TryParse(text, out OpenSkylines.Core.Rail.PowerSystem p) || p.IsNone)
+                    {
+                        throw new ModException($"{id}: unknown power system '{o}' in \"power_systems\" (such as \"25kV 50Hz\", \"15kV 16.7Hz\", \"3kV DC\", \"750V DC\")");
+                    }
+
+                    parsed.Add(p);
+                }
+
+                s.PowerSystems = parsed.ToArray();
+            }
 
             s.AccelerationMs2 = num(id, performance, "acceleration_ms2", s.AccelerationMs2);
             s.BrakingMs2 = num(id, performance, "braking_ms2", s.BrakingMs2);
@@ -455,6 +516,13 @@ namespace OpenSkylines.Core.Assets
             w.Set("loading_min", LoadingMinutes);
             w.Set("max_units", MaxUnits);
             if (GaugeMm > 0) w.Set("gauge_mm", GaugeMm);
+            if (Cabs > 0) w.Set("cabs", Cabs);
+            if (SecondGaugeMm > 0) w.Set("second_gauge_mm", SecondGaugeMm);
+            if (PowerSystems.Length > 0) w.Set("power_systems", PowerSystems.Select(p => p.ToString()).ToArray());
+            if (LineKind.Length > 0) w.Set("line_kind", LineKind);
+            if (TrainCars > 0) w.Set("train_cars", TrainCars);
+            if (EndCars > 0) w.Set("end_cars", EndCars);
+            if (MiddleCar.Length > 0) w.Set("middle_car", MiddleCar);
 
             w.Table("vehicle_performance");
             w.Set("acceleration_ms2", AccelerationMs2);

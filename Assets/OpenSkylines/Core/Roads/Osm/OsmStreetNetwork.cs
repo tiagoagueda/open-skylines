@@ -59,7 +59,7 @@ namespace OpenSkylines.Core.Roads.Osm
     /// street keeps its lanes from <see cref="OsmStreetTags"/>. Free of Unity,
     /// so it is tested in plain .NET; <c>ImportStreetsCommand</c> builds it.
     /// </summary>
-    public sealed class OsmStreetNetwork
+    public sealed partial class OsmStreetNetwork
     {
         public const string Attribution = "Streets: (c) OpenStreetMap contributors, ODbL 1.0.";
 
@@ -221,7 +221,7 @@ namespace OpenSkylines.Core.Roads.Osm
         public static OsmStreetNetwork Read(Stream stream, double centreLatitude, double centreLongitude, Vector2 min, Vector2 max,
             bool leftHandTraffic, OsmStreetOptions options = null)
         {
-            var network = new OsmStreetNetwork();
+            var network = new OsmStreetNetwork { m_RailRules = options?.RailRules };
             var ways = new List<Way>();
             var positions = new Dictionary<long, Vector2>();
             using XmlReader xml = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Ignore });
@@ -265,7 +265,7 @@ namespace OpenSkylines.Core.Roads.Osm
                 }
                 else if (xml.NodeType == XmlNodeType.EndElement && xml.Name == "way" && current != null)
                 {
-                    current.Profile = OsmStreetTags.Read(tags, leftHandTraffic, options);
+                    current.Profile = OsmStreetTags.Read(tags, leftHandTraffic, options) ?? RailProfile(tags, options);
                     if (current.Profile != null && current.Nodes.Count >= 2) ways.Add(current);
                     else network.SkippedWays++;
                     current = null;
@@ -320,6 +320,9 @@ namespace OpenSkylines.Core.Roads.Osm
             {
                 foreach (KeyValuePair<long, Vector2> pair in given) positions[pair.Key] = pair.Value;
             }
+
+            // OSM draws each track of a railway as its own way: lay them as one line of several tracks.
+            MergeParallelTracks(ways, positions);
 
             // Keep a metre inside the map: the road editor refuses anything that touches its edge.
             min += Vector2.One;
@@ -455,6 +458,7 @@ namespace OpenSkylines.Core.Roads.Osm
         {
             if (p.Lifted) return 0;
             if (p.Bridge || p.Tunnel) return 1;
+            if (p.Profile.Rail != null) return 2;   // railways with the motorways: streets cross them, not the reverse
             return 2 + p.Profile.Class switch
             {
                 RoadClass.Motorway => 0,

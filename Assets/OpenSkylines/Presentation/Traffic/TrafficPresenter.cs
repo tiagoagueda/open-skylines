@@ -118,9 +118,8 @@ namespace OpenSkylines.Presentation.Traffic
                 }
 
                 sim.GetPose(agent, out float3 position, out float3 direction);
-                // On the ground, follow it; up on a viaduct, the lane's own height.
-                float ground = MapSession.GroundHeight(position.x, position.z);
-                position.y = position.y - ground > RoadEngineering.ViaductFrom * 0.5f ? position.y : ground;
+                // On the ground, follow it; up on a viaduct or down in a tunnel, the lane's own height.
+                position = OnGround(position);
                 var heading = Quaternion.LookRotation(new Vector3(direction.x, 0f, direction.z).normalized + new Vector3(0f, 0f, 1e-4f));
                 if (agent.IsVehicle)
                 {
@@ -242,14 +241,13 @@ namespace OpenSkylines.Presentation.Traffic
                 for (int i = 0; i < line.Runs.Count; i++)
                 {
                     Simulation.Transport.BusService.Run run = line.Runs[i];
-                    if (run.Agent >= 0 || (run.At < 0 && !run.ShortLeg) || run.Lane < 0 || run.Lane >= lanes.Count || sim.Tick >= run.ReadyTick) continue;
+                    if (run.Agent >= 0 || (run.At < 0 && !run.ShortLeg) || run.Lane < 0 || run.Lane >= lanes.Count || sim.Tick >= run.ReadyTick || line.IsAway(run)) continue;
                     Polyline path = lanes[run.Lane].Path;
-                    float d = math.clamp(run.Distance, 0f, path.Length);
-                    float3 front = path.PointAt(d);
-                    float ground = MapSession.GroundHeight(front.x, front.z);
-                    front.y = front.y - ground > RoadEngineering.ViaductFrom * 0.5f ? front.y : ground;
+                    // In its bay in a row of them, or queuing behind for one (#194).
+                    float d = math.clamp(run.Distance - buses.StandBack(line, run), 0f, path.Length);
+                    float3 front = OnGround(path.PointAt(d));
                     // A train waiting at a passing place short of its stop keeps its doors shut.
-                    float doors = run.ShortLeg ? 0f : ModelMotion.DoorOpening(sim.Tick, run.ArrivedTick, run.ReadyTick, SimConstants.TicksPerSecond);
+                    float doors = run.ShortLeg || run.WaitingForBay ? 0f : ModelMotion.DoorOpening(sim.Tick, run.ArrivedTick, run.ReadyTick, SimConstants.TicksPerSecond);
                     sbyte side = DoorSide(sim.Network, line, run, front, path.DirectionAt(d));
                     if (line.Profile.Cars > 1)
                     {
@@ -319,11 +317,18 @@ namespace OpenSkylines.Presentation.Traffic
             return side;
         }
 
-        /// <summary>On the ground, or up on a viaduct at the lane's own height.</summary>
-        static float3 OnGround(float3 p)
+        /// <summary>How far below the ground a lane must run to be drawn at its own height (a tunnel or deep cutting), metres.</summary>
+        public const float BelowGroundFrom = 3f;
+
+        /// <summary>
+        /// On the ground, or at the lane's own height up on a viaduct or down
+        /// in a tunnel (a metro train in its tunnel and at an underground
+        /// station is drawn there, seen in the underground view; #16).
+        /// </summary>
+        public static float3 OnGround(float3 p)
         {
             float ground = MapSession.GroundHeight(p.x, p.z);
-            p.y = p.y - ground > RoadEngineering.ViaductFrom * 0.5f ? p.y : ground;
+            p.y = p.y - ground > RoadEngineering.ViaductFrom * 0.5f || ground - p.y > BelowGroundFrom ? p.y : ground;
             return p;
         }
 

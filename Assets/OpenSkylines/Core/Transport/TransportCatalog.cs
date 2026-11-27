@@ -23,6 +23,8 @@ namespace OpenSkylines.Core.Transport
         RailDepot,
         /// <summary>A station beside railway track, where trains call.</summary>
         RailStation,
+        /// <summary>Where long-distance coaches start, call and lay over: a coach line's depot and a stop of its own (issue #185).</summary>
+        CoachTerminal,
     }
 
     /// <summary>A kind of car park, depot or stop the player places.</summary>
@@ -60,11 +62,20 @@ namespace OpenSkylines.Core.Transport
         public int BusBays;
         public int StopBays;
 
+        /// <summary>Stops: whether the bays are off the carriageway (a lay-by, an interchange), so buses stand out of the traffic lane (see <see cref="StopBerths"/>).</summary>
+        public bool OffStreet;
+
+        /// <summary>Stops: an opportunity charger for battery buses laying over there (a pantograph mast at a terminus, #189), kW; 0 for none. It draws from the power network.</summary>
+        public int ChargerKw;
+
         /// <summary>Trams a tram depot holds.</summary>
         public int TramBays;
 
         /// <summary>Trains a rail depot holds.</summary>
         public int TrainBays;
+
+        /// <summary>Coaches a coach terminal keeps (they lay over in its coach park between runs).</summary>
+        public int CoachBays;
 
         /// <summary>Rail stations: the platform's length beside the track, metres; the longest train its lines may run.</summary>
         public float PlatformMetres;
@@ -72,23 +83,34 @@ namespace OpenSkylines.Core.Transport
         /// <summary>A platform's width (the rail-platform sections), and the gap between it and the station building, metres.</summary>
         public const float PlatformWidth = 6f, PlatformGap = 0.5f;
 
+        /// <summary>
+        /// Rail stations: underground (issue #203), a box dug round tunnelled
+        /// track with its platforms inside, reached by stair heads at street
+        /// level (the model, <see cref="Width"/> and <see cref="Depth"/> are a
+        /// stair head's). See Core/Underground/UndergroundStations.cs.
+        /// </summary>
+        public bool BelowGround;
+
+        /// <summary>A rail station underground (<see cref="BelowGround"/>).</summary>
+        public bool IsUndergroundStation => Kind == TransportFacilityKind.RailStation && BelowGround;
+
         /// <summary>How much further from the track the building stands for its platform.</summary>
         public float PlatformSetBack => PlatformMetres > 0f ? PlatformWidth + PlatformGap : 0f;
 
         /// <summary>People working there.</summary>
         public int Jobs;
 
-        /// <summary>Where a line's vehicles are kept and its runs start: a bus or a tram depot.</summary>
-        public bool IsDepot => Kind == TransportFacilityKind.BusDepot || Kind == TransportFacilityKind.TramDepot || Kind == TransportFacilityKind.RailDepot;
+        /// <summary>Where a line's vehicles are kept and its runs start: a bus, tram or train depot, or a coach terminal.</summary>
+        public bool IsDepot => Kind == TransportFacilityKind.BusDepot || Kind == TransportFacilityKind.TramDepot || Kind == TransportFacilityKind.RailDepot || Kind == TransportFacilityKind.CoachTerminal;
 
-        /// <summary>Where a line's vehicles call: a bus stop (trams too, beside their track) or a rail station.</summary>
-        public bool IsStop => Kind == TransportFacilityKind.BusStop || Kind == TransportFacilityKind.RailStation;
+        /// <summary>Where a line's vehicles call: a bus stop (trams too, beside their track), a rail station or a coach terminal.</summary>
+        public bool IsStop => Kind == TransportFacilityKind.BusStop || Kind == TransportFacilityKind.RailStation || Kind == TransportFacilityKind.CoachTerminal;
 
         /// <summary>Whether it stands on the railway rather than the road: its gate or platform faces railway track.</summary>
         public bool IsRail => Kind == TransportFacilityKind.RailDepot || Kind == TransportFacilityKind.RailStation;
 
-        /// <summary>Vehicles of lines it holds: buses (and trolleybuses), trams or trains.</summary>
-        public int LineBays => BusBays + TramBays + TrainBays;
+        /// <summary>Vehicles of lines it holds: buses (and trolleybuses), trams, trains or coaches.</summary>
+        public int LineBays => BusBays + TramBays + TrainBays + CoachBays;
 
         public bool IsParking => Kind == TransportFacilityKind.SurfaceParking || Kind == TransportFacilityKind.ParkingGarage || Kind == TransportFacilityKind.UndergroundParking;
         public bool IsUnderground => Kind == TransportFacilityKind.UndergroundParking;
@@ -154,6 +176,21 @@ namespace OpenSkylines.Core.Transport
             },
             new TransportFacilityType
             {
+                Id = "bus.layby", CostKey = "bus_layby", Name = Translations.Mark("Bus stop with a shelter in a lay-by"), Kind = TransportFacilityKind.BusStop,
+                AssetId = StarterPack + "/bus-shelter", Width = 4.2f, Depth = 1.65f, StopBays = 1, OffStreet = true,
+            },
+            new TransportFacilityType
+            {
+                Id = "bus.interchange", CostKey = "bus_interchange", Name = Translations.Mark("Bus interchange, 3 bays"), Kind = TransportFacilityKind.BusStop,
+                AssetId = TransitPack + "/bus-interchange", Width = 42f, Depth = 4.5f, StopBays = 3, OffStreet = true,
+            },
+            new TransportFacilityType
+            {
+                Id = "bus.charger", CostKey = "bus_charger", Name = Translations.Mark("Bus terminus with a fast charger"), Kind = TransportFacilityKind.BusStop,
+                AssetId = StarterPack + "/bus-shelter", Width = 4.2f, Depth = 1.65f, StopBays = 1, OffStreet = true, ChargerKw = 450,
+            },
+            new TransportFacilityType
+            {
                 Id = "tram.depot", CostKey = "tram_depot", Name = Translations.Mark("Tram depot, 12 trams"), Kind = TransportFacilityKind.TramDepot,
                 AssetId = StarterPack + "/tram-depot", Width = 44.06f, Depth = 76f, TramBays = 12, Jobs = 90,
             },
@@ -166,6 +203,16 @@ namespace OpenSkylines.Core.Transport
             {
                 Id = "rail.station.main", CostKey = "rail_station_main", Name = Translations.Mark("Main rail station, 240 m platform"), Kind = TransportFacilityKind.RailStation,
                 AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 240f,
+            },
+            new TransportFacilityType
+            {
+                Id = "rail.station.underground", CostKey = "rail_station_underground", Name = Translations.Mark("Underground station, 120 m platforms"), Kind = TransportFacilityKind.RailStation,
+                AssetId = TransitPack + "/metro-entrance", Width = 4.17f, Depth = 9f, PlatformMetres = 120f, BelowGround = true,
+            },
+            new TransportFacilityType
+            {
+                Id = "coach.terminal", CostKey = "coach_terminal", Name = Translations.Mark("Coach terminal, 3 bays, 12 coaches"), Kind = TransportFacilityKind.CoachTerminal,
+                AssetId = TransitPack + "/bus-interchange", Width = 42f, Depth = 4.5f, StopBays = 3, CoachBays = 12, OffStreet = true,
             },
             new TransportFacilityType
             {

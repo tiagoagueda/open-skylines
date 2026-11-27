@@ -43,7 +43,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Whether an agent was an emergency vehicle near a junction at the start of this tick.</summary>
         public bool IsEmergencyNow(int agent) => m_EmergencyNow.Count > 0 && m_EmergencyNow.Contains(agent);
 
-        /// <summary>What a signalled junction shows now: its plan, or a pre-emption.</summary>
+        /// <summary>What a signalled junction shows now: its plan (fixed time, actuated or adaptive), or a pre-emption, which overrides any plan.</summary>
         public (int stage, SignalPhase phase, int ticksLeft) SignalState(int junction)
         {
             if (m_Preemption.Count > 0 && m_Preemption.TryState(junction, Tick, out int stage, out SignalPhase phase, out int ticksLeft))
@@ -51,7 +51,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return (stage, phase, ticksLeft);
             }
 
-            return m_Network.Intersections[junction].Signals.StateAt(Tick);
+            return PlanState(junction); // fixed time, or actuated or adaptive control (TrafficSim.Signals.cs)
         }
 
         /// <summary>
@@ -189,7 +189,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return; // a movement the plan never lets go
             }
 
-            (int planStage, SignalPhase planPhase, int ticksLeft) = plan.StateAt(Tick);
+            (int planStage, SignalPhase planPhase, int ticksLeft) = PlanState(junction);
             m_Preemption.Call(junction, stage, Tick, planStage, planPhase, ticksLeft, plan.AmberTicks, plan.AllRedTicks);
         }
 

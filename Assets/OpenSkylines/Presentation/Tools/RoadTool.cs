@@ -69,6 +69,16 @@ namespace OpenSkylines.Presentation.Tools
             PickChanged?.Invoke();
         }
 
+        /// <summary>
+        /// True while the upgrade tool's next click takes a built road's lanes into
+        /// <see cref="Section"/> instead of rebuilding the road (the lane editor's
+        /// pick button; Ctrl+click does the same). Cleared by the pick.
+        /// </summary>
+        public static bool PickingLanes { get; set; }
+
+        /// <summary>Raised when a built road's lanes were taken into <see cref="Section"/>.</summary>
+        public static event System.Action LanesPicked;
+
         const float PreviewY = 0.8f;
 
         static CrossSection s_Section;
@@ -210,6 +220,8 @@ namespace OpenSkylines.Presentation.Tools
             Dig = null;
             Picked = default;
             PickChanged = null;
+            PickingLanes = false;
+            LanesPicked = null;
         }
 
         Mode m_Mode = Mode.None;
@@ -273,6 +285,11 @@ namespace OpenSkylines.Presentation.Tools
         {
             m_Mode = mode;
             m_PointCount = 0;
+            if (mode != Mode.Upgrade)
+            {
+                PickingLanes = false;
+            }
+
             if (mode != Mode.Junction && Picked.Has)
             {
                 ClearPick();
@@ -436,7 +453,17 @@ namespace OpenSkylines.Presentation.Tools
                 m_HoverSegment = RoadNetworkEditor.FindSegment(em, ground, RoadSpec.HalfWidth, out _);
                 if (mouse.leftButton.wasPressedThisFrame && m_HoverSegment != Entity.Null)
                 {
-                    CommandQueue.Enqueue(new SetCrossSectionCommand(ground, Section));
+                    if (PickingLanes || keyboard.ctrlKey.isPressed)
+                    {
+                        // Ctrl+click (or the lane editor's pick button): take the road's lanes to edit, change nothing.
+                        Section = SegmentCrossSection.Read(em, m_HoverSegment);
+                        PickingLanes = false;
+                        LanesPicked?.Invoke();
+                    }
+                    else
+                    {
+                        CommandQueue.Enqueue(new SetCrossSectionCommand(ground, Section));
+                    }
                 }
 
                 return;
@@ -738,7 +765,9 @@ namespace OpenSkylines.Presentation.Tools
                 case Mode.Roundabout:
                     return RoundaboutLine();
                 case Mode.Upgrade:
-                    return Translations.T("Click a road to rebuild it as the road chosen in the roads menu, with its supplements.");
+                    return PickingLanes
+                        ? Translations.T("Click a road to take its lanes into the lane editor. Esc to stop.")
+                        : Translations.T("Click a road to rebuild it as the road chosen in the roads menu, with its supplements. Ctrl+click takes a road's lanes to edit.");
                 case Mode.Junction:
                     return Picked.Has
                         ? Translations.T("Choose lights, signs and crossings in the junction panel. Esc to pick another.")
@@ -946,6 +975,11 @@ namespace OpenSkylines.Presentation.Tools
                 }
             }
 
+            if (plan.Ramp)
+            {
+                line += " " + Translations.T("A ramp off a road in the air: elevated where high.");
+            }
+
             if (plan.GradeSeparations > 0)
             {
                 line += " " + Translations.T("Passes over or under {0} roads.", plan.GradeSeparations);
@@ -993,9 +1027,12 @@ namespace OpenSkylines.Presentation.Tools
         static string Problem(RoadPlan plan) => plan.Issue switch
         {
             RoadPlan.Problem.TooSteep => Translations.T("Too steep: {0}, the limit for this road is {1}.",
-                DisplayUnits.Permille((int)math.round(plan.Grade * 1000f)), DisplayUnits.Permille((int)math.round(plan.MaxGrade * 1000f))),
+                DisplayUnits.Permille((int)math.round(plan.Grade * 1000f)), DisplayUnits.Permille((int)math.round(plan.MaxGrade * 1000f)))
+                + (plan.LeastLength > 0f ? " " + Translations.T("It needs to be at least {0} long.", DisplayUnits.Length(plan.LeastLength)) : ""),
             RoadPlan.Problem.Water => Translations.T("Cannot run through water here."),
-            RoadPlan.Problem.CrossingHeight => Translations.T("Crosses a road at a height where it can neither join nor clear it."),
+            RoadPlan.Problem.CrossingHeight => plan.ClearanceShort > 0f
+                ? Translations.T("Passes too close under a bridge: {0} short of clearance. Lower the road, or raise it to join.", DisplayUnits.Height(plan.ClearanceShort))
+                : Translations.T("Crosses a road at a height where it can neither join nor clear it."),
             RoadPlan.Problem.LevelCrossing => Translations.T("High-speed lines, metros and third-rail lines cannot cross a street on the level: take one over or under the other."),
             RoadPlan.Problem.TooTightCurve => plan.Railway
                 ? Translations.T("Too tight a curve for this railway: {0} radius, the least is {1}.",

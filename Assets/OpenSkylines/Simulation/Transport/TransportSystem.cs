@@ -40,6 +40,30 @@ namespace OpenSkylines.Simulation.Transport
         public ParkingTraffic Parking { get; } = new ParkingTraffic();
         public BusService Buses { get; } = new BusService();
 
+        /// <summary>Every operator's transit vehicles (saved with <see cref="TransportSaveSection"/>); see docs/TRANSIT.md "Fleet".</summary>
+        public TransitFleet Fleet { get; } = new TransitFleet();
+
+        /// <summary>The next reconcile gives lines their vehicles free: a game saved before fleets, whose vehicles are handed over.</summary>
+        bool m_HandOver;
+
+        /// <summary>The fleet changed so that a line runs a different number of vehicles: rebuild the runs on the next update.</summary>
+        bool m_FleetDirty;
+
+        /// <summary>A saved fleet was just read: the reconcile that rebuilds the loaded lines gives out what there is and buys nothing.</summary>
+        bool m_JustLoaded;
+
+        readonly List<FleetDemand> m_Demands = new List<FleetDemand>();
+        readonly List<(int vehicle, long metres)> m_Odometer = new List<(int, long)>();
+        readonly List<FleetEvent> m_FleetEvents = new List<FleetEvent>();
+
+        /// <summary>Budget lines: vehicles bought, sold, and repaired after breakdowns.</summary>
+        public const string VehiclePurchaseLine = "transit:vehicles";
+        public const string VehicleSalesLine = "transit:vehicle_sales";
+        public const string VehicleRepairLine = "transit:repairs";
+
+        /// <summary>Below this share of the transport department's costs paid, vehicles are not maintained and wear three times as fast.</summary>
+        public const int MaintainedBp = 9_000;
+
         /// <summary>Budget line of the running costs.</summary>
         public const string UpkeepId = "transport.facilities";
 
@@ -56,7 +80,7 @@ namespace OpenSkylines.Simulation.Transport
             uint version = TransportEditor.Version(EntityManager);
             TransportRules rules = TransportRules.Current;
             uint buildings = BuildingPlacement.Version(EntityManager);
-            if (sim != m_Sim || version != m_Version || rules != m_Rules || TransitVehicleCatalog.Types != m_Types)
+            if (sim != m_Sim || version != m_Version || rules != m_Rules || TransitVehicleCatalog.Types != m_Types || m_FleetDirty)
             {
                 m_Types = TransitVehicleCatalog.Types;
                 Rebuild(sim, tick, rules);
@@ -78,6 +102,7 @@ namespace OpenSkylines.Simulation.Transport
             Buses.TimeScale = TransitSampling.Factor(clock.CalendarMsPerTick, 1);
             KeepTraction();
             Buses.Update(tick, clock.CalendarMs);
+            KeepFleet(clock);
             NotifyCuts(clock.CalendarMs);
             KeepUpkeep();
             PayTransit();
@@ -169,6 +194,7 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             var lines = new List<BusLineInput>();
+            List<(long id, float x, float z)> edgeEnds = null, railEnds = null;
             foreach ((Entity e, BusLine line) in TransportEditor.Lines(em))
             {
                 if (!em.Exists(line.Depot) || !em.HasComponent<TransportFacility>(line.Depot))
@@ -193,6 +219,7 @@ namespace OpenSkylines.Simulation.Transport
                     Operator = line.OperatorId,
                     Depot = (keys.TryGetValue(line.Depot, out long dk) ? dk : 0, depot.Entrance(depotType)),
                     Buses = line.Buses,
+                    Mix = em.HasBuffer<BusLineVehicleMix>(e) ? BusLineVehicleMix.ToShares(em.GetBuffer<BusLineVehicleMix>(e, true)) : null,
                 };
                 foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true))
                 {
@@ -202,7 +229,56 @@ namespace OpenSkylines.Simulation.Transport
                     }
                 }
 
+                if (line.LeavesMap)
+                {
+                    // Out by the road (coaches) or railway (trains, #211) end at the map edge nearest where the
+                    // player chose; with that way out gone, the line is suspended until one leaves there again.
+                    bool byRail = OutsideLinks.ByRail(line.Mode);
+                    List<(long id, float x, float z)> ends = byRail ? (railEnds ??= TransportEditor.MapEdgeEndsFor(em, line.Mode)) : (edgeEnds ??= TransportEditor.MapEdgeRoadEnds(em));
+                    float2? edge = TransportEditor.NearestMapEdge(ends, line.OutsideAt);
+                    input.Outside = (CoachLinks.EdgeKey(line.Number), edge ?? line.OutsideAt);
+                    input.OutsideKm = line.OutsideKm;
+                    input.OutsideGone = !edge.HasValue;
+                }
+
                 lines.Add(input);
+            }
+
+            m_FleetDirty = false;
+            m_Demands.Clear();
+            foreach (BusLineInput input in lines) m_Demands.Add(new FleetDemand(input.Number, input.VehicleType, input.Operator, input.Buses, input.Mix));
+            Dictionary<int, List<int>> service = ReconcileFleet(Today());
+            foreach (BusLineInput input in lines)
+            {
+                if (service.TryGetValue(input.Number, out List<int> ids) && ids != null)
+                {
+                    input.Buses = ids.Count;
+                    input.Vehicles.AddRange(ids);
+                    TypesOf(ids, input.VehicleTypes);
+                }
+            }
+
+            // Each stop's bays (#194), by its key.
+            var berths = new Dictionary<long, StopBerths>();
+            foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
+            {
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                if (type != null && type.Kind == TransportFacilityKind.BusStop && keys.TryGetValue(e, out long key))
+                {
+                    berths[key] = StopBerths.Of(type);
+                }
+            }
+
+            Buses.SetBerths(berths);
+            FindChargers(keys);
+            // The stair heads of underground stations, for the walk down to their platforms (issue #203).
+            Buses.StopAccess.Clear();
+            foreach ((Entity e, TransportFacility _) in TransportEditor.Facilities(em))
+            {
+                if (em.HasComponent<Underground.UndergroundStation>(e) && keys.TryGetValue(e, out long stationKey))
+                {
+                    Buses.StopAccess[stationKey] = Underground.UndergroundStationEditor.Access(em, e);
+                }
             }
 
             Buses.Rebuild(sim, lines, tick);
@@ -233,10 +309,11 @@ namespace OpenSkylines.Simulation.Transport
                 var stops = new List<long>();
                 foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true)) stops.Add(keys.TryGetValue(s.Stop, out long k) ? k : 0);
                 long depotKey = keys.TryGetValue(line.Depot, out long dk) ? dk : 0;
-                string Name(long key) => key == depotKey ? Translations.T("the depot") : Translations.T("stop {0}", stops.IndexOf(key) + 1);
+                string Name(long key) => key == depotKey ? Translations.T("the depot") : CoachLinks.IsEdgeKey(key) ? Translations.T("the edge of the map") : Translations.T("stop {0}", stops.IndexOf(key) + 1);
                 (long from, long to) = running.CutLeg.Value;
                 TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleTypeId);
-                string vehicles = type == null ? Translations.T("buses") : TrainRoutes.KindOf(type.Mode) != null ? Translations.T("trains") : type.Mode == TransitMode.Tram ? Translations.T("trams") : Translations.T("buses");
+                string vehicles = type == null ? Translations.T("buses") : TrainRoutes.KindOf(type.Mode) != null ? Translations.T("trains") : type.Mode == TransitMode.Tram ? Translations.T("trams") :
+                    type.Mode == TransitMode.Coach ? Translations.T("coaches") : Translations.T("buses");
                 running.CutReason = Translations.T("Suspended: its {0} cannot get from {1} to {2}.", vehicles, Name(from), Name(to));
                 cutNow.Add(line.Number);
                 if (!m_Cut.Contains(line.Number)) m_NewlyCut.Add((line.Number, running.CutReason));
@@ -274,8 +351,9 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>
         /// Tells the utility system what each tram and trolleybus depot draws
-        /// for its lines' wires (every few seconds), and the lines whether their
-        /// depot's feed has power.
+        /// for its lines' wires (every few seconds), and each battery bus depot
+        /// and terminus charger what its plugs draw (#189); and the lines whether
+        /// their depot's feed has power.
         /// </summary>
         void KeepTraction()
         {
@@ -289,6 +367,14 @@ namespace OpenSkylines.Simulation.Transport
                 foreach ((Entity _, BusLine line) in TransportEditor.Lines(em))
                 {
                     TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleTypeId);
+                    if (em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot) && LineHasBatteries(line.Number, type))
+                    {
+                        // Battery buses: the depot's plugs (#189).
+                        long plugs = DepotChargingWatts(line.Number);
+                        float3 depotAt = em.GetComponentData<TransportFacility>(line.Depot).Position;
+                        m_Traction[line.Depot] = m_Traction.TryGetValue(line.Depot, out (float3 at, long watts) bd) ? (depotAt, bd.watts + plugs) : (depotAt, plugs);
+                    }
+
                     if (type == null || !type.UsesWire || !em.Exists(line.Depot) || !em.HasComponent<TransportFacility>(line.Depot))
                     {
                         continue;
@@ -307,6 +393,7 @@ namespace OpenSkylines.Simulation.Transport
                     m_Traction[line.Depot] = m_Traction.TryGetValue(line.Depot, out (float3 at, long watts) d) ? (at, d.watts + watts) : (at, watts);
                 }
 
+                AddChargerLoads(em);
                 var loads = new List<(Entity, float3, long)>();
                 foreach (KeyValuePair<Entity, (float3 at, long watts)> kv in m_Traction)
                 {
@@ -338,7 +425,7 @@ namespace OpenSkylines.Simulation.Transport
         readonly List<(string line, long cents)> m_Income = new List<(string, long)>();
         readonly List<(string line, long cents)> m_Costs = new List<(string, long)>();
 
-        /// <summary>Budget line of the buses' fixed yearly costs (leasing, insurance), paid monthly.</summary>
+        /// <summary>Budget line of the city's own transit vehicles' fixed yearly costs (maintenance growing with age, insurance), paid monthly.</summary>
         public const string FleetId = "transit.fleet";
 
         // Fares in, running costs and concession payments out, as the buses earn and spend them.
@@ -364,22 +451,281 @@ namespace OpenSkylines.Simulation.Transport
             }
         }
 
-        /// <summary>Fixed yearly costs a month of every bus the municipality's own company runs, cents.</summary>
+        /// <summary>
+        /// The fixed costs a month of every vehicle the municipality's own company
+        /// owns, in service, spare or idle: yearly maintenance growing with its age,
+        /// and insurance, cents. (Vehicles are bought outright, so no leasing.)
+        /// </summary>
         long FleetMonthlyCents()
         {
+            long day = Today();
             long total = 0;
-            foreach ((Entity _, BusLine line) in TransportEditor.Lines(EntityManager))
+            foreach (FleetVehicle v in Fleet.Vehicles)
             {
-                TransitOperator op = TransitRules.Current.Operator(line.OperatorId);
-                TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleTypeId);
-                if (op != null && op.Kind == OperatorKind.Municipal && type != null)
+                if (PaidByCity(v.OperatorId))
                 {
-                    int fleet = line.Buses + ServicePlan.Spares(line.Buses);
-                    total += type.CostPerYearCents * fleet / 12;
+                    total += FleetEconomics.YearlyFixedCents(v, day);
                 }
             }
 
-            return total;
+            return total / 12;
+        }
+
+        /// <summary>Whether the municipality pays for (and is paid for) an operator's vehicles: its own company's.</summary>
+        public static bool PaidByCity(string operatorId) => TransitRules.Current.Operator(operatorId)?.Kind == OperatorKind.Municipal;
+
+        long Today()
+        {
+            using EntityQuery query = EntityManager.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out SimClock clock) ? Core.Calendar.GameCalendar.DayNumber(clock.CalendarMs) : 0;
+        }
+
+        long TodayMs()
+        {
+            using EntityQuery query = EntityManager.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+        }
+
+        /// <summary>
+        /// Gives the lines (<see cref="m_Demands"/>) their vehicles, buying what
+        /// they lack: the municipality pays for its own company's, when the
+        /// calendar offers the type and the city can afford it; other operators
+        /// buy their own. Free in the scenario editor and when handing over a
+        /// game saved before fleets.
+        /// </summary>
+        Dictionary<int, List<int>> ReconcileFleet(long day)
+        {
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            bool free = m_HandOver || GameSession.IsScenarioEditor;
+            bool noBuying = m_JustLoaded;
+            m_JustLoaded = false;
+            long calendarMs = TodayMs();
+            Dictionary<int, List<int>> service = Fleet.Reconcile(m_Demands, day, (type, op) =>
+            {
+                if (noBuying)
+                {
+                    // Lines rebuilt on a loaded game: what was short stays short until the next daily step, as it would have without the save.
+                    return false;
+                }
+
+                if (free)
+                {
+                    return true;
+                }
+
+                if (!TransitVehicleCatalog.Offered(type, calendarMs))
+                {
+                    return false; // Out of production: the line runs what it has.
+                }
+
+                if (budget == null || !PaidByCity(op))
+                {
+                    return true;
+                }
+
+                if (!budget.CanAfford(type.PurchaseCents))
+                {
+                    return false;
+                }
+
+                budget.Pay(VehiclePurchaseLine, type.PurchaseCents);
+                return true;
+            });
+            m_HandOver = false;
+            m_Upkeep = -1;
+            return service;
+        }
+
+        /// <summary>
+        /// Each tick: credits the vehicles with the distance they ran (a battery
+        /// bus spends its charge) and charges battery buses at their depots and
+        /// termini (<see cref="KeepBatteries"/>, #189). Once a
+        /// calendar day: steps the fleet (wear, breakdowns, repairs), pays the
+        /// repairs of the city's own vehicles, and gives the lines spares for
+        /// vehicles that broke down (or back the repaired ones); a line that
+        /// must run fewer, or can run more again, has its runs rebuilt.
+        /// </summary>
+        void KeepFleet(SimClock clock)
+        {
+            m_Odometer.Clear();
+            Buses.TakeOdometer(m_Odometer);
+            int climate = ClimatePermille();
+            foreach ((int vehicle, long metres) in m_Odometer)
+            {
+                Fleet.AddMetres(vehicle, metres, climate);
+            }
+
+            long day = Core.Calendar.GameCalendar.DayNumber(clock.CalendarMs);
+            bool batteries = KeepBatteries(clock.CalendarMs);
+            if (day == Fleet.LastDay)
+            {
+                // A battery bus taken off the road to charge, or back: its line takes a spare, or it back.
+                if (batteries) Reassign(day);
+                return;
+            }
+
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            bool maintained = (budget?.ServiceLevelBp(Departments.Transport) ?? EconomyMath.BasisPoints) >= MaintainedBp;
+            m_FleetEvents.Clear();
+            bool changed = Fleet.Step(day, clock.WorldSeed, maintained, m_FleetEvents);
+            foreach (FleetEvent e in m_FleetEvents)
+            {
+                if (e.Kind == FleetEventKind.BrokeDown && e.Cents > 0 && budget != null && PaidByCity(e.OperatorId))
+                {
+                    budget.Pay(VehicleRepairLine, e.Cents);
+                }
+            }
+
+            // Older vehicles cost more to maintain: the monthly line follows their ages.
+            m_Upkeep = -1;
+            if (changed || batteries || Fleet.Short.Count > 0)
+            {
+                Reassign(day);
+            }
+        }
+
+        /// <summary>Lines take spares (or buy what they lack) without a rebuild while each runs as many vehicles as before.</summary>
+        void Reassign(long day)
+        {
+            Dictionary<int, List<int>> service = ReconcileFleet(day);
+            foreach (KeyValuePair<int, List<int>> kv in service)
+            {
+                BusService.Line line = Buses.LineByNumber(kv.Key);
+                if (line == null || kv.Value == null)
+                {
+                    continue;
+                }
+
+                if (kv.Value.Count != line.Runs.Count)
+                {
+                    m_FleetDirty = true;
+                }
+                else
+                {
+                    var types = new List<string>(kv.Value.Count);
+                    TypesOf(kv.Value, types);
+                    Buses.SetVehicles(kv.Key, kv.Value, types);
+                }
+            }
+        }
+
+        /// <summary>The type of each fleet vehicle, in order (a mixed fleet's runs each take their vehicle's, #190).</summary>
+        void TypesOf(List<int> vehicles, List<string> into)
+        {
+            foreach (int id in vehicles) into.Add(Fleet.Find(id)?.TypeId);
+        }
+
+        /// <summary>
+        /// Sells fleet vehicles: the municipality is paid what its own are worth
+        /// (their price down their depreciation curve). A line that loses one
+        /// buys a new one in its place, so selling an old in-service vehicle
+        /// replaces it. Returns the vehicles sold and what they fetched.
+        /// </summary>
+        public (int sold, long cents) SellVehicles(IEnumerable<int> ids)
+        {
+            long day = Today();
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            int sold = 0;
+            long total = 0;
+            foreach (int id in new SortedSet<int>(ids))
+            {
+                FleetVehicle v = Fleet.Find(id);
+                if (v == null)
+                {
+                    continue;
+                }
+
+                bool city = PaidByCity(v.OperatorId);
+                long value = Fleet.Sell(id, day);
+                sold++;
+                if (city)
+                {
+                    total += value;
+                    budget?.Receive(VehicleSalesLine, value);
+                }
+            }
+
+            if (sold > 0)
+            {
+                m_FleetDirty = true;
+                m_Upkeep = -1;
+            }
+
+            return (sold, total);
+        }
+
+        /// <summary>
+        /// Buys vehicles of a type for an operator's fleet, idle until a line of
+        /// that type takes them. Refused (with the reason) when the calendar
+        /// does not offer the type or the city cannot afford them.
+        /// </summary>
+        public string BuyVehicles(string typeId, string operatorId, int count)
+        {
+            TransitVehicleType type = TransitVehicleCatalog.Type(typeId);
+            if (type == null)
+            {
+                return Translations.Mark("There is no such vehicle.");
+            }
+
+            operatorId ??= TransitOperator.MunicipalId;
+            if (TransitRules.Current.Operator(operatorId) == null)
+            {
+                return Translations.Mark("There is no such operator.");
+            }
+
+            if (count <= 0 || count > 100)
+            {
+                return Translations.Mark("Buy from 1 to 100 vehicles at a time.");
+            }
+
+            if (!GameSession.IsScenarioEditor && !TransitVehicleCatalog.Offered(type, TodayMs()))
+            {
+                return Translations.Mark("That vehicle is not on sale now.");
+            }
+
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            bool pays = budget != null && PaidByCity(operatorId) && !GameSession.IsScenarioEditor;
+            if (pays && !budget.CanAfford(type.PurchaseCents * count))
+            {
+                return Translations.Mark("The city cannot afford it.");
+            }
+
+            long day = Today();
+            for (int i = 0; i < count; i++)
+            {
+                Fleet.Buy(type, operatorId, day);
+            }
+
+            if (pays)
+            {
+                budget.Pay(VehiclePurchaseLine, type.PurchaseCents * count);
+            }
+
+            m_FleetDirty = true;
+            m_Upkeep = -1;
+            return null;
+        }
+
+        /// <summary>For saves (<see cref="TransportSaveSection"/>): the fleet.</summary>
+        internal void WriteFleet(System.IO.BinaryWriter w) => Fleet.Write(w);
+
+        /// <summary>A loaded game's fleet; with none (saved before fleets), its lines' vehicles are handed over free on the next rebuild.</summary>
+        internal void ReadFleet(System.IO.BinaryReader r, int format = TransitFleet.Format)
+        {
+            if (r == null)
+            {
+                Fleet.Clear();
+                m_HandOver = true;
+            }
+            else
+            {
+                Fleet.Read(r, format);
+                m_HandOver = false;
+                m_JustLoaded = true;
+            }
+
+            m_FleetDirty = true;
+            m_Upkeep = -1;
         }
 
         // The economy is replaced on every new game, so check the budget each tick (a reference compare).
@@ -400,7 +746,7 @@ namespace OpenSkylines.Simulation.Transport
             m_Budget = budget;
             m_Upkeep = TransportEditor.MonthlyUpkeepCents(EntityManager);
             budget.SetRecurring(UpkeepId, Translations.Mark("Car parks, bus depots and stops"), m_Upkeep);
-            budget.SetRecurring(FleetId, Translations.Mark("Buses: leasing and insurance"), FleetMonthlyCents());
+            budget.SetRecurring(FleetId, Translations.Mark("Transit vehicles: maintenance and insurance"), FleetMonthlyCents());
         }
 
         /// <summary>

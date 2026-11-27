@@ -613,33 +613,72 @@ namespace OpenSkylines.Simulation.Traffic
     }
 
     /// <summary>
-    /// Commute times for the economy, from the traffic network: walk to the
-    /// nearest driving lane, drive the quickest route, walk from the lane to the
-    /// door. Without a network, an estimate from the straight-line distance.
-    /// Free-flow times for now; congestion comes with live route costs.
+    /// Commute times for the economy and mode choice (issue #179), door to door:
+    /// <see cref="DriveSeconds"/> walks to the nearest driving lane, drives the
+    /// quickest route at the congestion commuters expect
+    /// (<see cref="TrafficSim.CommuteCongestion"/>) and walks from the lane to the
+    /// door; <see cref="CommuteSeconds"/> is the better of that and public transport
+    /// with its waits and changes (<see cref="TransitSeconds"/>, from the route
+    /// graph). Without a network, the drive is an estimate from the straight line.
+    ///
+    /// Drives are cached per pair of (lane, 25 m stretch of it) and routed from the
+    /// stretches' middles, so a cached time depends only on where the ends are and
+    /// on the saved state (the expected congestion, the water, snow and junction
+    /// controls), never on which query came first: a loaded game gets the same
+    /// times. The cache empties when any of those changes or grows too big.
     /// </summary>
     public sealed class TrafficTravelTimes : ITravelTimes
     {
         const float WalkSpeed = 1.4f;
         const float AccessMetres = 1000f;
 
+        /// <summary>Metres of lane a cached drive stands for (it starts and ends in their middle).</summary>
+        public const float StretchMetres = 25f;
+
+        /// <summary>Cached drives kept at most; past it the cache starts again.</summary>
+        public const int MaxCached = 200_000;
+
         readonly Func<TrafficSim> m_Sim;
-        readonly Dictionary<(int, int), float> m_Cache = new();
+        readonly Dictionary<(int, int, int, int), float> m_Cache = new();
         TrafficSim m_Bound;
         LaneLocator m_Locator;
+        Pathfinder m_Commute;
+        (uint congestion, uint water, uint snow, uint control) m_Stamp;
 
         public TrafficTravelTimes(Func<TrafficSim> sim)
         {
             m_Sim = sim;
         }
 
-        public int CommuteSeconds(MapPoint from, MapPoint to)
+        /// <summary>
+        /// Door-to-door seconds by public transport (walks, waits at the morning
+        /// peak's headways, rides and changes), or -1 when there is none; set by
+        /// the public transport demand (TransitDemandSystem.CommuteTransitSeconds).
+        /// </summary>
+        public Func<MapPoint, MapPoint, int> TransitSeconds { get; set; }
+
+        /// <summary>Drives routed so far (for tests and profiling).</summary>
+        public int Searches { get; private set; }
+
+        /// <summary>The better of driving and public transport, door to door; -1 when neither goes.</summary>
+        public int CommuteSeconds(MapPoint from, MapPoint to) => Best(DriveSeconds(from, to), TransitSeconds?.Invoke(from, to) ?? -1);
+
+        /// <summary>The quicker of two door-to-door times, either of which may be -1 (no way).</summary>
+        public static int Best(int a, int b) => a < 0 ? b : b < 0 ? a : Math.Min(a, b);
+
+        /// <summary>
+        /// Door-to-door seconds by car at the congestion commuters expect: the walk
+        /// to the nearest driving lane, the drive, the walk to the door; -1 when
+        /// either end is more than 1 km from a road or there is no route.
+        /// </summary>
+        public int DriveSeconds(MapPoint from, MapPoint to)
         {
             TrafficSim sim = m_Sim();
             if (sim != m_Bound)
             {
                 m_Bound = sim;
                 m_Locator = sim == null ? null : new LaneLocator(sim.Network);
+                m_Commute = sim == null ? null : new Pathfinder(sim.Network) { Congestion = sim.CommuteCongestion };
                 m_Cache.Clear();
             }
 
@@ -656,20 +695,45 @@ namespace OpenSkylines.Simulation.Traffic
                 return -1;
             }
 
-            // Cached per pair of lanes: within a lane the position changes the time by seconds at most.
-            // On the same lane, it decides between a few metres and a drive round the block.
-            if (fromLane == toLane || !m_Cache.TryGetValue((fromLane, toLane), out float drive))
+            // The expected congestion's object is the sim's (a loaded or rebuilt traffic is a new sim).
+            m_Commute.Congestion = sim.CommuteCongestion;
+            TrafficNetwork network = sim.Network;
+            var stamp = (sim.CommuteCongestion.Revision, network.WaterRevision, network.SnowRevision, network.ControlRevision);
+            if (stamp != m_Stamp || m_Cache.Count >= MaxCached)
             {
-                Route route = sim.Pathfinder.Find(TravelMode.Car, AgentProfile.Car.MaxSpeed, fromLane, fromAlong, toLane, toAlong);
-                drive = route?.Seconds ?? -1f;
-                if (fromLane != toLane)
+                m_Stamp = stamp;
+                m_Cache.Clear();
+            }
+
+            float drive;
+            if (fromLane == toLane)
+            {
+                // On the same lane the exact places decide between a few metres and a drive round the block.
+                drive = Drive(fromLane, fromAlong, toLane, toAlong);
+            }
+            else
+            {
+                int fromStretch = (int)(fromAlong / StretchMetres), toStretch = (int)(toAlong / StretchMetres);
+                var key = (fromLane, fromStretch, toLane, toStretch);
+                if (!m_Cache.TryGetValue(key, out drive))
                 {
-                    m_Cache[(fromLane, toLane)] = drive;
+                    drive = Drive(fromLane, Middle(network, fromLane, fromStretch), toLane, Middle(network, toLane, toStretch));
+                    m_Cache[key] = drive;
                 }
             }
 
             return drive < 0f ? -1 : (int)math.ceil(drive + (fromAway + toAway) / WalkSpeed);
         }
+
+        float Drive(int fromLane, float fromAlong, int toLane, float toAlong)
+        {
+            Searches++;
+            Route route = m_Commute.Find(TravelMode.Car, AgentProfile.Car.MaxSpeed, fromLane, fromAlong, toLane, toAlong);
+            return route?.Seconds ?? -1f;
+        }
+
+        static float Middle(TrafficNetwork network, int lane, int stretch) =>
+            math.min(network.Lanes[lane].Length, (stretch + 0.5f) * StretchMetres);
     }
 
     /// <summary>A road leaving the map as the economy sees it, with the road it is (for the map).</summary>
@@ -688,6 +752,23 @@ namespace OpenSkylines.Simulation.Traffic
         public int CommutersPerDay;
     }
 
+    /// <summary>A railway leaving the map as the economy sees it (#211), with the railway it is (for the map).</summary>
+    public struct RailLinkInfo
+    {
+        /// <summary>The economy's link id (<see cref="ExternalLinkView.Id"/>): <see cref="RoadExternalConnections.RailIdBase"/> and up.</summary>
+        public int Id;
+        public MapPoint Position;
+        public OpenSkylines.Core.Rail.RailKind Kind;
+        public int Tracks;
+
+        /// <summary>Passenger lines that leave the map by it (<see cref="OpenSkylines.Core.Transit.OutsideLinks"/>).</summary>
+        public int Lines;
+
+        /// <summary>Below 0: it carries no freight (high-speed track).</summary>
+        public long CapacityKgPerDay;
+        public int CommutersPerDay;
+    }
+
     /// <summary>
     /// Where roads leave the map, for the economy's external trade: every road
     /// node within <see cref="EdgeMetres"/> of the map edge with a road that has
@@ -695,17 +776,28 @@ namespace OpenSkylines.Simulation.Traffic
     /// comes from that road's class and lanes (<see cref="RoadLinkCapacity"/>):
     /// freight a day both ways over all its driving lanes, in-commuters over the
     /// lanes coming in. Where several roads meet at the node, the one that
-    /// carries most counts. Railway and tram-only track are not road links.
+    /// carries most counts. Tram-only track is no link. Railway track is a
+    /// rail link (#211, <see cref="RailLinkCapacity"/>): commuter, main-line
+    /// and high-speed railways, freight by their tracks, in-commuters by the
+    /// passenger lines that leave the map there; their ids start at
+    /// <see cref="RailIdBase"/>, so road links keep theirs.
     /// </summary>
     public sealed class RoadExternalConnections : IExternalConnections
     {
         public const float EdgeMetres = 40f;
 
+        /// <summary>The first rail link's id; road links are numbered from 0.</summary>
+        public const int RailIdBase = 1 << 20;
+
         readonly Unity.Entities.World m_World;
         readonly List<RoadLinkInfo> m_Links = new();
+        readonly List<RailLinkInfo> m_RailLinks = new();
 
         /// <summary>The links as the economy last read them, in id order (for the map).</summary>
         public IReadOnlyList<RoadLinkInfo> Links => m_Links;
+
+        /// <summary>The railways leaving the map as the economy last read them, in id order (#211).</summary>
+        public IReadOnlyList<RailLinkInfo> RailLinks => m_RailLinks;
 
         public RoadExternalConnections(Unity.Entities.World world)
         {
@@ -723,7 +815,11 @@ namespace OpenSkylines.Simulation.Traffic
 
                 using var query = m_World.EntityManager.CreateEntityQuery(typeof(OpenSkylines.Core.Roads.RoadNetwork));
                 int map = OpenSkylines.Core.Terrain.MapSession.Current == null ? 0 : OpenSkylines.Core.Terrain.MapSession.Current.GetHashCode();
-                return query.TryGetSingleton(out OpenSkylines.Core.Roads.RoadNetwork network) ? (int)network.Version * 31 + map : map;
+                int version = query.TryGetSingleton(out OpenSkylines.Core.Roads.RoadNetwork network) ? (int)network.Version * 31 + map : map;
+
+                // The lines (rail links carry the in-commuters of the trains that leave the map by them, #211).
+                using var lines = m_World.EntityManager.CreateEntityQuery(typeof(OpenSkylines.Simulation.Transport.TransportNetworks));
+                return lines.TryGetSingleton(out OpenSkylines.Simulation.Transport.TransportNetworks transport) ? version * 31 + (int)transport.Version : version;
             }
         }
 
@@ -753,14 +849,27 @@ namespace OpenSkylines.Simulation.Traffic
             using var entities = query.ToEntityArray(Unity.Collections.Allocator.Temp);
             using var nodes = query.ToComponentDataArray<OpenSkylines.Core.Roads.RoadNode>(Unity.Collections.Allocator.Temp);
             var found = new List<RoadLinkInfo>();
+            var rails = new List<RailLinkInfo>();
             for (int i = 0; i < nodes.Length; i++)
             {
                 float2 p = nodes[i].Position.xz;
                 float edge = math.cmin(new float4(p - min, max - p));
-                if (edge <= EdgeMetres && TryRoadAt(em, entities[i], out RoadLinkInfo link))
+                if (edge > EdgeMetres)
                 {
-                    link.Position = new MapPoint((int)math.round(p.x), (int)math.round(p.y));
+                    continue;
+                }
+
+                var at = new MapPoint((int)math.round(p.x), (int)math.round(p.y));
+                if (TryRoadAt(em, entities[i], out RoadLinkInfo link))
+                {
+                    link.Position = at;
                     found.Add(link);
+                }
+
+                if (TryRailAt(em, entities[i], out RailLinkInfo rail))
+                {
+                    rail.Position = at;
+                    rails.Add(rail);
                 }
             }
 
@@ -783,6 +892,124 @@ namespace OpenSkylines.Simulation.Traffic
                 m_Links.Add(link);
                 into.Add(view);
             }
+
+            AddRailLinks(em, rails, into);
+        }
+
+        /// <summary>
+        /// The railways leaving the map, in position order, as rail links: freight by
+        /// their kind and tracks, in-commuters by the passenger lines that leave the map
+        /// there (each line counts at the railway end it snaps to, <see cref="OpenSkylines.Simulation.Transport.TransportEditor.OutsidePoint"/>).
+        /// </summary>
+        void AddRailLinks(Unity.Entities.EntityManager em, List<RailLinkInfo> rails, List<ExternalLinkView> into)
+        {
+            rails.Sort((a, b) =>
+                a.Position.X != b.Position.X ? a.Position.X.CompareTo(b.Position.X)
+                : a.Position.Z != b.Position.Z ? a.Position.Z.CompareTo(b.Position.Z)
+                : a.Kind != b.Kind ? a.Kind.CompareTo(b.Kind)
+                : a.Tracks.CompareTo(b.Tracks));
+            m_RailLinks.Clear();
+            if (rails.Count == 0)
+            {
+                return;
+            }
+
+            // The passenger lines out of the map by railway, at the end each leaves by.
+            var lineEnds = new List<(float2 at, OpenSkylines.Core.Transit.Timetable timetable, int places)>();
+            foreach ((Unity.Entities.Entity e, OpenSkylines.Simulation.Transport.BusLine line) in OpenSkylines.Simulation.Transport.TransportEditor.Lines(em))
+            {
+                if (!line.LeavesMap || !OpenSkylines.Core.Transit.OutsideLinks.ByRail(line.Mode))
+                {
+                    continue;
+                }
+
+                float2? at = OpenSkylines.Simulation.Transport.TransportEditor.OutsidePoint(em, line);
+                OpenSkylines.Core.Transit.TransitVehicleType type = OpenSkylines.Core.Transit.TransitVehicleCatalog.Type(line.VehicleTypeId);
+                if (at.HasValue && type != null)
+                {
+                    lineEnds.Add((at.Value, OpenSkylines.Simulation.Transport.TransportEditor.TimetableOf(em, e, line), type.Capacity));
+                }
+            }
+
+            for (int i = 0; i < rails.Count; i++)
+            {
+                RailLinkInfo rail = rails[i];
+                var lines = new List<(OpenSkylines.Core.Transit.Timetable timetable, int places)>();
+                foreach ((float2 at, OpenSkylines.Core.Transit.Timetable timetable, int places) in lineEnds)
+                {
+                    if (math.abs(at.x - rail.Position.X) <= 1f && math.abs(at.y - rail.Position.Z) <= 1f)
+                    {
+                        lines.Add((timetable, places));
+                    }
+                }
+
+                var view = new ExternalLinkView { Id = RailIdBase + i, Mode = TransportMode.Rail, Position = rail.Position, RegionId = 0 };
+                RailLinkCapacity.Apply(ref view, rail.Kind, rail.Tracks, lines);
+                rail.Id = view.Id;
+                rail.Lines = lines.Count;
+                rail.CapacityKgPerDay = view.CapacityKgPerDay;
+                rail.CommutersPerDay = view.CommutersPerDay;
+                m_RailLinks.Add(rail);
+
+                // A railway that carries neither freight nor passengers to or from outside is no link for the economy.
+                if (view.CapacityKgPerDay > 0 || view.CommutersPerDay >= 0)
+                {
+                    into.Add(view);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The railway at a node that carries most freight (then has most tracks): its kind
+        /// and tracks. False when no commuter, main-line or high-speed railway meets the node.
+        /// </summary>
+        static bool TryRailAt(Unity.Entities.EntityManager em, Unity.Entities.Entity node, out RailLinkInfo link)
+        {
+            link = default;
+            if (!em.HasBuffer<OpenSkylines.Core.Roads.NodeSegment>(node))
+            {
+                return false;
+            }
+
+            using var segments = em.GetBuffer<OpenSkylines.Core.Roads.NodeSegment>(node, isReadOnly: true).ToNativeArray(Unity.Collections.Allocator.Temp);
+            bool any = false;
+            long bestKg = -1;
+            foreach (OpenSkylines.Core.Roads.NodeSegment s in segments)
+            {
+                if (!em.HasComponent<OpenSkylines.Core.Roads.RoadSegment>(s.Segment))
+                {
+                    continue;
+                }
+
+                OpenSkylines.Core.Roads.Lanes.CrossSection section = OpenSkylines.Core.Roads.SegmentCrossSection.Read(em, s.Segment);
+                if (section.Network != OpenSkylines.Core.Roads.Lanes.TrackNetwork.Rail)
+                {
+                    continue;
+                }
+
+                // A railway of no known preset counts as a main line.
+                OpenSkylines.Core.Rail.RailKind kind = OpenSkylines.Core.Roads.Lanes.RailSections.RailOf(section)?.Kind ?? OpenSkylines.Core.Rail.RailKind.Heavy;
+                if (!RailLinkCapacity.IsLink(kind))
+                {
+                    continue;
+                }
+
+                int tracks = 0;
+                foreach (OpenSkylines.Core.Roads.Lanes.LaneSpec lane in section.Lanes)
+                {
+                    if (lane.Type == OpenSkylines.Core.Roads.Lanes.LaneType.Rail) tracks++;
+                }
+
+                long kg = RailLinkCapacity.FreightKgPerDay(kind, tracks);
+                if (!any || kg > bestKg || (kg == bestKg && tracks > link.Tracks))
+                {
+                    any = true;
+                    bestKg = kg;
+                    link = new RailLinkInfo { Kind = kind, Tracks = tracks };
+                }
+            }
+
+            return any;
         }
 
         /// <summary>

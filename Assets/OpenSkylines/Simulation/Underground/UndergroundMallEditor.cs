@@ -193,10 +193,10 @@ namespace OpenSkylines.Simulation.Underground
             return null;
         }
 
-        /// <summary>Whether a street (road network, not tram or railway track) passes within <see cref="UndergroundMalls.StreetReach"/> of the footprint's edge.</summary>
-        static bool StreetWithinReach(EntityManager em, in Rect2 footprint)
+        /// <summary>Whether a street (road network, not tram or railway track) passes within <paramref name="streetReach"/> (by default <see cref="UndergroundMalls.StreetReach"/>) of the footprint's edge.</summary>
+        public static bool StreetWithinReach(EntityManager em, in Rect2 footprint, float streetReach = UndergroundMalls.StreetReach)
         {
-            float reach = math.length(footprint.HalfSize) + UndergroundMalls.StreetReach;
+            float reach = math.length(footprint.HalfSize) + streetReach;
             using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>());
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
@@ -216,7 +216,7 @@ namespace OpenSkylines.Simulation.Underground
                 int samples = math.max(2, (int)math.ceil(segments[i].Length / 2f));
                 for (int s = 0; s <= samples; s++)
                 {
-                    if (TransportEditor.DistanceToRect(footprint, segments[i].Curve.Position(s / (float)samples).xz) <= UndergroundMalls.StreetReach)
+                    if (TransportEditor.DistanceToRect(footprint, segments[i].Curve.Position(s / (float)samples).xz) <= streetReach)
                     {
                         return true;
                     }

@@ -331,8 +331,59 @@ namespace OpenSkylines.Core.Terrain
             return tile;
         }
 
-        /// <summary>Water surface at sample (i, j) of a level, NaN where dry. Clamped to the map.</summary>
+        PlayWater m_PlayWater;
+
+        /// <summary>
+        /// Water that changes in play (issue #392): reservoirs, dug basins and
+        /// canals, standing flood water, each a flat level that rises and
+        /// falls, over the map's fixed water. Made on first use; saved by
+        /// <c>core.play-water</c>. Change it here; read the effective water
+        /// with <see cref="WaterSample"/>, <see cref="WaterSurfaceAt"/>,
+        /// <see cref="WaterDepthAt"/> and <see cref="IsWater"/>.
+        /// </summary>
+        public PlayWater PlayWater
+        {
+            get
+            {
+                if (m_PlayWater == null)
+                {
+                    m_PlayWater = new PlayWater(Definition.SamplesX, Definition.SamplesZ, Definition.Min.x, Definition.Min.y,
+                        Definition.CellSize, (i, j) => Sample(0, i, j));
+                    m_PlayWater.Changed += a => WaterChanged?.Invoke(new float4(a.MinX, a.MinZ, a.MaxX, a.MaxZ));
+                }
+
+                return m_PlayWater;
+            }
+        }
+
+        /// <summary>Raised when the effective water changed enough to draw again, with the area in world X/Z (min.xy, max.xy).</summary>
+        public event Action<float4> WaterChanged;
+
+        /// <summary>
+        /// Counts changes to the effective water (play-time levels; the fixed
+        /// water never changes): readers that cache where the water is compare it.
+        /// </summary>
+        public uint WaterRevision => m_PlayWater?.Revision ?? 0u;
+
+        /// <summary>Play-time water at sample (i, j) of a level, NaN where there is none.</summary>
+        float PlayWaterSample(int level, int i, int j) =>
+            m_PlayWater == null || m_PlayWater.Count == 0 ? float.NaN : m_PlayWater.SurfaceAt(i << level, j << level);
+
+        /// <summary>
+        /// The effective water surface at sample (i, j) of a level, NaN where
+        /// dry: the play-time water where it is wet (it wins), else the map's
+        /// fixed water. Clamped to the map.
+        /// </summary>
         public float WaterSample(int level, int i, int j)
+        {
+            i = math.clamp(i, 0, SamplesX(level) - 1);
+            j = math.clamp(j, 0, SamplesZ(level) - 1);
+            float play = PlayWaterSample(level, i, j);
+            return float.IsNaN(play) ? FixedWaterSample(level, i, j) : play;
+        }
+
+        /// <summary>The map's own water at sample (i, j) of a level, NaN where dry, leaving out play-time water.</summary>
+        public float FixedWaterSample(int level, int i, int j)
         {
             i = math.clamp(i, 0, SamplesX(level) - 1);
             j = math.clamp(j, 0, SamplesZ(level) - 1);
@@ -340,16 +391,47 @@ namespace OpenSkylines.Core.Terrain
             return tile[i & HeightTile.Mask, j & HeightTile.Mask];
         }
 
-        /// <summary>Water surface at the level-0 sample nearest a world position, NaN where dry.</summary>
+        /// <summary>
+        /// Bare bank at sample (i, j) of a level, 0 to 1: ground a play-time
+        /// body covers when full but not now, where the map has no water of its own.
+        /// </summary>
+        public float BankSample(int level, int i, int j)
+        {
+            if (m_PlayWater == null || m_PlayWater.Count == 0) return 0f;
+            float bank = m_PlayWater.BankAt(i << level, j << level);
+            return bank > 0f && float.IsNaN(FixedWaterSample(level, i, j)) ? bank : 0f;
+        }
+
+        /// <summary>
+        /// The effective water surface at the level-0 sample nearest a world
+        /// position, NaN where dry. The one place to ask "how high is the water
+        /// here": tools, intakes, pollution, bridges and flooding all read this
+        /// (or <see cref="WaterSample"/>, <see cref="IsWater"/> on top of it).
+        /// </summary>
         public float WaterSurfaceAt(float2 xz)
         {
             float2 g = (Definition.Clamp(xz) - Definition.Min) / Definition.CellSize;
             return WaterSample(0, (int)math.round(g.x), (int)math.round(g.y));
         }
 
+        /// <summary>Depth of the effective water over the ground at a world position, metres; 0 where dry.</summary>
+        public float WaterDepthAt(float2 xz)
+        {
+            float surface = WaterSurfaceAt(xz);
+            return float.IsNaN(surface) ? 0f : math.max(0f, surface - HeightAt(xz));
+        }
+
         /// <summary>Whether there is water standing over the ground at a world position.</summary>
         public bool IsWater(float2 xz)
         {
+            float2 g = (Definition.Clamp(xz) - Definition.Min) / Definition.CellSize;
+            float play = PlayWaterSample(0, (int)math.round(g.x), (int)math.round(g.y));
+            if (!float.IsNaN(play))
+            {
+                // Play-time water has no tide.
+                return play > HeightAt(xz) + 0.05f;
+            }
+
             float surface = WaterSurfaceAt(xz);
             if (Definition.IsTidal(surface))
             {
@@ -422,6 +504,8 @@ namespace OpenSkylines.Core.Terrain
 
             Detail.Commit();
             DeltaRevision++;
+            // Play-time water over changed ground is worked out again (its own notice redraws it).
+            m_PlayWater?.GroundChanged(changedArea.x, changedArea.y, changedArea.z, changedArea.w);
             Changed?.Invoke(changedArea);
         }
 
@@ -555,6 +639,7 @@ namespace OpenSkylines.Core.Terrain
             m_Lru.Clear();
             m_Delta.Clear();
             Detail.Clear();
+            m_PlayWater = null;
         }
     }
 }

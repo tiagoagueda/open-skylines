@@ -100,13 +100,26 @@ namespace OpenSkylines.Core.Transit
         public long Car;
         public long PublicTransport;
 
+        /// <summary>Trips by taxi (issue #184).</summary>
+        public long Taxi;
+
+        /// <summary>Trips that chose a taxi but none came in time (they count under <see cref="Taxi"/> too).</summary>
+        public long TaxiGaveUp;
+
+        /// <summary>Trips on a shared bike or e-scooter (issue #175).</summary>
+        public long SharedBike;
+
+        /// <summary>Trips that drove or cycled to a station and rode on (issue #180), and their ways home fetching the vehicle.</summary>
+        public long ParkAndRide;
+        public long BikeAndRide;
+
         /// <summary>Trips that wanted public transport but found no journey (no stop in reach, nothing connects).</summary>
         public long NoTransitJourney;
 
         /// <summary>Riders who gave up waiting.</summary>
         public long GaveUp;
 
-        public long Total => Walk + Bike + Car + PublicTransport;
+        public long Total => Walk + Bike + Car + PublicTransport + Taxi + SharedBike + ParkAndRide + BikeAndRide;
 
         public void Add(TripMode mode, long weight)
         {
@@ -115,6 +128,10 @@ namespace OpenSkylines.Core.Transit
                 case TripMode.Walk: Walk += weight; break;
                 case TripMode.Bike: Bike += weight; break;
                 case TripMode.Car: Car += weight; break;
+                case TripMode.Taxi: Taxi += weight; break;
+                case TripMode.SharedBike: SharedBike += weight; break;
+                case TripMode.ParkAndRide: ParkAndRide += weight; break;
+                case TripMode.BikeAndRide: BikeAndRide += weight; break;
                 default: PublicTransport += weight; break;
             }
         }
@@ -124,7 +141,7 @@ namespace OpenSkylines.Core.Transit
         {
             long total = Total;
             if (total == 0) return 0;
-            long n = mode switch { TripMode.Walk => Walk, TripMode.Bike => Bike, TripMode.Car => Car, _ => PublicTransport };
+            long n = mode switch { TripMode.Walk => Walk, TripMode.Bike => Bike, TripMode.Car => Car, TripMode.Taxi => Taxi, TripMode.SharedBike => SharedBike, TripMode.ParkAndRide => ParkAndRide, TripMode.BikeAndRide => BikeAndRide, _ => PublicTransport };
             return (int)(n * 10_000 / total);
         }
     }

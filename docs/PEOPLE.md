@@ -351,6 +351,58 @@ noise). What the trip does as an agent happens once, as simulated.
 Weights are fixed when the day is planned and all scaling is integer
 arithmetic, so the same seed gives the same figures, and saves keep them.
 
+### People from outside (#212)
+
+In-commuters, day visitors and fans from outside travel through the city as
+trips of their own (`Core/People/OutsideVisitors.cs`,
+`Simulation/People/OutsideVisitorSystem.cs`). Each new day, after
+`DayPlanSystem` and `SportsEventSystem` and before trips are handed out:
+
+- **Ways in** (`Gateway`): the economy's road links off the map edge that
+  bring commuters in (one-way roads out of the map do not), and the stations
+  and stops of train and coach lines that leave the map (#211, #185;
+  `OutsideLinks`, the edge itself left out).
+- **In-commuters**: every worker the economy hired from outside
+  (`EconomyWorld.InCommuterPlaces`: firm, shift start, the link they come in
+  by) works today on the residents' odds (96 % on weekdays, 12 % at
+  weekends). By road they drive in from their link, arriving before their
+  shift and leaving 8 h 30 after it starts; by rail they get off at the
+  station of a line leaving the map nearest their work and go on foot or by
+  transit; with no way in at all they stay summed in the economy.
+- **Day visitors**: the neighbouring municipalities' residents
+  (`NeighbourSet`; 50 000 when none are known) make 3 visits a thousand a day
+  Monday to Thursday, 5 on Friday, 8 on Saturday and 6 on Sunday, at most a
+  quarter of what the economy's shops, restaurants and bars take a day. Three
+  in four come in the day (to a shop or restaurant), the rest in the evening
+  (restaurant or bar), to a venue open on arrival and an hour after, drawn by
+  its size, for 1.5 to 4 hours. They come 70 % by road (any road link), 20 %
+  by train, 10 % by coach (at the stop nearest the venue), shared out over the
+  kinds the city has.
+- **Fans from outside** of the day's sports events (`SportsEventRecord.Visitors`)
+  come in the same ways to arrive 30 to 75 minutes before the start, and leave
+  within half an hour of the end.
+
+Their trips are ordinary `TripRequest`s of household
+`OutsideVisitors.HouseholdId` (0; real households start at 1) and person ids
+tagged with `OutsideVisitors.PersonTag`, from an `Outside` place at the
+gateway to the place in town and back (`Home` purpose). Mode choice, the
+taxi fleet, public transport, traffic and the stand-in carry them as
+residents' trips and they count in the day's travel statistics; they have no
+household, so no commute average or satisfaction. Visitors by road have a car
+(`CarAvailable`): `HouseholdTraffic` brings it in at the edge, parks it in
+town like a resident's, and on the way back drives it out to the road at the
+edge, where it is gone (no bay is looked for). Sampled at faster paces like
+every trip (by person and day). The trips are saved with the day's schedule;
+nothing else is (the day's summary, `OutsideVisitorSystem.Today`, is not).
+Draws are SplitMix64 keyed by seed, day and person over whole-number inputs in
+a fixed order, so replays plan the same trips.
+
+Not yet: rail commuters appear at the station rather than riding the train in
+(the trains carry their summed outside riders, `OutsideLinks`, besides);
+visitors from the outside world beyond the neighbours (hotels, tourism by
+attractions and landmarks); the summed in-commuters of the economy's labour
+market are not checked against how long the trip in takes.
+
 ## Homes, jobs and services (for zoning, economy and services)
 
 The people model asks for homes, jobs and services through interfaces in
@@ -604,6 +656,7 @@ own seed. See [SAVES.md](SAVES.md).
 | `Core/People/Households.cs` | `HouseholdRules` (kind, rooms, income, satisfaction), `HouseholdGenerator` |
 | `Core/People/Trips.cs` | `TripRequest`, `TripOutcome`, `TripExchange`, `DayPlanner` |
 | `Core/People/TripDestinations.cs`, `Core/Economy/TripVenues.cs` | Shopping and going out to real, open shops, restaurants and bars (#297) |
+| `Core/People/OutsideVisitors.cs`, `Core/Economy/InCommuterPlaces.cs`, `Simulation/People/OutsideVisitorSystem.cs` | In-commuters, day visitors and fans from outside travelling in town (#212) |
 | `Core/Transport/CarOwnership.cs` | Cars a household wants, the monthly buy/sell/replace rule, electric shares by year |
 | `Core/People/Census.cs` | `CensusProfile` (a census table), `CensusCatalog` (shipped INE figures), `CensusHouseholds` (how many and who, for a starting population) |
 | `Commands/CensusCommands.cs` | `SettleCensusCommand`: a real place's starting population |

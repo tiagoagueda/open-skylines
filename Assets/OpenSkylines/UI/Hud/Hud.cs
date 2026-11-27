@@ -246,6 +246,10 @@ namespace OpenSkylines.UI
                 RoundaboutOption("road.roundabout.compact", "Compact roundabout, 26 m across, one lane", "circle-dot", RoundaboutSize.Compact, 310);
                 RoundaboutOption("road.roundabout.single", "Single-lane roundabout, 36 m across", "circle", RoundaboutSize.SingleLane, 311);
                 RoundaboutOption("road.roundabout.two-lane", "Two-lane roundabout, 50 m across", "target", RoundaboutSize.TwoLane, 312);
+                RoundaboutOption("road.roundabout.turbo", "Turbo roundabout, 46 m across, two lanes kept apart: pick your lane before entering",
+                    "refresh-ccw", RoundaboutSize.Turbo, 313);
+                RoundaboutOption("road.roundabout.signalised", "Signalised roundabout, 60 m across, two lanes, traffic lights at every entry",
+                    "ellipsis-vertical", RoundaboutSize.Signalised, 314);
 
                 // How new roads meet the ground: a choice, not a tool, so it is a submenu row. G cycles it while drawing.
                 void Slope(string id, [Localised] string name, IconKind icon, RoadVerticalMode vertical, int order) => HudRegistry.Register(new HudMenuOption
@@ -307,6 +311,9 @@ namespace OpenSkylines.UI
 
                 // The chosen road's speed limit, its class default and the heavy-vehicle limit.
                 RoadSpeedOptions.Register();
+
+                // The lane editor's button (#159): single lanes of the chosen road, with pictograms.
+                LaneEditorHud.RegisterOptions(road);
 
                 // How tunnels are dug: shown with the tunnel slope only. M cycles it while drawing.
                 void DigOption(string id, [Localised] string name, string lucide, Core.Underground.DigMethod? dig, int order) => HudRegistry.Register(new HudMenuOption
@@ -585,6 +592,7 @@ namespace OpenSkylines.UI
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
+            RopewayHud.Register(FindAnyObjectByType<Presentation.Transport.RopewayTool>()); // cable cars (#196)
             UndergroundHud.Register();
 
             // Map modes from the player experience design, listed with the milestone that brings each.

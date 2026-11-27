@@ -246,7 +246,12 @@ pieces that make it up. Names in **bold** are other systems in this list.
   metro, and buses for France and the UK: Portugal, Spain, France, Italy,
   Switzerland, Germany, the United Kingdom, the United States, China and
   Japan. Every train carries its gauge, power, kind of line and size, so the
-  route rules decide where it runs (#37).
+  route rules decide where it runs (#37). First version in place (Tools/assets/country_vehicles.py,
+  docs/ASSETS.md "The rolling stock packs by country"); still to do: a
+  1067 mm track gauge preset for Japan and Lisbon's 900 mm trams, wagons
+  and freight locomotives by country, and the route rules checking each
+  train's voltage against the line's (`power_systems` is read but lanes
+  carry only wired or not).
 - **Shared structures (noted 24 November 2026).** Bridges and tunnels that
   carry more than one kind of transport: road and rail side by side or on
   two decks (road above, rail below), trams and trolleybuses in tunnels with
@@ -302,12 +307,16 @@ underground. One shared network framework, many utility types.
   terrain, facing the sun and spaced against shading. Output follows the
   location, the sun and cloud, and the number of panels; cost and upkeep
   scale with the panels, and redrawing the site lays them out again (#42).
+  First version built 28 November 2026: see "Solar power plants drawn as a
+  site" in [design/NETWORKS.md](design/NETWORKS.md), with what is not yet done.
 - **Wind farms, on land and offshore (noted 24 November 2026).** Each turbine
   is placed one by one, offshore models bigger and more powerful than
   onshore ones; each farm has one service building with the
   transformer to the grid, on land even for an offshore farm. Underground
   (or sea-bed) cables link the turbines to it. Output follows the wind at hub
-  height, hour by hour (#43).
+  height, hour by hour (#43). First version built 28 November 2026: see
+  "Wind farms, on land and offshore" in [design/NETWORKS.md](design/NETWORKS.md),
+  with what is not yet done.
 - **Dams and reservoirs (noted 24 November 2026).** One dam tool: the player
   draws the wall across a valley and picks its height; the type (embankment,
   gravity, arch, weir) comes from the site's geology and shape. Purposes are

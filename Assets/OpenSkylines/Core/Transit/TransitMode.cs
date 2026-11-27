@@ -20,6 +20,8 @@ namespace OpenSkylines.Core.Transit
         HighSpeedRail,
         Ferry,
         CableCar,
+        /// <summary>Two counterbalanced cars hauled up a slope on one cable (Core/Transit/Funiculars.cs).</summary>
+        Funicular,
     }
 
     /// <summary>What a mode's vehicles run on.</summary>
@@ -49,7 +51,7 @@ namespace OpenSkylines.Core.Transit
         /// </summary>
         public static float WalkReachMetres(TransitMode mode) => mode switch
         {
-            TransitMode.Bus or TransitMode.Trolleybus or TransitMode.Tram => 500f,
+            TransitMode.Bus or TransitMode.Trolleybus or TransitMode.Tram or TransitMode.Funicular => 500f,
             TransitMode.Coach or TransitMode.Ferry or TransitMode.CableCar => 800f,
             TransitMode.LightRail or TransitMode.Metro => 900f,
             _ => 1200f,
@@ -79,6 +81,7 @@ namespace OpenSkylines.Core.Transit
             TransitMode.Ferry => ("transit", "ferry"),
             TransitMode.CableCar => ("transit", "cable"),
             TransitMode.Tram => ("rail", "tram"),
+            TransitMode.Funicular => ("rail", "funicular"),
             TransitMode.LightRail => ("rail", "light_rail"),
             TransitMode.Metro => ("rail", "metro"),
             TransitMode.CommuterRail => ("rail", "commuter"),

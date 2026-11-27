@@ -30,7 +30,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | bridge [auto|viaduct|girder|arch|cable|suspension] | height [<m>] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin] | services [road|own|utilities|energy|all] | roundabout [compact|single|two-lane] [here]]",
+                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | bridge [auto|viaduct|girder|arch|cable|suspension] | height [<m>] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin] | services [road|own|utilities|energy|all] | roundabout [compact|single|two-lane|turbo|signalised] [here]]",
                 Help = "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand; roundabout picks the roundabout size, or places one where the camera looks (here). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
             });
@@ -41,6 +41,14 @@ namespace OpenSkylines.UI
                 Usage = "[auto | none | priority | stop | lights | toll <euros> | gantry <euros> | green <s> | offset <s|auto> | arm <n> major|yield|stop|auto | crossing <n> marked|unmarked|none|auto | reset]",
                 Help = "Shows or sets how the junction where the camera looks is controlled, and each road's sign and crossing (roads numbered as shown). toll and gantry along a road make a node there.",
                 Run = Junction,
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "structure",
+                Usage = "[add <preset> right|left|below|above]",
+                Help = "Shows what the bridge or tunnel where the camera looks carries, or adds a deck to it (issue #34): a railway or road beside its own deck (right or left, a barrier between; in a tunnel, a second cell), or on a second level below or above it (bridges only). The new deck has its own ends: lay its approaches with the road tool.",
+                Run = Structure,
             });
 
             ConsoleCommands.Register(new ConsoleCommand
@@ -272,7 +280,7 @@ namespace OpenSkylines.UI
             {
                 if (!RoundaboutDesign.TryParse(sizeWord, out RoundaboutSize size))
                 {
-                    return Translations.T("Roundabout sizes: compact, single, two-lane.");
+                    return Translations.T("Roundabouts: compact, single, two-lane, turbo, signalised.");
                 }
 
                 RoadTool.RoundaboutSize = size;
@@ -448,6 +456,77 @@ namespace OpenSkylines.UI
             return ground.Raycast(ray, out float distance) ? (float3)ray.GetPoint(distance) : new float3(camera.transform.position.x, 0f, camera.transform.position.z);
         }
 
+        /// <summary>What the structure where the camera looks carries, or a deck added to it (#34).</summary>
+        static string Structure(string[] args)
+        {
+            if (Em == null)
+            {
+                return Translations.T("No city is open.");
+            }
+
+            EntityManager em = Em.Value;
+            float3 view = ViewCentre();
+            Entity segment = RoadNetworkEditor.FindSegment(em, view, RoadSpec.SnapRadius, out _);
+            if (segment == Entity.Null)
+            {
+                return Translations.T("No road or railway where the camera looks.");
+            }
+
+            if (args.Length == 0)
+            {
+                Entity host = RoadNetworkEditor.IsCarriedDeck(em, segment, out SharedStructure carried) ? carried.Host : segment;
+                if (!RoadNetworkEditor.StructureRange(em, host, out _, out _, out bool tunnel) && host == segment)
+                {
+                    return Translations.T("There is no bridge or tunnel there to carry it.");
+                }
+
+                var text = new StringBuilder();
+                text.Append(tunnel ? Translations.T("Tunnel carrying:") : Translations.T("Bridge carrying:"));
+                text.Append($"\n  {Translations.T(SegmentCrossSection.Read(em, host).Name ?? "")}");
+                using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<SharedStructure>());
+                using Unity.Collections.NativeArray<Entity> decks = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+                foreach (Entity deck in decks)
+                {
+                    SharedStructure share = em.GetComponentData<SharedStructure>(deck);
+                    if (share.Host != host) continue;
+                    string where = share.Level switch
+                    {
+                        StructureLevel.Below => Translations.T("below, {0} lower", DisplayUnits.Length(-share.Offset)),
+                        StructureLevel.Above => Translations.T("above, {0} higher", DisplayUnits.Length(share.Offset)),
+                        _ => share.Offset < 0f ? Translations.T("beside, on the left") : Translations.T("beside, on the right"),
+                    };
+                    text.Append($"\n  {Translations.T(SegmentCrossSection.Read(em, deck).Name ?? "")} · {where}");
+                }
+
+                return text.ToString();
+            }
+
+            if (args[0].ToLowerInvariant() != "add" || args.Length < 3)
+            {
+                return Translations.T("Usage: structure [add <preset> right|left|below|above]");
+            }
+
+            CrossSection section = RoadPresets.Get(args[1], GameSetup.Current.TrafficSides);
+            if (section == null)
+            {
+                return Translations.T("No preset called {0}.", args[1]);
+            }
+
+            StructureLevel level;
+            bool left = false;
+            switch (args[2].ToLowerInvariant())
+            {
+                case "right": level = StructureLevel.Beside; break;
+                case "left": level = StructureLevel.Beside; left = true; break;
+                case "below": level = StructureLevel.Below; break;
+                case "above": level = StructureLevel.Above; break;
+                default: return Translations.T("Usage: structure [add <preset> right|left|below|above]");
+            }
+
+            CommandQueue.Enqueue(new AddStructureDeckCommand(view, section, level, left));
+            return Translations.T("Adding a deck to the structure where the camera looks.");
+        }
+
         static string Junction(string[] args)
         {
             if (Em == null)
@@ -509,6 +588,14 @@ namespace OpenSkylines.UI
                 case "green" when args.Length > 1 && TryNumber(args[1], out float green):
                     settings.GreenMs = (int)math.round(green * 1000f);
                     break;
+                case "fixed":
+                case "actuated":
+                case "adaptive":
+                    // Issue #162: how the lights time their stages.
+                    settings.Mode = word == "actuated" ? Core.Traffic.SignalMode.Actuated
+                        : word == "adaptive" ? Core.Traffic.SignalMode.Adaptive
+                        : Core.Traffic.SignalMode.FixedTime;
+                    break;
                 case "offset" when args.Length > 1:
                     settings.OffsetMs = TryNumber(args[1], out float offset) ? (int)math.round(offset * 1000f) : -1;
                     break;
@@ -546,7 +633,7 @@ namespace OpenSkylines.UI
                 }
 
                 default:
-                    return Translations.T("Use: junction, junction auto|none|priority|stop|lights, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset.");
+                    return Translations.T("Use: junction, junction auto|none|priority|stop|lights, fixed|actuated|adaptive, green <s>, offset <s|auto>, arm <n> major|yield|stop|auto, crossing <n> marked|unmarked|none|auto, toll <euros>, gantry <euros>, reset.");
             }
 
             if (settings.Override && !JunctionSettings.Allowed(settings.Control, JunctionArms.VehicleArms(em, node)))

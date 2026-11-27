@@ -31,6 +31,9 @@ namespace OpenSkylines.Core.People
         Bike,
         Car,
         PublicTransport,
+
+        /// <summary>By taxi (issue #184). Appended: saved as a byte.</summary>
+        Taxi,
     }
 
     /// <summary>
@@ -174,6 +177,7 @@ namespace OpenSkylines.Core.People
             TravelMode.Walk => (int)(metres * 1.3f / 1.3f),
             TravelMode.Bike => 120 + (int)(metres * 1.2f / 4.2f),
             TravelMode.Car => EstimateTravelSeconds(metres, true),
+            TravelMode.Taxi => EstimateTravelSeconds(metres, true),
             _ => EstimateTravelSeconds(metres, false),
         };
 

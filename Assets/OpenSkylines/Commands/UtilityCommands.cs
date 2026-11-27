@@ -45,6 +45,12 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             FacilityType type = UtilityCatalog.Facility(Type);
+            if (type != null && type.SolarSite)
+            {
+                Reason = Translations.Mark("A solar power plant is built by drawing its site.");   // BuildSolarPlantCommand (issue #42)
+                return;
+            }
+
             if (type != null && Core.Terrain.MapSession.HasMap &&
                 (Reason = Core.Terrain.Layers.ProtectedAreas.BuildingRefusal(Core.Terrain.MapSession.Current, Position.xz, Core.Terrain.Layers.ProtectedBuilding.Utility, Editor)) != null)
             {

@@ -22,6 +22,14 @@ namespace OpenSkylines.Simulation.Traffic
         public float Headway;
 
         /// <summary>
+        /// Metro trains on moving blocks (#205): metres kept behind the train ahead beyond
+        /// the braking distance, instead of <see cref="MinGap"/> and <see cref="Headway"/>
+        /// (<see cref="Core.Rail.MovingBlock.DesiredGap"/>); 0 for everyone else. Not saved:
+        /// the transport system sets its lines' profiles again on load.
+        /// </summary>
+        public float MovingBlockMargin;
+
+        /// <summary>
         /// Lanes it may use beyond what its travel mode allows, or null for
         /// all of them: a tram keeps to track of its gauge, a trolleybus to
         /// the wires. Every route the agent takes, first or rerouted, obeys it.
@@ -75,6 +83,13 @@ namespace OpenSkylines.Simulation.Traffic
         /// trolleybuses and coaches, and lorries (by length, so saved profiles agree).
         /// </summary>
         public bool IsHeavy(TravelMode mode) => mode == TravelMode.Bus || (mode == TravelMode.Car && Length >= HeavyFromLength);
+
+        /// <summary>
+        /// The kind of vehicle it is for turn bans (issue #161, <see cref="Turn.ClosedTo"/>):
+        /// a lorry when it drives as a car and is heavy, else the mode's usual class.
+        /// </summary>
+        public VehicleClasses ClassFor(TravelMode mode) =>
+            mode == TravelMode.Car && Length >= HeavyFromLength ? VehicleClasses.Lorry : TrafficNetwork.ClassOf(mode);
     }
 
     /// <summary>Why an agent waiting at a junction has not been let through.</summary>

@@ -114,7 +114,7 @@ namespace OpenSkylines.UI
                     for (int i = 0; i < line.Runs.Count; i++)
                     {
                         BusService.Run run = line.Runs[i];
-                        if (run.Agent >= 0 || (run.At < 0 && !run.ShortLeg) || run.Lane < 0 || run.Lane >= sim.Network.Lanes.Count || sim.Tick >= run.ReadyTick)
+                        if (run.Agent >= 0 || (run.At < 0 && !run.ShortLeg) || run.Lane < 0 || run.Lane >= sim.Network.Lanes.Count || sim.Tick >= run.ReadyTick || line.IsAway(run))
                         {
                             continue;
                         }

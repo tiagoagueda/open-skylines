@@ -147,7 +147,8 @@ namespace OpenSkylines.Simulation.Transport
         {
             TransportFacilityKind? kind = em.Exists(depot) && em.HasComponent<TransportFacility>(depot)
                 ? TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString())?.Kind : null;
-            return kind == TransportFacilityKind.RailDepot ? Translations.T("trains") : kind == TransportFacilityKind.TramDepot ? Translations.T("trams") : Translations.T("buses");
+            return kind == TransportFacilityKind.RailDepot ? Translations.T("trains") : kind == TransportFacilityKind.TramDepot ? Translations.T("trams") :
+                kind == TransportFacilityKind.CoachTerminal ? Translations.T("coaches") : Translations.T("buses");
         }
 
         /// <summary>Why the depot cannot take that many vehicles, naming them.</summary>
@@ -182,7 +183,7 @@ namespace OpenSkylines.Simulation.Transport
         /// else which leg is cut. Checked on the traffic's lanes; while those lag
         /// a road change it passes, and the running line is suspended later if cut.
         /// </summary>
-        static string CannotReach(EntityManager em, Entity depot, IReadOnlyList<Entity> stops, string vehicleTypeId, LineShape shape)
+        static string CannotReach(EntityManager em, Entity depot, IReadOnlyList<Entity> stops, string vehicleTypeId, LineShape shape, float2? outside = null)
         {
             Traffic.TrafficSystem traffic = em.World?.GetExistingSystemManaged<Traffic.TrafficSystem>();
             if (traffic == null || !traffic.FollowsRoads || !em.Exists(depot) || !em.HasComponent<TransportFacility>(depot))
@@ -199,6 +200,13 @@ namespace OpenSkylines.Simulation.Transport
 
             // Keys for the check alone: 0 the depot, then each stop by its place in the line, from 1.
             var input = new BusLineInput { Number = 0, Shape = shape, VehicleType = vehicleTypeId, Depot = (0, facility.Entrance(depotType)), Buses = 1 };
+            if (outside.HasValue)
+            {
+                // A coach line that leaves the map: out to the road's end at the edge too (#185).
+                input.Outside = (CoachLinks.EdgeKey(0), outside.Value);
+                input.OutsideKm = CoachLinks.DefaultDistanceKm;
+            }
+
             for (int i = 0; i < stops.Count; i++)
             {
                 input.Stops.Add((i + 1, em.GetComponentData<TransportFacility>(stops[i]).Position.xz));
@@ -209,7 +217,7 @@ namespace OpenSkylines.Simulation.Transport
                 return null;
             }
 
-            string Name(long key) => key == 0 ? Translations.T("the depot") : Translations.T("stop {0}", key);
+            string Name(long key) => key == 0 ? Translations.T("the depot") : CoachLinks.IsEdgeKey(key) ? Translations.T("the edge of the map") : Translations.T("stop {0}", key);
             return Translations.T("The line's {0} cannot get from {1} to {2}.", VehiclesOf(em, depot), Name(from), Name(to));
         }
 
@@ -237,6 +245,9 @@ namespace OpenSkylines.Simulation.Transport
         /// Where a stop goes for a cursor at <paramref name="p"/>: beside the
         /// nearest road within <see cref="StopSnapRadius"/>, on the cursor's
         /// side, on the pavement, facing the road. False when no road is near.
+        /// Over a street's tram track (or a platform's width beside it) the stop
+        /// goes on an island in the street instead, facing the track
+        /// (<see cref="TramStops.Island"/>, #193).
         /// </summary>
         public static bool SnapStop(EntityManager em, float3 p, out float3 position, out float yaw)
         {
@@ -253,7 +264,17 @@ namespace OpenSkylines.Simulation.Transport
             float3 tangent = s.Curve.Direction(t);
             float2 along = math.normalizesafe(tangent.xz, new float2(1f, 0f));
             float2 right = new float2(along.y, -along.x);
-            float side = math.dot(p.xz - at.xz, right) >= 0f ? 1f : -1f;
+            float across = math.dot(p.xz - at.xz, right);
+            if (IslandAcross(em, segment, across, out float islandOffset, out float faces))
+            {
+                float2 island = at.xz + right * islandOffset;
+                position = new float3(island.x, GroundAt(new float3(island.x, 0f, island.y)), island.y);
+                float2 towards = right * faces;
+                yaw = math.atan2(towards.x, towards.y);
+                return true;
+            }
+
+            float side = across >= 0f ? 1f : -1f;
             float half = SegmentCrossSection.HalfWidth(em, segment);
             float2 xz = at.xz + right * side * (half + StopSetback);
             position = new float3(xz.x, GroundAt(new float3(xz.x, 0f, xz.y)), xz.y);
@@ -261,6 +282,32 @@ namespace OpenSkylines.Simulation.Transport
             // The model's front (+Z) faces the road.
             float2 facing = -right * side;
             yaw = math.atan2(facing.x, facing.y);
+            return true;
+        }
+
+        /// <summary>A lay-by or interchange's bays: a bus's width and a little, between the carriageway and the kerb the stop stands on (#194).</summary>
+        public const float LayByWidth = 3.25f;
+
+        /// <summary>
+        /// Where a stop of <paramref name="type"/> goes for a cursor at <paramref name="p"/>:
+        /// as <see cref="SnapStop(EntityManager, float3, out float3, out float)"/>, a stop whose
+        /// bays are off the carriageway (<see cref="TransportFacilityType.OffStreet"/>) set back
+        /// behind them, its front a lay-by's width from the road (#194).
+        /// </summary>
+        public static bool SnapStop(EntityManager em, TransportFacilityType type, float3 p, out float3 position, out float yaw)
+        {
+            if (!SnapStop(em, p, out position, out yaw))
+            {
+                return false;
+            }
+
+            if (type != null && type.OffStreet)
+            {
+                float back = LayByWidth + type.Depth * 0.5f - StopSetback;
+                float2 xz = position.xz - new float2(math.sin(yaw), math.cos(yaw)) * back;
+                position = new float3(xz.x, GroundAt(new float3(xz.x, 0f, xz.y)), xz.y);
+            }
+
             return true;
         }
 
@@ -352,6 +399,14 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>What it costs to build here, cents, with moving the utility lines in an underground car park's way.</summary>
         public static long CostCents(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels)
         {
+            if (type.IsUndergroundStation)
+            {
+                // The box, its stair heads and the lines in its way, for the tunnel under the cursor; the fit-out alone where none fits.
+                return OpenSkylines.Simulation.Underground.UndergroundStationEditor.Check(em, type, position, out var plan) == null
+                    ? plan.BuildCents + plan.RelocateCents
+                    : CostCents(type, position, levels);
+            }
+
             long cents = CostCents(type, position, levels);
             if (type.IsUnderground && UndergroundClash(em, type, position, yaw, levels, out long relocateCents) == null)
             {
@@ -381,6 +436,12 @@ namespace OpenSkylines.Simulation.Transport
             if (!editor && OwnerReason(TransportRules.Current.OwnerOf(type.Kind)) is string owner)
             {
                 return owner;
+            }
+
+            if (type.IsUndergroundStation)
+            {
+                // On tunnelled track under the cursor, whatever the yaw (issue #203).
+                return OpenSkylines.Simulation.Underground.UndergroundStationEditor.Check(em, type, position, out _);
             }
 
             var facility = new TransportFacility { Position = position, Yaw = yaw };
@@ -413,11 +474,37 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            if (!stop)
+            if (stop && type.OffStreet)
             {
-                if (OverlapsRoad(em, footprint))
+                // A lay-by or interchange stands back behind its bays, clear of the road and what is built (#194).
+                if (OverlapsRoad(em, footprint, underDecks: true))
                 {
                     return Translations.Mark("A road runs through it.");
+                }
+
+                // Under a bridge or viaduct it fits below the deck, clear of the piers (issue #35).
+                if (OverheadStructures.BuildingRefusal(em, footprint, GroundAt(position), StandingHeight(type, levels)) is string overhead)
+                {
+                    return overhead;
+                }
+
+                if (OverlapsUtility(em, footprint) || OverlapsBuilding(em, footprint))
+                {
+                    return Translations.Mark("Something else stands here.");
+                }
+            }
+
+            if (!stop)
+            {
+                if (OverlapsRoad(em, footprint, underDecks: true))
+                {
+                    return Translations.Mark("A road runs through it.");
+                }
+
+                // Under a bridge or viaduct it fits below the deck, clear of the piers (issue #35).
+                if (OverheadStructures.BuildingRefusal(em, footprint, GroundAt(position), StandingHeight(type, levels)) is string overhead)
+                {
+                    return overhead;
                 }
 
                 if (OverlapsUtility(em, footprint) || OverlapsBuilding(em, footprint))
@@ -463,6 +550,50 @@ namespace OpenSkylines.Simulation.Transport
             return segment != Entity.Null && HasTramTrack(em, segment);
         }
 
+        /// <summary>
+        /// Where an island stop goes across a segment for a point
+        /// <paramref name="across"/> metres right of its centre line (the
+        /// island's offset, and +1 or -1 for the side the stop faces); false
+        /// when the segment has no tram track there (see <see cref="TramStops.Island"/>).
+        /// </summary>
+        static bool IslandAcross(EntityManager em, Entity segment, float across, out float offset, out float faces)
+        {
+            offset = 0f;
+            faces = -1f;
+            if (!HasTramTrack(em, segment))
+            {
+                return false;
+            }
+
+            Core.Roads.Lanes.CrossSection section = SegmentCrossSection.Read(em, segment);
+            var types = new List<Core.Roads.Lanes.LaneType>(section.Lanes.Count);
+            var widths = new List<float>(section.Lanes.Count);
+            foreach (Core.Roads.Lanes.LaneSpec lane in section.Lanes)
+            {
+                types.Add(lane.Type);
+                widths.Add(lane.Width);
+            }
+
+            return TramStops.Island(types, widths, across, out offset, out faces);
+        }
+
+        /// <summary>Whether a stop stands on an island in the street (between or beside its tram track), not on the pavement: only trams call there.</summary>
+        public static bool OnIsland(EntityManager em, Entity stop)
+        {
+            float3 at = em.GetComponentData<TransportFacility>(stop).Position;
+            Entity segment = RoadNetworkEditor.FindSegment(em, at, StopSnapRadius, out float t);
+            if (segment == Entity.Null || !HasTramTrack(em, segment))
+            {
+                return false;
+            }
+
+            RoadSegment s = em.GetComponentData<RoadSegment>(segment);
+            float3 on = s.Curve.Position(t);
+            float2 along = math.normalizesafe(s.Curve.Direction(t).xz, new float2(1f, 0f));
+            float across = math.dot(at.xz - on.xz, new float2(along.y, -along.x));
+            return TramStops.InTheStreet(across, SegmentCrossSection.HalfWidth(em, segment));
+        }
+
         /// <summary>Whether a road segment has tram track.</summary>
         public static bool HasTramTrack(EntityManager em, Entity segment)
         {
@@ -482,8 +613,13 @@ namespace OpenSkylines.Simulation.Transport
             return false;
         }
 
-        /// <summary>Whether a road, tram track or railway runs through a footprint (the service building tool asks too).</summary>
-        public static bool OverlapsRoad(EntityManager em, in Rect2 footprint)
+        /// <summary>
+        /// Whether a road, tram track or railway runs through a footprint (the
+        /// service building tool asks too). With <paramref name="underDecks"/>
+        /// the parts carried on a bridge or viaduct do not count: the caller
+        /// checks the room under them instead (<see cref="OverheadStructures"/>, issue #35).
+        /// </summary>
+        public static bool OverlapsRoad(EntityManager em, in Rect2 footprint, bool underDecks = false)
         {
             float4 bounds = footprint.Bounds();
             using var query = em.CreateEntityQuery(typeof(RoadSegment));
@@ -501,7 +637,8 @@ namespace OpenSkylines.Simulation.Transport
                 int samples = math.max(2, (int)math.ceil(s.Length / 2f));
                 for (int i = 0; i <= samples; i++)
                 {
-                    if (DistanceToRect(footprint, s.Curve.Position(i / (float)samples).xz) < half)
+                    float t = i / (float)samples;
+                    if (DistanceToRect(footprint, s.Curve.Position(t).xz) < half && !(underDecks && OverheadStructures.OnDeck(em, e, t)))
                     {
                         return true;
                     }
@@ -509,6 +646,26 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// How tall a facility stands above the ground, for the room it needs
+        /// under a bridge (issue #35): its model's height, or a fair guess by
+        /// kind when it has none (cars on a surface car park, a storey a level).
+        /// </summary>
+        public static float StandingHeight(TransportFacilityType type, int levels)
+        {
+            if (type == null) return 0f;
+            double model = Core.Assets.AssetCatalog.Current?.Find(type.AssetId)?.Definition?.HeightMetres ?? 0.0;
+            if (model > 0.0) return (float)model;
+            return type.Kind switch
+            {
+                TransportFacilityKind.SurfaceParking => 2.5f,
+                TransportFacilityKind.UndergroundParking => 3f,
+                TransportFacilityKind.BusStop => 3f,
+                TransportFacilityKind.ParkingGarage => type.ClampLevels(levels) * 3f + 1f,
+                _ => 8f,
+            };
         }
 
         /// <summary>Whether a utility facility stands on a footprint.</summary>
@@ -560,7 +717,7 @@ namespace OpenSkylines.Simulation.Transport
             costCents = 0;
             if (type != null && type.Kind == TransportFacilityKind.BusStop)
             {
-                if (!SnapStop(em, position, out position, out yaw))
+                if (!SnapStop(em, type, position, out position, out yaw))
                 {
                     reason = Translations.Mark("A stop stands beside a road.");
                     return Entity.Null;
@@ -571,6 +728,21 @@ namespace OpenSkylines.Simulation.Transport
             if (reason != null)
             {
                 return Entity.Null;
+            }
+
+            if (type.IsUndergroundStation)
+            {
+                // Its place, box and stair heads follow from the tunnel under the cursor (issue #203).
+                reason = OpenSkylines.Simulation.Underground.UndergroundStationEditor.Check(em, type, position, out var plan);
+                if (reason != null)
+                {
+                    return Entity.Null;
+                }
+
+                costCents = editor ? 0 : plan.BuildCents + plan.RelocateCents;
+                Entity station = OpenSkylines.Simulation.Underground.UndergroundStationEditor.Create(em, type, plan, costCents);
+                Bump(em);
+                return station;
             }
 
             int n = type.ClampLevels(levels);
@@ -636,10 +808,16 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>
         /// Opens a line from a depot through stops (each found within
         /// <paramref name="radius"/> of its point), with some vehicles: a bus
-        /// line from a bus depot, a tram line from a tram depot. Returns the
-        /// line, or Entity.Null with the reason.
+        /// line from a bus depot, a tram line from a tram depot, a train line
+        /// from a train depot. <paramref name="kind"/> is the kind of line the
+        /// player chose (metro, commuter rail, intercity, high-speed...); null
+        /// is automatic (<see cref="LineKinds.AutomaticFor"/>). The kind gives
+        /// the line its first vehicle and starting timetable
+        /// (<see cref="LineKinds.DefaultTimetable"/>). Returns the line, or
+        /// Entity.Null with the reason.
         /// </summary>
-        public static Entity AddLine(EntityManager em, float3 depotPoint, IReadOnlyList<float3> stopPoints, int buses, float radius, bool editor, out string reason)
+        public static Entity AddLine(EntityManager em, float3 depotPoint, IReadOnlyList<float3> stopPoints, int buses, float radius, bool editor, out string reason,
+            TransitMode? kind = null)
         {
             Entity depot = FindFacility(em, depotPoint, radius, t => t.IsDepot);
             if (depot == Entity.Null)
@@ -657,7 +835,14 @@ namespace OpenSkylines.Simulation.Transport
                 return Entity.Null;
             }
 
-            if (!editor && !RulesStateAccess.IsUnlocked(em, rail ? Features.Rail : tram ? Features.Tram : Features.Bus))
+            if (kind.HasValue && LineKinds.DepotReason(kind.Value, depotType.Kind) is string wrongDepot)
+            {
+                reason = wrongDepot;
+                return Entity.Null;
+            }
+
+            if (!editor && (!RulesStateAccess.IsUnlocked(em, rail ? Features.Rail : tram ? Features.Tram : Features.Bus) ||
+                            (kind == TransitMode.Metro && !RulesStateAccess.IsUnlocked(em, Features.Metro))))
             {
                 reason = Translations.Mark("Not unlocked yet in this scenario.");
                 return Entity.Null;
@@ -666,7 +851,7 @@ namespace OpenSkylines.Simulation.Transport
             var stops = new List<Entity>();
             foreach (float3 p in stopPoints)
             {
-                Entity stop = FindFacility(em, p, radius, t => t.Kind == (rail ? TransportFacilityKind.RailStation : TransportFacilityKind.BusStop));
+                Entity stop = FindFacility(em, p, radius, t => rail ? t.Kind == TransportFacilityKind.RailStation : t.Kind == TransportFacilityKind.BusStop || t.Kind == TransportFacilityKind.CoachTerminal);
                 if (stop == Entity.Null)
                 {
                     reason = rail ? Translations.Mark("Every point of a train line must be a rail station.") : Translations.Mark("Every point of a line must be a bus stop.");
@@ -679,11 +864,19 @@ namespace OpenSkylines.Simulation.Transport
                     return Entity.Null;
                 }
 
+                if (!tram && !rail && OnIsland(em, stop))
+                {
+                    reason = Translations.Mark("Only trams call at a stop on an island in the street.");
+                    return Entity.Null;
+                }
+
                 if (stops.Count == 0 || stops[stops.Count - 1] != stop)
                 {
                     stops.Add(stop);
                 }
             }
+
+            StartAtTerminal(em, depot, stops);
 
             if (stops.Count < 2)
             {
@@ -698,20 +891,39 @@ namespace OpenSkylines.Simulation.Transport
                 return Entity.Null;
             }
 
-            TransitMode mode = rail ? TransitMode.CommuterRail : tram ? TransitMode.Tram : TransitMode.Bus;
-            // A new line gets the first vehicle of its mode the calendar offers today.
+            // A new line gets the first vehicle of its kind the calendar offers today. An automatic
+            // line tries its depot's kinds in order and takes the first whose vehicle fits every
+            // platform and reaches every stop; when none does, the first kind's reason is given.
             TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
-            TransitVehicleType first = TryNow(em, out long now) ? TransitVehicleCatalog.DefaultFor(mode, now) : TransitVehicleCatalog.DefaultFor(mode);
-            if (first == null)
+            bool dated = TryNow(em, out long now);
+            IReadOnlyList<TransitMode> tries = kind.HasValue ? new[] { kind.Value } : LineKinds.AutomaticFor(depotType.Kind);
+            TransitMode mode = tries[0];
+            TransitVehicleType first = null;
+            reason = null;
+            foreach (TransitMode m in tries)
             {
-                reason = Translations.Mark("No vehicle for this kind of line is made yet.");
-                return Entity.Null;
+                if (!kind.HasValue && !editor && m == TransitMode.Metro && !RulesStateAccess.IsUnlocked(em, Features.Metro))
+                {
+                    continue;
+                }
+
+                TransitVehicleType candidate = dated ? TransitVehicleCatalog.DefaultFor(m, now) : TransitVehicleCatalog.DefaultFor(m);
+                string why = candidate == null
+                    ? Translations.Mark("No vehicle for this kind of line is made yet.")
+                    : PlatformsTooShort(em, stops, candidate.Id) ?? CannotReach(em, depot, stops, candidate.Id, LineShape.Loop);
+                if (why == null)
+                {
+                    first = candidate;
+                    mode = m;
+                    break;
+                }
+
+                reason ??= why;
             }
 
-            reason = PlatformsTooShort(em, stops, first.Id) ??
-                     CannotReach(em, depot, stops, first.Id, LineShape.Loop);
-            if (reason != null)
+            if (first == null)
             {
+                reason ??= Translations.Mark("No vehicle for this kind of line is made yet.");
                 return Entity.Null;
             }
 
@@ -721,7 +933,7 @@ namespace OpenSkylines.Simulation.Transport
             PersistentIds.Assign(em, line);
             em.SetComponentData(line, new BusLine
             {
-                Number = n.NextLineNumber, Depot = depot, Buses = buses, Shape = (byte)LineShape.Loop,
+                Number = n.NextLineNumber, Depot = depot, Buses = buses, Shape = (byte)(mode == TransitMode.Coach ? LineShape.TwoWay : LineShape.Loop),
                 VehicleType = new FixedString32Bytes(first.Id),
                 Operator = new FixedString32Bytes(TransitRules.Current.DefaultOperatorFor(mode).Id),
             });
@@ -729,6 +941,12 @@ namespace OpenSkylines.Simulation.Transport
             foreach (Entity stop in stops)
             {
                 buffer.Add(new BusLineStop { Stop = stop });
+            }
+
+            // The kind's starting timetable (none: the standard urban one).
+            if (LineKinds.DefaultTimetable(mode) is Timetable timetable)
+            {
+                BusLinePeriod.Write(em.AddBuffer<BusLinePeriod>(line), timetable);
             }
 
             n.NextLineNumber++;
@@ -847,6 +1065,19 @@ namespace OpenSkylines.Simulation.Transport
                     return Translations.Mark("A tram depot's lines run trams.");
                 }
 
+                if (depotKind == TransportFacilityKind.CoachTerminal && type.Mode != TransitMode.Coach)
+                {
+                    return Translations.Mark("A coach terminal's lines run coaches.");
+                }
+
+                // A line that leaves the map keeps to vehicles that may, on the same kind of way out (#185, #211).
+                if (line.LeavesMap && (!OutsideLinks.CanLeaveMap(type.Mode) || OutsideLinks.ByRail(type.Mode) != OutsideLinks.ByRail(line.Mode)))
+                {
+                    return OutsideLinks.ByRail(line.Mode)
+                        ? Translations.Mark("A line that leaves the map by railway runs commuter, intercity or high-speed trains.")
+                        : Translations.Mark("A line that leaves the map runs coaches.");
+                }
+
                 if (trainDepot != (TrainRoutes.KindOf(type.Mode) != null))
                 {
                     return trainDepot ? Translations.Mark("A train depot's lines run trains.") : Translations.Mark("Trains run only from a train depot.");
@@ -895,15 +1126,160 @@ namespace OpenSkylines.Simulation.Transport
                 var current = new List<Entity>();
                 foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true)) current.Add(s.Stop);
                 string cut = PlatformsTooShort(em, current, line.VehicleType.ToString()) ??
-                             CannotReach(em, line.Depot, current, line.VehicleType.ToString(), (LineShape)line.Shape);
+                             CannotReach(em, line.Depot, current, line.VehicleType.ToString(), (LineShape)line.Shape, OutsidePoint(em, line));
                 if (cut != null)
                 {
                     return cut;
                 }
             }
 
+            if (vehicleType != null)
+            {
+                // Mixed fleets (#190): the other types that no longer fit the line's own leave its mix.
+                PruneMix(em, e, line.VehicleTypeId);
+            }
+
             em.SetComponentData(e, line);
             Bump(em);
+            return null;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="other"/> can run in one fleet with a line's own
+        /// type <paramref name="own"/> (issue #190): the same mode, and the same
+        /// track gauge, wires and ends, so every vehicle keeps to the line's route.
+        /// </summary>
+        public static bool MixFits(TransitVehicleType own, TransitVehicleType other) =>
+            own != null && other != null && own.Mode == other.Mode && own.UsesWire == other.UsesWire &&
+            own.GaugeMm == other.GaugeMm && own.DoubleEnded == other.DoubleEnded;
+
+        /// <summary>A line's mixed fleet (<see cref="BusLineVehicleMix"/>): the other types it runs and how many of each; empty for none.</summary>
+        public static List<(string type, int count)> MixOf(EntityManager em, Entity e)
+        {
+            var mix = new List<(string, int)>();
+            if (em.HasBuffer<BusLineVehicleMix>(e))
+            {
+                foreach (BusLineVehicleMix m in em.GetBuffer<BusLineVehicleMix>(e, true)) mix.Add((m.VehicleType.ToString(), m.Count));
+            }
+
+            return mix;
+        }
+
+        /// <summary>
+        /// Gives a line a mixed fleet (issue #190): besides its own type, these
+        /// types and how many of each (empty or null: all of its own type). Its
+        /// own type runs the rest of its vehicles. Each must fit the line's own
+        /// (<see cref="MixFits"/>) and its stations' platforms, together they
+        /// may not take more than the line runs, and a type the line does not
+        /// run yet, or more of one, must be on sale today. Returns null, or why not.
+        /// </summary>
+        public static string SetLineMix(EntityManager em, int number, IReadOnlyList<(string type, int count)> mix)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return Translations.Mark("There is no such line.");
+            }
+
+            BusLine line = em.GetComponentData<BusLine>(e);
+            mix ??= new List<(string, int)>();
+            if (mix.Count > FleetMix.MaxTypes - 1)
+            {
+                return Translations.T("A line runs at most {0} kinds of vehicle.", FleetMix.MaxTypes);
+            }
+
+            TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
+            TransitVehicleType own = TransitVehicleCatalog.Type(line.VehicleTypeId);
+            List<(string type, int count)> before = MixOf(em, e);
+            var stops = new List<Entity>();
+            foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true)) stops.Add(s.Stop);
+            bool hasNow = TryNow(em, out long now);
+            int total = 0;
+            var seen = new HashSet<string>();
+            foreach ((string typeId, int count) in mix)
+            {
+                TransitVehicleType type = TransitVehicleCatalog.Type(typeId);
+                if (type == null)
+                {
+                    return Translations.Mark("There is no such vehicle.");
+                }
+
+                if (type.Id == line.VehicleTypeId || !seen.Add(type.Id))
+                {
+                    return Translations.Mark("Name each other kind of vehicle once, not the line's own.");
+                }
+
+                if (!MixFits(own, type))
+                {
+                    return Translations.Mark("That vehicle cannot share a line with the line's own: it needs the same kind of vehicle, track and wires.");
+                }
+
+                if (count < 1)
+                {
+                    return Translations.Mark("Each kind of vehicle runs at least one.");
+                }
+
+                int had = before.Find(m => m.type == type.Id).count;
+                if (count > had && hasNow && !Core.GameSession.IsScenarioEditor && !TransitVehicleCatalog.Offered(type, now))
+                {
+                    return Translations.Mark("That vehicle cannot be ordered on this date: it is not made yet or no longer made.");
+                }
+
+                if (PlatformsTooShort(em, stops, type.Id) is string tooShort)
+                {
+                    return tooShort;
+                }
+
+                total += count;
+            }
+
+            if (total > line.Buses)
+            {
+                return Translations.Mark("The other kinds of vehicle cannot take more than the line runs: add vehicles to the line first.");
+            }
+
+            DynamicBuffer<BusLineVehicleMix> buffer = em.HasBuffer<BusLineVehicleMix>(e) ? em.GetBuffer<BusLineVehicleMix>(e) : em.AddBuffer<BusLineVehicleMix>(e);
+            buffer.Clear();
+            foreach ((string typeId, int count) in mix)
+            {
+                buffer.Add(new BusLineVehicleMix { VehicleType = new FixedString32Bytes(TransitVehicleCatalog.Type(typeId).Id), Count = count });
+            }
+
+            Bump(em);
+            return null;
+        }
+
+        /// <summary>A line's own type changed: the types of its mix that no longer fit it (or are now its own) leave the mix.</summary>
+        static void PruneMix(EntityManager em, Entity e, string ownTypeId)
+        {
+            if (!em.HasBuffer<BusLineVehicleMix>(e))
+            {
+                return;
+            }
+
+            TransitVehicleType own = TransitVehicleCatalog.Type(ownTypeId);
+            DynamicBuffer<BusLineVehicleMix> mix = em.GetBuffer<BusLineVehicleMix>(e);
+            for (int i = mix.Length - 1; i >= 0; i--)
+            {
+                string id = mix[i].VehicleType.ToString();
+                if (id == ownTypeId || !MixFits(own, TransitVehicleCatalog.Type(id)))
+                {
+                    mix.RemoveAt(i);
+                }
+            }
+        }
+
+        /// <summary>Null when the platforms fit every other type of a line's mix too, else which is too short.</summary>
+        static string MixPlatformsTooShort(EntityManager em, Entity e, IReadOnlyList<Entity> stops)
+        {
+            foreach ((string type, int _) in MixOf(em, e))
+            {
+                if (PlatformsTooShort(em, stops, type) is string tooShort)
+                {
+                    return tooShort;
+                }
+            }
+
             return null;
         }
 
@@ -980,7 +1356,7 @@ namespace OpenSkylines.Simulation.Transport
             var stops = new List<Entity>();
             foreach (float3 p in stopPoints)
             {
-                Entity stop = FindFacility(em, p, radius, t => t.Kind == (rail ? TransportFacilityKind.RailStation : TransportFacilityKind.BusStop));
+                Entity stop = FindFacility(em, p, radius, t => rail ? t.Kind == TransportFacilityKind.RailStation : t.Kind == TransportFacilityKind.BusStop || t.Kind == TransportFacilityKind.CoachTerminal);
                 if (stop == Entity.Null)
                 {
                     return rail ? Translations.Mark("Every point of a train line must be a rail station.") : Translations.Mark("Every point of a line must be a bus stop.");
@@ -992,14 +1368,15 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
+            BusLine current = em.GetComponentData<BusLine>(e);
+            StartAtTerminal(em, current.Depot, stops);
             if (stops.Count < 2)
             {
                 return Translations.Mark("A line needs at least two stops.");
             }
 
-            BusLine current = em.GetComponentData<BusLine>(e);
-            string cut = PlatformsTooShort(em, stops, current.VehicleType.ToString()) ??
-                         CannotReach(em, current.Depot, stops, current.VehicleType.ToString(), (LineShape)current.Shape);
+            string cut = PlatformsTooShort(em, stops, current.VehicleType.ToString()) ?? MixPlatformsTooShort(em, e, stops) ??
+                         CannotReach(em, current.Depot, stops, current.VehicleType.ToString(), (LineShape)current.Shape, OutsidePoint(em, current));
             if (cut != null)
             {
                 return cut;
@@ -1012,6 +1389,160 @@ namespace OpenSkylines.Simulation.Transport
                 buffer.Add(new BusLineStop { Stop = stop });
             }
 
+            Bump(em);
+            return null;
+        }
+
+        // ------------------------------------------------------------ coaches (#185)
+
+        /// <summary>
+        /// A line from a coach terminal starts there: the terminal is its first
+        /// stop (added when the player did not name it first), so its coaches
+        /// take on passengers where they lay over.
+        /// </summary>
+        static void StartAtTerminal(EntityManager em, Entity depot, List<Entity> stops)
+        {
+            if (!em.Exists(depot) || !em.HasComponent<TransportFacility>(depot) ||
+                TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString())?.Kind != TransportFacilityKind.CoachTerminal)
+            {
+                return;
+            }
+
+            stops.Remove(depot);
+            stops.Insert(0, depot);
+        }
+
+        /// <summary>
+        /// The road ends that leave the map: every node within
+        /// <see cref="Economy.RoadEdgeConnections.EdgeMargin"/> of the map edge
+        /// that a road meets (the economy's road links, #210), by persistent id, in id order.
+        /// </summary>
+        public static List<(long id, float x, float z)> MapEdgeRoadEnds(EntityManager em) => MapEdgeEnds(em, TrackNetwork.Road);
+
+        /// <summary>The ends at the map edge a line of this kind leaves by: railways for trains (#211), roads for coaches (#185).</summary>
+        public static List<(long id, float x, float z)> MapEdgeEndsFor(EntityManager em, TransitMode mode) =>
+            MapEdgeEnds(em, OutsideLinks.ByRail(mode) ? TrackNetwork.Rail : TrackNetwork.Road);
+
+        /// <summary>
+        /// The ends of a network that leave the map: every node within
+        /// <see cref="Economy.RoadEdgeConnections.EdgeMargin"/> of the map edge
+        /// that a segment of <paramref name="network"/> meets, by persistent id, in id order.
+        /// </summary>
+        public static List<(long id, float x, float z)> MapEdgeEnds(EntityManager em, TrackNetwork network)
+        {
+            var ends = new List<(long id, float x, float z)>();
+            TerrainMap map = MapSession.Current;
+            if (map == null)
+            {
+                return ends;
+            }
+
+            float halfW = map.Definition.Width * 0.5f, halfL = map.Definition.Length * 0.5f;
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<RoadNode>());
+            using NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp);
+            using NativeArray<RoadNode> nodes = q.ToComponentDataArray<RoadNode>(Allocator.Temp);
+            for (int i = 0; i < nodes.Length; i++)
+            {
+                float3 p = nodes[i].Position;
+                if (halfW - math.abs(p.x) > Economy.RoadEdgeConnections.EdgeMargin && halfL - math.abs(p.z) > Economy.RoadEdgeConnections.EdgeMargin)
+                {
+                    continue;
+                }
+
+                if (!Meets(em, entities[i], network))
+                {
+                    continue;
+                }
+
+                ulong id = PersistentIds.Of(em, entities[i]);
+                ends.Add((id != 0 ? (long)id : entities[i].Index, p.x, p.z));
+            }
+
+            ends.Sort((a, b) => a.id.CompareTo(b.id));
+            return ends;
+        }
+
+        /// <summary>Whether a segment of <paramref name="network"/> meets a node.</summary>
+        static bool Meets(EntityManager em, Entity node, TrackNetwork network)
+        {
+            if (!em.HasBuffer<NodeSegment>(node))
+            {
+                return false;
+            }
+
+            using NativeArray<NodeSegment> segments = em.GetBuffer<NodeSegment>(node, true).ToNativeArray(Allocator.Temp);
+            foreach (NodeSegment s in segments)
+            {
+                if (em.Exists(s.Segment) && em.HasComponent<RoadSegment>(s.Segment) && SegmentCrossSection.Read(em, s.Segment).Network == network)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Where a line leaves the map now: the road or railway end at the edge nearest its chosen point, or null (it stays in town, or that way out is gone).</summary>
+        public static float2? OutsidePoint(EntityManager em, BusLine line) => line.LeavesMap ? NearestMapEdge(MapEdgeEndsFor(em, line.Mode), line.OutsideAt) : null;
+
+        /// <summary>The road end leaving the map nearest a point (within <see cref="CoachLinks.SnapMetres"/>), or null.</summary>
+        public static float2? NearestMapEdge(List<(long id, float x, float z)> ends, float2 at)
+        {
+            int i = CoachLinks.Nearest(ends, at.x, at.y);
+            return i < 0 ? (float2?)null : new float2(ends[i].x, ends[i].z);
+        }
+
+        /// <summary>
+        /// Sends a coach line out of the map by the road end at the map edge
+        /// nearest <paramref name="at"/> (within <see cref="CoachLinks.SnapMetres"/>),
+        /// or a commuter, intercity or high-speed train line by the railway end (#211),
+        /// to a town <paramref name="distanceKm"/> beyond (0 keeps the line's, or
+        /// the default); null <paramref name="at"/> keeps it in town. The line
+        /// then runs there and back: its stops, the edge, its stops back. Returns
+        /// null, or why not.
+        /// </summary>
+        public static string SetLineOutside(EntityManager em, int number, float3? at, int distanceKm = 0)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null)
+            {
+                return Translations.Mark("There is no such line.");
+            }
+
+            BusLine line = em.GetComponentData<BusLine>(e);
+            if (!at.HasValue)
+            {
+                line.OutsideKm = 0;
+                line.OutsideAt = float2.zero;
+                em.SetComponentData(e, line);
+                Bump(em);
+                return null;
+            }
+
+            TransitMode mode = line.Mode;
+            if (!OutsideLinks.CanLeaveMap(mode))
+            {
+                return Translations.Mark("Only coach lines and commuter, intercity or high-speed train lines leave the map.");
+            }
+
+            float2? edge = NearestMapEdge(MapEdgeEndsFor(em, mode), at.Value.xz);
+            if (!edge.HasValue)
+            {
+                return OutsideLinks.ByRail(mode) ? Translations.Mark("No railway leaves the map near there.") : Translations.Mark("No road leaves the map near there.");
+            }
+
+            var stops = new List<Entity>();
+            foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true)) stops.Add(s.Stop);
+            if (CannotReach(em, line.Depot, stops, line.VehicleTypeId, LineShape.TwoWay, edge) is string cut)
+            {
+                return cut;
+            }
+
+            int km = distanceKm > 0 ? distanceKm : line.OutsideKm > 0 ? line.OutsideKm : OutsideLinks.DefaultDistanceKm(mode);
+            line.OutsideAt = edge.Value;
+            line.OutsideKm = (ushort)OutsideLinks.ClampKm(mode, km);
+            line.Shape = (byte)LineShape.TwoWay;
+            em.SetComponentData(e, line);
             Bump(em);
             return null;
         }

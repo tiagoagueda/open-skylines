@@ -140,18 +140,26 @@ namespace OpenSkylines.Core.Transport
         /// Energy a battery at <paramref name="chargeWh"/> of <paramref name="capacityWh"/>
         /// takes in <paramref name="seconds"/> on a charger, stopping at <paramref name="targetPermille"/>, Wh.
         /// </summary>
-        public static long Charge(long chargeWh, long capacityWh, ChargerKind kind, long seconds, int targetPermille = 1000)
+        public static long Charge(long chargeWh, long capacityWh, ChargerKind kind, long seconds, int targetPermille = 1000) =>
+            Charge(chargeWh, capacityWh, DrawWatts(kind), Bands(kind) == DcBands, seconds, targetPermille);
+
+        /// <summary>
+        /// The same for any battery on a charger of <paramref name="fullWatts"/>
+        /// (a bus at its depot or under a pantograph, #189), tapering like DC
+        /// charging when <paramref name="dc"/>, Wh.
+        /// </summary>
+        public static long Charge(long chargeWh, long capacityWh, long fullWatts, bool dc, long seconds, int targetPermille = 1000)
         {
-            if (seconds <= 0 || capacityWh <= 0)
+            if (seconds <= 0 || capacityWh <= 0 || fullWatts <= 0)
             {
                 return 0;
             }
 
             long target = capacityWh * Math.Clamp(targetPermille, 0, 1000) / 1000;
-            long full = DrawWatts(kind);
+            long full = fullWatts;
             long added = 0;
             long now = chargeWh;
-            foreach ((int upTo, int quarters) in Bands(kind))
+            foreach ((int upTo, int quarters) in dc ? DcBands : AcBands)
             {
                 long bandEnd = Math.Min(target, capacityWh * upTo / 1000);
                 if (now >= bandEnd)
@@ -175,6 +183,25 @@ namespace OpenSkylines.Core.Transport
             }
 
             return added;
+        }
+
+        /// <summary>Watts a battery at <paramref name="chargeWh"/> draws now from a charger of <paramref name="fullWatts"/> (the taper's band), 0 when full.</summary>
+        public static long WattsAt(long chargeWh, long capacityWh, long fullWatts, bool dc)
+        {
+            if (capacityWh <= 0 || fullWatts <= 0 || chargeWh >= capacityWh)
+            {
+                return 0;
+            }
+
+            foreach ((int upTo, int quarters) in dc ? DcBands : AcBands)
+            {
+                if (chargeWh < capacityWh * upTo / 1000)
+                {
+                    return Math.Max(1, fullWatts * quarters / 4);
+                }
+            }
+
+            return 0;
         }
 
         /// <summary>Seconds a battery at <paramref name="chargeWh"/> needs on a charger to reach <paramref name="targetPermille"/>.</summary>
