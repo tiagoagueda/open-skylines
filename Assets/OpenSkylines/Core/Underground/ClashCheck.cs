@@ -46,6 +46,41 @@ namespace OpenSkylines.Core.Underground
         public float RelocateLength;
     }
 
+    /// <summary>What new works do about something of a given kind in their way (<see cref="ClashCheck.Action"/>).</summary>
+    public enum ClashAction : byte
+    {
+        /// <summary>Not a clash: they pass each other (lines crossing lines, say).</summary>
+        Ignore,
+
+        /// <summary>It is moved out of the way at a price (<see cref="ClashCheck.RelocatePerMetreCents"/>).</summary>
+        Relocate,
+
+        /// <summary>The works cannot go there.</summary>
+        Block,
+    }
+
+    /// <summary>The outcome of checking new works of one kind against the city's underground (<see cref="ClashCheck.Judge"/>).</summary>
+    public struct ClashVerdict
+    {
+        /// <summary>True when something that cannot be moved is in the way.</summary>
+        public bool Blocked;
+
+        /// <summary>The first thing in the way that cannot be moved (when <see cref="Blocked"/>).</summary>
+        public UndergroundOwner BlockedBy;
+
+        /// <summary>How many utility lines (volumes) have to be moved.</summary>
+        public int Relocated;
+
+        /// <summary>Metres of line to move, transitions included.</summary>
+        public float RelocateLength;
+
+        /// <summary>Price of moving them, cents.</summary>
+        public long RelocateCents;
+
+        /// <summary>True when nothing at all is in the way.</summary>
+        public readonly bool Clear => !Blocked && Relocated == 0;
+    }
+
     /// <summary>
     /// Checks new underground works against what is already there. Every volume
     /// is cut into straight pieces at most <see cref="PieceLength"/> long; two
@@ -198,6 +233,83 @@ namespace OpenSkylines.Core.Underground
             }
 
             return r;
+        }
+
+        /// <summary>Every kind, as a mask for <see cref="Mask"/>.</summary>
+        public const uint AllKinds = uint.MaxValue;
+
+        /// <summary>The bit of one kind in a kind mask (kinds past 31 share the top bit).</summary>
+        public static uint Mask(UndergroundKind kind) => 1u << Math.Min(31, (int)kind);
+
+        /// <summary>
+        /// What new works of kind <paramref name="works"/> do about an existing
+        /// volume of kind <paramref name="inWay"/>. Utility lines cross other
+        /// lines at their own depths; a basement ignores the service lines its
+        /// developer diverts and the neighbours' basements (plots keep those
+        /// apart on the surface); car parks, tunnels and stations move the lines
+        /// in their way at a price. Anything else is in the way: a line, car park
+        /// or basement never cuts into a tunnel, a car park, a station or a
+        /// basement, and kinds added later block by default.
+        /// </summary>
+        public static ClashAction Action(UndergroundKind works, UndergroundKind inWay)
+        {
+            switch (works)
+            {
+                case UndergroundKind.UtilityLine:
+                    return inWay == UndergroundKind.UtilityLine ? ClashAction.Ignore : ClashAction.Block;
+                case UndergroundKind.Foundation:
+                    return inWay == UndergroundKind.UtilityLine || inWay == UndergroundKind.Foundation ? ClashAction.Ignore : ClashAction.Block;
+                default:
+                    return inWay == UndergroundKind.UtilityLine ? ClashAction.Relocate : ClashAction.Block;
+            }
+        }
+
+        /// <summary>The kinds that matter to works of kind <paramref name="works"/> (everything not ignored), as a mask.</summary>
+        public static uint Relevant(UndergroundKind works)
+        {
+            uint mask = AllKinds;
+            for (int k = 0; k < 31; k++)
+            {
+                if (Action(works, (UndergroundKind)k) == ClashAction.Ignore)
+                {
+                    mask &= ~Mask((UndergroundKind)k);
+                }
+            }
+
+            return mask;
+        }
+
+        /// <summary>
+        /// Checks new works of kind <paramref name="works"/> against the existing
+        /// volumes by the rules of <see cref="Action"/>: the first thing in the
+        /// way that cannot be moved, and the length and price of the lines that
+        /// can. Same order and arithmetic as <see cref="Find(IReadOnlyList{UndergroundVolume}, IReadOnlyList{UndergroundVolume}, float)"/>.
+        /// </summary>
+        public static ClashVerdict Judge(IReadOnlyList<UndergroundVolume> candidate, IReadOnlyList<UndergroundVolume> existing, UndergroundKind works,
+            float margin = 0f)
+        {
+            var verdict = new ClashVerdict();
+            foreach (Clash c in Find(candidate, existing, margin))
+            {
+                switch (Action(works, c.Owner.Kind))
+                {
+                    case ClashAction.Block:
+                        if (!verdict.Blocked)
+                        {
+                            verdict.Blocked = true;
+                            verdict.BlockedBy = c.Owner;
+                        }
+
+                        break;
+                    case ClashAction.Relocate:
+                        verdict.Relocated++;
+                        verdict.RelocateLength += c.Length + 2f * RelocateTransition;
+                        break;
+                }
+            }
+
+            verdict.RelocateCents = (long)Math.Round(verdict.RelocateLength) * RelocatePerMetreCents;
+            return verdict;
         }
 
         /// <summary>Lowest point of the candidate's top below the surface (positive: underground), or +inf without a surface.</summary>

@@ -19,6 +19,8 @@ namespace OpenSkylines.Core.Utilities
         Short,
         /// <summary>Connected, but no water arrives: the ground is higher than the water can rise.</summary>
         Dry,
+        /// <summary>On pipes that carry raw water from an intake that has not been through a treatment works: none is given.</summary>
+        Untreated,
     }
 
     public sealed class WaterResult
@@ -43,18 +45,19 @@ namespace OpenSkylines.Core.Utilities
     }
 
     /// <summary>
-    /// Supply and pressure checks for a drinking water network, kept simple on
-    /// purpose (no hydraulic solver):
+    /// Supply and pressure for a drinking water network:
     ///
     /// <list type="number">
     /// <item>Water is routed from sources to consumers as far as source and pipe
     /// capacities allow; reservoirs cover what the sources cannot, and spare
     /// supply refills them.</item>
-    /// <item>Pressure comes from real elevation. Each source, pump and reservoir
-    /// sets a hydraulic head (the height its water would rise to); the head
-    /// falls along each pipe with friction, more as the pipe runs fuller; the
-    /// pressure at a building is its head minus its ground level. High ground
-    /// needs a pump or a high reservoir.</item>
+    /// <item>Pressure comes from real elevation, solved over the whole network
+    /// (<see cref="WaterPressure"/>, issue #238). Each source, pump and
+    /// reservoir holds a hydraulic head (the height its water would rise to);
+    /// the head falls along each pipe with friction, more as the pipe runs
+    /// fuller, with the flow shared between parallel mains so that the losses
+    /// around every loop balance; the pressure at a building is its head
+    /// minus its ground level. High ground needs a pump or a high reservoir.</item>
     /// <item>Buildings above the head get no water; they are left out and the
     /// flow is routed again so the water goes where it can arrive.</item>
     /// </list>
@@ -71,9 +74,11 @@ namespace OpenSkylines.Core.Utilities
             int consumers = graph.Consumers.Count;
             var active = new bool[consumers];
             bool[] connected = graph.ConnectedToSupply();
+            bool[] untreated = Untreated(graph);
             for (int i = 0; i < consumers; i++)
             {
-                active[i] = connected[graph.Consumers[i].Node];
+                int node = graph.Consumers[i].Node;
+                active[i] = connected[node] && (untreated == null || !untreated[node]);
             }
 
             WaterResult result = Route(graph, active);
@@ -107,6 +112,11 @@ namespace OpenSkylines.Core.Utilities
                 {
                     result.Consumer[i] = WaterService.NotConnected;
                 }
+                else if (untreated != null && untreated[c.Node])
+                {
+                    result.Consumer[i] = WaterService.Untreated;
+                    result.ConsumerFlow[i] = 0;
+                }
                 else if (!active[i] || pressureMm <= 0 || (c.Demand > 0 && result.ConsumerFlow[i] == 0))
                 {
                     result.Consumer[i] = WaterService.Dry;
@@ -131,7 +141,73 @@ namespace OpenSkylines.Core.Utilities
             }
 
             result.TotalServed = result.ConsumerFlow.Sum();
+            if (untreated != null || graph.Links.Any(l => l.Treats))
+            {
+                // What can be drunk: treated sources and what the treatment works can put out.
+                result.TotalCapacity = graph.Sources.Where(src => !src.Raw).Sum(src => src.Capacity) + graph.Links.Where(l => l.Treats).Sum(l => l.Capacity);
+            }
+
             return result;
+        }
+
+        /// <summary>
+        /// Nodes holding raw water: reached from a raw intake along pipes
+        /// (pumps only forwards) without passing through a treatment works.
+        /// Treated water mixed with raw water is raw. Null when there is no
+        /// raw intake, so networks without one solve exactly as before.
+        /// </summary>
+        public static bool[] Untreated(UtilityGraph graph)
+        {
+            if (!graph.Sources.Any(src => src.Raw))
+            {
+                return null;
+            }
+
+            var adjacency = new List<int>[graph.Nodes.Count];
+            foreach (UtilityGraphLink l in graph.Links)
+            {
+                if (l.Treats)
+                {
+                    continue;
+                }
+
+                (adjacency[l.A] ??= new List<int>()).Add(l.B);
+                if (l.Kind != UtilityLinkKind.Pump)
+                {
+                    (adjacency[l.B] ??= new List<int>()).Add(l.A);
+                }
+            }
+
+            var raw = new bool[graph.Nodes.Count];
+            var stack = new Stack<int>();
+            foreach (UtilitySource src in graph.Sources)
+            {
+                if (src.Raw && !raw[src.Node])
+                {
+                    raw[src.Node] = true;
+                    stack.Push(src.Node);
+                }
+            }
+
+            while (stack.Count > 0)
+            {
+                int v = stack.Pop();
+                if (adjacency[v] == null)
+                {
+                    continue;
+                }
+
+                foreach (int w in adjacency[v])
+                {
+                    if (!raw[w])
+                    {
+                        raw[w] = true;
+                        stack.Push(w);
+                    }
+                }
+            }
+
+            return raw;
         }
 
         static WaterResult Route(UtilityGraph graph, bool[] active)
@@ -245,7 +321,13 @@ namespace OpenSkylines.Core.Utilities
                 result.ReservoirFlow[i] = draw - fill;
             }
 
-            Heads(graph, result);
+            // Heads and pipe flows from the network solve; the highest head
+            // reaching each node along the routed flows only if it fails.
+            if (!WaterPressure.Solve(graph, result))
+            {
+                Heads(graph, result);
+            }
+
             return result;
         }
 
@@ -253,7 +335,8 @@ namespace OpenSkylines.Core.Utilities
         /// Head at every node: the highest head any source, reservoir or pump
         /// can deliver there, minus the friction lost on the way. A pump only
         /// works when water reaches its inlet; its outlet is then held at its
-        /// rated head above its own ground.
+        /// rated head above its own ground. The simple estimate from before
+        /// the network solve, kept only as a fallback should that fail.
         /// </summary>
         static void Heads(UtilityGraph graph, WaterResult result)
         {

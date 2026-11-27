@@ -242,7 +242,7 @@ namespace OpenSkylines.Simulation.Roads
             {
                 Bezier3 flat = curve;
                 flat.A.y = flat.B.y = flat.C.y = flat.D.y = 0f;
-                plan.Construction = RoadCosts.Build(section, flat.Length());
+                plan.Construction = OpenSkylines.Simulation.Utilities.UtilityEditor.RoadBuildCost(section, flat, flat.Length());   // trenches by the ground (#233)
                 plan.UpkeepPerYearCents = RoadCosts.UpkeepPerYear(section, flat.Length()).Total;
             }
 
@@ -366,6 +366,30 @@ namespace OpenSkylines.Simulation.Roads
             TerrainMap map = MapSession.HasMap ? MapSession.Current : null;
             bool tunnels = map != null && mode.Tunnels();
             List<UndergroundVolume> underground = tunnels ? UndergroundIndex.Collect(em) : null;
+
+            // Under water a tunnelled road dives to tunnel depth at its grade and climbs back out:
+            // its bends are nodes of their own (breaks), so each piece keeps an even slope.
+            var dives = new HashSet<float>();
+            if (tunnels)
+            {
+                var bends = new List<(float t, float height)>();
+                for (int i = 1; i < stops.Count; i++)
+                {
+                    TunnelDives.Plan(map, curve, stops[i - 1], stops[i], section, plan.MaxGrade, bends);
+                }
+
+                foreach ((float t, float height) bend in bends)
+                {
+                    stops.Add(bend);
+                    dives.Add(bend.t);
+                    plan.Breaks.Add(bend);
+                }
+
+                stops.Sort((x, y) => x.t.CompareTo(y.t));
+            }
+
+            // A tunnel runs on through a dive's bends: the pieces between junctions are assessed together.
+            var group = new TunnelDives.Group();
             for (int i = 1; i < stops.Count; i++)
             {
                 if (stops[i].t - stops[i - 1].t < 1e-4f)
@@ -381,8 +405,11 @@ namespace OpenSkylines.Simulation.Roads
                 bool[] tunnel = tunnels ? UndergroundTunnels.InTunnel(map, profile, section.Class) : new bool[profile.Length];
                 if (tunnels)
                 {
-                    plan.Tunnel += UndergroundTunnels.Assess(profile, tunnel, section, dig, layout, underground, exempt,
-                        context == TerraformContext.Game);
+                    group.Add(profile, tunnel, stops[i - 1].t, stops[i].t);
+                    if (i == stops.Count - 1 || !dives.Contains(stops[i].t))
+                    {
+                        group.Assess(map, plan, section, dig, layout, underground, exempt, context == TerraformContext.Game);
+                    }
                 }
 
                 if (mode != RoadVerticalMode.FollowTerrain)
@@ -416,10 +443,15 @@ namespace OpenSkylines.Simulation.Roads
                     mode == RoadVerticalMode.FollowTerrain ? null : structure, tunnel, section.HalfWidth, context, apply: false);
                 plan.Earthworks.Volume += earth.Volume;
                 plan.Earthworks.Cost += earth.Cost;
+                plan.Earthworks.Cut += earth.Cut;
+                plan.Earthworks.Fill += earth.Fill;
                 plan.Structures += Bridged(mode)
                     ? Priced(plan.Bridges[plan.Bridges.Count - 1], context)
                     : RoadGrading.Structures(map, profile, structure, section.HalfWidth * 2f, context);
             }
+
+            // A last piece too short to plan leaves its group unassessed.
+            group.Assess(map, plan, section, dig, layout, underground, exempt, context == TerraformContext.Game);
 
             if (mode == RoadVerticalMode.FollowTerrain && plan.Profile.Count > 1)
             {
@@ -608,13 +640,6 @@ namespace OpenSkylines.Simulation.Roads
                 return 0;
             }
 
-            // Signs at the portals: a tunnel's speed limit holds on the whole road.
-            int tunnelLimit = checkedPlan.Tunnel.Length > 0.0 ? checkedPlan.Tunnel.SpeedLimitKmh : 0;
-            if (tunnelLimit > 0 && section.SpeedLimit > tunnelLimit / 3.6f + 0.01f)
-            {
-                section = section.WithSpeedLimit(tunnelLimit / 3.6f);
-            }
-
             // Tunnels are priced as road structures, like viaducts.
             structures.Length += checkedPlan.Tunnel.Length;
             structures.Cost += checkedPlan.Tunnel.Cost;
@@ -657,7 +682,30 @@ namespace OpenSkylines.Simulation.Roads
                 stops.Add((crossing.tOnRoad, node));
             }
 
+            // Each tunnel is its own stretch of road: a node at each portal (and at the bends of a dive under water),
+            // unless a junction or another node is already that close.
+            float closest = RoadSpec.MinSegmentLength / math.max(length, 1e-3f);
+            foreach ((float t, float height) cut in checkedPlan.Breaks)
+            {
+                bool near = false;
+                for (int i = 0; i < stops.Count; i++)
+                {
+                    near |= math.abs(stops[i].t - cut.t) < closest;
+                }
+
+                if (near)
+                {
+                    continue;
+                }
+
+                float3 at = curve.Position(cut.t);
+                Entity bend = CreateNode(em, new float3(at.x, cut.height, at.z));
+                touched.Add(bend);
+                stops.Add((cut.t, bend));
+            }
+
             stops.Sort((x, y) => x.t.CompareTo(y.t));
+            bool split = mode.Tunnels() && checkedPlan.TunnelStretches.Count > 0;
 
             int created = 0;
             for (int i = 1; i < stops.Count; i++)
@@ -675,18 +723,38 @@ namespace OpenSkylines.Simulation.Roads
                     continue;
                 }
 
-                Entity segment = CreateSegment(em, n0, n1, piece, section, mode);
-                createdSegments?.Add(segment);
-                if (mode.Tunnels() && checkedPlan.Tunnel.Length > 0.0)
+                // In a tunnel stretch the tunnel's limits hold (signs at the portals); the approaches
+                // are ordinary roads, elevated where high and in a cutting where low.
+                int stretch = split ? StretchOf(checkedPlan.TunnelStretches, t0, t1) : -1;
+                CrossSection pieceSection = section;
+                RoadVerticalMode pieceMode = split && stretch < 0 ? RoadVerticalMode.ConstantSlopeElevated : mode;
+                if (stretch >= 0)
                 {
-                    // Each piece of the road carries its share of the tunnel's upkeep and load.
-                    double share = math.saturate((t1 - t0));
+                    int limit = checkedPlan.TunnelStretches[stretch].Run.SpeedLimitKmh;
+                    if (limit > 0 && section.SpeedLimit > limit / 3.6f + 0.01f)
+                    {
+                        pieceSection = section.WithSpeedLimit(limit / 3.6f);
+                    }
+                }
+
+                Entity segment = CreateSegment(em, n0, n1, piece, pieceSection, pieceMode);
+                createdSegments?.Add(segment);
+                if (stretch >= 0)
+                {
+                    // Each piece of the tunnel carries its share of the tunnel's upkeep and load.
+                    RoadPlan.TunnelStretch s = checkedPlan.TunnelStretches[stretch];
+                    double share = math.saturate(Overlap(s, t0, t1) / math.max(s.To - s.From, 1e-6f));
+                    // Built over the days its design takes, closed to traffic meanwhile (TunnelConstructionSystem).
+                    TunnelConstructionSystem.Schedule(em, context, s.Run.Days, out long worksStart, out int worksDays);
                     em.AddComponentData(segment, new RoadTunnel
                     {
-                        Method = checkedPlan.Tunnel.Method ?? DigMethod.TunnelBoring,
+                        Method = s.Run.Method ?? DigMethod.TunnelBoring,
                         Layout = layout,
-                        UpkeepPerYearCents = (long)math.round(checkedPlan.Tunnel.UpkeepPerYear * 100.0 * share),
-                        LoadKw = (float)(checkedPlan.Tunnel.LoadKw * share),
+                        UpkeepPerYearCents = (long)math.round(s.Run.UpkeepPerYear * 100.0 * share),
+                        LoadKw = (float)(s.Run.LoadKw * share),
+                        Stretch = true,
+                        WorksStartMs = worksStart,
+                        WorksDays = worksDays,
                     });
                 }
                 GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures, shape.Bridge, newRoad: true);
@@ -783,13 +851,15 @@ namespace OpenSkylines.Simulation.Roads
                 }
 
                 bool[] tunnel = data.Vertical.Tunnels()
-                    ? UndergroundTunnels.InTunnel(map, profile, UndergroundTunnels.ClassOf(em, segment))
+                    ? UndergroundTunnels.InTunnel(em, segment, map, profile)
                     : null;
                 result = RoadGrading.GradeOutsideTunnels(map, profile, structure, tunnel, halfWidth, context, apply: true);
             }
 
             grading.Volume += result.Volume;
             grading.Cost += result.Cost;
+            grading.Cut += result.Cut;
+            grading.Fill += result.Fill;
             grading.Applied |= result.Applied;
         }
 
@@ -1103,6 +1173,25 @@ namespace OpenSkylines.Simulation.Roads
             touched.Add(data.End);
             return node;
         }
+
+        /// <summary>
+        /// The tunnel stretch a piece of a new road (curve parameters t0 to t1) is
+        /// part of: the one covering at least half of it, or -1 for an approach.
+        /// </summary>
+        static int StretchOf(List<RoadPlan.TunnelStretch> stretches, float t0, float t1)
+        {
+            for (int i = 0; i < stretches.Count; i++)
+            {
+                if (Overlap(stretches[i], t0, t1) * 2f >= t1 - t0)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        static float Overlap(in RoadPlan.TunnelStretch s, float t0, float t1) => math.max(0f, math.min(s.To, t1) - math.max(s.From, t0));
 
         /// <summary>
         /// Both pieces of a split tunnelled segment stay tunnelled, dug the same

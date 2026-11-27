@@ -36,7 +36,7 @@ namespace OpenSkylines.Presentation.Underground
         public static string Hovered { get; private set; }
 
         /// <summary>How many volumes of each kind were drawn last time, for the hint and the console.</summary>
-        public static readonly int[] Shown = new int[5];
+        public static readonly int[] Shown = new int[(int)UndergroundKind.Gallery + 1];
 
         public static void SetMode(UndergroundViewMode mode)
         {
@@ -74,7 +74,7 @@ namespace OpenSkylines.Presentation.Underground
 
         // Colour buckets: utility kinds, then the other kinds of works.
         const int Water = 0, Power = 1, Sewage = 2, Heating = 3, Fibre = 4, Gas = 5, OtherLine = 6;
-        const int Foundation = 7, CarPark = 8, Tunnel = 9, Station = 10, Buckets = 11;
+        const int Foundation = 7, CarPark = 8, Tunnel = 9, Station = 10, Gallery = 11, Buckets = 12;
 
         static readonly Color[] s_Colours =
         {
@@ -89,6 +89,7 @@ namespace OpenSkylines.Presentation.Underground
             new Color(0.25f, 0.70f, 0.65f),   // car parks: teal
             new Color(0.85f, 0.85f, 0.80f),   // tunnels: pale
             new Color(0.95f, 0.45f, 0.65f),   // stations: pink
+            new Color(0.45f, 0.80f, 0.35f),   // utility galleries: green
         };
 
         // Ground colours of the cut: soil, soft rock, hard rock.
@@ -264,6 +265,7 @@ namespace OpenSkylines.Presentation.Underground
             UndergroundKind.Foundation => Foundation,
             UndergroundKind.CarPark => CarPark,
             UndergroundKind.Tunnel => Tunnel,
+            UndergroundKind.Gallery => Gallery,
             _ => Station,
         };
 
@@ -407,7 +409,8 @@ namespace OpenSkylines.Presentation.Underground
                 },
                 UndergroundKind.Foundation => Translations.T("Basement and foundations"),
                 UndergroundKind.CarPark => Translations.T("Underground car park"),
-                UndergroundKind.Tunnel => Translations.T("Road tunnel"),
+                UndergroundKind.Tunnel => TunnelWorks.IsWork(v.Owner.Detail, out TunnelWorkKind work) ? Translations.T(TunnelWorks.Name(work)) : Translations.T("Road tunnel"),
+                UndergroundKind.Gallery => Translations.T("Utility gallery"),
                 _ => Translations.T("Station"),
             };
 

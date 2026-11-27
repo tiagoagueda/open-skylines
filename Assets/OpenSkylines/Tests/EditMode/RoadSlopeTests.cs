@@ -64,6 +64,16 @@ namespace OpenSkylines.Tests
 
         static readonly Bezier3 AcrossTheMiddle = Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0));
 
+        /// <summary>
+        /// What earthworks cost now that cuttings are priced by the ground they go through (issue #233):
+        /// terraforming's rate for the volume, with the cut repriced at <paramref name="digCostBp"/>, the
+        /// dig cost of the ground along the profile (<see cref="RoadGrading.CuttingDigCostBp"/>), which
+        /// must be read before grading, as the game does: afterwards the cuttings are gone and only
+        /// shallow topsoil is left to read. The volume, cut and fill come from the detail samples (issue #129).
+        /// </summary>
+        static double GeologyPriced(TerraformResult r, int digCostBp) =>
+            OpenSkylines.Core.Geology.Trenches.EarthworksCost(r.Volume * Terraformer.GameCostPerCubicMetre, r.Cut, r.Fill, digCostBp);
+
         int Build(in Bezier3 curve, RoadVerticalMode mode, out TerraformResult grading, out RoadGrading.StructureResult structures) =>
             RoadNetworkEditor.BuildRoad(Em, curve, null, mode, TerraformContext.Game, out grading, out structures);
 
@@ -78,12 +88,17 @@ namespace OpenSkylines.Tests
         public void AConstantSlopeCutsStraightThroughAHill()
         {
             Open(20f, 40f);
+            // The profile it is graded to, one piece, read before the hill is cut.
+            RoadPlan plan = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
+            Assert.That(plan.PieceStarts.Count, Is.EqualTo(1));
+            int dig = RoadGrading.CuttingDigCostBp(Map, plan.Profile.ToArray(), null, 0f);
             int created = Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeGraded, out TerraformResult grading, out var structures);
 
             Assert.That(created, Is.EqualTo(1));
             Assert.That(structures.Length, Is.Zero, "no viaducts when the terrain adapts");
             Assert.That(grading.Applied, Is.True);
-            Assert.That(grading.Cost, Is.EqualTo(grading.Volume * Terraformer.GameCostPerCubicMetre).Within(1.0));
+            Assert.That(grading.Cut + grading.Fill, Is.EqualTo(grading.Volume).Within(1e-6));
+            Assert.That(grading.Cost, Is.EqualTo(GeologyPriced(grading, dig)).Within(0.5).Percent);
 
             // Both ends are at 20 m, so the road stays at 20 m and the hilltop is cut down to it.
             Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(20f).Within(0.5f));
@@ -340,13 +355,15 @@ namespace OpenSkylines.Tests
             RoadPlan plan = RoadNetworkEditor.Plan(Em, AcrossTheMiddle, null, RoadVerticalMode.ConstantSlopeGraded, TerraformContext.Game);
             Assert.That(plan.Valid, Is.True);
             Assert.That(plan.Earthworks.Volume, Is.GreaterThan(1000.0));
-            Assert.That(plan.Earthworks.Cost, Is.EqualTo(plan.Earthworks.Volume * Terraformer.GameCostPerCubicMetre).Within(1.0));
+            Assert.That(plan.PieceStarts.Count, Is.EqualTo(1), "one piece, so one dig cost");
+            Assert.That(plan.Earthworks.Cost, Is.EqualTo(GeologyPriced(plan.Earthworks, RoadGrading.CuttingDigCostBp(Map, plan.Profile.ToArray(), null, 0f))).Within(1.0));
             Assert.That(Map.HeightAt(float2.zero), Is.EqualTo(60f).Within(0.01f));
             Assert.That(Segments().Count, Is.Zero);
 
             // The plan's estimate is what building it moves.
             Build(AcrossTheMiddle, RoadVerticalMode.ConstantSlopeGraded, out TerraformResult grading, out _);
             Assert.That(grading.Volume, Is.EqualTo(plan.Earthworks.Volume).Within(plan.Earthworks.Volume * 0.01));
+            Assert.That(grading.Cost, Is.EqualTo(plan.Earthworks.Cost).Within(plan.Earthworks.Cost * 0.01), "and costs");
         }
     }
 }

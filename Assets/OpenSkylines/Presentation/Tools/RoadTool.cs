@@ -897,6 +897,10 @@ namespace OpenSkylines.Presentation.Tools
                     DisplayUnits.Length((float)plan.Tunnel.Length), Translations.T(GroundModel.Name(plan.Tunnel.Ground)).ToLowerInvariant(),
                     plan.Tunnel.Method.HasValue ? Translations.T(DigPlanner.Name(plan.Tunnel.Method.Value)).ToLowerInvariant() : "?",
                     plan.Tunnel.Days);
+                // Built over those days and closed meanwhile (TunnelConstructionSystem); cut and cover closes the roads over it too.
+                line += " " + (plan.Tunnel.Method == DigMethod.CutAndCover
+                    ? Translations.T("Closed until built, and the roads over it while it is dug.")
+                    : Translations.T("Closed until built."));
                 if (plan.Tunnel.Wet > 1.0)
                 {
                     line += " " + Translations.T("{0} below the water table.", DisplayUnits.Length((float)plan.Tunnel.Wet));

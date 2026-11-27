@@ -197,7 +197,7 @@ namespace OpenSkylines.Presentation.Transport
                             m_Yaw = TransportEditor.FaceNearestRoad(em, ground, math.max(type.Width, type.Depth) * 0.5f + TransportEditor.EntranceReach, m_Yaw);
                         }
 
-                        m_Reason = TransportEditor.Check(em, type, ground, m_Yaw, editor);
+                        m_Reason = TransportEditor.Check(em, type, ground, m_Yaw, editor, type.IsUnderground ? Levels : 0);
                     }
 
                     m_Valid = m_Reason == null;

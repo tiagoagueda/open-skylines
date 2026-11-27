@@ -142,6 +142,7 @@ namespace OpenSkylines.Tests
             Assert.That(SlopedSite.EarthworksDays(0), Is.EqualTo(0));
             Assert.That(SlopedSite.EarthworksDays(1), Is.EqualTo(1));
             Assert.That(SlopedSite.EarthworksDays(SlopedSite.EarthworksPerDay * 2 + 1), Is.EqualTo(3));
+            Assert.That(SlopedSite.EarthworksDays(SlopedSite.EarthworksPerDay * 2, 20_000), Is.EqualTo(4), "rock digs at half the pace (issue #232)");
             double ordinary = SlopedSite.EarthworksCost(100, 50);
             Assert.That(ordinary, Is.EqualTo(150 * 12.0).Within(1e-6));
             Assert.That(SlopedSite.EarthworksCost(100, 50, 24_000), Is.GreaterThan(ordinary), "rock costs more to cut");

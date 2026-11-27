@@ -5,10 +5,12 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Underground;
 using OpenSkylines.Simulation.Utilities;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -36,6 +38,7 @@ namespace OpenSkylines.Presentation.Utilities
             Facility,
             RoadModule,
             Remove,
+            Gallery,
         }
 
         public Mode CurrentMode { get; private set; }
@@ -59,6 +62,7 @@ namespace OpenSkylines.Presentation.Utilities
         Entity m_LastModuleSegment;
         Vector2 m_RightPress;
         ISimCommand m_Pending;
+        long m_GalleryCost;
 
         Mesh m_Mesh;
         readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(3);
@@ -95,15 +99,18 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv" };
         public static readonly string[] Plants = { "power.solar", "power.waste_to_energy", "power.small_hydro" };
         public static readonly string[] Mains = { "water.pipe_100", "water.pipe_150", "water.pipe_200", "water.pipe_300", "water.pipe_400", "water.pipe_600", "water.pipe_800" };
-        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.well", "water.wellfield", "water.desalination" };
+        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.river_intake", "water.lake_intake", "water.well", "water.wellfield", "water.desalination" };
+        public static readonly string[] WaterTreatment = { "water.treatment_works" };
         public static readonly string[] Storage = { "water.reservoir", "water.tower" };
         public static readonly string[] Pumps = { "water.pump" };
         public static readonly string[] Demand = { "demand.homes", "demand.shops", "demand.industry" };
+        public static readonly string[] Galleries = { "gallery.standard", "gallery.compact", "gallery.twin" };
         public static readonly ushort[] PowerModules = { 4, 150 };
         public static readonly ushort[] WaterModules = { 100, 150, 200, 300 };
         public static readonly string[] Sewers = { "sewage.pipe_200", "sewage.pipe_300", "sewage.pipe_400", "sewage.pipe_600", "sewage.pipe_800", "sewage.pipe_1000" };
         public static readonly string[] Treatment = { "sewage.treatment_small", "sewage.treatment_large", "sewage.connection" };
         public static readonly string[] LiftStations = { "sewage.lift" };
+        public static readonly string[] RisingMains = { "sewage.rising_150", "sewage.rising_250", "sewage.rising_400" };
         public static readonly string[] StormDrains = { "storm.pipe_300", "storm.pipe_400", "storm.pipe_600", "storm.pipe_800", "storm.pipe_1000", "storm.pipe_1500" };
         public static readonly string[] StormOutlets = { "storm.outfall", "storm.basin", "storm.pump" };
         public static readonly string[] GasMains = { "gas.pipe_63", "gas.pipe_110", "gas.pipe_200", "gas.steel_300" };
@@ -162,6 +169,7 @@ namespace OpenSkylines.Presentation.Utilities
             m_Picked.TryGetValue(family, out int i);
             string id = family[i];
             if (UtilityCatalog.Line(id) != null) SelectLine(id);
+            else if (UtilityGalleries.Type(id) != null) SelectGallery(id);
             else SelectFacility(id);
             m_Family = family;
         }
@@ -209,6 +217,15 @@ namespace OpenSkylines.Presentation.Utilities
             if (type != null)
             {
                 Enter(Mode.Facility, id, type.Kind == UtilityKind.None ? UtilityKind.Power : type.Kind);
+            }
+        }
+
+        /// <summary>Building utility galleries (walk-through tunnels for pipes and cables), click to click.</summary>
+        public void SelectGallery(string id)
+        {
+            if (UtilityGalleries.Type(id) != null)
+            {
+                Enter(Mode.Gallery, id, UtilityKind.Power);
             }
         }
 
@@ -365,10 +382,36 @@ namespace OpenSkylines.Presentation.Utilities
 
                 case Mode.Remove:
                 {
-                    m_Valid = UtilityEditor.FindFacility(em, ground, 4f) != Entity.Null || UtilityEditor.FindLine(em, ground, 8f) != Entity.Null;
+                    bool utility = UtilityEditor.FindFacility(em, ground, 4f) != Entity.Null || UtilityEditor.FindLine(em, ground, 8f) != Entity.Null;
+                    bool gallery = !utility && UtilityGalleryEditor.Find(em, ground, 6f) != Entity.Null;
+                    m_Valid = utility || gallery;
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
                     {
-                        Send(new RemoveUtilityCommand(ground));
+                        Send(utility ? new RemoveUtilityCommand(ground) : (ISimCommand)new RemoveUtilityGalleryCommand(ground));
+                    }
+
+                    break;
+                }
+
+                case Mode.Gallery:
+                {
+                    GalleryType type = UtilityGalleries.Type(TypeId);
+                    m_Hover = UtilityGalleryEditor.SnapEnd(em, ground);
+                    m_GalleryCost = 0;
+                    m_Reason = m_HasStart ? UtilityGalleryEditor.Check(em, type, m_Start, m_Hover, editor, out m_GalleryCost) : null;
+                    m_Valid = m_Reason == null;
+                    if (mouse.leftButton.wasPressedThisFrame)
+                    {
+                        if (!m_HasStart)
+                        {
+                            m_Start = m_Hover;
+                            m_HasStart = true;
+                        }
+                        else if (m_Valid)
+                        {
+                            Send(new BuildUtilityGalleryCommand(TypeId, m_Start, m_Hover));
+                            m_Start = m_Hover;   // keep going from here
+                        }
                     }
 
                     break;
@@ -389,6 +432,14 @@ namespace OpenSkylines.Presentation.Utilities
             {
                 case BuildUtilityLineCommand line when line.Built != Entity.Null || line.Reason != null:
                     LastMessage = (line.Reason != null ? Translations.T(line.Reason) : null) ?? (line.CostCents > 0 ? DisplayUnits.Money(line.CostCents / 100.0) : null);
+                    m_Pending = null;
+                    break;
+                case BuildUtilityGalleryCommand gallery when gallery.Built != Entity.Null || gallery.Reason != null:
+                    LastMessage = (gallery.Reason != null ? Translations.T(gallery.Reason) : null) ?? (gallery.CostCents > 0 ? DisplayUnits.Money(gallery.CostCents / 100.0) : null);
+                    m_Pending = null;
+                    break;
+                case RemoveUtilityGalleryCommand removeGallery when removeGallery.Removed || removeGallery.Reason != null:
+                    LastMessage = removeGallery.Reason != null ? Translations.T(removeGallery.Reason) : null;
                     m_Pending = null;
                     break;
                 case PlaceUtilityFacilityCommand place when place.Placed != Entity.Null || place.Reason != null:
@@ -467,6 +518,16 @@ namespace OpenSkylines.Presentation.Utilities
 
                     m_Builder.AddDisc(2, m_Hover, 4f, 0.9f);
                     break;
+                case Mode.Gallery:
+                    if (m_HasStart)
+                    {
+                        GalleryType type = UtilityGalleries.Type(TypeId);
+                        m_Builder.AddRibbon(bucket, m_Start, m_Hover, type?.OuterWidth ?? 3f, 0.8f);
+                        m_Builder.AddDisc(2, m_Start, 4f, 0.9f);
+                    }
+
+                    m_Builder.AddDisc(2, m_Hover, 4f, 0.9f);
+                    break;
                 case Mode.Facility:
                 {
                     FacilityType type = UtilityCatalog.Facility(TypeId);
@@ -522,8 +583,25 @@ namespace OpenSkylines.Presentation.Utilities
                     } + " " + (ModuleKind == UtilityKind.Power ? UtilityCatalog.Voltage(ModuleRating) : LineName(UtilityCatalog.ForModule(ModuleKind, ModuleRating)));
                     break;
                 case Mode.Remove:
-                    what = Translations.T("Click a utility facility or line to remove it.");
+                    what = Translations.T("Click a utility facility, line or gallery to remove it.");
                     break;
+                case Mode.Gallery:
+                {
+                    GalleryType type = UtilityGalleries.Type(TypeId);
+                    what = (m_HasStart ? Translations.T("Click where the gallery goes next. Esc to stop.") : Translations.T("Click where the utility gallery starts."))
+                           + " " + (type != null ? Translations.T(type.Name) : string.Empty);
+                    if (type != null)
+                    {
+                        what += " " + Translations.T("Lines drawn along it are laid inside, for a third of a trench.");
+                    }
+
+                    if (m_HasStart && m_Valid && m_GalleryCost > 0)
+                    {
+                        what += " " + DisplayUnits.Money(m_GalleryCost / 100.0);
+                    }
+
+                    break;
+                }
                 default:
                     return null;
             }

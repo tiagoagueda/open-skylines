@@ -132,7 +132,7 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | `planning.zone` | Paint and remove zoning | `PaintZoneCommand`; zoning tools |
 | `planning.land_use_plan` | Propose land-use plan changes | `ChangeLandUsePlanCommand`, `RestoreLandUsePlanCommand`; land-use plan tool (and its undo) |
 | `planning.districts` | Add, rename, recolour, paint and delete districts | `CreateDistrictCommand`, `RenameDistrictCommand`, `SetDistrictColourCommand`, `PaintDistrictCommand`, `DeleteDistrictCommand`; district tool and panel |
-| `buildings.place`, `buildings.demolish` | Start and demolish buildings | `PlaceBuildingCommand`, `DemolishBuildingCommand` |
+| `buildings.place`, `buildings.demolish` | Start and demolish buildings; build and fill in underground malls | `PlaceBuildingCommand`, `DemolishBuildingCommand`, `PlaceUndergroundMallCommand`, `RemoveUndergroundMallCommand` |
 | `props.place` | Place and remove props and trees | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand`; props tool |
 | `utilities.build`, `utilities.remove` | Build and remove utility facilities and lines | `PlaceUtilityFacilityCommand`, `BuildUtilityLineCommand`, `LayRoadUtilityCommand`, `RemoveUtilityCommand`; utility tools |
 | `utilities.operator` | Choose who runs a municipal utility | `SetUtilityOperatorCommand` |

@@ -18,7 +18,10 @@ namespace OpenSkylines.Presentation.Underground
     /// Draws what road tunnels show: a concrete portal (headwall and wing
     /// walls along the approach cutting) with a dark mouth per bore where a
     /// road goes into the ground, and the strip of lights along each bore's
-    /// crown, which the underground view reveals when the ground is cut away.
+    /// crown, which the underground view reveals when the ground is cut away;
+    /// and the safety works along each run (#226): fan houses over the
+    /// ventilation shafts, exit houses over the stair shafts, the shafts
+    /// themselves and the cross-passages between twin bores.
     /// True scale, sized from the tunnel's bores. Presentation only.
     /// </summary>
     public sealed class TunnelPresenter : MonoBehaviour
@@ -48,6 +51,11 @@ namespace OpenSkylines.Presentation.Underground
 
         /// <summary>Portals drawn at the last build.</summary>
         public int PortalCount { get; private set; }
+
+        /// <summary>Shafts and cross-passages drawn at the last build.</summary>
+        public int WorksCount { get; private set; }
+
+        readonly List<TunnelWork> m_Works = new List<TunnelWork>();
 
         void Awake()
         {
@@ -105,6 +113,7 @@ namespace OpenSkylines.Presentation.Underground
             m_Normals.Clear();
             foreach (List<int> t in m_Triangles) t.Clear();
             PortalCount = 0;
+            WorksCount = 0;
 
             if (map != null)
             {
@@ -133,13 +142,13 @@ namespace OpenSkylines.Presentation.Underground
 
         void AddTunnel(EntityManager em, Entity e, in RoadSegment s, TerrainMap map)
         {
-            RoadClass roadClass = UndergroundTunnels.ClassOf(em, e);
             CrossSection cross = SegmentCrossSection.Read(em, e);
             RoadTunnel how = em.HasComponent<RoadTunnel>(e)
                 ? em.GetComponentData<RoadTunnel>(e)
                 : new RoadTunnel { Method = DigMethod.TunnelBoring, Layout = TunnelLayout.Auto };
             float3[] profile = RoadGrading.CurveProfile(s.Curve);
-            bool[] tunnel = UndergroundTunnels.InTunnel(map, profile, roadClass);
+            bool[] tunnel = UndergroundTunnels.InTunnel(em, e, map, profile);
+            bool stretch = UndergroundTunnels.IsStretch(em, e);
             bool lit = TunnelPower.IsPowered(e);   // without power, a tunnel is dark
             foreach ((int first, int last) in UndergroundTunnels.Runs(tunnel))
             {
@@ -148,12 +157,13 @@ namespace OpenSkylines.Presentation.Underground
                 TunnelSection bores = UndergroundTunnels.SectionOf(cross, how.Method, how.Layout, length, DigClass.Soil);
 
                 // A run that stops short of the segment's end comes out of the ground there: a portal.
-                if (first > 0)
+                // A tunnel stretch, split from its approaches, has its portals at its ends.
+                if (first > 0 || (stretch && UndergroundTunnels.PortalAtEnd(em, e, atEnd: false)))
                 {
                     AddPortal(profile[first], math.normalizesafe(profile[first + 1] - profile[first]), bores, map);
                 }
 
-                if (last < profile.Length - 1)
+                if (last < profile.Length - 1 || (stretch && UndergroundTunnels.PortalAtEnd(em, e, atEnd: true)))
                 {
                     AddPortal(profile[last], math.normalizesafe(profile[last - 1] - profile[last]), bores, map);
                 }
@@ -162,8 +172,132 @@ namespace OpenSkylines.Presentation.Underground
                 {
                     AddLights(profile[k - 1], profile[k], bores);
                 }
+
+                AddWorks(cross, profile, first, last, bores, map);
             }
         }
+
+        /// <summary>
+        /// The run's safety works, placed as the rules equip it
+        /// (<see cref="UndergroundTunnels.Works"/>): a ventilation shaft up from
+        /// the crown to a fan house with its stack, a stair shaft beside a single
+        /// bore to an exit house with a door, a passage between each pair of
+        /// twin bores. The shafts and passages lie below ground, where the
+        /// underground view shows them; lay-bys widen the bore and are left to
+        /// the underground view's envelopes.
+        /// </summary>
+        void AddWorks(CrossSection cross, float3[] profile, int first, int last, in TunnelSection bores, TerrainMap map)
+        {
+            m_Works.Clear();
+            UndergroundTunnels.Works(cross, profile, first, last, bores, m_Works);
+            foreach (TunnelWork w in m_Works)
+            {
+                var p = new float3(w.Point.X, w.Point.Y, w.Point.Z);
+                var along = new float3(w.Forward.X, 0f, w.Forward.Y);
+                var across = new float3(w.Forward.Y, 0f, -w.Forward.X);
+                float crown = p.y + bores.CentreAbove + bores.OuterHeight * 0.5f;
+                switch (w.Kind)
+                {
+                    case TunnelWorkKind.VentilationShaft:
+                    {
+                        WorksCount++;
+                        float ground = map.HeightAt(p.xz);
+                        float half = TunnelWorks.VentilationShaftSize * 0.5f;
+                        if (ground > crown + 0.5f)
+                        {
+                            AddBox(ConcreteSubMesh, p, along * half, across * half, crown, ground);
+                        }
+
+                        float3 hl = along * (TunnelWorks.FanHouseLength * 0.5f), hw = across * (TunnelWorks.FanHouseWidth * 0.5f);
+                        float roof = ground + TunnelWorks.FanHouseHeight;
+                        AddBox(ConcreteSubMesh, p, hl, hw, Footing(map, p, hl, hw), roof);
+
+                        // The exhaust stack, its dark outlet on top, and louvres along the long sides.
+                        float3 stack = p + along * (TunnelWorks.FanHouseLength * 0.25f);
+                        float stackTop = roof + 6f;
+                        AddBox(ConcreteSubMesh, stack, along * 2.5f, across * 2.5f, roof, stackTop);
+                        AddQuad(MouthSubMesh, Lift(stack - along * 2f - across * 2f, stackTop + 0.02f), Lift(stack + along * 2f - across * 2f, stackTop + 0.02f),
+                            Lift(stack + along * 2f + across * 2f, stackTop + 0.02f), Lift(stack - along * 2f + across * 2f, stackTop + 0.02f), new float3(0f, 1f, 0f));
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            float3 face = p + across * (side * (TunnelWorks.FanHouseWidth * 0.5f + 0.02f));
+                            float3 l = along * (TunnelWorks.FanHouseLength * 0.35f);
+                            AddQuad(MouthSubMesh, Lift(face - l, roof - 3f), Lift(face + l, roof - 3f), Lift(face + l, roof - 1f), Lift(face - l, roof - 1f), across * side);
+                        }
+
+                        break;
+                    }
+
+                    case TunnelWorkKind.ExitShaft:
+                    {
+                        WorksCount++;
+                        float offset = TunnelWorks.ExitShaftOffset(bores);
+                        float3 c = p + across * offset;
+                        float ground = map.HeightAt(c.xz);
+                        float half = TunnelWorks.ExitShaftSize * 0.5f;
+                        float floor = p.y - 0.5f;
+                        if (ground > floor + 1f)
+                        {
+                            AddBox(ConcreteSubMesh, c, along * half, across * half, floor, ground);
+                        }
+
+                        // The adit from the bore's wall to the stairs.
+                        float wall = bores.TotalWidth * 0.5f;
+                        float3 adit = p + across * ((wall + offset - half) * 0.5f);
+                        AddBox(ConcreteSubMesh, adit, across * ((offset - half - wall) * 0.5f + 0.1f), along * (TunnelWorks.CrossPassageWidth * 0.5f),
+                            floor, floor + TunnelWorks.CrossPassageHeight);
+
+                        // The exit house, its door facing the road above the tunnel.
+                        float3 hh = along * (TunnelWorks.ExitHouseSize * 0.5f), hw = across * (TunnelWorks.ExitHouseSize * 0.5f);
+                        AddBox(ConcreteSubMesh, c, hh, hw, Footing(map, c, hh, hw), ground + TunnelWorks.ExitHouseHeight);
+                        float3 door = c - across * (TunnelWorks.ExitHouseSize * 0.5f + 0.02f);
+                        AddQuad(MouthSubMesh, Lift(door - along * 0.6f, ground), Lift(door + along * 0.6f, ground),
+                            Lift(door + along * 0.6f, ground + 2.2f), Lift(door - along * 0.6f, ground + 2.2f), -across);
+                        break;
+                    }
+
+                    case TunnelWorkKind.CrossPassage:
+                        if (bores.Shape == TunnelShape.Box)
+                        {
+                            break;   // the cells of a box share a wall: a door in it, nothing to draw outside
+                        }
+
+                        for (int b = 0; b + 1 < bores.Bores; b++)
+                        {
+                            float from = bores.BoreOffset(b) + bores.OuterWidth * 0.5f;
+                            float to = bores.BoreOffset(b + 1) - bores.OuterWidth * 0.5f;
+                            if (to - from < 0.1f)
+                            {
+                                continue;
+                            }
+
+                            WorksCount++;
+                            float3 mid = p + across * ((from + to) * 0.5f);
+                            AddBox(ConcreteSubMesh, mid, across * ((to - from) * 0.5f + 0.3f), along * (TunnelWorks.CrossPassageWidth * 0.5f),
+                                p.y - 0.3f, p.y - 0.3f + TunnelWorks.CrossPassageHeight);
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        /// <summary>The lowest ground under a building's corners, less half a metre, so it never floats on a slope.</summary>
+        static float Footing(TerrainMap map, float3 c, float3 halfAlong, float3 halfAcross)
+        {
+            float low = map.HeightAt(c.xz);
+            for (int i = -1; i <= 1; i += 2)
+            {
+                for (int j = -1; j <= 1; j += 2)
+                {
+                    low = math.min(low, map.HeightAt((c + halfAlong * i + halfAcross * j).xz));
+                }
+            }
+
+            return low - 0.5f;
+        }
+
+        static float3 Lift(float3 p, float y) => new float3(p.x, y, p.z);
 
         /// <summary>A portal at the road point <paramref name="p"/>, the tunnel running on along <paramref name="inward"/>.</summary>
         void AddPortal(float3 p, float3 inward, in TunnelSection bores, TerrainMap map)

@@ -15,7 +15,8 @@ namespace OpenSkylines.Simulation.Zoning
     /// must be on (no grid within reach is a cut too); water is cut only for
     /// a building on the mains that gets none, since one off the mains draws
     /// its own well; broadband is missing when slower than businesses expect
-    /// this year. Before the first solve nothing is known, and every site has
+    /// this year; premises being repaired after a flood say how badly it
+    /// damaged them (<see cref="FloodDamageSession"/>). Before the first solve nothing is known, and every site has
     /// everything. The map from site to services is rebuilt after each solve
     /// or when buildings come and go.
     /// </summary>
@@ -52,11 +53,15 @@ namespace OpenSkylines.Simulation.Zoning
             m_Revision = UtilityStatus.Revision;
             m_Order = order;
             m_BySite.Clear();
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<FirmSiteSlot> slots = query.ToComponentDataArray<FirmSiteSlot>(Allocator.Temp);
             using NativeArray<UtilityService> services = query.ToComponentDataArray<UtilityService>(Allocator.Temp);
             for (int i = 0; i < slots.Length; i++)
             {
-                m_BySite[slots[i].Id] = Of(services[i]);
+                SiteServices s = Of(services[i]);
+                // Premises being repaired after a flood (issue #241).
+                s.FloodDamagePermille = FloodDamageSession.RepairPermille(entities[i], UtilityStatus.SolvedAtMs);
+                m_BySite[slots[i].Id] = s;
             }
         }
     }

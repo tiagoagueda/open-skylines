@@ -82,8 +82,10 @@ The new-game screen lists the scenarios of the installed packages
 (`ScenarioCatalog`), and so does Load › Scenarios, whose Play button opens
 the new-game screen with that scenario selected. A scenario sets the
 ruleset (the rules dropdown is disabled), the start date and the starting
-money (`GameSetup.StartMoneyCents`, for the budget to read). The player still
-picks the map. Starting calls `GameContent.StartScenario`, which imposes the
+money (`GameSetup.StartMoneyCents`, for the budget to read). The player
+picks the map unless the scenario brings its own (`map`, and maybe a
+starting `city`; see "A scenario's map and city" in
+[RULESETS.md](RULESETS.md)). Starting calls `GameContent.StartScenario`, which imposes the
 ruleset and queues the command that locks the scenario's features; the
 objectives are posted to the timeline. Unlocks and objective results arrive
 as notifications from the rules commands.
@@ -104,12 +106,16 @@ transport and zoning are free and the land-use plan can be painted.
   features are not locked and its objectives are not posted or checked, since
   the editor is where its starting point is built.
 
-What is missing: a scenario is a Lua file in a package with no map or city
-of its own, so the editor cannot yet write one back. Saving in the editor
-writes an ordinary save game (which keeps the editor flag, see
-[SAVES.md](SAVES.md)); exporting the map, the starting city and the scenario's
-settings and objectives as a package, and opening that package again in the
-editor, are still to do.
+Saving in the editor writes an ordinary save game (which keeps the editor
+flag, see [SAVES.md](SAVES.md)). The pause menu's **Export scenario**
+(`ScenarioExportPage`, `ScenarioExporter`) writes a package instead: the
+map as edited, the city as the starting state (unless "Start from this
+city" is off) and the scenario file naming both; see "Exporting from the
+scenario editor" in [RULESETS.md](RULESETS.md). The package lands in the
+content folder, so the new-game screen lists the scenario at once, and
+opening it again in the editor opens its own map and city. A scenario
+that brings its own map ignores the map tabs: the card says "Own map" (or
+"Own map and city") and Start / Open in the editor goes straight to it.
 
 F9 (or `-oseditor`) stays as a developer shortcut that switches editor
 pricing on and off in any city; without `-oseditor` the city keeps the mode

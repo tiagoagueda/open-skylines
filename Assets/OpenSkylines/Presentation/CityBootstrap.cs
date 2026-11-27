@@ -53,6 +53,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<RoadTool>(city);
             AddIfMissing<TerraformTool>(city);
             AddIfMissing<LandUseTool>(city);
+            AddIfMissing<GeologyTool>(city);
             AddIfMissing<DistrictTool>(city);
             AddIfMissing<UtilityView>(city);
             AddIfMissing<Underground.UndergroundView>(city);

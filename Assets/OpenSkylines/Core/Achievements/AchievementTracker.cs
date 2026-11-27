@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Setup;
@@ -37,7 +38,10 @@ namespace OpenSkylines.Core.Achievements
         /// <summary>1 once the game's scenario is won, else 0.</summary>
         public const string ScenarioWon = "scenario_won";
 
-        public static readonly IReadOnlyList<string> Names = new[] { YearsPlayed, DaysPlayed, ObjectivesMet, ScenarioWon };
+        /// <summary>1 when the game is on a map of a real place (made from geographic data), else 0.</summary>
+        public const string RealPlace = "real_place";
+
+        public static readonly IReadOnlyList<string> Names = new[] { YearsPlayed, DaysPlayed, ObjectivesMet, ScenarioWon, RealPlace };
 
         public static long WholeYears(long startCalendarMs, long nowCalendarMs)
         {
@@ -97,13 +101,21 @@ namespace OpenSkylines.Core.Achievements
             ModdedKinds = moddedKinds;
         }
 
-        /// <summary>What keeps achievements from counting in a game with these settings; None when they count.</summary>
+        /// <summary>
+        /// What may keep achievements from counting in a game with these
+        /// settings: any cheat, any community package. Which ones it actually
+        /// turns off depends on what each allows (<see cref="Achievement.BlockedBy"/>).
+        /// None when every achievement counts.
+        /// </summary>
         public static AchievementBlock BlockedBy(Cheats cheats, ModKind moddedKinds) =>
             (cheats != Cheats.None ? AchievementBlock.Cheats : AchievementBlock.None)
             | (moddedKinds != ModKind.None ? AchievementBlock.Mods : AchievementBlock.None);
 
-        /// <summary>What keeps this game's achievements from counting; None when they count.</summary>
+        /// <summary>What may keep this game's achievements from counting; None when every one counts.</summary>
         public AchievementBlock Blocked => BlockedBy(Cheats, ModdedKinds);
+
+        /// <summary>The achievements of the catalog this game turns off, by what each does not allow.</summary>
+        public int CountTurnedOff => Catalog.All.Count(a => !a.CountsWith(Cheats, ModdedKinds));
 
         /// <summary>True when at least one achievement of the catalog can be earned in this game.</summary>
         public bool AnyCounts
@@ -145,6 +157,28 @@ namespace OpenSkylines.Core.Achievements
             }
 
             return unlocked;
+        }
+
+        /// <summary>
+        /// The achievements this game earns now for its own unlocks
+        /// (<see cref="GameSetup.Achievements"/>): those that count in it, that
+        /// it does not have yet and whose condition holds, in catalog order.
+        /// Unlike <see cref="Check"/> it ignores the local profile, so every
+        /// machine running the game earns the same ones on the same tick.
+        /// </summary>
+        public List<Achievement> EarnedInGame(IEnumerable<string> have, Func<string, double?> read)
+        {
+            var had = new HashSet<string>(have ?? Array.Empty<string>(), StringComparer.Ordinal);
+            var earned = new List<Achievement>();
+            foreach (Achievement a in Catalog.All)
+            {
+                if (!had.Contains(a.FullId) && a.CountsWith(Cheats, ModdedKinds) && a.Condition.Holds(read))
+                {
+                    earned.Add(a);
+                }
+            }
+
+            return earned;
         }
     }
 }

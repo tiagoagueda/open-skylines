@@ -72,6 +72,8 @@ namespace OpenSkylines.Scripting
             // Buildings, props and vehicles from every package. A broken asset is left out, not the game.
             AssetErrors.Clear();
             Core.Assets.AssetCatalog.Use(Core.Assets.AssetCatalog.Build(resolution.LoadOrder, AssetErrors));
+            // A fresh set of date rules for this game: the last game's go, the packages' [asset_dates] come in.
+            Core.Assets.AssetDateOverrides.BeginGame(resolution.LoadOrder, AssetErrors);
             foreach (string e in AssetErrors) Debug.LogWarning("OpenSkylines: " + e);
 
             // Road and railway presets from every package (core.roads has the base game's), after the
@@ -97,6 +99,12 @@ namespace OpenSkylines.Scripting
             // General Lua plugins, in load order. A broken plugin is left out and reported, not the game.
             Plugins.Load(resolution.LoadOrder, clock);
             foreach (string e in Plugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
+
+            // Assets an achievement unlocks stay out of the pickers, growth and purchases until the
+            // game has it (docs/ACHIEVEMENTS.md "Unlocks"). Last, after anything that resets the date
+            // rules for the new game, and after them in deciding order: a date override speaks first.
+            Core.Assets.AssetAvailability.AddRule(Core.Achievements.AchievementAssetRule.Instance);
+            Core.Assets.AssetAvailability.RulesChanged();
             return true;
         }
 
@@ -135,6 +143,8 @@ namespace OpenSkylines.Scripting
             }
 
             Scenarios.Activate(chosen);
+            // The scenario's asset_dates, in force from the first day (saved with the game from then on).
+            Core.Assets.AssetDateOverrides.Game.Set(Core.Assets.AssetDateSource.Scenario, chosen.FullId, chosen.AssetDates);
             OpenSkylines.Commands.CommandQueue.EnqueueFromRules(chosen.BeginCommand());
             return true;
         }
@@ -150,6 +160,7 @@ namespace OpenSkylines.Scripting
             var errors = new List<string>();
             if (StartGame(null, null, null, errors))
             {
+                Core.Setup.GameSetup.Current.Achievements = GameAchievements.ForNewGame(false);
                 Debug.Log($"OpenSkylines: packages {string.Join(", ", Loaded.LoadOrder)}; rules {Rules.Current.FullId}");
             }
 

@@ -115,9 +115,140 @@ model, the numbers and how other systems read it are in
   pumping, worst in sand and gravel. A box in wet sand costs about 30 %
   more, one in granite about 2.4 times. (Until 21 November 2026 a floor
   below mean sea level stood in for the water table at a flat +30 %.)
-- It stands on no road, building or utility above it; clash checks with
-  tunnels and pipes join it once underground works have 3D envelopes.
+- It stands on no road, building or utility above it. Below ground it is
+  checked against everything else (see "Clash checks for every kind of
+  works" below): buried lines through it are diverted at the city's
+  expense, added to its price; a tunnel, another car park, a station or a
+  basement in the way refuses it.
 - Building foundations take part in the clash checks above.
+
+### Clash checks for every kind of works (issue #231, 27 November 2026)
+
+Every underground work is checked against the others before it is built,
+not only new road tunnels. `ClashCheck.Action` (in `Core/Underground`)
+says what works of one kind do about a volume of another kind in their
+way, and `ClashCheck.Judge` applies it (the first thing that cannot be
+moved, and the length and price of the lines that can):
+
+| New works | Utility line in the way | Basement | Car park, tunnel, station, anything else |
+| --- | --- | --- | --- |
+| Buried utility line | crosses it (ignored) | refused | refused |
+| Underground car park | moved at a price | refused | refused |
+| Building basement (growth) | ignored: the developer diverts it | ignored: plots keep neighbours apart | the building does not grow there |
+| Road tunnel | moved at a price | refused (deeper suggested) | refused (deeper suggested) |
+| Utility gallery | moved at a price | refused | refused; galleries joined end to end are one run |
+
+- **Lines.** `UtilityEditor.CheckLine` (the tool's preview and the build)
+  lays the line where its ends will snap and checks it. Overhead lines pass.
+- **Car parks.** `TransportEditor.Check` with the levels asked;
+  `TransportEditor.CostCents(em, ...)` adds the diversions, which the
+  build pays.
+- **Basements.** `BuildingPlacement.Place` checks the new building's
+  basement and raft (`UndergroundIndex.Foundation`) after its ground level
+  is set and before the pad is graded; a clash means nothing grows on that
+  plot this time, as on too steep a plot. Imported (OSM) buildings are not
+  checked: they are what is there.
+- **A general registry.** `UndergroundIndex` collects from registered
+  sources, run in ordinal key order (`10 road modules`, `20 buried lines`,
+  `30 car parks`, `40 foundations`, `50 road tunnels`, ...). New kinds of
+  works (galleries, malls, service lines) add a source with
+  `UndergroundIndex.Register(key, add, kinds)` (in its static constructor
+  for built-in ones); a kind added to `UndergroundKind` blocks everything
+  by default until `ClashCheck.Action` says otherwise. A check only
+  collects the kinds that matter to it (`ClashCheck.Relevant`), so lines and
+  basements skip the many road modules.
+- **Still to do.** A building whose basement clashes could grow with fewer
+  basement levels (and less underground parking) instead of not at all;
+  a line could be offered a deeper route under a shallow obstacle; the
+  car park tool's hint shows the price without the diversions.
+
+### Utility galleries (issue #229, 28 November 2026)
+
+Walk-through tunnels for pipes and cables ("galerias técnicas"), placed on
+their own, usually under a street.
+
+- **Types** (`Core/Underground/UtilityGalleries.cs`): compact, 1.8 x 2.1 m
+  inside, room 8, €3,500/m; standard, 2.4 x 2.5 m, room 14, takes mains
+  over 300 mm, €5,500/m; twin-cell, 4.2 x 2.6 m, room 22, with a ventilated
+  cell of its own for gas, €8,500/m. Walls 0.3 m, roof 1 m under the ground,
+  dug as cut and cover; the price is per metre in soil, x1.4 in soft rock,
+  x2 in hard rock, plus moving the buried lines in its way at their
+  diversion price. Upkeep 1.5 % of the building cost a year (lighting,
+  ventilation, pumps, inspections), the recurring cost `utilities.galleries`
+  (`GalleryUpkeepSystem`). The municipality builds and pays for them
+  (`construction:utilities`), whoever runs the networks in them.
+- **Where.** Straight runs of at least 10 m, each end snapped to a road
+  junction or another gallery's end within 12 m, on the map and off the
+  water. A `Gallery` volume in the underground index (source
+  `60 utility galleries`), cut in 10 m pieces that follow the ground; it is
+  refused by basements, car parks, tunnels, stations, malls and other
+  galleries it crosses (galleries joined end to end are one run), and
+  everything built later is checked against it (`ClashCheck.Action`: a new
+  kind blocks by default; a buried line drawn across a gallery is refused).
+- **Lines routed through.** A drawn buried line whose two ends lie within
+  3 m of a gallery's axis, between its ends (`UtilityGalleries.Holds`), is
+  laid in that gallery (`InGallery` on the line; the first such gallery by
+  entity index) when the gallery takes it and has room: it costs 35 % of a
+  trench, has no volume of its own in the index and crosses nothing. Room:
+  a cable 1 (60 kV 2), a water main 2 to 4 by size, a pair of district
+  heating pipes 3 or 4, a gas main 2 (twin-cell only). Sewers and storm
+  drains need their fall and are never laid in one; a line the gallery does
+  not take is buried as usual. A full gallery refuses the line ("The utility
+  gallery is full."). Lines in a gallery are ordinary lines of their
+  network: they carry flow and buildings along the street take service
+  connections from them, as from a buried line.
+- **Tool, commands and saves.** In the utility tool, the "Utility gallery"
+  button of the electricity and water menus (click to click, [ and ] change
+  the type; Remove also removes a gallery once no lines run in it).
+  `BuildUtilityGalleryCommand`, `RemoveUtilityGalleryCommand` (permissions
+  `utilities.build` and `utilities.remove`); the `utilities.galleries` save
+  section (galleries and which lines run in them). The underground view
+  draws galleries in green.
+- **Still to do.** Moving a road's own cable and pipe modules into a gallery
+  under it (the modules stay under the pavements beside it; their clash with
+  the gallery is priced as a diversion); a line that runs along several
+  galleries in one go (draw it gallery by gallery); a model for the gallery
+  and its access shafts and ventilation grilles on the surface; its electric
+  load (lighting and fans) on the power network; turns and bends (each
+  gallery is a straight run).
+
+### Underground malls (issue #230, 28 November 2026)
+
+A first version: placed works with firms inside, no model or tool yet.
+
+- **Types** (`Core/Underground/UndergroundMalls.cs`): an arcade, 24 x 72 m,
+  8 shops of 150 m² a level, 1 or 2 levels; a shopping centre, 48 x 96 m,
+  16 shops of 220 m² a level, 1 to 3 levels (default 2). 5 m floor to floor,
+  the roof 1 m under the paving, a 1 m raft below.
+- **Where.** Under a street or square: its footprint stays on the map and
+  off the water, and its stairs must reach a street (road network, not
+  tram or railway track) within 30 m of its edge. Below ground it is a
+  `Station` volume (detail 1, a shopping level) in the underground index
+  (source `70 underground malls`): it moves the utility lines in its way at
+  their diversion price and is refused by basements, car parks, tunnels,
+  galleries and other malls (`ClashCheck.Action`); what is built later is
+  checked against it the same way (a building does not grow over it).
+- **Price.** €3,000 per m² of gross floor, scaled by the ground from roof to
+  raft (`Excavation.GroundFactorBp`), plus the diversions; booked as
+  `construction:underground`.
+- **Firms.** Every shop unit is premises (`MallUnit`, a site id from the
+  buildings' counter) that a commercial firm with no pollution can rent,
+  offered by `FirmSites` beside the buildings' premises. Rent is a street
+  shop's €12/m² a month times footfall: 80 % for a mall reached from the
+  street only, 130 % for one linked to a rail station. A station whose
+  building is within 150 m of the mall is linked by a passage (derived, not
+  saved); a linked mall also draws firms from further away (it counts as
+  three quarters of the distance). Filling a mall in takes its firms'
+  premises away, as demolishing a building does.
+- **Commands and saves.** `PlaceUndergroundMallCommand`,
+  `RemoveUndergroundMallCommand` (permissions `buildings.place` and
+  `buildings.demolish`), the `mall` console command, the `underground.malls`
+  save section.
+- **Still to do.** A placing tool with a preview and a model (the underground
+  view already draws its envelope); entrances and the station passage drawn
+  and walked by pedestrians; shoppers' footfall from real trips instead of a
+  flat factor; metro stations once metro exists; jobs and utilities of the
+  common parts (power, ventilation, upkeep).
 
 ## Extraction (decided 19 November 2026)
 

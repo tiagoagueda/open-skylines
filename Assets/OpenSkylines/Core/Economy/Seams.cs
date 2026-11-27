@@ -53,6 +53,8 @@ namespace OpenSkylines.Core.Economy
         Transfer,
         /// <summary>Electricity, water, sewage, gas and district heating bills.</summary>
         Utility,
+        /// <summary>Repairing a home flooded by a storm, and the cars in its car park (issue #241).</summary>
+        FloodRepair,
     }
 
     /// <summary>
@@ -131,6 +133,13 @@ namespace OpenSkylines.Core.Economy
 
         /// <summary>Internet as fast as businesses expect this year.</summary>
         public bool Broadband;
+
+        /// <summary>
+        /// Premises being repaired after a flood (or still under water): the
+        /// share of the most a flood could do that it did, thousandths; 0 when
+        /// none (issue #241, see <see cref="FirmOutages"/>).
+        /// </summary>
+        public int FloodDamagePermille;
 
         public static SiteServices All => new SiteServices { Power = true, Water = true, Broadband = true };
     }

@@ -48,6 +48,13 @@ namespace OpenSkylines.Core.Setup
         /// outside the normal political process.
         /// </summary>
         GodModeGovernment = 1 << 5,
+
+        /// <summary>
+        /// Every asset at any date: the calendar no longer limits what can be
+        /// built, grown or ordered (a 1900 city with LED street lamps). Bans
+        /// by policy still hold. See docs/ASSETS.md "Overriding dates".
+        /// </summary>
+        AnyEraAssets = 1 << 6,
     }
 
     /// <summary>Which side a mode drives or runs on.</summary>
@@ -156,12 +163,23 @@ namespace OpenSkylines.Core.Setup
         /// <summary>Packages the player switched on, as "id" lines; core packages are always on.</summary>
         public string[] EnabledMods = Array.Empty<string>();
 
+        /// <summary>
+        /// Achievements ("package/id") whose unlocks this game has: those of
+        /// the player's profile when the game started, plus those earned in
+        /// it, in ordinal order. Assets and features an achievement unlocks
+        /// stay locked until it is here (docs/ACHIEVEMENTS.md "Unlocks").
+        /// Saved with the game, so every machine gates the same content.
+        /// Replaced, never changed in place, when it grows.
+        /// </summary>
+        public string[] Achievements = Array.Empty<string>();
+
         public bool Has(Cheats cheat) => (Cheats & cheat) == cheat;
 
         public GameSetup Clone()
         {
             var copy = (GameSetup)MemberwiseClone();
             copy.EnabledMods = (string[])EnabledMods.Clone();
+            copy.Achievements = (string[])(Achievements ?? Array.Empty<string>()).Clone();
             return copy;
         }
 

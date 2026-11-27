@@ -19,8 +19,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "geology",
-                Usage = "[<x> <z>] | units | paint <unit> <x> <z> [radius]",
-                Help = "Shows the ground under where the camera looks (or a map point): layers, water table, wells, deposits and foundations; lists the geology units; or repaints one in the scenario editor.",
+                Usage = "[<x> <z>] | units | paint <unit> <x> <z> [radius] | strata <scale|natural> <x> <z> [radius] | water <depth|natural> <x> <z> [radius]",
+                Help = "Shows the ground under where the camera looks (or a map point): layers, water table, wells, deposits and foundations; lists the geology units; or, in the scenario editor, repaints one, scales the strata depths or sets the water table depth (metres).",
                 Run = Run,
             });
         }
@@ -46,6 +46,11 @@ namespace OpenSkylines.UI
                 return Paint(args);
             }
 
+            if (args.Length > 0 && (args[0].Equals("strata", StringComparison.OrdinalIgnoreCase) || args[0].Equals("water", StringComparison.OrdinalIgnoreCase)))
+            {
+                return SetOverride(args);
+            }
+
             float2 at;
             if (args.Length >= 2)
             {
@@ -64,8 +69,7 @@ namespace OpenSkylines.UI
             return Describe(MapGeology.Current.ColumnAt(at.x, at.y));
         }
 
-        static string Id(GeologyUnit unit) =>
-            string.Concat(unit.ToString().Select((c, i) => char.IsUpper(c) && i > 0 ? "_" + char.ToLowerInvariant(c) : char.ToLowerInvariant(c).ToString()));
+        static string Id(GeologyUnit unit) => GeologyBrush.Id(unit);
 
         static string Paint(string[] args)
         {
@@ -74,8 +78,7 @@ namespace OpenSkylines.UI
                 return "Usage: geology paint <unit> <x> <z> [radius]";
             }
 
-            GeologyUnit? unit = GeologyUnits.All.Cast<GeologyUnit?>().FirstOrDefault(u => Id(u.Value) == args[1].ToLowerInvariant());
-            if (unit == null)
+            if (!GeologyBrush.TryParse(args[1], out GeologyUnit unit))
             {
                 return Translations.T("Unknown unit {0}. Try 'geology units'.", args[1]);
             }
@@ -85,7 +88,7 @@ namespace OpenSkylines.UI
                 return "Usage: geology paint <unit> <x> <z> [radius]";
             }
 
-            float radius = 200f;
+            float radius = GeologyBrush.DefaultRadius;
             if (args.Length > 4 && !float.TryParse(args[4], NumberStyles.Float, Inv, out radius))
             {
                 return "Usage: geology paint <unit> <x> <z> [radius]";
@@ -96,8 +99,60 @@ namespace OpenSkylines.UI
                 return Translations.T("Geology can only be changed in the scenario editor.");
             }
 
-            CommandQueue.Enqueue(new PaintGeologyCommand(new float2(x, z), radius, unit.Value));
-            return Translations.T("Painting {0} within {1} m of {2}, {3}.", Translations.T(GeologyUnits.Label(unit.Value)), radius.ToString("0", Inv), x.ToString("0", Inv), z.ToString("0", Inv));
+            CommandQueue.Enqueue(new PaintGeologyCommand(new float2(x, z), radius, unit));
+            return Translations.T("Painting {0} within {1} m of {2}, {3}.", Translations.T(GeologyUnits.Label(unit)), radius.ToString("0", Inv), x.ToString("0", Inv), z.ToString("0", Inv));
+        }
+
+        /// <summary><c>geology strata 1.5 x z [radius]</c> or <c>geology water 4 x z [radius]</c>; "natural" puts back the unit's own.</summary>
+        static string SetOverride(string[] args)
+        {
+            bool strata = args[0].Equals("strata", StringComparison.OrdinalIgnoreCase);
+            string usage = strata ? "Usage: geology strata <scale|natural> <x> <z> [radius]" : "Usage: geology water <depth|natural> <x> <z> [radius]";
+            if (args.Length < 4)
+            {
+                return usage;
+            }
+
+            byte code;
+            if (args[1].Equals("natural", StringComparison.OrdinalIgnoreCase))
+            {
+                code = GeologyOverrides.Natural;
+            }
+            else if (float.TryParse(args[1], NumberStyles.Float, Inv, out float value) && value >= 0f && (!strata || value > 0f))
+            {
+                code = strata ? GeologyOverrides.StrataCode(value) : GeologyOverrides.WaterTableCode(value);
+            }
+            else
+            {
+                return usage;
+            }
+
+            float radius = GeologyBrush.DefaultRadius;
+            if (!float.TryParse(args[2], NumberStyles.Float, Inv, out float x) || !float.TryParse(args[3], NumberStyles.Float, Inv, out float z)
+                || (args.Length > 4 && !float.TryParse(args[4], NumberStyles.Float, Inv, out radius)))
+            {
+                return usage;
+            }
+
+            if (!Core.GameSession.IsScenarioEditor)
+            {
+                return Translations.T("Geology can only be changed in the scenario editor.");
+            }
+
+            GeologyEdit edit = strata ? GeologyEdit.Strata : GeologyEdit.WaterTable;
+            CommandQueue.Enqueue(new PaintGeologyOverrideCommand(edit, new float2(x, z), radius, code));
+            string r = radius.ToString("0", Inv), sx = x.ToString("0", Inv), sz = z.ToString("0", Inv);
+            if (code == GeologyOverrides.Natural)
+            {
+                return strata
+                    ? Translations.T("Putting back the unit's own strata depths within {0} m of {1}, {2}.", r, sx, sz)
+                    : Translations.T("Putting back the unit's own water table within {0} m of {1}, {2}.", r, sx, sz);
+            }
+
+            string what = strata ? GeologyOverrides.StrataScale(code).ToString("0.##", Inv) + "x" : M(GeologyOverrides.WaterTableDepth(code)) + " m";
+            return strata
+                ? Translations.T("Setting the strata depths to {0} within {1} m of {2}, {3}.", what, r, sx, sz)
+                : Translations.T("Setting the water table to {0} down within {1} m of {2}, {3}.", what, r, sx, sz);
         }
 
         static string M(float v) => v.ToString("0.0", Inv);

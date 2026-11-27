@@ -357,7 +357,8 @@ framework.
 - Power lines and transformers have real capacity; overloads trip and
   cause blackouts in the area they serve.
 - Kept simple: capacity and pressure checks over the network graph, not a
-  full electrical or hydraulic solver.
+  full electrical or hydraulic solver. (Water pressure has since been solved
+  over the whole network, issue #238; see Phase 1 below.)
 
 ### Demand (decided 19 November 2026)
 
@@ -406,6 +407,41 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   tank level or pump outlet, less Hazen-Williams friction) minus the ground:
   high ground needs a pump or a high tank. Buildings need 100 kPa plus 40
   kPa per floor (DR 23/95) and take at most 600 kPa.
+- **Pressure solved over the network** (issue #238,
+  `Core/Utilities/WaterPressure.cs`). Once the routing has decided what each
+  building gets and what each reservoir gives or takes, the heads and pipe
+  flows are solved as a real network: water is conserved at every node and
+  the friction around every loop balances, so parallel mains share the flow
+  by their size and a big draw far away lowers the pressure all along the
+  way. Sources, supplying reservoirs and running pumps hold their head
+  within what they can give: one asked for more than its capacity gives its
+  capacity and its head falls with the network, one the network pushes
+  water back into shuts (a check valve), and the last one holding a
+  network's head keeps it. Method: the global gradient algorithm (as in
+  EPANET) with a sparse Cholesky factor (nested dissection order, kept with
+  the network between solves), deterministic doubles rounded to whole
+  millimetres. Pipe flows (`WaterResult.LinkFlow`) are the solved ones;
+  source and reservoir outputs stay the routed ones (storage and power
+  bookkeeping). If the solve ever fails, the old highest-head estimate is
+  used.
+- **Treatment as its own step** (issue #237). Besides the combined river
+  works, raw water can come from a river intake (300 L/s, follows the
+  river's seasonal flow) or a lake intake tower (200 L/s; a lake stores the
+  winter's water, so it drops only to about 80 % in late summer, see
+  `UtilityCatalog.SeasonalPermille`). Intakes are `RawWater` producers: their
+  water must pass through a water treatment works (`FacilityRole.WaterTreatment`,
+  300 L/s), placed like a pump with an inlet (raw) and an outlet (treated).
+  In the graph the works is a one-way link (`UtilityGraph.AddTreatment`,
+  a pump that `Treats`) that holds its outlet at its head (60 m) and passes
+  at most its capacity; without power it passes nothing. Every node reached
+  from a raw intake without crossing a works (`WaterSolver.Untreated`) holds
+  raw water, so a pipe that bypasses the works makes everything on it raw:
+  buildings there get `WaterService.Untreated` (no water, a cut). Raw water
+  is not counted in the network's capacity; the works' capacity is. Sites:
+  a river intake must stand by one of the map's rivers (its water lines), a
+  lake intake by fresh water away from them; maps without water lines take
+  any fresh water for either. Networks without raw intakes solve exactly as
+  before.
 - **Demand.** Per household or job, by hour, weekday or weekend, with more
   power below 15 °C and more cooling and water above 24 °C. Temperature and cloud come
   from the sky's weather (`WeatherNow`), with heating and cooling starting
@@ -417,9 +453,12 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   `UtilityService` (with when an outage began, for happiness and moving
   out later) and to `UtilityStatus` for the overlays and console.
 
-Simplifications to revisit: treatment is part of each source; pressure uses
-the highest head that reaches a node rather than a solved network; a
-building joins the nearer end of the line it connects to.
+Simplifications to revisit: wells, desalination and the combined river
+works still treat their own water; who gets water is still decided by
+the routing (maximum flow) before the pressure solve, so a building is only
+cut off for low head by a second routing pass, and a reservoir fills or
+drains by the storage rules rather than by the head around it; a building
+joins the nearer end of the line it connects to.
 
 ### Phase 2 as built (sewage, storm drains, groundwater, 21 November 2026)
 
@@ -460,7 +499,8 @@ menus and console share the electricity and water code.
   system, which then fills the works and overflows in heavy rain); where
   there is neither, a street floods above 5 mm/h and a building above
   15 mm/h. Storm drains end at outfalls (by water, no limit but the pipe)
-  and retention basins (20 000 m³, take up to 2 m³/s, empty at 150 L/s);
+  and retention basins (20 000 m³, take up to 2 m³/s, let out up to 150 L/s
+  somewhere real: see "Flood damage and where basins drain" below);
   storm pumps lift where the ground rises. Flooded streets and buildings
   show in the storm drain map mode, for traffic and damage later.
 - **Groundwater.** A 500 m grid over the map keeps the water table and its
@@ -477,12 +517,51 @@ menus and console share the electricity and water code.
   0.2 % and close at 1 %. Saved with the game; the natural table is read
   from the geology again on load.
 
-Simplifications to revisit: each pipe's depth is judged on its own, so a
-long chain of level pipes never gets deeper; rising mains are lift
-stations straight to their outlet; basins empty at a fixed rate to
-nowhere in particular; pollution into rivers and the sea is only counted.
+Simplifications to revisit: pollution into rivers and the sea is only
+counted. (Basins emptying at a fixed rate to nowhere was replaced by real
+outlets in issue #241, below.)
 Repainting the geology in the scenario editor (`PaintGeologyCommand`)
 calls `GroundwaterSession.GeologyChanged()` to re-read the natural table.
+
+### Rising mains and depth along a chain (28 November 2026)
+
+Code: `Core/Utilities/DrainageSolver.cs` (`Directions`, tested in
+`DrainageModelTests`), `UtilityCatalog.RisingMain`, the sewage drainage
+build in `UtilitySystem.Drainage.cs`.
+
+- **Depth adds up along a chain.** A gravity sewer starts as deep as the one
+  before it ended and goes deeper wherever the ground does not fall as fast
+  as its least fall; it comes back up to its usual depth only where the
+  ground falls away faster. Nowhere may it be more than 3 m deeper than
+  usual, so about 900 m of level 300 mm sewers (or 600 m at 200 mm) is as far
+  as sewage gets before it needs a lift station. Worked out from the outlets
+  upstream as each node's *depth budget* (`DrainageResult.DepthBudget`): how
+  much deeper than usual a sewer may arrive there and still reach an outlet.
+  A pipe carries towards a node only when, laid from its usual depth, it
+  arrives within that node's budget; where no outlet can be reached at all,
+  each pipe is judged on its own as before. Pipes that are too deep show
+  red in the sewage map mode, like pipes with no fall.
+- **Lift stations reset the depth.** A lift station takes sewage arriving at
+  any depth (its wet well) and pumps it back to the usual depth at its
+  outlet, at most its head (15 m for sewage, 8 m for storm pumps) above the
+  ground at its inlet.
+- **Rising mains are drawn pipes** (`sewage.rising_150`, `_250`, `_400`:
+  26, 74 and 190 L/s at 1.5 m/s; €240k to €540k/km), in the sewage tools
+  beside the lift station. Drawn from a lift station's outlet, they carry
+  what it pumps away from it, uphill or down, to wherever the last one ends,
+  where a gravity sewer or the works takes over; the direction comes from
+  the station, not from how they were drawn. A rising main no station feeds,
+  or whose end is higher than the station's head, carries nothing. Nothing
+  connects to a rising main on the way: buildings cannot, and gravity sewers
+  cannot run into it part of the way along. They are never laid under roads
+  as modules.
+- Derived each solve from what is built, so nothing new is saved.
+
+Simplifications to revisit: the depth budget follows the best route from
+each manhole, so where a network branches, sewage that the flow sends down
+a worse branch is not held to that branch's depth; rising mains lose no
+head to friction; one lift station's rising mains cannot be shared with
+another's (the first in build order claims them).
 
 ### Buildings on the networks, and outages felt (24 November 2026)
 
@@ -790,6 +869,26 @@ and `SanitationSaveSection.cs`, water on lanes in `TrafficNetwork`
   the water goes down 40 mm/h where drains have room, 6 mm/h where there
   are none. A street counts as flooded from 2 cm (the storm map mode and
   the "Streets flooding" notice). Depths are saved.
+- **Water between streets, junctions and roofs** (issue #240). Each
+  street is a cell of water over the ground in its middle
+  (`StreetFlooding.Flow`): at every junction water runs from the street
+  whose surface stands higher to the lower one, evening out a fifth of the
+  difference a minute (shared between a street's neighbours, worked out
+  from the levels before the step so the order does not matter, and never
+  making water). It runs downhill onto dry streets, never uphill. A
+  street whose own drain had room this solve swallows what runs onto it,
+  up to the room left in its pipe (that water does not load the pipe in
+  the solve; a first approximation). Junctions flood
+  (`StreetFlooding.JunctionDepthsUm`): as deep as the deepest street
+  meeting there whose surface reaches over the junction's ground, never
+  deeper than that street's water. Every turn through a junction, crossings
+  included, wades through its water: slowed, and closed past the wade
+  limit, so routes go round flooded junctions too and agents reroute
+  before them (`TrafficNetwork.SetJunctionWater`, `IsFloodedFor` on a
+  turn). Roofs: a flooded building's rain that its drain could not take
+  (or, with no drain, what its garden could not, above 15 mm/h) runs onto
+  the nearest street within 80 m of its front and is poured on it without
+  ponding. Junction depths are saved (`utilities.sanitation` version 2).
 - **Traffic.** From 2 cm everyone slows: cars to 30 km/h, then 20 km/h
   past 10 cm and 10 km/h past 15 cm; buses 20 then 8 km/h; bicycles and
   pedestrians to a walk. A street closes to cars at 30 cm (a car floats),
@@ -797,8 +896,8 @@ and `SanitationSaveSection.cs`, water on lanes in `TrafficNetwork`
   count as cars for now. The pathfinder never routes into a closed lane.
   An agent already on its way finds out at the end of its lane, before
   asking for the next turn: it reroutes from there (`FloodReroutes`), or
-  gives the trip up when no way is left (`FloodRemovals`). Turns inside
-  junctions stay dry. A "Streets closed by floods" notice comes and goes.
+  gives the trip up when no way is left (`FloodRemovals`). Turns take the
+  water of their junction. A "Streets closed by floods" notice comes and goes.
 - **Sanitation field.** Cells of 64 m keep five levels (0 to 1000):
   sewage backing up or with no outlet (share of the homes and jobs in the
   cell), cesspits (wastewater soaking in; 100 L/s in a cell is the worst,
@@ -818,6 +917,73 @@ and `SanitationSaveSection.cs`, water on lanes in `TrafficNetwork`
   (floods) and 6 % (wells), to no less than 40 %, until a real land value
   model takes this over; the stub housing market has no such hook yet.
 
-Still open: roof water from flooded buildings does not run onto the street,
-water does not flow between neighbouring streets, junctions never flood,
-lorries wade like cars, and flood damage to buildings is not charged.
+Still open: lorries wade like cars. Water a drained street swallows from
+its neighbours does not load its pipe, water a steep street sheds is not
+passed on downhill (only what stands on it flows), and water in junctions
+does not show in the storm map mode or the `flood` console command yet.
+(Flood damage is charged since issue #241, below.)
+
+### Flood damage and where basins drain (issue #241, 28 November 2026)
+
+Code: `Core/Utilities/FloodDamage.cs` (pure C#, tested in
+`FloodDamageTests`), `DrainageSolver` releases (`DrainInflow.Release`,
+`DrainageGraph.AddRelease`), `Simulation/Utilities/UtilitySystem.FloodDamage.cs`,
+`FloodDamageSession.cs` (with the `utilities.flooddamage` save section), the
+basin outlets in `UtilitySystem.Drainage.cs`; Unity tests in
+`FloodingSystemTests` and `DrainageSystemTests`. Console: `flood`.
+
+- **Damage by depth and use.** The European depth-damage curves of the
+  Joint Research Centre (Huizinga et al. 2017): the share of the most a flood
+  can do grows quickly at first (homes 25 % at 50 cm, 40 % at 1 m; shops and
+  offices 15 % and 30 %; industry 15 % and 27 %; public buildings as offices;
+  streets 25 % and 42 %), then slowly, to all of it at 5 or 6 m. The most is
+  a cost per square metre of footprint (structure and contents): homes €450,
+  shops and offices €500, industry €350, public buildings €550; streets €30
+  a square metre of carriageway.
+- **Water getting in.** A building takes the water of the street in front of
+  it (the nearest within 80 m of its front): what stands above its ground
+  floor's 15 cm doorstep, never deeper than on the street, so a building
+  up the slope stays dry. Rain getting in through a roof whose drain cannot
+  take it (the flooded buildings of phase 2) counts as 2 cm inside. Street
+  water getting in floods the basement car park: half its bays hold a car,
+  €5 000 each. Streets are damaged from 10 cm.
+- **Charged once a flood.** Each building and street keeps the deepest water
+  charged for (`FloodDamageRecord`): a flood is charged when the water gets
+  in, and a deeper rise later costs only what it adds. The repair takes
+  3 days plus up to 177 more by the damage (streets 1 plus up to 29), counted
+  from when the water went down; after it, the next flood is new.
+- **Who pays, at once.** The households living in a flooded home share its
+  repairs equally (`MoneyReason.FloodRepair`); the firm in flooded premises
+  pays them (`EconomyWorld.ChargeFloodRepairs`, with its inputs) and works
+  less while they go on (`FirmOutages`: shops and services lose four times
+  the damage, offices and producers twice); the city pays for its public
+  buildings and its streets on the budget lines "Flood repairs: public
+  buildings" (`flood:buildings`) and "Flood repairs: streets"
+  (`flood:roads`). Empty homes, vacant premises, the stand-in blocks and
+  shares a household cannot afford fall on owners the game does not keep
+  (counted, not charged).
+- **Shown.** A "Flood damage" warning when a flood begins to do damage, and
+  "The flood has gone down" with what it cost and how much the city paid;
+  the building inspect panel's utilities say how deep the water got in and
+  what it did, or how long the repairs still take; `flood` lists the flood
+  under way (or the last), every flood since the game began and who paid.
+- **Basins drain somewhere.** A retention basin lets out what it holds
+  through its throttle, up to 150 L/s (as much as would empty it within a
+  solve): straight into the river, lake or sea when it stands within 80 m
+  of it; else into its storm drains (`DrainageGraph.AddRelease`), routed
+  after the rain has had the outfalls and works, and only to them, never
+  into a basin or a works' overflow, so a storm still in progress keeps the
+  pipes and the basin waits; what the drains cannot take goes into a sewer
+  within reach, into what its works have left (a combined system's basin);
+  with nowhere to go, only 10 L/s seeps through its floor. The basin's
+  status says how much it lets out and where (`FacilityStatus.Released`,
+  `ReleasedTo`). Nothing new is saved for this: the level was saved already.
+- Deterministic: integer only, buildings and streets in their solve order,
+  households by id, records saved by persistent id.
+
+Still open: damage from water rising underground (#234) is its own model,
+which can charge with the same curves; vehicles are counted only in
+basement car parks (not those parked on flooded streets); streets owned by
+the state are repaired by the city too; flood insurance and owners of
+rented homes and vacant buildings are not modelled; a basin's seepage does
+not recharge the groundwater.

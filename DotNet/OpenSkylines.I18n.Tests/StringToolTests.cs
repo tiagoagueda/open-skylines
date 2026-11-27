@@ -171,5 +171,18 @@ class Screen
             Assert.IsTrue(pot.Messages.Any(m => m.Context == "month" && m.Id == "May"));
             Assert.IsTrue(pot.Messages.Any(m => m.Id == "New game"));
         }
+
+        [Test]
+        public void FindsTheGamesAchievementTexts()
+        {
+            string package = Path.Combine(PackageTexts.PackagesFolder(Root), "core.achievements");
+            List<FoundText> texts = PackageTexts.AchievementTexts(Root, package).ToList();
+            FoundText name = texts.Single(t => t.Id == "A thousand neighbours");
+            Assert.AreEqual("Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml", name.File);
+            Assert.Greater(name.Line, 1);
+            Assert.IsTrue(name.Comments.Any(c => c.Contains("core.achievements/first-thousand")));
+            Assert.IsTrue(texts.Any(t => t.Id == "Reach a population of 1 000."));
+            Assert.IsTrue(PackageTexts.Find(Root).Any(t => t.Id == "Mission accomplished"));
+        }
     }
 }

@@ -94,6 +94,7 @@ namespace OpenSkylines.Core.Utilities
         {
             FacilityRole.Producer => 300,
             FacilityRole.Treatment => 300,
+            FacilityRole.WaterTreatment => 300,
             FacilityRole.Pump => 250,
             FacilityRole.Transmitter => 300,
             FacilityRole.Transformer => 150,
@@ -110,6 +111,8 @@ namespace OpenSkylines.Core.Utilities
             "power.solar" => 1,
             "power.small_hydro" => 2,
             "water.river_works" => 8,
+            "water.treatment_works" => 7,
+            "water.river_intake" or "water.lake_intake" => 0.5,
             "water.desalination" => 10,
             "water.well" => 0.2,
             "water.wellfield" => 0.5,

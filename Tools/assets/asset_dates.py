@@ -318,6 +318,9 @@ DATES = {
     "water-pump": ("1870", None),
     "water-reservoir": ("1880", None),
     "water-river-works": ("1900", None),
+    "water-river-intake": ("1870", None),
+    "water-lake-intake": ("1880", None),
+    "water-treatment-works": ("1900", None),
     "water-well": ("1900", None),
     "water-wellfield": ("1900", None),
 

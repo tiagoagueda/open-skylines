@@ -168,6 +168,12 @@ namespace OpenSkylines.Core.Traffic
         public bool NoLaneChange { get; internal set; }
 
         /// <summary>
+        /// Time gap road vehicles keep on this lane against the open road (1; longer in
+        /// tunnels, from <c>TunnelRules.HeadwayBp</c>). Multiplies the weather's factor.
+        /// </summary>
+        public float HeadwayFactor { get; internal set; } = 1f;
+
+        /// <summary>
         /// Steepest slope along the lane, rise per thousand, measured over
         /// <see cref="GradeWindowMetres"/> so short bumps do not count.
         /// </summary>
@@ -369,6 +375,10 @@ namespace OpenSkylines.Core.Traffic
         public float SpeedLimitOf(int traversable) =>
             traversable < LaneList.Count ? LaneList[traversable].SpeedLimit : TurnList[traversable - LaneList.Count].SpeedLimit;
 
+        /// <summary>The time-gap factor on a lane (<see cref="Lane.HeadwayFactor"/>); 1 through junctions.</summary>
+        public float HeadwayFactorOf(int traversable) =>
+            traversable >= 0 && traversable < LaneList.Count ? LaneList[traversable].HeadwayFactor : 1f;
+
         // ------------------------------------------------------------ water on the streets
 
         int[] m_WaterMm;
@@ -385,7 +395,8 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>
         /// Sets the water standing on a lane (from the storm drains, see
         /// <see cref="StreetFlooding"/>). Unlike the lanes themselves this
-        /// changes on a built network, with the weather; turns stay dry.
+        /// changes on a built network, with the weather. Turns take the water
+        /// of their intersection (<see cref="SetJunctionWater"/>).
         /// </summary>
         public void SetWater(int lane, int depthMm)
         {
@@ -409,6 +420,57 @@ namespace OpenSkylines.Core.Traffic
             WetLanes += (depthMm > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
             m_WaterMm[lane] = depthMm;
             WaterRevision++;
+        }
+
+        int[] m_JunctionWaterMm;
+
+        /// <summary>Intersections with water standing in them now.</summary>
+        public int WetJunctions { get; private set; }
+
+        /// <summary>Whether any lane or junction has water on it (else the flood checks can be skipped).</summary>
+        public bool IsWet => WetLanes > 0 || WetJunctions > 0;
+
+        /// <summary>Millimetres of water standing in an intersection (0 when dry).</summary>
+        public int JunctionWaterOn(int intersection) => m_JunctionWaterMm == null ? 0 : m_JunctionWaterMm[intersection];
+
+        /// <summary>
+        /// Sets the water standing in an intersection (from the streets meeting
+        /// there, see <see cref="StreetFlooding.JunctionDepthsUm"/>). Every turn
+        /// through it, crossings included, wades through it.
+        /// </summary>
+        public void SetJunctionWater(int intersection, int depthMm)
+        {
+            depthMm = Math.Max(0, depthMm);
+            if (m_JunctionWaterMm == null)
+            {
+                if (depthMm == 0)
+                {
+                    return;
+                }
+
+                m_JunctionWaterMm = new int[IntersectionList.Count];
+            }
+
+            int before = m_JunctionWaterMm[intersection];
+            if (before == depthMm)
+            {
+                return;
+            }
+
+            WetJunctions += (depthMm > 0 ? 1 : 0) - (before > 0 ? 1 : 0);
+            m_JunctionWaterMm[intersection] = depthMm;
+            WaterRevision++;
+        }
+
+        /// <summary>Millimetres of water on a lane, or in the intersection of a turn.</summary>
+        public int WaterOnTraversable(int traversable)
+        {
+            if (traversable < LaneList.Count)
+            {
+                return m_WaterMm == null || traversable < 0 ? 0 : m_WaterMm[traversable];
+            }
+
+            return m_JunctionWaterMm == null ? 0 : m_JunctionWaterMm[TurnList[traversable - LaneList.Count].Intersection];
         }
 
         // ------------------------------------------------------------ snow on the streets
@@ -478,20 +540,24 @@ namespace OpenSkylines.Core.Traffic
             _ => Wader.Car,
         };
 
-        /// <summary>Whether water closes a lane to <paramref name="mode"/>.</summary>
-        public bool IsFloodedFor(int lane, TravelMode mode) =>
-            m_WaterMm != null && m_WaterMm[lane] > 0 && !StreetFlooding.Passable(WaderOf(mode), m_WaterMm[lane]);
+        /// <summary>Whether water closes a lane, or a turn (the water in its intersection), to <paramref name="mode"/>.</summary>
+        public bool IsFloodedFor(int traversable, TravelMode mode)
+        {
+            int water = WaterOnTraversable(traversable);
+            return water > 0 && !StreetFlooding.Passable(WaderOf(mode), water);
+        }
 
-        /// <summary>The speed limit of a lane or turn for <paramref name="mode"/>, lowered by any water on it.</summary>
+        /// <summary>The speed limit of a lane or turn for <paramref name="mode"/>, lowered by any water on it (in its intersection, for a turn).</summary>
         public float SpeedLimitOf(int traversable, TravelMode mode)
         {
             float limit = SpeedLimitOf(traversable);
-            if (m_WaterMm == null || traversable >= LaneList.Count || m_WaterMm[traversable] == 0)
+            int water = WaterOnTraversable(traversable);
+            if (water == 0)
             {
                 return limit;
             }
 
-            return Math.Min(limit, StreetFlooding.SpeedCap(WaderOf(mode), m_WaterMm[traversable]));
+            return Math.Min(limit, StreetFlooding.SpeedCap(WaderOf(mode), water));
         }
 
         /// <summary>
@@ -815,6 +881,9 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Forbids changing lanes into or out of a lane (a solid line, as in tunnels).</summary>
         public void SetNoLaneChange(int lane, bool noChange = true) => m_Network.LaneList[lane].NoLaneChange = noChange;
+
+        /// <summary>Sets the time-gap factor road vehicles keep on a lane (<see cref="Lane.HeadwayFactor"/>), clamped to 1-3.</summary>
+        public void SetHeadwayFactor(int lane, float factor) => m_Network.LaneList[lane].HeadwayFactor = math.clamp(factor, 1f, 3f);
 
         /// <summary>Marks a lane as under a live wire, and its track gauge (0: standard).</summary>
         public void SetTraction(int lane, bool wired, int gaugeMm = 0)

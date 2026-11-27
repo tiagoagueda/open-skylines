@@ -104,6 +104,25 @@ namespace OpenSkylines.Simulation.Roads
             return id != 0 ? id : (1UL << 63) | ((ulong)(uint)segment.Index << 32) | (uint)segment.Version;
         }
 
+        /// <summary>
+        /// A segment's cross-section while it is closed for works: the same
+        /// strips, all roadworks (<see cref="LaneType.Construction"/>), which no
+        /// vehicle, train or walker uses. Lane count and keys stay as they are.
+        /// </summary>
+        public static CrossSection ClosedForWorks(CrossSection section)
+        {
+            CrossSection copy = section.Clone();
+            for (int i = 0; i < copy.Lanes.Count; i++)
+            {
+                LaneSpec lane = copy.Lanes[i];
+                lane.Type = LaneType.Construction;
+                lane.Turns = TurnMask.None;
+                copy.Lanes[i] = lane;
+            }
+
+            return copy;
+        }
+
         /// <summary>Roads in the order they were made (persistent id), which a loaded game keeps; entities without an id after, by index.</summary>
         static Entity[] InSavedOrder(EntityManager em, Entity[] entities)
         {
@@ -159,9 +178,12 @@ namespace OpenSkylines.Simulation.Roads
             using EntityQuery segmentQuery = em.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<Entity> segments = segmentQuery.ToEntityArray(Allocator.Temp);
             segmentEntities = InSavedOrder(em, segments.ToArray());
+            // Segments closed for works (tunnels being built, the roads over a cut and cover trench) keep their lanes as roadworks.
+            HashSet<Entity> closed = Underground.TunnelConstructionSystem.Closed(em);
             foreach (Entity segment in segmentEntities)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+                CrossSection section = SegmentCrossSection.Read(em, segment);
                 input.Segments.Add(new NetworkInput.Segment
                 {
                     Key = SegmentKey(em, segment),
@@ -170,7 +192,9 @@ namespace OpenSkylines.Simulation.Roads
                     Curve = data.Curve,
                     StartTrim = data.StartTrim,
                     EndTrim = data.EndTrim,
-                    Section = SegmentCrossSection.Read(em, segment),
+                    Section = closed.Contains(segment) ? ClosedForWorks(section) : section,
+                    // A tunnelled road: traffic keeps its lane and longer gaps (TunnelRules), the whole segment for now.
+                    Tunnel = data.Vertical.Tunnels(),
                 });
             }
 

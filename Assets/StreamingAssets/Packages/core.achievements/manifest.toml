@@ -1,12 +1,11 @@
-# Example achievements shipped with the game, to exercise the format; see
-# docs/ACHIEVEMENTS.md. Each file listed under "achievements" holds one
-# [table] per achievement.
+# The achievements shipped with the game; see docs/ACHIEVEMENTS.md. Each
+# file listed under "achievements" holds one [table] per achievement.
 id = "core.achievements"
 name = "Achievements"
-description = "A few example achievements: a growing town, a solvent budget, a scenario won."
+description = "The game's achievements: city size, economy, transport, utilities, politics, real places, scenarios and challenges."
 author = "OpenSkylines"
-version = "1.0.0"
+version = "1.1.0"
 game = ">=0.1"
 kind = ["assets"]
 category = "scenarios"
-achievements = ["achievements/examples.toml"]
+achievements = ["achievements/game.toml"]

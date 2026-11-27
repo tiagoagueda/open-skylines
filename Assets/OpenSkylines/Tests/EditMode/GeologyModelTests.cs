@@ -175,6 +175,55 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheGroundPricesAndTimesFoundationsAndBasements()
+        {
+            // Issue #232. A house on dry sand: ordinary ground, nothing added, the developer goes ahead.
+            GroundColumn drySand = Uniform(GeologyUnit.DuneSand, 200f).ColumnAt(0f, 0f);
+            BuildingGroundworks house = Groundworks.For(drySand, 8f, 1, 3f, 150f, 0.0, 25f);
+            Assert.That(house.Foundation.Kind, Is.EqualTo(FoundationKind.Shallow));
+            Assert.That(house.BasementFactorBp, Is.EqualTo(10_000));
+            Assert.That(house.ExtraDays, Is.EqualTo(0));
+            Assert.That(house.CostFactorBp, Is.EqualTo(10_000));
+            Assert.That(Groundworks.GoAheadBp(house.CostFactorBp), Is.EqualTo(10_000));
+
+            // A tower on marsh: piles, a wet basement, months more and a dearer building.
+            GroundColumn marsh = Uniform(GeologyUnit.CoastalMarsh, 2f).ColumnAt(0f, 0f);
+            BuildingGroundworks marshTower = Groundworks.For(marsh, 100f, 2, 6f, 20_000f, 0.0, 25f);
+            Assert.That(marshTower.Foundation.Kind, Is.EqualTo(FoundationKind.Piles));
+            Assert.That(marshTower.ExtraDays, Is.GreaterThan(10));
+            Assert.That(marshTower.CostFactorBp, Is.GreaterThan(10_000));
+            Assert.That(Groundworks.GoAheadBp(marshTower.CostFactorBp), Is.LessThan(10_000));
+
+            // A basement blasted out of granite: no piles, but slow and dear digging.
+            GroundColumn granite = Uniform(GeologyUnit.Granite, 300f).ColumnAt(0f, 0f);
+            BuildingGroundworks graniteBlock = Groundworks.For(granite, 20f, 2, 6f, 2_000f, 0.0, 25f);
+            BuildingGroundworks sandBlock = Groundworks.For(drySand, 20f, 2, 6f, 2_000f, 0.0, 25f);
+            Assert.That(graniteBlock.BasementFactorBp, Is.GreaterThan(sandBlock.BasementFactorBp));
+            Assert.That(graniteBlock.ExtraDays, Is.GreaterThan(sandBlock.ExtraDays));
+            Assert.That(graniteBlock.CostFactorBp, Is.GreaterThan(sandBlock.CostFactorBp));
+
+            // A pad cut into waterlogged marsh costs more than the same pad in dry sand; with no pad it adds nothing.
+            BuildingGroundworks marshBlock = Groundworks.For(marsh, 20f, 1, 3f, 1_000f, 0.0, 25f);
+            BuildingGroundworks marshWithPad = Groundworks.For(marsh, 20f, 1, 3f, 1_000f, 2_000.0, 25f);
+            Assert.That(marshBlock.PadDigCostBp, Is.GreaterThan(sandBlock.PadDigCostBp));
+            Assert.That(marshWithPad.CostFactorBp, Is.GreaterThan(marshBlock.CostFactorBp));
+            Assert.That(marshWithPad.ExtraDays, Is.EqualTo(marshBlock.ExtraDays), "pad days are counted by SlopedSite.EarthworksDays");
+            Assert.That(Groundworks.For(drySand, 20f, 2, 6f, 2_000f, 2_000.0, 25f).CostFactorBp, Is.EqualTo(sandBlock.CostFactorBp), "ordinary ground adds nothing to a pad");
+
+            // Same ground, same answer.
+            Assert.That(Groundworks.For(marsh, 100f, 2, 6f, 20_000f, 0.0, 25f).CostFactorBp, Is.EqualTo(marshTower.CostFactorBp));
+        }
+
+        [Test]
+        public void DearerGroundPutsDevelopersOffButNeverEntirely()
+        {
+            Assert.That(Groundworks.GoAheadBp(5_000), Is.EqualTo(10_000));
+            Assert.That(Groundworks.GoAheadBp(11_000), Is.EqualTo(10_000 - 1_000 * Groundworks.Sensitivity));
+            Assert.That(Groundworks.GoAheadBp(12_000), Is.LessThan(Groundworks.GoAheadBp(11_000)));
+            Assert.That(Groundworks.GoAheadBp(100_000), Is.EqualTo(Groundworks.MinGoAheadBp));
+        }
+
+        [Test]
         public void TheModelAnswersTheUndergroundTools()
         {
             IGroundModel ground = Uniform(GeologyUnit.Granite, 50f);

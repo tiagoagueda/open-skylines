@@ -8,9 +8,10 @@ using Unity.Mathematics;
 namespace OpenSkylines.Simulation.Utilities
 {
     /// <summary>
-    /// The water standing on each street, written by the utility system after
-    /// every solve (<see cref="StreetFlooding"/>) and read by traffic, which
-    /// slows and closes the lanes under it. Saved with the sanitation section.
+    /// The water standing on each street and in each junction, written by the
+    /// utility system after every solve (<see cref="StreetFlooding"/>) and read
+    /// by traffic, which slows and closes the lanes and turns under it. Saved
+    /// with the sanitation section.
     /// </summary>
     public static class StreetWater
     {
@@ -30,41 +31,64 @@ namespace OpenSkylines.Simulation.Utilities
 
         public static long DepthUmOf(Entity segment) => s_DepthUm.TryGetValue(segment, out long um) ? um : 0;
 
-        /// <summary>Replaces every street's water (dry streets left out).</summary>
-        public static void Set(Dictionary<Entity, long> depthsUm)
+        static readonly Dictionary<Entity, long> s_JunctionUm = new Dictionary<Entity, long>();
+
+        /// <summary>Wet junctions (road nodes) and the water standing in them, micrometres (see <see cref="StreetFlooding.JunctionDepthsUm"/>).</summary>
+        public static IReadOnlyDictionary<Entity, long> JunctionDepthsUm => s_JunctionUm;
+
+        /// <summary>Millimetres of water standing in a junction (0 when dry).</summary>
+        public static int JunctionDepthMmOf(Entity node) =>
+            node != Entity.Null && s_JunctionUm.TryGetValue(node, out long um) ? (int)(um / 1000) : 0;
+
+        /// <summary>Replaces every street's water (dry streets left out), and the junctions' when given.</summary>
+        public static void Set(Dictionary<Entity, long> depthsUm, Dictionary<Entity, long> junctionsUm = null)
         {
-            bool changed = depthsUm.Count != s_DepthUm.Count;
-            if (!changed)
-            {
-                foreach (KeyValuePair<Entity, long> kv in depthsUm)
-                {
-                    if (!s_DepthUm.TryGetValue(kv.Key, out long before) || before / 1000 != kv.Value / 1000)
-                    {
-                        changed = true;
-                        break;
-                    }
-                }
-            }
-
-            s_DepthUm.Clear();
-            foreach (KeyValuePair<Entity, long> kv in depthsUm)
-            {
-                if (kv.Value > 0)
-                {
-                    s_DepthUm[kv.Key] = kv.Value;
-                }
-            }
-
             // Traffic only cares about whole millimetres, so sub-millimetre changes do not wake it.
+            bool changed = Replace(s_DepthUm, depthsUm);
+            if (Replace(s_JunctionUm, junctionsUm ?? new Dictionary<Entity, long>()))
+            {
+                changed = true;
+            }
+
             if (changed)
             {
                 Revision++;
             }
         }
 
+        static bool Replace(Dictionary<Entity, long> into, Dictionary<Entity, long> depthsUm)
+        {
+            int wet = 0;
+            bool changed = false;
+            foreach (KeyValuePair<Entity, long> kv in depthsUm)
+            {
+                if (kv.Value > 0)
+                {
+                    wet++;
+                    if (!into.TryGetValue(kv.Key, out long before) || before / 1000 != kv.Value / 1000)
+                    {
+                        changed = true;
+                    }
+                }
+            }
+
+            changed |= wet != into.Count;
+            into.Clear();
+            foreach (KeyValuePair<Entity, long> kv in depthsUm)
+            {
+                if (kv.Value > 0)
+                {
+                    into[kv.Key] = kv.Value;
+                }
+            }
+
+            return changed;
+        }
+
         public static void Reset()
         {
             s_DepthUm.Clear();
+            s_JunctionUm.Clear();
             Revision++;
         }
 

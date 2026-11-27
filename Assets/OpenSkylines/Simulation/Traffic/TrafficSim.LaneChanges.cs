@@ -394,7 +394,7 @@ namespace OpenSkylines.Simulation.Traffic
         float Accel(TrafficAgent who, int lane, float v, float gap, float leaderSpeed)
         {
             AgentProfile p = who.Profile;
-            return LaneChangeRules.Idm(v, FreeSpeed(who, lane), gap, leaderSpeed, p.Accel, p.Decel, p.MinGap, p.Headway * WeatherHeadwayOf(who.Mode));
+            return LaneChangeRules.Idm(v, FreeSpeed(who, lane), gap, leaderSpeed, p.Accel, p.Decel, p.MinGap, p.Headway * HeadwayOf(who.Mode, lane));
         }
 
         /// <summary>

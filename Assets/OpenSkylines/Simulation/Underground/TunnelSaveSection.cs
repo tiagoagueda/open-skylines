@@ -14,7 +14,9 @@ namespace OpenSkylines.Simulation.Underground
     public sealed class TunnelSaveSection : SaveSection
     {
         public override string Id => "core.tunnels";
-        public override int Version => 2;
+        // v3: RoadTunnel.Stretch (the segment split from its approaches at the portals).
+        // v4: RoadTunnel.WorksStartMs and WorksDays (construction over time).
+        public override int Version => 4;
         public override int Order => 105;
 
         public override void Write(SaveWriter w)
@@ -29,6 +31,9 @@ namespace OpenSkylines.Simulation.Underground
                 w.Out.Write((byte)t.Layout);
                 w.Out.Write(t.UpkeepPerYearCents);
                 w.Out.Write(t.LoadKw);
+                w.Out.Write(t.Stretch);
+                w.Out.Write(t.WorksStartMs);
+                w.Out.Write(t.WorksDays);
             }
         }
 
@@ -43,6 +48,18 @@ namespace OpenSkylines.Simulation.Underground
                 {
                     t.UpkeepPerYearCents = r.In.ReadInt64();
                     t.LoadKw = r.In.ReadSingle();
+                }
+
+                if (r.Version >= 3)
+                {
+                    t.Stretch = r.In.ReadBoolean();
+                }
+
+                if (r.Version >= 4)
+                {
+                    // Older tunnels were built at once: open.
+                    t.WorksStartMs = r.In.ReadInt64();
+                    t.WorksDays = r.In.ReadInt32();
                 }
 
                 if (segment != Entity.Null && r.EntityManager.Exists(segment))

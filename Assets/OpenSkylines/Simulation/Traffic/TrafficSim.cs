@@ -929,6 +929,13 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>The weather's time-gap factor for a vehicle: road vehicles only, as for speed.</summary>
         float WeatherHeadwayOf(TravelMode mode) => mode is TravelMode.Car or TravelMode.Bus or TravelMode.Bike ? WeatherHeadwayFactor : 1f;
 
+        /// <summary>
+        /// The time-gap factor for a vehicle on a traversable: the weather's, times the
+        /// lane's own (longer in road tunnels, <see cref="Lane.HeadwayFactor"/>); road vehicles only.
+        /// </summary>
+        float HeadwayOf(TravelMode mode, int trav) =>
+            WeatherHeadwayOf(mode) * (mode is TravelMode.Car or TravelMode.Bus or TravelMode.Bike ? m_Network.HeadwayFactorOf(trav) : 1f);
+
         void SwitchMode(TrafficAgent agent, float distance)
         {
             int trav = agent.CurrentStep.Traversable;
@@ -1104,7 +1111,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             float s = math.max(gap, 0.01f);
-            float desired = p.MinGap + math.max(0f, v * p.Headway * WeatherHeadwayOf(agent.Mode) + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
+            float desired = p.MinGap + math.max(0f, v * p.Headway * HeadwayOf(agent.Mode, trav) + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
             float accel = p.Accel * (free - (desired / s) * (desired / s));
             return math.max(accel, -9f);
         }
@@ -1200,7 +1207,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            if (m_Network.WetLanes > 0 && !AvoidWater(agent))
+            if (m_Network.IsWet && !AvoidWater(agent))
             {
                 return;
             }
@@ -1239,7 +1246,7 @@ namespace OpenSkylines.Simulation.Traffic
             for (int i = agent.Step + 1; i < steps.Count && !blocked; i++)
             {
                 int trav = steps[i].Traversable;
-                blocked = !m_Network.IsTurnTraversable(trav) && m_Network.IsFloodedFor(trav, agent.Mode);
+                blocked = m_Network.IsFloodedFor(trav, agent.Mode);   // a street, or a turn through a flooded junction
             }
 
             if (!blocked)

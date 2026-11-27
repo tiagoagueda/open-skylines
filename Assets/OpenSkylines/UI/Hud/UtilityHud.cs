@@ -25,7 +25,7 @@ namespace OpenSkylines.UI
 
             // A scenario can lock a utility; its buttons then stay greyed.
             string FeatureOf(string[] family) =>
-                family == UtilityTool.Demand ? string.Empty
+                family == UtilityTool.Demand || family == UtilityTool.Galleries ? string.Empty
                 : UtilityEditor.FeatureOf(UtilityCatalog.Line(family[0])?.Kind ?? UtilityCatalog.Facility(family[0])?.Kind ?? UtilityKind.Power);
 
             void Family(string id, string group, int order, string name, IconKind icon, string key, string[] family) => HudRegistry.Register(new HudTool
@@ -60,18 +60,22 @@ namespace OpenSkylines.UI
             Family("power.transformer", power, 30, Translations.Mark("Transformer or substation"), IconKind.Transformer, null, UtilityTool.Transformers);
             Family("power.connection", power, 30, Translations.Mark("Connection to the national grid"), IconKind.Connection, null, UtilityTool.Connections);
             Family("power.plant", power, 30, Translations.Mark("Municipal power plant"), IconKind.Sun, null, UtilityTool.Plants);
+            Family("power.gallery", power, 30, Translations.Mark("Utility gallery"), IconKind.Underground, null, UtilityTool.Galleries);
 
             Family("water.main", water, 31, Translations.Mark("Water main"), IconKind.Water, "0", UtilityTool.Mains);
             Modules("water.road", water, 31, Translations.Mark("Water main under roads"), UtilityKind.Water);
             Family("water.source", water, 31, Translations.Mark("Water source"), IconKind.WaterSource, null, UtilityTool.WaterSources);
+            Family("water.treatment", water, 31, Translations.Mark("Water treatment works"), IconKind.Treatment, null, UtilityTool.WaterTreatment);
             Family("water.storage", water, 31, Translations.Mark("Reservoir or water tower"), IconKind.Tank, null, UtilityTool.Storage);
             Family("water.pump", water, 31, Translations.Mark("Pumping station"), IconKind.Pump, null, UtilityTool.Pumps);
+            Family("water.gallery", water, 31, Translations.Mark("Utility gallery"), IconKind.Underground, null, UtilityTool.Galleries);
 
             string sewage = Translations.Mark("Sewage"), storm = Translations.Mark("Storm drains");
             Family("sewage.pipe", sewage, 32, Translations.Mark("Sewer"), IconKind.Sewage, null, UtilityTool.Sewers);
             Modules("sewage.road", sewage, 32, Translations.Mark("Sewer under roads"), UtilityKind.Sewage);
             Family("sewage.treatment", sewage, 32, Translations.Mark("Treatment works or interceptor connection"), IconKind.Treatment, null, UtilityTool.Treatment);
             Family("sewage.lift", sewage, 32, Translations.Mark("Sewage lift station"), IconKind.Pump, null, UtilityTool.LiftStations);
+            Family("sewage.rising", sewage, 32, Translations.Mark("Rising main from a lift station"), IconKind.Sewage, null, UtilityTool.RisingMains);
 
             Family("storm.pipe", storm, 33, Translations.Mark("Storm drain"), IconKind.StormDrain, null, UtilityTool.StormDrains);
             Modules("storm.road", storm, 33, Translations.Mark("Storm drain under roads"), UtilityKind.Storm);
@@ -175,6 +179,7 @@ namespace OpenSkylines.UI
             {
                 Id = "groundwater", Name = "Groundwater", Icon = IconKind.Groundwater,
                 IsShown = () => UtilityView.Overlay == UtilityOverlay.Groundwater,
+                // The terrain takes the 64 m groundwater layer while shown (UtilityView keeps it current and takes it off after).
                 Show = shown => UtilityView.Overlay = shown ? UtilityOverlay.Groundwater : UtilityOverlay.Off,
             });
 

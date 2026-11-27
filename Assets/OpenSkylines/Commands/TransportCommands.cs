@@ -51,7 +51,7 @@ namespace OpenSkylines.Commands
             TransportFacilityType type = TransportCatalog.Type(Type);
             if (type != null && !Editor)
             {
-                long estimate = TransportEditor.CostCents(type, Position, Levels);
+                long estimate = TransportEditor.CostCents(entityManager, type, Position, Yaw, Levels);
                 MunicipalBudget budget = EconomySession.Current?.Budget;
                 if (budget != null && !budget.CanAfford(estimate))
                 {

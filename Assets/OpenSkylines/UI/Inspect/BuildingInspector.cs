@@ -99,8 +99,61 @@ namespace OpenSkylines.UI
             Floors(b, view);
             HomesAndJobs(em, e, b, view);
             Services(em, e, view);
+            BelowTheWaterTable(b, view);
             Surroundings(b, centre, view);
         }
+
+        /// <summary>
+        /// Its basement below the water table (issue #234): being dewatered,
+        /// kept dry by pumps, seeping or flooded; and how far the ground under it
+        /// has sunk where the table was lowered over soft ground.
+        /// </summary>
+        static void BelowTheWaterTable(in Building b, InspectView view)
+        {
+            GroundwaterWorks works = GroundwaterWorksSession.Works;
+            ulong key = GroundwaterWorksSession.KeyOf(b);
+            switch (works.StateOf(key))
+            {
+                case WorksWaterState.Dewatering:
+                    view.Row(IconKind.Pump, Translations.T("Dewatering: the dig is pumped dry"),
+                        Translations.T("It goes below the water table; the pumping lowers the table around it while it is built."), FactTone.Warning);
+                    break;
+                case WorksWaterState.Drained:
+                    view.Row(IconKind.Groundwater, Translations.T("Below the water table, kept dry by pumps"),
+                        Translations.T("If the pumps lose power, the basement floods."));
+                    break;
+                case WorksWaterState.Seeping:
+                    view.Row(IconKind.Groundwater, Translations.T("Groundwater seeping into the basement: {0}", Millimetres(works.WaterMm(key))),
+                        Translations.T("The water table is above the basement and nothing pumps it out."), FactTone.Warning);
+                    break;
+                case WorksWaterState.Flooded:
+                    view.Row(IconKind.Groundwater, Translations.T("Basement flooded: {0} of water", Millimetres(works.WaterMm(key))),
+                        Translations.T("Its pumps have stopped or the water table rose above it."), FactTone.Bad);
+                    break;
+            }
+
+            GroundwaterField field = GroundwaterSession.Field;
+            int cell = field.CellOf(b.Footprint.Centre.x, b.Footprint.Centre.y);
+            long sunk = works.SettlementUm(cell);
+            SettlementClass cls = GroundwaterWorks.ClassOf(sunk);
+            if (cls == SettlementClass.None)
+            {
+                return;
+            }
+
+            string text = Translations.T("The ground has sunk {0}", Millimetres(sunk / 1000));
+            string detail = cls switch
+            {
+                SettlementClass.Settling => Translations.T("The water table was lowered over soft ground. No damage yet."),
+                SettlementClass.Slight => Translations.T("Hairline cracks in the walls and the paving."),
+                SettlementClass.Moderate => Translations.T("Cracked walls, sticking doors, broken kerbs and pipes."),
+                _ => Translations.T("Structural damage: the building and the street need rebuilding."),
+            };
+            view.Row(IconKind.Warning, text, detail,
+                cls >= SettlementClass.Moderate ? FactTone.Bad : cls == SettlementClass.Slight ? FactTone.Warning : FactTone.Normal);
+        }
+
+        static string Millimetres(long mm) => Translations.T("{0} mm", DisplayUnits.Number(mm));
 
         static void Stage(EntityManager em, Entity e, in Building b, long now, InspectView view)
         {
@@ -223,6 +276,16 @@ namespace OpenSkylines.UI
             view.Row(IconKind.Water, BuildingFacts.Water(s.Water, (missing & HookupNetworks.Water) != 0),
                 s.WaterPressureKpa > 0 ? Translations.T("Water, at {0} kPa", s.WaterPressureKpa) : Translations.T("Water"));
             view.Row(IconKind.Sewage, BuildingFacts.Sewage(s.Sewage, (missing & HookupNetworks.Sewage) != 0), Translations.T("Sewage"));
+            if (FloodDamageSession.TryGetBuilding(e, out FloodDamageRecord flood) && flood.ChargedDepthMm > 0)
+            {
+                // A flood got in (issue #241): how deep and what it did, or how long the repairs still take.
+                Fact fact = BuildingFacts.FloodDamage(flood.Wet);
+                long daysLeft = System.Math.Max(1, (flood.RepairUntilMs - UtilityStatus.SolvedAtMs + OpenSkylines.Core.Calendar.GameCalendar.MsPerDay - 1) / OpenSkylines.Core.Calendar.GameCalendar.MsPerDay);
+                string text = flood.Wet
+                    ? Translations.T(fact.English, UtilityHud.WaterDepth(flood.ChargedDepthMm), DisplayUnits.Money(flood.ChargedCents / 100.0))
+                    : Translations.T(fact.English, DisplayUnits.Money(flood.ChargedCents / 100.0), daysLeft);
+                view.Row(IconKind.Rain, text, Translations.T("Repairs paid by the households living here, the firm in the premises, or the city for its own buildings"), fact.Tone);
+            }
             view.Row(IconKind.DistrictHeat, BuildingFacts.Heating((int)s.HeatedBy, s.HeatCut), Translations.T("Heating"));
             if (s.Gas != PowerService.NotConnected) view.Row(IconKind.Gas, BuildingFacts.Line(s.Gas), Translations.T("Gas"));
             if (s.Heat != PowerService.NotConnected) view.Row(IconKind.DistrictHeat, BuildingFacts.Line(s.Heat), Translations.T("District heating"));

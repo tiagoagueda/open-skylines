@@ -51,6 +51,25 @@ namespace OpenSkylines.Simulation.Utilities
         public WellState Well;
 
         public bool IsWell;
+
+        /// <summary>Retention basins: millilitres per second let out of what it holds, and where to (issue #241).</summary>
+        public long Released;
+        public BasinOutlet ReleasedTo;
+    }
+
+    /// <summary>Where a retention basin lets out what it holds (issue #241).</summary>
+    public enum BasinOutlet : byte
+    {
+        /// <summary>It holds nothing, or nothing can take it.</summary>
+        None,
+        /// <summary>Straight into the river, lake or sea it stands by.</summary>
+        Water,
+        /// <summary>Through the storm drains to an outfall (or a works).</summary>
+        Drains,
+        /// <summary>Into a sewer within reach, to the treatment works.</summary>
+        Sewer,
+        /// <summary>Only soaking through its floor into the ground: slowly.</summary>
+        Ground,
     }
 
     /// <summary>Charging bays at the kerb, from the roads' parking layouts, at the last solve.</summary>

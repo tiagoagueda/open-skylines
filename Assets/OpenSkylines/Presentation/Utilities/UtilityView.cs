@@ -3,9 +3,11 @@ using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Presentation.Terrain;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Utilities;
 using Unity.Collections;
@@ -119,6 +121,15 @@ namespace OpenSkylines.Presentation.Utilities
                 Rebuild(em);
             }
 
+            if (Overlay == UtilityOverlay.Groundwater)
+            {
+                ShowGroundwaterLayer();
+            }
+            else if (TerrainRenderer.Overlay != null && TerrainRenderer.Overlay.Name == GroundwaterLayer.LayerName)
+            {
+                TerrainRenderer.Overlay = null;
+            }
+
             foreach ((uint model, Vector3 position, float yaw) in m_Models)
             {
                 AssetModels.Draw(model, position, yaw);
@@ -153,6 +164,9 @@ namespace OpenSkylines.Presentation.Utilities
             "water.reservoir" => 6f,
             "water.desalination" => 14f,
             "water.river_works" => 10f,
+            "water.treatment_works" => 9f,
+            "water.river_intake" => 4f,
+            "water.lake_intake" => 8f,
             "water.pump" => 5f,
             "water.wellfield" => 4f,
             "sewage.treatment_small" => 8f,
@@ -353,54 +367,70 @@ namespace OpenSkylines.Presentation.Utilities
                 }
             }
 
-            if (Overlay == UtilityOverlay.Groundwater)
-            {
-                AddGroundwater();
-            }
-
             m_Builder.ToMesh(m_Mesh);
         }
 
-        /// <summary>
-        /// The cells where play changed the groundwater: lowered by pumping
-        /// (warning past 2 m, bad past 10 m), polluted by sewage (warning past
-        /// half the limit wells can treat, bad past it), or raised near the
-        /// ground. Cells as they were are left out, so big maps stay light.
-        /// </summary>
-        void AddGroundwater()
-        {
-            GroundwaterField field = GroundwaterSession.Field;
-            float side = GroundwaterField.CellSizeM * 0.96f;
-            for (int i = 0; i < field.Cells; i++)
-            {
-                long change = field.ChangeMm(i);
-                long pollution = field.PollutionPpb(i);
-                int bucket;
-                if (pollution > GroundwaterField.PollutionLimitPpb || change < -10_000)
-                {
-                    bucket = Bad;
-                }
-                else if (pollution > GroundwaterField.PollutionLimitPpb / 2 || change < -2_000)
-                {
-                    bucket = Warn;
-                }
-                else if (pollution > 0 || change < -200)
-                {
-                    bucket = Good;
-                }
-                else if (change > 200 && field.DepthMm(i) < 1_000)
-                {
-                    bucket = Main;   // waterlogged
-                }
-                else
-                {
-                    continue;
-                }
+        static CategoryLayer s_GroundwaterNatural;
+        static CategoryLayer s_GroundwaterLayer;
+        static GroundwaterField s_GroundwaterField;
+        static TerrainMap s_GroundwaterMap;
+        static uint s_GroundwaterGeology;
+        static uint s_GroundwaterRevision;
+        static float s_GroundwaterBuiltAt;
 
-                (float x, float z) = field.CentreOf(i);
-                float ground = field.GroundMm(i) / 1000f;
-                m_Builder.AddBox(bucket, new float3(x, ground, z), 0f, new float3(side, 0.4f, side));
+        /// <summary>Seconds between redraws of the groundwater layer while the water moves.</summary>
+        const float GroundwaterRedrawSeconds = 2f;
+
+        /// <summary>
+        /// The groundwater map mode: the terrain coloured by the 64 m
+        /// groundwater layer (<see cref="GroundwaterLayer"/>): the depth to the
+        /// water table in blues, amber where pumping lowered it, olive and red
+        /// where sewage polluted it. The natural layer is built once per field
+        /// and geology; the shown one is rebuilt from the field's changed tiles
+        /// at most every <see cref="GroundwaterRedrawSeconds"/> while it changes.
+        /// </summary>
+        static void ShowGroundwaterLayer()
+        {
+            if (!MapSession.HasMap)
+            {
+                return;
             }
+
+            TerrainMap map = MapSession.Current;
+            GroundwaterField field = GroundwaterSession.Field;
+            bool rebuild = s_GroundwaterLayer == null;
+            if (s_GroundwaterNatural == null || s_GroundwaterField != field || s_GroundwaterMap != map || s_GroundwaterGeology != map.Geology.Revision)
+            {
+                s_GroundwaterNatural?.Dispose();
+                s_GroundwaterNatural = GroundwaterLayer.NaturalFor(map.Definition, field);
+                s_GroundwaterField = field;
+                s_GroundwaterMap = map;
+                s_GroundwaterGeology = map.Geology.Revision;
+                rebuild = true;
+            }
+
+            if (rebuild || (field.Revision != s_GroundwaterRevision && Time.unscaledTime - s_GroundwaterBuiltAt >= GroundwaterRedrawSeconds))
+            {
+                s_GroundwaterLayer?.Dispose();
+                s_GroundwaterLayer = GroundwaterLayer.For(map.Definition, field, s_GroundwaterNatural, GroundwaterWorksSession.Works);
+                s_GroundwaterRevision = field.Revision;
+                s_GroundwaterBuiltAt = Time.unscaledTime;
+            }
+
+            if (TerrainRenderer.Overlay != s_GroundwaterLayer)
+            {
+                TerrainRenderer.Overlay = s_GroundwaterLayer;
+                TerrainRenderer.OverlayColours = v => GroundwaterLayer.Colour((GroundwaterClass)v);
+            }
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetGroundwaterLayer()
+        {
+            s_GroundwaterNatural = null;
+            s_GroundwaterLayer = null;
+            s_GroundwaterField = null;
+            s_GroundwaterMap = null;
         }
 
         /// <summary>

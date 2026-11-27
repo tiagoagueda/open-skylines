@@ -168,12 +168,24 @@ namespace OpenSkylines.UI
             var methods = new Dictionary<DigMethod, int>();
             float length = 0f, kw = 0f;
             long upkeep = 0;
-            int dark = 0;
+            int dark = 0, building = 0;
+            using EntityQuery clockQuery = em.CreateEntityQuery(ComponentType.ReadOnly<Core.SimClock>());
+            long now = clockQuery.IsEmpty ? 0 : clockQuery.GetSingleton<Core.SimClock>().CalendarMs;
+            var works = new List<string>();
             foreach (Entity e in segments)
             {
                 RoadSegment s = em.GetComponentData<RoadSegment>(e);
                 length += s.Length;
                 RoadTunnel t = em.GetComponentData<RoadTunnel>(e);
+                if (t.UnderConstruction)
+                {
+                    building++;
+                    if (works.Count < 8)
+                    {
+                        works.Add(WorksText(em, e, t, now));
+                    }
+                }
+
                 kw += t.LoadKw;
                 upkeep += t.UpkeepPerYearCents;
                 if (!TunnelPower.IsPowered(e)) dark++;
@@ -193,6 +205,32 @@ namespace OpenSkylines.UI
             if (dark > 0)
             {
                 text += " " + Translations.T("{0} without power: dark, fans and pumps stopped.", dark);
+            }
+
+            if (building > 0)
+            {
+                text += " " + Translations.T("{0} under construction, closed to traffic:", building) + "\n" + string.Join("\n", works);
+            }
+
+            return text;
+        }
+
+        /// <summary>One tunnel segment's works: phase, share done, what is dug and when it opens.</summary>
+        static string WorksText(EntityManager em, Entity segment, in RoadTunnel t, long now)
+        {
+            TunnelConstructionState state = TunnelConstructionSystem.State(em, segment, now);
+            string text = Translations.T("{0}, {1}: {2} done, {3} days to go.", Translations.T(DigPlanner.Name(t.Method)),
+                Translations.T(TunnelConstruction.PhaseName(state.Phase)), DisplayUnits.Permille((int)math.round(state.Progress * 1000f)), state.DaysLeft);
+            if (state.Phase == TunnelConstructionPhase.Digging)
+            {
+                text += " " + (TunnelConstruction.Faces(t.Method) == 2
+                    ? Translations.T("{0} dug from both portals, {1} a day at each face.", DisplayUnits.Permille((int)math.round(state.Dug * 1000f)), DisplayUnits.Length(state.MetresPerDay))
+                    : Translations.T("{0} dug from the start portal, {1} a day.", DisplayUnits.Permille((int)math.round(state.Dug * 1000f)), DisplayUnits.Length(state.MetresPerDay)));
+            }
+
+            if (TunnelConstruction.ClosesSurface(t.Method))
+            {
+                text += " " + Translations.T("The roads over it are closed while it is dug.");
             }
 
             return text;

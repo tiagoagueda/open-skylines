@@ -86,6 +86,7 @@ namespace OpenSkylines.UI
         RoadTool m_RoadTool;
         TerraformTool m_TerraformTool;
         LandUseTool m_LandUseTool;
+        GeologyTool m_GeologyTool;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -113,6 +114,7 @@ namespace OpenSkylines.UI
             m_RoadTool = FindAnyObjectByType<RoadTool>();
             m_TerraformTool = FindAnyObjectByType<TerraformTool>();
             m_LandUseTool = FindAnyObjectByType<LandUseTool>();
+            m_GeologyTool = FindAnyObjectByType<GeologyTool>();
             RegisterBuiltIns();
 
             m_Root = Ui.CreateDocument(gameObject);
@@ -430,8 +432,10 @@ namespace OpenSkylines.UI
                             return how;
                         }
 
-                        return how + "\n" + Translations.T("Brush {0}: each step moves {1} for {2}.",
+                        string step = Translations.T("Brush {0}: each step moves {1} for {2}.",
                             DisplayUnits.Length(terraform.Radius), DisplayUnits.Volume(terraform.Estimate.Volume), DisplayUnits.Money(terraform.Estimate.Cost));
+                        int spacing = terraform.DetailSpacing;
+                        return how + "\n" + (spacing > 0 ? step + " " + Translations.T("Fine detail: every {0}.", DisplayUnits.Height(spacing)) : step);
                     },
                 });
                 Ground("terrain.raise", "Raise the ground", IconKind.Raise, "4", TerraformOperation.Raise);
@@ -477,7 +481,22 @@ namespace OpenSkylines.UI
                 });
             }
 
-            // The geology units under the map (details: the geology console command).
+            // The geology units under the map (details: the geology console command);
+            // with its legend, and in the scenario editor its brush (GeologyTool).
+            if (m_GeologyTool != null)
+            {
+                GeologyTool geology = m_GeologyTool;
+                HudRegistry.Register(new HudTool
+                {
+                    Id = "terrain.geology", Group = "Terrain", Order = 10, Name = "Geology", Icon = IconKind.Geology,
+                    IsActive = () => geology != null && geology.Shown,
+                    Toggle = () => geology.Show(!geology.Shown),
+                    Hint = () => GameSession.IsScenarioEditor
+                        ? Translations.T("Pick a unit in the legend and paint the ground under the map. Ctrl+Z undoes the last stroke.")
+                        : Translations.T("The ground under the map. It can be repainted only in the scenario editor."),
+                });
+            }
+
             HudRegistry.Register(new HudOverlay
             {
                 Id = "geology", Name = "Geology", Icon = IconKind.Geology,
@@ -485,6 +504,12 @@ namespace OpenSkylines.UI
                 Show = shown =>
                 {
                     if (!MapSession.HasMap) return;
+                    if (m_GeologyTool != null)
+                    {
+                        m_GeologyTool.Show(shown);
+                        return;
+                    }
+
                     if (shown)
                     {
                         TerrainRenderer.Overlay = MapSession.Current.Geology;
@@ -689,6 +714,11 @@ namespace OpenSkylines.UI
             if (m_LandUseTool != null)
             {
                 hud.Add(LandUseLegend.Build(m_LandUseTool));
+            }
+
+            if (m_GeologyTool != null)
+            {
+                hud.Add(GeologyLegend.Build(m_GeologyTool));
             }
 
             m_OpenMenu = null;
@@ -1132,6 +1162,11 @@ namespace OpenSkylines.UI
             panel.Add(Ui.Button("Settings", ShowSettings, "os-menu-item"));
             panel.Add(Ui.Button("Save", ShowSave, "os-menu-item"));
             panel.Add(Ui.Button("Load", ShowLoad, "os-menu-item"));
+            if (GameSession.IsScenarioEditor)
+            {
+                panel.Add(Ui.Button("Export scenario", ShowExportScenario, "os-menu-item"));
+            }
+
             panel.Add(Ui.Button("Quit to the main menu", GameFlow.AskThenReturnToMenu, "os-menu-item"));
             panel.Add(Ui.Button("Quit the game", GameFlow.AskThenQuit, "os-menu-item", "os-quiet"));
             m_PauseMenu.Add(panel);
@@ -1346,6 +1381,18 @@ namespace OpenSkylines.UI
             panel.Add(LoadPage.Build());
             panel.Add(Ui.Box("os-footer").With(Ui.Button("Back", BackToPauseMenu, "os-primary")));
             m_PauseMenu.Add(panel);
+        }
+
+        /// <summary>The pause menu's scenario export page, in the scenario editor (issue #73).</summary>
+        void ShowExportScenario()
+        {
+            if (m_PauseMenu == null)
+            {
+                return;
+            }
+
+            m_PauseMenu.Clear();
+            m_PauseMenu.Add(ScenarioExportPage.Build(BackToPauseMenu));
         }
 
         void BackToPauseMenu()

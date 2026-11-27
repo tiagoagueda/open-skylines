@@ -1,0 +1,138 @@
+# Edit-mode tests on every push and pull request; the Windows player on main
+# and on demand. Runs on pegasus, the Windows machine registered as the runner
+# "pegasus-unity" with the label "unity" (host mode), which has Unity
+# 6000.3.29f1 installed and activated. No Unity secret is stored in Forgejo.
+#
+# The jobs check out with git into a clone that stays on pegasus, so its
+# Library folder survives between runs and only the first run imports the
+# whole project. Test results and players are uploaded as the run's artifacts
+# and also kept in %USERPROFILE%\forgejo-ci. The log of each run prints the
+# test summary and any failures. docs/CI.md, "The runners".
+name: Unity
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: unity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  editmode:
+    name: Edit-mode tests
+    runs-on: unity
+    timeout-minutes: 90
+    steps:
+      - name: Check out
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ci = Join-Path $env:USERPROFILE 'forgejo-ci'
+          $dir = Join-Path $ci 'open-skylines'
+          $env:GIT_LFS_SKIP_SMUDGE = '1'
+          if (-not (Test-Path (Join-Path $dir '.git'))) {
+            git clone --no-checkout "${{ github.server_url }}/${{ github.repository }}.git" $dir
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+          git -C $dir fetch --force --prune origin "+${{ github.ref }}:refs/remotes/ci/head"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git -C $dir checkout --force --detach "${{ github.sha }}"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # Without -x: ignored folders (Library, Logs, Build) stay.
+          git -C $dir clean -fd
+          git -C $dir lfs pull
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # First run: start from the Library of pegasus's own Unity clone, if there is one,
+          # instead of importing every asset from nothing.
+          $library = Join-Path $dir 'Library'
+          $seed = Join-Path $env:USERPROFILE 'unity-ci\open-skylines\Library'
+          if (-not (Test-Path $library) -and (Test-Path $seed)) {
+            robocopy $seed $library /E /MT:8 /NFL /NDL /NJH /NJS /NP | Out-Null
+            if ($LASTEXITCODE -ge 8) { Write-Host "Copying the Library failed ($LASTEXITCODE); Unity will import from nothing." }
+          }
+          "Checked out ${{ github.sha }} in $dir"
+      - name: Run edit-mode tests
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
+          $out = Join-Path $env:USERPROFILE 'forgejo-ci\results\${{ github.run_number }}'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+          $xml = Join-Path $out 'editmode-results.xml'
+          pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'Tools\ci\unity.ps1') test-editmode $xml
+          $code = $LASTEXITCODE
+          Copy-Item (Join-Path $dir 'Logs\ci-editmode.log') $out -ErrorAction SilentlyContinue
+          if (Test-Path $xml) {
+            $run = ([xml](Get-Content $xml -Raw)).'test-run'
+            "Tests: $($run.total) total, $($run.passed) passed, $($run.failed) failed, $($run.skipped) skipped"
+            foreach ($t in ([xml](Get-Content $xml -Raw)).SelectNodes("//test-case[@result='Failed']")) {
+              "FAILED $($t.fullname)"
+              "  $($t.failure.message.InnerText.Trim())"
+            }
+          } else {
+            'No test results: Unity did not run the tests. Last lines of its log:'
+            Get-Content (Join-Path $dir 'Logs\ci-editmode.log') -Tail 80 -ErrorAction SilentlyContinue
+          }
+          "Results and log kept on pegasus in $out"
+          # For the upload below, which only takes paths inside the workspace.
+          New-Item -ItemType Directory -Force -Path results | Out-Null
+          Copy-Item (Join-Path $out '*') results -ErrorAction SilentlyContinue
+          exit $code
+      - name: Upload test results and log
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: editmode-results
+          path: results
+
+  build:
+    name: Build the Windows player
+    needs: editmode
+    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
+    runs-on: unity
+    timeout-minutes: 120
+    steps:
+      - name: Build
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
+          # The test job checked out this commit in the same clone just before.
+          $head = (git -C $dir rev-parse HEAD).Trim()
+          if ($head -ne '${{ github.sha }}') { "The clone is at $head, not ${{ github.sha }}."; exit 1 }
+          pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'Tools\ci\unity.ps1') build windows
+          $code = $LASTEXITCODE
+          if ($code -ne 0) {
+            Get-Content (Join-Path $dir 'Logs\ci-build-windows.log') -Tail 80 -ErrorAction SilentlyContinue
+            exit $code
+          }
+          $builds = Join-Path $env:USERPROFILE 'forgejo-ci\builds'
+          New-Item -ItemType Directory -Force -Path $builds | Out-Null
+          $short = '${{ github.sha }}'.Substring(0, 8)
+          $zip = Join-Path $builds "OpenSkylines-windows-${{ github.run_number }}-$short.zip"
+          Compress-Archive -Path (Join-Path $dir 'Build\StandaloneWindows64\*') -DestinationPath $zip -Force
+          # Keep the ten newest players.
+          Get-ChildItem $builds -Filter 'OpenSkylines-windows-*.zip' | Sort-Object LastWriteTime -Descending |
+            Select-Object -Skip 10 | Remove-Item -Force
+          "Player kept on pegasus: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
+          New-Item -ItemType Directory -Force -Path player | Out-Null
+          Copy-Item $zip player
+      - name: Upload the player
+        uses: actions/upload-artifact@v3
+        with:
+          name: OpenSkylines-windows
+          path: player
+          retention-days: 14
+      - name: Upload the build log
+        if: failure()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path buildlog | Out-Null
+          Copy-Item (Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines\Logs\ci-build-windows.log') buildlog -ErrorAction SilentlyContinue
+      - name: Upload the build log (artifact)
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: build-log-windows
+          path: buildlog

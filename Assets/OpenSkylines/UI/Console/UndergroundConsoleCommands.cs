@@ -72,7 +72,7 @@ namespace OpenSkylines.UI
             }
 
             List<UndergroundVolume> volumes = UndergroundIndex.Collect(em);
-            var count = new int[5];
+            var count = new int[(int)UndergroundKind.Gallery + 1];
             float deepest = 0f;
             foreach (UndergroundVolume v in volumes)
             {

@@ -258,7 +258,7 @@ namespace OpenSkylines.Tests
         {
             MapSession.Open(new TerrainMap(MapDefinition.Create(2048f, 2048f, 8f), new Hill()), "Hill");
             Assert.That(RoadNetworkEditor.BuildRoad(Em, Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0)), null,
-                RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.ScenarioEditor, out _, out _), Is.EqualTo(1));
+                RoadVerticalMode.ConstantSlopeTunnel, TerraformContext.ScenarioEditor, out _, out _), Is.EqualTo(3), "the tunnel and its two approaches");
         }
 
         [Test]
@@ -275,19 +275,32 @@ namespace OpenSkylines.Tests
         public void ARingOnATunnelsApproachKeepsHowTheTunnelWasBuilt()
         {
             TunnelThroughAHill();
-            RoadTunnel whole = Em.GetComponentData<RoadTunnel>(Segments().Single().entity);
+            // The tunnel is a stretch of its own (#224); the approaches are open roads.
+            var tunnelled = Segments().Where(s => Em.HasComponent<RoadTunnel>(s.entity)).ToList();
+            Assert.That(tunnelled.Count, Is.EqualTo(1));
+            RoadTunnel whole = Em.GetComponentData<RoadTunnel>(tunnelled[0].entity);
             Assert.That(whole.UpkeepPerYearCents, Is.GreaterThan(0));
             Assert.That(Build(new float3(-350, 0, 0), RoundaboutSize.SingleLane, out _), Is.True);
             var roads = Segments().Where(s => !RoundaboutDesign.IsRing(s.section)).ToList();
-            Assert.That(roads.Count, Is.EqualTo(2));
+            Assert.That(roads.Count, Is.GreaterThanOrEqualTo(3), "the cut approach's pieces, the tunnel, the other approach");
             long upkeep = 0;
             float load = 0f;
+            int tunnels = 0;
             foreach (var (entity, _, _) in roads)
             {
-                Assert.That(Em.HasComponent<RoadTunnel>(entity), "the cut pieces keep the tunnel's method and layout");
+                if (!Em.HasComponent<RoadTunnel>(entity))
+                {
+                    continue;
+                }
+
+                tunnels++;
+                Assert.That(Em.GetComponentData<RoadTunnel>(entity).Method, Is.EqualTo(whole.Method), "the tunnel keeps how it was built");
+                Assert.That(Em.GetComponentData<RoadTunnel>(entity).Layout, Is.EqualTo(whole.Layout));
                 upkeep += Em.GetComponentData<RoadTunnel>(entity).UpkeepPerYearCents;
                 load += Em.GetComponentData<RoadTunnel>(entity).LoadKw;
             }
+
+            Assert.That(tunnels, Is.EqualTo(1), "a ring on the approach leaves the tunnel stretch whole and adds none");
 
             Assert.That(upkeep, Is.EqualTo(whole.UpkeepPerYearCents), "the tunnel's upkeep is shared, not charged twice");
             Assert.That(load, Is.EqualTo(whole.LoadKw).Within(0.01f));

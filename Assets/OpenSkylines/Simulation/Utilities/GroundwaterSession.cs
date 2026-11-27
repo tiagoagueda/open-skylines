@@ -5,8 +5,8 @@ using OpenSkylines.Core.Utilities;
 namespace OpenSkylines.Simulation.Utilities
 {
     /// <summary>
-    /// The groundwater of the game in progress: the field over the open map and
-    /// the geology it reads. The utility system steps it; the groundwater save
+    /// The groundwater of the game in progress: the field over the open map, a
+    /// sparse layer on the geology layer's 64 m cells, and the geology it reads. The utility system steps it; the groundwater save
     /// section stores what play changed. The ground comes from the map's
     /// geology (<see cref="MapGeology"/>), or with no geology (tests) from a
     /// <see cref="StandInGroundwater"/> on the map's ground.
@@ -88,13 +88,17 @@ namespace OpenSkylines.Simulation.Utilities
             }
         }
 
+        /// <summary>The groundwater layer's cell size on a map: the geology layer's (64 m on the default 8 m grid).</summary>
+        public static int CellSizeFor(MapDefinition map) =>
+            System.Math.Max(1, (int)System.Math.Round(map.CellSize * OpenSkylines.Core.Terrain.Layers.GeologyLayer.CellFactor));
+
         static void Create()
         {
             s_FieldGeology = Geology;
             if (MapSession.HasMap)
             {
                 MapDefinition d = MapSession.Current.Definition;
-                s_Field = GroundwaterField.Create(d.Min.x, d.Min.y, d.Width, d.Length, Geology);
+                s_Field = GroundwaterField.Create(d.Min.x, d.Min.y, d.Width, d.Length, Geology, CellSizeFor(d));
                 s_FieldMap = MapSession.Current;
                 s_FieldWithoutMap = false;
             }

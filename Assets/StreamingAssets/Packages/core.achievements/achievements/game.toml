@@ -1,0 +1,347 @@
+# The game's own achievements; see docs/ACHIEVEMENTS.md.
+# The table name is the id within the package, so the first one is
+# "core.achievements/first-hundred" in the player's profile. Ids are kept
+# forever: players' profiles record them.
+#
+# The condition compares game statistics (the names rulesets read through
+# game.stat, in euros and fractions, plus years_played, days_played,
+# objectives_met, scenario_won and real_place) with numbers, joined by
+# "and" and "or". The game checks conditions on the first day of every month.
+#
+# Any cheat or community package turns an achievement off unless it lists
+# it under allows_cheats or allows_mods. The usual allowances here:
+# - growth, economy, transport, utilities and politics allow asset packages,
+#   disasters by hand and assets of any era, which make none of them easier;
+# - the first steps allow everything;
+# - the challenges allow nothing.
+# Names and descriptions are English; they go into the translation template.
+
+# City size
+
+[first-hundred]
+name = "Village"
+description = "Reach a population of 100."
+icon = "house"
+condition = "population >= 100"
+allows_mods = "all"
+allows_cheats = "all"
+
+[first-thousand]
+name = "A thousand neighbours"
+description = "Reach a population of 1 000."
+icon = "users"
+condition = "population >= 1000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[market-town]
+name = "Market town"
+description = "Reach a population of 10 000."
+icon = "building"
+condition = "population >= 10_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[city]
+name = "City"
+description = "Reach a population of 50 000."
+icon = "building-2"
+condition = "population >= 50_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[big-city]
+name = "Big city"
+description = "Reach a population of 100 000. Unlocks the opera house."
+icon = "landmark"
+condition = "population >= 100_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+unlocks = ["asset:core.europe-landmarks/opera-house"]
+
+[metropolis]
+name = "Metropolis"
+description = "Reach a population of 250 000. Unlocks the triumphal arch."
+icon = "landmark"
+condition = "population >= 250_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+unlocks = ["asset:core.europe-landmarks/triumphal-arch"]
+
+[million]
+name = "A million people"
+description = "Reach a population of 1 000 000."
+icon = "crown"
+condition = "population >= 1_000_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[thousand-buildings]
+name = "A thousand roofs"
+description = "Have 1 000 finished buildings."
+icon = "building"
+condition = "buildings >= 1000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[work-for-all]
+name = "Work for everyone"
+description = "Keep unemployment at 3 % or less in a town of at least 5 000."
+icon = "briefcase"
+condition = "population >= 5000 and unemployment_rate <= 0.03"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+# Economy
+
+[five-years-solvent]
+name = "Five years in the black"
+description = "Play for five years and end a month with money in the bank and no debt."
+icon = "piggy-bank"
+condition = "years_played >= 5 and money > 0 and debt == 0"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[rainy-day-fund]
+name = "Rainy-day fund"
+description = "Have 25 million euros in the bank and no debt."
+icon = "hand-coins"
+condition = "money >= 25_000_000 and debt == 0"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[million-a-month]
+name = "A million a month"
+description = "Take in 1 million euros in one month."
+icon = "trending-up"
+condition = "monthly_income >= 1_000_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[deep-pockets]
+name = "Deep pockets"
+description = "Have 100 million euros in the bank."
+icon = "gem"
+condition = "money >= 100_000_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+# Transport
+
+[all-aboard]
+name = "All aboard"
+description = "Open your first public transport line."
+icon = "bus"
+condition = "transit_lines >= 1"
+allows_mods = "all"
+allows_cheats = "all"
+
+[bus-network]
+name = "Bus network"
+description = "Run 10 bus lines."
+icon = "bus"
+condition = "bus_lines >= 10"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[tram-network]
+name = "Tram network"
+description = "Run 3 tram lines. Unlocks the hill tram, for steep and narrow old streets."
+icon = "tram-front"
+condition = "tram_lines >= 3"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+unlocks = ["asset:core.europe-vehicles/hill-tram"]
+
+[going-underground]
+name = "Going underground"
+description = "Open a metro line."
+icon = "train-front"
+condition = "metro_lines >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[metro-map]
+name = "Metro map"
+description = "Run 4 metro lines."
+icon = "route"
+condition = "metro_lines >= 4"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[commuter-belt]
+name = "Commuter belt"
+description = "Run a train line."
+icon = "train-front"
+condition = "rail_lines >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[across-the-water]
+name = "Across the water"
+description = "Run a ferry line."
+icon = "waves"
+condition = "ferry_lines >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[every-mode]
+name = "Every way to travel"
+description = "Run bus, tram, metro, train and ferry lines in the same city."
+icon = "route"
+condition = "bus_lines >= 1 and tram_lines >= 1 and metro_lines >= 1 and rail_lines >= 1 and ferry_lines >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[hundred-km]
+name = "Road builder"
+description = "Have 100 km of road."
+icon = "route"
+condition = "road_length_m >= 100_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+# Utilities
+
+[lights-on]
+name = "Lights on"
+description = "Supply all the electricity a town of at least 1 000 needs."
+icon = "lightbulb"
+condition = "population >= 1000 and power_supplied >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[running-water]
+name = "Running water"
+description = "Supply all the drinking water a town of at least 1 000 needs."
+icon = "droplet"
+condition = "population >= 1000 and water_supplied >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[clean-river]
+name = "Clean river"
+description = "In a town of at least 10 000, collect all the wastewater and treat all of it."
+icon = "droplets"
+condition = "population >= 10_000 and sewage_collected >= 1 and sewage_treated >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[well-served]
+name = "Well served"
+description = "In a city of at least 100 000, meet 99 % of the demand for electricity, water and sewers."
+icon = "plug"
+condition = "population >= 100_000 and power_supplied >= 0.99 and water_supplied >= 0.99 and sewage_collected >= 0.99 and sewage_treated >= 0.99"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+# Politics
+
+[re-elected]
+name = "Re-elected"
+description = "Win an election and stay mayor for a second term."
+icon = "vote"
+condition = "mayor_terms >= 2"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[third-term]
+name = "Third term"
+description = "Stay mayor for three terms in a row. Unlocks the baroque palace."
+icon = "crown"
+condition = "mayor_terms >= 3"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+unlocks = ["asset:core.europe-landmarks/baroque-palace"]
+
+[popular-mayor]
+name = "Popular mayor"
+description = "Have the approval of 70 % of the residents of a town of at least 10 000."
+icon = "thumbs-up"
+condition = "population >= 10_000 and approval >= 0.7"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[true-to-your-word]
+name = "True to your word"
+description = "Keep 5 promises."
+icon = "handshake"
+condition = "promises_kept >= 5"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[neighbourhoods]
+name = "Neighbourhoods"
+description = "Draw 5 districts."
+icon = "map"
+condition = "districts >= 5"
+allows_mods = "all"
+allows_cheats = "all"
+
+# Real places
+
+[home-town]
+name = "Home town"
+description = "Reach a population of 1 000 on a map of a real place."
+icon = "map-pin"
+condition = "real_place == 1 and population >= 1000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[on-the-map]
+name = "On the map"
+description = "Reach a population of 100 000 on a map of a real place."
+icon = "globe"
+condition = "real_place == 1 and population >= 100_000"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+# Scenarios
+
+[scenario-won]
+name = "Mission accomplished"
+description = "Win a scenario."
+icon = "trophy"
+condition = "scenario_won == 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+[first-objective]
+name = "On target"
+description = "Meet an objective of a scenario."
+icon = "target"
+condition = "objectives_met >= 1"
+allows_mods = ["assets"]
+allows_cheats = ["god_mode_disasters", "any_era_assets"]
+
+# Challenges: no cheats, no community packages
+
+[decade]
+name = "Ten years on"
+description = "Play the same city for ten years and reach a population of 10 000."
+icon = "calendar"
+condition = "years_played >= 10 and population >= 10_000"
+
+[centenary]
+name = "Centenary"
+description = "Play the same city for a hundred years."
+icon = "hourglass"
+condition = "years_played >= 100"
+
+[debt-free-city]
+name = "Debt-free city"
+description = "Reach a population of 100 000 without debt after at least ten years."
+icon = "shield-check"
+condition = "population >= 100_000 and debt == 0 and years_played >= 10"
+
+[full-employment]
+name = "Full employment"
+description = "Keep unemployment at 2 % or less in a city of at least 100 000."
+icon = "briefcase"
+condition = "population >= 100_000 and unemployment_rate <= 0.02"
+
+[clean-and-green]
+name = "Clean and green"
+description = "Treat all the sewage of a city of at least 250 000."
+icon = "sprout"
+condition = "population >= 250_000 and sewage_collected >= 1 and sewage_treated >= 1"

@@ -43,6 +43,9 @@ namespace OpenSkylines.UI
         /// (<see cref="GameSession.IsScenarioEditor"/>); a chosen scenario then
         /// gives only its ruleset, date and money: its locks and objectives
         /// are not applied, since the editor is where the starting point is made.
+        /// A scenario that brings its own map (<see cref="Scenario.MapPath"/>)
+        /// starts on it instead of <paramref name="map"/> (which may then be
+        /// null), and from its starting city when it has one.
         /// </summary>
         public static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors, string mapFolder = null, bool editor = false)
         {
@@ -71,6 +74,52 @@ namespace OpenSkylines.UI
                 return false;
             }
 
+            // A scenario that names its map starts on it, whatever was picked (map may be null then),
+            // and from its starting city when it has one (docs/RULESETS.md "A scenario's map and city").
+            SaveFile startingCity = null;
+            if (scenario)
+            {
+                bool found;
+                try
+                {
+                    found = ScenarioContent.Find(setup.ScenarioId, errors, out string scenarioMap, out byte[] cityBytes);
+                    if (found && scenarioMap != null)
+                    {
+                        TerrainMap own = MapStorage.Load(scenarioMap, out string ownName);
+                        map?.Dispose();
+                        map = own;
+                        mapName = ownName;
+                        mapFolder = scenarioMap;
+                        if (cityBytes != null)
+                        {
+                            startingCity = SaveFile.Read(new System.IO.MemoryStream(cityBytes));
+                        }
+                    }
+                }
+                catch (System.Exception e)
+                {
+                    Debug.LogException(e);
+                    errors.Add(e.Message);
+                    found = false;
+                }
+
+                if (!found)
+                {
+                    map?.Dispose();
+                    Scenarios.Clear();
+                    CommandQueue.Clear();
+                    return false;
+                }
+            }
+
+            if (map == null)
+            {
+                errors.Add(Translations.T("Pick a map first."));
+                Scenarios.Clear();
+                CommandQueue.Clear();
+                return false;
+            }
+
             if (scenario && Scenarios.Current != null)
             {
                 // The scenario's start wins over the screen's; its ruleset is now imposed.
@@ -79,15 +128,29 @@ namespace OpenSkylines.UI
                 setup.RulesetId = Rules.Current?.FullId ?? setup.RulesetId;
             }
 
+            // A starting city goes on from the day it was made on: its buildings and people have dates.
+            if (startingCity != null) setup.StartCalendarMs = startingCity.Header.CalendarMs;
+
             Rules.SetGodMode(setup.Has(Cheats.GodModeGovernment));
             GameSetup.Current = setup.Clone();
+            GameSetup.Current.Achievements = GameAchievements.ForNewGame(editor); // what the player's achievements unlock
             GameSession.IsScenarioEditor = editor;
             UserSettings.Current.ReloadLanguage(); // the game's packages may bring translations
             ResetClock(setup);
             GameSpeed.Reset();
 
             MapSession.Open(map, mapName, mapFolder);
-            PlaceRealWorldAssets(setup);
+            if (startingCity == null)
+            {
+                PlaceRealWorldAssets(setup);
+            }
+            else if (!RestoreStartingCity(startingCity, setup, editor, errors))
+            {
+                Scenarios.Clear();
+                CommandQueue.Clear();
+                return false;
+            }
+
             NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Notable,
                 Translations.T("Welcome to {0}", mapName),
                 editor
@@ -133,8 +196,66 @@ namespace OpenSkylines.UI
             if (setup.ImportExistingCity || Presentation.Debugging.DevCommandLine.Has("-osimportcity")) CityImport.Begin();
         }
 
-        /// <summary>Leaves the city for the start menu, throwing the world away.</summary>
-        public static void ReturnToMenu() => ReturnToMenu(null);
+        /// <summary>
+        /// Builds a scenario's starting city (a save made in the scenario
+        /// editor and exported with it) into the world of a game being started.
+        /// Everything in the city comes from the save; what belongs to the new
+        /// game stays the new game's: its setup, editor or game mode, nothing
+        /// terraformed yet, an empty timeline and the pace chosen now. The
+        /// scenario's locks, queued already, apply on the first tick. The map
+        /// must be open.
+        /// </summary>
+        static bool RestoreStartingCity(SaveFile city, GameSetup setup, bool editor, List<string> errors)
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                RecreateWorld();
+                world = World.DefaultGameObjectInjectionWorld;
+            }
+
+            GameSetup current = GameSetup.Current;
+            var warnings = new List<string>();
+            try
+            {
+                WorldSaver.Restore(world.EntityManager, city.Chunks, SaveRegistry.Sections, warnings);
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e);
+                errors.Add(Translations.T("The scenario's starting city could not be read: {0}", e.Message));
+                MapSession.Close();
+                RecreateWorld();
+                return false;
+            }
+
+            GameSetup.Current = current;
+            GameSession.IsScenarioEditor = editor;
+            GameSession.TerraformSpent = 0;
+            NotificationFeed.Clear();
+            using (EntityQuery query = world.EntityManager.CreateEntityQuery(typeof(SimClock)))
+            {
+                if (query.TryGetSingleton(out SimClock clock))
+                {
+                    clock.Pace = setup.Pace;
+                    ClockSaveSection.Set(world.EntityManager, clock);
+                }
+            }
+
+            foreach (string w in warnings)
+            {
+                Debug.LogWarning("OpenSkylines: starting city: " + w);
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Leaves the city for the start menu, throwing the world away. No
+        /// asset date rule or override outlives the game (loading another
+        /// game from the city instead begins its own, before it leaves).
+        /// </summary>
+        public static void ReturnToMenu() => ReturnToMenu(AssetDateOverrides.EndGame);
 
         static void ReturnToMenu(System.Action then)
         {
@@ -370,6 +491,7 @@ namespace OpenSkylines.UI
             Cheats.InstantConstruction => Translations.T("Instant construction"),
             Cheats.GodModeDisasters => Translations.T("God mode disasters"),
             Cheats.GodModeGovernment => Translations.T("God mode: act as the central government"),
+            Cheats.AnyEraAssets => Translations.T("Every asset at any date"),
             _ => cheat.ToString(),
         };
 
@@ -383,6 +505,7 @@ namespace OpenSkylines.UI
             NotificationFeed.Clear();
             GameSession.IsScenarioEditor = false;
             GameSession.TerraformSpent = 0;
+            Core.Rules.ScenarioDraft.Current = null; // the scenario editor starts its draft from the new game's setup
             TerrainRenderer.Overlay = null;
             // The next tick starts a fresh economy with the new game's seed and date.
             Core.Economy.EconomySession.Reset();

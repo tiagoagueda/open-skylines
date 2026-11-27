@@ -14,6 +14,11 @@ namespace OpenSkylines.Presentation.Tools
     /// applying the brush. Free in the scenario editor; in a game every stroke
     /// is priced per cubic metre and the running total is shown.
     ///
+    /// The brush works at the resolution its size calls for (issue #130): a
+    /// small one shapes the detail layer at 4, 2 or 1 m
+    /// (<see cref="TerrainDetail.SpacingForBrush"/>), a large one layer 1 on
+    /// the map's own cells. Restore clears both.
+    ///
     /// Keys: 4 raise, 5 lower, 6 flatten (to the height where the stroke
     /// started), 7 smooth, 8 restore the original ground; [ and ] brush size;
     /// F9 switches between scenario editor and game pricing (a stand-in for the
@@ -70,6 +75,9 @@ namespace OpenSkylines.Presentation.Tools
         public TerraformResult Estimate => m_Estimate;
 
         public bool HasHover => m_HasHover;
+
+        /// <summary>Metres between the samples the brush shapes: 4, 2 or 1 for detail, 0 for the map's own cells.</summary>
+        public int DetailSpacing => MapSession.HasMap ? MapSession.Current.Detail.SpacingForBrush(m_Radius) : 0;
         public TerraformOperation Operation => m_Operation;
 
         public void Deactivate() => m_Active = false;
@@ -162,6 +170,7 @@ namespace OpenSkylines.Presentation.Tools
             Radius = m_Radius,
             Operation = m_Operation,
             TargetHeight = m_FlattenTarget,
+            DetailSpacing = DetailSpacing,
             // Metres per application for raise and lower; a fraction for the others.
             Strength = m_Operation == TerraformOperation.Raise || m_Operation == TerraformOperation.Lower
                 ? m_Strength * 0.5f

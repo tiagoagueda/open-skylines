@@ -66,6 +66,94 @@ namespace OpenSkylines.Tests
             Assert.That(StreetFlooding.Passable(Wader.Bus, 350), Is.True);
             Assert.That(StreetFlooding.Passable(Wader.Car, 350), Is.False);
         }
+
+        static StreetFlooding.Cell Cell(int a, int b, long groundMm, long areaM2 = 100) =>
+            new StreetFlooding.Cell { NodeA = a, NodeB = b, GroundMm = groundMm, AreaM2 = areaM2 };
+
+        [Test]
+        public void AFloodedStreetSpillsIntoALevelNeighbour()
+        {
+            var cells = new[] { Cell(0, 1, 0), Cell(1, 2, 0) };
+            var depths = new long[] { 100_000, 0 };
+            StreetFlooding.Flow(depths, cells, 3, 600);
+            Assert.That(depths[0], Is.EqualTo(50_000));
+            Assert.That(depths[1], Is.EqualTo(50_000));
+
+            // A minute evens out a fifth of the difference.
+            depths = new long[] { 100_000, 0 };
+            StreetFlooding.Flow(depths, cells, 3, 60);
+            Assert.That(depths[0], Is.EqualTo(90_000));
+            Assert.That(depths[1], Is.EqualTo(10_000));
+        }
+
+        [Test]
+        public void WaterRunsDownhillButNeverUp()
+        {
+            // The upper street is a metre higher: the flooded lower one keeps its water.
+            var cells = new[] { Cell(0, 1, 1000), Cell(1, 2, 0) };
+            var depths = new long[] { 0, 200_000 };
+            StreetFlooding.Flow(depths, cells, 3, 600);
+            Assert.That(depths, Is.EqualTo(new long[] { 0, 200_000 }));
+
+            // Water on the upper street all runs down.
+            depths = new long[] { 50_000, 0 };
+            StreetFlooding.Flow(depths, cells, 3, 600);
+            Assert.That(depths, Is.EqualTo(new long[] { 0, 50_000 }));
+        }
+
+        [Test]
+        public void FlowMakesNoWaterAndIgnoresTheOrderOfTheStreets()
+        {
+            var cells = new[] { Cell(0, 1, 0, 120), Cell(0, 2, 300, 80), Cell(0, 3, -200, 200), Cell(3, 4, -100, 50) };
+            var depths = new long[] { 250_000, 40_000, 0, 120_000 };
+            long before = 0, after = 0;
+            for (int i = 0; i < cells.Length; i++)
+            {
+                before += depths[i] * cells[i].AreaM2;
+            }
+
+            StreetFlooding.Flow(depths, cells, 5, 600);
+            for (int i = 0; i < cells.Length; i++)
+            {
+                after += depths[i] * cells[i].AreaM2;
+                Assert.That(depths[i], Is.GreaterThanOrEqualTo(0));
+            }
+
+            Assert.That(after, Is.LessThanOrEqualTo(before));
+            Assert.That(after, Is.GreaterThan(before - 1000));
+            Assert.That(depths[2], Is.GreaterThan(0), "the low street gathers water");
+
+            var reversed = new[] { cells[3], cells[2], cells[1], cells[0] };
+            var reversedDepths = new long[] { 120_000, 0, 40_000, 250_000 };
+            StreetFlooding.Flow(reversedDepths, reversed, 5, 600);
+            Assert.That(reversedDepths, Is.EqualTo(new[] { depths[3], depths[2], depths[1], depths[0] }));
+        }
+
+        [Test]
+        public void JunctionsFloodAsDeepAsTheWaterReachingOverThem()
+        {
+            var cells = new[] { Cell(0, 1, 0), Cell(1, 2, 0) };
+            var depths = new long[] { 300_000, 0 };
+            long[] junctions = StreetFlooding.JunctionDepthsUm(depths, cells, new long[] { 0, 100, 500 });
+            Assert.That(junctions[0], Is.EqualTo(300_000), "level with the street");
+            Assert.That(junctions[1], Is.EqualTo(200_000), "10 cm above it");
+            Assert.That(junctions[2], Is.Zero, "only dry streets meet there");
+
+            junctions = StreetFlooding.JunctionDepthsUm(depths, cells, new long[] { -1000, 400, 0 });
+            Assert.That(junctions[0], Is.EqualTo(300_000), "no deeper than the street's own water");
+            Assert.That(junctions[1], Is.Zero, "above the water");
+        }
+
+        [Test]
+        public void RoofWaterPouredOnAStreetRaisesIt()
+        {
+            // A roof half the street's area shedding 20 mm/h: about 10 mm/h on the street.
+            int spill = StreetFlooding.SpillDeciMmPerHour(DrainageSolver.Runoff(200, 50), 100);
+            Assert.That(spill, Is.InRange(98, 100));
+            Assert.That(StreetFlooding.Step(0, 0, true, 5, Hour, 200), Is.EqualTo(20_000), "no ponding on poured water");
+            Assert.That(StreetFlooding.Step(10_000, 0, true, 5, Hour, 1), Is.GreaterThan(10_000), "no receding while it pours");
+            Assert.That(StreetFlooding.SpillDeciMmPerHour(0, 100), Is.Zero);
+        }
     }
 
     public class SanitationFieldTests

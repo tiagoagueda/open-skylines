@@ -269,7 +269,7 @@ namespace OpenSkylines.Core.Terrain.Import
         public static string Import(IEnumerable<string> elevationFiles, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
             Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null,
-            string osmBoundaryFile = null)
+            string osmBoundaryFile = null, SurveyedGeology lithology = null)
         {
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
@@ -311,6 +311,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 MapStorage.WriteWaterLines(outputFolder, water.Lines);
             }
 
+            LandUseFeatures hints = null;
             if (osmLandUseFile != null)
             {
                 // The first land-use plan, from what the land is used for today.
@@ -319,11 +320,22 @@ namespace OpenSkylines.Core.Terrain.Import
                 using var plan = new Layers.CategoryLayer(Layers.LandUsePlan.LayerName, definition, Layers.LandUsePlan.CellFactor, landUse);
                 MapStorage.WriteCategoryLayer(outputFolder, plan, LandUseFeatures.Attribution);
 
-                // Geology hints from the same file: wetlands, dunes, quarries. The rest is invented in the game.
-                var hints = LandUseFeatures.LoadGeologyHints(osmLandUseFile, definition);
+                // Geology hints from the same file: wetlands, dunes, quarries.
+                hints = LandUseFeatures.LoadGeologyHints(osmLandUseFile, definition);
                 UnityEngine.Debug.Log($"OpenSkylines: {hints.AreaCount} geology hints");
-                using var geology = new Layers.CategoryLayer(Layers.GeologyLayer.LayerName, definition, Layers.GeologyLayer.CellFactor, hints);
-                MapStorage.WriteCategoryLayer(outputFolder, geology, LandUseFeatures.GeologyAttribution);
+            }
+
+            bool surveyed = lithology != null && lithology.Areas.Count > 0;
+            if (hints != null || surveyed)
+            {
+                // A geological survey's map underneath (issue #131), OpenStreetMap's hints over it. The rest is invented in the game.
+                if (surveyed) UnityEngine.Debug.Log($"OpenSkylines: {lithology.Areas.Count} geological map units");
+                var geologySource = LandUseFeatures.GeologyLayer(surveyed ? lithology.Areas : null, hints, definition);
+                var credits = new List<string>();
+                if (surveyed) credits.AddRange(lithology.Attributions);
+                if (hints != null) credits.Add(LandUseFeatures.GeologyAttribution);
+                using var geology = new Layers.CategoryLayer(Layers.GeologyLayer.LayerName, definition, Layers.GeologyLayer.CellFactor, geologySource);
+                MapStorage.WriteCategoryLayer(outputFolder, geology, string.Join(" ", credits));
             }
 
             if (osmBoundaryFile != null)

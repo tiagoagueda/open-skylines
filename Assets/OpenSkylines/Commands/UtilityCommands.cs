@@ -128,7 +128,7 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             LineType type = UtilityCatalog.Line(Type);
-            long estimate = type == null ? 0 : (long)(type.CostCentsPerKm * (double)math.distance(From.xz, To.xz) / 1000.0);
+            long estimate = UtilityEditor.LineCostCents(type, From, To);
             if (type != null && (Reason = PlaceUtilityFacilityCommand.CannotAfford(entityManager, type.Layer, estimate, Editor)) != null)
             {
                 return;

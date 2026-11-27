@@ -262,10 +262,11 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   the fall is drawn: a concrete plinth under 1.5 m, above that a base
   stepped down the slope in strips, each down to its own ground, where full
   storeys show on the low side as lower-ground floors with lit windows.
-  Grown package models stand on the same base. Not yet: the pad's
-  earthworks cost nobody anything (`SlopedSite.EarthworksCost` prices cut
-  by the ground's dig cost, waiting for #232, foundations by geology, to
-  feed it the plot's ground column); the 8 m terrain grid blurs pads (the
+  Grown package models stand on the same base. The pad's earthworks are
+  dug slower and priced dearer in hard or wet ground (issue #232, see
+  [GEOLOGY.md](../GEOLOGY.md) "Where it is used"), which, with the
+  foundations and basement, can put a developer off. Not yet: the pad's
+  earthworks cost nobody money; the 8 m terrain grid blurs pads (the
   detail layer in the roadmap's "Adaptive terrain resolution" would sharpen
   them); a pad can lift or lower a neighbour's ground by up to one cell's
   interpolation; lower-ground floors are drawn but add no floor area.

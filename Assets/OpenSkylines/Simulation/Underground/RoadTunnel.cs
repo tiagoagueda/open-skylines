@@ -24,5 +24,28 @@ namespace OpenSkylines.Simulation.Underground
 
         /// <summary>This segment's share of the tunnel's mean electric load (lighting, ventilation duty), kW.</summary>
         public float LoadKw;
+
+        /// <summary>
+        /// The whole segment is in the tunnel: the road was split from its
+        /// approaches at the portals when built, and the tunnel's limits (speed,
+        /// no lane changes) hold on all of it. False in saves from before
+        /// (<c>core.tunnels</c> v1-2), where the segment runs from portal to
+        /// approach and its tunnel part is found from the ground above it.
+        /// </summary>
+        public bool Stretch;
+
+        /// <summary>
+        /// Construction (<see cref="TunnelConstruction"/>): the calendar time the
+        /// works started, and how many days they take. 0 days once open (or built
+        /// at once: the scenario editor, the instant-construction cheat, saves
+        /// from before <c>core.tunnels</c> v4). While under construction the
+        /// segment carries no traffic, and a cut and cover tunnel closes the
+        /// roads over it (<see cref="TunnelConstructionSystem"/>).
+        /// </summary>
+        public long WorksStartMs;
+        public int WorksDays;
+
+        /// <summary>Whether the tunnel is still being built (closed to traffic).</summary>
+        public readonly bool UnderConstruction => WorksDays > 0;
     }
 }

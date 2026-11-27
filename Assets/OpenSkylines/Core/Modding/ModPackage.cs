@@ -200,6 +200,42 @@ namespace OpenSkylines.Core.Modding
         /// <summary>Every file in the package, sorted, with canonical paths.</summary>
         public IReadOnlyList<string> ListFiles() => m_Files.List().OrderBy(p => p, StringComparer.Ordinal).ToList();
 
+        /// <summary>
+        /// The folder on disk that holds the files under <paramref name="path"/>
+        /// when the package is a plain folder; null for packed packages (use
+        /// <see cref="ExtractFolder"/>) or when there is no such folder.
+        /// </summary>
+        public string FolderOnDisk(string path)
+        {
+            if (!(m_Files is FolderSource folder))
+            {
+                return null;
+            }
+
+            string full = Path.Combine(folder.Root, ModPaths.Normalise(path.TrimEnd('/')).Replace('/', Path.DirectorySeparatorChar));
+            return Directory.Exists(full) ? full : null;
+        }
+
+        /// <summary>
+        /// Writes every file under <paramref name="path"/> (a folder inside the
+        /// package) to <paramref name="destination"/>, keeping the layout below
+        /// it. Returns how many files were written.
+        /// </summary>
+        public int ExtractFolder(string path, string destination)
+        {
+            string prefix = ModPaths.Normalise(path.TrimEnd('/')) + "/";
+            int count = 0;
+            foreach (string file in ListFiles().Where(f => f.StartsWith(prefix, StringComparison.Ordinal)))
+            {
+                string target = Path.Combine(destination, file.Substring(prefix.Length).Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.WriteAllBytes(target, ReadBytes(file));
+                count++;
+            }
+
+            return count;
+        }
+
         public void Dispose() => m_Files.Dispose();
 
         static byte[] StripBom(byte[] bytes) =>
@@ -261,6 +297,8 @@ namespace OpenSkylines.Core.Modding
             {
                 m_Root = Path.GetFullPath(root);
             }
+
+            public string Root => m_Root;
 
             string Full(string path) => Path.Combine(m_Root, path.Replace('/', Path.DirectorySeparatorChar));
 

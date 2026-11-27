@@ -471,7 +471,7 @@ namespace OpenSkylines.UI
                 return Translations.T("No road within 150 m of where the camera looks.");
             }
 
-            string check = type.Kind == TransportFacilityKind.BusStop ? null : TransportEditor.Check(Em, type, at, yaw, false);
+            string check = type.Kind == TransportFacilityKind.BusStop ? null : TransportEditor.Check(Em, type, at, yaw, false, levels);
             if (check != null)
             {
                 return Translations.T(check);

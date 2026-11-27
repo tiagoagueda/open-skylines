@@ -18,9 +18,11 @@ namespace OpenSkylines.Core.Assets
     }
 
     /// <summary>
-    /// A rule that overrides the calendar for some assets: a scenario, a cheat,
-    /// a policy or a mod (#83 decides which may and how). Rules must judge from
-    /// the asset and the date alone, so every machine decides alike.
+    /// A rule that overrides the calendar for some assets. The game's own is
+    /// <see cref="AssetDateOverrides"/> (a policy, the cheat, the scenario, a
+    /// mod, an achievement; docs/ASSETS.md "Overriding dates"). Rules must
+    /// judge from the asset, the date and saved game state alone, so every
+    /// machine decides alike.
     /// </summary>
     public interface IAssetDateRule
     {
@@ -65,6 +67,12 @@ namespace OpenSkylines.Core.Assets
         {
             if (s_Rules.Remove(rule)) Version++;
         }
+
+        /// <summary>
+        /// Says that a rule now judges differently (an achievement unlocked
+        /// what it gated), so cached lists refilter.
+        /// </summary>
+        public static void RulesChanged() => Version++;
 
         /// <summary>Drops every rule (a game ends, a test starts).</summary>
         public static void ClearRules()
@@ -146,9 +154,22 @@ namespace OpenSkylines.Core.Assets
             CalendarDate today = GameCalendar.ToDate(calendarMs);
             if (IsAvailable(asset, today)) return null;
             AssetDefinition d = asset.Definition;
+            AssetDate? available = d.Available, discontinued = d.Discontinued;
+            foreach (IAssetDateRule rule in s_Rules)
+            {
+                if (rule.Judge(asset, today) == AssetDateVerdict.Calendar) continue;
+                // An override that moved the dates (#83) explains with its dates.
+                if (rule is AssetDateOverrides o && o.Decide(asset, today, out AssetDateOverride by) == AssetDateVerdict.Deny && by.Kind == AssetDateOverrideKind.Dates)
+                {
+                    by.EffectiveDates(d, out available, out discontinued);
+                }
+
+                break;
+            }
+
             AssetDate day = DayOf(today);
-            if (d.Available.HasValue && AssetDate.CompareShared(day, d.Available.Value) < 0) return new AssetDateBlock(AssetDateBlockKind.NotYet, d.Available.Value);
-            if (d.Discontinued.HasValue && AssetDate.CompareShared(day, d.Discontinued.Value) >= 0) return new AssetDateBlock(AssetDateBlockKind.Discontinued, d.Discontinued.Value);
+            if (available.HasValue && AssetDate.CompareShared(day, available.Value) < 0) return new AssetDateBlock(AssetDateBlockKind.NotYet, available.Value);
+            if (discontinued.HasValue && AssetDate.CompareShared(day, discontinued.Value) >= 0) return new AssetDateBlock(AssetDateBlockKind.Discontinued, discontinued.Value);
             return new AssetDateBlock(AssetDateBlockKind.Rule, default);
         }
     }

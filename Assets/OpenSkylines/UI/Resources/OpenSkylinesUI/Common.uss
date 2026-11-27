@@ -534,6 +534,20 @@
     padding: 10px;
 }
 .os-team-header { margin-bottom: 6px; align-items: center; }
+/* Scenario editor: start, objectives and unlocks (UI/Hud/ScenarioEditorPanel.cs) */
+.os-scenario-editor {
+    position: absolute;
+    left: 10px;
+    top: 74px;
+    bottom: 100px;
+    width: 500px;
+    padding: 10px;
+}
+.os-scenario-editor .os-field-label { width: 130px; min-width: 130px; }
+.os-scenario-editor .os-card { padding: 6px 8px; margin-bottom: 6px; }
+.os-scenario-editor .unity-text-field { flex-shrink: 1; min-width: 0; }
+.os-scenario-actions { flex-wrap: wrap; margin-top: 6px; }
+.os-scenario-problems { margin-top: 4px; max-height: 120px; }
 .os-team-name { -unity-font-style: bold; overflow: hidden; text-overflow: ellipsis; }
 .os-team-card {
     padding: 6px 8px;

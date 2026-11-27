@@ -257,9 +257,11 @@ namespace OpenSkylines.Simulation.Zoning
         /// generated one) and starts its construction
         /// now. Placing is instant; the building is usable when its build time
         /// has passed on the calendar. Returns Entity.Null when the zone allows
-        /// nothing on the plot.
+        /// nothing on the plot. With <paramref name="weighGround"/> (a developer
+        /// choosing freely, <see cref="DevelopmentSystem"/>) dear ground may also
+        /// put them off: Entity.Null then too (issue #232).
         /// </summary>
-        public static Entity Place(EntityManager em, in Plot plot, in SimClock clock, TerrainMap map, float replacesFloorArea = 0f)
+        public static Entity Place(EntityManager em, in Plot plot, in SimClock clock, TerrainMap map, float replacesFloorArea = 0f, bool weighGround = false)
         {
             ZoneRules zone = ZoneCatalog.FromValue(plot.Zone);
             Random random = SimRandom.ForEntity(clock.WorldSeed, GenerateStream, clock.Tick, (int)(plot.Key ^ (plot.Key >> 32)));
@@ -282,15 +284,37 @@ namespace OpenSkylines.Simulation.Zoning
 
             // Slopes (docs/design/LAND.md "Slopes"): too steep a plot for this kind of building grows nothing;
             // otherwise the entrance meets the street, a pad is graded into the plot (layer 1) and a plinth takes the rest.
+            // Foundations and basements by geology (issue #232, Core.Geology.Groundworks): the ground under the footprint,
+            // read before the pad changes it, times the works below ground and may put a developer off.
+            Core.Geology.GroundColumn column = Core.Geology.MapGeology.Current?.ColumnAt(building.Footprint.Centre.x, building.Footprint.Centre.y);
             if (map != null)
             {
                 SlopeSurvey ground = Survey(map, building.Footprint);
                 if (!SlopedSite.Fits(ground, SlopedSite.MaxSlope((int)building.MainUse))) return Entity.Null;
                 building.GroundLevel = SlopedSite.GroundLevel(ground);
-                TerraformResult pad = Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game);
-                building.BuildDays += SlopedSite.EarthworksDays(pad.Volume);
             }
             else building.GroundLevel = 0f;
+
+            // Below the surface (issue #231): no basement cuts into a tunnel, car park or station.
+            if (!OpenSkylines.Simulation.Underground.UndergroundIndex.BasementClear(em, building, out _)) return Entity.Null;
+
+            int padDig = 10_000;
+            if (column != null)
+            {
+                double padVolume = map != null ? Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game, apply: false).Volume : 0.0;
+                Core.Geology.BuildingGroundworks works = Core.Geology.Groundworks.For(column, building.Height, building.BasementLevels, building.BasementDepth,
+                    building.FloorArea + building.BasementArea, padVolume, ZoneCatalog.Construction.DaysPerBasementLevel);
+                int goAhead = Core.Geology.Groundworks.GoAheadBp(works.CostFactorBp);
+                if (weighGround && goAhead < 10_000 && random.NextInt(10_000) >= goAhead) return Entity.Null;
+                building.BuildDays = math.max(1, building.BuildDays + works.ExtraDays);
+                padDig = works.PadDigCostBp;
+            }
+
+            if (map != null)
+            {
+                TerraformResult pad = Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game);
+                building.BuildDays += SlopedSite.EarthworksDays(pad.Volume, padDig);
+            }
 
             // The year it goes up picks its regional style's era (Core.Zoning.BuildingStyles).
             building.BuiltYear = (short)math.clamp(Core.Calendar.GameCalendar.YearOf(clock.CalendarMs), 1, short.MaxValue);
@@ -595,12 +619,12 @@ namespace OpenSkylines.Simulation.Zoning
                 // Buildings started earlier today may have met the need this zone answers.
                 if (demand.ForMix(Weights(ZoneCatalog.FromValue(original.Zone))) == 0) continue;
                 Plot p = MergeAndSplit ? Reshape(layout, i, ref changes, taken, absorbed) : original;
-                Entity e = BuildingPlacement.Place(em, p, clock, map);
+                Entity e = BuildingPlacement.Place(em, p, clock, map, weighGround: true);
                 // Nothing grows on the merged or split plot: the developer builds on the plot as it was.
                 if (e == Entity.Null && !p.Area.Centre.Equals(original.Area.Centre))
                 {
                     p = original;
-                    e = BuildingPlacement.Place(em, p, clock, map);
+                    e = BuildingPlacement.Place(em, p, clock, map, weighGround: true);
                 }
 
                 if (e == Entity.Null) continue;

@@ -46,6 +46,7 @@ namespace OpenSkylines.Tests
             GroundwaterSession.Override(null);
             GroundwaterSession.Reset();
             SanitationSession.Reset();   // street water is keyed by entity: leave none for the next test's world
+            FloodDamageSession.Reset();
         }
 
         void Apply(ISimCommand command) => command.Apply(Em, 0);
@@ -161,7 +162,7 @@ namespace OpenSkylines.Tests
 
             // A big spill right by the well: 2 % wastewater in the ground there.
             GroundwaterField field = GroundwaterSession.Field;
-            long litres = GroundwaterField.CellWaterLitres / 50;
+            long litres = field.CellWaterLitres / 50;
             field.Step(1000, 0, null, new[] { new GroundwaterFlux(-130, 0, litres) }, null);
             Assert.That(field.PollutionPpb(field.CellOf(-130, 0)), Is.GreaterThan(GroundwaterField.PollutionClosePpb));
 
@@ -218,6 +219,37 @@ namespace OpenSkylines.Tests
             GroundwaterField loaded = GroundwaterSession.Field;
             Assert.That(loaded.TableMm(loaded.CellOf(0, 0)), Is.EqualTo(table));
             Assert.That(loaded.PollutionPpb(loaded.CellOf(1000, 1000)), Is.EqualTo(pollution));
+        }
+
+        [Test]
+        public void ABasinLetsItsWaterOutDownTheDrainsOrElseOnlySeepsAway()
+        {
+            var basin = new PlaceUtilityFacilityCommand("storm.basin", new float3(400, 0, 400), 0f, editor: true);
+            Apply(basin);
+            Assert.That(basin.Placed, Is.Not.EqualTo(Entity.Null), basin.Reason);
+            UtilityFacility data = Em.GetComponentData<UtilityFacility>(basin.Placed);
+            data.StoredLitres = 1_000_000;
+            Em.SetComponentData(basin.Placed, data);
+
+            // Nothing downstream: it only seeps through its floor.
+            m_System.SolveNow();
+            FacilityStatus alone = UtilityStatus.Facilities[basin.Placed];
+            Assert.That(alone.ReleasedTo, Is.EqualTo(BasinOutlet.Ground));
+            Assert.That(alone.Released, Is.EqualTo(UtilitySystem.BasinSeepMlPerS));
+            long afterSeeping = Em.GetComponentData<UtilityFacility>(basin.Placed).StoredLitres;
+            Assert.That(afterSeeping, Is.LessThan(1_000_000));
+
+            // A drain to an outfall: it empties through its throttle.
+            var outfall = new PlaceUtilityFacilityCommand("storm.outfall", new float3(400, 0, 600), 0f, editor: true);
+            Apply(outfall);
+            Assume.That(outfall.Placed, Is.Not.EqualTo(Entity.Null), outfall.Reason);
+            Apply(new BuildUtilityLineCommand("storm.pipe_600", new float3(400, 0, 400), new float3(400, 0, 600), editor: true));
+            AdvanceAndSolve(UtilitySystem.SolveIntervalMs);
+            FacilityStatus drained = UtilityStatus.Facilities[basin.Placed];
+            Assert.That(drained.ReleasedTo, Is.EqualTo(BasinOutlet.Drains));
+            Assert.That(drained.Released, Is.EqualTo(UtilityCatalog.Facility("storm.basin").DrainMlPerS));
+            Assert.That(UtilityStatus.Facilities[outfall.Placed].Output, Is.EqualTo(drained.Released), "it reaches the outfall");
+            Assert.That(Em.GetComponentData<UtilityFacility>(basin.Placed).StoredLitres, Is.LessThan(afterSeeping - 60_000));
         }
 
         void AdvanceAndSolve(long ms)

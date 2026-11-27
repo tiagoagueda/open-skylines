@@ -89,7 +89,8 @@ namespace OpenSkylines.Core.Terrain.Import
         /// </summary>
         public string Build(string name, double latitude, double longitude, float width, float length,
             string outputFolder, float cellSize = GridSpacing.Default, bool includeWater = true, bool includeLandUse = true, Action<float> progress = null, float? tideRange = null,
-            CancellationToken cancel = default, bool includeBoundary = true, bool includeBuildings = true, bool includeStreets = true, bool includePlots = true)
+            CancellationToken cancel = default, bool includeBoundary = true, bool includeBuildings = true, bool includeStreets = true, bool includePlots = true,
+            bool includeGeology = true)
         {
             // Any positive spacing works downstream (map.json records it; layers scale with it),
             // but the sample count is bounded: see GridSpacing.
@@ -186,8 +187,10 @@ namespace OpenSkylines.Core.Terrain.Import
                 if (File.Exists(path)) boundary = path;
             }
 
+            SurveyedGeology geology = includeGeology ? DownloadGeology(bounds, definition, latitude, longitude, cancel) : null;
+
             Status?.Invoke($"Building {name}");
-            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse, tideRange, boundary);
+            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse, tideRange, boundary, geology);
             if (includeBuildings)
             {
                 ImportBuildings(bounds, definition, latitude, longitude, outputFolder, cancel);
@@ -205,6 +208,66 @@ namespace OpenSkylines.Core.Terrain.Import
 
             Status?.Invoke($"{name} is ready");
             return outputFolder;
+        }
+
+        /// <summary>
+        /// Downloads the geological maps covering the place (issue #131,
+        /// <see cref="LithologyMap.Sources"/>: EGDI's pan-European 1:1 million
+        /// and national maps such as LNEG's 1:500 000 of Portugal) page by page
+        /// in squares, each page cached on its own under <c>Cache/geology/</c>
+        /// so a second map of the area needs no network, and reads them. A map
+        /// that cannot be downloaded is skipped: the game invents the geology
+        /// it would have given.
+        /// </summary>
+        SurveyedGeology DownloadGeology(double4 bounds, in MapDefinition definition, double latitude, double longitude, CancellationToken cancel)
+        {
+            string folder = Path.Combine(CacheFolder, "geology");
+            Directory.CreateDirectory(folder);
+            var pages = new List<(LithologySource, string)>();
+            foreach (LithologySource source in LithologyMap.SourcesFor(bounds.x, bounds.y, bounds.z, bounds.w))
+            {
+                var squares = RealPlots.Tiles(bounds.x, bounds.y, bounds.z, bounds.w, source.TileDegrees);
+                bool failed = false;
+                for (int i = 0; i < squares.Count && !failed; i++)
+                {
+                    (double west, double south, double east, double north) = squares[i];
+                    if (!source.Overlaps(west, south, east, north)) continue;
+                    for (int page = 0; page < source.MaxPages; page++)
+                    {
+                        string path = Path.Combine(folder, LithologyMap.FileName(source, squares[i], page));
+                        if (!File.Exists(path))
+                        {
+                            Status?.Invoke($"Downloading the geological map ({source.Name}, {i + 1} of {squares.Count})");
+                            try
+                            {
+                                if (!Download(source.Url(west, south, east, north, page), null, path, cancel, 180)) break;
+                            }
+                            catch (IOException e)
+                            {
+                                // The service is down or has moved: the other maps and invented geology will do.
+                                Status?.Invoke($"No geological map from {source.Name} ({e.GetBaseException().Message})");
+                                failed = true;
+                                break;
+                            }
+                        }
+
+                        if (!File.Exists(path)) break;
+                        string text = File.ReadAllText(path);
+                        int count = LithologyMap.FeatureCount(text);
+                        if (count == 0 && !text.Contains("\"features\""))
+                        {
+                            // An error page, not an empty answer: do not keep it, try again next time.
+                            File.Delete(path);
+                            break;
+                        }
+
+                        pages.Add((source, text));
+                        if (count < source.PageSize) break;
+                    }
+                }
+            }
+
+            return LithologyMap.Read(pages, latitude, longitude, definition.Min.x, definition.Min.y, definition.Max.x, definition.Max.y);
         }
 
         /// <summary>

@@ -190,6 +190,7 @@ namespace OpenSkylines.UI.Economy
                 "construction" => IconKind.Mountain,
                 "incentive" => IconKind.Shop,
                 "overdraft" => IconKind.Warning,
+                "flood" => IconKind.Rain,
                 _ => IconKind.Money,
             };
         }
@@ -214,6 +215,7 @@ namespace OpenSkylines.UI.Economy
                 case "construction": return Translations.T("Construction and terraforming");
                 case "incentive": return Translations.T("Rent paid for new firms (incentive)");
                 case "overdraft": return Translations.T("Overdraft interest");
+                case "flood": return id == "roads" ? Translations.T("Flood repairs: streets") : Translations.T("Flood repairs: public buildings");
                 case "backlog": return Translations.T("Maintenance put off, now done: {0}", Translations.T(Departments.All.FirstOrDefault(d => d.Id == id)?.Name ?? id));
                 default: return line;
             }

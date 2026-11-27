@@ -309,7 +309,7 @@ namespace OpenSkylines.Tests
             // riders: no TransitDemandSystem here), rules.state, politics, utilities.networks, placed assets
             // and sky.weather. Not reached from commands here, so saved as they start: core.tunnels (no hill
             // the test can count on; UndergroundTests), governance (PendingDecisionsSaveTests), economy.world
-            // (no economy runs; EconomyModelTests), utilities.groundwater and utilities.sanitation (their systems do not run),
+            // (no economy runs; EconomyModelTests), utilities.groundwater, utilities.sanitation and utilities.flooddamage (their systems do not run),
             // camera.bookmarks (TheTimelineAndCameraBookmarksComeBack). See docs/SAVES.md.
             var politicalRules = new SimpleRules();
             politicalRules.Approvals[Decisions.TransitLine] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
@@ -626,8 +626,10 @@ namespace OpenSkylines.Tests
             int mapBytes = file.Find("core.map").Data.Length;
             // The player's actions also change the land-use plan and zones (category layers), saved as changed tiles too.
             long categoryBytes = MapSession.Current.AllLayers.Sum(l => (long)l.OverrideTileCount * (CategoryLayer.Size * CategoryLayer.Size + 8));
-            Assert.That(mapBytes, Is.LessThan(MapSession.Current.DeltaTileCount * 256 * 256 * 4 + categoryBytes + 8192),
-                "only the edited layer 1 and category tiles and a reference to layer 0");
+            // Graded roads and pads also write the detail layer (issue #129): each tile its residuals and 9 bytes of header.
+            long detailBytes = MapSession.Current.Detail.SortedTiles().Sum(t => (long)t.Residuals.Length * 4 + 9);
+            Assert.That(mapBytes, Is.LessThan(MapSession.Current.DeltaTileCount * 256 * 256 * 4 + categoryBytes + detailBytes + 8192),
+                "only the edited layer 1, detail and category tiles and a reference to layer 0");
 
             // Open the map again from the save alone: same ground.
             MapSession.Close();

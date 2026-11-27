@@ -266,6 +266,64 @@ namespace OpenSkylines.Simulation.Underground
         public static bool IsTunnel(EntityManager em, Entity segment) =>
             em.HasComponent<RoadSegment>(segment) && em.GetComponentData<RoadSegment>(segment).Vertical.Tunnels();
 
+        /// <summary>
+        /// Whether a segment's lanes run in a tunnel, where the tunnel's limits
+        /// hold (speed, no lane changes, longer gaps): a tunnelled segment with
+        /// its <see cref="RoadTunnel"/>. Roads built since tunnels were split
+        /// from their approaches have the tunnel stretch as segments of its own
+        /// (<see cref="RoadTunnel.Stretch"/>); in older saves the whole tunnelled
+        /// segment counts, approaches included.
+        /// </summary>
+        public static bool IsInTunnel(EntityManager em, Entity segment) =>
+            em.HasComponent<RoadTunnel>(segment) && IsTunnel(em, segment);
+
+        /// <summary>Whether the whole segment is a tunnel stretch, split from its approaches at the portals.</summary>
+        public static bool IsStretch(EntityManager em, Entity segment) =>
+            em.HasComponent<RoadTunnel>(segment) && em.GetComponentData<RoadTunnel>(segment).Stretch;
+
+        /// <summary>
+        /// Which points of a built segment's profile are in its tunnel: all of
+        /// them for a tunnel stretch, else those deep enough below the ground
+        /// (<see cref="InTunnel(TerrainMap, float3[], RoadClass)"/>).
+        /// </summary>
+        public static bool[] InTunnel(EntityManager em, Entity segment, TerrainMap map, float3[] profile)
+        {
+            if (IsStretch(em, segment))
+            {
+                var all = new bool[profile.Length];
+                for (int k = 0; k < all.Length; k++) all[k] = true;
+                return all;
+            }
+
+            return InTunnel(map, profile, ClassOf(em, segment));
+        }
+
+        /// <summary>
+        /// Whether a tunnel stretch comes out of the ground at one of its ends:
+        /// no other tunnelled segment goes on from the node there (a stretch
+        /// split by a junction or a toll goes on underground).
+        /// </summary>
+        public static bool PortalAtEnd(EntityManager em, Entity segment, bool atEnd)
+        {
+            RoadSegment s = em.GetComponentData<RoadSegment>(segment);
+            Entity node = atEnd ? s.End : s.Start;
+            if (!em.HasBuffer<NodeSegment>(node))
+            {
+                return true;
+            }
+
+            DynamicBuffer<NodeSegment> arms = em.GetBuffer<NodeSegment>(node);
+            for (int i = 0; i < arms.Length; i++)
+            {
+                if (arms[i].Segment != segment && IsInTunnel(em, arms[i].Segment))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         /// <summary>Adds the envelopes of every road tunnel, segment by segment in entity order.</summary>
         public static void AddVolumes(EntityManager em, List<UndergroundVolume> into)
         {
@@ -287,13 +345,12 @@ namespace OpenSkylines.Simulation.Underground
                     continue;
                 }
 
-                RoadClass roadClass = ClassOf(em, e);
                 CrossSection cross = SegmentCrossSection.Read(em, e);
                 RoadTunnel how = em.HasComponent<RoadTunnel>(e)
                     ? em.GetComponentData<RoadTunnel>(e)
                     : new RoadTunnel { Method = DigMethod.TunnelBoring, Layout = TunnelLayout.Auto };
                 float3[] profile = RoadGrading.CurveProfile(s.Curve);
-                bool[] tunnel = InTunnel(MapSession.Current, profile, roadClass);
+                bool[] tunnel = InTunnel(em, e, MapSession.Current, profile);
                 foreach ((int first, int last) in Runs(tunnel))
                 {
                     float length = 0f;
@@ -303,6 +360,73 @@ namespace OpenSkylines.Simulation.Underground
                     for (int k = first + 1; k <= last; k++)
                     {
                         Volumes(owner, profile[k - 1], profile[k], bores, into);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The safety works of one tunnel run of a built segment (profile points
+        /// <paramref name="first"/> to <paramref name="last"/>, bores
+        /// <paramref name="bores"/>): equipped by the tunnel rules as the road
+        /// tool designed it (<see cref="TunnelSafety"/>) and placed along the
+        /// run (<see cref="TunnelWorks.Place"/>). Each stretch is equipped on
+        /// its own. Derived from the road and the ground, so nothing is saved.
+        /// </summary>
+        public static List<TunnelWork> Works(CrossSection cross, float3[] profile, int first, int last, in TunnelSection bores, List<TunnelWork> into = null)
+        {
+            into ??= new List<TunnelWork>();
+            var route = new List<Vector3>(last - first + 1);
+            for (int k = first; k <= last; k++) route.Add(new Vector3(profile[k].x, profile[k].y, profile[k].z));
+            RoadTunnelNeeds needs = NeedsOf(cross);
+            TunnelBrief brief = TunnelWorks.Brief(route, bores, IsRailway(cross), !needs.OneWay, HasShoulder(cross), Surface, WaterAt);
+            TunnelEquipment equipment = TunnelSafety.Equip(brief);
+            return TunnelWorks.Place(route, equipment, Surface, WaterAt, into);
+        }
+
+        /// <summary>
+        /// Adds the envelopes of every road tunnel's safety works (shafts,
+        /// cross-passages, exit stairs, lay-bys), segment by segment in entity
+        /// order; owner detail <see cref="TunnelWorks.Detail"/> plus the kind.
+        /// </summary>
+        public static void AddWorkVolumes(EntityManager em, List<UndergroundVolume> into)
+        {
+            if (!MapSession.HasMap)
+            {
+                return;
+            }
+
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>());
+            using Unity.Collections.NativeArray<Entity> entities = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            var sorted = new List<Entity>(entities.Length);
+            foreach (Entity e in entities) sorted.Add(e);
+            sorted.Sort((a, b) => a.Index.CompareTo(b.Index));
+            var works = new List<TunnelWork>();
+            foreach (Entity e in sorted)
+            {
+                RoadSegment s = em.GetComponentData<RoadSegment>(e);
+                if (!s.Vertical.Tunnels())
+                {
+                    continue;
+                }
+
+                CrossSection cross = SegmentCrossSection.Read(em, e);
+                RoadTunnel how = em.HasComponent<RoadTunnel>(e)
+                    ? em.GetComponentData<RoadTunnel>(e)
+                    : new RoadTunnel { Method = DigMethod.TunnelBoring, Layout = TunnelLayout.Auto };
+                float3[] profile = RoadGrading.CurveProfile(s.Curve);
+                bool[] tunnel = InTunnel(em, e, MapSession.Current, profile);
+                var owner = new UndergroundOwner(UndergroundKind.Tunnel, e.Index);
+                foreach ((int first, int last) in Runs(tunnel))
+                {
+                    float length = 0f;
+                    for (int k = first + 1; k <= last; k++) length += math.distance(profile[k - 1].xz, profile[k].xz);
+                    TunnelSection bores = SectionOf(cross, how.Method, how.Layout, length, DigClass.Soil);
+                    works.Clear();
+                    Works(cross, profile, first, last, bores, works);
+                    foreach (TunnelWork w in works)
+                    {
+                        TunnelWorks.Volumes(owner, bores, w, into);
                     }
                 }
             }
@@ -334,10 +458,12 @@ namespace OpenSkylines.Simulation.Underground
         /// by the tunnel rules, and checked against <paramref name="existing"/>
         /// (the city's underground, leaving out the roads in
         /// <paramref name="exempt"/>, which it joins). Utility lines in the way
-        /// are moved at a price; anything else stops it.
+        /// are moved at a price; anything else stops it. Each tunnel's own
+        /// result goes into <paramref name="perRun"/> when given, in the order of
+        /// <see cref="Runs"/>.
         /// </summary>
         public static Result Assess(float3[] profile, bool[] inTunnel, CrossSection section, DigMethod? method, TunnelLayout layout,
-            IReadOnlyList<UndergroundVolume> existing, HashSet<int> exempt, bool priced)
+            IReadOnlyList<UndergroundVolume> existing, HashSet<int> exempt, bool priced, List<Result> perRun = null)
         {
             var total = new Result { Deeper = float.NaN };
             List<(int first, int last)> runs = Runs(inTunnel);
@@ -443,6 +569,7 @@ namespace OpenSkylines.Simulation.Underground
                     }
                 }
 
+                perRun?.Add(run);
                 total += run;
             }
 
@@ -455,6 +582,7 @@ namespace OpenSkylines.Simulation.Underground
             UndergroundKind.CarPark => Core.Localization.Translations.Mark("Runs into an underground car park."),
             UndergroundKind.Tunnel => Core.Localization.Translations.Mark("Runs into another tunnel."),
             UndergroundKind.Station => Core.Localization.Translations.Mark("Runs into a station."),
+            UndergroundKind.Gallery => Core.Localization.Translations.Mark("Runs into a utility gallery."),
             _ => Core.Localization.Translations.Mark("Runs into something below ground."),
         };
     }

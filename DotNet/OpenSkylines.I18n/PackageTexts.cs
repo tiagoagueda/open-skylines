@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using OpenSkylines.Core.Achievements;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Modding;
 
@@ -9,7 +10,8 @@ namespace OpenSkylines.I18n
 {
     /// <summary>
     /// Texts in the game's own packages that players read: the name and
-    /// description of every asset (<c>assets/*/asset.toml</c>) in
+    /// description of every asset (<c>assets/*/asset.toml</c>) and every
+    /// achievement (the files a manifest lists under <c>achievements</c>) in
     /// <c>Assets/StreamingAssets/Packages</c>. They go into the template like
     /// texts from the code, so translators see them; the game shows them
     /// through <c>Translations.T</c>. Community packages translate theirs
@@ -29,6 +31,11 @@ namespace OpenSkylines.I18n
 
             foreach (string package in Directory.GetDirectories(packages).OrderBy(d => d, StringComparer.Ordinal))
             {
+                foreach (FoundText text in AchievementTexts(root, package))
+                {
+                    yield return text;
+                }
+
                 string assets = Path.Combine(package, AssetDefinition.Folder);
                 if (!Directory.Exists(assets))
                 {
@@ -66,6 +73,49 @@ namespace OpenSkylines.I18n
                         yield return description;
                     }
                 }
+            }
+        }
+
+        /// <summary>Name and description of each achievement of a package, at the line of its [table].</summary>
+        public static IEnumerable<FoundText> AchievementTexts(string root, string package)
+        {
+            if (!File.Exists(Path.Combine(package, ModManifest.FileName)))
+            {
+                yield break;
+            }
+
+            var found = new List<FoundText>();
+            try
+            {
+                using ModPackage p = ModPackage.Open(package);
+                foreach (string file in p.Manifest.Achievements)
+                {
+                    string text = p.ReadText(file);
+                    string[] lines = text.Split('\n');
+                    string rel = Path.GetRelativePath(root, Path.Combine(package, file)).Replace('\\', '/');
+                    foreach (Achievement a in Achievement.ParseFile(p.Id, file, text))
+                    {
+                        int line = Array.FindIndex(lines, l => l.Trim() == "[" + a.Id + "]") + 1;
+                        var name = new FoundText { Id = a.Name, File = rel, Line = Math.Max(1, line) };
+                        name.Comments.Add($"name of the achievement {a.FullId}.");
+                        found.Add(name);
+                        if (!string.IsNullOrWhiteSpace(a.Description))
+                        {
+                            var description = new FoundText { Id = a.Description, File = rel, Line = Math.Max(1, line) };
+                            description.Comments.Add($"description of the achievement {a.FullId}.");
+                            found.Add(description);
+                        }
+                    }
+                }
+            }
+            catch (ModException)
+            {
+                // the package tests report unreadable manifests and achievements
+            }
+
+            foreach (FoundText t in found)
+            {
+                yield return t;
             }
         }
     }

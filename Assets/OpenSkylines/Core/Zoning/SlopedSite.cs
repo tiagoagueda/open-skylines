@@ -230,15 +230,20 @@ namespace OpenSkylines.Core.Zoning
             return Math.Clamp(graded, ground - MaxCut, ground + MaxPadFill);
         }
 
-        /// <summary>Extra days of work the earth moved for a pad adds to a build, cubic metres.</summary>
-        public static int EarthworksDays(double volume) => volume <= 0.0 ? 0 : (int)MathF.Ceiling((float)(volume / EarthworksPerDay));
+        /// <summary>
+        /// Extra days of work the earth moved for a pad adds to a build, cubic
+        /// metres; harder or wetter ground (<paramref name="digCostBp"/>, as in
+        /// <see cref="EarthworksCost"/>) is slower to dig.
+        /// </summary>
+        public static int EarthworksDays(double volume, int digCostBp = 10_000) =>
+            volume <= 0.0 ? 0 : (int)MathF.Ceiling((float)(volume * Math.Max(1, digCostBp) / 10_000.0 / EarthworksPerDay));
 
         /// <summary>
         /// What earthworks cost a developer: cut priced by how hard the ground
         /// is to dig (<paramref name="digCostBp"/>, basis points of dry firm
         /// clay or sand, 10 000 = ordinary; <c>Geology.Excavation.DigCostBp</c>),
-        /// fill at the ordinary price. Today every site passes 10 000; issue
-        /// #232 (foundations by geology) feeds the plot's ground column here.
+        /// fill at the ordinary price. <c>Geology.Groundworks</c> feeds it the
+        /// plot's ground column (issue #232).
         /// </summary>
         public static double EarthworksCost(double cutM3, double fillM3, int digCostBp = 10_000, double pricePerCubicMetre = 12.0) =>
             (cutM3 * digCostBp / 10_000.0 + fillM3) * pricePerCubicMetre;

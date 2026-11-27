@@ -66,6 +66,8 @@ namespace OpenSkylines.Commands
             { typeof(PaintDistrictCommand), Permissions.PlanningDistricts },
             { typeof(PlaceBuildingCommand), Permissions.BuildingsPlace },
             { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
+            { typeof(PlaceUndergroundMallCommand), Permissions.BuildingsPlace },
+            { typeof(RemoveUndergroundMallCommand), Permissions.BuildingsDemolish },
             { typeof(PlaceAssetsCommand), Permissions.PropsPlace },
             { typeof(RemovePlacedAssetsCommand), Permissions.PropsPlace },
             { typeof(ClearPlacedAssetsCommand), Permissions.PropsPlace },
@@ -76,6 +78,8 @@ namespace OpenSkylines.Commands
             { typeof(LayRoadUtilityCommand), Permissions.UtilitiesBuild },
             { typeof(RemoveUtilityCommand), Permissions.UtilitiesRemove },
             { typeof(SetUtilityOperatorCommand), Permissions.UtilitiesOperator },
+            { typeof(BuildUtilityGalleryCommand), Permissions.UtilitiesBuild },
+            { typeof(RemoveUtilityGalleryCommand), Permissions.UtilitiesRemove },
 
             // Transport.
             { typeof(PlaceTransportFacilityCommand), Permissions.TransportFacilities },
@@ -158,9 +162,11 @@ namespace OpenSkylines.Commands
         public static readonly IReadOnlyCollection<string> Ungoverned = new HashSet<string>
         {
             "AddRandomTripsCommand", "AddStubHomesAndJobsCommand", "AdvanceCalendarCommand", "AdvanceConstructionCommand",
-            "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand", "PaintTerritoryCommand",
+            "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand", "PaintGeologyOverrideCommand", "RestoreGeologyCommand", "PaintTerritoryCommand",
             "PostNotificationCommand", "SetTrafficDetailCommand", "SetTrafficViewCommand", "SettleHouseholdsCommand", "SettleCensusCommand", "ImportOsmBuildingsCommand", "StartEconomyDemoCommand",
             "StartTrafficDemoCommand", "UnlockFeatureCommand", "PlayOnAfterScenarioCommand",
+            // Asset date overrides come from policies once enacted (their proposal is what is governed) or the scenario.
+            "SetAssetDateOverridesCommand", "RemoveAssetDateOverridesCommand",
             "AppointCommand", "DismissCommand", "DelegateCommand", "ResignCommand",
         };
 

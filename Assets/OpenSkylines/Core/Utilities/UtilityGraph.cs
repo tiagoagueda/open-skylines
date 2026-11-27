@@ -42,6 +42,9 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Pump: water pressure at the outlet, as millimetres of head above the pump's ground level.</summary>
         public long PumpHeadMm;
 
+        /// <summary>Water: a treatment works (a pump that also treats): raw water on its inlet side comes out drinkable (see <see cref="UtilityGraph.AddTreatment"/>).</summary>
+        public bool Treats;
+
         public int Tag;
     }
 
@@ -55,6 +58,9 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Water: hydraulic head at the outlet, in millimetres above sea level.</summary>
         public long HeadMm;
+
+        /// <summary>Water: raw water from an intake, drinkable only after a treatment works.</summary>
+        public bool Raw;
 
         public int Tag;
     }
@@ -138,6 +144,16 @@ namespace OpenSkylines.Core.Utilities
         public int AddPump(int inlet, int outlet, long capacity, long headMm, int tag = -1) =>
             AddLink(new UtilityGraphLink { A = inlet, B = outlet, Kind = UtilityLinkKind.Pump, Capacity = capacity, LengthM = 1, PumpHeadMm = headMm, Tag = tag });
 
+        /// <summary>
+        /// A drinking water treatment works from <paramref name="inlet"/> (raw
+        /// water) to <paramref name="outlet"/> (treated): carries water one way,
+        /// up to <paramref name="capacity"/>, and holds its outlet at
+        /// <paramref name="headMm"/> above its ground, like a pump (works pump
+        /// their treated water into the network).
+        /// </summary>
+        public int AddTreatment(int inlet, int outlet, long capacity, long headMm, int tag = -1) =>
+            AddLink(new UtilityGraphLink { A = inlet, B = outlet, Kind = UtilityLinkKind.Pump, Capacity = capacity, LengthM = 1, PumpHeadMm = headMm, Treats = true, Tag = tag });
+
         public int AddLink(UtilityGraphLink link)
         {
             CheckNode(link.A);
@@ -146,10 +162,10 @@ namespace OpenSkylines.Core.Utilities
             return Links.Count - 1;
         }
 
-        public int AddSource(int node, long capacity, long headMm = 0, int tag = -1)
+        public int AddSource(int node, long capacity, long headMm = 0, int tag = -1, bool raw = false)
         {
             CheckNode(node);
-            Sources.Add(new UtilitySource { Node = node, Capacity = Math.Max(0, capacity), HeadMm = headMm, Tag = tag });
+            Sources.Add(new UtilitySource { Node = node, Capacity = Math.Max(0, capacity), HeadMm = headMm, Raw = raw, Tag = tag });
             return Sources.Count - 1;
         }
 

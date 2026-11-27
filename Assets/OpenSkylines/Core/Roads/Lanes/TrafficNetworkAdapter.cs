@@ -30,6 +30,10 @@ namespace OpenSkylines.Core.Roads.Lanes
             public int[] RoadLane;
         }
 
+        /// <summary>The time-gap factor in road tunnels: the ruleset's <c>headway</c> share, never below the open road's.</summary>
+        public static float TunnelHeadwayFactor(Underground.TunnelRules rules) =>
+            rules == null ? 1f : math.clamp(rules.HeadwayBp / 10_000f, 1f, 3f);
+
         /// <param name="roundaboutEntriesGiveWay">
         /// The ruleset's roundabout rule: true (the usual rule) when traffic entering a
         /// roundabout gives way to traffic on it; false for the old rule where the ring
@@ -110,6 +114,18 @@ namespace OpenSkylines.Core.Roads.Lanes
                 if ((kind == LaneKind.Driving || kind == LaneKind.Bus) && lane.HeavySpeedLimit > 0f)
                 {
                     builder.SetHeavySpeedLimit(trafficLane[i], lane.HeavySpeedLimit * SurfaceInfo.Of(lane.Surface).SpeedFactor);
+                }
+
+                // In a road tunnel drivers keep to their lane (solid lines) and keep further apart.
+                if (lane.Tunnel && (kind == LaneKind.Driving || kind == LaneKind.Bus || kind == LaneKind.Bike))
+                {
+                    Underground.TunnelRules tunnel = Underground.TunnelRules.Current;
+                    if (tunnel.NoLaneChanges && kind != LaneKind.Bike)
+                    {
+                        builder.SetNoLaneChange(trafficLane[i]);
+                    }
+
+                    builder.SetHeadwayFactor(trafficLane[i], TunnelHeadwayFactor(tunnel));
                 }
 
                 bool wired = kind == LaneKind.Tram

@@ -48,17 +48,54 @@ namespace OpenSkylines.Core.Achievements
         public AchievementCondition Condition { get; private set; }
 
         /// <summary>
-        /// Cheats this achievement still counts with. None for now: any cheat
-        /// turns it off. Which achievements allow what is issue #99.
+        /// Cheats this achievement still counts with (the <c>allows_cheats</c>
+        /// key). None by default: any other cheat chosen for the game turns
+        /// it off.
         /// </summary>
         public Cheats AllowedCheats { get; internal set; } = Cheats.None;
 
         /// <summary>
         /// Kinds of community packages this achievement still counts with
-        /// (<see cref="ModResolution.ModdedKinds"/>). None for now: any loaded
-        /// community package turns it off. Which achievements allow what is issue #99.
+        /// (the <c>allows_mods</c> key, against
+        /// <see cref="ModResolution.ModdedKinds"/>). None by default: any
+        /// loaded community package, even assets only, turns it off.
         /// </summary>
         public ModKind AllowedModKinds { get; internal set; } = ModKind.None;
+
+        /// <summary>
+        /// The names <c>allows_cheats</c> takes. <c>god_mode</c> stands for
+        /// both god-mode cheats; <c>all</c> for every cheat.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, Cheats> CheatNames = new Dictionary<string, Cheats>(StringComparer.Ordinal)
+        {
+            ["unlimited_money"] = Cheats.UnlimitedMoney,
+            ["unlimited_resources"] = Cheats.UnlimitedResources,
+            ["take_municipality_without_election"] = Cheats.TakeMunicipalityWithoutElection,
+            ["instant_construction"] = Cheats.InstantConstruction,
+            ["god_mode_disasters"] = Cheats.GodModeDisasters,
+            ["god_mode_government"] = Cheats.GodModeGovernment,
+            ["god_mode"] = Cheats.GodModeDisasters | Cheats.GodModeGovernment,
+            ["any_era_assets"] = Cheats.AnyEraAssets,
+            ["all"] = Cheats.UnlimitedMoney | Cheats.UnlimitedResources | Cheats.TakeMunicipalityWithoutElection
+                | Cheats.InstantConstruction | Cheats.GodModeDisasters | Cheats.GodModeGovernment | Cheats.AnyEraAssets,
+        };
+
+        /// <summary>The names <c>allows_mods</c> takes: the package kinds of a manifest, and <c>all</c>.</summary>
+        public static readonly IReadOnlyDictionary<string, ModKind> ModKindNames = new Dictionary<string, ModKind>(StringComparer.Ordinal)
+        {
+            ["assets"] = ModKind.Assets,
+            ["lua"] = ModKind.Lua,
+            ["csharp"] = ModKind.CSharp,
+            ["all"] = ModKind.Assets | ModKind.Lua | ModKind.CSharp,
+        };
+
+        /// <summary>
+        /// Assets and features it unlocks (the <c>unlocks</c> key, such as
+        /// <c>["asset:core.europe-transit/metro-ml90", "feature:transport.metro"]</c>).
+        /// Each stays locked in a game until the game has an achievement that
+        /// unlocks it (<see cref="AchievementContent"/>, docs/ACHIEVEMENTS.md "Unlocks").
+        /// </summary>
+        public IReadOnlyList<ContentUnlock> Unlocks { get; private set; } = Array.Empty<ContentUnlock>();
 
         /// <summary>Every key of its table, including ones this version does not know.</summary>
         public IReadOnlyDictionary<string, object> Raw { get; private set; }
@@ -121,7 +158,71 @@ namespace OpenSkylines.Core.Achievements
                 throw new ModException($"{where}: condition: {e.Message}");
             }
 
+            a.AllowedCheats = ReadFlags(table, "allows_cheats", CheatNames, where);
+            a.AllowedModKinds = ReadFlags(table, "allows_mods", ModKindNames, where);
+            a.Unlocks = ReadUnlocks(table, where);
             return a;
+        }
+
+        /// <summary>The <c>unlocks</c> list (or one entry), without repeats; a malformed entry is an error.</summary>
+        static IReadOnlyList<ContentUnlock> ReadUnlocks(Dictionary<string, object> table, string where)
+        {
+            if (!table.TryGetValue("unlocks", out object value))
+            {
+                return Array.Empty<ContentUnlock>();
+            }
+
+            IEnumerable<object> items = value is string single ? new object[] { single }
+                : value as List<object> ?? throw new ModException($"{where}: \"unlocks\" must be a list, such as [\"feature:transport.metro\"]");
+            var result = new List<ContentUnlock>();
+            foreach (object item in items)
+            {
+                if (!(item is string text))
+                {
+                    throw new ModException($"{where}: unlocks: each entry must be a string, such as \"asset:package/asset\" or \"feature:transport.metro\"");
+                }
+
+                ContentUnlock unlock;
+                try
+                {
+                    unlock = ContentUnlock.Parse(text);
+                }
+                catch (FormatException e)
+                {
+                    throw new ModException($"{where}: unlocks: {e.Message}");
+                }
+
+                if (!result.Contains(unlock))
+                {
+                    result.Add(unlock);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>A list of names (or one name) joined into flags; an unknown name is an error naming the ones known.</summary>
+        static T ReadFlags<T>(Dictionary<string, object> table, string key, IReadOnlyDictionary<string, T> names, string where) where T : Enum
+        {
+            if (!table.TryGetValue(key, out object value))
+            {
+                return default;
+            }
+
+            IEnumerable<object> items = value is string single ? new object[] { single }
+                : value as List<object> ?? throw new ModException($"{where}: \"{key}\" must be a list of names, such as [\"{names.Keys.First()}\"]");
+            ulong flags = 0;
+            foreach (object item in items)
+            {
+                if (!(item is string name) || !names.TryGetValue(name, out T flag))
+                {
+                    throw new ModException($"{where}: {key}: unknown '{item}' (expected {string.Join(", ", names.Keys)})");
+                }
+
+                flags |= Convert.ToUInt64(flag);
+            }
+
+            return (T)Enum.ToObject(typeof(T), flags);
         }
 
         static string ReadString(Dictionary<string, object> table, string key, string where)
@@ -139,7 +240,16 @@ namespace OpenSkylines.Core.Achievements
         /// cheats and these kinds of community packages loaded.
         /// </summary>
         public bool CountsWith(Cheats cheats, ModKind moddedKinds) =>
-            (cheats & ~AllowedCheats) == Cheats.None && (moddedKinds & ~AllowedModKinds) == ModKind.None;
+            BlockedBy(cheats, moddedKinds) == AchievementBlock.None;
+
+        /// <summary>
+        /// What keeps this achievement from counting in a game with these
+        /// cheats and packages: a cheat or a package kind it does not allow.
+        /// None when it counts.
+        /// </summary>
+        public AchievementBlock BlockedBy(Cheats cheats, ModKind moddedKinds) =>
+            ((cheats & ~AllowedCheats) != Cheats.None ? AchievementBlock.Cheats : AchievementBlock.None)
+            | ((moddedKinds & ~AllowedModKinds) != ModKind.None ? AchievementBlock.Mods : AchievementBlock.None);
     }
 
     /// <summary>

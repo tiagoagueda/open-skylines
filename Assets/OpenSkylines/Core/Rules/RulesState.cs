@@ -87,10 +87,17 @@ namespace OpenSkylines.Core.Rules
         /// <summary>
         /// True when the player may use a feature. Sandbox: always. Scenario:
         /// when the scenario never locked it, or it has been unlocked since.
-        /// Feature ids are listed in docs/RULESETS.md ("Features").
+        /// Feature ids are listed in docs/RULESETS.md ("Features"). In either
+        /// mode, a feature an achievement unlocks stays locked until the game
+        /// has that achievement (docs/ACHIEVEMENTS.md "Unlocks").
         /// </summary>
         public static bool IsUnlocked(EntityManager em, string featureId)
         {
+            if (Achievements.AchievementContent.Current.IsFeatureLocked(featureId))
+            {
+                return false;
+            }
+
             if (!TryGet(em, out Entity e) || em.GetComponentData<RulesState>(e).Mode == UnlockMode.AllUnlocked)
             {
                 return true;

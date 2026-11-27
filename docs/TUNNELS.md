@@ -12,9 +12,25 @@ use it through `Simulation/Underground/UndergroundTunnels.cs`.
 Pick the fourth slope mode in the road tool (G, "tunnel where deep"). Where
 the road runs at least its clear height, a 1 m roof and 2 m of ground below
 the surface (or the river or sea bed), it is in a tunnel; shallower, it runs
-in a cutting. Under water a road shallower than that is refused ("cannot run
-through water"): lower its ends (the bridges thread's end elevation, Page Up
-and Page Down) so it dives under the bed.
+in a cutting.
+
+Each tunnel is a stretch of road of its own: the build puts a node at each
+portal (where the road is exactly deep enough), so the tunnel's segments
+carry `RoadTunnel` and the tunnel's limits, and the approaches are ordinary
+open roads (elevated where high, in a cutting where low; built as
+`ConstantSlopeElevated`). A portal closer than 8 m to a junction or an end
+moves to it.
+
+Under water the road dives: where its even grade would run through open
+water (neither tunnel-deep under the bed nor bridge-high over the surface),
+it drops from its start at 90 % of the steepest grade allowed (the tunnel
+rules' 5 % for roads) to tunnel depth under the deepest of the bed, plus
+1 m, runs level and climbs back to its end (`TunnelDive`, `TunnelDives`).
+The bends are nodes, so each piece keeps an even grade; ramps too short to
+reach the level meet in a vee. Only when no dive fits between the road's
+ends and the water (the water reaches too close to an end) is the road
+refused ("cannot run through water"); then lower its ends (Page Up and Page
+Down) or start further back.
 
 - **M** cycles the dig method: the one the ground suggests, cut and cover,
   tunnel boring machine, drill and blast, immersed tube.
@@ -73,6 +89,42 @@ direction and a 1.5 m gallery between.
 
 The cheapest feasible method is suggested.
 
+## Construction takes time (`TunnelConstruction`)
+
+A tunnel is laid at once but built over the days its design gives (the
+hint's days): the dig method's days in its ground (`DigRates`, metres a day
+by method and dig class, slower below the water table) plus the fit-out, a
+quarter of that again and at least 60 days. The works go in three phases:
+
+| Phase | What happens |
+|---|---|
+| Setting up | the method's set-up days: a boring machine's launch shaft and assembly (120), blasting gear (20), a casting basin for tube elements (300); none for cut and cover |
+| Digging | a boring machine bores from the start portal to the other; drill and blast attacks from both portals, a face at each; tube elements are sunk from the start shore; cut and cover digs its trench from the surface |
+| Fitting out | lining, deck, lights, fans and the safety systems |
+
+Until the works are done the tunnel carries nothing: its segments keep
+their lanes but as roadworks (`LaneType.Construction`), so cars, buses,
+trains and walkers route round it and the approaches end at the portals.
+A cut and cover tunnel also closes the roads over it while it is dug: any
+road within the box, its walls and 3 m of site either side, and at least
+3 m above the tunnel's road (`TunnelConstruction.Over`). A tunnel being
+built draws no power and pays no upkeep yet; its price is paid when it is
+laid.
+
+Each tunnel segment keeps when its works started and how many days they
+take (`RoadTunnel.WorksStartMs`, `WorksDays`, saved in `core.tunnels` v4;
+older saves' tunnels are open). `TunnelConstructionSystem` checks the
+calendar every game second, opens the tunnels whose days are up, rebuilds
+the lanes and posts "Tunnel open". `TunnelConstructionSystem.Closed` is the
+set of segments closed for works that the lane network reads; road works
+in general (#152) can close segments the same way. The scenario editor and
+the instant-construction cheat build tunnels open.
+
+The road tool's hint says a tunnel is closed until built (and, for cut and
+cover, the roads over it while it is dug); the `tunnel` console command
+lists the tunnels under construction with their phase, share done, days to
+go and, while digging, how much is dug from which portal and how fast.
+
 ## Safety and equipment (`TunnelSafety`)
 
 By the EU road tunnel directive and the rail TSI, adjustable per ruleset
@@ -89,8 +141,16 @@ By the EU road tunnel directive and the rail TSI, adjustable per ruleset
   without a hard shoulder from 1.5 km.
 - Two portals with control buildings.
 - Limits: 5 % grade, 10 km for two-way traffic in one bore, 25 km overall.
-- Speed limit inside: 80 km/h two-way, 100 km/h one-way; the whole road is
-  signed down to it when built.
+- Speed limit inside: 80 km/h two-way, 100 km/h one-way; the tunnel stretch
+  is signed down to it when built, the approaches keep the road's own.
+- Traffic inside keeps to its lane and keeps further apart (#227): the
+  driving and bus lanes of a tunnelled segment are solid-lined
+  (`no_lane_changes`, `Lane.NoLaneChange`, so routes pick their lane before
+  the portal), and cars, buses and bikes keep a time gap `headway` times the
+  open road's (1.2 by default, `Lane.HeadwayFactor`, on top of the weather's).
+  The lane network marks a segment as in a tunnel by its vertical mode
+  (`NetworkInput.Segment.Tunnel`, `NetLane.Tunnel`); traffic lanes are
+  derived from the roads, so nothing new is saved.
 
 The Portugal ruleset follows Decreto-Lei 75/2006 (the directive in
 Portuguese law): jet fans only from 1 km, the directive's threshold for
@@ -99,7 +159,8 @@ mechanical ventilation, and fit-out prices about 15 % lower.
 Price is digging plus all of the above, paid by the road's owner (the
 state for trunk roads and motorways). Each segment of a tunnelled road keeps
 its share, by length, of the tunnel's yearly upkeep and electric load
-(`RoadTunnel.UpkeepPerYearCents`, `LoadKw`, saved in `core.tunnels` v2). The
+(`RoadTunnel.UpkeepPerYearCents`, `LoadKw`, saved in `core.tunnels` v2);
+the approaches pay none. The
 upkeep goes into the monthly road upkeep (`RoadUpkeepSystem`, booked to the
 road's owner). When a road is split (a junction, toll or crossing on it),
 both pieces stay tunnelled and share the upkeep and load by length.
@@ -132,26 +193,79 @@ preset; it adds lines to the road's own (`TunnelServicePresets`):
 
 The lines are the road's utility modules, so they join the networks at the
 road's ends like any other road's, and a tunnel with `own` or `utilities`
-powers itself once its lines reach the grid. Only power and water flow so
-far: fibre, gas and district heating are laid (cost, upkeep, underground
-view) but carry nothing until those networks exist for all roads.
+powers itself once its lines reach the grid. Every network flows through
+them: power, water, gas, district heating, fibre, telephone and cable TV
+each join their own network at the portals, so a gate, plant or exchange
+on one side of a hill serves the streets on the other.
+
+Inside the bore a line is *enclosed*: it carries its network end to end but
+nothing on the surface can tap it. Homes on a hill over the tunnel take no
+service connection, no plant draws power from a cable in the bore, and only
+the open approaches of a tunnelled road serve the buildings beside them
+(`UtilitySystem`, each 20 m piece of a road's lines is checked against the
+ground above it, and marked `Edge.Enclosed`). Utility galleries share the
+model: a line routed through a gallery is enclosed except where the gallery
+opens to the street.
+
+Sewers and storm drains under a tunnelled road are not yet enclosed: the
+drainage network still lets buildings over the bore connect to them.
 
 ## Saving and showing
 
 Each tunnelled segment keeps `RoadTunnel` (method and layout), saved in the
-`core.tunnels` section. The underground index holds one envelope per bore,
+`core.tunnels` section; v3 adds `Stretch`, set on segments split from their
+approaches (the whole segment is in the tunnel). Older saves keep their
+roads as built, one segment from approach to approach, its tunnel part found
+from the ground above it. `UndergroundTunnels.IsInTunnel(em, segment)` says
+whether a segment's lanes run in a tunnel (a tunnelled segment with its
+`RoadTunnel`: the stretch, or in older saves the whole segment); the
+presenter draws a stretch's portals at its ends unless another tunnelled
+segment goes on from there (`PortalAtEnd`). The underground index holds one envelope per bore,
 so the underground view draws twin bores side by side and clash checks see
 both. `TunnelPresenter` draws portals (headwall, wing walls, a dark mouth
 per bore) and the strip of lights in each bore's crown.
 
+### Safety works along the tunnel (#226)
+
+`TunnelWorks` (Core) places what `TunnelSafety` counts along each tunnel
+run: cross-passages and stair shafts evenly between the portals (never more
+than the exit spacing apart), ventilation shafts likewise but moved to the
+nearest dry ground when their spot is under open water, lay-bys in pairs,
+one each side. Each stretch is equipped on its own, from the road and the
+ground (`UndergroundTunnels.Works`), so nothing new is saved.
+
+| Works | Below ground | On the surface |
+|---|---|---|
+| Ventilation shaft | 8 m shaft from the crown up | fan house 16 x 12 m, 7 m high, louvres and an exhaust stack |
+| Stair shaft (single bore) | 6 m shaft beside the bore, 2 m out, with an adit to it | exit house 7 x 7 m with a door |
+| Cross-passage (twin bores) | 3 m wide passage from wall to wall; none in a box, whose cells share a wall | - |
+| Lay-by | 40 m niche, 3.5 m deep, beside the bore | - |
+
+`TunnelPresenter` draws the shafts, houses and passages; the underground
+index holds their envelopes (source `55 tunnel works`, owner the segment,
+detail `TunnelWorks.Detail` plus the kind), so the underground view shows
+and names them and basements, car parks and new tunnels are checked
+against them.
+
 ## Open
 
-- Tunnel stretches are not yet split from the approaches: the speed limit
-  covers the whole road, and a tunnel under water needs its ends placed low.
-- The lane-change ban (`no_lane_changes`): traffic changes lanes now and a
-  traffic lane can forbid it (`Lane.NoLaneChange`, set with
-  `TrafficNetworkBuilder.SetNoLaneChange`), but the road lanes do not yet
-  say which stretch is in a tunnel (#227). Longer gaps in tunnels are open.
-- Dangerous-goods categories, fire events, tunnel closures for works.
-- Shafts and cross-passages are counted and priced but not yet drawn or
-  placed as works on the surface.
+- The lane rules and longer gaps go by the segment's vertical mode, which
+  since stretches are split (#224) is the tunnel's alone for new roads; a road
+  laid in tunnel mode that never goes deep enough still counts.
+  `UndergroundTunnels.IsInTunnel` is the exact test.
+- Roads from saves before #224 are not split: their limits still cover the
+  whole tunnelled segment until rebuilt.
+- A dive under water follows the deepest of the bed along the whole level
+  part; it does not yet follow the bed's shape, and the crossings decided
+  before the dive (a road crossed under the water) see the undived grade.
+- Dangerous-goods categories, fire events, tunnel closures for maintenance works.
+- Construction (#225) is not yet drawn: a tunnel being built looks finished
+  (portals, lights) apart from its roadworks lanes, and the cut and cover
+  trench is not dug out of the ground. Buildings over a cut and cover trench
+  stay; the land approaches of an immersed tube do not close the surface.
+  Progress is per tunnel by time; split pieces of one tunnel each show the
+  whole tunnel's.
+- The safety works are placed on built tunnels only: a planned road's
+  clash check sees its bores, not yet its shafts. An escape gallery and
+  emergency stations are priced but not drawn; a tunnel split into
+  stretches at a junction is equipped stretch by stretch.

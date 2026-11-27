@@ -135,7 +135,12 @@ and the purchase shows as room for a local shop.
   at 50 %. Without water, services (restaurants, clinics) shut, factories run
   at half, farms at 80 %, shops and offices at 90 %. With broadband slower
   than expected that year, offices work at half, shops and services at
-  90 %, producers at 95 %. Failures multiply. A firm makes only its share
+  90 %, producers at 95 %. While flood repairs go on at their premises
+  (issue #241, `SiteServices.FloodDamagePermille`), shops and services lose
+  four times the share of the premises the flood damaged (a quarter shuts
+  them), offices and producers twice; the firm pays the repairs when the
+  water gets in (`EconomyWorld.ChargeFloodRepairs`, counted with its
+  inputs). Failures multiply. A firm makes only its share
   (`Firm.WorkPermille`, with the reason in `Firm.Hindered`); a shop or
   service at 0 is shut, so households shop elsewhere. When outages first
   shut firms, the player hears of it once, until every firm works again.
@@ -303,7 +308,7 @@ economy uses until the real systems plug in through
 | Interface | Owner | Stand-in |
 | --- | --- | --- |
 | `IHouseholdDirectory`: households (home, persons, cash, income, home value), job seekers, `Credit`/`TryDebit`, `SetEmployment(person, firm, workplace, wage)`, `TakeLeavers` (people who died, retired or moved away; drained daily, their jobs reopen) | People | `NoHouseholds` (empty); `SyntheticHouseholds` for the demo and tests |
-| `IFirmSites`: find a free site by land use, pollution class, floor area and resource; its rent and assessed value; occupy and vacate | Zoning and buildings | `VirtualSites`: premises on demand, typical rents and values per m², resources only where listed |
+| `IFirmSites`: find a free site by land use, pollution class, floor area and resource; its rent and assessed value; occupy and vacate | Zoning and buildings (`FirmSites`), with the shop units of underground malls (see design/UNDERGROUND.md) | `VirtualSites`: premises on demand, typical rents and values per m², resources only where listed |
 | `IFreightCarrier`: `Dispatch(shipment)`, `CollectDelivered(now, ids)` | Traffic | `DirectFreight`: arrival after the trip time at typical speeds plus 30 minutes of loading |
 | `ITravelTimes`: commute seconds between two points | Traffic, pathfinding | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |
 | `IExternalConnections`: links out of the map, with mode, region and capacity | Networks | `RoadExternalConnections` (traffic): every road within 40 m of the map edge leads to the outside world, carrying freight and in-commuters by its class and lanes (`RoadLinkCapacity`, see [design/TRAFFIC.md](design/TRAFFIC.md) "Roads at the map edge"); a full link is passed over for the next one, and what none can take waits for another day |

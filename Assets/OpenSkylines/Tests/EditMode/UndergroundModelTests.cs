@@ -116,6 +116,82 @@ namespace OpenSkylines.Tests
             Assert.That(ClashCheck.Cover(TunnelAt(5f), Flat), Is.EqualTo(1.5f).Within(1e-4));
         }
 
+        // ---------- What each kind of works does about what is in its way (#231) ----------
+
+        /// <summary>A car park 50 m along z, 40 m across, from the surface at 10 m down to 3 m, centred on the origin.</summary>
+        static UndergroundVolume ParkAt(float x, float z, int index = 2) =>
+            UndergroundVolume.Box(new UndergroundOwner(UndergroundKind.CarPark, index), x, z, Vector2.UnitY, 50f, 40f, 10f, 3f);
+
+        [Test]
+        public void LinesCrossLinesButNotWhatIsDug()
+        {
+            Assert.That(ClashCheck.Action(UndergroundKind.UtilityLine, UndergroundKind.UtilityLine), Is.EqualTo(ClashAction.Ignore));
+            Assert.That(ClashCheck.Action(UndergroundKind.UtilityLine, UndergroundKind.CarPark), Is.EqualTo(ClashAction.Block));
+            Assert.That(ClashCheck.Action(UndergroundKind.UtilityLine, UndergroundKind.Foundation), Is.EqualTo(ClashAction.Block));
+            Assert.That(ClashCheck.Action(UndergroundKind.UtilityLine, UndergroundKind.Tunnel), Is.EqualTo(ClashAction.Block));
+            Assert.That(ClashCheck.Action(UndergroundKind.CarPark, UndergroundKind.UtilityLine), Is.EqualTo(ClashAction.Relocate));
+            Assert.That(ClashCheck.Action(UndergroundKind.CarPark, UndergroundKind.Foundation), Is.EqualTo(ClashAction.Block));
+            Assert.That(ClashCheck.Action(UndergroundKind.Foundation, UndergroundKind.UtilityLine), Is.EqualTo(ClashAction.Ignore));
+            Assert.That(ClashCheck.Action(UndergroundKind.Foundation, UndergroundKind.Foundation), Is.EqualTo(ClashAction.Ignore));
+            Assert.That(ClashCheck.Action(UndergroundKind.Foundation, UndergroundKind.Tunnel), Is.EqualTo(ClashAction.Block));
+            Assert.That(ClashCheck.Action(UndergroundKind.Tunnel, UndergroundKind.UtilityLine), Is.EqualTo(ClashAction.Relocate));
+            Assert.That(ClashCheck.Action(UndergroundKind.CarPark, (UndergroundKind)30), Is.EqualTo(ClashAction.Block), "kinds added later block");
+        }
+
+        [Test]
+        public void OnlyTheKindsThatMatterAreRelevant()
+        {
+            uint line = ClashCheck.Relevant(UndergroundKind.UtilityLine);
+            Assert.That(line & ClashCheck.Mask(UndergroundKind.UtilityLine), Is.Zero);
+            Assert.That(line & ClashCheck.Mask(UndergroundKind.CarPark), Is.Not.Zero);
+            uint basement = ClashCheck.Relevant(UndergroundKind.Foundation);
+            Assert.That(basement & (ClashCheck.Mask(UndergroundKind.UtilityLine) | ClashCheck.Mask(UndergroundKind.Foundation)), Is.Zero);
+            Assert.That(basement & ClashCheck.Mask(UndergroundKind.Tunnel), Is.Not.Zero);
+            Assert.That(ClashCheck.Relevant(UndergroundKind.CarPark), Is.EqualTo(ClashCheck.AllKinds));
+        }
+
+        [Test]
+        public void AMainThroughACarParkIsRefused()
+        {
+            var main = new[] { UndergroundVolume.Line(new UndergroundOwner(UndergroundKind.UtilityLine, -1, 1), new Vector3(-50f, 8.6f, 0f), new Vector3(50f, 8.6f, 0f), 0.4f) };
+            ClashVerdict v = ClashCheck.Judge(main, new[] { WaterMain(), ParkAt(0f, 0f) }, UndergroundKind.UtilityLine);
+            Assert.That(v.Blocked, Is.True);
+            Assert.That(v.BlockedBy, Is.EqualTo(new UndergroundOwner(UndergroundKind.CarPark, 2)));
+            Assert.That(v.Relocated, Is.Zero, "the other main it runs beside is no clash for a line");
+
+            Assert.That(ClashCheck.Judge(main, new[] { ParkAt(0f, 100f) }, UndergroundKind.UtilityLine).Clear, Is.True);
+        }
+
+        [Test]
+        public void ACarParkMovesTheMainInItsWayAtAPrice()
+        {
+            ClashVerdict v = ClashCheck.Judge(new[] { ParkAt(0f, 0f, -1) }, new[] { WaterMain() }, UndergroundKind.CarPark);
+            Assert.That(v.Blocked, Is.False);
+            Assert.That(v.Relocated, Is.EqualTo(1));
+            // The 40 m of main across the car park's width (eight 5 m pieces), and a transition at each end.
+            Assert.That(v.RelocateLength, Is.EqualTo(40f + 2f * ClashCheck.RelocateTransition).Within(1e-3));
+            Assert.That(v.RelocateCents, Is.EqualTo(60 * ClashCheck.RelocatePerMetreCents));
+
+            ClashVerdict next = ClashCheck.Judge(new[] { ParkAt(0f, 0f, -1) }, new[] { WaterMain(), ParkAt(30f, 30f) }, UndergroundKind.CarPark);
+            Assert.That(next.Blocked, Is.True, "car parks do not overlap");
+        }
+
+        [Test]
+        public void ABasementStopsAboveATunnelOrIsRefused()
+        {
+            // A building 16 m square, its basement and raft from the surface at 10 m down to 6.5 m.
+            UndergroundVolume Basement(float bottom) =>
+                UndergroundVolume.Box(new UndergroundOwner(UndergroundKind.Foundation, -1), 0f, 0f, Vector2.UnitY, 16f, 16f, 10f, bottom);
+
+            // The tunnel's top is 1.5 m down (8.5 m): a cut-and-cover box right under the street.
+            Assert.That(ClashCheck.Judge(new[] { Basement(6.5f) }, TunnelAt(5f), UndergroundKind.Foundation).BlockedBy.Kind, Is.EqualTo(UndergroundKind.Tunnel));
+            // Bored 20 m down, its top 16.5 m below: the basement clears it.
+            Assert.That(ClashCheck.Judge(new[] { Basement(6.5f) }, TunnelAt(20f), UndergroundKind.Foundation).Clear, Is.True);
+            // Pipes and the neighbour's basement are not its concern.
+            UndergroundVolume neighbour = UndergroundVolume.Box(new UndergroundOwner(UndergroundKind.Foundation, 4), 10f, 0f, Vector2.UnitY, 16f, 16f, 10f, 4f);
+            Assert.That(ClashCheck.Judge(new[] { Basement(6.5f) }, new[] { WaterMain(), neighbour }, UndergroundKind.Foundation).Clear, Is.True);
+        }
+
         // ---------- Dig planner ----------
 
         static Vector3[] Straight(float length, float axisDepth) =>

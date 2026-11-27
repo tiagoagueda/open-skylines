@@ -129,6 +129,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// </summary>
         public float CurveSpeed;
 
+        /// <summary>The lane's road runs in a tunnel (<see cref="NetworkInput.Segment.Tunnel"/>).</summary>
+        public bool Tunnel;
+
         /// <summary>
         /// A turn pocket: the extra lane a road widens into before a junction, over
         /// the median or shared turning lane, for the turns across the oncoming

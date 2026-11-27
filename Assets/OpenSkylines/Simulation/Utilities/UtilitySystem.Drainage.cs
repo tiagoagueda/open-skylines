@@ -4,6 +4,7 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Utilities;
 using Unity.Collections;
 using Unity.Entities;
@@ -18,7 +19,8 @@ namespace OpenSkylines.Simulation.Utilities
     /// <list type="bullet">
     /// <item>Wastewater is 80 % of the water each building got. It runs by
     /// gravity through sewers (drawn, or under roads) to treatment works or a
-    /// regional interceptor; lift stations carry it over rises. Buildings with
+    /// regional interceptor; lift stations and their rising mains carry it
+    /// over rises, and where a chain of sewers has gone too deep. Buildings with
     /// no sewer within reach, or whose sewage backs up, leak it into the
     /// ground.</item>
     /// <item>Rain runs off roofs and roads into storm drains, or into the
@@ -46,6 +48,17 @@ namespace OpenSkylines.Simulation.Utilities
         const int SealedPerRoofPermille = 1500;
 
         bool m_SewageAlarm, m_FloodAlarm, m_OverflowAlarm, m_WellAlarm, m_ClosedAlarm;
+
+        /// <summary>What a retention basin with nowhere else to let its water go loses through its floor into the ground, millilitres per second.</summary>
+        public const long BasinSeepMlPerS = 10_000;
+
+        /// <summary>A basin letting out what it holds this solve: how much it would, and the inflows carrying it (-1 for none).</summary>
+        struct BasinRelease
+        {
+            public long Flow;
+            public bool ToWater;
+            public int Storm, Sewer;
+        }
 
         struct DrainEdge
         {
@@ -147,6 +160,19 @@ namespace OpenSkylines.Simulation.Utilities
             /// <summary>Index into the drain graph's inflows, or -1 for a street with no drain.</summary>
             public int Inflow;
             public UtilityKind Kind;
+
+            /// <summary>The road nodes at its ends and the ground there, and its carriageway's area, for water running between streets and into junctions.</summary>
+            public Entity Start, End;
+            public long StartGroundMm, EndGroundMm, AreaM2;
+
+            /// <summary>Water off the roofs of flooded buildings along it, tenths of a mm per hour over its area.</summary>
+            public int PouredDeciMmPerHour;
+
+            /// <summary>The pipe under it its gullies drain into (in the graph of <see cref="Kind"/>), or -1.</summary>
+            public int Pipe;
+
+            /// <summary>What its gullies can still take of the water running onto it from other streets: the room left in its pipe, ml/s (0 while its own rain backs up).</summary>
+            public long SpareMlPerS;
         }
 
         /// <summary>What the drainage solve found, written back with the rest.</summary>
@@ -161,12 +187,18 @@ namespace OpenSkylines.Simulation.Utilities
             public readonly Dictionary<(Entity, UtilityKind, ushort), LineStatus> Modules = new Dictionary<(Entity, UtilityKind, ushort), LineStatus>();
             public readonly HashSet<Entity> FloodedSegments = new HashSet<Entity>();
 
+            /// <summary>Water standing in junctions (road nodes), micrometres, written by <see cref="StepStreetWater"/>; wet ones only.</summary>
+            public readonly Dictionary<Entity, long> JunctionDepths = new Dictionary<Entity, long>();
+
             /// <summary>Every street: the rain its drains could not take, whether it has drains, its grade, its middle.</summary>
             public readonly List<StreetRain> Streets = new List<StreetRain>();
 
             /// <summary>Per building: wastewater it leaks into the ground (ml/s), and whether rain gets in.</summary>
             public long[] Leak;
             public bool[] BuildingFlooded;
+
+            /// <summary>Per building: the street in front of it (the nearest within reach of its front, an index into <see cref="Streets"/>), or -1.</summary>
+            public int[] FrontStreet;
             public int ClosedSegments;
             public readonly List<GroundwaterFlux> Leaks = new List<GroundwaterFlux>();
             public readonly List<GroundwaterFlux> Sealed = new List<GroundwaterFlux>();
@@ -212,13 +244,17 @@ namespace OpenSkylines.Simulation.Utilities
                 DrainBuilder b = Of(type.Kind);
                 int na = b.NodeOf(lines[i].A, points[ia]);
                 int nb = b.NodeOf(lines[i].B, points[ib]);
-                int pipe = b.Graph.AddPipe(na, nb, type.Rating, type.Capacity, (long)math.max(1f, lines[i].Length), lineEntities[i].Index);
+                long length = (long)math.max(1f, lines[i].Length);
+                int pipe = type.RisingMain
+                    ? b.Graph.AddRisingMain(na, nb, type.Rating, type.Capacity, length, lineEntities[i].Index)
+                    : b.Graph.AddPipe(na, nb, type.Rating, type.Capacity, length, lineEntities[i].Index);
                 linePipe.Add((lineEntities[i], type.Kind, pipe));
                 b.Edges.Add(new DrainEdge { NodeA = na, NodeB = nb, PosA = points[ia].Position, PosB = points[ib].Position, Service = type.ServiceConnections, TA = 0f, TB = 1f });
             }
 
             // Sewers and drains under roads; and where the rain on each road goes.
             int runoff = weather.RunoffDeciMmPerHour;
+            var streetPieces = new List<(float3 a, float3 b, int street)>();
             for (int i = 0; i < segmentEntities.Length; i++)
             {
                 RoadSegment seg = segments[i];
@@ -228,7 +264,7 @@ namespace OpenSkylines.Simulation.Utilities
                 }
 
                 bool hasSewer = false, hasStorm = false;
-                int stormA = -1, stormB = -1, sewerA = -1, sewerB = -1;
+                int stormA = -1, stormB = -1, sewerA = -1, sewerB = -1, stormPipe = -1, sewerPipe = -1;
                 DynamicBuffer<SegmentUndergroundModule> modules = em.GetBuffer<SegmentUndergroundModule>(segmentEntities[i], true);
                 for (int m = 0; m < modules.Length; m++)
                 {
@@ -258,8 +294,8 @@ namespace OpenSkylines.Simulation.Utilities
                         });
                     }
 
-                    if (module.Kind == UtilityKind.Storm) { hasStorm = true; stormA = na; stormB = nb; }
-                    else { hasSewer = true; sewerA = na; sewerB = nb; }
+                    if (module.Kind == UtilityKind.Storm) { hasStorm = true; stormA = na; stormB = nb; stormPipe = pipe; }
+                    else { hasSewer = true; sewerA = na; sewerB = nb; sewerPipe = pipe; }
                 }
 
                 long area = (long)(seg.Length * 2f * SegmentCrossSection.HalfWidth(em, segmentEntities[i]));
@@ -274,7 +310,18 @@ namespace OpenSkylines.Simulation.Utilities
                     GradePermille = GradePermille(em, seg),
                     Middle = middle,
                     Inflow = -1,
+                    Start = seg.Start,
+                    End = seg.End,
+                    StartGroundMm = (long)math.round(em.GetComponentData<RoadNode>(seg.Start).Position.y * 1000f),
+                    EndGroundMm = (long)math.round(em.GetComponentData<RoadNode>(seg.End).Position.y * 1000f),
+                    AreaM2 = math.max(1, area),
+                    Kind = hasStorm ? UtilityKind.Storm : hasSewer ? UtilityKind.Sewage : UtilityKind.None,
+                    Pipe = hasStorm ? stormPipe : sewerPipe,
                 };
+                foreach (var (a, pb, _, _) in Pieces(seg.Curve, seg.Length))
+                {
+                    streetPieces.Add((a, pb, outcome.Streets.Count));
+                }
 
                 if (rain > 0 && hasStorm)
                 {
@@ -299,6 +346,7 @@ namespace OpenSkylines.Simulation.Utilities
             // Facilities: works, connections, outfalls, basins, lift stations.
             var outlet = new Dictionary<Entity, (UtilityKind kind, int index)>();
             var pumpPipe = new Dictionary<Entity, (UtilityKind kind, int pipe)>();
+            var basinRelease = new Dictionary<Entity, BasinRelease>();
             long seconds = math.max(1, SolveIntervalMs / 1000);
             foreach (FacilityRef f in facilities)
             {
@@ -327,10 +375,27 @@ namespace OpenSkylines.Simulation.Utilities
                         long stored = math.clamp(f.Data.StoredLitres, 0, f.Type.StorageLitres);
                         long room = math.min(f.Type.Capacity, (f.Type.StorageLitres - stored) * 1000 / seconds);
                         outlet[f.Entity] = (f.Type.Kind, b.Graph.AddOutlet(na, DrainOutletKind.Storage, room, false, f.Entity.Index));
+
+                        // What it holds goes out through its throttle: straight into the water it stands by, else
+                        // down the storm drains to an outfall (and, below, into a sewer for what they cannot take).
+                        long letOut = math.min(f.Type.DrainMlPerS, stored * 1000 / seconds);
+                        if (letOut > 0)
+                        {
+                            bool byWater = MapSession.HasMap
+                                && UtilityEditor.HasWaterNearby(f.Data.Position, f.Type.Size * 0.5f + UtilityEditor.WaterReach, SiteRequirement.AnyWater);
+                            basinRelease[f.Entity] = new BasinRelease
+                            {
+                                Flow = letOut,
+                                ToWater = byWater,
+                                Storm = byWater ? -1 : b.Graph.AddRelease(na, letOut, f.Entity.Index),
+                                Sewer = -1,
+                            };
+                        }
+
                         break;
                     }
                     case FacilityRole.Pump when Point(f.Data.PointB, pointIndex, out int pb):
-                        pumpPipe[f.Entity] = (f.Type.Kind, b.Graph.AddPump(na, b.NodeOf(f.Data.PointB, points[pb]), on ? f.Type.Capacity : 0, f.Entity.Index));
+                        pumpPipe[f.Entity] = (f.Type.Kind, b.Graph.AddPump(na, b.NodeOf(f.Data.PointB, points[pb]), on ? f.Type.Capacity : 0, f.Entity.Index, f.Type.HeadAboveGroundMm));
                         break;
                 }
             }
@@ -356,8 +421,26 @@ namespace OpenSkylines.Simulation.Utilities
                     : (UtilityKind.None, -1);
             }
 
-            DrainageResult sr = DrainageSolver.Solve(sewer.Graph);
+            // Storm drains first: what they cannot take of a basin's release goes into a sewer within reach of it,
+            // which takes it only into what its works have left.
             DrainageResult tr = DrainageSolver.Solve(storm.Graph);
+            foreach (FacilityRef f in facilities)
+            {
+                if (!basinRelease.TryGetValue(f.Entity, out BasinRelease release) || release.ToWater)
+                {
+                    continue;
+                }
+
+                long left = release.Flow - tr.InflowServed[release.Storm];
+                int node = left > 0 ? sewer.Attach(f.Data.Position, ServiceReach + f.Type.Size * 0.5f) : -1;
+                if (node >= 0)
+                {
+                    release.Sewer = sewer.Graph.AddRelease(node, left, f.Entity.Index);
+                    basinRelease[f.Entity] = release;
+                }
+            }
+
+            DrainageResult sr = DrainageSolver.Solve(sewer.Graph);
             DrainageResult Result(UtilityKind kind) => kind == UtilityKind.Sewage ? sr : tr;
 
             // ---- buildings
@@ -425,6 +508,23 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
+            // ---- the room left in each street's own drain, for water running onto it from its neighbours
+            for (int i = 0; i < outcome.Streets.Count; i++)
+            {
+                StreetRain street = outcome.Streets[i];
+                if (street.Pipe < 0 || street.ExcessDeciMmPerHour > 0)
+                {
+                    continue;
+                }
+
+                DrainageResult r = Result(street.Kind);
+                if (r.PipeUsable[street.Pipe])
+                {
+                    street.SpareMlPerS = math.max(0, r.PipeCapacity[street.Pipe] - math.abs(r.PipeFlow[street.Pipe]));
+                    outcome.Streets[i] = street;
+                }
+            }
+
             for (int i = 0; i < consumers.Length; i++)
             {
                 (UtilityKind kind, int index) = stormInflow[i];
@@ -434,6 +534,14 @@ namespace OpenSkylines.Simulation.Utilities
                     outcome.StormBackedUp += (kind == UtilityKind.Sewage ? sewer : storm).Graph.Inflows[index].Flow - r.InflowServed[index];
                 }
             }
+
+            // ---- the street in front of each building, for its roof water and the water that gets in from the street
+            outcome.FrontStreet = FrontStreets(consumers, streetPieces);
+
+            // ---- roof water of flooded buildings runs onto the nearest street within reach
+            SpillRoofWater(outcome, consumers, stormInflow, roof, runoff,
+                building => (stormInflow[building].kind == UtilityKind.Sewage ? sewer : storm).Graph.Inflows[stormInflow[building].index].Flow
+                            - Result(stormInflow[building].kind).InflowServed[stormInflow[building].index]);
 
             // ---- facilities
             foreach (FacilityRef f in facilities)
@@ -464,9 +572,23 @@ namespace OpenSkylines.Simulation.Utilities
 
                     if (f.Type.Role == FacilityRole.Basin)
                     {
+                        if (basinRelease.TryGetValue(f.Entity, out BasinRelease release))
+                        {
+                            long viaDrains = release.Storm >= 0 ? tr.InflowServed[release.Storm] : 0;
+                            long viaSewer = release.Sewer >= 0 ? sr.InflowServed[release.Sewer] : 0;
+                            long released = release.ToWater ? release.Flow : viaDrains + viaSewer;
+                            long seep = math.min(BasinSeepMlPerS, release.Flow - released);
+                            st.Released = released + seep;
+                            st.ReleasedTo = release.ToWater ? BasinOutlet.Water
+                                : viaDrains > 0 && viaDrains >= viaSewer ? BasinOutlet.Drains
+                                : viaSewer > 0 ? BasinOutlet.Sewer
+                                : seep > 0 ? BasinOutlet.Ground
+                                : BasinOutlet.None;
+                        }
+
                         long stored = math.clamp(f.Data.StoredLitres, 0, f.Type.StorageLitres);
                         long secondsElapsed = elapsedMs / 1000;
-                        stored += (st.Output - f.Type.DrainMlPerS) * secondsElapsed / 1000;
+                        stored += (st.Output - st.Released) * secondsElapsed / 1000;
                         outcome.Stored[f.Entity] = math.clamp(stored, 0, f.Type.StorageLitres);
                     }
                 }
@@ -530,17 +652,75 @@ namespace OpenSkylines.Simulation.Utilities
 
         /// <summary>
         /// Raises or lowers the water on every street by what the drains could
-        /// not take since the last solve, and lists the streets now wet enough
-        /// to count as flooded (<see cref="StreetFlooding.DampMm"/>) or closed
-        /// to cars.
+        /// not take since the last solve (and the roof water poured on it), lets
+        /// it run between streets meeting at a junction
+        /// (<see cref="StreetFlooding.Flow"/>), works out the water standing in
+        /// the junctions (<see cref="DrainageOutcome.JunctionDepths"/>), and
+        /// lists the streets now wet enough to count as flooded
+        /// (<see cref="StreetFlooding.DampMm"/>) or closed to cars.
         /// </summary>
         static Dictionary<Entity, long> StepStreetWater(DrainageOutcome d, long elapsedMs)
         {
             var depths = new Dictionary<Entity, long>();
             long seconds = elapsedMs / 1000;
-            foreach (StreetRain street in d.Streets)
+            int count = d.Streets.Count;
+            var water = new long[count];
+            var cells = new StreetFlooding.Cell[count];
+            var nodes = new Dictionary<Entity, int>();
+            var nodeEntities = new List<Entity>();
+            var nodeGround = new List<long>();
+            int NodeOf(Entity node, long groundMm)
             {
-                long depth = StreetFlooding.Step(StreetWater.DepthUmOf(street.Segment), street.ExcessDeciMmPerHour, street.Drained, street.GradePermille, seconds);
+                if (!nodes.TryGetValue(node, out int n))
+                {
+                    n = nodeEntities.Count;
+                    nodes[node] = n;
+                    nodeEntities.Add(node);
+                    nodeGround.Add(groundMm);
+                }
+
+                return n;
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                StreetRain street = d.Streets[i];
+                water[i] = StreetFlooding.Step(StreetWater.DepthUmOf(street.Segment), street.ExcessDeciMmPerHour, street.Drained, street.GradePermille, seconds,
+                    street.PouredDeciMmPerHour);
+                cells[i] = new StreetFlooding.Cell
+                {
+                    NodeA = NodeOf(street.Start, street.StartGroundMm),
+                    NodeB = NodeOf(street.End, street.EndGroundMm),
+                    GroundMm = (street.StartGroundMm + street.EndGroundMm) / 2,
+                    AreaM2 = street.AreaM2,
+                };
+            }
+
+            StreetFlooding.Flow(water, cells, nodeEntities.Count, seconds);
+
+            // A street whose drain has room swallows what ran onto it (ml over m² is micrometres).
+            for (int i = 0; i < count; i++)
+            {
+                StreetRain street = d.Streets[i];
+                if (street.SpareMlPerS > 0 && water[i] > 0)
+                {
+                    water[i] = math.max(0, water[i] - street.SpareMlPerS * seconds / street.AreaM2);
+                }
+            }
+
+            long[] junctions = StreetFlooding.JunctionDepthsUm(water, cells, nodeGround.ToArray());
+            for (int n = 0; n < junctions.Length; n++)
+            {
+                if (junctions[n] > 0)
+                {
+                    d.JunctionDepths[nodeEntities[n]] = junctions[n];
+                }
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                StreetRain street = d.Streets[i];
+                long depth = water[i];
                 if (depth <= 0)
                 {
                     continue;
@@ -561,6 +741,115 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             return depths;
+        }
+
+        /// <summary>
+        /// Roof water of flooded buildings: what their drain could not take
+        /// (<paramref name="leftOver"/>), or with no drain what their garden
+        /// could not (above <see cref="RoofRunoffCapacityDeci"/>), runs onto
+        /// the nearest street within <see cref="ServiceReach"/> of their front
+        /// and is poured on it (<see cref="StreetRain.PouredDeciMmPerHour"/>).
+        /// </summary>
+        static void SpillRoofWater(DrainageOutcome d, NativeArray<UtilityConsumer> consumers, (UtilityKind kind, int index)[] stormInflow, long[] roof,
+            int runoff, Func<int, long> leftOver)
+        {
+            if (runoff <= 0 || d.FloodedBuildings == 0 || d.Streets.Count == 0)
+            {
+                return;
+            }
+
+            var spill = new long[d.Streets.Count];
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                if (!d.BuildingFlooded[i])
+                {
+                    continue;
+                }
+
+                long flow = stormInflow[i].index < 0 ? DrainageSolver.Runoff(runoff - RoofRunoffCapacityDeci, roof[i]) : leftOver(i);
+                if (flow <= 0)
+                {
+                    continue;
+                }
+
+                int best = d.FrontStreet[i];
+                if (best >= 0)
+                {
+                    spill[best] += flow;
+                }
+            }
+
+            for (int s = 0; s < spill.Length; s++)
+            {
+                if (spill[s] > 0)
+                {
+                    StreetRain street = d.Streets[s];
+                    street.PouredDeciMmPerHour = StreetFlooding.SpillDeciMmPerHour(spill[s], street.AreaM2);
+                    d.Streets[s] = street;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The street in front of each building: the one with the piece nearest
+        /// its front within <see cref="ServiceReach"/> (the first such piece on a
+        /// tie), as an index into the streets, or -1. Pieces are looked up in a
+        /// grid of cells as wide as the reach, so it stays quick in a big town.
+        /// </summary>
+        static int[] FrontStreets(NativeArray<UtilityConsumer> consumers, List<(float3 a, float3 b, int street)> pieces)
+        {
+            var front = new int[consumers.Length];
+            var grid = new Dictionary<long, List<int>>();
+            static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
+            static int Cell(float v) => (int)math.floor(v / ServiceReach);
+            for (int p = 0; p < pieces.Count; p++)
+            {
+                (float3 a, float3 b, int _) = pieces[p];
+                for (int x = Cell(math.min(a.x, b.x)); x <= Cell(math.max(a.x, b.x)); x++)
+                {
+                    for (int z = Cell(math.min(a.z, b.z)); z <= Cell(math.max(a.z, b.z)); z++)
+                    {
+                        if (!grid.TryGetValue(Key(x, z), out List<int> list))
+                        {
+                            grid[Key(x, z)] = list = new List<int>();
+                        }
+
+                        list.Add(p);
+                    }
+                }
+            }
+
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                float3 at = consumers[i].ServicePoint;
+                int cx = Cell(at.x), cz = Cell(at.z);
+                int best = -1;
+                float bestDistance = ServiceReach;
+                for (int x = cx - 1; x <= cx + 1; x++)
+                {
+                    for (int z = cz - 1; z <= cz + 1; z++)
+                    {
+                        if (!grid.TryGetValue(Key(x, z), out List<int> list))
+                        {
+                            continue;
+                        }
+
+                        foreach (int p in list)
+                        {
+                            float distance = UtilityEditor.DistanceToSegmentXZ(at, pieces[p].a, pieces[p].b, out float _);
+                            if (distance < bestDistance || (distance == bestDistance && best >= 0 && p < best))
+                            {
+                                bestDistance = distance;
+                                best = p;
+                            }
+                        }
+                    }
+                }
+
+                front[i] = best < 0 ? -1 : pieces[best].street;
+            }
+
+            return front;
         }
 
         /// <summary>

@@ -22,7 +22,7 @@ namespace OpenSkylines.Core.Underground
         /// <summary>Digging plus equipment, cents.</summary>
         public long CostCents;
 
-        /// <summary>Days of works: digging, then a quarter of that again (at least 60 days) for the fit-out.</summary>
+        /// <summary>Days of works: digging, then a quarter of that again (at least 60 days) for the fit-out (<see cref="TunnelConstruction"/>).</summary>
         public int Days;
 
         /// <summary>Why it cannot be built, in English (translated when shown), or null.</summary>
@@ -102,7 +102,7 @@ namespace OpenSkylines.Core.Underground
 
             DigEstimate e = design.Dig.Estimate(design.Method.Value);
             design.CostCents = e.CostCents + design.Equipment.CostCents;
-            design.Days = e.Days + Math.Max(60, e.Days / 4);
+            design.Days = TunnelConstruction.TotalDays(e.Days);
             design.Problem = !e.Feasible ? e.Reason : design.Equipment.Problem;
             return design;
         }

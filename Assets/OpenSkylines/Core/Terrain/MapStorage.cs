@@ -33,8 +33,12 @@ namespace OpenSkylines.Core.Terrain
             public string Attribution;
         }
 
-        /// <summary>Writes every tile of every level of a category layer from its source.</summary>
-        public static void WriteCategoryLayer(string folder, CategoryLayer layer, string attribution = null)
+        /// <summary>
+        /// Writes every tile of every level of a category layer from its source.
+        /// With <paramref name="skipEmpty"/>, tiles that are all 0 are left out
+        /// (a missing tile file reads as 0).
+        /// </summary>
+        public static void WriteCategoryLayer(string folder, CategoryLayer layer, string attribution = null, bool skipEmpty = false)
         {
             string root = Path.Combine(folder, LayersFolder, layer.Name);
             Directory.CreateDirectory(root);
@@ -49,6 +53,7 @@ namespace OpenSkylines.Core.Terrain
                     for (int tx = 0; tx < layer.TilesX(level); tx++)
                     {
                         byte[] cells = layer.GetTile(level, tx, tz);
+                        if (skipEmpty && Array.TrueForAll(cells, c => c == 0)) continue;
                         using FileStream stream = File.Create(Path.Combine(levelFolder, $"{tx}_{tz}.bin"));
                         using var deflate = new DeflateStream(stream, System.IO.Compression.CompressionLevel.Optimal);
                         deflate.Write(cells, 0, cells.Length);
@@ -378,6 +383,176 @@ namespace OpenSkylines.Core.Terrain
             }
         }
 
+        /// <summary>
+        /// Writes a map as it stands now (in the scenario editor, or any game)
+        /// to a new, empty map folder that new games can start on: layer 1 is
+        /// folded into layer 0, so the terraforming is part of the new map's
+        /// original ground, and the category layers keep their changes (the
+        /// land-use plan, zoning, geology, the territory). Districts stay with
+        /// the city: their names are not part of a map. The other files of the
+        /// folder it was opened from (water, buildings, census, climate,
+        /// territory names) come along unchanged. The detail layer (finer than
+        /// the map's cells) has no place in a map and stays with the city.
+        /// Returns the new <c>map.json</c> text.
+        /// </summary>
+        public static string WriteEdited(string folder, TerrainMap map, string name, string sourceFolder, Action<float> progress = null)
+        {
+            if (Directory.Exists(folder) && Directory.GetFileSystemEntries(folder).Length > 0)
+            {
+                throw new IOException($"{folder} is not empty.");
+            }
+
+            Directory.CreateDirectory(folder);
+            MapFile original = null;
+            if (sourceFolder != null && File.Exists(Path.Combine(sourceFolder, MapFileName)))
+            {
+                original = JsonUtility.FromJson<MapFile>(File.ReadAllText(Path.Combine(sourceFolder, MapFileName)));
+            }
+
+            bool terraformed = map.DeltaTileCount > 0;
+            var file = new MapFile
+            {
+                Name = name, Definition = map.Definition, Attribution = original?.Attribution,
+                TimeZone = map.TimeZoneId, Climate = map.ClimateName,
+                Territory = map.Territory.Kind == Territory.TerritoryKind.Default ? DefaultTerritory : null,
+            };
+
+            if (terraformed)
+            {
+                // Water stays as it was: copied below for maps that keep it in files, the sea level for the others.
+                WriteTiles(folder, name, map.Definition, new EditedHeightSource(map), original?.Attribution, progress);
+                file.Source = "tiles";
+            }
+            else
+            {
+                switch (map.Source)
+                {
+                    case ProceduralHeightSource procedural:
+                        file.Source = "procedural";
+                        file.Procedural = procedural.Settings;
+                        break;
+                    case FlatHeightSource flat:
+                        file.Source = "flat";
+                        file.FlatHeight = flat.Height;
+                        break;
+                    case TileFileHeightSource _ when sourceFolder != null:
+                        file.Source = "tiles"; // layer 0 is copied below
+                        break;
+                    default:
+                        throw new InvalidDataException($"The map '{name}' cannot be written: its ground has no folder or generator.");
+                }
+            }
+
+            // Layers with changes are written whole; geology too after terraforming,
+            // since an invented map's geology follows layer 0, which has just changed.
+            var layers = new List<CategoryLayer>();
+            foreach (CategoryLayer layer in map.AllLayers)
+            {
+                if (layer.Name == Districts.DistrictSet.LayerName) continue;
+                if (layer.OverrideTileCount > 0 || (terraformed && layer.Name == GeologyLayer.LayerName)) layers.Add(layer);
+            }
+
+            if (sourceFolder != null && Directory.Exists(sourceFolder))
+            {
+                var skip = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { MapFileName };
+                if (terraformed) skip.Add("layer0");
+                foreach (CategoryLayer layer in layers) skip.Add(LayersFolder + "/" + layer.Name);
+                CopyFolder(sourceFolder, folder, skip);
+            }
+
+            foreach (CategoryLayer layer in layers)
+            {
+                string attribution = null;
+                string layerJson = sourceFolder != null ? Path.Combine(sourceFolder, LayersFolder, layer.Name, "layer.json") : null;
+                if (layerJson != null && File.Exists(layerJson))
+                {
+                    attribution = JsonUtility.FromJson<LayerFile>(File.ReadAllText(layerJson))?.Attribution;
+                }
+
+                using var edited = new CategoryLayer(layer.Name, map.Definition, layer.CellFactor, new EditedCategorySource(layer));
+                WriteCategoryLayer(folder, edited, attribution, skipEmpty: true);
+            }
+
+            string json = JsonUtility.ToJson(file, prettyPrint: true);
+            File.WriteAllText(Path.Combine(folder, MapFileName), json);
+            return json;
+        }
+
+        /// <summary>Copies a folder's files, leaving out the paths (relative, with '/') in <paramref name="skip"/> and what is under them.</summary>
+        static void CopyFolder(string from, string to, HashSet<string> skip)
+        {
+            string root = Path.GetFullPath(from).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            foreach (string path in Directory.GetFiles(from, "*", SearchOption.AllDirectories))
+            {
+                string relative = Path.GetFullPath(path).Substring(root.Length).Replace('\\', '/');
+                bool skipped = false;
+                foreach (string s in skip)
+                {
+                    if (relative.Equals(s, StringComparison.OrdinalIgnoreCase) || relative.StartsWith(s + "/", StringComparison.OrdinalIgnoreCase))
+                    {
+                        skipped = true;
+                        break;
+                    }
+                }
+
+                if (skipped) continue;
+                string target = Path.Combine(to, relative.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                File.Copy(path, target, overwrite: true);
+            }
+        }
+
+        /// <summary>Layer 0 + layer 1 of an open map, as a layer 0 source: what <see cref="WriteEdited"/> bakes.</summary>
+        sealed class EditedHeightSource : IHeightSource
+        {
+            readonly TerrainMap m_Map;
+
+            public EditedHeightSource(TerrainMap map) => m_Map = map;
+
+            public void FillTile(in MapDefinition definition, TileKey key, float[] heights)
+            {
+                HeightTile tile = m_Map.GetBaseTile(key.Level, key.X, key.Z);
+                Array.Copy(tile.Heights, heights, heights.Length);
+                int level = key.Level;
+                for (int j = 0; j < HeightTile.Size; j++)
+                {
+                    int sj = (key.Z << HeightTile.Shift) + j;
+                    for (int i = 0; i < HeightTile.Size; i++)
+                    {
+                        int si = (key.X << HeightTile.Shift) + i;
+                        heights[(j << HeightTile.Shift) + i] += m_Map.Delta(si << level, sj << level);
+                    }
+                }
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
+        /// <summary>A category layer's current values (originals with changes), as a source: what <see cref="WriteEdited"/> writes.</summary>
+        sealed class EditedCategorySource : ICategorySource
+        {
+            readonly CategoryLayer m_Layer;
+
+            public EditedCategorySource(CategoryLayer layer) => m_Layer = layer;
+
+            public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
+            {
+                for (int j = 0; j < CategoryLayer.Size; j++)
+                {
+                    for (int i = 0; i < CategoryLayer.Size; i++)
+                    {
+                        cells[(j << HeightTile.Shift) + i] = m_Layer.Get(key.Level, (key.X << HeightTile.Shift) + i, (key.Z << HeightTile.Shift) + j);
+                    }
+                }
+            }
+
+            public void Dispose()
+            {
+            }
+        }
+
         /// <summary>Opens a map folder.</summary>
         public static TerrainMap Load(string folder, out string name) =>
             FromDescription(File.ReadAllText(Path.Combine(folder, MapFileName)), folder, out name);
@@ -590,6 +765,26 @@ namespace OpenSkylines.Core.Terrain
                 map.SetDeltaTile(key, values);
             }
 
+            map.CommitDeltas(new float4(map.Definition.Min, map.Definition.Max));
+        }
+
+        // ------------------------------------------------------------------ detail layer
+
+        /// <summary>Writes the detail layer (issue #127; only its tiles, see <see cref="TerrainDetail.Write"/>) into a save game stream.</summary>
+        public static void WriteDetail(TerrainMap map, BinaryWriter writer) => map.Detail.Write(writer);
+
+        /// <summary>Replaces the map's detail layer with the one in a save game stream.</summary>
+        public static void ReadDetail(TerrainMap map, BinaryReader reader)
+        {
+            map.Detail.Read(reader);
+            map.CommitDeltas(new float4(map.Definition.Min, map.Definition.Max));
+        }
+
+        /// <summary>Takes the detail layer away (a save from before it).</summary>
+        public static void ClearDetail(TerrainMap map)
+        {
+            if (map.DetailTileCount == 0) return;
+            map.Detail.Clear();
             map.CommitDeltas(new float4(map.Definition.Min, map.Definition.Max));
         }
     }

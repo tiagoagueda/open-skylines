@@ -105,6 +105,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                         SpeedLimit = seg.Section.SpeedLimit,
                         HeavySpeedLimit = spec.Type.IsTrack() ? 0f : heavyLimit,
                         CurveSpeed = spec.Type.IsTrack() ? float.PositiveInfinity : curveSpeed,
+                        Tunnel = seg.Tunnel,
                         FromJunction = backward ? seg.End : seg.Start,
                         ToJunction = backward ? seg.Start : seg.End,
                         PocketParent = -1,

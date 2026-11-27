@@ -1099,6 +1099,7 @@ namespace OpenSkylines.Scripting
             rules.OneWaySpeedLimitKmh = Kmh(K("one_way_speed_limit"), rules.OneWaySpeedLimitKmh);
             rules.TwoWaySpeedLimitKmh = Kmh(K("two_way_speed_limit"), rules.TwoWaySpeedLimitKmh);
             rules.NoLaneChanges = t.Bool(K("no_lane_changes"), rules.NoLaneChanges);
+            rules.HeadwayBp = (int)t.Fixed(K("headway"), 10_000, rules.HeadwayBp, 10_000, 30_000);
 
             foreach (var (key, _) in t.Entries())
             {

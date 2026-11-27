@@ -72,6 +72,12 @@ namespace OpenSkylines.Core.Utilities
         Basin,
         /// <summary>A television transmitter or mobile phone mast: serves what is in its range over the air (see <see cref="Telecom"/>).</summary>
         Transmitter,
+        /// <summary>
+        /// Drinking water treatment works: raw water from intakes comes in at
+        /// its inlet, treated water leaves its outlet, pumped into the network
+        /// at its head, up to its capacity (see <see cref="UtilityGraph.AddTreatment"/>).
+        /// </summary>
+        WaterTreatment,
     }
 
     /// <summary>How a producer's output varies.</summary>
@@ -82,6 +88,8 @@ namespace OpenSkylines.Core.Utilities
         Solar,
         /// <summary>Follows the river's seasonal flow.</summary>
         RiverFlow,
+        /// <summary>A lake's level: it stores the winter's water, so it swings far less than a river (see <see cref="UtilityCatalog.SeasonalPermille"/>).</summary>
+        LakeLevel,
     }
 
     /// <summary>Where a facility may stand.</summary>
@@ -94,6 +102,10 @@ namespace OpenSkylines.Core.Utilities
         Sea,
         /// <summary>Within reach of a river, lake or the sea (treated effluent and outfalls).</summary>
         AnyWater,
+        /// <summary>Within reach of a river (fresh water on a river's course).</summary>
+        River,
+        /// <summary>Within reach of a lake or reservoir (fresh, still water away from any river's course).</summary>
+        Lake,
     }
 
     /// <summary>A kind of power line, cable or water pipe the player can lay.</summary>
@@ -125,6 +137,9 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Whether buildings may connect straight to it (not to trunk mains, interceptors or culverts).</summary>
         public bool ServiceConnections = true;
+
+        /// <summary>Sewage: a rising main, a pressure pipe fed by a lift station, rather than a gravity sewer.</summary>
+        public bool RisingMain;
 
         /// <summary>Telecom: the technology it needs; it can be built only while that is in service (see <see cref="TelecomEras"/>). None for any year.</summary>
         public TelecomTechnology Technology;
@@ -163,6 +178,13 @@ namespace OpenSkylines.Core.Utilities
         public long PowerWatts;
 
         public SiteRequirement Site;
+
+        /// <summary>
+        /// Water producers: gives raw water, not fit to drink. It must pass
+        /// through a <see cref="FacilityRole.WaterTreatment"/> works first;
+        /// buildings on pipes it reaches without one get none (see <see cref="WaterService.Untreated"/>).
+        /// </summary>
+        public bool RawWater;
 
         /// <summary>Wells: depth of the borehole, metres. Their output follows the groundwater (see <see cref="GroundwaterField"/>).</summary>
         public int WellDepthM;
@@ -217,6 +239,9 @@ namespace OpenSkylines.Core.Utilities
         public static readonly ushort[] SewerSizes = { 200, 300, 400, 600, 800, 1000 };
         public static readonly ushort[] StormSizes = { 300, 400, 600, 800, 1000, 1500 };
 
+        /// <summary>Sizes of sewage rising mains, millimetres.</summary>
+        public static readonly ushort[] RisingMainSizes = { 150, 250, 400 };
+
         public static readonly IReadOnlyList<LineType> Lines;
         public static readonly IReadOnlyList<FacilityType> Facilities;
 
@@ -245,6 +270,11 @@ namespace OpenSkylines.Core.Utilities
             foreach (ushort mm in SewerSizes)
             {
                 lines.Add(Gravity(UtilityKind.Sewage, mm, mm <= 600 ? UtilityLayer.SewageCollection : UtilityLayer.SewageTreatment, mm <= 300));
+            }
+
+            foreach (ushort mm in RisingMainSizes)
+            {
+                lines.Add(RisingMain(mm));
             }
 
             foreach (ushort mm in StormSizes)
@@ -304,6 +334,14 @@ namespace OpenSkylines.Core.Utilities
                 new FacilityType { Id = "water.river_works", Name = Translations.Mark("River intake and treatment works, 200 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 200_000, Output = OutputProfile.RiverFlow, HeadAboveGroundMm = 60_000, WhPerM3 = 500,
                     Site = SiteRequirement.FreshWater, Size = 120, CostCents = 2_500_000_000 },
+                new FacilityType { Id = "water.river_intake", Name = Translations.Mark("River intake, raw water, 300 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                    Role = FacilityRole.Producer, Capacity = 300_000, Output = OutputProfile.RiverFlow, HeadAboveGroundMm = 30_000, WhPerM3 = 120, RawWater = true,
+                    Site = SiteRequirement.River, Size = 30, CostCents = 400_000_000 },
+                new FacilityType { Id = "water.lake_intake", Name = Translations.Mark("Lake intake tower, raw water, 200 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                    Role = FacilityRole.Producer, Capacity = 200_000, Output = OutputProfile.LakeLevel, HeadAboveGroundMm = 30_000, WhPerM3 = 150, RawWater = true,
+                    Site = SiteRequirement.Lake, Size = 20, CostCents = 350_000_000 },
+                new FacilityType { Id = "water.treatment_works", Name = Translations.Mark("Water treatment works, 300 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                    Role = FacilityRole.WaterTreatment, Capacity = 300_000, HeadAboveGroundMm = 60_000, WhPerM3 = 400, Size = 130, CostCents = 2_200_000_000 },
                 new FacilityType { Id = "water.well", Name = Translations.Mark("Borehole well, 15 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 15_000, HeadAboveGroundMm = 50_000, WhPerM3 = 600, WellDepthM = 80, Size = 10, CostCents = 30_000_000 },
                 new FacilityType { Id = "water.wellfield", Name = Translations.Mark("Well field, 4 boreholes, 60 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
@@ -434,6 +472,25 @@ namespace OpenSkylines.Core.Utilities
         };
 
         /// <summary>
+        /// A sewage rising main: polyethylene or ductile iron under pressure, laid
+        /// shallow like a water main, sized for the design velocity (about 26 L/s
+        /// at 150 mm, 190 L/s at 400 mm). Nothing connects to it on the way.
+        /// </summary>
+        static LineType RisingMain(ushort mm) => new LineType
+        {
+            Id = $"sewage.rising_{mm}",
+            Name = Translations.Mark("Rising main, {0} mm"),
+            NameArgument = mm,
+            Kind = UtilityKind.Sewage,
+            Layer = UtilityLayer.SewageCollection,
+            Rating = mm,
+            Capacity = PipeCapacityMlPerS(mm),
+            CostCentsPerKm = 6_000_000 + mm * 120_000L,   // about €240k/km at 150 mm, €540k/km at 400 mm
+            ServiceConnections = false,
+            RisingMain = true,
+        };
+
+        /// <summary>
         /// What a round gravity pipe carries flowing full on a 1 % fall, millilitres
         /// per second (Manning: Q = A R^⅔ √S / n, R = D/4). Computed once, then integer.
         /// </summary>
@@ -473,13 +530,26 @@ namespace OpenSkylines.Core.Utilities
         public static LineType Line(string id) => Lines.FirstOrDefault(l => l.Id == id);
         public static FacilityType Facility(string id) => Facilities.FirstOrDefault(f => f.Id == id);
 
+        /// <summary>
+        /// Share of its capacity a water source may take now, thousandths, from
+        /// the rivers' flow (<see cref="StandInClimate.RiverFlowPermille"/>):
+        /// river abstraction licences shrink in the dry season; a lake stores
+        /// the winter's water and drops far less; anything else is constant.
+        /// </summary>
+        public static int SeasonalPermille(OutputProfile output, int riverPermille) => output switch
+        {
+            OutputProfile.RiverFlow => Math.Min(1000, Math.Max(0, riverPermille) * 2),
+            OutputProfile.LakeLevel => Math.Min(1000, 700 + Math.Max(0, riverPermille) * 3 / 10),
+            _ => 1000,
+        };
+
         /// <summary>The smallest line of a kind and rating, for road modules that only give a rating.</summary>
         public static LineType ForModule(UtilityKind kind, ushort rating)
         {
             LineType best = null;
             foreach (LineType l in Lines)
             {
-                if (l.Kind != kind || l.Overhead)
+                if (l.Kind != kind || l.Overhead || l.RisingMain)
                 {
                     continue;
                 }

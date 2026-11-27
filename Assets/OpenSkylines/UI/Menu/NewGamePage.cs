@@ -84,7 +84,7 @@ namespace OpenSkylines.UI
             Root.Add(Ui.Text(editor ? "Scenario editor" : "New game", "os-h2"));
             if (editor)
             {
-                Root.Add(Ui.Text("Pick a map to make a new scenario on, or choose Scenario to start from an installed one's rules, date and money. The city opens in the editor, where terraforming and building are free. Saving writes a save game, not a scenario package.", "os-note"));
+                Root.Add(Ui.Text("Pick a map to make a new scenario on, or choose Scenario to start from an installed one's rules, date and money. The city opens in the editor, where terraforming and building are free. Saving writes a save game; the pause menu's Export scenario writes a package with the map and the city.", "os-note"));
             }
 
             var columns = Ui.Box("os-columns");
@@ -449,7 +449,7 @@ namespace OpenSkylines.UI
             var cheats = Ui.Box("os-col");
             side.Add(cheats);
             cheats.Add(Ui.Text("CHEATS", "os-h3"));
-            foreach (Cheats cheat in new[] { Cheats.UnlimitedMoney, Cheats.UnlimitedResources, Cheats.TakeMunicipalityWithoutElection, Cheats.InstantConstruction, Cheats.GodModeDisasters, Cheats.GodModeGovernment })
+            foreach (Cheats cheat in new[] { Cheats.UnlimitedMoney, Cheats.UnlimitedResources, Cheats.TakeMunicipalityWithoutElection, Cheats.InstantConstruction, Cheats.GodModeDisasters, Cheats.GodModeGovernment, Cheats.AnyEraAssets })
             {
                 Cheats c = cheat;
                 var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c) };
@@ -625,6 +625,11 @@ namespace OpenSkylines.UI
                 }
 
                 facts.Add(Fact(IconKind.Politics, s.RulesetId));
+                if (s.HasMap)
+                {
+                    facts.Add(Fact(s.HasCity ? IconKind.Building : IconKind.Mountain,
+                        s.HasCity ? Translations.T("Own map and city") : Translations.T("Own map")));
+                }
                 card.Add(facts);
 
                 var objectives = Ui.Box("os-col");
@@ -753,6 +758,14 @@ namespace OpenSkylines.UI
             setup.EnabledMods = m_Settings.LastSetup.EnabledMods ?? new string[0];
             // The import option is shown on the real-place tab only.
             if (m_Source != Source.RealPlace) setup.ImportExistingCity = false;
+
+            if (setup.Mode == GameMode.Scenario && SelectedScenario.HasMap)
+            {
+                // The scenario brings its map (and maybe its city): GameFlow opens it, the tabs' choice is not used.
+                setup.ImportExistingCity = false;
+                Launch(setup, null, null);
+                return;
+            }
 
             try
             {

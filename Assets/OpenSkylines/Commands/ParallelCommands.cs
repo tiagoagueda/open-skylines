@@ -168,7 +168,7 @@ namespace OpenSkylines.Commands
                                 return;
                             }
 
-                            utilityEstimate += (long)(type.CostCentsPerKm * (double)math.distance(a.xz, b.xz) / 1000.0);
+                            utilityEstimate += UtilityEditor.LineCostCents(type, a, b);
                         }
 
                         string broke = PlaceUtilityFacilityCommand.CannotAfford(em, type.Layer, utilityEstimate, Editor);
@@ -244,7 +244,8 @@ namespace OpenSkylines.Commands
                     long cents = 0;
                     foreach (Entity segment in created)
                     {
-                        cents += RoadCosts.Build(section, em.GetComponentData<RoadSegment>(segment).Length).Total;
+                        RoadSegment built = em.GetComponentData<RoadSegment>(segment);
+                        cents += UtilityEditor.RoadBuildCost(section, built.Curve, built.Length).Total;
                     }
 
                     RoadCharges.Pay(owner, cents, section);

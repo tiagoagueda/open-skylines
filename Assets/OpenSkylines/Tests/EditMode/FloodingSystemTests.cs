@@ -177,6 +177,7 @@ namespace OpenSkylines.Tests
             UtilityStatus.Clear();
             GroundwaterSession.Override(new FlatGround());
             SanitationSession.Reset();
+            FloodDamageSession.Reset();
             CityMarkets.Reset();
         }
 
@@ -187,6 +188,7 @@ namespace OpenSkylines.Tests
             GroundwaterSession.Override(null);
             GroundwaterSession.Reset();
             SanitationSession.Reset();
+            FloodDamageSession.Reset();
             CityMarkets.Reset();
             UtilityStatus.Clear();
         }
@@ -551,6 +553,58 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void JunctionsFloodWithTheirStreetsAndCloseTheTurnsThroughThem()
+        {
+            var lanes = m_World.CreateSystemManaged<LaneNetworkSystem>();
+            var traffic = m_World.CreateSystemManaged<TrafficSystem>();
+            Town();
+            Entity centre = RoadNetworkEditor.FindNode(Em, float3.zero, 2f);
+            Assume.That(centre, Is.Not.EqualTo(Entity.Null));
+            lanes.Update();
+            traffic.Update();
+            TrafficSim sim = traffic.Sim;
+            Assert.That(sim.Network.WetJunctions, Is.Zero);
+
+            Hours(5, Cloudburst);
+            traffic.Update();
+            Assert.That(StreetWater.JunctionDepthMmOf(centre), Is.GreaterThanOrEqualTo(StreetFlooding.WadeLimitMm(Wader.Car)),
+                "on flat ground the crossing is as deep as its streets");
+            Assert.That(sim.Network.WetJunctions, Is.GreaterThan(0));
+
+            int closedTurns = 0;
+            foreach (Turn turn in sim.Network.Turns)
+            {
+                if (!turn.IsWalking && sim.Network.IsFloodedFor(sim.Network.Lanes.Count + turn.Id, TravelMode.Car))
+                {
+                    closedTurns++;
+                }
+            }
+
+            Assert.That(closedTurns, Is.GreaterThan(0), "cars cannot turn through a flooded junction");
+
+            Hours(72, Dry);
+            traffic.Update();
+            Assert.That(StreetWater.JunctionDepthMmOf(centre), Is.LessThan(StreetFlooding.DampMm));
+        }
+
+        [Test]
+        public void RoofWaterOfAFloodedBuildingRunsOntoItsStreet()
+        {
+            Town();
+            Flats(new float2(50f, 20f));
+            Flats(new float2(30f, 20f));
+            Flats(new float2(70f, 20f));
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Hours(1, Cloudburst);
+            Assert.That(UtilityStatus.FloodedBuildings, Is.EqualTo(3), "no drains: the rain gets in");
+
+            // The town is symmetric but for the flats along the street at x = 50.
+            long withRoofs = StreetWater.DepthUmOf(StreetAt(new float3(50, 0, 0)));
+            long without = StreetWater.DepthUmOf(StreetAt(new float3(-50, 0, 0)));
+            Assert.That(withRoofs, Is.GreaterThan(without));
+        }
+
+        [Test]
         public void HomesWithSewageWithNowhereToGoAreUnhappierAndWorthLess()
         {
             Town();
@@ -583,8 +637,10 @@ namespace OpenSkylines.Tests
             Hours(3, Cloudburst);
             Entity street = StreetAt(new float3(50, 0, 0));
             long depth = StreetWater.DepthUmOf(street);
+            int junction = StreetWater.JunctionDepthMmOf(RoadNetworkEditor.FindNode(Em, float3.zero, 2f));
             int level = SanitationSession.Field.Level(50, 0, Nuisance.Flooding);
             Assert.That(depth, Is.GreaterThan(0));
+            Assert.That(junction, Is.GreaterThan(0));
             Assert.That(level, Is.GreaterThan(0));
 
             var warnings = new List<string>();
@@ -600,7 +656,43 @@ namespace OpenSkylines.Tests
             Assert.That(warnings, Is.Empty);
             Entity loadedStreet = RoadNetworkEditor.FindSegment(loaded.EntityManager, new float3(50, 0, 0), 2f, out _);
             Assert.That(StreetWater.DepthUmOf(loadedStreet), Is.EqualTo(depth));
+            Assert.That(StreetWater.JunctionDepthMmOf(RoadNetworkEditor.FindNode(loaded.EntityManager, float3.zero, 2f)), Is.EqualTo(junction));
             Assert.That(SanitationSession.Field.Level(50, 0, Nuisance.Flooding), Is.EqualTo(level));
+        }
+
+        [Test]
+        public void AFloodDamagesTheHomesAndStreetsItGetsIntoAndRepairsRunOnAfterIt()
+        {
+            Town();
+            Entity flats = Flats(new float2(50f, 20f));
+            m_World.GetOrCreateSystemManaged<BuildingConsumerSystem>().Update();
+            Entity street = StreetAt(new float3(50, 0, 0));
+            Hours(5, Cloudburst);
+            Assume.That(StreetWater.DepthMmOf(street), Is.GreaterThan(FloodDamage.DoorstepMm), "the street floods over the doorsteps");
+
+            Assert.That(FloodDamageSession.TryGetBuilding(flats, out FloodDamageRecord home), Is.True, "the water got in");
+            Assert.That(home.ChargedCents, Is.GreaterThan(0));
+            Assert.That(home.Wet, Is.True);
+            Assert.That(FloodDamageSession.Roads.ContainsKey(street), Is.True);
+            Assert.That(FloodDamageSession.Active, Is.True);
+            FloodLosses flood = FloodDamageSession.Event;
+            Assert.That(flood.Buildings, Is.EqualTo(1));
+            Assert.That(flood.Streets, Is.GreaterThan(0));
+            Assert.That(flood.CityCents, Is.GreaterThan(0), "the city repairs its streets");
+            Assert.That(flood.UnpaidCents, Is.EqualTo(home.ChargedCents), "nobody lives in the flats yet");
+
+            // However long it rains, the flats are charged once, for the deepest water that got in (12 m by 10 m).
+            Hours(1, Cloudburst);
+            Assert.That(FloodDamageSession.TryGetBuilding(flats, out home), Is.True);
+            Assert.That(home.ChargedCents, Is.EqualTo(FloodDamage.CostCents(DamageUse.Homes, 120, home.ChargedDepthMm)));
+
+            // Three dry days: the water is gone, the repairs go on.
+            Hours(72, Dry);
+            Assert.That(FloodDamageSession.Active, Is.False, "the flood is over");
+            Assert.That(FloodDamageSession.TryGetBuilding(flats, out home), Is.True);
+            Assert.That(home.Wet, Is.False);
+            Assert.That(FloodDamageSession.RepairPermille(flats, UtilityStatus.SolvedAtMs), Is.GreaterThan(0));
+            Assert.That(FloodDamageSession.Total.TotalCents, Is.EqualTo(FloodDamageSession.Event.TotalCents));
         }
     }
 }

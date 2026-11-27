@@ -55,6 +55,14 @@ namespace OpenSkylines.Simulation.Zoning
                 }
             }
 
+            // Shop units in underground malls compete on the same weighed distance; ties go to the lower site id.
+            if (Underground.UndergroundMallEditor.TryFindUnit(m_EntityManager, landUse, pollutionClass, minFloorAreaM2, near, out FirmSite unit, out long unitDistance) &&
+                (bestIndex < 0 || unitDistance < best || (unitDistance == best && unit.Id < slots[bestIndex].Id)))
+            {
+                site = unit;
+                return true;
+            }
+
             if (bestIndex < 0) return false;
             site = View(buildings[bestIndex], slots[bestIndex]);
             return true;
@@ -63,7 +71,7 @@ namespace OpenSkylines.Simulation.Zoning
         public bool TryGetSite(int siteId, out FirmSite site)
         {
             site = default;
-            if (!Find(siteId, out Entity e)) return false;
+            if (!Find(siteId, out Entity e)) return Underground.UndergroundMallEditor.TryGetUnit(m_EntityManager, siteId, out site);
             site = View(m_EntityManager.GetComponentData<Building>(e), m_EntityManager.GetComponentData<FirmSiteSlot>(e));
             return true;
         }
@@ -74,7 +82,12 @@ namespace OpenSkylines.Simulation.Zoning
 
         void SetFirm(int siteId, int firmId)
         {
-            if (!Find(siteId, out Entity e)) return;
+            if (!Find(siteId, out Entity e))
+            {
+                Underground.UndergroundMallEditor.SetUnitFirm(m_EntityManager, siteId, firmId);
+                return;
+            }
+
             FirmSiteSlot slot = m_EntityManager.GetComponentData<FirmSiteSlot>(e);
             slot.FirmId = firmId;
             m_EntityManager.SetComponentData(e, slot);

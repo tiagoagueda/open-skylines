@@ -64,5 +64,35 @@ namespace OpenSkylines.Tests
             Assert.That(backAfter, Is.GreaterThanOrEqualTo(backBefore - SlopedSite.MaxCut - 0.01f));
             Assert.That(SlopedSite.EarthworksDays(pad.Volume), Is.GreaterThan(0));
         }
+
+        [Test]
+        public void APadIsGradedInTheDetailLayerWithSharpBatters()
+        {
+            TerrainMap map = RampMap();
+            var plot = new Rect2(new float2(0f, 40f), new float2(0f, -1f), new float2(16f, 24f));
+            var footprint = new Rect2(new float2(0f, 36f), new float2(0f, -1f), new float2(10f, 12f));
+            float level = SlopedSite.GroundLevel(BuildingPlacement.Survey(map, footprint));
+
+            TerraformResult pad = Terraformer.GradePad(map, plot, footprint, level, TerraformContext.Game);
+            Assert.That(pad.Applied, Is.True);
+            Assert.That(map.DetailTileCount, Is.GreaterThan(0), "issue #129: the pad is in the detail layer");
+            Assert.That(map.Detail.SpacingAt(0f, 36f), Is.EqualTo(Terraformer.GradingDetailSpacing));
+            Assert.That(pad.Cut, Is.GreaterThan(0.0), "the hill behind is cut");
+            Assert.That(pad.Fill, Is.GreaterThan(0.0), "the front is filled");
+            Assert.That(pad.Cut + pad.Fill, Is.EqualTo(pad.Volume).Within(1e-6));
+
+            // Every 2 m sample is where the pad's profile puts it: level under the footprint, battered beyond.
+            foreach (float2 p in new[] { new float2(0f, 36f), new float2(8f, 30f), new float2(12f, 36f), new float2(14f, 46f), new float2(-12f, 50f) })
+            {
+                float2 local = p - footprint.Centre;
+                float outside = math.length(math.max(math.abs(local) - footprint.HalfSize, 0f));
+                float expected = SlopedSite.PadHeight(map.BaseHeightAt(p), level, outside, true);
+                Assert.That(map.HeightAt(p), Is.EqualTo(expected).Within(1e-3f), $"at {p}");
+            }
+
+            // Next to the plot, where layer 1's change under the cells would show through, the ground is pinned.
+            Assert.That(map.HeightAt(new float2(20f, 36f)), Is.EqualTo(map.BaseHeightAt(new float2(20f, 36f))).Within(1e-3f));
+            Assert.That(map.HeightAt(new float2(-18f, 44f)), Is.EqualTo(map.BaseHeightAt(new float2(-18f, 44f))).Within(1e-3f));
+        }
     }
 }

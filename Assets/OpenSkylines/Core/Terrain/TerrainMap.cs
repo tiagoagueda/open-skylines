@@ -5,6 +5,7 @@ using Unity.Mathematics;
 using PlanInfo = OpenSkylines.Core.Terrain.Layers.LandUsePlan;
 using ZoningInfo = OpenSkylines.Core.Zoning.ZoningMap;
 using GeologyGen = OpenSkylines.Core.Geology.GeologyGenerator;
+using GeologyOverrides = OpenSkylines.Core.Geology.GeologyOverrides;
 using DistrictInfo = OpenSkylines.Core.Districts.DistrictSet;
 using TerritoryInfo = OpenSkylines.Core.Territory.TerritorySet;
 
@@ -19,7 +20,10 @@ namespace OpenSkylines.Core.Terrain
     /// - Layer 1, the terraforming delta added on top. Sparse: only tiles someone
     ///   has edited exist. Saved with the game.
     ///
-    /// The ground anywhere is layer 0 + layer 1. Main thread only.
+    /// Over them, the detail layer (<see cref="Detail"/>, issue #127) adds
+    /// finer residuals (4, 2 or 1 m) only where something was built finer
+    /// than the map's cells. The ground anywhere is layer 0 + layer 1 + detail
+    /// (<see cref="HeightAt"/>). Main thread only.
     /// </summary>
     public sealed class TerrainMap : IDisposable
     {
@@ -41,17 +45,26 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>Most layer-0 tiles kept in memory (256 KB each).</summary>
         public int MaxCachedTiles = 768;
 
-        /// <summary>Raised after layer 1 changes, with the changed area in world X/Z (min.xy, max.xy).</summary>
+        /// <summary>Raised after layer 1 or the detail layer changes, with the changed area in world X/Z (min.xy, max.xy).</summary>
         public event Action<float4> Changed;
 
-        /// <summary>Counts layer-1 edits; views compare it to know they are stale.</summary>
+        /// <summary>Counts layer-1 and detail edits; views compare it to know they are stale.</summary>
         public uint DeltaRevision { get; private set; }
+
+        /// <summary>
+        /// The detail layer (issue #127): sparse 64 m tiles at 4, 2 or 1 m,
+        /// residuals on top of layers 0 + 1, only where something was built
+        /// finer than the map's cells. <see cref="HeightAt"/> includes it.
+        /// Written only through <see cref="Terraformer"/>; saved with the game.
+        /// </summary>
+        public TerrainDetail Detail { get; }
 
         public TerrainMap(MapDefinition definition, IHeightSource source, IWaterSource water = null)
         {
             Definition = definition;
             m_Source = source ?? throw new ArgumentNullException(nameof(source));
             m_Water = water ?? new SeaWaterSource();
+            Detail = new TerrainDetail(definition.Min.x, definition.Min.y, definition.Width, definition.Length, definition.CellSize);
             LevelCount = 1;
             while (TilesX(LevelCount - 1) > 1 || TilesZ(LevelCount - 1) > 1)
             {
@@ -83,6 +96,12 @@ namespace OpenSkylines.Core.Terrain
                 if (name == GeologyLayer.LayerName)
                 {
                     layer = new CategoryLayer(name, Definition, GeologyLayer.CellFactor, new GeneratedGeologySource(GeologyGenerator));
+                    m_Layers[name] = layer;
+                }
+                else if (name == GeologyOverrides.StrataLayerName || name == GeologyOverrides.WaterTableLayerName)
+                {
+                    // The scenario editor's strata depths and water table: natural (0) until set.
+                    layer = new CategoryLayer(name, Definition, GeologyLayer.CellFactor, new UniformCategorySource(GeologyOverrides.Natural));
                     m_Layers[name] = layer;
                 }
                 else if (name == PlanInfo.LayerName || name == ZoningInfo.LayerName || name == DistrictInfo.LayerName)
@@ -209,6 +228,7 @@ namespace OpenSkylines.Core.Terrain
 
         public int CachedTileCount => m_Cache.Count;
         public int DeltaTileCount => m_Delta.Count;
+        public int DetailTileCount => Detail.TileCount;
 
         // ------------------------------------------------------------------ grid
 
@@ -376,6 +396,7 @@ namespace OpenSkylines.Core.Terrain
                 m_Delta.Remove(key);
             }
 
+            Detail.Commit();
             DeltaRevision++;
             Changed?.Invoke(changedArea);
         }
@@ -392,8 +413,37 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>Ground height at sample (i, j) of a level: layer 0 + layer 1.</summary>
         public float Sample(int level, int i, int j) => BaseSample(level, i, j) + Delta(i << level, j << level);
 
-        /// <summary>Ground height at a world position, bilinear between level-0 samples.</summary>
-        public float HeightAt(float2 xz) => Interpolate(xz, includeDelta: true);
+        /// <summary>
+        /// Ground height at a world position: the detail layer where there is
+        /// one, on top of layers 0 + 1 bilinear between level-0 samples.
+        /// </summary>
+        public float HeightAt(float2 xz)
+        {
+            float2 p = Definition.Clamp(xz);
+            float coarse = Interpolate(p, includeDelta: true);
+            return Detail.TileCount == 0 ? coarse : coarse + Detail.ResidualAt(p.x, p.y);
+        }
+
+        /// <summary>
+        /// Layers 0 + 1 alone at a world position (the map's own cells, no
+        /// detail): what the detail layer's residuals are added to.
+        /// </summary>
+        public float CoarseHeightAt(float2 xz) => Interpolate(xz, includeDelta: true);
+
+        /// <summary>World X/Z of detail sample (sx, sz) at a spacing of 4, 2 or 1 m (see <see cref="TerrainDetail.SamplePosition"/>).</summary>
+        public float2 DetailSamplePosition(int spacing, int sx, int sz)
+        {
+            Detail.SamplePosition(spacing, sx, sz, out float x, out float z);
+            return new float2(x, z);
+        }
+
+        /// <summary>
+        /// Sets the ground at detail sample (sx, sz) of a spacing to a height,
+        /// as a residual over layers 0 + 1. Only <see cref="Terraformer"/>
+        /// calls this, so costs are accounted for; follow with <see cref="CommitDeltas"/>.
+        /// </summary>
+        internal void SetDetailHeight(int spacing, int sx, int sz, float height) =>
+            Detail.SetResidual(spacing, sx, sz, height - CoarseHeightAt(DetailSamplePosition(spacing, sx, sz)));
 
         /// <summary>Original (layer 0) height at a world position.</summary>
         public float BaseHeightAt(float2 xz) => Interpolate(xz, includeDelta: false);
@@ -415,7 +465,9 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>Surface normal at a world position.</summary>
         public float3 NormalAt(float2 xz)
         {
-            float d = Definition.CellSize;
+            // Finer differences where there is detail, so pads and kerbs tilt what stands on them.
+            int detail = Detail.TileCount == 0 ? 0 : Detail.SpacingAt(xz.x, xz.y);
+            float d = detail > 0 ? detail : Definition.CellSize;
             float hx = HeightAt(xz + new float2(d, 0f)) - HeightAt(xz - new float2(d, 0f));
             float hz = HeightAt(xz + new float2(0f, d)) - HeightAt(xz - new float2(0f, d));
             return math.normalize(new float3(-hx, 2f * d, -hz));
@@ -477,6 +529,7 @@ namespace OpenSkylines.Core.Terrain
             m_WaterLru.Clear();
             m_Lru.Clear();
             m_Delta.Clear();
+            Detail.Clear();
         }
     }
 }

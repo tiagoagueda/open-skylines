@@ -20,18 +20,41 @@ default (`MapDefinition.CellSize`; see "Grid spacing" below), stored as 16-bit v
 
 The ground anywhere is layer 0 + layer 1. Layer 1 is sparse (only 256x256
 tiles someone edited exist), belongs to the save game, and can always be taken
-back to zero to restore the original ground.
+back to zero to restore the original ground. Where something was built finer
+than the map's cells, the detail layer adds 4, 2 or 1 m on top (see "The
+detail layer" below).
 
 Terraforming is free in the scenario editor (`TerraformContext.ScenarioEditor`)
 and costs `Terraformer.GameCostPerCubicMetre` (400) per cubic metre moved in a
 game, refused when over budget. Each application moves a sample by at most 5 m.
 
 In play, the terraform tool (keys 4 to 8: raise, lower, flatten, smooth,
-restore; `[` and `]` for brush size) paints layer 1 through `TerraformCommand`,
-ten applications a second while the button is held. Its panel shows what each
-step moves and costs, and the running total. The start menu's **Scenario
+restore; `[` and `]` for brush size) reshapes the ground through
+`TerraformCommand`, ten applications a second while the button is held. Its
+panel shows what each step moves and costs, the running total, and how fine a
+small brush works.
+
+The brush works at the resolution its size calls for (issue #130). The tool
+asks `map.Detail.SpacingForBrush(radius)`: about eight samples across the
+radius (`TerrainDetail.BrushSamplesPerRadius`), so on an 8 m map a brush under
+64 m shapes the detail layer (see below) at 4 m, under 32 m at 2 m and under
+16 m at 1 m, and a larger one paints layer 1 on the map's cells as before
+(0). The answer travels in the brush (`TerraformBrush.DetailSpacing`), so a
+replayed command works at the same resolution. A detail brush raises,
+lowers, flattens and smooths through `Terraformer.GradeDetail` (layer 1 is
+not touched, each sample moves at most 5 m per application, |change| x
+spacing² is priced as usual). **Restore** works on both layers whatever the
+size: layer 1 back towards zero as ever, and in the same circle the detail
+layer's residuals faded towards zero (below 1 cm they are cleared, so empty
+tiles are dropped), priced together and refused together. Because a large
+brush works on layer 1 and the residuals sit on top of it, a large brush
+moves fine detail with the ground without flattening it; only Restore
+clears it. The start menu's **Scenario
 editor** opens a city in the editor (see "Scenario editor" in
-[UI.md](UI.md)); F9 (or `-oseditor`) stays as a developer shortcut that
+[UI.md](UI.md)); its Export scenario writes the map with layer 1 folded
+into layer 0 and the painted layers kept, as an ordinary map folder in a
+scenario package (`MapStorage.WriteEdited`; see "Exporting from the
+scenario editor" in [RULESETS.md](RULESETS.md)). F9 (or `-oseditor`) stays as a developer shortcut that
 switches between editor and game pricing in any city. Until the city budget
 exists, nothing is refused for lack of money.
 
@@ -42,6 +65,107 @@ levelled a little beyond the kerbs to that profile, with 1:1.5 cuttings and
 embankments up to 45 m beyond. It all goes into layer 1 and is priced as
 terraforming in the road command's context, so a road over a hill costs real
 money in a game and nothing in the scenario editor.
+
+## The detail layer
+
+Layer 1 sits on the map's own grid (4, 8 or 16 m), so a kerb, an embankment
+or a building pad drawn into it is blurred over a cell. The **detail layer**
+(issue #127, `TerrainDetail`, `TerrainMap.Detail`) splits cells into 4, 2 or
+1 m only where something is built:
+
+- **Tiles.** Sparse 64 m tiles (`TerrainDetail.TileSize`), made on demand,
+  numbered from the map's minimum corner like everything else. Each tile is a
+  quadtree leaf with one spacing (`DetailTile.Spacing`: 4, 2 or 1 m, always
+  finer than the map's cells: `Allows(spacing)`; a 4 m map gets only 2 and
+  1 m), holding 17, 33 or 65 samples a side. A 1 m tile is about 17 KB; a
+  whole 5 by 5 km city at 1 m would be about 100 MB, so tools ask for the
+  coarsest spacing that does (`SpacingFor(metres)`).
+- **Residuals.** A tile holds heights *added* to layers 0 + 1 interpolated
+  (`TerrainMap.CoarseHeightAt`), so a new tile (all zeros) is exactly the
+  coarse surface and nothing jumps, and the terraform brush working on layer 1
+  later still moves the ground under a pad, which keeps its shape. Tiles that
+  go back to all zeros are dropped.
+- **Refining.** Writing at a finer spacing than a tile has resamples it
+  (bilinear; the finer grid holds every old sample, so nothing moves). Tiles
+  never get coarser.
+- **Shared edges.** A sample on a tile's edge or corner is written into every
+  tile that holds it (up to four), making or refining them, so neighbouring
+  tiles always describe the same line along their shared edge: the ground has
+  no steps between tiles, whatever their spacings.
+- **Reading.** `TerrainMap.HeightAt` is layers 0 + 1 plus
+  `Detail.ResidualAt` (bilinear in its tile), so vehicles, utilities, the
+  underground view, picking and terraforming costs all see the finer ground
+  unchanged. `NormalAt` differences over the detail's spacing where there is
+  detail. `TerrainMap.Sample` (the pyramid's grid) leaves it out; the
+  renderer adds it (see "Drawing it" below).
+- **Drawing it** (issue #128). The renderer's chunk quadtree continues below
+  level 0 with the detail levels (`TerrainDetailLevels`): level -1 is half
+  the map's cells, -2 a quarter, down to 1 m (4, 2 and 1 m on an 8 m map;
+  8, 4, 2 and 1 m on a 16 m one), 64 cells a chunk like the others. A chunk
+  at level 0 or below splits by distance as usual (measured from the ground
+  under it rather than from sea level, so a hill town gets its detail), but only while
+  `Detail.FinestSpacingIn(chunk)` is finer than its own spacing
+  (`TerrainDetailLevels.HasFinerDetail`), so the rest of the map never
+  leaves its cells. A detail chunk's vertices are layers 0 + 1 bilinear
+  (each level-0 sample read once) plus the residuals
+  (`TerrainDetailLevels.AddResiduals`, one tile lookup per run of vertices
+  in it), so it is `HeightAt` exactly. Chunks at every level add the
+  residuals at their own vertices too, so a fine chunk and its coarser
+  neighbour agree on every shared vertex and the skirts (deepened by the
+  chunk's largest residual) hide the T-junctions between, as between the
+  pyramid's levels. Water below level 0 reads the nearest level-0 sample.
+  A change (`Changed`, raised by `CommitDeltas` for detail as for layer 1)
+  throws away only the chunks it overlaps, at every level; they are rebuilt
+  within the same per-frame build budget (`m_BuildBudgetMs`, 6 ms), coarse
+  ones first, the nearest built ancestor standing in meanwhile. A detail
+  chunk costs about what a level-0 chunk does to build and draw.
+- **Writing.** Only through `Terraformer`, so it is priced and comes only from
+  player actions: `Terraformer.GradeDetail(map, area, spacing, shape, context,
+  budget, apply)` sets every detail sample of `spacing` in `area` (world
+  min.xy, max.xy) to `shape(position, current height)` (return the current
+  height to leave a sample alone), at the area's finest existing spacing if
+  that is finer, and prices |change| x spacing² per sample like any
+  terraforming (each sample moves at most 50 m). Underneath, `TerrainMap.SetDetailHeight(spacing, sx, sz,
+  height)` (internal) stores the height as a residual over the coarse ground,
+  then `CommitDeltas` drops flat tiles, bumps `DeltaRevision` and raises
+  `Changed`, as for layer 1. Write layer 1 first when a coarse change goes
+  with a fine one.
+- **Saving.** `MapStorage.WriteDetail` / `ReadDetail` (`TerrainDetail.Write` /
+  `Read`: magic "OSLD", version, then each tile by Z then X with its
+  coordinate, spacing byte and residuals), at the end of the `core.map` save
+  section from its version 2; older saves load with no detail
+  (`MapStorage.ClearDetail`). The same layer always writes the same bytes.
+
+**Road grading and building pads** (issue #129) write both layers in one
+priced step: layer 1 gets the coarse outline as before (what the map's cells,
+water and drainage read), and the detail layer, at
+`Terraformer.GradingDetailSpacing` (2 m; `GradingSpacing(map)` is 0 on a map
+whose cells are already that fine, which then grades layer 1 alone), gets the
+exact shape. `Terraformer.GradeRoadBed(map, path, onStructure, depth,
+halfWidth, …)` (what `RoadGrading` calls) keeps layer 1 flat half a cell past
+the kerbs and the detail only half a detail sample past them, so cuttings and
+embankments (1:1.5, as before; viaduct pieces only cut) start at the kerb;
+`GradePad` does the same for a plinth and its batters
+(`Zoning.SlopedSite.PadHeight`). Each detail target is worked out from the
+ground before the step, sample by sample; samples beyond the reach but where
+layer 1's change shows through (a cell and a half around a corridor, a cell
+around a plot) are pinned to the ground they had, so a neighbouring pad or
+road keeps its shape. A corridor walks only the rows of samples near its
+path pieces, so a long diagonal road does not walk its bounding box; where
+the area already has finer detail, that spacing is used. The earth moved and
+its price come from the detail samples (|change| x spacing²), layer 1 being
+only their outline, and `TerraformResult.Cut` / `Fill` split it, the hooks
+for pricing cut by geology (#232, #233). Everything is deterministic and
+saved with the detail (`core.map` version 2; no format change). 2 m keeps a
+fully built 5 by 5 km city at about 26 MB of detail; 1 m would be four times
+that. Tests: `RoadGradingTests` (the road bed, determinism, saving),
+`BuildingSlopeTests` (the pad).
+
+For what comes next: the terraform brush (#130) picks
+`Detail.SpacingForBrush(radius)` and grades through `GradeDetail` below the
+map's cells, through layer 1 above (see the terraform tool, above). `TerrainDetail` is plain C# (no Unity
+types), tested in .NET (`TerrainDetailTests`); `TerrainTests` covers it
+through the map.
 
 ## Never all at once
 
@@ -54,7 +178,8 @@ Every level is a point sample of the same surface, so a coarse vertex has
 exactly the height of the fine vertex under it. The renderer
 (`TerrainRenderer`) draws a quadtree of 64x64-cell chunks, each from one
 pyramid level, splitting chunks that are closer to the camera than 2.2 chunk
-widths. Skirts hide cracks between levels. A 200 km map seen whole is about 40
+widths, and below level 0 only where there is finer detail (see "Drawing
+it" above). Skirts hide cracks between levels. A 200 km map seen whole is about 40
 chunks; a street-level view a few hundred.
 
 ## Sources of layer 0
@@ -113,7 +238,9 @@ OpenSkylines.exe -osrealmap 38.72,-9.14,40000,30000,Lisbon
 
 Land use is downloaded and seeded the same way (`-osimport-landuse` when
 importing from local files); the same file gives the geology hints
-(wetlands, dunes, quarries, see [GEOLOGY.md](GEOLOGY.md)). Lisbon builds this way in about three minutes on
+(wetlands, dunes, quarries, see [GEOLOGY.md](GEOLOGY.md)), painted over a
+geological survey's map downloaded into `Cache/geology/` (EGDI 1:1 million
+for Europe, LNEG 1:500 000 for Portugal; `includeGeology: false` skips it). Lisbon builds this way in about three minutes on
 the first run; its land use alone is a 73 MB download, so very large maps
 will need the land-use query split into pieces. In game, the new-game
 screen's "A real place" tab does the same: point at a place, draw the
@@ -506,7 +633,7 @@ tiles per level for each category layer (the land-use plan is
 buildings (see "Buildings" above), `plots.bin`, its land parcels (see "Plots" above), optionally `census.csv` (see "Census"
 above), and `territory.json` with its
 municipalities (the territory layer is `layers/territory`; see "Municipality
-boundary and territory"). `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game.
+boundary and territory"). `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game, and `WriteDetail` / `ReadDetail` the detail layer.
 
 `map.json` also names the place's IANA time zone (`"TimeZone":
 "Europe/Lisbon"`) and, for a generated map, the station climate it was made

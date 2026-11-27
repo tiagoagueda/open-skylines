@@ -3,6 +3,7 @@ using System.Linq;
 using OpenSkylines.Core.Achievements;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Scripting;
 using UnityEngine.UIElements;
 
@@ -19,7 +20,7 @@ namespace OpenSkylines.UI
         {
             var page = Ui.Box("os-col", "os-grow");
             page.Add(Ui.Text("Achievements", "os-h2"));
-            page.Add(Ui.Text("Unlocked as you play, checked on the first day of each month, and kept for you across games. Cheats and community packages chosen for a game turn its achievements off.", "os-note"));
+            page.Add(Ui.Text("Unlocked as you play, checked on the first day of each month, and kept for you across games. Cheats and community packages chosen for a game turn off the achievements that do not allow them.", "os-note"));
 
             var errors = new List<string>();
             List<ModPackage> installed = GameContent.FindInstalled(errors);
@@ -87,10 +88,37 @@ namespace OpenSkylines.UI
                     unlock.UnlockedUtc.ToLocalTime().ToString("d", Translations.Culture), GameDates.Day(unlock.CalendarMs)), "os-tiny", "os-faint"));
             }
 
+            text.Add(Ui.Raw(Allows(a), "os-tiny", "os-faint"));
+            if (a.Unlocks.Count > 0)
+            {
+                // What it unlocks in the games started after it (docs/ACHIEVEMENTS.md "Unlocks").
+                text.Add(Ui.Raw(Translations.T("Unlocks: {0}", string.Join(", ", a.Unlocks.Select(GameAchievements.UnlockName))), "os-tiny"));
+            }
+
             text.Add(Ui.Raw(a.FullId + " · " + a.Condition, "os-tiny", "os-faint"));
             item.Add(text);
             item.SetSelected(unlocked);
             return item;
+        }
+
+        /// <summary>The cheats and package kinds an achievement still counts with (docs/ACHIEVEMENTS.md "Which games count").</summary>
+        static string Allows(Achievement a)
+        {
+            var allowed = new List<string>();
+            foreach (Cheats c in System.Enum.GetValues(typeof(Cheats)))
+            {
+                if (c != Cheats.None && (a.AllowedCheats & c) == c)
+                {
+                    allowed.Add(GameFlow.CheatName(c));
+                }
+            }
+
+            if ((a.AllowedModKinds & ModKind.Assets) != 0) allowed.Add(Translations.T("asset packages"));
+            if ((a.AllowedModKinds & ModKind.Lua) != 0) allowed.Add(Translations.T("Lua packages"));
+            if ((a.AllowedModKinds & ModKind.CSharp) != 0) allowed.Add(Translations.T("C# packages"));
+            return allowed.Count == 0
+                ? Translations.T("Counts only without cheats or community packages.")
+                : Translations.T("Also counts with: {0}", string.Join(", ", allowed));
         }
     }
 }

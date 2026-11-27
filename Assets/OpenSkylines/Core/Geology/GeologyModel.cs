@@ -10,7 +10,9 @@ namespace OpenSkylines.Core.Geology
     /// map's "geology" layer, which the scenario editor can repaint), the
     /// original ground height (layer 0) and the current ground height. Layer
     /// thicknesses, the water table and deposits vary smoothly within a unit,
-    /// deterministically from the map's seed.
+    /// deterministically from the map's seed; the scenario editor can set the
+    /// layer thickness and the water table per cell instead
+    /// (<see cref="StrataScaleAt"/>, <see cref="WaterTableDepthAt"/>).
     ///
     /// Main thread only (it reads the map's tile caches). Deterministic: same
     /// map, seed and edits give the same answers on every machine.
@@ -41,6 +43,19 @@ namespace OpenSkylines.Core.Geology
             m_Current = currentHeight ?? originalHeight;
         }
 
+        /// <summary>
+        /// The scenario editor's strata depth override at a point: how much every
+        /// layer but the last is thickened, in place of the unit's own variation;
+        /// 0 or less where not overridden. Null: never (see <see cref="GeologyOverrides"/>).
+        /// </summary>
+        public HeightFunc StrataScaleAt { get; set; }
+
+        /// <summary>
+        /// The scenario editor's natural water table override at a point, metres
+        /// below the original ground; NaN where not overridden. Null: never.
+        /// </summary>
+        public HeightFunc WaterTableDepthAt { get; set; }
+
         public GeologyUnit UnitAt(float x, float z) => m_Unit(x, z);
 
         // IGroundModel, read by the underground tools.
@@ -59,7 +74,8 @@ namespace OpenSkylines.Core.Geology
             uint unitSeed = GeoNoise.Hash(Seed, (int)def.Id, 0x6E01);
 
             // Layers of the unit from the original surface down, each thickened
-            // or thinned by 0.6x to 1.4x.
+            // or thinned by 0.6x to 1.4x, or all by the editor's scale.
+            float scale = StrataScaleAt?.Invoke(x, z) ?? 0f;
             var strata = new List<Stratum>(def.Strata.Length + 1);
             var tops = new float[def.Strata.Length];
             var bottoms = new float[def.Strata.Length];
@@ -69,7 +85,7 @@ namespace OpenSkylines.Core.Geology
                 StratumTemplate t = def.Strata[i];
                 float bottom = t.Thickness <= 0f
                     ? GroundColumn.DeepY
-                    : y - t.Thickness * (float)(0.6 + 0.8 * GeoNoise.Value(GeoNoise.Hash(unitSeed, i, 1), vx, vz));
+                    : y - t.Thickness * (scale > 0f ? scale : (float)(0.6 + 0.8 * GeoNoise.Value(GeoNoise.Hash(unitSeed, i, 1), vx, vz)));
                 tops[i] = y;
                 bottoms[i] = bottom;
                 AddClipped(strata, t.Material, y, bottom, current);
@@ -86,7 +102,9 @@ namespace OpenSkylines.Core.Geology
                 strata.Add(new Stratum(def.Strata[def.Strata.Length - 1].Material, current, GroundColumn.DeepY));
             }
 
-            float water = WaterTable(def, unitSeed, vx, vz, original);
+            // The editor's water table is taken as set: no coast or polder rule.
+            float set = WaterTableDepthAt?.Invoke(x, z) ?? float.NaN;
+            float water = float.IsNaN(set) ? WaterTable(def, unitSeed, vx, vz, original) : original - Math.Max(0f, set);
             return new GroundColumn(x, z, def.Id, original, current, water, strata.ToArray(), Deposits(def, x, z, original, tops, bottoms));
         }
 

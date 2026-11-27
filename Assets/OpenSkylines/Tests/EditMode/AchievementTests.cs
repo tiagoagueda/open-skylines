@@ -127,6 +127,53 @@ namespace OpenSkylines.Tests
             Assert.That(town.CountsWith(Cheats.None, ModKind.None), Is.True);
             Assert.That(town.CountsWith(Cheats.GodModeDisasters, ModKind.None), Is.False);
             Assert.That(town.CountsWith(Cheats.None, ModKind.Assets), Is.False);
+            Assert.That(town.AllowedCheats, Is.EqualTo(Cheats.None));
+            Assert.That(town.AllowedModKinds, Is.EqualTo(ModKind.None));
+        }
+
+        [Test]
+        public void EachAchievementDeclaresTheCheatsAndPackagesItAllows()
+        {
+            var errors = new List<string>();
+            AchievementCatalog catalog = Catalog(
+                "[builder]\nname = \"Builder\"\ncondition = \"population >= 1\"\nallows_mods = [\"assets\"]\nallows_cheats = [\"god_mode\", \"instant_construction\"]\n\n" +
+                "[purist]\nname = \"Purist\"\ncondition = \"population >= 1\"\n\n" +
+                "[anything]\nname = \"Anything\"\ncondition = \"population >= 1\"\nallows_mods = \"all\"\nallows_cheats = \"all\"\n", errors);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+
+            Achievement builder = catalog.Find("tiago.goals/builder");
+            Assert.That(builder.AllowedModKinds, Is.EqualTo(ModKind.Assets));
+            Assert.That(builder.AllowedCheats, Is.EqualTo(Cheats.GodModeDisasters | Cheats.GodModeGovernment | Cheats.InstantConstruction));
+            Assert.That(builder.CountsWith(Cheats.GodModeGovernment | Cheats.InstantConstruction, ModKind.Assets), Is.True);
+            Assert.That(builder.BlockedBy(Cheats.UnlimitedMoney, ModKind.Assets), Is.EqualTo(AchievementBlock.Cheats));
+            Assert.That(builder.BlockedBy(Cheats.GodModeDisasters, ModKind.Assets | ModKind.Lua), Is.EqualTo(AchievementBlock.Mods));
+
+            Achievement purist = catalog.Find("tiago.goals/purist");
+            Assert.That(purist.BlockedBy(Cheats.GodModeDisasters, ModKind.Assets), Is.EqualTo(AchievementBlock.Cheats | AchievementBlock.Mods));
+
+            Achievement anything = catalog.Find("tiago.goals/anything");
+            Assert.That(anything.CountsWith((Cheats)0b111111, ModKind.Assets | ModKind.Lua | ModKind.CSharp), Is.True);
+
+            // In a game with god mode and asset packages, only the achievements that allow both can be earned.
+            var profile = new AchievementProfile();
+            var tracker = new AchievementTracker(catalog, profile, Cheats.GodModeGovernment, ModKind.Assets);
+            Assert.That(tracker.AnyCounts, Is.True);
+            Assert.That(tracker.CountTurnedOff, Is.EqualTo(1));
+            Assert.That(tracker.Check(Stats(("population", 5)), 0, new DateTime(2026, 11, 28, 0, 0, 0, DateTimeKind.Utc)).Select(a => a.Id),
+                Is.EqualTo(new[] { "builder", "anything" }));
+            Assert.That(profile.IsUnlocked("tiago.goals/purist"), Is.False);
+        }
+
+        [TestCase("allows_cheats = [\"wallhack\"]", "unknown 'wallhack'")]
+        [TestCase("allows_mods = [\"maps\"]", "unknown 'maps'")]
+        [TestCase("allows_mods = 3", "must be a list")]
+        [TestCase("allows_cheats = [1]", "allows_cheats")]
+        public void UnknownAllowancesAreReported(string line, string expected)
+        {
+            var errors = new List<string>();
+            AchievementCatalog catalog = Catalog("[a]\nname = \"A\"\ncondition = \"population >= 1\"\n" + line + "\n", errors);
+            Assert.That(catalog.Count, Is.Zero);
+            Assert.That(errors.Single(), Does.Contain(expected).And.Contain("[a]"));
         }
 
         [Test]
@@ -229,7 +276,7 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void TheGamesExampleAchievementsRead()
+        public void TheGamesAchievementsRead()
         {
             string folder = null;
             foreach (string begin in new[] { TestContext.CurrentContext.TestDirectory, Directory.GetCurrentDirectory() })
@@ -250,12 +297,43 @@ namespace OpenSkylines.Tests
             var errors = new List<string>();
             AchievementCatalog catalog = AchievementCatalog.Build(new[] { package }, errors);
             Assert.That(errors, Is.Empty, string.Join("\n", errors));
-            Assert.That(catalog.Count, Is.InRange(2, 3));
+            Assert.That(catalog.Count, Is.InRange(25, 45), "the first list (issue #101)");
             Assert.That(catalog.All.All(a => !string.IsNullOrEmpty(a.Description)), Is.True);
+            Assert.That(catalog.All.Select(a => a.Name).Distinct().Count(), Is.EqualTo(catalog.Count), "every name differs");
+            Assert.That(catalog.Find("core.achievements/first-thousand").AllowedModKinds, Is.EqualTo(ModKind.Assets));
+            // Ids players' profiles already hold stay.
+            foreach (string id in new[] { "first-thousand", "five-years-solvent", "scenario-won" })
+            {
+                Assert.That(catalog.Find("core.achievements/" + id), Is.Not.Null, id);
+            }
 
             // Every statistic is one the game measures (rule statistics are listed in Scripting/RuleStats.cs).
-            var known = new HashSet<string>(AchievementStats.Names) { "population", "money", "debt" };
+            var known = new HashSet<string>(AchievementStats.Names)
+            {
+                "population", "households", "jobs", "buildings", "homes", "unemployment_rate", "money", "debt",
+                "monthly_income", "approval", "power_supplied", "water_supplied", "sewage_collected", "sewage_treated",
+                "road_length_m", "transit_lines", "bus_lines", "tram_lines", "metro_lines", "rail_lines", "ferry_lines",
+                "districts", "player_is_mayor", "mayor_terms", "promises_kept",
+            };
             Assert.That(catalog.All.SelectMany(a => a.Condition.Stats).Where(s => !known.Contains(s)), Is.Empty);
+
+            // Challenges count only in plain games; first steps count in any.
+            Assert.That(catalog.Find("core.achievements/centenary").CountsWith(Cheats.None, ModKind.None), Is.True);
+            Assert.That(catalog.Find("core.achievements/centenary").CountsWith(Cheats.None, ModKind.Assets), Is.False);
+            Assert.That(catalog.Find("core.achievements/first-hundred").CountsWith(Cheats.UnlimitedMoney, ModKind.Lua), Is.True);
+            Assert.That(catalog.All.Where(a => (a.AllowedCheats & Cheats.UnlimitedMoney) != 0).Select(a => a.Id),
+                Is.EquivalentTo(new[] { "first-hundred", "all-aboard", "neighbourhoods" }), "money makes the rest easy");
+
+            // A few unlock content: landmarks and a vehicle of the game's own packages.
+            var unlocks = catalog.All.SelectMany(a => a.Unlocks).ToList();
+            Assert.That(unlocks.Count, Is.InRange(3, 8));
+            Assert.That(unlocks.All(u => u.Kind == UnlockKind.Asset && u.Id.StartsWith("core.")), Is.True);
+            string packages = Path.GetDirectoryName(folder);
+            foreach (ContentUnlock u in unlocks)
+            {
+                string[] parts = u.Id.Split('/');
+                Assert.That(File.Exists(Path.Combine(packages, parts[0], "assets", parts[1], "asset.toml")), Is.True, u.Id + " exists");
+            }
         }
     }
 }

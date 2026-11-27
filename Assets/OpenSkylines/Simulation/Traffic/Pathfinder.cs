@@ -270,7 +270,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Lane lane = m_Network.Lanes[laneId];
             bool walking = mode == TravelMode.Walk;
-            bool wet = m_Network.WetLanes > 0;
+            bool wet = m_Network.IsWet;
             IReadOnlyList<int> turns = forward ? lane.TurnsAtEnd : lane.TurnsAtStart;
             for (int i = 0; i < turns.Count; i++)
             {
@@ -311,13 +311,15 @@ namespace OpenSkylines.Simulation.Traffic
                     continue;
                 }
 
-                // Streets under too much water for this mode are closed; the agent's own street is not (it is already on it).
-                if (wet && m_Network.IsFloodedFor(nextLane, mode))
+                // Streets and junctions under too much water for this mode are closed; the agent's own street is not (it is already on it).
+                int turnTraversable = m_Network.Lanes.Count + turnId;
+                if (wet && (m_Network.IsFloodedFor(nextLane, mode) || m_Network.IsFloodedFor(turnTraversable, mode)))
                 {
                     continue;
                 }
 
-                float cost = exitCost + turn.Length / math.min(speed, turn.SpeedLimit) + Penalty(turn, walking);
+                float turnSpeed = wet ? m_Network.SpeedLimitOf(turnTraversable, mode) : turn.SpeedLimit;
+                float cost = exitCost + turn.Length / math.min(speed, turnSpeed) + Penalty(turn, walking);
                 int next = nextLane * 2 + (nextForward ? 0 : 1);
                 if (m_Stamp[next] != m_Search)
                 {

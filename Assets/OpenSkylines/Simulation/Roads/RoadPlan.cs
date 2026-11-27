@@ -98,6 +98,28 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>Tunnels: length, method, price, and what stops them if anything.</summary>
         public UndergroundTunnels.Result Tunnel;
 
+        /// <summary>One tunnel of the road, from portal to portal, as curve parameters (0 at the start, 1 at the end).</summary>
+        public struct TunnelStretch
+        {
+            public float From, To;
+
+            /// <summary>This tunnel alone: its method, speed limit, upkeep and load.</summary>
+            public UndergroundTunnels.Result Run;
+        }
+
+        /// <summary>
+        /// Each tunnel of the road. Built, a tunnel is its own segments, split
+        /// from the approaches at <see cref="Breaks"/>, and its limits hold only there.
+        /// </summary>
+        public readonly List<TunnelStretch> TunnelStretches = new List<TunnelStretch>();
+
+        /// <summary>
+        /// Where the built road gets a node of its own besides its ends and
+        /// junctions (curve parameter, road height): the portals, and the bends
+        /// of a road that dives under water to tunnel depth.
+        /// </summary>
+        public readonly List<(float t, float height)> Breaks = new List<(float t, float height)>();
+
         /// <summary>The dig method asked for, or null for the recommended one.</summary>
         public DigMethod? Dig;
 

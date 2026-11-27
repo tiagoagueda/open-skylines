@@ -28,6 +28,9 @@ Excavation.DigCostBp(c, top, bottom)        // per-material digging cost, wet pr
 Excavation.GroundFactorBp(c, top, bottom)   // price factor of an underground box (car parks)
 Excavation.WetShareBp / HardnessShareBp     // how much of a depth range is wet / soil / soft / hard
 Excavation.Foundation(c, height, basements) // shallow, raft or piles, depth and cost factor
+Groundworks.For(c, height, basements, basementDepth, floorArea, padVolume, daysPerBasementLevel)
+                        // a building's foundation, basement and pad: extra days and price factor
+Groundworks.GoAheadBp(costFactorBp)         // chance a developer still builds on dear ground
 ```
 
 `MapGeology.Current` also implements the underground tools' `IGroundModel`
@@ -52,7 +55,8 @@ reads the map's tile caches. A few thousand columns per update are fine.
   basalt, with textbook engineering and water figures.
 - **Variation.** Within a unit every layer is 0.6 to 1.4 times its
   typical thickness, varying smoothly over a few kilometres, and so does
-  the water table.
+  the water table. The scenario editor can set both per cell instead (see
+  "Strata depths and the water table" below).
 - **Water table.** The unit's depth at sea level plus so much per 100 m of
   ground above the sea (shallow in valleys and marshes, tens of metres
   under chalk and karst hills). Near the coast fresh water does not sink
@@ -91,15 +95,108 @@ hint stay unknown and are filled by the generator as tiles load
 (`FallbackCategorySource`), so imported data can be partial. Maps imported before 21 November 2026 have no hints and are fully
 generated; import them again to get them.
 
-A real lithology map (bedrock from a geological survey) is not imported
-yet; that is the next step.
+Under the hints lies a geological survey's map (issue #131). `RealMapBuilder`
+downloads the geological units around the place (`LithologyMap.Sources`),
+reads what rock each one is (`Lithology.Classify`) and paints them first;
+the OpenStreetMap hints go on top, and only what neither covers is
+invented. The maps, each downloaded in squares and pages that are cached
+on their own under `Cache/geology/` (a second map of the area needs no
+network; a service that is down is skipped and the game invents instead):
+
+| Map | Where | Service | Licence |
+| --- | --- | --- | --- |
+| EGDI 1:1 Million pan-European Surface Geology (EuroGeoSurveys, from the national surveys) | Europe | WFS `maps.europe-geology.eu/wfs`, layer `ms:geologicunitview`, GeoJSON, pages of 500 | CC BY 4.0 |
+| Carta Geológica de Portugal 1:500 000 (LNEG) | mainland Portugal, painted over EGDI | ArcGIS REST `sig.lneg.pt/server/rest/services/CGP500k/MapServer/2`, simplified to about 20 m, pages of 1000 | CC BY 4.0 |
+
+Their credits go into the geology layer's attribution. EGDI's units carry
+an INSPIRE lithology term (`sand`, `impureCarbonateSedimentaryRock`,
+`diamicton`...) and an age; LNEG's a description in Portuguese
+("Belasiano: calcários", "Aluviões"). `Lithology.Classify` reads both, and
+plain descriptions in English, French and Spanish too: the first rock word
+wins (maps name the dominant rock first; words like "calcareous" that only
+qualify are skipped), and the age separates young loose deposits
+(Quaternary sand, gravel and clay: alluvium) from old basin fills (Tertiary
+sand: marl basin; Tertiary clay: clay vale). Sandstone and conglomerate are
+sandstone, marl, mudstone and shale marl basin, limestone, dolomite and
+marble limestone, chalk chalk, evaporites salt basin, coal coal measures,
+granite, gneiss, gabbro and other plutonic rock granite, volcanic rock
+volcanic, schist, slate, quartzite, greywacke and other metamorphic rock
+schist, till and diamicton glacial till, peat peat bog, dunes dune sand and
+marsh, estuary and lagoon deposits coastal marsh. Water and made ground
+say nothing and are left to the generator. Maps imported before 28
+November 2026 have no survey map; import them again to get it.
+
+Not yet: France's BRGM 1:50 000 harmonised map (its WFS only offers a
+1:1 million simplified lithology, which EGDI already includes from BRGM),
+other national maps at better than 1:1 million, and anything outside
+Europe (OneGeology's portal and Macrostrat cover the world in uneven
+vocabularies; a source is one entry in `LithologyMap.Sources` plus the
+words its descriptions use).
 
 ### Scenario editor
 
+The Geology tool (the gem in the Terrain menu, or the Geology map mode)
+shows the units with a legend (`UI/Hud/GeologyLegend.cs`) and the unit
+under the pointer. In the scenario editor (F9) the legend's rows are
+brushes: pick a unit and paint; [ and ] (or the minus and plus under the
+rows) size the brush from 32 m to 2 km (`GeologyBrush`, 200 m to start);
+right click or Esc drops it; Ctrl+Z (or the undo button) puts back the
+last stroke, up to 32 strokes. In a game the legend is a key only.
+
+The tool (`Presentation/Tools/GeologyTool.cs`) sends a
+`PaintGeologyCommand` per dab as the brush moves, so the map changes at
+once and replays agree. Each command records what the cells it changed
+were (`GeologyStroke`, filled by `GeologyPainting.Paint`); undo merges a
+stroke's records, first value per cell, and sends them as one
+`RestoreGeologyCommand` (`GeologyPainting.Set`). Both commands refuse
+outside the scenario editor and re-read the natural water table
+(`GroundwaterSession.GeologyChanged`). The undo stack lives in the tool,
+not in saves, and is dropped when another map opens.
+
 `geology paint <unit> <x> <z> [radius]` (see [COMMANDS.md](COMMANDS.md))
-repaints units through `PaintGeologyCommand`, only in the scenario editor;
-in a game the ground is what it is. Changes save as layer overrides with
+does the same from the console. Changes save as layer overrides with
 the scenario or game, like the land-use plan.
+
+#### Strata depths and the water table
+
+Besides the unit, the scenario editor sets two things per 64 m cell
+(issue #132; `Core/Geology/GeologyOverrides.cs`), each a byte layer on the
+geology grid where 0 means "as the unit has it":
+
+- **Strata depths** (layer `geology-strata`): a scale for every layer of
+  the unit but the last, in place of the unit's own 0.6 to 1.4 variation.
+  Codes are steps of 0.05, from 0.05 to 12.7 times; 2 puts the bedrock
+  twice as deep as the unit's typical sequence. Deposits in the layers
+  follow them.
+- **Water table** (layer `geology-water`): the natural water table's depth
+  below the original ground, 0 to 10 m in steps of 10 cm (codes 1 to 101),
+  then whole metres to 150 m. Taken as set: neither the coast nor the
+  polder rule moves it.
+
+`GeologyLayer.ModelFor` hands both layers to the `GeologyModel`
+(`StrataScaleAt`, `WaterTableDepthAt`), which reads them live, so
+columns, foundations, digging, wells and the groundwater follow at once.
+
+In the legend, below the units, are a **Strata depth** and a **Water
+table** brush, each with minus and plus for the value it paints (strata
+0.25 to 10 times, water table 0 to 150 m, and below the first step "As the
+unit has it", which clears). Picking one shows that layer on the map
+(light where thin or shallow, dark where thick or deep, clear where
+natural) and, under the pointer, the depth to rock or the water table.
+The tool sends a `PaintGeologyOverrideCommand` per dab
+(`GeologyPainting.PaintCode`); undo sends a `RestoreGeologyCommand` for
+the stroke's layer (`GeologyPainting.SetCodes`), on the same undo stack as
+the units. Both refuse outside the scenario editor and re-read the natural
+water table (`GroundwaterSession.GeologyChanged`): the groundwater field
+keeps what play changed and moves the rest to the new natural table.
+From the console: `geology strata <scale|natural> <x> <z> [radius]` and
+`geology water <depth|natural> <x> <z> [radius]`. The layers save like the
+unit, as layer overrides in `core.map` (no new save version: older saves
+simply have none) and in an exported map folder.
+
+Not yet: a depth per layer (one scale thickens or thins them all), and
+values in between the stepper's steps from the legend (the console takes
+any).
 
 ## Seeing it
 
@@ -114,10 +211,166 @@ overlays). It is derived from the geology and never saved. `geology` in the cons
 the column where the camera looks. The underground view draws the layers
 in section.
 
+### The groundwater layer
+
+The water table is a map layer on the geology's 64 m cells
+(`GroundwaterField` in `Core/Utilities/Groundwater.cs`, cell (i, j) centred
+on the map's corner plus (i, j) × 64 m, like the geology layer; the size
+follows the map's grid: 8 terrain cells). The natural table comes from the
+geology column at each cell and is never stored. What play changes (wells'
+drawdown, sewage pollution, the recharge sealed ground keeps out) is kept
+sparsely, in tiles of 32 × 32 cells (2 km) that exist only where something
+happened, so a 200 km map costs nothing where nobody pumps or leaks. Rain
+falls on the whole map alike, so its rise is one number for the map, scaled
+by each cell's recharge. A change spreads into an untouched tile once it
+reaches its edge (1 mm of table, 1 ppm of wastewater); a tile whose changes
+have all faded below that is dropped. The lateral spreading is set per metre
+(the time constants scale with the square of the cell size from 20 days,
+and 180 days for pollution, between 500 m cells), so a cone of depression is
+as wide as before; pollution now stays near the leak instead of mixing into
+a 500 m cell. Saved by `utilities.groundwater` version 2: the grid, the rain
+rise and the stored tiles; version 1 saves (a dense 500 m grid) come across
+with their drawdown and pollution, letting the passing rise from rain go.
+
+The Groundwater map mode (the utilities' map modes) colours the terrain from
+`GroundwaterLayer` (`Core/Terrain/Layers`): the natural depth to the water
+table in blues, dark where it is within 1 m of the ground (waterlogged),
+then 1 to 3 m, 3 to 10 m, 10 to 30 m, pale past 30 m; amber where pumping
+lowered it more than 2 m; olive where sewage is past half of what wells
+treat; red past it or lowered more than 10 m (`GroundwaterField.Classify`);
+purple where the ground has sunk (below).
+The natural layer is built once per field and geology; the shown one copies
+it and redraws only stored tiles, at most every 2 seconds while the water
+moves (`UtilityView`). Untouched cells show the natural table, without the
+passing rise from rain. `groundwater [<x> <z>]` in the console gives the
+numbers.
+
+Still to do: a number layer kind in the map layer system (the field is its
+own sparse store, on the same grid as the category layers, not a generic
+layer yet); a legend for the map mode; drawing untouched cells with the rain
+rise.
+
+### Below the water table: dewatering, flooding, settlement
+
+Issue #234, `GroundwaterWorks` (`Core/Utilities/GroundwaterWorks.cs`, pure),
+run by `GroundwaterWorksSession` (`Simulation/Utilities`) inside the utility
+solve: the works are pumped before the groundwater steps, and the ground
+settles after. Every building's basement and foundations
+(`UndergroundIndex.Foundation`, keyed by its plot) and every underground car
+park, tunnel piece, station or mall level and utility gallery (keyed by kind,
+place and depth) is a site with a bottom, a plan area and a perimeter.
+
+- **Dewatering.** A dig whose bottom is below the table is pumped dry while it
+  is built (a building's construction site; 90 days for works that appear
+  finished). Water pours in through its sides: conductivity × wet depth ×
+  perimeter / 2 (`InflowMlPerS`; a 20 m square basement 2 m into sand takes
+  about 9 L/s, in clay almost nothing; at most 300 L/s). More than 3 m into
+  ground of 1 m a day or more it is boxed in a diaphragm wall that lets a
+  tenth through (`NeedsCutOffWall`); bored tunnels are lined and count as
+  walled. The pumping goes into the groundwater field with the wells', so it
+  lowers the table around and spreads like a cone of depression. The money
+  and the days of wet digging are the wet premium already in
+  `Excavation.GroundFactorBp` and `Groundworks`.
+- **Drained works.** A work finished below the table keeps sump pumps for
+  what still seeps in (a tenth of the open inflow) while it has power
+  (buildings: their electricity in the solve; buildings being demolished have
+  none; other works are taken as powered). Works standing on the first step
+  (an old save, an imported city) are taken as built that way.
+- **Flooding.** With no power, or when the table rises above a work that was
+  built dry (rain, or the table recovering after nearby dewatering or wells
+  stop), water seeps in at that rate over its plan area, no higher than the
+  table outside. Past 300 mm it is flooded ("Basements flooding"); pumps
+  empty it at 200 mm an hour, or it drains away at 100 mm a day once the
+  table falls below it ("Basements pumped dry" below 50 mm).
+- **Settlement.** Wherever the table is lowered (works or wells), each cell
+  remembers its deepest drawdown and the ground sinks towards
+  `SettlementUmPerM` × that drawdown, over its consolidation time; it does
+  not come back up when the table recovers. From the geology column
+  (`GeologySettlement`): the layers between the natural table and 30 m down,
+  per metre of layer and metre of drawdown peat 15 mm, clay 5, silt 3, made
+  ground and topsoil 2, till 0.5, sand and marl 0.3, chalk and mudstone 0.2,
+  gravel 0.1, rock none; a week to consolidate in free-draining ground, a
+  year where the sinking layers are fine-grained. Classes (`ClassOf`): 10 mm
+  settling, 25 mm slight (hairline cracks), 50 mm moderate, 100 mm severe.
+  Crossing into slight or worse posts "Ground sinking".
+
+Seen in the Groundwater map mode (sunken ground in purple over the table:
+light from 25 mm, dark from 50 mm) and in the building inspector (dewatering,
+kept dry by pumps, seeping, flooded with its depth; how far the ground under
+it has sunk). Integers, sites in key order and cells in index order, so
+every machine agrees. Saved by `utilities.groundwater-works` version 1 (the
+grid, the sunken cells, the tracked works); a save on another grid drops the
+sunken cells; older saves start with nothing sunk.
+
+Still to do: settlement and flooding do not yet cost anything or change how
+buildings and streets work (a repair bill, closing a flooded car park or
+mall, slower traffic on broken roads); damage is by total settlement per
+64 m cell, not the differential settlement across a footprint; the player
+cannot choose the mitigation (a diaphragm wall or recharge wells) or a
+tanked basement instead of a drained one; tunnels' pumps do not follow
+their own power (`TunnelPower`); no console command.
+
 ## Where it is used
 
 - Underground car parks: `TransportEditor.GroundFactorBp` prices the ground
   from the column at the site.
+- Foundations and basements of buildings (issue #232, `Groundworks`, used
+  by `BuildingPlacement.Place`). The column under the footprint's centre,
+  read before the pad is graded, picks the foundation
+  (`Excavation.Foundation`) and prices the basement dig
+  (`Excavation.GroundFactorBp` down to the basement floor). Time: shallow
+  footings are 20 of the ruleset's base days, and other foundations scale
+  them by their cost (a raft about +8 days, piles +13 to +24); each basement
+  level's days scale by the dig factor (two levels in granite about +20
+  days, in wet sand about +12; easy ground can take a few days off). The
+  pad's earthworks days scale by the dig cost of its top 3 m
+  (`SlopedSite.EarthworksDays`). Price: footings are 8 % of a building's
+  price and each basement level 6 %, scaled the same way, plus what the
+  ground adds to the pad's earthworks (`SlopedSite.EarthworksCost`, half cut
+  half fill) against a building price of 1,200 per m². Nobody pays this
+  money (private development has no ledger yet); it decides whether a
+  developer goes ahead: `DevelopmentSystem` passes `weighGround`, and each
+  1 % dearer is 3 % less likely to build, never below 15 %. Redevelopments
+  and buildings placed by commands always build. No save change:
+  everything follows from the map's geology and is folded into the saved
+  build days. Not yet: one column per building (the centre), so a
+  footprint across two units uses one; foundations do not yet clash with
+  tunnels (docs/design/UNDERGROUND.md); settlement and flooding below the
+  water table are in "Below the water table" above, trenches and road
+  earthworks below.
+- Trenches for buried lines and road cuttings (issue #233, `Trenches`).
+  The ground is sampled along the whole line, never at one point: every
+  20 m (the middle of equal pieces), at most 64 columns, so a main from
+  sand into marsh pays for the marsh it crosses.
+  - Buried lines (`UtilityEditor.BuildLine`, and the commands' estimates
+    through `UtilityEditor.LineCostCents`): the trench goes down to the
+    line's cover (the module defaults: fibre 0.6 m, cables and gas 0.8 m,
+    water and heating 1 m, storm drains 1.6 m, gravity sewers 2.5 m, 60 kV
+    cables 1.2 m) plus the pipe and 0.15 m of bedding, and its average
+    `Excavation.DigCostBp` (wet premium included) scales the trench's share
+    of the line's price: 60 % for telecom ducts, 50 % for gravity sewers,
+    40 % for pressure pipes, 30 % for power cables. Overhead lines and lines
+    in a utility gallery dig no trench and pay the ordinary price.
+  - Pipes and cables under roads: laid under an existing road
+    (`UtilityEditor.SetRoadModule`) priced the same way along the segment's
+    curve at the module's own depth; built with a new road
+    (`UtilityEditor.RoadBuildCost`, used by the road tool's preview,
+    `BuildRoadCommand` and parallel strands), the cross-section's
+    "Pipes and cables" item is scaled by its lines' factors, weighted by
+    their price per km.
+  - Road earthworks (`RoadGrading.GradeProfile` and `Grade`, so cuttings
+    of roads, rail and tunnel approaches): before the ground is graded,
+    each profile point's cut (ground above the road bed, or above the deck's
+    underside on structures) reads the dig cost down to that depth; the
+    average, weighted by cut depth, reprices the cut part of the
+    terraforming price (`Trenches.EarthworksCost`), the fill at the
+    ordinary rate, as `SlopedSite.EarthworksCost` does for pads. The
+    scenario editor's earthworks stay free.
+  No save change: all of it follows from the map's geology at build time
+  and is charged once. Not yet: removing or rebuilding a road refunds and
+  reprices its cross-section at the ordinary price (`RoadCosts.Build`,
+  `RoadCosts.Upgrade`); trenches take no build time (lines are laid at
+  once); the cutting's dig cost is read on the centre line only.
 - Underground tools: through `GroundModel.Current` (dig class and water
   table depth).
 - Groundwater and wells: through `WaterTableY`, `Aquifers`,

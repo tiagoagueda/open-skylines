@@ -163,6 +163,115 @@ namespace OpenSkylines.Tests
             Assert.That(loaded.DeltaTileCount, Is.EqualTo(map.DeltaTileCount));
         }
 
+        // A 2 m pad 32 m square at 1 m detail, on the flat 10 m map.
+        static TerraformResult GradeDetailPad(TerrainMap map, TerraformContext context = TerraformContext.ScenarioEditor, double budget = double.PositiveInfinity) =>
+            Terraformer.GradeDetail(map, new float4(0f, 0f, 32f, 32f), 1, (p, h) => 12f, context, budget);
+
+        [Test]
+        public void DetailKeepsAStepSharpThatTheMapsCellsWouldBlur()
+        {
+            var map = Flat();
+            uint revision = map.DeltaRevision;
+            TerraformResult done = GradeDetailPad(map);
+            Assert.That(done.Applied, Is.True);
+            Assert.That(done.Volume, Is.EqualTo(33 * 33 * 2.0).Within(1e-3), "33 by 33 samples, 2 m each, 1 m² apiece");
+            Assert.That(map.DeltaRevision, Is.GreaterThan(revision));
+            Assert.That(map.DeltaTileCount, Is.EqualTo(0), "layer 1 is not touched");
+            Assert.That(map.DetailTileCount, Is.EqualTo(4), "the pad's corner sits on a corner of four 64 m tiles");
+
+            Assert.That(map.HeightAt(new float2(16f, 16f)), Is.EqualTo(12f).Within(1e-4f));
+            Assert.That(map.HeightAt(new float2(32f, 16f)), Is.EqualTo(12f).Within(1e-4f));
+            Assert.That(map.HeightAt(new float2(32.5f, 16f)), Is.EqualTo(11f).Within(1e-4f));
+            Assert.That(map.HeightAt(new float2(33f, 16f)), Is.EqualTo(10f).Within(1e-4f), "down to the old ground within a metre");
+            Assert.That(map.CoarseHeightAt(new float2(16f, 16f)), Is.EqualTo(10f).Within(1e-4f));
+            Assert.That(map.Detail.SpacingAt(16f, 16f), Is.EqualTo(1));
+            Assert.That(map.NormalAt(new float2(16f, 16f)).y, Is.EqualTo(1f).Within(1e-4f), "the top of the pad is level");
+        }
+
+        [Test]
+        public void CoarseTerraformingShowsThroughTheDetail()
+        {
+            var map = Flat();
+            GradeDetailPad(map);
+            Terraformer.Apply(map, new TerraformBrush { Centre = new float2(16f, 16f), Radius = 200f, Strength = 1f, Operation = TerraformOperation.Raise },
+                TerraformContext.ScenarioEditor);
+            Assert.That(map.HeightAt(new float2(16f, 16f)), Is.EqualTo(13f).Within(1e-3f));
+            Assert.That(map.HeightAt(new float2(40f, 16f)), Is.EqualTo(11f).Within(1e-3f));
+        }
+
+        [Test]
+        public void DetailIsPricedAndRefusedOverBudget()
+        {
+            var map = Flat();
+            TerraformResult refused = GradeDetailPad(map, TerraformContext.Game, budget: 1000.0);
+            Assert.That(refused.Applied, Is.False);
+            Assert.That(refused.Cost, Is.EqualTo(refused.Volume * Terraformer.GameCostPerCubicMetre).Within(1e-6));
+            Assert.That(map.DetailTileCount, Is.EqualTo(0));
+            Assert.That(map.HeightAt(new float2(16f, 16f)), Is.EqualTo(10f));
+
+            Assert.Throws<System.ArgumentOutOfRangeException>(() =>
+                Terraformer.GradeDetail(map, new float4(0f, 0f, 32f, 32f), 8, (p, h) => h, TerraformContext.ScenarioEditor));
+        }
+
+        [Test]
+        public void DetailSurvivesASaveRoundTrip()
+        {
+            var map = Flat();
+            GradeDetailPad(map);
+            var stream = new MemoryStream();
+            MapStorage.WriteDetail(map, new BinaryWriter(stream));
+            stream.Position = 0;
+
+            var loaded = Flat();
+            MapStorage.ReadDetail(loaded, new BinaryReader(stream));
+            Assert.That(loaded.DetailTileCount, Is.EqualTo(map.DetailTileCount));
+            Assert.That(loaded.HeightAt(new float2(32.5f, 16f)), Is.EqualTo(map.HeightAt(new float2(32.5f, 16f))));
+
+            MapStorage.ClearDetail(loaded);
+            Assert.That(loaded.DetailTileCount, Is.EqualTo(0));
+            Assert.That(loaded.HeightAt(new float2(16f, 16f)), Is.EqualTo(10f));
+        }
+
+        [Test]
+        public void ASmallBrushShapesTheDetailLayerAndRestoreClearsBoth()
+        {
+            var map = Flat();
+            var centre = new float2(100f, 100f);
+            Assert.That(map.Detail.SpacingForBrush(16f), Is.EqualTo(2));
+            Terraformer.Apply(map, new TerraformBrush { Centre = centre, Radius = 40f, Strength = 3f, Operation = TerraformOperation.Raise },
+                TerraformContext.ScenarioEditor);
+            Assert.That(map.DetailTileCount, Is.EqualTo(0), "a brush with no detail spacing paints layer 1");
+            int layer1Tiles = map.DeltaTileCount;
+
+            var small = new TerraformBrush { Centre = centre, Radius = 16f, Strength = 1f, Operation = TerraformOperation.Raise, DetailSpacing = 2 };
+            TerraformResult estimate = Terraformer.Estimate(map, small, TerraformContext.Game);
+            Assert.That(estimate.Volume, Is.GreaterThan(0.0));
+            Assert.That(estimate.Cost, Is.EqualTo(estimate.Volume * Terraformer.GameCostPerCubicMetre).Within(1e-6));
+            Assert.That(Terraformer.Apply(map, small, TerraformContext.Game, budget: estimate.Cost * 0.5).Applied, Is.False);
+            Assert.That(map.DetailTileCount, Is.EqualTo(0));
+
+            TerraformResult done = Terraformer.Apply(map, small, TerraformContext.ScenarioEditor);
+            Assert.That(done.Applied, Is.True);
+            Assert.That(done.Volume, Is.EqualTo(estimate.Volume).Within(1e-6));
+            Assert.That(map.DetailTileCount, Is.GreaterThan(0));
+            Assert.That(map.Detail.SpacingAt(100f, 100f), Is.EqualTo(2));
+            Assert.That(map.DeltaTileCount, Is.EqualTo(layer1Tiles), "layer 1 is not touched");
+            Assert.That(map.HeightAt(centre), Is.EqualTo(14f).Within(1e-3f));
+            Assert.That(map.CoarseHeightAt(centre), Is.EqualTo(13f).Within(1e-3f));
+            Assert.That(map.HeightAt(centre + new float2(17f, 0f)), Is.EqualTo(map.CoarseHeightAt(centre + new float2(17f, 0f))).Within(1e-3f),
+                "nothing changes beyond the brush");
+
+            var restore = new TerraformBrush { Centre = centre, Radius = 80f, Strength = 1f, Operation = TerraformOperation.Restore, DetailSpacing = 4 };
+            TerraformResult refused = Terraformer.Apply(map, restore, TerraformContext.Game, budget: 1.0);
+            Assert.That(refused.Applied, Is.False);
+            Assert.That(map.DetailTileCount, Is.GreaterThan(0));
+
+            Assert.That(Terraformer.Apply(map, restore, TerraformContext.ScenarioEditor).Applied, Is.True);
+            Assert.That(map.HeightAt(centre), Is.EqualTo(10f).Within(1e-3f));
+            Assert.That(map.DetailTileCount, Is.EqualTo(0), "restore clears the detail layer too");
+            Assert.That(map.DeltaTileCount, Is.EqualTo(0));
+        }
+
         [Test]
         public void TileMapsAndProceduralMapsSaveAndLoad()
         {

@@ -82,7 +82,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "flood",
-                Help = "Lists the streets with water standing on them, deepest first, and who can still use each; and how many trips went round flooded streets or gave up.",
+                Help = "Lists the streets with water standing on them, deepest first, and who can still use each; how many trips went round flooded streets or gave up; and what floods have damaged and who paid the repairs.",
                 Run = _ => Flood(),
             });
 
@@ -163,8 +163,26 @@ namespace OpenSkylines.UI
                 text.Append('\n').Append(Translations.T("Traffic: {0} trips went round flooded streets, {1} gave up.", sim.Stats.FloodReroutes, sim.Stats.FloodRemovals));
             }
 
+            // Flood damage (issue #241): the flood under way or the last one, and every flood so far.
+            FloodLosses flood = FloodDamageSession.Event, total = FloodDamageSession.Total;
+            if (total.TotalCents > 0)
+            {
+                text.Append('\n').Append(FloodDamageSession.Active
+                    ? Translations.T("This flood so far: {0} buildings, {1} streets and {2} cars damaged, {3}", flood.Buildings, flood.Streets, flood.Vehicles, LossesText(flood))
+                    : Translations.T("The last flood: {0} buildings, {1} streets and {2} cars damaged, {3}", flood.Buildings, flood.Streets, flood.Vehicles, LossesText(flood)));
+                text.Append('\n').Append(Translations.T("Every flood since the game began: {0}", LossesText(total)));
+                text.Append('\n').Append(Translations.T("Being repaired: {0} buildings and {1} streets.", FloodDamageSession.Buildings.Count, FloodDamageSession.Roads.Count));
+            }
+
             return text.ToString();
         }
+
+        /// <summary>What floods cost and who paid it, for the <c>flood</c> command.</summary>
+        static string LossesText(in FloodLosses l) =>
+            Translations.T("{0} in all: the city {1}, households {2}, firms {3}, owners not in the game {4}",
+                Core.Economy.MunicipalBudget.Money(l.TotalCents), Core.Economy.MunicipalBudget.Money(l.CityCents),
+                Core.Economy.MunicipalBudget.Money(l.HouseholdCents), Core.Economy.MunicipalBudget.Money(l.FirmCents),
+                Core.Economy.MunicipalBudget.Money(l.UnpaidCents));
 
         static string Sanitation(string[] args)
         {
@@ -236,16 +254,19 @@ namespace OpenSkylines.UI
 
             long lowest = 0, worst = 0;
             int lowered = 0, polluted = 0;
-            for (int i = 0; i < field.Cells; i++)
+            // Only the stored tiles can be lowered or polluted; the rest of the map is at its natural table.
+            foreach (int i in field.ChangedCells)
             {
-                lowest = Math.Min(lowest, field.ChangeMm(i));
-                worst = Math.Max(worst, field.PollutionPpb(i));
-                if (field.ChangeMm(i) < -1_000) lowered++;
-                if (field.PollutionPpb(i) > GroundwaterField.PollutionLimitPpb) polluted++;
+                long change = field.ChangeMm(i);
+                long pollution = field.PollutionPpb(i);
+                lowest = Math.Min(lowest, change);
+                worst = Math.Max(worst, pollution);
+                if (change < -1_000) lowered++;
+                if (pollution > GroundwaterField.PollutionLimitPpb) polluted++;
             }
 
             int cells = field.Cells;
-            return $"Groundwater over {cells} cells of {GroundwaterField.CellSizeM} m: {lowered} lowered more than 1 m (deepest {-lowest / 1000.0:0.0} m), "
+            return $"Groundwater over {cells} cells of {field.CellSizeM} m ({field.ActiveTiles} tiles of {GroundwaterField.TileCells}x{GroundwaterField.TileCells} changed by play): {lowered} lowered more than 1 m (deepest {-lowest / 1000.0:0.0} m), "
                 + $"{polluted} polluted past what wells treat (worst {worst / 10_000_000.0:0.###} % wastewater). "
                 + $"Wells: {UtilityStatus.WellsLow} low, {UtilityStatus.WellsPolluted} polluted, {UtilityStatus.WellsClosed} closed, {UtilityStatus.WellsDry} dry. "
                 + $"Sewage soaking in: {UtilityHud.LitresPerSecond(UtilityStatus.SewageLeaking)}.";

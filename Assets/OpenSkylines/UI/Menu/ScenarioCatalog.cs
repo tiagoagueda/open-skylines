@@ -3,6 +3,7 @@ using System.Linq;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.Rules;
 using OpenSkylines.Scripting;
 using OpenSkylines.Simulation;
 
@@ -20,6 +21,10 @@ namespace OpenSkylines.UI
         public long? StartMoneyCents;
         public List<(string Text, bool Optional)> Objectives = new List<(string, bool)>();
         public int LockedFeatures;
+        /// <summary>True when the scenario brings its own map (<c>map</c>): the new-game screen's map choice is not used.</summary>
+        public bool HasMap;
+        /// <summary>True when it starts from a pre-built city (<c>city</c>).</summary>
+        public bool HasCity;
     }
 
     /// <summary>
@@ -54,6 +59,8 @@ namespace OpenSkylines.UI
                         StartMoneyCents = s.StartMoneyCents,
                         Objectives = s.Objectives.Select(o => (o.Text, o.Optional)).ToList(),
                         LockedFeatures = s.LockedFeatures.Count,
+                        HasMap = s.MapPath != null,
+                        HasCity = s.CityPath != null,
                     });
                     s.Dispose();
                 }
@@ -64,6 +71,39 @@ namespace OpenSkylines.UI
             }
 
             return result.OrderBy(s => s.Name).ToList();
+        }
+
+        /// <summary>
+        /// The scenario <paramref name="fullId"/> ("package/id") as the
+        /// scenario editor edits it (<see cref="Scenario.ToDraft"/>), or null
+        /// with the reasons in <paramref name="errors"/> when no installed
+        /// package has it or it does not load.
+        /// </summary>
+        public static ScenarioDraft Draft(string fullId, List<string> errors)
+        {
+            List<ModPackage> installed = GameContent.FindInstalled(errors);
+            try
+            {
+                ModResolution resolution = ModResolver.Resolve(installed, installed.Select(p => p.Id).Distinct().Select(id => new ModRequest(id)));
+                IEnumerable<ModPackage> packages = resolution.Success ? resolution.LoadOrder : installed;
+                SimClock clock = SimClock.Create(SimClockSystem.DefaultWorldSeed, GameCalendar.DefaultStartMs);
+                ScenarioDraft found = null;
+                foreach (Scenario s in Scenario.LoadAll(packages, clock, errors))
+                {
+                    if (found == null && s.FullId == fullId)
+                    {
+                        found = s.ToDraft();
+                    }
+
+                    s.Dispose();
+                }
+
+                return found;
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
         }
     }
 }

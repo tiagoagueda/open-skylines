@@ -40,6 +40,30 @@ namespace OpenSkylines.UI
 
             ConsoleCommands.Register(new ConsoleCommand
             {
+                Name = "exportscenario", Usage = "<package.id> [name] [--nocity]",
+                Help = "In the scenario editor: writes the map and the city as a scenario package in the content folder (see docs/RULESETS.md).",
+                Run = args =>
+                {
+                    if (!Core.GameSession.IsScenarioEditor) return Translations.T("Only in the scenario editor.");
+                    bool noCity = args.Contains("--nocity");
+                    string[] rest = args.Where(a => a != "--nocity").ToArray();
+                    if (rest.Length == 0) return Translations.T("Which package id? For example: exportscenario yourname.river-valley River valley");
+                    Core.Modding.ScenarioExport export = ScenarioExporter.Defaults();
+                    export.PackageId = rest[0];
+                    if (rest.Length > 1)
+                    {
+                        export.Name = string.Join(" ", rest.Skip(1));
+                        export.ScenarioId = string.Empty;
+                    }
+
+                    var errors = new List<string>();
+                    string folder = ScenarioExporter.Export(export, !noCity, replace: true, errors);
+                    return folder != null ? Translations.T("Exported to {0}", folder) : string.Join(" ", errors);
+                },
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
                 Name = "saves", Help = "Lists the saved games, newest first.",
                 Run = _ =>
                 {

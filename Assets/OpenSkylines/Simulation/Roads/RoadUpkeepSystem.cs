@@ -64,7 +64,9 @@ namespace OpenSkylines.Simulation.Roads
                 long upkeep = RoadCosts.UpkeepPerYear(section, data[i].Length).Total;
                 if (em.HasComponent<OpenSkylines.Simulation.Underground.RoadTunnel>(entities[i]))
                 {
-                    upkeep += em.GetComponentData<OpenSkylines.Simulation.Underground.RoadTunnel>(entities[i]).UpkeepPerYearCents;
+                    // A tunnel still being built costs its works, already paid, not its upkeep.
+                    OpenSkylines.Simulation.Underground.RoadTunnel tunnel = em.GetComponentData<OpenSkylines.Simulation.Underground.RoadTunnel>(entities[i]);
+                    upkeep += tunnel.UnderConstruction ? 0 : tunnel.UpkeepPerYearCents;
                 }
 
                 if (RoadCosts.OwnerOf(section) == TransportOwner.Municipal)

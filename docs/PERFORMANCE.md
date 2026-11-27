@@ -114,6 +114,19 @@ heads and service as before. The day-to-day spread on this machine is large
 (the 53 ms above was the same old code under heavier load), so compare
 figures from one run only.
 
+28 November 2026, after the water pressure became a network solve (issue
+238: four Newton steps, each a sparse Cholesky factor of 2 500 free heads,
+in `Core/Utilities/WaterPressure.cs`): the water solve's median was 10.3 ms
+(65 % of its budget) in a Release run where power took 2.7 ms (so the
+machine was about 1.6 times busier than for the table above). Side by side
+in one process, fastest of 20: 7.4 to 10 ms against 2.8 to 3.6 ms for the
+highest-head estimate it replaces, about 2.5 times the old cost. Most of it
+is the factorisations (about 1.2 million multiply-adds each); the order and
+the factor's shape are worked out once and kept with the network, since it
+is solved again every 10 minutes with the same pipes. If it ever needs to
+be faster: a supernodal factor, or fewer factorisations by reusing one as a
+preconditioner (tried: about even on this grid).
+
 The Unity-side benchmarks (traffic step, pathfinding, day plan, traffic save
 and load) have still not been run in the Test Runner. The traffic step was
 timed in plain .NET instead, on the same scenario as

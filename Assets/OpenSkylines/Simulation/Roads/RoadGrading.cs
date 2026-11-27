@@ -8,7 +8,9 @@ namespace OpenSkylines.Simulation.Roads
     /// Fits a road to the ground: a height profile that follows the terrain
     /// smoothly, meets its junctions at their heights and never climbs more
     /// than <see cref="MaxGrade"/>; then the ground is graded to it through
-    /// layer 1, at terraforming prices.
+    /// layer 1 and, at <see cref="Terraformer.GradingSpacing"/>, the detail
+    /// layer (issue #129: <see cref="Terraformer.GradeRoadBed"/>), at
+    /// terraforming prices.
     /// </summary>
     public static class RoadGrading
     {
@@ -187,8 +189,9 @@ namespace OpenSkylines.Simulation.Roads
         public static TerraformResult GradeProfile(TerrainMap map, float3[] profile, bool[] onStructure, float halfWidth,
             TerraformContext context, bool apply)
         {
-            float flat = halfWidth + map.Definition.CellSize * 0.5f;
-            return Terraformer.GradeCorridor(map, profile, onStructure, RoadEngineering.DeckDepth, flat, context, double.PositiveInfinity, apply);
+            // Cuttings priced by the ground they go through (issue #233), read before it is graded.
+            int dig = CuttingDigCostBp(map, profile, onStructure, RoadEngineering.DeckDepth);
+            return ByGeology(Terraformer.GradeRoadBed(map, profile, onStructure, RoadEngineering.DeckDepth, halfWidth, context, double.PositiveInfinity, apply), dig);
         }
 
         /// <summary>
@@ -227,6 +230,8 @@ namespace OpenSkylines.Simulation.Roads
                         TerraformResult r = GradeProfile(map, run, structure, halfWidth, context, apply);
                         total.Volume += r.Volume;
                         total.Cost += r.Cost;
+                        total.Cut += r.Cut;
+                        total.Fill += r.Fill;
                         total.Applied |= r.Applied;
                     }
 
@@ -250,9 +255,42 @@ namespace OpenSkylines.Simulation.Roads
             TerraformContext context, out float3[] profile)
         {
             profile = Profile(map, segment.Curve, startHeight, endHeight);
-            // Flat a little beyond the kerbs, so the ground between grid samples never rises over the pavement.
-            float flat = halfWidth + map.Definition.CellSize * 0.5f;
-            return Terraformer.GradeCorridor(map, profile, flat, context);
+            int dig = CuttingDigCostBp(map, profile, null, 0f);
+            // Flat a little beyond the kerbs, so the ground between samples never rises over the pavement.
+            return ByGeology(Terraformer.GradeRoadBed(map, profile, null, 0f, halfWidth, context), dig);
+        }
+
+        /// <summary>
+        /// How hard the ground is to dig in the cuttings along a profile, basis
+        /// points of ordinary ground (issue #233, <see cref="OpenSkylines.Core.Geology.Trenches.CuttingDigCostBp"/>):
+        /// at each point, the ground from the surface down to the road bed (the
+        /// deck's underside on structures), weighted by how deep it is cut.
+        /// Read before the ground is graded, so preview and build agree. 10 000
+        /// with no geology.
+        /// </summary>
+        public static int CuttingDigCostBp(TerrainMap map, float3[] profile, bool[] onStructure, float structureDepth)
+        {
+            OpenSkylines.Core.Geology.GeologyModel geology = OpenSkylines.Core.Geology.MapGeology.Current;
+            if (geology == null || map == null || profile == null)
+            {
+                return 10_000;
+            }
+
+            var cuts = new (float x, float z, float cut)[profile.Length];
+            for (int k = 0; k < profile.Length; k++)
+            {
+                float bed = profile[k].y - (onStructure != null && onStructure[k] ? structureDepth : 0f);
+                cuts[k] = (profile[k].x, profile[k].z, math.max(0f, map.HeightAt(profile[k].xz) - bed));
+            }
+
+            return OpenSkylines.Core.Geology.Trenches.CuttingDigCostBp(geology.ColumnAt, cuts);
+        }
+
+        /// <summary>Earthworks with their cut repriced at <paramref name="digCostBp"/> of the ordinary rate, fill unchanged (issue #233).</summary>
+        static TerraformResult ByGeology(TerraformResult result, int digCostBp)
+        {
+            result.Cost = OpenSkylines.Core.Geology.Trenches.EarthworksCost(result.Cost, result.Cut, result.Fill, digCostBp);
+            return result;
         }
     }
 }

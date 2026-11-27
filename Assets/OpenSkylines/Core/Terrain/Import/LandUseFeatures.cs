@@ -105,6 +105,36 @@ namespace OpenSkylines.Core.Terrain.Import
             Load(path, map, tags => Geology.GeologyHints.Classify(tags) is (Geology.GeologyUnit unit, float halo) ? (((byte)unit, halo, false)) : ((byte, float, bool)?)null, 0);
 
         /// <summary>
+        /// The geology layer of a real map (issue #131): the units of a
+        /// geological survey's map, painted in the order given (see
+        /// <see cref="LithologyMap.SortForPainting"/>), then OpenStreetMap's
+        /// hints over them (either may be null). Cells neither covers stay 0
+        /// (unknown), which the game fills with invented geology.
+        /// </summary>
+        public static LandUseFeatures GeologyLayer(IReadOnlyList<LithologyArea> lithology, LandUseFeatures hints, in MapDefinition map)
+        {
+            var features = new LandUseFeatures { m_Empty = 0 };
+            if (lithology != null)
+            {
+                foreach (LithologyArea source in lithology)
+                {
+                    var area = new Area { Value = (byte)source.Unit };
+                    foreach (float[] ring in source.Rings)
+                    {
+                        var points = new float2[ring.Length / 2];
+                        for (int i = 0; i < points.Length; i++) points[i] = new float2(ring[2 * i], ring[2 * i + 1]);
+                        area.Rings.Add(points);
+                    }
+
+                    if (area.Rings.Count > 0) features.Add(area, map);
+                }
+            }
+
+            if (hints != null) features.m_Areas.AddRange(hints.m_Areas);
+            return features;
+        }
+
+        /// <summary>
         /// Reads the areas of an Overpass XML file (with geometry) that classify
         /// says something about: a cell value, a halo around the area to paint
         /// as well (a circle around its middle, 0 for none), and whether it is

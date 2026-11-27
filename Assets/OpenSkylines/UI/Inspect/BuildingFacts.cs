@@ -55,6 +55,7 @@ namespace OpenSkylines.UI
             WaterService.HighPressure => new Fact(Translations.Mark("Water pressure too high: leaks and bursts"), FactTone.Warning),
             WaterService.Short => new Fact(Translations.Mark("Short of water: the pipes or sources are too small"), FactTone.Warning),
             WaterService.Dry => new Fact(Translations.Mark("No water arrives: the ground is higher than the water can rise"), FactTone.Bad),
+            WaterService.Untreated => new Fact(Translations.Mark("No drinking water: its main carries raw water that has not been through a treatment works"), FactTone.Bad),
             _ => neverConnected
                 ? new Fact(Translations.Mark("Never connected to the water mains: no main reaches its street"), FactTone.Bad)
                 : new Fact(Translations.Mark("No water: not connected to a main with water"), FactTone.Warning),
@@ -130,8 +131,18 @@ namespace OpenSkylines.UI
             "no power" => Translations.Mark("Held back today: no power"),
             "no water" => Translations.Mark("Held back today: no water"),
             "slow broadband" => Translations.Mark("Held back today: slow broadband"),
+            "flood repairs" => Translations.Mark("Held back today: flood repairs"),
             _ => Translations.Mark("Held back today"),
         };
+
+        /// <summary>
+        /// A building a flood damaged (issue #241), as an English format for
+        /// the inspect panel. Under water still: {0} the water inside, {1} the
+        /// damage so far. Being repaired: {0} the damage, {1} the days left.
+        /// </summary>
+        public static Fact FloodDamage(bool underWater) => underWater
+            ? new Fact(Translations.Mark("Flooded: {0} of water inside, {1} of damage so far"), FactTone.Bad)
+            : new Fact(Translations.Mark("Flood repairs: {0} of damage, {1} more days"), FactTone.Warning);
 
         /// <summary>Broadband speed in the largest unit that keeps it readable: kbit/s, Mbit/s or Gbit/s, as (value, English unit format).</summary>
         public static (double value, string format) Speed(long kbps) =>

@@ -244,5 +244,96 @@ namespace OpenSkylines.Tests
             Run(back, tick, 120 * SimConstants.TicksPerSecond);
             Assert.That(Bytes(back), Is.EqualTo(Bytes(sim)), "and goes on exactly as the saved one");
         }
+
+        static TrafficNetwork MotorwayTraffic(bool tunnel)
+        {
+            var input = new Core.Roads.Lanes.NetworkInput();
+            input.Nodes.Add(new Core.Roads.Lanes.NetworkInput.Node { Position = float3.zero });
+            input.Nodes.Add(new Core.Roads.Lanes.NetworkInput.Node { Position = new float3(500, 0, 0) });
+            input.Segments.Add(new Core.Roads.Lanes.NetworkInput.Segment
+            {
+                Key = 1, Start = 0, End = 1, Curve = Core.Roads.Bezier3.Line(float3.zero, new float3(500, 0, 0)),
+                Section = Core.Roads.Lanes.RoadPresets.Get(Core.Roads.Lanes.RoadPresets.Motorway), Tunnel = tunnel,
+            });
+            input.ShapeJunctions();
+            return Core.Roads.Lanes.TrafficNetworkAdapter.Build(Core.Roads.Lanes.LaneNetworkBuilder.Build(input)).Network;
+        }
+
+        [Test]
+        public void TunnelLanesKeepTheirLaneAndLongerGaps()
+        {
+            Core.Underground.TunnelRules saved = Core.Underground.TunnelRules.Current;
+            try
+            {
+                Core.Underground.TunnelRules.Current = new Core.Underground.TunnelRules { HeadwayBp = 15_000 };
+                TrafficNetwork open = MotorwayTraffic(false);
+                TrafficNetwork tunnel = MotorwayTraffic(true);
+                int driving = 0;
+                for (int i = 0; i < tunnel.Lanes.Count; i++)
+                {
+                    if (tunnel.Lanes[i].Kind != LaneKind.Driving)
+                    {
+                        continue;
+                    }
+
+                    driving++;
+                    Assert.That(tunnel.Lanes[i].NoLaneChange, Is.True, "a solid line in the tunnel");
+                    Assert.That(tunnel.Lanes[i].HeadwayFactor, Is.EqualTo(1.5f).Within(1e-4f));
+                    Assert.That(open.Lanes[i].NoLaneChange, Is.False);
+                    Assert.That(open.Lanes[i].HeadwayFactor, Is.EqualTo(1f));
+                    if (tunnel.Lanes[i].LeftLane >= 0)
+                    {
+                        Assert.That(tunnel.MayChange(i, tunnel.Lanes[i].LeftLane, TravelMode.Car), Is.False);
+                        Assert.That(open.MayChange(i, open.Lanes[i].LeftLane, TravelMode.Car), Is.True);
+                    }
+                }
+
+                Assert.That(driving, Is.GreaterThanOrEqualTo(4), "a motorway, two lanes or more each way");
+                if (tunnel.Turns.Count > 0)
+                {
+                    Assert.That(tunnel.HeadwayFactorOf(tunnel.TurnTraversable(0)), Is.EqualTo(1f), "turns keep the open-road gap");
+                }
+
+                Core.Underground.TunnelRules.Current = new Core.Underground.TunnelRules { NoLaneChanges = false };
+                TrafficNetwork allowed = MotorwayTraffic(true);
+                for (int i = 0; i < allowed.Lanes.Count; i++)
+                {
+                    Assert.That(allowed.Lanes[i].NoLaneChange, Is.False, "the ruleset allows changing lanes in tunnels");
+                }
+            }
+            finally
+            {
+                Core.Underground.TunnelRules.Current = saved;
+            }
+        }
+
+        static float GapBehindLorry(float headwayFactor)
+        {
+            var b = new TrafficNetworkBuilder();
+            int a = b.AddIntersection(new float3(0, 0, 0));
+            int z = b.AddIntersection(new float3(1500, 0, 0));
+            int lane = b.AddLane(LaneKind.Driving, a, z, new Polyline(new float3(0, 0, 0), new float3(1500, 0, 0)), 20f, 1);
+            b.SetHeadwayFactor(lane, headwayFactor);
+            var sim = new TrafficSim(b.Build());
+            AgentProfile slow = AgentProfile.Truck.Clone();
+            slow.MaxSpeed = 10f;
+            int lorry = sim.AddTrip(TravelMode.Car, lane, 60f, lane, 1450f, 0, slow);
+            int car = sim.AddTrip(TravelMode.Car, lane, 5f, lane, 1440f, 0);
+            Run(sim, 0, 100 * SimConstants.TicksPerSecond);
+            TrafficAgent l = sim.Agents[lorry];
+            TrafficAgent c = sim.Agents[car];
+            Assert.That(l.Finished || c.Finished, Is.False, "both still on their way");
+            return sim.CurrentDistance(l) - l.Profile.Length - sim.CurrentDistance(c);
+        }
+
+        [Test]
+        public void CarsFollowFurtherBackInATunnel()
+        {
+            float open = GapBehindLorry(1f);
+            float tunnel = GapBehindLorry(1.5f);
+            // About 2 m + 10 m/s x 1.2 s against 2 m + 10 m/s x 1.8 s.
+            Assert.That(tunnel, Is.GreaterThan(open + 3f), $"{tunnel:0.0} m in the tunnel against {open:0.0} m outside");
+            Assert.That(GapBehindLorry(1.5f), Is.EqualTo(tunnel), "deterministic");
+        }
     }
 }

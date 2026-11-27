@@ -28,7 +28,8 @@ below). Editing the files by hand still works and is described here too.
 - `Assets/StreamingAssets/Languages/openskylines.pot` is the **template**:
   every text of the game, generated from the code. Start a translation from it.
   It also holds the names and descriptions of the game's own assets (from
-  every `assets/*/asset.toml` in `Assets/StreamingAssets/Packages`).
+  every `assets/*/asset.toml` in `Assets/StreamingAssets/Packages`) and
+  achievements (the files their manifests list under `achievements`).
 
 The game reads a language from these places, later ones winning text by text:
 

@@ -270,6 +270,166 @@ namespace OpenSkylines.Tests
             Assert.That(e.UpkeepPerYearCents, Is.EqualTo(4_000L * Rules.UpkeepPerMetreYearCents));
         }
 
+        // ------------------------------------------------------------ diving under water (#224)
+
+        /// <summary>A road 2 km long at 10 m, over land at 10 m with a river (bed at 0, surface at 9) from 800 to 1200 m.</summary>
+        static List<TunnelDive.Sample> AcrossARiver(float road = 10f, float riverFrom = 800f, float riverTo = 1200f)
+        {
+            var samples = new List<TunnelDive.Sample>();
+            for (float s = 0f; s <= 2000f + 0.01f; s += 4f)
+            {
+                bool wet = s >= riverFrom && s <= riverTo;
+                samples.Add(new TunnelDive.Sample { S = s, Road = road, Ground = wet ? 0f : 10f, Wet = wet, Surface = 9f });
+            }
+
+            return samples;
+        }
+
+        const float From = 7.5f, OverWater = 6f, Grade = 0.045f, Margin = 1f, MinPiece = 8f;
+
+        [Test]
+        public void ARoadAcrossARiverDivesUnderItAtItsGrade()
+        {
+            List<TunnelDive.Sample> river = AcrossARiver();
+            var bends = new List<(float s, float height)>();
+            Assert.That(TunnelDive.Bends(river, 10f, 10f, From, OverWater, Grade, Margin, MinPiece, bends), Is.True);
+            Assert.That(bends.Count, Is.EqualTo(2), "down, level under the river, up");
+            float level = 0f - From - Margin;
+            Assert.That(bends[0].height, Is.EqualTo(level).Within(1e-3f));
+            Assert.That(bends[1].height, Is.EqualTo(level).Within(1e-3f));
+            Assert.That(bends[0].s, Is.EqualTo((10f - level) / Grade).Within(0.01f), "the ramp runs at the grade");
+            Assert.That(bends[1].s, Is.EqualTo(2000f - (10f - level) / Grade).Within(0.01f));
+            foreach (TunnelDive.Sample p in river)
+            {
+                float h = TunnelDive.HeightAt(bends, p.S, 10f, 10f, 2000f);
+                Assert.That(TunnelDive.InWater(p, h, From, OverWater), Is.False, "nowhere through the water at " + p.S);
+                if (p.Wet) Assert.That(p.Ground - h, Is.GreaterThanOrEqualTo(From), "tunnel deep under the bed");
+            }
+        }
+
+        [Test]
+        public void ARoadAlreadyDeepOrHighEnoughDoesNotDive()
+        {
+            var bends = new List<(float s, float height)>();
+            Assert.That(TunnelDive.Bends(AcrossARiver(road: -10f), -10f, -10f, From, OverWater, Grade, Margin, MinPiece, bends), Is.False, "under the bed already");
+            Assert.That(TunnelDive.Bends(AcrossARiver(road: 20f), 20f, 20f, From, OverWater, Grade, Margin, MinPiece, bends), Is.False, "a bridge over it");
+            Assert.That(bends, Is.Empty);
+        }
+
+        [Test]
+        public void WaterTooCloseToTheEndsLeavesNoRoomToDive()
+        {
+            var bends = new List<(float s, float height)>();
+            Assert.That(TunnelDive.Bends(AcrossARiver(riverFrom: 40f, riverTo: 1960f), 10f, 10f, From, OverWater, Grade, Margin, MinPiece, bends), Is.False);
+            Assert.That(bends, Is.Empty);
+        }
+
+        [Test]
+        public void ShortRampsMeetInAVee()
+        {
+            // A narrow, shallow stream in the middle: the two ramps meet before reaching the level.
+            var samples = new List<TunnelDive.Sample>();
+            for (float s = 0f; s <= 600f + 0.01f; s += 4f)
+            {
+                bool wet = s >= 296f && s <= 304f;
+                samples.Add(new TunnelDive.Sample { S = s, Road = 10f, Ground = wet ? 9f : 10f, Wet = wet, Surface = 9.5f });
+            }
+
+            var bends = new List<(float s, float height)>();
+            // The level would be 0.5 m: 9.5 m down at 3 % takes 317 m, more than half the road.
+            Assert.That(TunnelDive.Bends(samples, 10f, 10f, From, OverWater, 0.03f, Margin, MinPiece, bends), Is.True);
+            Assert.That(bends.Count, Is.EqualTo(1), "one bend at the bottom of the vee");
+            Assert.That(bends[0].s, Is.EqualTo(300f).Within(0.01f));
+            Assert.That(bends[0].height, Is.EqualTo(1f).Within(1e-3f));
+
+            // At 2 % the vee bottoms out too high for a tunnel under the stream.
+            bends.Clear();
+            Assert.That(TunnelDive.Bends(samples, 10f, 10f, From, OverWater, 0.02f, Margin, MinPiece, bends), Is.False);
+        }
+
+        // ---- construction over time (#225) ---------------------------------
+
+        [Test]
+        public void WorksSplitIntoDiggingAndFitOut()
+        {
+            for (int dig = 0; dig <= 2000; dig += 7)
+            {
+                Assert.That(TunnelConstruction.DigDaysOf(TunnelConstruction.TotalDays(dig)), Is.EqualTo(dig), $"{dig} days of digging");
+            }
+
+            Assert.That(TunnelConstruction.TotalDays(100), Is.EqualTo(160), "at least 60 days of fit-out");
+            Assert.That(TunnelConstruction.TotalDays(800), Is.EqualTo(1000), "a quarter again");
+        }
+
+        [Test]
+        public void AMachineIsSetUpThenBoresFromTheStartPortal()
+        {
+            var rates = new DigRates();
+            int total = TunnelConstruction.TotalDays(rates.TunnelBoringSetupDays + 150);
+            TunnelConstructionState s = TunnelConstruction.At(DigMethod.TunnelBoring, 1800f, total, 30.0, rates);
+            Assert.That(s.Phase, Is.EqualTo(TunnelConstructionPhase.SettingUp));
+            Assert.That(s.Dug, Is.EqualTo(0f));
+
+            s = TunnelConstruction.At(DigMethod.TunnelBoring, 1800f, total, rates.TunnelBoringSetupDays + 75.0, rates);
+            Assert.That(s.Phase, Is.EqualTo(TunnelConstructionPhase.Digging));
+            Assert.That(s.FromStart, Is.EqualTo(0.5f).Within(1e-4f), "half way after half the drive");
+            Assert.That(s.FromEnd, Is.EqualTo(0f), "one machine, from one portal");
+            Assert.That(s.MetresPerDay, Is.EqualTo(12f).Within(1e-3f));
+            Assert.That(s.DaysLeft, Is.EqualTo(total - rates.TunnelBoringSetupDays - 75));
+
+            s = TunnelConstruction.At(DigMethod.TunnelBoring, 1800f, total, rates.TunnelBoringSetupDays + 151.0, rates);
+            Assert.That(s.Phase, Is.EqualTo(TunnelConstructionPhase.FittingOut));
+            Assert.That(s.Dug, Is.EqualTo(1f));
+
+            s = TunnelConstruction.At(DigMethod.TunnelBoring, 1800f, total, total, rates);
+            Assert.That(s.Phase, Is.EqualTo(TunnelConstructionPhase.Open));
+            Assert.That(TunnelConstruction.At(DigMethod.TunnelBoring, 1800f, 0, 0.0, rates).Phase, Is.EqualTo(TunnelConstructionPhase.Open),
+                "no works: open at once");
+        }
+
+        [Test]
+        public void BlastingAdvancesFromBothPortals()
+        {
+            var rates = new DigRates();
+            int total = TunnelConstruction.TotalDays(rates.DrillAndBlastSetupDays + 100);
+            TunnelConstructionState s = TunnelConstruction.At(DigMethod.DrillAndBlast, 1000f, total, rates.DrillAndBlastSetupDays + 50.0, rates);
+            Assert.That(s.FromStart, Is.EqualTo(0.25f).Within(1e-4f));
+            Assert.That(s.FromEnd, Is.EqualTo(0.25f).Within(1e-4f));
+            Assert.That(s.MetresPerDay, Is.EqualTo(5f).Within(1e-3f), "each face 5 m a day");
+            Assert.That(TunnelConstruction.Faces(DigMethod.DrillAndBlast), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void BoringIsSlowerInHardRock()
+        {
+            // 1.8 km bored 60 m down under flat ground, the water table far below.
+            float Rate(DigClass ground)
+            {
+                TunnelDesign d = TunnelDesigner.Design(Level(-60f, 0f, 1800f), RoadSection, DigMethod.TunnelBoring, false, false, false,
+                    new Fixed(ground, 500f), (x, z) => 0f, null, null, Rules);
+                Assert.That(d.Problem, Is.Null);
+                return TunnelConstruction.At(DigMethod.TunnelBoring, 1800f, d.Days, DigRates.Current.TunnelBoringSetupDays + 10.0).MetresPerDay;
+            }
+
+            float soil = Rate(DigClass.Soil), hard = Rate(DigClass.HardRock);
+            Assert.That(soil, Is.EqualTo(DigRates.Current.TunnelBoringMetresPerDay[0]).Within(0.2f));
+            Assert.That(hard, Is.EqualTo(DigRates.Current.TunnelBoringMetresPerDay[2]).Within(0.2f));
+        }
+
+        [Test]
+        public void CutAndCoverClosesTheRoadsOverIt()
+        {
+            Assert.That(TunnelConstruction.ClosesSurface(DigMethod.CutAndCover), Is.True);
+            Assert.That(TunnelConstruction.ClosesSurface(DigMethod.TunnelBoring), Is.False);
+
+            // A box 10 m down along x; the trench and site 12 m either side.
+            var line = new List<Vector3> { new Vector3(0f, -10f, 0f), new Vector3(400f, -10f, 0f) };
+            Assert.That(TunnelConstruction.Over(line, 12f, new Vector3(200f, 0f, 5f)), Is.True, "a street crossing over it");
+            Assert.That(TunnelConstruction.Over(line, 12f, new Vector3(200f, 0f, 20f)), Is.False, "a street beside it");
+            Assert.That(TunnelConstruction.Over(line, 12f, new Vector3(-5f, -10f, 0f)), Is.False, "its own approach, at its level");
+            Assert.That(TunnelConstruction.Over(line, 12f, new Vector3(420f, 0f, 0f)), Is.False, "beyond the portal");
+        }
+
         sealed class Fixed : IGroundModel
         {
             readonly DigClass m_Class;

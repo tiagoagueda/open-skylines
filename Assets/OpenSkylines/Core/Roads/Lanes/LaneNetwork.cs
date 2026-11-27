@@ -24,6 +24,13 @@ namespace OpenSkylines.Core.Roads.Lanes
             public float StartTrim;
             public float EndTrim;
             public CrossSection Section;
+
+            /// <summary>
+            /// The segment runs in a road tunnel: its traffic keeps to its lanes and
+            /// keeps longer gaps (<see cref="Underground.TunnelRules"/>). The whole
+            /// segment counts while tunnel stretches are not split from their approaches.
+            /// </summary>
+            public bool Tunnel;
         }
 
         public sealed class Node

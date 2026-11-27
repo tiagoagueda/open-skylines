@@ -1,0 +1,46 @@
+# Plain .NET tests of the Unity-free code (DotNet/OpenSkylines.Pure.sln), on
+# every push and pull request. Needs no Unity and no license. Runs on the
+# shared Linux runner (label ubuntu-latest), in the same Node image Postulo's
+# CI uses, so the JavaScript actions work. About two minutes.
+name: .NET tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: dotnet-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unity-free tests
+    runs-on: ubuntu-latest
+    container:
+      image: node:22-bookworm
+    timeout-minutes: 20
+    steps:
+      - name: Install Git LFS
+        # Lua.dll and the asset packs' models are LFS files the tests read.
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git-lfs
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+      - name: Test
+        run: dotnet test DotNet/OpenSkylines.Pure.sln --logger "trx;LogFileName=dotnet-results.trx" --results-directory DotNet/TestResults
+      - name: List Unity-free files not covered yet
+        if: always()
+        run: bash Tools/ci/check-pure-sources.sh
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v3
+        with:
+          name: dotnet-test-results
+          path: DotNet/TestResults

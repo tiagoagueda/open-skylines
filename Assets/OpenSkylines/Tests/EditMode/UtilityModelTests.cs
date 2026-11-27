@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Core.Calendar;
@@ -314,11 +315,242 @@ namespace OpenSkylines.Tests
             Assert.That(WaterSolver.Loss(pipe, -50_000), Is.EqualTo(2000));
         }
 
+        // ---------------------------------------------- the network pressure solve (issue #238)
+
+        [Test]
+        public void ParallelMainsShareTheFlowSoTheirLossesMatch()
+        {
+            var g = new UtilityGraph(UtilityKind.Water);
+            int works = g.AddNode(0), town = g.AddNode(0);
+            LineType big = UtilityCatalog.Line("water.pipe_300"), small = UtilityCatalog.Line("water.pipe_150");
+            int a = g.AddLine(works, town, big.Capacity, 1000, big.LossMmPerKmAtCapacity);
+            int b = g.AddLine(works, town, small.Capacity, 1000, small.LossMmPerKmAtCapacity);
+            g.AddSource(works, 500 * Ls, 50_000);
+            g.AddConsumer(town, 60 * Ls);
+            WaterResult r = WaterSolver.Solve(g);
+
+            Assert.That(r.LinkFlow[a] + r.LinkFlow[b], Is.InRange(60 * Ls - 2, 60 * Ls + 2), "water is conserved");
+            Assert.That(r.LinkFlow[b], Is.GreaterThan(0), "the small main carries some of it");
+            Assert.That(r.LinkFlow[a], Is.GreaterThan(4 * r.LinkFlow[b]), "the big main carries most");
+            long lossA = WaterSolver.Loss(g.Links[a], r.LinkFlow[a]), lossB = WaterSolver.Loss(g.Links[b], r.LinkFlow[b]);
+            Assert.That(Math.Abs(lossA - lossB), Is.LessThanOrEqualTo(3), "the same head is lost along both");
+            Assert.That(r.NodeHeadMm[town], Is.InRange(50_000 - lossA - 3, 50_000 - lossA + 3));
+        }
+
+        [Test]
+        public void ARingFedFromOneSideSplitsEvenly()
+        {
+            var g = new UtilityGraph(UtilityKind.Water);
+            int works = g.AddNode(0), east = g.AddNode(0), west = g.AddNode(0), town = g.AddNode(0);
+            LineType pipe = UtilityCatalog.Line("water.pipe_200");
+            int[] links =
+            {
+                g.AddLine(works, east, pipe.Capacity, 500, pipe.LossMmPerKmAtCapacity),
+                g.AddLine(east, town, pipe.Capacity, 500, pipe.LossMmPerKmAtCapacity),
+                g.AddLine(works, west, pipe.Capacity, 500, pipe.LossMmPerKmAtCapacity),
+                g.AddLine(west, town, pipe.Capacity, 500, pipe.LossMmPerKmAtCapacity),
+            };
+            g.AddSource(works, 500 * Ls, 50_000);
+            g.AddConsumer(town, 40 * Ls);
+            WaterResult r = WaterSolver.Solve(g);
+            foreach (int l in links)
+            {
+                Assert.That(r.LinkFlow[l], Is.InRange(20 * Ls - 2, 20 * Ls + 2), "each way round takes half");
+            }
+        }
+
+        [Test]
+        public void ASourceAskedForMoreThanItHasGivesItsMostAndTheNextHoldsThePressure()
+        {
+            // A small works high up and a big one lower down: the high one gives
+            // all it has, the low one the rest, and the town gets the low head.
+            var g = new UtilityGraph(UtilityKind.Water);
+            int high = g.AddNode(0), low = g.AddNode(0), town = g.AddNode(0);
+            LineType pipe = UtilityCatalog.Line("water.pipe_300");
+            int fromHigh = g.AddLine(high, town, pipe.Capacity, 1000, pipe.LossMmPerKmAtCapacity);
+            int fromLow = g.AddLine(low, town, pipe.Capacity, 1000, pipe.LossMmPerKmAtCapacity);
+            g.AddSource(high, 5 * Ls, 80_000);
+            g.AddSource(low, 100 * Ls, 60_000);
+            g.AddConsumer(town, 20 * Ls);
+            WaterResult r = WaterSolver.Solve(g);
+            Assert.That(r.LinkFlow[fromHigh], Is.InRange(5 * Ls - 1, 5 * Ls + 1));
+            Assert.That(r.LinkFlow[fromLow], Is.InRange(15 * Ls - 1, 15 * Ls + 1));
+            Assert.That(r.NodeHeadMm[town], Is.InRange(59_000, 60_000));
+        }
+
+        [Test]
+        public void WaterIsNotPushedBackIntoALowerSource()
+        {
+            var g = new UtilityGraph(UtilityKind.Water);
+            int high = g.AddNode(0), low = g.AddNode(0), town = g.AddNode(0);
+            LineType pipe = UtilityCatalog.Line("water.pipe_300");
+            int fromHigh = g.AddLine(high, town, pipe.Capacity, 1000, pipe.LossMmPerKmAtCapacity);
+            int fromLow = g.AddLine(low, town, pipe.Capacity, 1000, pipe.LossMmPerKmAtCapacity);
+            g.AddSource(high, 100 * Ls, 80_000);
+            g.AddSource(low, 100 * Ls, 40_000);
+            g.AddConsumer(town, 10 * Ls);
+            WaterResult r = WaterSolver.Solve(g);
+            Assert.That(r.LinkFlow[fromLow], Is.InRange(-1, 1), "the lower works' check valve is shut");
+            Assert.That(r.LinkFlow[fromHigh], Is.InRange(10 * Ls - 1, 10 * Ls + 1));
+            Assert.That(r.NodeHeadMm[town], Is.GreaterThan(79_000), "the town has the higher works' pressure");
+        }
+
+        [Test]
+        public void APumpDrawsFromItsInletWhatItDelivers()
+        {
+            var g = new UtilityGraph(UtilityKind.Water);
+            int works = g.AddNode(10_000), foot = g.AddNode(12_000), top = g.AddNode(12_000), hill = g.AddNode(85_000);
+            int inlet = g.AddLine(works, foot, 100 * Ls, 500, 5000);
+            int pump = g.AddPump(foot, top, 150 * Ls, 100_000);
+            int outlet = g.AddLine(top, hill, 100 * Ls, 500, 5000);
+            g.AddSource(works, 200 * Ls, 60_000);
+            g.AddConsumer(hill, 5 * Ls, minPressureKpa: 100, maxPressureKpa: 600);
+            WaterResult r = WaterSolver.Solve(g);
+            Assert.That(r.LinkFlow[pump], Is.InRange(5 * Ls - 1, 5 * Ls + 1));
+            Assert.That(r.LinkFlow[inlet], Is.InRange(5 * Ls - 1, 5 * Ls + 1));
+            Assert.That(r.LinkFlow[outlet], Is.InRange(5 * Ls - 1, 5 * Ls + 1));
+            Assert.That(r.NodeHeadMm[top], Is.EqualTo(112_000), "the outlet held at the pump's head above its ground");
+        }
+
+        [Test]
+        public void TheSameNetworkSolvesToTheSameBits()
+        {
+            // A small grid with loops, solved twice and as a fresh copy (the
+            // factor's shape is kept with each network between solves).
+            UtilityGraph Grid()
+            {
+                var g = new UtilityGraph(UtilityKind.Water);
+                LineType pipe = UtilityCatalog.Line("water.pipe_200");
+                const int side = 12;
+                for (int i = 0; i < side * side; i++)
+                {
+                    g.AddNode(5_000 + (i * 7919 % 20) * 1000);
+                }
+
+                for (int x = 0; x < side; x++)
+                {
+                    for (int z = 0; z < side; z++)
+                    {
+                        int n = x * side + z;
+                        if (x + 1 < side) g.AddLine(n, n + side, pipe.Capacity, 150, pipe.LossMmPerKmAtCapacity);
+                        if (z + 1 < side) g.AddLine(n, n + 1, pipe.Capacity, 150, pipe.LossMmPerKmAtCapacity);
+                        g.AddConsumer(n, 100 + n % 7 * 50, minPressureKpa: 150, maxPressureKpa: 800);
+                    }
+                }
+
+                g.AddSource(0, 100 * Ls, 70_000);
+                g.AddSource(side * side - 1, 100 * Ls, 65_000);
+                return g;
+            }
+
+            UtilityGraph first = Grid();
+            WaterResult a = WaterSolver.Solve(first), b = WaterSolver.Solve(first), c = WaterSolver.Solve(Grid());
+            Assert.That(b.NodeHeadMm, Is.EqualTo(a.NodeHeadMm));
+            Assert.That(c.NodeHeadMm, Is.EqualTo(a.NodeHeadMm));
+            Assert.That(c.LinkFlow, Is.EqualTo(a.LinkFlow));
+            Assert.That(a.Count(WaterService.Ok), Is.EqualTo(first.Consumers.Count));
+        }
+
         [Test]
         public void KilopascalsAndHeadConvert()
         {
             Assert.That(WaterSolver.KpaFromHeadMm(10_000), Is.EqualTo(98));
             Assert.That(WaterSolver.HeadMmFromKpa(100), Is.InRange(10_190, 10_200));
+        }
+
+        /// <summary>A river intake, a raw water main up to a treatment works, and a town below the works.</summary>
+        static UtilityGraph IntakeAndWorks(long worksCapacity, out int intakeNode, out int inlet, out int outlet, out int town)
+        {
+            var g = new UtilityGraph(UtilityKind.Water);
+            intakeNode = g.AddNode(2_000);
+            inlet = g.AddNode(15_000);
+            outlet = g.AddNode(15_000);
+            town = g.AddNode(10_000);
+            LineType pipe = UtilityCatalog.Line("water.pipe_400");
+            g.AddLine(intakeNode, inlet, pipe.Capacity, 1000, pipe.LossMmPerKmAtCapacity);
+            g.AddTreatment(inlet, outlet, worksCapacity, 50_000);
+            g.AddLine(outlet, town, pipe.Capacity, 1000, pipe.LossMmPerKmAtCapacity);
+            g.AddSource(intakeNode, 300 * Ls, 2_000 + 30_000, raw: true);
+            return g;
+        }
+
+        [Test]
+        public void RawWaterReachesTheTownOnlyThroughATreatmentWorks()
+        {
+            UtilityGraph g = IntakeAndWorks(300 * Ls, out _, out _, out int outlet, out int town);
+            g.AddConsumer(town, 20 * Ls, minPressureKpa: 150, maxPressureKpa: 600);
+            WaterResult r = WaterSolver.Solve(g);
+            Assert.That(r.Consumer[0], Is.EqualTo(WaterService.Ok));
+            Assert.That(r.ConsumerFlow[0], Is.EqualTo(20 * Ls));
+
+            // The works pumps its treated water out at its own head: 15 m + 50 m, less friction.
+            Assert.That(r.NodeHeadMm[outlet], Is.EqualTo(65_000));
+            Assert.That(r.LinkFlow[1], Is.EqualTo(20 * Ls).Within(100), "everything the town drinks passes through the works");
+        }
+
+        [Test]
+        public void TheWorksLimitsWhatCanBeDrunk()
+        {
+            UtilityGraph g = IntakeAndWorks(10 * Ls, out _, out _, out _, out int town);
+            g.AddConsumer(town, 20 * Ls, minPressureKpa: 150, maxPressureKpa: 600);
+            WaterResult r = WaterSolver.Solve(g);
+            Assert.That(r.Consumer[0], Is.EqualTo(WaterService.Short));
+            Assert.That(r.ConsumerFlow[0], Is.EqualTo(10 * Ls));
+            Assert.That(r.TotalCapacity, Is.EqualTo(10 * Ls), "raw water is not counted as supply");
+        }
+
+        [Test]
+        public void BuildingsOnTheRawWaterMainGetNone()
+        {
+            UtilityGraph g = IntakeAndWorks(300 * Ls, out int intake, out _, out _, out int town);
+            int farm = g.AddNode(1_000);
+            g.AddLine(intake, farm, 50 * Ls, 300, 5000);
+            g.AddConsumer(farm, 2 * Ls, minPressureKpa: 100, maxPressureKpa: 600);
+            g.AddConsumer(town, 5 * Ls, minPressureKpa: 150, maxPressureKpa: 600);
+            WaterResult r = WaterSolver.Solve(g);
+            Assert.That(r.Consumer[0], Is.EqualTo(WaterService.Untreated));
+            Assert.That(r.ConsumerFlow[0], Is.EqualTo(0));
+            Assert.That(r.Consumer[1], Is.EqualTo(WaterService.Ok));
+        }
+
+        [Test]
+        public void ABypassAroundTheWorksMakesTheWholeTownRaw()
+        {
+            UtilityGraph g = IntakeAndWorks(300 * Ls, out int intake, out _, out _, out int town);
+            g.AddLine(intake, town, 50 * Ls, 3000, 5000);   // raw water straight into the town's mains
+            g.AddConsumer(town, 5 * Ls, minPressureKpa: 100, maxPressureKpa: 600);
+            WaterResult r = WaterSolver.Solve(g);
+            Assert.That(r.Consumer[0], Is.EqualTo(WaterService.Untreated));
+            Assert.That(r.TotalServed, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AnIntakeWithoutAWorksGivesNoDrinkingWater()
+        {
+            var g = new UtilityGraph(UtilityKind.Water);
+            int intake = g.AddNode(0), town = g.AddNode(0);
+            g.AddLine(intake, town, 100 * Ls, 500, 3000);
+            g.AddSource(intake, 100 * Ls, 50_000, raw: true);
+            g.AddConsumer(town, 5 * Ls, minPressureKpa: 100, maxPressureKpa: 600);
+            Assert.That(WaterSolver.Solve(g).Consumer[0], Is.EqualTo(WaterService.Untreated));
+            Assert.That(WaterSolver.Untreated(Valley(0, 50_000, out _)), Is.Null, "networks without raw intakes solve as before");
+        }
+
+        [Test]
+        public void LakesSwingLessThanRiversThroughTheYear()
+        {
+            Assert.That(UtilityCatalog.SeasonalPermille(OutputProfile.RiverFlow, 350), Is.EqualTo(700));
+            Assert.That(UtilityCatalog.SeasonalPermille(OutputProfile.RiverFlow, 1700), Is.EqualTo(1000));
+            Assert.That(UtilityCatalog.SeasonalPermille(OutputProfile.LakeLevel, 350), Is.EqualTo(805));
+            Assert.That(UtilityCatalog.SeasonalPermille(OutputProfile.LakeLevel, 1700), Is.EqualTo(1000));
+            Assert.That(UtilityCatalog.SeasonalPermille(OutputProfile.Constant, 350), Is.EqualTo(1000));
+
+            FacilityType lake = UtilityCatalog.Facility("water.lake_intake"), river = UtilityCatalog.Facility("water.river_intake");
+            Assert.That(lake.RawWater && river.RawWater, Is.True);
+            Assert.That(lake.Site, Is.EqualTo(SiteRequirement.Lake));
+            Assert.That(river.Site, Is.EqualTo(SiteRequirement.River));
+            Assert.That(UtilityCatalog.Facility("water.treatment_works").Role, Is.EqualTo(FacilityRole.WaterTreatment));
+            Assert.That(UtilityCatalog.Facility("water.river_works").RawWater, Is.False, "the combined river works still treats its own water");
         }
     }
 

@@ -471,11 +471,93 @@ What already stands or runs stays: buildings, placed props and vehicles are
 never removed or changed by their dates, and a line keeps its discontinued
 vehicles until the player picks another. Traffic still draws every vehicle
 model of its role (households' cars are not ordered by the player).
-Overrides (a scenario, a cheat, a policy, a mod; issue #83) plug in as
-`IAssetDateRule`s with `AssetAvailability.AddRule`: the first rule with a
-say (`Allow` or `Deny`) decides, else the dates do. Rules must judge from the
-asset and the date alone, so every machine agrees; who may add them, and
-clearing them when a game ends, is #83's.
+Rules plug in as `IAssetDateRule`s with `AssetAvailability.AddRule`: the
+first rule with a say (`Allow` or `Deny`) decides, else the dates do. Rules
+judge from the asset, the date and saved game state only, so every machine
+agrees. The game's own rule is `AssetDateOverrides.Game` (below); an
+achievement's lock on what it unlocks (`AchievementAssetRule`,
+[ACHIEVEMENTS.md](ACHIEVEMENTS.md)) comes after it.
+
+### Overriding dates
+
+An override offers or withholds assets whatever their dates
+(`Core/Assets/AssetDateOverrides.cs`, issue #83). Each names its assets and
+says what applies to them:
+
+| Assets | Meaning |
+| --- | --- |
+| `"package/asset"` | one asset, by full id |
+| `"package/*"` | every asset of a package |
+| `"*"` | every asset (the cheat only) |
+
+| Value | Meaning |
+| --- | --- |
+| `"always"` | offered whatever its dates |
+| `"never"` | not offered |
+| `"1950..1990"`, `"1950-03.."`, `"..2030"` | offered between these dates; a side left out keeps the asset's own date. Dates are written as in asset.toml and compare the same way |
+
+**Who may say what, and who decides.** Five sources, in the order they
+decide (the first that covers an asset and has a say wins; within a source,
+one asset before its package, then by source id):
+
+| Order | Source | Says | Set by | Lifetime |
+| --- | --- | --- | --- | --- |
+| 1 | **Policy** | `always` or `never` for assets or packages: a ban on diesel buses, keeping a model in production | `SetAssetDateOverridesCommand` / `RemoveAssetDateOverridesCommand` (source `Policy`, the policy's id) when a policy is enacted or repealed | game state, saved |
+| 2 | **Cheat** | `"*" = "always"`: every asset at any date | the `AnyEraAssets` cheat (`any_era_assets` in `allows_cheats`), chosen when the game starts | follows the setup (`core.game`) |
+| 3 | **Scenario** | anything for assets or packages | the scenario's `asset_dates` table (docs/RULESETS.md), in force from its first day | game state, saved |
+| 4 | **Mod** | anything for assets or packages, its own or another package's | the package's `[asset_dates]` table in mod.toml | follows the loaded packages (pinned by the save) |
+| 5 | **Achievement** | grants only: `always` or dates; where its dates would withhold, it has no say | the achievement's `asset_dates` list, once the game has the achievement (`GameSetup.Achievements`: the profile's when the game started, plus those earned in it) | follows the setup (`core.game`) |
+
+So a ban the city enacted holds even with the cheat; the cheat beats the
+scenario's settings (that is what cheats are for, and they turn achievements
+off); a scenario's settings beat installed mods; an achievement only ever
+brings an asset in earlier or keeps it longer. Anything another source
+offers (the cheat included) also lifts an achievement's lock on that asset,
+since the overrides come first.
+
+```toml
+# mod.toml of a package that keeps the Routemaster in production and brings in trams early
+[asset_dates]
+"core.europe-vehicles/routemaster" = "..2030"
+"tiago.trams/*" = "1890.."
+```
+
+```lua
+-- a scenario
+asset_dates = {
+  ["core.europe-vehicles/diesel-bus"] = "never",
+  ["core.landmarks/expo-tower"] = "always",
+}
+```
+
+```toml
+# an achievement
+[tram-fan]
+name = "Tram fan"
+condition = "population >= 10_000"
+asset_dates = ["tiago.trams/heritage-car = 1880.."]
+```
+
+Broken entries are left out and reported (a package's with the asset
+errors; a scenario's stops the scenario loading).
+
+**Lifecycle.** `GameContent.StartGame` (a new or loaded game) calls
+`AssetDateOverrides.BeginGame`: every rule of the last game goes, the
+game's override rule is put in force and the packages' tables are read.
+The cheat's and achievements' overrides follow `GameSetup.Current` and
+`AchievementCatalog.Current` by themselves (`SyncDerived`, checked before
+each judgement). A scenario's are set when it starts; policies' by command.
+Leaving for the menu calls `EndGame`, which drops every rule and override.
+Section `assets.dates` (`Core/Saving/AssetDateSaveSection.cs`) saves the
+policy and scenario overrides; the others are derived again on loading.
+Every change bumps `AssetAvailability.Version`, so cached lists (zoned
+growth, the props menu) refilter. `AssetAvailability.WhyNot` gives the moved
+date when an override's dates withhold an asset.
+
+**For later work.** Policies do not exist yet as a system: when one bans
+or keeps assets, enacting it issues `SetAssetDateOverridesCommand(Policy,
+id, lines)` and repealing it `RemoveAssetDateOverridesCommand`. The console
+and the UI do not list overrides yet.
 
 **For other systems** (car parks, depots, stations): `AssetModels.Draw(fullId
 or key, position, yaw)` draws any asset's model for the frame and returns
@@ -1038,6 +1120,7 @@ achievement that allows asset packages.
 | `Core/Assets/AssetDefinition.cs` | The schema, `Parse`, `ToToml`, `ReadAll(package)` |
 | `Core/Assets/AssetCatalog.cs` | The assets of a game's packages, keys and lookups |
 | `Core/Assets/AssetAvailability.cs` | What the calendar offers on a date (`available`, `discontinued`), and the hook for override rules |
+| `Core/Assets/AssetDateOverrides.cs` | Overriding dates: policy, cheat, scenario, mod and achievement overrides, who may say what, their order and lifecycle |
 | `Core/Zoning/PackBuildings.cs` | Which models fit a plot, and the building they make |
 | `Simulation/Assets/PlacedAssets.cs` | Hand-placed props: component, add and remove, save section |
 | `Commands/AssetCommands.cs` | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand` |

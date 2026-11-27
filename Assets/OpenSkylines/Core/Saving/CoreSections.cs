@@ -64,13 +64,16 @@ namespace OpenSkylines.Core.Saving
     /// <summary>
     /// The game's setup (mode, cheats, pace, traffic sides, disasters, seed,
     /// ruleset, mods the player switched on) and the session state that is
-    /// not yet in the ECS world (editor or game, terraforming spent).
+    /// not yet in the ECS world (editor or game, terraforming spent); from
+    /// version 2, the achievements whose unlocks the game has
+    /// (<see cref="GameSetup.Achievements"/>; a version 1 save takes the local
+    /// player's profile).
     /// </summary>
     [SaveSection]
     public sealed class GameSaveSection : SaveSection
     {
         public override string Id => "core.game";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 20;
 
         public override void Write(SaveWriter w)
@@ -97,6 +100,10 @@ namespace OpenSkylines.Core.Saving
 
             o.Write(GameSession.IsScenarioEditor);
             o.Write(GameSession.TerraformSpent);
+
+            string[] achievements = s.Achievements ?? Array.Empty<string>();
+            o.Write(achievements.Length);
+            foreach (string a in achievements) o.Write(a ?? string.Empty);
         }
 
         public override void Read(SaveReader r)
@@ -129,6 +136,18 @@ namespace OpenSkylines.Core.Saving
 
             GameSession.IsScenarioEditor = i.ReadBoolean();
             GameSession.TerraformSpent = i.ReadDouble();
+
+            if (r.Version >= 2)
+            {
+                var achievements = new string[i.ReadInt32()];
+                for (int k = 0; k < achievements.Length; k++) achievements[k] = i.ReadString();
+                s.Achievements = achievements;
+            }
+            else
+            {
+                // Before achievement unlocks: the game gets the player's, as a new game would.
+                s.Achievements = global::OpenSkylines.Core.Achievements.AchievementContent.With(null, global::OpenSkylines.Core.Achievements.AchievementProfile.Local.All.Select(u => u.FullId));
+            }
         }
     }
 
@@ -138,13 +157,15 @@ namespace OpenSkylines.Core.Saving
     /// in the map's folder, or a generator and its seed) and the folder it was
     /// opened from. Layer 1 (terraforming) and the changes to the category
     /// layers (the land-use plan...) are stored as sparse deltas: only the
-    /// tiles that differ from the original map.
+    /// tiles that differ from the original map. From version 2, the terrain
+    /// detail layer (issue #127) follows, its 4, 2 and 1 m tiles; a version 1
+    /// save has none.
     /// </summary>
     [SaveSection]
     public sealed class MapSaveSection : SaveSection
     {
         public override string Id => "core.map";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 0;
 
         /// <summary>Where a save's map is, once found.</summary>
@@ -188,6 +209,8 @@ namespace OpenSkylines.Core.Saving
             {
                 MapStorage.WriteLayerChanges(layer, w.Out);
             }
+
+            MapStorage.WriteDetail(map, w.Out);
         }
 
         public override void Read(SaveReader r)
@@ -214,6 +237,11 @@ namespace OpenSkylines.Core.Saving
             {
                 MapStorage.ReadLayerChanges(MapSession.Current, r.In);
             }
+
+            // Version 2: the terrain detail layer (issue #127); older saves had none,
+            // nor has a chunk MapChunk.Rebase rewrote from one without a map.
+            if (r.Version >= 2 && !r.AtEnd) MapStorage.ReadDetail(MapSession.Current, r.In);
+            else MapStorage.ClearDetail(MapSession.Current);
         }
 
         public override void ReadMissing(SaveReader reader) => MapSession.Close();
@@ -309,7 +337,6 @@ namespace OpenSkylines.Core.Saving
         }
 
         /// <summary>Hash of a map.json text, ignoring line endings.</summary>
-        public static ulong Fingerprint(string description) =>
-            description == null ? 0 : Fnv.Hash(Encoding.UTF8.GetBytes(description.Replace("\r", string.Empty)));
+        public static ulong Fingerprint(string description) => MapChunk.Fingerprint(description);
     }
 }

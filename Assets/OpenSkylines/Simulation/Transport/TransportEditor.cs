@@ -349,8 +349,24 @@ namespace OpenSkylines.Simulation.Transport
         public static long CostCents(TransportFacilityType type, float3 position, int levels) =>
             TransportRules.Current.BuildCostCents(type, levels, GroundFactorBp(type, position, levels));
 
-        /// <summary>Why a facility cannot go here, or null if it can. Stops are checked where <see cref="SnapStop"/> puts them.</summary>
-        public static string Check(EntityManager em, TransportFacilityType type, float3 position, float yaw, bool editor)
+        /// <summary>What it costs to build here, cents, with moving the utility lines in an underground car park's way.</summary>
+        public static long CostCents(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels)
+        {
+            long cents = CostCents(type, position, levels);
+            if (type.IsUnderground && UndergroundClash(em, type, position, yaw, levels, out long relocateCents) == null)
+            {
+                cents += relocateCents;
+            }
+
+            return cents;
+        }
+
+        /// <summary>
+        /// Why a facility cannot go here, or null if it can. Stops are checked where <see cref="SnapStop"/> puts them.
+        /// An underground car park of <paramref name="levels"/> (0: the type's default) is checked against
+        /// what is already below ground (<see cref="OpenSkylines.Simulation.Underground.UndergroundIndex.CheckCarPark"/>).
+        /// </summary>
+        public static string Check(EntityManager em, TransportFacilityType type, float3 position, float yaw, bool editor, int levels = 0)
         {
             if (type == null)
             {
@@ -419,9 +435,24 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     return Translations.Mark("A tram depot's gate must face a street with tram track.");
                 }
+
+                if (type.IsUnderground)
+                {
+                    return UndergroundClash(em, type, position, yaw, levels, out _);
+                }
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// What is in the way of an underground car park dug here (null when nothing that cannot be
+        /// moved), and the price of moving the utility lines through it (<paramref name="relocateCents"/>).
+        /// </summary>
+        public static string UndergroundClash(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels, out long relocateCents)
+        {
+            var facility = new TransportFacility { Position = new float3(position.x, GroundAt(position), position.z), Yaw = yaw };
+            return OpenSkylines.Simulation.Underground.UndergroundIndex.CheckCarPark(em, type, facility.Position, facility.Forward, type.ClampLevels(levels), out relocateCents);
         }
 
         /// <summary>Whether a stop stands beside a street with tram track, so trams can call there.</summary>
@@ -533,7 +564,7 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            reason = Check(em, type, position, yaw, editor);
+            reason = Check(em, type, position, yaw, editor, levels);
             if (reason != null)
             {
                 return Entity.Null;
@@ -541,7 +572,8 @@ namespace OpenSkylines.Simulation.Transport
 
             int n = type.ClampLevels(levels);
             position.y = GroundAt(position);
-            costCents = editor ? 0 : CostCents(type, position, n);
+            // Utility lines through an underground car park's dig are diverted round it at the city's expense.
+            costCents = editor ? 0 : CostCents(em, type, position, yaw, n);
             Entity e = em.CreateEntity(typeof(TransportFacility));
             PersistentIds.Assign(em, e);
             em.SetComponentData(e, new TransportFacility

@@ -20,6 +20,9 @@ namespace OpenSkylines.Core.Underground
 
         /// <summary>A station box, underground hall or shopping level.</summary>
         Station,
+
+        /// <summary>A walk-through utility gallery; the lines laid in it have no volume of their own.</summary>
+        Gallery,
     }
 
     /// <summary>Who an underground volume belongs to, so a clash can name it and the view can pick it.</summary>

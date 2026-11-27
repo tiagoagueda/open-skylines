@@ -103,7 +103,7 @@ namespace OpenSkylines.Commands
             {
                 Bezier3 flat = Curve;
                 flat.A.y = flat.B.y = flat.C.y = flat.D.y = 0f;
-                if (!RoadCharges.CanAfford(owner, RoadCosts.Build(section, flat.Length()).Total))
+                if (!RoadCharges.CanAfford(owner, OpenSkylines.Simulation.Utilities.UtilityEditor.RoadBuildCost(section, flat, flat.Length()).Total))
                 {
                     Reason = RoadCharges.Refuse(entityManager, Issuer, Translations.Mark("The city cannot afford this road."));
                     return;
@@ -120,7 +120,8 @@ namespace OpenSkylines.Commands
                 long cents = 0;
                 foreach (Entity segment in created)
                 {
-                    cents += RoadCosts.Build(section, entityManager.GetComponentData<RoadSegment>(segment).Length).Total;
+                    RoadSegment built = entityManager.GetComponentData<RoadSegment>(segment);
+                    cents += OpenSkylines.Simulation.Utilities.UtilityEditor.RoadBuildCost(section, built.Curve, built.Length).Total;
                 }
 
                 CostCents = cents;

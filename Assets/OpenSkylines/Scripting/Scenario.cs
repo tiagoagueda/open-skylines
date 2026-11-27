@@ -4,6 +4,7 @@ using System.Linq;
 using Lua;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Achievements;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Rules;
@@ -27,8 +28,9 @@ namespace OpenSkylines.Scripting
 
     /// <summary>
     /// A condition from a scenario: statistics at least or at most some
-    /// values, other features unlocked first, a date reached, and an
-    /// optional Lua function. All parts must hold.
+    /// values, a condition in the achievements' language (<c>condition</c>),
+    /// other features unlocked first, a date reached, and an optional Lua
+    /// function. All parts must hold.
     /// </summary>
     internal sealed class ScenarioCondition
     {
@@ -38,11 +40,35 @@ namespace OpenSkylines.Scripting
         public long FromCalendarMs = long.MinValue;
         public LuaValue When = LuaValue.Nil;
 
+        /// <summary>The <c>condition</c> text, or null: <see cref="AchievementCondition"/>; a statistic nothing provides never satisfies it.</summary>
+        public AchievementCondition Stats;
+
         public static ScenarioCondition Read(LuaTableReader r)
         {
             var c = new ScenarioCondition();
             ReadStats(r, "at_least", c.AtLeast);
             ReadStats(r, "at_most", c.AtMost);
+            string text = r.String("condition", null);
+            if (text != null)
+            {
+                try
+                {
+                    c.Stats = AchievementCondition.Parse(text);
+                }
+                catch (FormatException e)
+                {
+                    throw r.Error($"'condition': {e.Message}");
+                }
+
+                foreach (string stat in c.Stats.Stats)
+                {
+                    if (!RuleStats.IsKnown(stat))
+                    {
+                        throw r.Error($"'condition': unknown statistic '{stat}' (known: {string.Join(", ", RuleStats.Names)})");
+                    }
+                }
+            }
+
             c.After.AddRange(r.Strings("after"));
             LuaTableReader date = r.Table("date");
             if (date != null)
@@ -73,7 +99,16 @@ namespace OpenSkylines.Scripting
             }
         }
 
-        public bool IsEmpty => AtLeast.Count == 0 && AtMost.Count == 0 && After.Count == 0 && FromCalendarMs == long.MinValue && When.Type != LuaValueType.Function;
+        public bool IsEmpty => AtLeast.Count == 0 && AtMost.Count == 0 && Stats == null && After.Count == 0 && FromCalendarMs == long.MinValue && When.Type != LuaValueType.Function;
+
+        /// <summary>The condition as the scenario editor holds it (a <c>when</c> function cannot be shown, only flagged).</summary>
+        public ScenarioDraftCondition ToDraft() => new ScenarioDraftCondition
+        {
+            Stats = ScenarioDraftCondition.StatsText(AtLeast, AtMost, Stats?.Text),
+            After = new List<string>(After),
+            From = FromCalendarMs == long.MinValue ? (ScenarioDay?)null : ScenarioDay.FromMilliseconds(FromCalendarMs),
+            HadLuaFunction = When.Type == LuaValueType.Function,
+        };
 
         public bool Holds(LuaSandbox sandbox, in SimClock clock, string what)
         {
@@ -104,6 +139,11 @@ namespace OpenSkylines.Scripting
                 {
                     return false;
                 }
+            }
+
+            if (Stats != null && !Stats.Holds(stat => RuleStats.Has(stat) ? RuleStats.ReadForScript(stat) : (double?)null))
+            {
+                return false;
             }
 
             if (When.Type != LuaValueType.Function)
@@ -165,6 +205,34 @@ namespace OpenSkylines.Scripting
         /// </summary>
         public ScenarioContinuation ContinueWith { get; private set; }
 
+        /// <summary>
+        /// Package holding the map the scenario starts on (<c>map</c>), its own
+        /// unless the value names another (<c>"package.id:maps/x"</c>); null
+        /// when the player picks the map.
+        /// </summary>
+        public string MapPackageId { get; private set; }
+
+        /// <summary>The map's folder inside <see cref="MapPackageId"/> (it holds a <c>map.json</c>), or null.</summary>
+        public string MapPath { get; private set; }
+
+        /// <summary>
+        /// The starting city (<c>city</c>): a save game in the scenario's own
+        /// package, made on <see cref="MapPath"/>, that a new game starts from
+        /// instead of an empty map. Null for none. It needs a <c>map</c>.
+        /// </summary>
+        public string CityPath { get; private set; }
+
+        /// <summary>True when the file has calendar hooks (on_new_day, on_new_month, on_new_year).</summary>
+        public bool HasHooks { get; private set; }
+
+        /// <summary>
+        /// Its <c>asset_dates</c>: assets it offers or withholds whatever their
+        /// dates (<c>["package/asset"] = "always"</c>, <c>"never"</c> or
+        /// <c>"1950..1990"</c>; docs/ASSETS.md "Overriding dates"), in force
+        /// from the first day of the game.
+        /// </summary>
+        public IReadOnlyList<Core.Assets.AssetDateOverride> AssetDates { get; private set; } = Array.Empty<Core.Assets.AssetDateOverride>();
+
         /// <summary>Features locked when the scenario starts.</summary>
         public IReadOnlyList<string> LockedFeatures => Unlocks.Select(u => u.Feature).ToList();
 
@@ -182,13 +250,22 @@ namespace OpenSkylines.Scripting
         public static List<Scenario> LoadAll(IEnumerable<ModPackage> loadOrder, in SimClock clock, List<string> errors = null)
         {
             var result = new List<Scenario>();
-            foreach (ModPackage package in loadOrder)
+            List<ModPackage> packages = loadOrder.ToList();
+            foreach (ModPackage package in packages)
             {
                 foreach (string path in package.Manifest.Scenarios)
                 {
                     try
                     {
-                        result.Add(FromSource(package.Id, package.ReadText(path), path, clock));
+                        Scenario s = FromSource(package.Id, package.ReadText(path), path, clock);
+                        string missing = MissingContent(s, packages);
+                        if (missing != null)
+                        {
+                            s.Dispose();
+                            throw new ScriptException($"{package.Id}: {path}: {missing}");
+                        }
+
+                        result.Add(s);
                     }
                     catch (Exception e) when (e is ScriptException || e is ModException)
                     {
@@ -203,6 +280,30 @@ namespace OpenSkylines.Scripting
             }
 
             return result;
+        }
+
+        /// <summary>What a scenario's <c>map</c> or <c>city</c> names that the packages do not have, or null.</summary>
+        static string MissingContent(Scenario s, List<ModPackage> packages)
+        {
+            if (s.MapPath == null) return null;
+            ModPackage mapPackage = packages.FirstOrDefault(p => p.Id == s.MapPackageId);
+            if (mapPackage == null)
+            {
+                return $"'map' is in package '{s.MapPackageId}', which is not loaded (add it to the dependencies)";
+            }
+
+            if (!mapPackage.Exists(ScenarioPackage.MapFileOf(s.MapPath)))
+            {
+                return $"'map' names '{s.MapPath}', which has no map.json in {s.MapPackageId}";
+            }
+
+            ModPackage own = packages.FirstOrDefault(p => p.Id == s.PackageId);
+            if (s.CityPath != null && (own == null || !own.Exists(s.CityPath)))
+            {
+                return $"'city' names '{s.CityPath}', which is not in the package";
+            }
+
+            return null;
         }
 
         public static Scenario FromSource(string packageId, string source, string chunkName, in SimClock clock)
@@ -227,6 +328,34 @@ namespace OpenSkylines.Scripting
                 string continueWith = reader.String("continue_with", ScenarioEnd.ScenarioWord);
                 s.ContinueWith = ScenarioEnd.Parse(continueWith)
                     ?? throw reader.Error($"'continue_with' must be \"{ScenarioEnd.ScenarioWord}\" or \"{ScenarioEnd.SandboxWord}\", not '{continueWith}'");
+                string map = reader.String("map", null);
+                if (map != null)
+                {
+                    if (!ScenarioPackage.TryParseReference(packageId, map, out string mapPackage, out string mapPath, out string mapError))
+                    {
+                        throw reader.Error($"'map' {mapError}");
+                    }
+
+                    s.MapPackageId = mapPackage;
+                    s.MapPath = mapPath;
+                }
+
+                string city = reader.String("city", null);
+                if (city != null)
+                {
+                    if (map == null)
+                    {
+                        throw reader.Error("'city' needs a 'map': the starting city was built on it");
+                    }
+
+                    if (!ScenarioPackage.TryParseReference(packageId, city, out string cityPackage, out string cityPath, out string cityError) || cityPackage != packageId)
+                    {
+                        throw reader.Error($"'city' {cityError ?? "must be a save game in the scenario's own package"}");
+                    }
+
+                    s.CityPath = cityPath;
+                }
+
                 LuaTableReader start = reader.Table("start");
                 if (start != null)
                 {
@@ -247,7 +376,7 @@ namespace OpenSkylines.Scripting
                     var rule = new UnlockRule { Feature = u.String("feature"), Message = u.String("message", null), Condition = ScenarioCondition.Read(u) };
                     if (rule.Condition.IsEmpty)
                     {
-                        throw u.Error("an unlock needs a condition: 'at_least', 'at_most', 'after', 'date' or 'when'");
+                        throw u.Error("an unlock needs a condition: 'at_least', 'at_most', 'condition', 'after', 'date' or 'when'");
                     }
 
                     unlocks.Add(rule);
@@ -271,7 +400,7 @@ namespace OpenSkylines.Scripting
 
                     if (obj.Condition.IsEmpty)
                     {
-                        throw o.Error("an objective needs a condition: 'at_least', 'at_most', 'after', 'date' or 'when'");
+                        throw o.Error("an objective needs a condition: 'at_least', 'at_most', 'condition', 'after', 'date' or 'when'");
                     }
 
                     objectives.Add(obj);
@@ -287,9 +416,28 @@ namespace OpenSkylines.Scripting
                     }
                 }
 
+                var datePairs = new List<KeyValuePair<string, string>>();
+                foreach ((string asset, LuaValue value) in reader.Entries(Core.Assets.AssetDateOverrides.ManifestTable))
+                {
+                    if (!value.TryRead(out string text))
+                    {
+                        throw reader.Error($"asset_dates: '{asset}' must be \"always\", \"never\" or dates such as \"1950..1990\"");
+                    }
+
+                    datePairs.Add(new KeyValuePair<string, string>(asset, text));
+                }
+
+                var dateErrors = new List<string>();
+                s.AssetDates = Core.Assets.AssetDateOverrides.Read(Core.Assets.AssetDateSource.Scenario, s.FullId, datePairs, dateErrors);
+                if (dateErrors.Count > 0)
+                {
+                    throw reader.Error(dateErrors[0]);
+                }
+
                 s.Unlocks = unlocks;
                 s.Objectives = objectives;
                 s.m_Hooks = new CalendarHooks(reader);
+                s.HasHooks = reader.Has("on_new_day") || reader.Has("on_new_month") || reader.Has("on_new_year");
                 return s;
             }
             catch
@@ -315,6 +463,34 @@ namespace OpenSkylines.Scripting
                 throw new ScriptException($"{where}: {what} '{dup}' is listed twice");
             }
         }
+
+        /// <summary>
+        /// The scenario as the in-game scenario editor edits it
+        /// (<see cref="ScenarioDraft"/>), which <see cref="ScenarioLuaWriter"/>
+        /// writes back as a file this class reads to the same draft. Lua
+        /// functions (<c>when</c>, calendar hooks) cannot be shown; the draft
+        /// flags where they were.
+        /// </summary>
+        public ScenarioDraft ToDraft() => new ScenarioDraft
+        {
+            Id = Id,
+            Name = Name,
+            Description = Description,
+            RulesetId = RulesetId,
+            ContinueWith = ContinueWith,
+            StartDate = StartCalendarMs is long start ? ScenarioDay.FromMilliseconds(start) : (ScenarioDay?)null,
+            StartMoneyCents = StartMoneyCents,
+            HadHooks = HasHooks,
+            Unlocks = Unlocks.Select(u => new ScenarioDraftUnlock { Feature = u.Feature, Message = u.Message ?? string.Empty, Condition = u.Condition.ToDraft() }).ToList(),
+            Objectives = Objectives.Select(o => new ScenarioDraftObjective
+            {
+                Id = o.Id,
+                Text = o.Text,
+                Optional = o.Optional,
+                By = o.DeadlineMs == long.MaxValue ? (ScenarioDay?)null : ScenarioDay.FromMilliseconds(o.DeadlineMs),
+                Condition = o.Condition.ToDraft(),
+            }).ToList(),
+        };
 
         /// <summary>The command that starts this scenario's rule state: its features locked.</summary>
         public ISimCommand BeginCommand() => new BeginRulesCommand(UnlockMode.ScenarioUnlocks, LockedFeatures);

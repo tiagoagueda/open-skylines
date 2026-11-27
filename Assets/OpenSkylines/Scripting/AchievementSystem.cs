@@ -14,7 +14,7 @@ namespace OpenSkylines.Scripting
 {
     /// <summary>
     /// The achievements of the game in play: which ones count (cheats and
-    /// community packages turn them off) and the statistics their conditions
+    /// community packages turn off those that do not allow them) and the statistics their conditions
     /// read. Main thread. See docs/ACHIEVEMENTS.md.
     /// </summary>
     public static class GameAchievements
@@ -26,8 +26,62 @@ namespace OpenSkylines.Scripting
         public static AchievementTracker Tracker() =>
             new AchievementTracker(AchievementCatalog.Current, AchievementProfile.Local, GameSetup.Current.Cheats, ModdedKinds);
 
-        /// <summary>What keeps the running game's achievements from counting; None when they count.</summary>
+        /// <summary>What may turn off the running game's achievements (each allows some cheats and package kinds); None when every one counts.</summary>
         public static AchievementBlock Blocked => AchievementTracker.BlockedBy(GameSetup.Current.Cheats, ModdedKinds);
+
+        /// <summary>
+        /// The achievements a new game starts with for its unlocks
+        /// (<see cref="GameSetup.Achievements"/>): the local player's profile,
+        /// or every achievement of the catalog in the scenario editor, where
+        /// nothing is gated. Call once the game's packages are loaded.
+        /// </summary>
+        public static string[] ForNewGame(bool editor) =>
+            AchievementContent.With(null, editor
+                ? System.Linq.Enumerable.Select(AchievementCatalog.Current.All, a => a.FullId)
+                : System.Linq.Enumerable.Select(AchievementProfile.Local.All, u => u.FullId));
+
+        /// <summary>
+        /// Adds the achievements the running game earns now to its setup
+        /// (<see cref="AchievementTracker.EarnedInGame"/>), so what they unlock
+        /// is offered from this tick on, and says so on the timeline when they
+        /// unlock something. Deterministic: reads only the game's statistics
+        /// and setup, never the local profile.
+        /// </summary>
+        public static void EarnInGame(AchievementTracker tracker, Func<string, double?> read, long calendarMs)
+        {
+            GameSetup setup = GameSetup.Current;
+            List<Achievement> earned = tracker.EarnedInGame(setup.Achievements, read);
+            if (earned.Count == 0)
+            {
+                return;
+            }
+
+            setup.Achievements = AchievementContent.With(setup.Achievements, System.Linq.Enumerable.Select(earned, a => a.FullId));
+            Core.Assets.AssetAvailability.RulesChanged();
+            foreach (Achievement a in earned)
+            {
+                if (a.Unlocks.Count == 0)
+                {
+                    continue;
+                }
+
+                NotificationFeed.Post(calendarMs, NotificationArea.General, Importance.Notable,
+                    Translations.T("Unlocked by {0}", Translations.T(a.Name)),
+                    string.Join(", ", System.Linq.Enumerable.Select(a.Unlocks, UnlockName)), source: "achievements");
+            }
+        }
+
+        /// <summary>An unlock as the player reads it: the asset's or feature's name where known, else its id.</summary>
+        public static string UnlockName(ContentUnlock unlock)
+        {
+            if (unlock.Kind == UnlockKind.Asset)
+            {
+                Core.Assets.CatalogAsset asset = Core.Assets.AssetCatalog.Current.Find(unlock.Id);
+                return asset != null && !string.IsNullOrEmpty(asset.Definition.Name) ? Translations.T(asset.Definition.Name) : unlock.Id;
+            }
+
+            return unlock.Id;
+        }
 
         /// <summary>
         /// A statistic as conditions see it: the achievements' own
@@ -47,6 +101,8 @@ namespace OpenSkylines.Scripting
                     return ObjectivesMet(em);
                 case AchievementStats.ScenarioWon:
                     return RulesStateAccess.State(em).Outcome == ScenarioOutcome.Won ? 1 : 0;
+                case AchievementStats.RealPlace:
+                    return Core.Terrain.MapSession.HasMap && Core.Terrain.MapSession.Current.Definition.IsGeographic ? 1 : 0;
             }
 
             return RuleStats.Has(name) ? RuleStats.ReadForScript(name) : (double?)null;
@@ -77,7 +133,9 @@ namespace OpenSkylines.Scripting
     /// after the scenario's checks, and records what unlocks in the player's
     /// profile (outside the save). Reads simulation statistics only, so the
     /// same game unlocks the same achievements on the same day on every
-    /// machine. Changes nothing in the simulation.
+    /// machine. The only game state it changes is the achievements whose
+    /// unlocks the game has (<see cref="GameSetup.Achievements"/>), from the
+    /// game's statistics alone (<see cref="GameAchievements.EarnInGame"/>).
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
     [UpdateAfter(typeof(ScenarioSystem))]
@@ -103,6 +161,7 @@ namespace OpenSkylines.Scripting
             }
 
             EntityManager em = EntityManager;
+            GameAchievements.EarnInGame(tracker, name => GameAchievements.Read(em, clock, name), clock.CalendarMs);
             List<Achievement> unlocked = tracker.Check(name => GameAchievements.Read(em, clock, name), clock.CalendarMs, DateTime.UtcNow);
             if (unlocked.Count == 0)
             {

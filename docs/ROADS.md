@@ -204,6 +204,10 @@ the roads menu on the toolbar (its third row) or the G key, or with `road slope`
 | Constant slope, elevated where high | The same even grade | Where the road is 6 m or more above the ground (`RoadEngineering.ViaductFrom`) it is on a viaduct and the ground under it is only cut, never filled; lower down it is graded as above |
 
 All earthworks are priced like terraforming (free in the scenario editor).
+"Through layer 1" also means through the detail layer at 2 m (issue #129,
+`Terraformer.GradeRoadBed`): layer 1 holds the coarse outline, the detail the
+cuttings and embankments starting at the kerb; see "The detail layer" in
+[MAPS.md](MAPS.md).
 Bridges are paid as `construction:roads` (see "Bridges" below). Elevated
 roads may cross water; other roads may not.
 

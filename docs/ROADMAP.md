@@ -87,7 +87,7 @@ pieces that make it up. Names in **bold** are other systems in this list.
   lamps or battery buses, and a discontinued model stops appearing in new
   construction and new orders, while what is already standing or running
   stays until replaced. Both dates can be overridden under special
-  conditions, to be defined later (see open questions). **Needs** **Time
+  conditions (decided in #83: [ASSETS.md](ASSETS.md) "Overriding dates"). **Needs** **Time
   and calendar** and **Content definitions**; affects **Mod packages**
   (the `asset.toml` keys) and every system that offers assets to choose
   from.
@@ -157,6 +157,14 @@ pieces that make it up. Names in **bold** are other systems in this list.
   comes only from player actions). Steps, each testable: the layer,
   `HeightAt` and saving; the renderer's finer levels; road grading and
   building pads writing to it; the terraform brush picking its resolution.
+  The first step is built (issue #127: `TerrainDetail`, `HeightAt`,
+  `Terraformer.GradeDetail`, saved in `core.map` version 2; see "The detail
+  layer" in [MAPS.md](MAPS.md)), and so is the terraform brush picking its
+  resolution (issue #130: `TerrainDetail.SpacingForBrush`), and the
+  renderer's finer levels (issue #128: `TerrainDetailLevels`, chunk levels
+  below 0 entered only where there is detail), and road grading and
+  building pads writing it at 2 m (issue #129: `Terraformer.GradeRoadBed`,
+  `GradePad`, `GradingDetailSpacing`).
   **Needs** the map layer system. Shares its sparse, multi-resolution
   storage with the next item.
 - **Map layers at their own resolution** (Tiago's idea, 23 November 2026).
@@ -175,7 +183,7 @@ pieces that make it up. Names in **bold** are other systems in this list.
   | Terrain height | number | 8 m, finer near construction | stored | adaptive terrain, above |
   | Geology (rock and soil) | category | 64 m | stored | survey data is far coarser |
   | Natural resources (aggregates, clay, ore, timber) | number per resource | 32 m | stored, used up by extraction | deposits are large |
-  | Groundwater table | number | 64 m | stored (exists) | moves slowly, over large areas |
+  | Groundwater table | number | 64 m | stored sparsely, on the geology grid (exists: `GroundwaterField`, see GEOLOGY.md) | moves slowly, over large areas |
   | Soil fertility | number | 32 m | stored, worn down by farming and pollution | field-sized |
   | Surface water (sea, rivers, lakes) | category and depth | 8 m | stored | must match the terrain |
   | Land-use plan | category | 16 m | stored (exists) | a planning instrument, drawn broadly |
@@ -808,9 +816,11 @@ Answers move to Decisions as they are made.
 
 ### Systems
 - The exact list of achievements and what each allows (with M3).
-- Asset dates: the special conditions under which an asset's available and
-  discontinued dates are overridden, and who may override them (scenario
-  settings, a cheat chosen at the start, a policy, a mod, an achievement?).
+- ~~Asset dates: the special conditions under which an asset's available and
+  discontinued dates are overridden, and who may override them.~~ Decided
+  (#83): a policy (always/never), the "every asset at any date" cheat, the
+  scenario, a mod, an achievement (grants only), deciding in that order;
+  see [ASSETS.md](ASSETS.md) "Overriding dates".
 
 ### Platform
 - Where are mods shared: self-hosted (likely), Steam Workshop, mod.io?

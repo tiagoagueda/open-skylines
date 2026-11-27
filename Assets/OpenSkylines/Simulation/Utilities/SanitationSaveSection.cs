@@ -16,30 +16,15 @@ namespace OpenSkylines.Simulation.Utilities
     public sealed class SanitationSaveSection : SaveSection
     {
         public override string Id => "utilities.sanitation";
-        public override int Version => 1;
+        /// <summary>Version 2 (issue #240): the water standing in junctions, after the field.</summary>
+        public override int Version => 2;
 
         /// <summary>After the roads and the groundwater.</summary>
         public override int Order => 156;
 
         public override void Write(SaveWriter w)
         {
-            EntityManager em = w.EntityManager;
-            var streets = new List<(ulong id, Entity e, long um)>();
-            foreach (KeyValuePair<Entity, long> kv in StreetWater.DepthsUm)
-            {
-                if (em.Exists(kv.Key))
-                {
-                    streets.Add((PersistentIds.Of(em, kv.Key), kv.Key, kv.Value));
-                }
-            }
-
-            streets.Sort((a, b) => a.id.CompareTo(b.id));
-            w.Out.Write(streets.Count);
-            foreach ((ulong _, Entity e, long um) in streets)
-            {
-                w.WriteEntity(e);
-                w.Out.Write(um);
-            }
+            WriteDepths(w, StreetWater.DepthsUm);
 
             SanitationSession.Field.Export(out long[] keys, out int[][] levels);
             w.Out.Write(SanitationField.NuisanceCount);
@@ -52,16 +37,37 @@ namespace OpenSkylines.Simulation.Utilities
                     w.Out.Write(levels[i][n]);
                 }
             }
+
+            WriteDepths(w, StreetWater.JunctionDepthsUm);
         }
 
-        public override void Read(SaveReader r)
+        /// <summary>Water on streets or in junctions, by persistent id.</summary>
+        static void WriteDepths(SaveWriter w, IReadOnlyDictionary<Entity, long> depthsUm)
         {
-            SanitationSession.Reset();
-            SanitationField field = SanitationSession.Field;
+            EntityManager em = w.EntityManager;
+            var wet = new List<(ulong id, Entity e, long um)>();
+            foreach (KeyValuePair<Entity, long> kv in depthsUm)
+            {
+                if (em.Exists(kv.Key))
+                {
+                    wet.Add((PersistentIds.Of(em, kv.Key), kv.Key, kv.Value));
+                }
+            }
 
-            int streets = r.In.ReadInt32();
-            var depths = new Dictionary<Entity, long>(streets);
-            for (int i = 0; i < streets; i++)
+            wet.Sort((a, b) => a.id.CompareTo(b.id));
+            w.Out.Write(wet.Count);
+            foreach ((ulong _, Entity e, long um) in wet)
+            {
+                w.WriteEntity(e);
+                w.Out.Write(um);
+            }
+        }
+
+        static Dictionary<Entity, long> ReadDepths(SaveReader r)
+        {
+            int count = r.In.ReadInt32();
+            var depths = new Dictionary<Entity, long>(count);
+            for (int i = 0; i < count; i++)
             {
                 Entity e = r.ReadEntity();
                 long um = r.In.ReadInt64();
@@ -70,6 +76,16 @@ namespace OpenSkylines.Simulation.Utilities
                     depths[e] = um;
                 }
             }
+
+            return depths;
+        }
+
+        public override void Read(SaveReader r)
+        {
+            SanitationSession.Reset();
+            SanitationField field = SanitationSession.Field;
+
+            Dictionary<Entity, long> depths = ReadDepths(r);
 
             int nuisances = r.In.ReadInt32();
             int cells = r.In.ReadInt32();
@@ -86,7 +102,9 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             field.Import(keys, levels);
-            StreetWater.Set(depths);
+
+            // Version 1 had no water in junctions: they are dry until the next utility solve.
+            StreetWater.Set(depths, r.Version >= 2 ? ReadDepths(r) : null);
         }
 
         public override void ReadMissing(SaveReader r) => SanitationSession.Reset();

@@ -547,6 +547,26 @@ namespace OpenSkylines.Core.Economy
             FirmsShut = shut;
         }
 
+        /// <summary>
+        /// A flood damaged the premises at <paramref name="siteId"/> (issue
+        /// #241): the firm there pays the repairs (and the cars in its car park)
+        /// at once, counted with its inputs for the month. False when no firm
+        /// works there, so the damage falls on an owner the game does not keep.
+        /// </summary>
+        public bool ChargeFloodRepairs(int siteId, long cents)
+        {
+            if (cents <= 0) return false;
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active || f.SiteId != siteId) continue;
+                f.Cash -= cents;
+                f.ThisMonth.Inputs += cents;
+                return true;
+            }
+
+            return false;
+        }
+
         // ---------------- Firms: production, buying, selling ----------------
 
         void Produce(Firm f)

@@ -1,12 +1,10 @@
 # Continuous integration
 
-**Status: Unity CI is running (option A) since 2026-11-27.** The
-`unity-host.yml` workflow is active and runs on **pegasus**, a Windows 11 PC with
-Unity 6000.3.29f1 activated, through a forgejo-runner registered for this repository
-only (label `unity`, host mode). It runs the edit-mode tests on every push and builds
-the **Windows** player on `main`; Linux and macOS players are not built yet. The other
-two workflows (`dotnet-tests.yml`, `unity-gameci.yml`) still wait in
-`.forgejo/workflow-templates/`, a folder Forgejo does not read.
+**Status: running** (issue #379, 28 November 2026). Every push and pull
+request runs the plain .NET tests on the shared Linux runner and the Unity
+edit-mode tests on pegasus; pushes to `main` (and manual runs) also build the
+Windows player there. See [The runners](#the-runners). Results are on the
+repository's **Actions** tab.
 
 ## What is here
 
@@ -17,11 +15,11 @@ two workflows (`dotnet-tests.yml`, `unity-gameci.yml`) still wait in
 | `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSKYLINES_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs` | The build entry points the scripts and workflows call. |
-| `.forgejo/workflow-templates/dotnet-tests.yml` | Workflow: the plain .NET tests, on any runner. |
-| `.forgejo/workflows/unity-host.yml` | **Active.** Workflow, option A: edit-mode tests and the three players on a machine with Unity already installed and activated. |
-| `.forgejo/workflow-templates/unity-gameci.yml` | Workflow, option B: the same in GameCI's Docker images, with the license in Forgejo secrets. |
+| `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`). |
+| `.forgejo/workflows/unity.yml` | Active: edit-mode tests on pegasus (label `unity`), and the Windows player on `main` and on demand. |
+| `.forgejo/workflow-templates/unity-gameci.yml` | Not active: the same in GameCI's Docker images, with the license in Forgejo secrets, for a Linux box with Docker (option B below). |
 
-All of it works locally today; only the Forgejo side waits.
+All of it also works locally.
 
 ## Running it locally
 
@@ -114,31 +112,58 @@ Rules for keeping it working:
   their maths off `Unity.Mathematics` would bring them in, but it isn't worth
   changing game code for that alone.
 
-## Turning CI on
+## The runners
 
-Do these when the Forgejo server can take runners. Nothing here has been
-enabled.
+**.NET tests: `ouranos`**, the server-wide Linux runner (labels
+`ubuntu-latest`, `ubuntu-24.04`, `ubuntu-22.04`). The job runs in a
+`node:22-bookworm` container, as Postulo's CI does, installs Git LFS, checks
+out with the LFS files, sets up .NET 8 and runs `DotNet/OpenSkylines.Pure.sln`.
+The test results (`.trx`) are an artifact of the run.
 
-### 1. The .NET tests (easy, no Unity)
+**Unity: `pegasus-unity`**, registered for this repository only, with the
+label `unity`, kept for Unity tests and Windows builds. It runs
+`C:\forgejo-runner\forgejo-runner.exe` in host mode on pegasus (Windows,
+Unity 6000.3.29f1 with Windows and Linux build support, signed in to Unity
+Hub as the runner's user). The project pins the same 6000.3.29f1 (since
+27 November 2026), so `Tools/ci/unity.ps1` finds that editor itself.
 
-1. Register any Forgejo runner with the default `docker` label
-   ([Forgejo runner docs](https://forgejo.org/docs/latest/admin/actions/)).
-2. Copy the workflow and push:
+How the Unity jobs work, and why:
 
-   ```
-   git mv .forgejo/workflow-templates/dotnet-tests.yml .forgejo/workflows/
-   ```
+- **Node.js** (LTS, installed with winget on 27 November 2026) is on
+  pegasus for the `upload-artifact` steps. The runner is a scheduled task,
+  `forgejo-runner-unity`; restart it after changing the machine's PATH.
+- **A clone that stays:** the checkout is done with git, not
+  `actions/checkout`, into `%USERPROFILE%\forgejo-ci\open-skylines`. Each run
+  fetches the pushed ref, checks out its commit, cleans tracked changes
+  (without `-x`, so `Library`, `Logs` and `Build` stay) and pulls the LFS
+  files. Unity's `Library` therefore survives between runs; on the very first
+  run it is copied from pegasus's own `unity-ci` clone when there is one.
+- **Results:** the artifact `editmode-results` (the NUnit XML and Unity's
+  log), also kept on pegasus in `%USERPROFILE%\forgejo-ci\results\<run>\`.
+  The run's log prints the totals and every failed test with its message.
+- **Players:** the artifact `OpenSkylines-windows` (a zip, kept 14 days; the
+  build log as `build-log-windows` when a build fails), also kept on pegasus
+  in `%USERPROFILE%\forgejo-ci\builds\`, the ten newest.
+- **One job at a time:** the runner takes one job at a time, and a newer push
+  to the same branch cancels the older run. The workflow's Unity and a manual
+  Unity run on pegasus (`unity-ci`) can overlap; they use separate clones.
+- **Linux and macOS players** are not built: the runner is for Windows builds,
+  and pegasus has no Mac build support. `Tools/ci/unity.ps1 build linux` still
+  works there by hand.
 
-### 2. Unity tests and builds: pick A or B
+## Other ways to run Unity in CI
 
-**A. A machine that already has Unity (recommended to start).** For example
-freyja, or any PC or Mac where Unity 6000.3.29f1 is installed with the three
-Mono build modules and signed in to Unity Hub. The workflow uses that
-machine's own license, so no Unity secret goes into Forgejo.
+The current setup is option A on pegasus. The notes below are for adding or
+moving a Unity runner.
+
+**A. A machine that already has Unity (what pegasus is).** Any PC or Mac
+where Unity 6000.3.x is installed with the build modules wanted and signed in
+to Unity Hub. The workflow uses that machine's own license, so no Unity secret
+goes into Forgejo.
 
 1. Install [forgejo-runner](https://forgejo.org/docs/latest/admin/actions/),
-   Git with Git LFS, and Node.js (the checkout, cache and upload actions are
-   JavaScript). On Windows, PowerShell 5.1 (built in) is enough.
+   Git with Git LFS and PowerShell 7 (`pwsh`). `unity.yml` needs nothing else;
+   Node.js only if you add JavaScript actions such as `upload-artifact`.
 2. In Forgejo, **Settings > Actions > Runners**, create a registration token,
    then register in host mode with the `unity` label:
 
@@ -149,11 +174,12 @@ machine's own license, so no Unity secret goes into Forgejo.
 
    Run it as the user who is signed in to Unity Hub, since the license is
    per user and machine.
-3. `git mv .forgejo/workflow-templates/unity-host.yml .forgejo/workflows/` and push.
+3. Set `UNITY_EDITOR` in `unity.yml` to that machine's editor if its
+   version differs.
 
-On freyja, CI shares the CPU and the single Unity install with the agents
-working there. The runner checks out into its own folder, so it never touches
-the main clones, but a build will slow everything else down while it runs.
+A runner on a machine people also work on (freyja, for example) shares the
+CPU and the Unity install with them; it checks out into its own folder, so it
+never touches the main clones, but a build slows everything else down.
 
 **B. GameCI in Docker, license in Forgejo secrets.** For a dedicated Linux
 box with Docker (about 16 GB RAM, 50 GB free disk).
@@ -166,12 +192,6 @@ box with Docker (about 16 GB RAM, 50 GB free disk).
 3. `git mv .forgejo/workflow-templates/unity-gameci.yml .forgejo/workflows/` and push.
 
 Use A or B, not both, or every push runs the Unity tests twice.
-
-### 3. Check it
-
-Push a commit and open the repository's **Actions** tab. The first Unity run
-is slow because it imports the whole project; later runs reuse the cached
-`Library` folder. Players appear as downloadable artifacts for 14 days.
 
 ## Unity licensing
 

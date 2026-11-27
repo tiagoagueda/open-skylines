@@ -33,6 +33,9 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Road segment of each traffic lane of the running network (Entity.Null for none).</summary>
         Entity[] m_LaneSegment;
 
+        /// <summary>Road node of each intersection of the running network (the lane network's junctions, in the same order).</summary>
+        Entity[] m_IntersectionNode;
+
         TrafficSim m_WateredSim;
         uint m_WaterRevision;
         TrafficSim m_SnowedSim;
@@ -196,6 +199,12 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 network.SetWater(lane, StreetWater.DepthMmOf(m_LaneSegment[lane]));
             }
+
+            // Junctions flood too: every turn through one wades through its water.
+            for (int j = 0; m_IntersectionNode != null && j < m_IntersectionNode.Length && j < network.Intersections.Count; j++)
+            {
+                network.SetJunctionWater(j, StreetWater.JunctionDepthMmOf(m_IntersectionNode[j]));
+            }
         }
 
         /// <summary>
@@ -300,6 +309,7 @@ namespace OpenSkylines.Simulation.Traffic
             TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(singleton.Network, rules.Junction, rules.PedestriansFirstAtCrossings,
                 rules.RoundaboutEntriesGiveWay, rules.TurnOnRed);
             m_LaneSegment = LaneSegments(singleton, built);
+            m_IntersectionNode = singleton?.Nodes;
             return built.Network;
         }
 

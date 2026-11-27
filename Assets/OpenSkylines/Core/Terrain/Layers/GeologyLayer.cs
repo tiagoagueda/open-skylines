@@ -72,6 +72,8 @@ namespace OpenSkylines.Core.Terrain.Layers
         {
             CategoryLayer layer = map.Geology;
             GeologyGenerator generator = map.GeologyGenerator;
+            CategoryLayer strata = map.Layer(GeologyOverrides.StrataLayerName);
+            CategoryLayer water = map.Layer(GeologyOverrides.WaterTableLayerName);
             return new GeologyModel(SeedFor(map), map.Definition.SeaLevel,
                 (x, z) =>
                 {
@@ -80,7 +82,31 @@ namespace OpenSkylines.Core.Terrain.Layers
                     return GeologyUnits.IsKnown(v) ? (GeologyUnit)v : generator.UnitAt(x, z);
                 },
                 (x, z) => map.BaseHeightAt(new float2(x, z)),
-                (x, z) => map.HeightAt(new float2(x, z)));
+                (x, z) => map.HeightAt(new float2(x, z)))
+            {
+                // The scenario editor's per-cell strata depths and water table (issue #132).
+                StrataScaleAt = (x, z) => GeologyOverrides.StrataScale(strata.At(new float2(x, z))),
+                WaterTableDepthAt = (x, z) => GeologyOverrides.WaterTableDepth(water.At(new float2(x, z))),
+            };
+        }
+
+        /// <summary>A map's layer of the scenario editor's overrides for an edit (strata depths or water table); null for the unit.</summary>
+        public static CategoryLayer OverridesFor(TerrainMap map, GeologyEdit edit)
+        {
+            string name = GeologyOverrides.LayerName(edit);
+            return name == null ? null : map.Layer(name);
+        }
+
+        /// <summary>Overlay colour of an override code: clear where natural, else from thin/shallow (light) to thick/deep (dark).</summary>
+        public static Color32 Colour(GeologyEdit edit, byte code)
+        {
+            if (code == GeologyOverrides.Natural || code > GeologyOverrides.MaxCode) return new Color32(0, 0, 0, 0);
+            float t = edit == GeologyEdit.Strata
+                ? math.saturate(math.log2(GeologyOverrides.StrataScale(code) / 0.25f) / math.log2(40f))
+                : math.saturate(math.sqrt(GeologyOverrides.WaterTableDepth(code) / GeologyOverrides.MaxWaterTableDepth));
+            Color a = edit == GeologyEdit.Strata ? new Color(0.98f, 0.90f, 0.70f) : new Color(0.70f, 0.90f, 1f);
+            Color b = edit == GeologyEdit.Strata ? new Color(0.45f, 0.25f, 0.10f) : new Color(0.05f, 0.15f, 0.45f);
+            return Color.Lerp(a, b, t);
         }
     }
 

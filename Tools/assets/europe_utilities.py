@@ -305,6 +305,42 @@ def river_works(m, h):
     pipe(m, (0.0, 0.8, h - 7.0), (0.0, 0.8, 8.0), r=0.8)
 
 
+@works("water.river_intake", "River intake", "Raw water from the river: the intake structure with its screens on the bank and the low-lift pump house that sends it to the treatment works.", 30.0, jobs=1, basement_levels=1, depth_m=6.0, icon="droplet")
+def river_intake(m, h):
+    yard(m, h, gate=4.0)
+    m.cbox("concrete", 0.0, h - 3.0, 22.0, 6.0, 0.0, 4.0)                   # intake on the river side
+    for x in (-6.0, 0.0, 6.0):
+        m.box("steel", x - 2.0, x + 2.0, 0.5, 3.5, h - 0.1, h - 0.05)       # screens
+    building(m, 0.0, -4.0, 12.0, 9.0, 6.0, wall="brick_red", rows=[2.5], gable=True)
+    pipe(m, (0.0, 0.6, h - 6.0), (0.0, 0.6, 0.5), r=0.5, mat="steel")
+    pipe(m, (-6.0, 0.6, -4.0), (-h + 0.4, 0.6, -4.0), r=0.5, mat="steel")
+
+
+@works("water.lake_intake", "Lake intake tower", "Raw water drawn from several depths of a lake or reservoir: a concrete intake tower on its access bridge and the pump house on the shore.", 20.0, jobs=1, basement_levels=1, depth_m=12.0, icon="droplet")
+def lake_intake(m, h):
+    yard(m, h, mat="grass", gate=3.0)
+    m.frustum("concrete", 0.0, h - 4.0, 3.2, 2.8, 0.0, 9.0, seg=14)        # tower at the water's edge
+    m.frustum("concrete_dark", 0.0, h - 4.0, 3.6, 3.6, 9.0, 9.5, seg=14)
+    m.box("concrete_light", -0.9, 0.9, 6.0, 6.4, -2.0, h - 6.8)             # access bridge
+    building(m, 0.0, -5.0, 8.0, 6.0, 4.5, wall="concrete_light", rows=[2.0], gable=True)
+    pipe(m, (-4.0, 0.5, -5.0), (-h + 0.4, 0.5, -5.0), r=0.4, mat="steel")
+
+
+@works("water.treatment_works", "Water treatment works", "Raw water made drinkable: the inlet works, flocculation and settling tanks, the filter house, chemical tanks, the clear-water tank and the pumps that send it into the mains.", 130.0, jobs=10, basement_levels=1, depth_m=6.0, icon="droplet")
+def treatment_works(m, h):
+    yard(m, h)
+    pipe(m, (-h + 0.4, 0.8, 0.0), (-50.0, 0.8, 0.0), r=0.8)                 # raw water in
+    for x in (-38.0, -14.0, 10.0):
+        rect_basin(m, x, 30.0, 20.0, 36.0, walkways=1)                        # flocculation and settling
+    building(m, -15.0, -22.0, 50.0, 20.0, 9.0, rows=[1.5, 5.0])             # filters
+    for x in (24.0, 32.0, 40.0):
+        tank(m, x, 30.0, 3.0, 8.0, mat="trim_white", cone=1.0, seg=14)        # chemicals
+    m.cbox("grass", 35.0, -25.0, 30.0, 30.0, 0.0, 3.0)                       # clear-water tank, grassed over
+    building(m, 52.0, 0.0, 10.0, 10.0, 6.0, wall="brick_red", rows=[2.5], gable=True)   # treated-water pumps
+    pipe(m, (57.0, 0.8, 0.0), (h - 0.4, 0.8, 0.0), r=0.8, mat="blue_paint")  # treated water out
+    building(m, -45.0, -52.0, 16.0, 12.0, 6.0, wall="render_cream", rows=[1.2, 3.8])
+
+
 @works("water.well", "Borehole well", "A wellhead house over a borehole and its pump, with a fence.", 10.0, depth_m=30.0, icon="droplet")
 def well(m, h):
     yard(m, h, mat="grass", gate=2.0)

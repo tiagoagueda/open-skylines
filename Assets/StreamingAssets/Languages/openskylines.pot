@@ -168,7 +168,7 @@ msgstr ""
 msgid "Author"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
 msgid "Description"
 msgstr ""
 
@@ -429,6 +429,10 @@ msgstr ""
 msgid "The approved fares could not be set"
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/GalleryCommands.cs Assets/OpenSkylines/Commands/MallCommands.cs Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs
+msgid "The city cannot afford it."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/GovernanceCommands.cs
 #, csharp-format
 msgid "Remove the holder of {0}"
@@ -562,10 +566,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/RulesCommands.cs
 msgid "Playing on under the scenario's rules."
-msgstr ""
-
-#: Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs
-msgid "The city cannot afford it."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/TransportCommands.cs
@@ -2938,6 +2938,92 @@ msgstr ""
 msgid "Paving"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+msgid "The scenario id must be lower-case letters, digits, '-' or '_' (such as \"river-town\")."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+msgid "The scenario needs a name."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+msgid "The ruleset must be a full id such as \"core.rules-portugal/portugal\"."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "The start date {0} is not a day of the calendar."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+msgid "The start money is out of range."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Unlock {0}: a feature id is a kind and a name, such as \"service.fire\" or \"transport.bus\"."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Unlock {0} is listed twice."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Unlock {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Unlock {0} waits for itself."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Unlocks wait for each other in a circle and never unlock: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Objective {0}: the id must be lower-case letters, digits, '-' or '_'."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Objective {0} is listed twice."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Objective {0}: the deadline {1} is not a day of the calendar."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "Objective {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "{0} needs a condition: statistics, features unlocked first or a date."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "{0}: there is no statistic called '{1}'."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "{0} waits for {1}, which the scenario never locks."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Rules/ScenarioDraft.cs
+#, csharp-format
+msgid "{0}: {1} is not a day of the calendar."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -3236,6 +3322,22 @@ msgstr ""
 msgid "Hard rock"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Underground/TunnelConstruction.cs
+msgid "setting up"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelConstruction.cs
+msgid "digging"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelConstruction.cs
+msgid "fitting out"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelConstruction.cs
+msgid "open"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Underground/TunnelDesigner.cs
 msgid "No dig method can build this tunnel here."
 msgstr ""
@@ -3252,6 +3354,30 @@ msgstr ""
 msgid "Too steep for a road tunnel."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Underground/TunnelWorks.cs
+msgid "Tunnel ventilation shaft"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelWorks.cs
+msgid "Tunnel cross-passage"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelWorks.cs
+msgid "Tunnel emergency exit shaft"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelWorks.cs
+msgid "Tunnel lay-by"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundMalls.cs
+msgid "Underground shopping arcade, 8 shops a level"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UndergroundMalls.cs
+msgid "Underground shopping centre, 16 shops a level"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
 msgid "See through the ground"
 msgstr ""
@@ -3262,6 +3388,38 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Underground/UndergroundSlice.cs
 msgid "Above ground"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
+msgid "Compact utility gallery"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Utility gallery"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
+msgid "Twin-cell utility gallery"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
+msgid "Unknown gallery type."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
+msgid "Sewers and storm drains need their fall: they stay in the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
+msgid "Does not run in a utility gallery."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
+msgid "Gas runs only in a gallery with a cell of its own."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/UtilityGalleries.cs
+msgid "Too big for this gallery."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/Telecom.cs
@@ -3434,6 +3592,18 @@ msgid "River intake and treatment works, 200 L/s"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "River intake, raw water, 300 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Lake intake tower, raw water, 200 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Water treatment works, 300 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Borehole well, 15 L/s"
 msgstr ""
 
@@ -3549,6 +3719,11 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 #, csharp-format
 msgid "Storm drain, {0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#, csharp-format
+msgid "Rising main, {0} mm"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Audio/SystemMedia/SystemMedia.cs
@@ -3963,6 +4138,14 @@ msgid "Tunnel {0} through {1}, {2}, {3} days (M to change)."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Closed until built, and the roads over it while it is dug."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Closed until built."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
 msgid "{0} below the water table."
 msgstr ""
@@ -4081,7 +4264,7 @@ msgstr ""
 msgid "It would clear it {0} deeper."
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Too short."
 msgstr ""
 
@@ -4275,11 +4458,28 @@ msgid "Click or drag along roads to lay a water main under them (Shift takes it 
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
-msgid "Click a utility facility or line to remove it."
+msgid "Click a utility facility, line or gallery to remove it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click where the gallery goes next. Esc to stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Click where the utility gallery starts."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "Lines drawn along it are laid inside, for a third of a trench."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "[ and ] change the size or type."
+msgstr ""
+
+#: Assets/OpenSkylines/Scripting/AchievementSystem.cs
+#, csharp-format
+msgid "Unlocked by {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Scripting/AchievementSystem.cs
@@ -4377,11 +4577,11 @@ msgstr ""
 msgid "Unknown facility type."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Not unlocked yet in this scenario."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UndergroundMallEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Outside the map."
 msgstr ""
 
@@ -4512,24 +4712,108 @@ msgstr ""
 msgid "Buses: leasing and insurance"
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+#: Assets/OpenSkylines/Simulation/Underground/GalleryUpkeepSystem.cs
+msgid "Utility galleries: upkeep"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelConstructionSystem.cs
+msgid "Tunnel open"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelConstructionSystem.cs
+msgid "The works are done and traffic can use it."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundIndex.cs Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
 msgid "Runs into the basement of a building."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundIndex.cs Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
 msgid "Runs into an underground car park."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundIndex.cs Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
 msgid "Runs into another tunnel."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundIndex.cs Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
 msgid "Runs into a station."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundIndex.cs Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
+msgid "Runs into a utility gallery."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundIndex.cs Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
 msgid "Runs into something below ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundMallEditor.cs
+msgid "Unknown mall type."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundMallEditor.cs
+msgid "Cannot go under the water."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UndergroundMallEditor.cs
+msgid "Its stairs must reach a street."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
+msgid "Cannot run under the water."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
+msgid "Runs into a tunnel."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
+msgid "No utility gallery here."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
+msgid "Take the lines out of the gallery first."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
+msgid "The utility gallery is full."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+msgid "Basements flooding"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+#, csharp-format
+msgid "Groundwater is seeping into {0} basements or underground works: their pumps have stopped or the water table has risen above them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+msgid "Basements pumped dry"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+#, csharp-format
+msgid "{0} flooded basements or underground works are dry again."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+msgid "Ground sinking"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+#, csharp-format
+msgid "The lowered water table is drying out soft ground: it is sinking and cracking buildings and streets in {0} places. See the groundwater map."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+msgid "Digging below the water table"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
+#, csharp-format
+msgid "{0} new digs are pumped dry while they are built, lowering the water table around them."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UnconnectedBuildings.cs
@@ -4563,6 +4847,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Must stand by a river, lake or the sea."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Must stand by a river."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Must stand by a lake or reservoir, away from any river."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -4651,6 +4943,23 @@ msgstr ""
 #: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.Drainage.cs
 #, csharp-format
 msgid "{0} wells closed by polluted groundwater, {1} dry."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.FloodDamage.cs
+msgid "Flood damage"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.FloodDamage.cs
+msgid "Water is getting into buildings and damaging streets. Owners, firms and the city pay the repairs; firms in flooded premises work less until they are done."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.FloodDamage.cs
+msgid "The flood has gone down"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.FloodDamage.cs
+#, csharp-format
+msgid "It damaged {0} buildings, {1} streets and {2} cars: {3} of repairs, {4} of them paid by the city."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
@@ -5284,7 +5593,7 @@ msgid "Type help for the commands."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
-msgid "Shows the ground under where the camera looks (or a map point): layers, water table, wells, deposits and foundations; lists the geology units; or repaints one in the scenario editor."
+msgid "Shows the ground under where the camera looks (or a map point): layers, water table, wells, deposits and foundations; lists the geology units; or, in the scenario editor, repaints one, scales the strata depths or sets the water table depth (metres)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
@@ -5303,6 +5612,26 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
 #, csharp-format
 msgid "Painting {0} within {1} m of {2}, {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Putting back the unit's own strata depths within {0} m of {1}, {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Putting back the unit's own water table within {0} m of {1}, {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Setting the strata depths to {0} within {1} m of {2}, {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
+#, csharp-format
+msgid "Setting the water table to {0} down within {1} m of {2}, {3}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GeologyConsole.cs
@@ -5394,6 +5723,53 @@ msgstr ""
 msgid "Held by: {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+msgid "Lists the underground shopping malls, builds one under where the camera looks (its levels, and the heading of its main entrance in degrees), or fills in the one there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "No city is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+msgid "Use: mall, mall arcade [levels] [heading], mall centre [levels] [heading] or mall remove."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "There is no '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+#, csharp-format
+msgid "Building {0} under where the camera looks, {1} shops, for {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+msgid "No underground mall where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+msgid "Filling in the underground mall where the camera looks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+#, csharp-format
+msgid "{0} at {1:0}, {2:0}: {3} levels, {4} of {5} shops let"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+msgid ", linked to a station."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+msgid ", reached from the street only."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
+msgid "No underground malls yet."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
 msgid "Shows the template the parallel tool lays (strands, offsets, gaps) and edits it: kinds are road, rail, utility and props; offsets are metres right of the path (negative left). build lays it along a straight or bent path."
 msgstr ""
@@ -5450,10 +5826,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
 msgid "Usage: parallel build <x1> <z1> <x2> <z2> [<bend x> <bend z>]"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
-msgid "No city is open."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
@@ -6183,11 +6555,6 @@ msgid "Use: transit, transit yesterday or transit freight."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-#, csharp-format
-msgid "There is no '{0}'."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "No road within 150 m of where the camera looks."
 msgstr ""
 
@@ -6346,6 +6713,30 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
 #, csharp-format
+msgid "{0} under construction, closed to traffic:"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "{0}, {1}: {2} done, {3} days to go."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "{0} dug from both portals, {1} a day at each face."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "{0} dug from the start portal, {1} a day."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+msgid "The roads over it are closed while it is dug."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
 msgid "Road tunnels: grade up to {0}, two-way in one bore up to {1}, lit from {2}, jet fans from {3}, shafts beyond {4}, exits every {5}, speed {6} one-way and {7} two-way."
 msgstr ""
 
@@ -6460,7 +6851,7 @@ msgid "Shows the rain now, what runs off into the drains, and flooded streets an
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
-msgid "Lists the streets with water standing on them, deepest first, and who can still use each; and how many trips went round flooded streets or gave up."
+msgid "Lists the streets with water standing on them, deepest first, and who can still use each; how many trips went round flooded streets or gave up; and what floods have damaged and who paid the repairs."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -6517,6 +6908,31 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
 #, csharp-format
 msgid "Traffic: {0} trips went round flooded streets, {1} gave up."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "This flood so far: {0} buildings, {1} streets and {2} cars damaged, {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "The last flood: {0} buildings, {1} streets and {2} cars damaged, {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "Every flood since the game began: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "Being repaired: {0} buildings and {1} streets."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
+#, csharp-format
+msgid "{0} in all: the city {1}, households {2}, firms {3}, owners not in the game {4}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -6766,7 +7182,7 @@ msgstr ""
 msgid "Economy"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
 msgid "Close"
 msgstr ""
 
@@ -6800,6 +7216,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Overdraft interest"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Flood repairs: streets"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Flood repairs: public buildings"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
@@ -7064,6 +7488,10 @@ msgstr ""
 msgid "Industries: firms, workers, profit last month"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Pick a map first."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/GameFlow.cs
 #, csharp-format
 msgid "Welcome to {0}"
@@ -7096,6 +7524,11 @@ msgstr ""
 #: Assets/OpenSkylines/UI/GameFlow.cs
 #, csharp-format
 msgid "Cheats on: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+#, csharp-format
+msgid "The scenario's starting city could not be read: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Saves/SaveGameController.cs
@@ -7142,6 +7575,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs
 msgid "God mode: act as the central government"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "Every asset at any date"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
@@ -7196,11 +7633,11 @@ msgstr ""
 msgid "Take land out of its district"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/GeologyLegend.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Smaller brush ([)"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/GeologyLegend.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Larger brush (])"
 msgstr ""
 
@@ -7372,6 +7809,67 @@ msgctxt "date"
 msgid "{0} {1} {2}, {3}"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Geology"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+msgid "Undo the last change (Ctrl+Z)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+msgid "Strata depth"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+msgid "Water table"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+msgid "Pick a unit, then paint on the map; [ and ] change the brush size."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "The ground under the map. It can be repainted only in the scenario editor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+#, csharp-format
+msgid "Under the pointer: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+#, csharp-format
+msgid "Water table {0} down"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+#, csharp-format
+msgid "Rock from {0} down"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+msgid "Less"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+msgid "More"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+msgid "As the unit has it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+#, csharp-format
+msgid "{0} × as thick"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GeologyLegend.cs
+#, csharp-format
+msgid "{0} down"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Road"
 msgstr ""
@@ -7520,6 +8018,11 @@ msgid "Brush {0}: each step moves {1} for {2}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "Fine detail: every {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Raise the ground"
 msgstr ""
 
@@ -7560,7 +8063,7 @@ msgid "What may be built where. Pick a class in the legend and paint a change: p
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Geology"
+msgid "Pick a unit in the legend and paint the ground under the map. Ctrl+Z undoes the last stroke."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -7611,7 +8114,8 @@ msgstr ""
 msgid "Menu (Esc)"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/SaveGames.cs
+#. name of the achievement core.achievements/city.
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/SaveGames.cs Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
 msgid "City"
 msgstr ""
 
@@ -7655,6 +8159,10 @@ msgstr ""
 msgid "Load"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+msgid "Export scenario"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Quit to the main menu"
 msgstr ""
@@ -7663,15 +8171,15 @@ msgstr ""
 msgid "Quit the game"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
 msgid "Back"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
 msgid "Name"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
 msgid "Replace it?"
 msgstr ""
 
@@ -7888,10 +8396,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
 msgid "No crossing"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
-msgid "Undo the last change (Ctrl+Z)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
@@ -8803,6 +9307,193 @@ msgstr ""
 msgid "Speed limit for lorries and buses on this kind of road, from the ruleset"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Scenario"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/TutorialsPage.cs
+msgid "Start"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Objectives"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Unlocks"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Check"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Copy Lua"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Save Lua file"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Scenario: start, objectives and unlocks"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Saves/ScenarioExporter.cs
+msgid "My scenario"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Id"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Ruleset"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "The scenario imposes its ruleset: the player cannot change it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Start date"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Start money"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Dates are year-month-day (2026-01-01); money is in euros. Leave either empty to keep the new-game setting."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "After a win"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Same rules"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Sandbox"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "This scenario has calendar hooks in Lua, which the editor cannot show. The written file says where to put them back."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "The scenario is won when every objective that is not optional is met, and lost when one of them misses its deadline."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Remove this objective"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Text"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Deadline"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Optional: does not decide a win or a loss"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Add an objective"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Every feature listed here starts locked and unlocks when its condition holds; features not listed are there from the start."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+#, csharp-format
+msgid "Features: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Remove this unlock"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Feature"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Message"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Add an unlock"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+#, csharp-format
+msgid "Statistics: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Condition"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Unlocked first"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Not before"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "This condition also has a Lua function, which the editor cannot show."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+#, csharp-format
+msgid "'{0}' is not a day: write it as year-month-day, such as 2026-01-01."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Year-month-day, such as 2026-01-01; empty for none"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+#, csharp-format
+msgid "'{0}' is not an amount of euros, such as 2000000 or 1500.50."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Fix the problems above first."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+#, csharp-format
+msgid "The written scenario does not load: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "The scenario loads as the game will read it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "The scenario's Lua is on the clipboard."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+#, csharp-format
+msgid "Written to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+#, csharp-format
+msgid "Could not write {0}: {1}"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "Population"
 msgstr ""
@@ -9266,6 +9957,11 @@ msgstr ""
 msgid "Water source"
 msgstr ""
 
+#. name of the asset core.europe-utilities/water-treatment-works.
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-treatment-works/asset.toml
+msgid "Water treatment works"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Reservoir or water tower"
 msgstr ""
@@ -9294,6 +9990,10 @@ msgstr ""
 #. name of the asset core.europe-utilities/sewage-lift.
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/sewage-lift/asset.toml
 msgid "Sewage lift station"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Rising main from a lift station"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -9618,6 +10318,10 @@ msgid "No water arrives: the ground is higher than the water can rise"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "No drinking water: its main carries raw water that has not been through a treatment works"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
 msgid "Never connected to the water mains: no main reaches its street"
 msgstr ""
 
@@ -9746,7 +10450,21 @@ msgid "Held back today: slow broadband"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+msgid "Held back today: flood repairs"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
 msgid "Held back today"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+#, csharp-format
+msgid "Flooded: {0} of water inside, {1} of damage so far"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+#, csharp-format
+msgid "Flood repairs: {0} of damage, {1} more days"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
@@ -9770,6 +10488,66 @@ msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
 msgid "Building"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Dewatering: the dig is pumped dry"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "It goes below the water table; the pumping lowers the table around it while it is built."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Below the water table, kept dry by pumps"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "If the pumps lose power, the basement floods."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Groundwater seeping into the basement: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "The water table is above the basement and nothing pumps it out."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Basement flooded: {0} of water"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Its pumps have stopped or the water table rose above it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "The ground has sunk {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "The water table was lowered over soft ground. No damage yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Hairline cracks in the walls and the paving."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Cracked walls, sticking doors, broken kerbs and pipes."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Structural damage: the building and the street need rebuilding."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} mm"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
@@ -9898,6 +10676,10 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
 msgid "Water, at {0} kPa"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Repairs paid by the households living here, the firm in the premises, or the city for its own buildings"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
@@ -10657,7 +11439,7 @@ msgid "Achievements"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
-msgid "Unlocked as you play, checked on the first day of each month, and kept for you across games. Cheats and community packages chosen for a game turn its achievements off."
+msgid "Unlocked as you play, checked on the first day of each month, and kept for you across games. Cheats and community packages chosen for a game turn off the achievements that do not allow them."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
@@ -10680,6 +11462,32 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
 #, csharp-format
 msgid "Unlocked on {0}, in game on {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+#, csharp-format
+msgid "Unlocks: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "asset packages"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "Lua packages"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "C# packages"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+msgid "Counts only without cheats or community packages."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+#, csharp-format
+msgid "Also counts with: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
@@ -10797,15 +11605,11 @@ msgid "C#, not sandboxed"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Pick a map to make a new scenario on, or choose Scenario to start from an installed one's rules, date and money. The city opens in the editor, where terraforming and building are free. Saving writes a save game, not a scenario package."
+msgid "Pick a map to make a new scenario on, or choose Scenario to start from an installed one's rules, date and money. The city opens in the editor, where terraforming and building are free. Saving writes a save game; the pause menu's Export scenario writes a package with the map and the city."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Open in the editor"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/TutorialsPage.cs
-msgid "Start"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -10945,14 +11749,6 @@ msgid "GAME"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Sandbox"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Scenario"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "TIME"
 msgstr ""
 
@@ -11060,6 +11856,14 @@ msgid "No scenarios are installed yet. Scenarios come from packages, with a star
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Own map and city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Own map"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Left"
 msgstr ""
 
@@ -11074,10 +11878,6 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 #, csharp-format
 msgid "Generated map {0}"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Pick a map first."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -11799,6 +12599,23 @@ msgid "Opening {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "In the scenario editor: writes the map and the city as a scenario package in the content folder (see docs/RULESETS.md)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Only in the scenario editor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+msgid "Which package id? For example: exportscenario yourname.river-valley River valley"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
+#, csharp-format
+msgid "Exported to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/SaveConsoleCommands.cs
 msgid "Lists the saved games, newest first."
 msgstr ""
 
@@ -11856,6 +12673,55 @@ msgstr ""
 msgid "needs a newer version of the game"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+msgid "Writes a package to the content folder with the map as it is now (terraforming and painted layers) and, if chosen, the city as the scenario's starting state. A packed copy for sharing goes to the exports folder."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+msgid "Start from this city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+msgid "Package id"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+msgid "Version"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+msgid "Export"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+#, csharp-format
+msgid "Exported to {0}. It is listed with the scenarios of the new-game screen."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExporter.cs
+msgid "There is no city to export."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExporter.cs
+#, csharp-format
+msgid "Version {0} of {1} is already in the content folder."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExporter.cs
+#, csharp-format
+msgid "The open map belongs to version {0} of this package. Export as a new version to keep both."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExporter.cs
+#, csharp-format
+msgid "Could not export: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Saves/ScenarioExporter.cs
+#, csharp-format
+msgid "The exported scenario does not load: {0}"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
 msgid "This step moves on by itself once it is done."
 msgstr ""
@@ -11883,6 +12749,401 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
 #, csharp-format
 msgid "{0} of {1}"
+msgstr ""
+
+#. name of the achievement core.achievements/first-hundred.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Village"
+msgstr ""
+
+#. description of the achievement core.achievements/first-hundred.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 100."
+msgstr ""
+
+#. name of the achievement core.achievements/first-thousand.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "A thousand neighbours"
+msgstr ""
+
+#. description of the achievement core.achievements/first-thousand.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 1 000."
+msgstr ""
+
+#. name of the achievement core.achievements/market-town.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Market town"
+msgstr ""
+
+#. description of the achievement core.achievements/market-town.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 10 000."
+msgstr ""
+
+#. description of the achievement core.achievements/city.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 50 000."
+msgstr ""
+
+#. name of the achievement core.achievements/big-city.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Big city"
+msgstr ""
+
+#. description of the achievement core.achievements/big-city.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 100 000. Unlocks the opera house."
+msgstr ""
+
+#. name of the achievement core.achievements/metropolis.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Metropolis"
+msgstr ""
+
+#. description of the achievement core.achievements/metropolis.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 250 000. Unlocks the triumphal arch."
+msgstr ""
+
+#. name of the achievement core.achievements/million.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "A million people"
+msgstr ""
+
+#. description of the achievement core.achievements/million.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 1 000 000."
+msgstr ""
+
+#. name of the achievement core.achievements/thousand-buildings.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "A thousand roofs"
+msgstr ""
+
+#. description of the achievement core.achievements/thousand-buildings.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Have 1 000 finished buildings."
+msgstr ""
+
+#. name of the achievement core.achievements/work-for-all.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Work for everyone"
+msgstr ""
+
+#. description of the achievement core.achievements/work-for-all.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Keep unemployment at 3 % or less in a town of at least 5 000."
+msgstr ""
+
+#. name of the achievement core.achievements/five-years-solvent.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Five years in the black"
+msgstr ""
+
+#. description of the achievement core.achievements/five-years-solvent.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Play for five years and end a month with money in the bank and no debt."
+msgstr ""
+
+#. name of the achievement core.achievements/rainy-day-fund.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Rainy-day fund"
+msgstr ""
+
+#. description of the achievement core.achievements/rainy-day-fund.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Have 25 million euros in the bank and no debt."
+msgstr ""
+
+#. name of the achievement core.achievements/million-a-month.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "A million a month"
+msgstr ""
+
+#. description of the achievement core.achievements/million-a-month.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Take in 1 million euros in one month."
+msgstr ""
+
+#. name of the achievement core.achievements/deep-pockets.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Deep pockets"
+msgstr ""
+
+#. description of the achievement core.achievements/deep-pockets.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Have 100 million euros in the bank."
+msgstr ""
+
+#. name of the achievement core.achievements/all-aboard.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "All aboard"
+msgstr ""
+
+#. description of the achievement core.achievements/all-aboard.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Open your first public transport line."
+msgstr ""
+
+#. name of the achievement core.achievements/bus-network.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Bus network"
+msgstr ""
+
+#. description of the achievement core.achievements/bus-network.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Run 10 bus lines."
+msgstr ""
+
+#. name of the achievement core.achievements/tram-network.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Tram network"
+msgstr ""
+
+#. description of the achievement core.achievements/tram-network.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Run 3 tram lines. Unlocks the hill tram, for steep and narrow old streets."
+msgstr ""
+
+#. name of the achievement core.achievements/going-underground.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Going underground"
+msgstr ""
+
+#. description of the achievement core.achievements/going-underground.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Open a metro line."
+msgstr ""
+
+#. name of the achievement core.achievements/metro-map.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Metro map"
+msgstr ""
+
+#. description of the achievement core.achievements/metro-map.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Run 4 metro lines."
+msgstr ""
+
+#. name of the achievement core.achievements/commuter-belt.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Commuter belt"
+msgstr ""
+
+#. description of the achievement core.achievements/commuter-belt.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Run a train line."
+msgstr ""
+
+#. name of the achievement core.achievements/across-the-water.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Across the water"
+msgstr ""
+
+#. description of the achievement core.achievements/across-the-water.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Run a ferry line."
+msgstr ""
+
+#. name of the achievement core.achievements/every-mode.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Every way to travel"
+msgstr ""
+
+#. description of the achievement core.achievements/every-mode.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Run bus, tram, metro, train and ferry lines in the same city."
+msgstr ""
+
+#. name of the achievement core.achievements/hundred-km.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Road builder"
+msgstr ""
+
+#. description of the achievement core.achievements/hundred-km.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Have 100 km of road."
+msgstr ""
+
+#. name of the achievement core.achievements/lights-on.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Lights on"
+msgstr ""
+
+#. description of the achievement core.achievements/lights-on.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Supply all the electricity a town of at least 1 000 needs."
+msgstr ""
+
+#. name of the achievement core.achievements/running-water.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Running water"
+msgstr ""
+
+#. description of the achievement core.achievements/running-water.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Supply all the drinking water a town of at least 1 000 needs."
+msgstr ""
+
+#. name of the achievement core.achievements/clean-river.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Clean river"
+msgstr ""
+
+#. description of the achievement core.achievements/clean-river.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "In a town of at least 10 000, collect all the wastewater and treat all of it."
+msgstr ""
+
+#. name of the achievement core.achievements/well-served.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Well served"
+msgstr ""
+
+#. description of the achievement core.achievements/well-served.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "In a city of at least 100 000, meet 99 % of the demand for electricity, water and sewers."
+msgstr ""
+
+#. name of the achievement core.achievements/re-elected.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Re-elected"
+msgstr ""
+
+#. description of the achievement core.achievements/re-elected.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Win an election and stay mayor for a second term."
+msgstr ""
+
+#. name of the achievement core.achievements/third-term.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Third term"
+msgstr ""
+
+#. description of the achievement core.achievements/third-term.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Stay mayor for three terms in a row. Unlocks the baroque palace."
+msgstr ""
+
+#. name of the achievement core.achievements/popular-mayor.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Popular mayor"
+msgstr ""
+
+#. description of the achievement core.achievements/popular-mayor.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Have the approval of 70 % of the residents of a town of at least 10 000."
+msgstr ""
+
+#. name of the achievement core.achievements/true-to-your-word.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "True to your word"
+msgstr ""
+
+#. description of the achievement core.achievements/true-to-your-word.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Keep 5 promises."
+msgstr ""
+
+#. name of the achievement core.achievements/neighbourhoods.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Neighbourhoods"
+msgstr ""
+
+#. description of the achievement core.achievements/neighbourhoods.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Draw 5 districts."
+msgstr ""
+
+#. name of the achievement core.achievements/home-town.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Home town"
+msgstr ""
+
+#. description of the achievement core.achievements/home-town.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 1 000 on a map of a real place."
+msgstr ""
+
+#. name of the achievement core.achievements/on-the-map.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "On the map"
+msgstr ""
+
+#. description of the achievement core.achievements/on-the-map.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 100 000 on a map of a real place."
+msgstr ""
+
+#. name of the achievement core.achievements/scenario-won.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Mission accomplished"
+msgstr ""
+
+#. description of the achievement core.achievements/scenario-won.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Win a scenario."
+msgstr ""
+
+#. name of the achievement core.achievements/first-objective.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "On target"
+msgstr ""
+
+#. description of the achievement core.achievements/first-objective.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Meet an objective of a scenario."
+msgstr ""
+
+#. name of the achievement core.achievements/decade.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Ten years on"
+msgstr ""
+
+#. description of the achievement core.achievements/decade.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Play the same city for ten years and reach a population of 10 000."
+msgstr ""
+
+#. name of the achievement core.achievements/centenary.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Centenary"
+msgstr ""
+
+#. description of the achievement core.achievements/centenary.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Play the same city for a hundred years."
+msgstr ""
+
+#. name of the achievement core.achievements/debt-free-city.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Debt-free city"
+msgstr ""
+
+#. description of the achievement core.achievements/debt-free-city.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Reach a population of 100 000 without debt after at least ten years."
+msgstr ""
+
+#. name of the achievement core.achievements/full-employment.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Full employment"
+msgstr ""
+
+#. description of the achievement core.achievements/full-employment.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Keep unemployment at 2 % or less in a city of at least 100 000."
+msgstr ""
+
+#. name of the achievement core.achievements/clean-and-green.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Clean and green"
+msgstr ""
+
+#. description of the achievement core.achievements/clean-and-green.
+#: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
+msgid "Treat all the sewage of a city of at least 250 000."
 msgstr ""
 
 #. name of the asset core.europe-airports/aircraft-stand.
@@ -15058,6 +16319,16 @@ msgstr ""
 msgid "A 100 L/s reverse-osmosis plant: sea-water intake, pre-treatment tanks, the membrane hall and the product-water tank."
 msgstr ""
 
+#. name of the asset core.europe-utilities/water-lake-intake.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-lake-intake/asset.toml
+msgid "Lake intake tower"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-lake-intake.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-lake-intake/asset.toml
+msgid "Raw water drawn from several depths of a lake or reservoir: a concrete intake tower on its access bridge and the pump house on the shore."
+msgstr ""
+
 #. description of the asset core.europe-utilities/water-pump.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-pump/asset.toml
 msgid "A brick pumping station lifting drinking water to the reservoirs, with its pipework, fenced."
@@ -15073,6 +16344,16 @@ msgstr ""
 msgid "A 5 000 m³ concrete reservoir, grassed over, with its valve house and vents."
 msgstr ""
 
+#. name of the asset core.europe-utilities/water-river-intake.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-river-intake/asset.toml
+msgid "River intake"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-river-intake.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-river-intake/asset.toml
+msgid "Raw water from the river: the intake structure with its screens on the bank and the low-lift pump house that sends it to the treatment works."
+msgstr ""
+
 #. name of the asset core.europe-utilities/water-river-works.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-river-works/asset.toml
 msgid "River intake and treatment works"
@@ -15086,6 +16367,11 @@ msgstr ""
 #. description of the asset core.europe-utilities/water-tower.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-tower/asset.toml
 msgid "A 1 000 m³ concrete water tower on its column, about 35 m tall."
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-treatment-works.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-treatment-works/asset.toml
+msgid "Raw water made drinkable: the inlet works, flocculation and settling tanks, the filter house, chemical tanks, the clear-water tank and the pumps that send it into the mains."
 msgstr ""
 
 #. name of the asset core.europe-utilities/water-well.

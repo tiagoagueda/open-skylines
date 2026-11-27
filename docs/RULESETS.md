@@ -489,7 +489,8 @@ tunnels = {
   lighting_kw_per_metre = 0.05, threshold_zone_kw = 120, jet_fan_pair_kw = 60, shaft_fans_kw = 600,
   ventilation_duty = 0.15,                  -- share of the time the fans run
   one_way_speed_limit = 100, two_way_speed_limit = 80,   -- km/h inside
-  no_lane_changes = true,
+  no_lane_changes = true,                   -- solid lines: traffic keeps its lane in road tunnels
+  headway = 1.2,                            -- time gap in road tunnels against the open road (1 to 3)
 }
 ```
 
@@ -620,12 +621,15 @@ return {
   ruleset = "core.rules-portugal/portugal",        -- imposed: the player cannot change it
   start = { year = 2026, month = 1, day = 1, money = 2000000 },
   continue_with = "scenario",                      -- after a win: "scenario" (default) or "sandbox"
+  map = "maps/river-town",                         -- optional: the map it starts on (a folder with map.json)
+  city = "cities/river-town.ossave",               -- optional: the starting city, built on that map
 
   unlocks = {
     { feature = "service.fire", at_least = { population = 1000 }, message = "A fire station can now be built." },
     { feature = "transport.bus", at_least = { population = 3000, road_length_m = 20000 } },
     { feature = "service.education_secondary", at_least = { population = 4000 }, after = { "service.fire" } },
     { feature = "zone.industria_pesada", at_least = { jobs = 1500 }, date = { year = 2028 } },
+    { feature = "service.parks", condition = "population >= 500 or households >= 200" },
     { feature = "service.deathcare", when = function() return game.stat("households") >= 800 end },
   },
 
@@ -636,6 +640,11 @@ return {
       at_most = { debt = 0 }, optional = true },
   },
 
+  asset_dates = {                       -- assets offered or withheld whatever their dates
+    ["core.europe-vehicles/diesel-bus"] = "never",
+    ["core.europe-transit/*"] = "1990..",
+  },
+
   on_new_year = function(date) end,     -- calendar hooks work as in rulesets
 }
 ```
@@ -643,9 +652,12 @@ return {
 - Every feature in `unlocks` starts locked; everything else is available.
   Sandbox games have everything unlocked.
 - A condition is any mix of `at_least` and `at_most` (statistics, in
-  script units), `after` (features that must be unlocked first), `date`
-  (on or after) and `when` (a function returning true). All parts must
-  hold. The game checks once per calendar day; each feature unlocks once.
+  script units), `condition` (a text in the achievements' condition
+  language, [ACHIEVEMENTS.md](ACHIEVEMENTS.md): comparisons with `>=`,
+  `<=`, `>`, `<`, `==`, `!=` joined by `and` and `or`; a statistic nothing
+  provides yet never satisfies it, while `at_least`/`at_most` read it as
+  0), `after` (features that must be unlocked first), `date` (on or after)
+  and `when` (a function returning true). All parts must hold. The game checks once per calendar day; each feature unlocks once.
 - An objective is met when its condition holds, and missed when its `by`
   date passes first. The scenario is won when every objective that is not
   `optional` is met, and lost when one of them is missed.
@@ -659,6 +671,105 @@ return {
   features still locked unlock as their rules are met; `"sandbox"`
   unlocks everything. The choice is a command (`PlayOnAfterScenarioCommand`)
   and is kept in saves (`RulesState.PlayingOn`).
+- `asset_dates` overrides asset dates for this scenario: keys are
+  `"package/asset"` or `"package/*"`, values `"always"`, `"never"` or dates
+  (`"1950..1990"`, `"1950.."`, `"..1990"`, a side left out keeping the
+  asset's own). In force from the first day and saved with the game. A
+  policy's ban and the "every asset at any date" cheat come before it; mods
+  and achievements after (docs/ASSETS.md "Overriding dates"). A malformed
+  entry stops the scenario loading.
+
+### A scenario's map and city
+
+Without `map` the player picks the map on the new-game screen. With it,
+the scenario starts on its own map and the screen's map choice is not
+used (its card says "Own map"):
+
+- `map` is a folder inside the scenario's package holding a map as
+  [MAPS.md](MAPS.md) describes it (`map.json`, `layer0/`, `layers/`,
+  `water/`...), or `"package.id:maps/x"` for a map in another package,
+  which the scenario's package should then depend on. A missing folder or
+  `map.json` stops the scenario loading. A package that is a folder is
+  used where it is; a packed `.osmod` is unpacked once into
+  `<persistent data>/Cache/PackageMaps/<id>-<version>/` (unpacked again
+  whenever the scenario starts, so games saved on it find it).
+- `city` is a save game in the scenario's own package, made on that map
+  (it needs `map`). A new game starts from it rather than an empty map
+  (`GameFlow.RestoreStartingCity`): everything in the city comes from the
+  save, and the new game keeps its own setup (cheats, pace), editor or game
+  mode, an empty timeline and nothing terraformed so far. The city goes on
+  from the day it was saved on, which wins over `start`'s date. The
+  scenario's locks are queued before and apply on the first tick; real
+  landmarks and the existing-city import are not placed again.
+
+Code: `Scenario.MapPath`/`CityPath`, `ScenarioContent` (finding and
+unpacking them), `ScenarioPackage.TryParseReference`.
+
+### Exporting from the scenario editor
+
+In the scenario editor the pause menu has **Export scenario** (or the
+console: `exportscenario <package.id> [name] [--nocity]`). It writes a
+package to the content folder (`<persistent data>/Mods/<id>-<version>/`, so it is
+listed with the scenarios straight away) and a packed copy for sharing to
+`<persistent data>/Exports/<id>-<version>.osmod` (`ScenarioExporter`):
+
+| File | What |
+| --- | --- |
+| `manifest.toml` | Id, name, categories Scenarios and Maps, the scenario, and a dependency (`>=` the version used) on every non-core package the game loaded |
+| `maps/<id>/` | The map as it is now (`MapStorage.WriteEdited`): layer 1 folded into layer 0, so the terraforming is the new map's original ground; the category layers with their changes (land-use plan, zoning, geology, the territory), tiles that are all 0 left out; the rest of the source map's folder (water, buildings, census, climate, territory names) copied. Districts are left to the city (their names belong to it); so is the terrain detail layer, finer than a map's cells. An untouched invented map stays a generator and a seed. It is an ordinary map: copy the folder into `Maps/` to start sandbox games on it |
+| `cities/<id>.ossave` | With "Start from this city": the city saved now, its map reference pointed at `maps/<id>` with layer 1 emptied (`MapChunk.Rebase`); layer changes and the detail layer stay as they were, since they read the same over the new ground |
+| `scenarios/<id>.lua` | The scenario. When the editor has a draft (the Scenario panel) or was opened on an installed scenario, that scenario's Lua runs first, unchanged, as a function, and the file then sets `id`, `name`, `map`, `city` and the start date on the table it returns; otherwise a new file with an empty `objectives` and `unlocks` |
+
+With a city the start date is the day of the export. The package is read
+back as the game will (the manifest parsed, the scenario loaded with the
+game's packages, its map and city found) before it replaces anything in
+the content folder; exporting the same id and version again asks first.
+Opening the exported scenario in the editor opens its map and city, so
+work goes on from there; export the result as a new version (each
+version has its own folder and games load the newest), since the open
+map reads its tiles from the old one and is never replaced under it.
+
+Not yet: exporting runs on the main thread, so folding layer 1 into a
+large map (every tile of every level is written) freezes the game for a
+while; a map exported without a scenario (a map package alone); and
+saves of a game on an unpacked `.osmod` map need the unpacked copy in the
+cache (it is made again when the scenario starts).
+
+### The scenario editor
+
+In the scenario editor (a new game opened with "Open in the editor") the
+City toolbar has a Scenario panel (`UI/Hud/ScenarioEditorPanel.cs`) with
+three pages, so nobody has to write the file by hand:
+
+- **Start**: id, name, description, the ruleset it imposes, start date and
+  money (empty keeps the new-game setting), and what happens after a win
+  (`continue_with`).
+- **Objectives**: id, text, condition, deadline (`by`), optional.
+- **Unlocks**: feature, condition, message.
+
+A condition is typed as statistics in the condition language
+(`population >= 1000 and jobs >= 200`), features unlocked first
+(comma-separated) and a "not before" date. The panel lists what would stop
+the file loading as the player types (unknown statistics, features
+`after` names that are never locked, unlocks waiting for each other in a
+circle, duplicates, bad dates). **Check** writes the Lua and loads it the
+way the game does; **Copy Lua** puts it on the clipboard; **Save Lua file**
+writes `<persistent data>/Scenarios/<id>.lua`, ready to be listed under
+`scenarios` in a package.
+
+The model is `ScenarioDraft` (`Core/Rules/ScenarioDraft.cs`, Unity-free),
+and `ScenarioLuaWriter` writes it: plain bounds joined by `and` become
+`at_least`/`at_most`, anything else a `condition` text. `Scenario.ToDraft()`
+reads a loaded scenario back into a draft, so opening the editor with a
+scenario chosen starts from that scenario; writing a draft and loading it
+gives the same draft. Lua functions (`when`, calendar hooks) cannot be
+shown: the draft flags them, the panel says so, and the written file has a
+comment where they were; an unlock or objective whose only condition was a
+function needs one the editor can show before it can be written. The
+draft is kept with the city in saves (`rules.scenario-draft`, see
+[SAVES.md](SAVES.md)). Exporting a package with the map and city
+(issue #73, "Exporting from the scenario editor" above) writes the same
+draft with `ScenarioLuaWriter`.
 
 ### Features
 
@@ -706,7 +817,17 @@ is wrong.
 | `unemployed` | people | Residents looking for work |
 | `buildings` | buildings | Finished buildings |
 | `homes` | dwellings | Dwellings in finished buildings |
-| `road_length_m` | metres | Length of public road |
+| `road_length_m` | metres | Length of road (every owner) |
+| `transit_lines` | lines | Public transport lines of every mode |
+| `bus_lines` | lines | Bus, trolleybus and coach lines |
+| `tram_lines` | lines | Tram and light rail lines |
+| `metro_lines` | lines | Metro lines |
+| `rail_lines` | lines | Commuter, main-line and high-speed train lines |
+| `ferry_lines` | lines | Ferry lines |
+| `districts` | districts | Districts drawn on the map |
+| `player_is_mayor` | 0 or 1 | 1 while the player's party holds the mayor's office |
+| `mayor_terms` | terms | Terms in a row the player's party has held the office (0 out of office) |
+| `promises_kept` | promises | Promises the player's party made and kept |
 | `money` | euros | The municipality's cash |
 | `debt` | euros | Outstanding loans |
 | `monthly_income` | euros | Income over the last full month |

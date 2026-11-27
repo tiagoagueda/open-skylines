@@ -237,11 +237,16 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
-            if (type.Site != SiteRequirement.Anywhere && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site == SiteRequirement.Sea))
+            if (type.Site != SiteRequirement.Anywhere && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site))
             {
-                return type.Site == SiteRequirement.Sea ? Translations.Mark("Must stand by the sea.")
-                    : type.Site == SiteRequirement.AnyWater ? Translations.Mark("Must stand by a river, lake or the sea.")
-                    : Translations.Mark("Must stand by a river or lake.");
+                return type.Site switch
+                {
+                    SiteRequirement.Sea => Translations.Mark("Must stand by the sea."),
+                    SiteRequirement.AnyWater => Translations.Mark("Must stand by a river, lake or the sea."),
+                    SiteRequirement.River => Translations.Mark("Must stand by a river."),
+                    SiteRequirement.Lake => Translations.Mark("Must stand by a lake or reservoir, away from any river."),
+                    _ => Translations.Mark("Must stand by a river or lake."),
+                };
             }
 
             if (type.Site == SiteRequirement.Anywhere && MapSession.HasMap && MapSession.Current.IsWater(position.xz))
@@ -286,7 +291,34 @@ namespace OpenSkylines.Simulation.Utilities
                 return Translations.Mark("Outside the map.");
             }
 
-            return null;
+            float3 endA = EndPosition(em, type, a), endB = EndPosition(em, type, b);
+
+            // Along a utility gallery that takes it, a line runs inside: no trench, nothing in its way (docs/TUNNELS.md).
+            if (OpenSkylines.Simulation.Underground.UtilityGalleryEditor.Host(em, type, endA, endB, out string full) != Entity.Null)
+            {
+                return null;
+            }
+
+            if (full != null)
+            {
+                return full;
+            }
+
+            // A buried line may cross other lines, not cut through a tunnel, car park or basement (docs/design/UNDERGROUND.md).
+            return OpenSkylines.Simulation.Underground.UndergroundIndex.CheckBuriedLine(em, type, endA, endB);
+        }
+
+        /// <summary>Where <see cref="EndPoint"/> would put a line's end drawn to p, without creating anything.</summary>
+        static float3 EndPosition(EntityManager em, LineType type, float3 p)
+        {
+            Entity existing = FindPoint(em, p, type.Kind, type.Rating, s_EndpointSnap);
+            if (existing != Entity.Null)
+            {
+                return em.GetComponentData<UtilityPoint>(existing).Position;
+            }
+
+            Entity node = RoadNetworkEditor.FindNode(em, p, s_EndpointSnap);
+            return node != Entity.Null ? em.GetComponentData<RoadNode>(node).Position : p;
         }
 
         static readonly string NotInService = Translations.Mark("Not in service this year: its technology has not come yet, or has been switched off.");
@@ -331,9 +363,20 @@ namespace OpenSkylines.Simulation.Utilities
             return MapSession.Current.Definition.Contains(p.xz);
         }
 
-        static bool HasWaterNearby(float3 centre, float reach, bool sea)
+        /// <summary>Whether water of the kind <paramref name="site"/> asks for lies within <paramref name="reach"/> (a map must be loaded).</summary>
+        internal static bool HasWaterNearby(float3 centre, float reach, SiteRequirement site)
         {
             TerrainMap map = MapSession.Current;
+            bool sea = site == SiteRequirement.Sea;
+
+            // Rivers are the map's water lines; still fresh water away from them is a lake.
+            // A map without water lines cannot tell them apart and takes any fresh water as either.
+            bool fresh = site == SiteRequirement.River || site == SiteRequirement.Lake;
+            if (fresh && map.WaterLines.Count > 0 && NearWaterLine(map, centre.xz, reach) != (site == SiteRequirement.River))
+            {
+                return false;
+            }
+
             const int rings = 4, spokes = 16;
             for (int r = 0; r <= rings; r++)
             {
@@ -342,7 +385,28 @@ namespace OpenSkylines.Simulation.Utilities
                 {
                     math.sincos(2f * math.PI * s / spokes, out float sin, out float cos);
                     float2 xz = centre.xz + new float2(cos, sin) * radius;
-                    if (map.IsWater(xz) && (!sea || map.Definition.IsTidal(map.WaterSurfaceAt(xz))))
+                    if (map.IsWater(xz) && (!sea || map.Definition.IsTidal(map.WaterSurfaceAt(xz)))
+                        && (!fresh || !map.Definition.IsTidal(map.WaterSurfaceAt(xz))))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether a river, stream or canal centre line passes within <paramref name="reach"/> of its banks.</summary>
+        static bool NearWaterLine(TerrainMap map, float2 xz, float reach)
+        {
+            foreach (Core.Terrain.Import.WaterLine line in map.WaterLines)
+            {
+                float within = reach + line.Width * 0.5f;
+                for (int i = 1; i < line.Points.Length; i++)
+                {
+                    float2 a = line.Points[i - 1], ab = line.Points[i] - a;
+                    float t = math.saturate(math.dot(xz - a, ab) / math.max(1e-6f, math.lengthsq(ab)));
+                    if (math.distancesq(xz, a + ab * t) <= within * within)
                     {
                         return true;
                     }
@@ -355,6 +419,91 @@ namespace OpenSkylines.Simulation.Utilities
         // ------------------------------------------------------------ edits
 
         static float GroundAt(float3 p) => MapSession.HasMap ? MapSession.GroundHeight(p.x, p.z) : p.y;
+
+        /// <summary>The ground along lines, for pricing their trenches (issue #233): the map's geology, or null with none.</summary>
+        static System.Func<float, float, OpenSkylines.Core.Geology.GroundColumn> GroundAlong()
+        {
+            OpenSkylines.Core.Geology.GeologyModel geology = OpenSkylines.Core.Geology.MapGeology.Current;
+            if (geology == null)
+            {
+                return null;
+            }
+
+            return geology.ColumnAt;
+        }
+
+        /// <summary>
+        /// What a line from a to b costs to build, cents: its price per km, with
+        /// a buried line's trench priced by the ground sampled along it
+        /// (<see cref="OpenSkylines.Core.Geology.Trenches"/>). The commands'
+        /// estimates and <see cref="BuildLine"/> use the same figure.
+        /// </summary>
+        public static long LineCostCents(LineType type, float3 a, float3 b)
+        {
+            if (type == null)
+            {
+                return 0;
+            }
+
+            long ordinary = (long)(type.CostCentsPerKm * (double)math.distance(a.xz, b.xz) / 1000.0);
+            return OpenSkylines.Core.Geology.Trenches.LineCostCents(GroundAlong(), type, new[] { (a.x, a.z), (b.x, b.z) }, ordinary);
+        }
+
+        /// <summary>A line laid under a road segment, priced like <see cref="LineCostCents(LineType, float3, float3)"/> along its curve.</summary>
+        public static long LineCostCents(LineType type, in Bezier3 curve, float length)
+        {
+            if (type == null)
+            {
+                return 0;
+            }
+
+            long ordinary = (long)(type.CostCentsPerKm * (double)length / 1000.0);
+            return OpenSkylines.Core.Geology.Trenches.LineCostCents(GroundAlong(), type, PathOf(curve), ordinary);
+        }
+
+        /// <summary>
+        /// The price of building <paramref name="metres"/> of road along
+        /// <paramref name="curve"/> (<see cref="RoadCosts.Build"/>), with the
+        /// trenches of the pipes and cables in its cross-section priced by the
+        /// ground along it (issue #233). The road commands charge this and the
+        /// road tool previews it.
+        /// </summary>
+        public static RoadCostEstimate RoadBuildCost(CrossSection section, in Bezier3 curve, double metres)
+        {
+            RoadCostEstimate e = RoadCosts.Build(section, metres);
+            long utilities = e[RoadCostItem.Utilities];
+            System.Func<float, float, OpenSkylines.Core.Geology.GroundColumn> ground = GroundAlong();
+            if (utilities <= 0 || ground == null || section == null || section.Modules.Count == 0)
+            {
+                return e;
+            }
+
+            var lines = new List<(LineType type, float depth)>();
+            foreach (UndergroundModule m in section.Modules)
+            {
+                LineType type = UtilityCatalog.ForModule(m.Kind, m.Rating);
+                if (type != null)
+                {
+                    lines.Add((type, OpenSkylines.Core.Geology.Trenches.Depth(type, m.Depth)));
+                }
+            }
+
+            int factor = OpenSkylines.Core.Geology.Trenches.ModulesFactorBp(ground, lines, PathOf(curve));
+            e.Add(RoadCostItem.Utilities, OpenSkylines.Core.Geology.Trenches.Scale(utilities, factor) - utilities);
+            return e;
+        }
+
+        static (float x, float z)[] PathOf(in Bezier3 curve)
+        {
+            float3[] points = RoadGrading.CurveProfile(curve);
+            var path = new (float x, float z)[points.Length];
+            for (int i = 0; i < points.Length; i++)
+            {
+                path[i] = (points[i].x, points[i].z);
+            }
+
+            return path;
+        }
 
         static Entity CreatePoint(EntityManager em, float3 position, UtilityKind kind, ushort rating, Entity facility, byte side)
         {
@@ -404,6 +553,7 @@ namespace OpenSkylines.Simulation.Utilities
                     data.PointB = CreatePoint(em, position + along, type.Kind, type.LowRating, facility, 1);
                     break;
                 case FacilityRole.Pump:
+                case FacilityRole.WaterTreatment:   // raw water in at A, treated water out at B
                     data.PointA = CreatePoint(em, position - along, type.Kind, 0, facility, 0);
                     data.PointB = CreatePoint(em, position + along, type.Kind, 0, facility, 1);
                     break;
@@ -465,6 +615,18 @@ namespace OpenSkylines.Simulation.Utilities
             PersistentIds.Assign(em, line);
             em.SetComponentData(line, new UtilityLine { A = pa, B = pb, Type = new FixedString64Bytes(type.Id), Length = length });
             costCents = (long)(type.CostCentsPerKm * (double)length / 1000.0);
+
+            // Laid in a utility gallery along its route: no trench of its own, so cheaper.
+            Entity gallery = OpenSkylines.Simulation.Underground.UtilityGalleryEditor.Host(em, type, posA, posB, out _);
+            if (gallery != Entity.Null)
+            {
+                em.AddComponentData(line, new OpenSkylines.Simulation.Underground.InGallery { Gallery = gallery });
+                costCents = OpenSkylines.Core.Underground.UtilityGalleries.LineCostCents(costCents);
+            }
+            else
+            {
+                costCents = LineCostCents(type, posA, posB);
+            }
             Bump(em);
             return line;
         }
@@ -614,7 +776,8 @@ namespace OpenSkylines.Simulation.Utilities
             if (add)
             {
                 LineType type = UtilityCatalog.ForModule(kind, rating);
-                costCents = type == null ? 0 : (long)(type.CostCentsPerKm * (double)em.GetComponentData<RoadSegment>(segment).Length / 1000.0);
+                RoadSegment road = em.GetComponentData<RoadSegment>(segment);
+                costCents = LineCostCents(type, road.Curve, road.Length);
             }
 
             Bump(em);
