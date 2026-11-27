@@ -124,11 +124,11 @@ namespace OpenSkylines.Commands
                 }
 
                 CostCents = cents;
-                RoadCharges.Pay(owner, cents);
+                RoadCharges.Pay(owner, cents, section);
             }
 
             RoadCharges.PayGrading(owner, grading.Cost);
-            RoadCharges.PayStructures(owner, structures.Cost);
+            RoadCharges.PayStructures(owner, structures.Cost, section);
         }
     }
 
@@ -151,8 +151,12 @@ namespace OpenSkylines.Commands
             return budget == null || budget.CanAfford(cents);
         }
 
-        /// <summary>Pays <paramref name="cents"/> (or receives them back when negative) for roads.</summary>
-        public static void Pay(TransportOwner owner, long cents)
+        /// <summary>
+        /// Pays <paramref name="cents"/> (or receives them back when negative) for roads.
+        /// <paramref name="section"/>, when given, says whether it carries tram or
+        /// railway track, which grants for transit count too.
+        /// </summary>
+        public static void Pay(TransportOwner owner, long cents, CrossSection section = null)
         {
             if (cents == 0)
             {
@@ -175,7 +179,7 @@ namespace OpenSkylines.Commands
             if (cents > 0)
             {
                 budget.Pay("construction:roads", cents);
-                budget.ReportProject("roads", cents);
+                budget.ReportProject(cents, ProjectTags.ForRoad(HasTrack(section)));
             }
             else
             {
@@ -196,8 +200,12 @@ namespace OpenSkylines.Commands
             }
         }
 
-        /// <summary>Viaducts, as road construction.</summary>
-        public static void PayStructures(TransportOwner owner, double cost)
+        /// <summary>Tram or railway track in the cross-section.</summary>
+        static bool HasTrack(CrossSection section) =>
+            section != null && (section.Has(LaneType.LightRail) || section.Has(LaneType.Rail));
+
+        /// <summary>Viaducts, as road construction (and as transit for track, as in <see cref="Pay"/>).</summary>
+        public static void PayStructures(TransportOwner owner, double cost, CrossSection section = null)
         {
             if (cost <= 0.0)
             {
@@ -220,7 +228,7 @@ namespace OpenSkylines.Commands
             if (budget != null)
             {
                 budget.Pay("construction:roads", cents);
-                budget.ReportProject("roads", cents);
+                budget.ReportProject(cents, ProjectTags.ForRoad(HasTrack(section)));
             }
         }
 
@@ -322,9 +330,9 @@ namespace OpenSkylines.Commands
             {
                 Grading = grading;
                 CostCents = cents;
-                RoadCharges.Pay(owner, cents);
+                RoadCharges.Pay(owner, cents, Section);
                 RoadCharges.PayGrading(owner, grading.Cost);
-                RoadCharges.PayStructures(owner, structures.Cost);
+                RoadCharges.PayStructures(owner, structures.Cost, Section);
             }
         }
     }

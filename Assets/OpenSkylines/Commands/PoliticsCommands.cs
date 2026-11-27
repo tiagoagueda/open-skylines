@@ -42,6 +42,21 @@ namespace OpenSkylines.Commands
             };
             return PoliticsSession.Gate(request, out _);
         }
+
+        /// <summary>True when the loan may be taken now; otherwise it is on its way as a proposal (kind <c>loan</c>, by the amount's tier).</summary>
+        public static bool Loan(TakeLoanCommand command) =>
+            PoliticsSession.Gate(PlayerRequests.Loan(PoliticsSession.PlayerSponsor, command.AmountCents, command.Years, command.AsApproved()), out _);
+
+        /// <summary>True when the fee may be set now; otherwise it is on its way as a proposal (kind <c>fees</c>).</summary>
+        public static bool Fee(SetFeeCommand command, string feeName, long nowCents) =>
+            PoliticsSession.Gate(PlayerRequests.Fee(PoliticsSession.PlayerSponsor, command.FeeId, feeName, nowCents, command.AmountCents, command.AsApproved()), out _);
+
+        /// <summary>True when the line may open now; otherwise it is on its way as a proposal (kind <c>transit_line</c>).</summary>
+        public static bool TransitLine(AddBusLineCommand command)
+        {
+            var depot = new Core.Economy.MapPoint((int)Math.Round(command.Depot.x), (int)Math.Round(command.Depot.z));
+            return PoliticsSession.Gate(PlayerRequests.TransitLine(PoliticsSession.PlayerSponsor, command.Stops.Length, depot, command.AsApproved()), out _);
+        }
     }
 
     /// <summary>A player action in politics. Does nothing when no politics runs (no ruleset).</summary>

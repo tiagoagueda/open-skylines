@@ -13,14 +13,14 @@ using OpenSkylines.Core.Localization;
 namespace OpenSkylines.UI
 {
     /// <summary>
-    /// The start menu: new game, load, mods, settings, quit. Installs itself in
+    /// The start menu: new game, load, mods, settings, credits, quit. Installs itself in
     /// the menu scene, so the scene needs only a camera.
     ///
     /// Developer switches: any map switch of <see cref="DevCommandLine"/>
     /// (-osmap, -osnewmap, -osrealmap, -osdemo) skips the menu straight to the
-    /// city. -osuipage new|load|mods|settings opens a page, -osuitab
+    /// city. -osuipage new|load|mods|settings|credits opens a page, -osuitab
     /// real|generated|existing a new-game tab (graphics|sound|music a settings
-    /// tab), -osuiconsole "command" opens the console and runs it, -osuistart presses Start on
+    /// tab, licence|credits|thirdparty a credits tab), -osuiconsole "command" opens the console and runs it, -osuistart presses Start on
     /// it, and -osuishot file.png saves a screenshot after a few seconds and quits.
     /// </summary>
     public sealed class MainMenu : MonoBehaviour
@@ -32,6 +32,7 @@ namespace OpenSkylines.UI
             Load,
             Mods,
             Settings,
+            Credits,
         }
 
         VisualElement m_Root;
@@ -90,6 +91,7 @@ namespace OpenSkylines.UI
                 case "load": Show(Page.Load); break;
                 case "mods": Show(Page.Mods); break;
                 case "settings": Show(Page.Settings); break;
+                case "credits": Show(Page.Credits); break;
             }
         }
 
@@ -133,6 +135,7 @@ namespace OpenSkylines.UI
             AddNav(sidebar, Page.Load, "Load");
             AddNav(sidebar, Page.Mods, "Mods");
             AddNav(sidebar, Page.Settings, "Settings");
+            AddNav(sidebar, Page.Credits, "Credits");
             sidebar.Add(Ui.Box("os-grow"));
             sidebar.Add(Ui.Button("Quit", GameFlow.Quit, "os-nav", "os-quiet"));
             sidebar.Add(Ui.Raw($"v{GameVersion.Current} · MIT · {Application.unityVersion}", "os-version")); // i18n-ignore: version and licence names
@@ -184,6 +187,16 @@ namespace OpenSkylines.UI
                         _ => null,
                     };
                     m_Content.Add(SettingsPage.Build(() => Build(), tab));
+                    break;
+                case Page.Credits:
+                    CreditsPage.Tab? creditsTab = DevCommandLine.Value("-osuitab") switch
+                    {
+                        "licence" => CreditsPage.Tab.Licence,
+                        "credits" => CreditsPage.Tab.Credits,
+                        "thirdparty" => CreditsPage.Tab.ThirdParty,
+                        _ => null,
+                    };
+                    m_Content.Add(CreditsPage.Build(creditsTab));
                     break;
             }
         }

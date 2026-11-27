@@ -1,5 +1,7 @@
 using System;
+using System.IO;
 using System.Linq;
+using OpenSkylines.Core.Licences;
 using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
@@ -15,7 +17,9 @@ namespace OpenSkylines.Editor
     /// </code>
     /// Players go to Build/&lt;target&gt;/ (ignored by git). <see cref="BuildFromCommandLine"/>
     /// builds the active target, optionally to <c>-buildOutput &lt;path&gt;</c>;
-    /// Tools/ci/build.sh and build.ps1 wrap it.
+    /// Tools/ci/build.sh and build.ps1 wrap it. Every build gets a Licences
+    /// folder next to the executable (<see cref="BuildLicences"/>); a batch
+    /// build without it exits with an error.
     /// </summary>
     public static class PlayerBuild
     {
@@ -107,9 +111,25 @@ namespace OpenSkylines.Editor
                 options = BuildOptions.None,
             };
 
+            // Not one left from an earlier build: the check below must see this build's copy.
+            string licenceFolder = BuildLicences.BesideExecutable(path);
+            if (Directory.Exists(licenceFolder))
+            {
+                Directory.Delete(licenceFolder, true);
+            }
+
             BuildReport report = BuildPipeline.BuildPlayer(options);
             Debug.Log($"OpenSkylines: {target} build {report.summary.result}, {report.summary.totalErrors} errors, {report.summary.totalSize / (1024 * 1024)} MB at {path}");
-            if (Application.isBatchMode && report.summary.result != BuildResult.Succeeded)
+
+            // BuildLicences copies LICENSE, CREDITS.md and the third-party
+            // notices next to the executable; a build without them must not ship.
+            bool licences = File.Exists(Path.Combine(licenceFolder, LicenceFiles.GameLicence));
+            if (report.summary.result == BuildResult.Succeeded && !licences)
+            {
+                Debug.LogError($"OpenSkylines: the build has no {LicenceFiles.FolderName} folder next to the executable.");
+            }
+
+            if (Application.isBatchMode && (report.summary.result != BuildResult.Succeeded || !licences))
             {
                 EditorApplication.Exit(1);
             }

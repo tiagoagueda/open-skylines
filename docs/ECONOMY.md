@@ -202,13 +202,28 @@ clawed back unless the whole project (grant plus co-funding) is reported spent
 on the required tag by the deadline. A negative balance pays overdraft
 interest. The unlimited-money cheat never charges the balance.
 
+The tags a finished project reports (`ProjectTags`), and so what a grant's
+`requires` can name:
+
+| Tag | Reported by |
+| --- | --- |
+| `roads` | Every road, track and viaduct the municipality pays for |
+| `transport` | Every car park, depot, stop and station |
+| `utilities` | Every utility facility and line the municipality pays for |
+| `transit` | Bus and tram depots, stops, rail depots and stations; tram and railway track (a road carrying it counts too) |
+| `water` | Water sources and treatment, mains, reservoirs and pumps; sewers, sewage works and storm drains |
+
+A project's cost counts once, towards the first approved grant that requires
+any of its tags. The base game's `school` and `social_housing` grants cannot
+be met until schools and social housing can be built.
+
 Other systems put their costs on the budget:
 
 ```csharp
 EconomyWorld w = EconomySession.Current;
 w.Budget.SetRecurring("water", "Water network", monthlyCents);   // upkeep line, every month
 w.Budget.Pay("construction:roads", cents);                       // one-off
-w.Budget.ReportProject("transit", costCents);                    // counts towards grants
+w.Budget.ReportProject(costCents, ProjectTags.ForTransport(kind)); // counts towards grants
 if (!w.Budget.CanAfford(cents)) { /* refuse the build */ }
 ```
 

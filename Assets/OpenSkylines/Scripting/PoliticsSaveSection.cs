@@ -17,6 +17,23 @@ namespace OpenSkylines.Scripting
     {
         public override string Id => "politics";
 
+        static PoliticsSaveSection()
+        {
+            // Version 2 added the open proposals' payloads at the very end
+            // (PoliticsWorld.WritePayloads): a version 1 save has none.
+            SaveMigrations.RegisterSection("politics", 1, bytes =>
+            {
+                if (bytes.Length == 0 || bytes[0] == 0)
+                {
+                    return bytes;
+                }
+
+                var upgraded = new byte[bytes.Length + sizeof(int)];
+                System.Array.Copy(bytes, upgraded, bytes.Length);
+                return upgraded; // the payload count, 0
+            });
+        }
+
         // The section's layout is the model's; bump both together.
         public override int Version => PoliticsWorld.SaveVersion;
 

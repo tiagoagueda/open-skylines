@@ -51,6 +51,11 @@ namespace OpenSkylines.Presentation.Roads
             CityMaterials.Lit(new Color(0.43f, 0.40f, 0.36f)),          // ballast
             CityMaterials.Lit(new Color(0.55f, 0.56f, 0.58f), 0.7f),    // rails
             CityMaterials.Lit(new Color(0.36f, 0.52f, 0.28f)),          // grass under tram track
+            // Carriageway surfaces other than asphalt, in RoadMeshBuilder's submesh order.
+            CityMaterials.Lit(new Color(0.50f, 0.50f, 0.49f)),          // concrete
+            CityMaterials.Lit(new Color(0.37f, 0.33f, 0.30f)),          // setts
+            CityMaterials.Lit(new Color(0.56f, 0.52f, 0.45f)),          // gravel
+            CityMaterials.Lit(new Color(0.46f, 0.36f, 0.26f)),          // dirt
         };
 
         void Awake()
@@ -203,6 +208,7 @@ namespace OpenSkylines.Presentation.Roads
                         Carriageway = atStart ? carriageway : -carriageway.yx,
                         Outer = new float2(-half, half),
                         Track = section.Network != TrackNetwork.Road,
+                        Surface = RoadMeshBuilder.CarriagewaySurface(section),
                     });
                 }
 

@@ -87,11 +87,90 @@ namespace OpenSkylines.Core.Politics
 
         public ProposalEffect Effect;
 
-        /// <summary>Whatever the requester needs back when it is enacted or rejected (for example the command to apply). Not looked at by politics.</summary>
+        /// <summary>
+        /// Whatever the requester needs back when it is enacted or rejected (for
+        /// example the command to apply). Not looked at by politics. Saved games
+        /// keep it while the proposal is open when it is an <see cref="IProposalPayload"/>.
+        /// </summary>
         public object Payload;
 
         /// <summary>Who proposes it: a party id, or -1 for the mayor's office.</summary>
         public int SponsorParty;
+    }
+
+    /// <summary>
+    /// The requests for the player's money and transit decisions, so their
+    /// commands go through <see cref="PoliticsSession.Gate"/> the way tax
+    /// changes do. Each names its decision kind, so the ruleset's approvals
+    /// for that kind (and for the amount, where its tiers go by amount) say
+    /// who decides. <paramref name="payload"/> is the command to carry out
+    /// once enacted.
+    /// </summary>
+    public static class PlayerRequests
+    {
+        /// <summary>Borrowing from a bank: decided by the tier for the amount borrowed. Effect: the amount, and the years in <see cref="ProposalEffect.Target"/>.</summary>
+        public static ProposalRequest Loan(int sponsor, long amountCents, int years, object payload)
+        {
+            var city = new int[Topics.Count];
+            city[(int)Topic.Services] = 600;
+            city[(int)Topic.Taxes] = -600; // debt is paid back from taxes
+            return new ProposalRequest
+            {
+                Kind = Decisions.Loan,
+                Title = "Take out a {1}-year loan of {0}",
+                TitleArgs = new object[] { MunicipalBudget.Money(amountCents), years },
+                CostCents = amountCents,
+                SponsorParty = sponsor,
+                Stance = new Ideology(-30, 0, 20, 0),
+                CityImpactBp = city,
+                Effect = new ProposalEffect { Kind = Decisions.Loan, Target = years.ToString(System.Globalization.CultureInfo.InvariantCulture), Value = amountCents },
+                Payload = payload,
+            };
+        }
+
+        /// <summary>A new amount for a municipal fee. Effect: the fee id and the new amount.</summary>
+        public static ProposalRequest Fee(int sponsor, string feeId, string feeName, long nowCents, long cents, object payload)
+        {
+            bool raise = cents > nowCents;
+            var city = new int[Topics.Count];
+            city[(int)Topic.Taxes] = raise ? -1_000 : 1_000;
+            city[(int)Topic.Services] = raise ? 400 : -400;
+            return new ProposalRequest
+            {
+                Kind = Decisions.Fees,
+                Title = raise ? "Raise {0} to {1} a month" : "Cut {0} to {1} a month",
+                TitleArgs = new object[] { new LocalText(feeName ?? feeId), MunicipalBudget.Money(cents) },
+                SponsorParty = sponsor,
+                Stance = new Ideology(raise ? -30 : 30, 0, 0, 0),
+                CityImpactBp = city,
+                Effect = new ProposalEffect { Kind = Decisions.Fees, Target = feeId, Value = cents },
+                Payload = payload,
+            };
+        }
+
+        /// <summary>
+        /// A new transit line from a depot. It has no <see cref="ProposalRequest.Effect"/>:
+        /// the line is only in <paramref name="payload"/>, which saved games keep
+        /// when it is an <see cref="IProposalPayload"/> (the player's command is).
+        /// </summary>
+        public static ProposalRequest TransitLine(int sponsor, int stops, MapPoint depot, object payload)
+        {
+            var city = new int[Topics.Count];
+            city[(int)Topic.Commute] = 1_000;
+            city[(int)Topic.Pollution] = 300;
+            return new ProposalRequest
+            {
+                Kind = Decisions.TransitLine,
+                Title = "Open a transit line with {0} stops",
+                TitleArgs = new object[] { stops },
+                HasLocation = true,
+                Location = depot,
+                SponsorParty = sponsor,
+                Stance = new Ideology(-10, 30, 20, 0),
+                CityImpactBp = city,
+                Payload = payload,
+            };
+        }
     }
 
     public sealed class Petition
@@ -153,6 +232,8 @@ namespace OpenSkylines.Core.Politics
         public Ideology Stance;
         public bool Contested;
         public ProposalEffect Effect;
+
+        /// <summary>See <see cref="ProposalRequest.Payload"/>; null after a load when it could not be saved or read back.</summary>
         public object Payload;
         public int SponsorParty;
 

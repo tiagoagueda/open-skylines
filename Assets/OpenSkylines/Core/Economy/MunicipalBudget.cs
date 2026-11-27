@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Core.Utilities;
 
 namespace OpenSkylines.Core.Economy
 {
@@ -383,11 +385,19 @@ namespace OpenSkylines.Core.Economy
         /// A building system reports money spent on a finished project with a
         /// tag ("transit", "school"...). Counts towards grants that require it.
         /// </summary>
-        public void ReportProject(string tag, long costCents)
+        public void ReportProject(string tag, long costCents) => ReportProject(costCents, tag);
+
+        /// <summary>
+        /// The same for a project with more than one tag (a bus depot is both
+        /// "transport" and "transit"; see <see cref="ProjectTags"/>). The cost
+        /// counts once, towards the first approved grant that requires any of them.
+        /// </summary>
+        public void ReportProject(long costCents, params string[] tags)
         {
+            if (tags == null || tags.Length == 0) return;
             foreach (Grant g in m_Grants)
             {
-                if (g.Status != GrantStatus.Approved || !string.Equals(g.Rule.Requires, tag, StringComparison.Ordinal)) continue;
+                if (g.Status != GrantStatus.Approved || Array.IndexOf(tags, g.Rule.Requires) < 0) continue;
                 g.SpentCents += costCents;
                 if (g.SpentCents >= g.RequiredSpendCents)
                 {
@@ -485,6 +495,56 @@ namespace OpenSkylines.Core.Economy
             }
 
             StartMonth(calendarMs);
+        }
+    }
+
+    /// <summary>
+    /// The tags a finished project reports to <see cref="MunicipalBudget.ReportProject(long, string[])"/>,
+    /// which a grant's <c>requires</c> names: the broad one for what kind of
+    /// building it is ("roads", "transport", "utilities") and, where it fits,
+    /// what it is for ("transit", "water"). Things the game cannot build yet
+    /// (schools, social housing) have no tag until it can.
+    /// </summary>
+    public static class ProjectTags
+    {
+        public const string Roads = "roads";
+        public const string Transport = "transport";
+        public const string Utilities = "utilities";
+        public const string Transit = "transit";
+        public const string Water = "water";
+
+        /// <summary>A road, or tram or railway track (<paramref name="track"/>), which is also transit.</summary>
+        public static string[] ForRoad(bool track) => track ? new[] { Roads, Transit } : new[] { Roads };
+
+        /// <summary>A car park is only transport; depots, stops and stations are transit too.</summary>
+        public static string[] ForTransport(TransportFacilityKind kind)
+        {
+            switch (kind)
+            {
+                case TransportFacilityKind.SurfaceParking:
+                case TransportFacilityKind.ParkingGarage:
+                case TransportFacilityKind.UndergroundParking:
+                    return new[] { Transport };
+                default:
+                    return new[] { Transport, Transit };
+            }
+        }
+
+        /// <summary>Water supply, sewerage and drainage are water too; power, gas, telecom and heating only utilities.</summary>
+        public static string[] ForUtility(UtilityLayer layer)
+        {
+            switch (layer)
+            {
+                case UtilityLayer.WaterSources:
+                case UtilityLayer.WaterBulk:
+                case UtilityLayer.WaterDistribution:
+                case UtilityLayer.SewageCollection:
+                case UtilityLayer.SewageTreatment:
+                case UtilityLayer.StormDrainage:
+                    return new[] { Utilities, Water };
+                default:
+                    return new[] { Utilities };
+            }
         }
     }
 }

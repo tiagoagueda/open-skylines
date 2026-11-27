@@ -1,0 +1,63 @@
+using OpenSkylines.Core.Saving;
+using OpenSkylines.Simulation.Transport;
+using Unity.Entities;
+
+namespace OpenSkylines.Simulation.Traffic
+{
+    /// <summary>
+    /// Traffic in saved games: vehicles and pedestrians on the road or about
+    /// to leave, each with its route and where it is on it (<see cref="TrafficSim.WriteState"/>),
+    /// the vans and lorries carrying the economy's goods, the parked cars in
+    /// their places and every electric car's charge (<see cref="ParkingTraffic"/>).
+    /// Read at once: the lanes are built from the loaded roads, the traffic
+    /// is put back on them, and the parking and lines are built on that
+    /// traffic, so the first tick of the loaded game is the tick the saved one
+    /// would have run. Buses and riders follow in <see cref="TransitRunsSaveSection"/>.
+    /// A save without this section opens with empty roads, as before traffic was saved.
+    /// </summary>
+    [SaveSection]
+    public sealed class TrafficSaveSection : SaveSection
+    {
+        public override string Id => "traffic.agents";
+        public override int Version => 1;
+
+        /// <summary>After the roads, junctions, facilities and lines, the economy and the rules it runs under.</summary>
+        public override int Order => 520;
+
+        public override void Write(SaveWriter w)
+        {
+            World world = w.EntityManager.World;
+            TrafficSystem traffic = world?.GetExistingSystemManaged<TrafficSystem>();
+            w.Out.Write(traffic != null);
+            if (traffic == null)
+            {
+                return;
+            }
+
+            traffic.WriteState(w.Out);
+            ParkingTraffic parking = TransportSystem.Of(world)?.Parking;
+            w.Out.Write(parking != null);
+            parking?.WriteState(w.Out);
+        }
+
+        public override void Read(SaveReader r)
+        {
+            World world = r.EntityManager.World;
+            TrafficSystem traffic = world?.GetExistingSystemManaged<TrafficSystem>();
+            if (!r.In.ReadBoolean() || traffic == null)
+            {
+                return;
+            }
+
+            traffic.ReadState(r.In, r.Warnings);
+            TransportSystem transport = TransportSystem.Of(world);
+            if (r.In.ReadBoolean() && transport != null)
+            {
+                transport.Parking.ReadState(r.In);
+            }
+
+            // Car parks, kerbs and lines on the loaded traffic, now, so nothing sees them missing on the first tick.
+            transport?.Refresh();
+        }
+    }
+}

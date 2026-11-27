@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.IO;
+using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Politics;
 using Unity.Entities;
 
 namespace OpenSkylines.Commands
@@ -14,8 +17,11 @@ namespace OpenSkylines.Commands
     /// </summary>
     public abstract class EconomyCommand : ISimCommand
     {
-        /// <summary>Why the command was refused, translated, or null when it was carried out.</summary>
+        /// <summary>Why the command was refused, translated, or null when it was carried out (or proposed).</summary>
         public string Error { get; private set; }
+
+        /// <summary>Politics took it as a proposal: nothing changed yet, and an approved copy is carried out once it is enacted.</summary>
+        public bool Proposed { get; protected set; }
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
@@ -35,32 +41,131 @@ namespace OpenSkylines.Commands
  // Tax rates are set with the rules' SetTaxRateCommand (RulesCommands.cs): the
     // rate lives in the game's rule state, and the economy reads it every hour.
 
-    public sealed class SetFeeCommand : EconomyCommand
+    /// <summary>
+    /// Sets a municipal fee. While politics runs, a player's change goes
+    /// through it first (decision kind <c>fees</c>), like a tax change: where
+    /// the ruleset wants a vote, the command becomes a proposal and its
+    /// approved copy applies once enacted. A change the rules would refuse
+    /// anyway is refused at once, without a proposal. The scenario editor
+    /// and approved copies apply at once.
+    /// </summary>
+    public sealed class SetFeeCommand : EconomyCommand, IProposalPayload
     {
         public readonly string FeeId;
         public readonly long AmountCents;
 
-        public SetFeeCommand(string feeId, long amountCents)
+        /// <summary>Already approved (by politics), or made in the scenario editor: apply without asking.</summary>
+        public readonly bool Approved;
+
+        public SetFeeCommand(string feeId, long amountCents) : this(feeId, amountCents, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public SetFeeCommand(string feeId, long amountCents, bool approved)
         {
             FeeId = feeId;
             AmountCents = amountCents;
+            Approved = approved;
         }
 
-        protected override string Run(EconomyWorld world) => world.Budget.SetFee(FeeId, AmountCents);
+        protected override string Run(EconomyWorld world)
+        {
+            if (!Approved && PoliticsSession.Current != null && NeedsDeciding(world.Budget, out FeeRule fee)
+                && !PoliticalGate.Fee(this, fee.Name, world.Budget.FeeCents(FeeId)))
+            {
+                Proposed = true;
+                return null;
+            }
+
+            return world.Budget.SetFee(FeeId, AmountCents);
+        }
+
+        /// <summary>A real change within the rules' range: refusals and no-op changes need no vote.</summary>
+        bool NeedsDeciding(MunicipalBudget budget, out FeeRule fee)
+        {
+            foreach (FeeRule f in budget.Rules.Fees)
+            {
+                if (f.Id == FeeId)
+                {
+                    fee = f;
+                    return AmountCents >= f.MinCents && AmountCents <= f.MaxCents && AmountCents != budget.FeeCents(FeeId);
+                }
+            }
+
+            fee = default;
+            return false;
+        }
+
+        public SetFeeCommand AsApproved() => new SetFeeCommand(FeeId, AmountCents, approved: true);
+
+        // Kept in saved games while its proposal is open (PoliticalGate.Fee).
+        public string PayloadId => "economy.fee";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(FeeId);
+            o.Write(AmountCents);
+            o.Write(Approved);
+        }
+
+        [ProposalPayloadReader("economy.fee")]
+        static SetFeeCommand ReadPayload(BinaryReader i) => new SetFeeCommand(i.ReadString(), i.ReadInt64(), i.ReadBoolean());
     }
 
-    public sealed class TakeLoanCommand : EconomyCommand
+    /// <summary>
+    /// Borrows from a bank. While politics runs, a player's loan goes through
+    /// it first (decision kind <c>loan</c>, the tier for the amount): where the
+    /// ruleset wants a vote, the command becomes a proposal and its approved
+    /// copy borrows once enacted (checked against the debt limit again then).
+    /// A loan the rules would refuse anyway is refused at once. The scenario
+    /// editor and approved copies borrow at once.
+    /// </summary>
+    public sealed class TakeLoanCommand : EconomyCommand, IProposalPayload
     {
         public readonly long AmountCents;
         public readonly int Years;
 
-        public TakeLoanCommand(long amountCents, int years)
+        /// <summary>Already approved (by politics), or made in the scenario editor: borrow without asking.</summary>
+        public readonly bool Approved;
+
+        public TakeLoanCommand(long amountCents, int years) : this(amountCents, years, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public TakeLoanCommand(long amountCents, int years, bool approved)
         {
             AmountCents = amountCents;
             Years = years;
+            Approved = approved;
         }
 
-        protected override string Run(EconomyWorld world) => world.Budget.TakeLoan(AmountCents, Years, world.NowMs);
+        protected override string Run(EconomyWorld world)
+        {
+            MunicipalBudget budget = world.Budget;
+            bool allowed = AmountCents > 0 && Years >= 1 && Years <= budget.Rules.Debt.MaxYears && budget.DebtCents + AmountCents <= budget.DebtLimitCents;
+            if (!Approved && allowed && PoliticsSession.Current != null && !PoliticalGate.Loan(this))
+            {
+                Proposed = true;
+                return null;
+            }
+
+            return budget.TakeLoan(AmountCents, Years, world.NowMs);
+        }
+
+        public TakeLoanCommand AsApproved() => new TakeLoanCommand(AmountCents, Years, approved: true);
+
+        // Kept in saved games while its proposal is open (PoliticalGate.Loan).
+        public string PayloadId => "economy.loan";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(AmountCents);
+            o.Write(Years);
+            o.Write(Approved);
+        }
+
+        [ProposalPayloadReader("economy.loan")]
+        static TakeLoanCommand ReadPayload(BinaryReader i) => new TakeLoanCommand(i.ReadInt64(), i.ReadInt32(), i.ReadBoolean());
     }
 
     public sealed class RepayLoanCommand : EconomyCommand

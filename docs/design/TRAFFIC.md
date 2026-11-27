@@ -103,6 +103,22 @@ Agents switch level when they cross into a lane of the other kind, or when
 the detail area changes, without jumping. Tests check that trips take about
 the same time either way.
 
+**Weather.** Rain, snow, ice and fog slow road users and lengthen the gap
+drivers leave. Once a tick, before the step, `TrafficSystem` reads the
+simulated weather (the `WeatherNow` singleton, which is saved and changed only
+by the weather system and commands, never what the sky shows) and hands the
+traffic two numbers with `TrafficSim.SetWeather`: the speed factor
+(`WeatherEffects.TrafficSpeedFactor`: 0.9 in rain, 0.8 in heavy rain, 0.65 on
+snow, down to 0.6 in thick fog) and the headway factor
+(`WeatherEffects.TrafficHeadwayFactor`: 1 + 2.5 times the speed lost, so 1.5
+in heavy rain, 2 on snow). Cars, buses and bikes take the lower free speed
+(both detailed and coarse, so free runs take longer too) and multiply their
+IDM time headway by the headway factor. People on foot take half the speed
+loss and no headway change. Trams and trains run as on a dry day (on rails,
+signalled). Route estimates and the pathfinder still use dry-road speeds. The
+factors carry over a rebuild after a road edit; with no weather yet the roads
+are dry.
+
 **The detail area is simulation state.** It changes only through
 `SetTrafficDetailCommand`, never directly from the camera, so replays and a
 future lockstep multiplayer see the same choices at the same ticks.
@@ -285,14 +301,20 @@ typical Portuguese and Western European prices. Underground car parks follow
 | Console | `UI/Console/TrafficConsoleCommands.cs` (`traffic`) |
 | Nearest lane to a point | `Simulation/Traffic/LaneLocator.cs` |
 | Economy seams | `Simulation/Traffic/TrafficEconomy.cs` |
-| Tests | `Tests/EditMode/TrafficTests.cs` |
+| Saving | `Simulation/Traffic/TrafficSim.Saving.cs`, `TrafficSaveSection.cs`, `Simulation/Transport/TransitRunsSaveSection.cs` |
+| Tests | `Tests/EditMode/TrafficTests.cs`, `TrafficSaveTests.cs` |
 | Car parks, depots, stops: catalogue, owners and costs, parking supply | `Core/Transport/` |
 | Placing them, lines, saving | `Simulation/Transport/TransportEditor.cs`, `TransportSaveSection.cs`, `Commands/TransportCommands.cs` |
 | Car trips through parking, buses on lines | `Simulation/Transport/ParkingTraffic.cs`, `BusService.cs`, `TransportSystem.cs` |
 | Tools, drawing, console | `Presentation/Transport/`, `UI/Hud/TransportHud.cs`, `UI/Console/TransportConsoleCommands.cs` (`parking`, `bus`) |
 | Tests | `Tests/EditMode/TransportModelTests.cs` (plain .NET too), `TransportTests.cs` |
 
+Saved games keep the traffic exactly (`traffic.agents`, see
+[SAVES.md](../SAVES.md)): agents with their routes and places, queues,
+junction requests and pending events, freight vehicles, parked cars and
+electric cars' charge; buses and their riders in `transport.runs`. A loaded
+game goes on as the saved one would have.
+
 Not yet: trips from households, passengers on buses,
-bikes on their own lanes in the demo, a performance pass (the engine is
-plain C# objects, ready to move hot loops to Burst once the model settles),
-and save and load of traffic (parked cars and buses on the road included).
+bikes on their own lanes in the demo, and a performance pass (the engine is
+plain C# objects, ready to move hot loops to Burst once the model settles).

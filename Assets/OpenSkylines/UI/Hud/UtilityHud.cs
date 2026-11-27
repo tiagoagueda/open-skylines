@@ -191,9 +191,12 @@ namespace OpenSkylines.UI
         public static string CostsSummary()
         {
             UtilityMonthlyCosts c = UtilityCostSystem.Last;
-            return Translations.T("Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel; {4} in all. The city pays for {5} lines and works; {6} are another level's or a concessionaire's.",
+            return Translations.T("Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel, {4} bought in; {5} in all. The city pays for {6} lines and works; {7} are another level's or a concessionaire's.",
                 Core.Economy.MunicipalBudget.Money(c.UpkeepCents), Core.Economy.MunicipalBudget.Money(c.StaffCents), Core.Economy.MunicipalBudget.Money(c.EnergyCents),
-                Core.Economy.MunicipalBudget.Money(c.FuelCents), Core.Economy.MunicipalBudget.Money(c.TotalCents), c.Paid, c.NotPaid);
+                Core.Economy.MunicipalBudget.Money(c.FuelCents), Core.Economy.MunicipalBudget.Money(c.BoughtCents), Core.Economy.MunicipalBudget.Money(c.TotalCents), c.Paid, c.NotPaid) +
+                "\n" + Translations.T("Bought in through outside connections: {0} kWh of electricity for {1}, {2} m³ of water for {3}, {4} kWh of gas for {5}.",
+                c.PowerBoughtKwh, Core.Economy.MunicipalBudget.Money(c.PowerBoughtCents), c.WaterBoughtM3, Core.Economy.MunicipalBudget.Money(c.WaterBoughtCents),
+                c.GasBoughtKwh, Core.Economy.MunicipalBudget.Money(c.GasBoughtCents));
         }
 
         public static string GasSummary()

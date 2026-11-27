@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.IO;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Transport;
 using OpenSkylines.Core.Transit;
@@ -66,7 +69,7 @@ namespace OpenSkylines.Commands
                 if (budget != null)
                 {
                     budget.Pay("construction:transport", cost);
-                    budget.ReportProject("transport", cost);
+                    budget.ReportProject(cost, ProjectTags.ForTransport(type.Kind));
                 }
             }
         }
@@ -94,8 +97,14 @@ namespace OpenSkylines.Commands
     /// Opens a bus line from the depot at one point through the stops at
     /// others, in order and back round to the first, with a number of buses
     /// from the depot.
+    ///
+    /// While politics runs, a player's new line goes through it first
+    /// (decision kind <c>transit_line</c>): where the ruleset wants a vote, the
+    /// command becomes a proposal (<see cref="Proposed"/>) and its approved
+    /// copy opens the line once enacted. The scenario editor and approved
+    /// copies open it at once.
     /// </summary>
-    public sealed class AddBusLineCommand : ISimCommand
+    public sealed class AddBusLineCommand : ISimCommand, IProposalPayload
     {
         public readonly float3 Depot;
         public readonly float3[] Stops;
@@ -103,9 +112,15 @@ namespace OpenSkylines.Commands
         public readonly float Radius;
         public readonly bool Editor;
 
+        /// <summary>Already approved by politics: open without asking.</summary>
+        public readonly bool Approved;
+
         public Entity Line { get; private set; }
         public int Number { get; private set; }
         public string Reason { get; private set; }
+
+        /// <summary>Politics took it as a proposal: no line yet; <see cref="Reason"/> says so.</summary>
+        public bool Proposed { get; private set; }
 
         public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius = 15f)
             : this(depot, stops, buses, radius, GameSession.IsScenarioEditor)
@@ -113,21 +128,69 @@ namespace OpenSkylines.Commands
         }
 
         /// <summary>With <paramref name="editor"/>, as the scenario editor: whoever owns the network.</summary>
-        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius, bool editor)
+        public AddBusLineCommand(float3 depot, IEnumerable<float3> stops, int buses, float radius, bool editor, bool approved = false)
         {
             Depot = depot;
             Stops = new List<float3>(stops).ToArray();
             Buses = buses;
             Radius = radius;
             Editor = editor;
+            Approved = approved;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
+            if (!Approved && !Editor && PoliticsSession.Current != null && !PoliticalGate.TransitLine(this))
+            {
+                Proposed = true;
+                Reason = Translations.Mark("Proposed: the line opens once it is approved.");
+                return;
+            }
+
             Line = TransportEditor.AddLine(entityManager, Depot, Stops, Buses, Radius, Editor, out string reason);
             Reason = reason;
             Number = Line == Entity.Null ? 0 : entityManager.GetComponentData<BusLine>(Line).Number;
+            if (Approved && reason != null)
+            {
+                // Approved some time ago: the player is no longer at the tool to read why it could not open.
+                NotificationFeed.Post(RulesCommandUtil.CalendarMs(entityManager), NotificationArea.Politics, Importance.Warning,
+                    Translations.T("The approved transit line could not open"), Translations.T(reason), source: "politics");
+            }
         }
+
+        public AddBusLineCommand AsApproved() => new AddBusLineCommand(Depot, Stops, Buses, Radius, Editor, approved: true);
+
+        // Kept in saved games while its proposal is open (PoliticalGate.TransitLine): bus, tram and train lines alike.
+        public string PayloadId => "transport.line";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            WritePoint(o, Depot);
+            o.Write(Stops.Length);
+            foreach (float3 s in Stops) WritePoint(o, s);
+            o.Write(Buses);
+            o.Write(Radius);
+            o.Write(Editor);
+            o.Write(Approved);
+        }
+
+        [ProposalPayloadReader("transport.line")]
+        static AddBusLineCommand ReadPayload(BinaryReader i)
+        {
+            float3 depot = ReadPoint(i);
+            var stops = new float3[i.ReadInt32()];
+            for (int k = 0; k < stops.Length; k++) stops[k] = ReadPoint(i);
+            return new AddBusLineCommand(depot, stops, i.ReadInt32(), i.ReadSingle(), i.ReadBoolean(), i.ReadBoolean());
+        }
+
+        static void WritePoint(BinaryWriter o, float3 p)
+        {
+            o.Write(p.x);
+            o.Write(p.y);
+            o.Write(p.z);
+        }
+
+        static float3 ReadPoint(BinaryReader i) => new float3(i.ReadSingle(), i.ReadSingle(), i.ReadSingle());
     }
 
     /// <summary>Sets how many buses a line runs.</summary>

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Roads;
 
 namespace OpenSkylines.Core.Utilities
@@ -31,11 +32,18 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Fuel for heating plants.</summary>
         public long FuelCents;
 
+        /// <summary>Bulk supply bought through outside connections: electricity, water and gas.</summary>
+        public long PowerBoughtCents, WaterBoughtCents, GasBoughtCents;
+
+        /// <summary>How much was bought, a month: kWh of electricity, m³ of water, kWh of gas.</summary>
+        public long PowerBoughtKwh, WaterBoughtM3, GasBoughtKwh;
+
         /// <summary>Lines and facilities paid for, and those other levels or a concessionaire pay for.</summary>
         public int Paid, NotPaid;
 
         public readonly long RunningCents => StaffCents + EnergyCents + FuelCents;
-        public readonly long TotalCents => UpkeepCents + RunningCents;
+        public readonly long BoughtCents => PowerBoughtCents + WaterBoughtCents + GasBoughtCents;
+        public readonly long TotalCents => UpkeepCents + RunningCents + BoughtCents;
     }
 
     /// <summary>
@@ -46,8 +54,9 @@ namespace OpenSkylines.Core.Utilities
     /// what it builds on a layer another level owns where it may (municipal
     /// solar, a town well). Lines and facilities of state or regional
     /// networks, and the outside connections where those reach the map, cost
-    /// it nothing; neither does the bulk supply bought through them, which
-    /// the tariffs pass on to the customers.
+    /// it nothing to keep. What comes in through a connection is bought by
+    /// whoever runs the network it feeds: the city pays for the electricity,
+    /// water and gas its own networks take (<see cref="CityBuys"/>).
     /// <list type="bullet">
     /// <item>Upkeep, a year: drawn lines the ruleset's <c>road_costs.upkeep.utilities</c> share of their
     /// building cost (1 %, as for mains under roads); facilities a share by role (<see cref="UpkeepBp"/>).</item>
@@ -55,6 +64,8 @@ namespace OpenSkylines.Core.Utilities
     /// <item>Energy: what pumps, treatment and desalination draw, at <see cref="ElectricityCentsPerKwh"/>.</item>
     /// <item>Fuel: heat from gas boilers and biomass plants, through their efficiency. A waste-to-energy
     /// plant burns the city's waste, which costs it nothing more.</item>
+    /// <item>Bulk supply: what came in through the connections at the last solve, a kWh of electricity, a m³
+    /// of water and a kWh of gas, at the ruleset's <c>road_costs.bulk_supply</c> prices.</item>
     /// </list>
     /// </summary>
     public static class UtilityCosts
@@ -138,6 +149,70 @@ namespace OpenSkylines.Core.Utilities
             return rule.MunicipalMayBuild && role != FacilityRole.Transformer;
         }
 
+        /// <summary>
+        /// The layer an outside connection's supply goes into: a 60 kV grid
+        /// connection feeds the high-voltage lines, a city gate the gas mains;
+        /// the others feed the layer they stand on (a 15 kV feeder, a bulk
+        /// water main).
+        /// </summary>
+        public static UtilityLayer SupplyLayer(FacilityType f) => f.Layer switch
+        {
+            UtilityLayer.PowerTransmission => UtilityLayer.PowerHighVoltage,
+            UtilityLayer.GasTransmission => UtilityLayer.GasDistribution,
+            _ => f.Layer,
+        };
+
+        /// <summary>
+        /// Whether the municipality buys what comes in through an outside
+        /// connection: electricity, water or gas, into a layer it runs itself,
+        /// alone or with its neighbours (an intermunicipal company). A
+        /// concessionaire, or the state when the layer is the state's, buys
+        /// its own.
+        /// </summary>
+        public static bool CityBuys(FacilityType f, UtilityRules rules, Func<UtilityLayer, UtilityOperator> operatorOf)
+        {
+            if (f == null || f.Role != FacilityRole.OutsideConnection ||
+                (f.Kind != UtilityKind.Power && f.Kind != UtilityKind.Water && f.Kind != UtilityKind.Gas))
+            {
+                return false;
+            }
+
+            UtilityLayer layer = SupplyLayer(f);
+            return rules.Layer(layer).Owner != UtilityOwner.State &&
+                (operatorOf?.Invoke(layer) ?? UtilityOperator.Direct) == UtilityOperator.Direct;
+        }
+
+        /// <summary>
+        /// A month of what came in through an outside connection at the rate
+        /// of the last solve, at <paramref name="prices"/>: watts of
+        /// electricity or gas as kWh, millilitres a second of water as m³.
+        /// </summary>
+        public static UtilityMonthlyCosts BoughtMonth(in FacilityRun run, RoadCostRules prices)
+        {
+            var m = new UtilityMonthlyCosts();
+            double rate = Math.Max(0, run.Output);
+            switch (run.Type?.Kind)
+            {
+                case UtilityKind.Power:
+                    double power = rate / 1000.0 * HoursPerMonth;
+                    m.PowerBoughtKwh = (long)Math.Round(power);
+                    m.PowerBoughtCents = (long)Math.Round(power * prices.BulkElectricityCentsPerKwh);
+                    break;
+                case UtilityKind.Water:
+                    double water = rate / 1_000_000.0 * 3600.0 * HoursPerMonth;
+                    m.WaterBoughtM3 = (long)Math.Round(water);
+                    m.WaterBoughtCents = (long)Math.Round(water * prices.BulkWaterCentsPerM3);
+                    break;
+                case UtilityKind.Gas:
+                    double gas = rate / 1000.0 * HoursPerMonth;
+                    m.GasBoughtKwh = (long)Math.Round(gas);
+                    m.GasBoughtCents = (long)Math.Round(gas * prices.BulkGasCentsPerKwh);
+                    break;
+            }
+
+            return m;
+        }
+
         /// <summary>A line's upkeep a month, cents.</summary>
         public static long LineUpkeepCents(LineType line, double metres, RoadCostRules roadRules) =>
             (long)Math.Round(line.CostCentsPerKm * metres / 1000.0 * roadRules.UtilitiesUpkeepBp / RoadCostRules.BasisPoints / 12.0);
@@ -188,6 +263,17 @@ namespace OpenSkylines.Core.Utilities
             foreach (FacilityRun run in facilities)
             {
                 if (run.Type == null) continue;
+                if (CityBuys(run.Type, rules, operatorOf))
+                {
+                    UtilityMonthlyCosts b = BoughtMonth(run, roadRules);
+                    total.PowerBoughtCents += b.PowerBoughtCents;
+                    total.WaterBoughtCents += b.WaterBoughtCents;
+                    total.GasBoughtCents += b.GasBoughtCents;
+                    total.PowerBoughtKwh += b.PowerBoughtKwh;
+                    total.WaterBoughtM3 += b.WaterBoughtM3;
+                    total.GasBoughtKwh += b.GasBoughtKwh;
+                }
+
                 if (!CityPays(run.Type.Layer, run.Type.Role, rules, operatorOf))
                 {
                     if (run.Type.Role != FacilityRole.Consumer) total.NotPaid++;

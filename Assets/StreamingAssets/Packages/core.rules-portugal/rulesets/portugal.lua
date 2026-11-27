@@ -195,9 +195,11 @@ return {
     -- map at exchanges); municipalities lay ducts in the streets they rent out.
     telecom = { backbone = "state", access = "municipality", radio = "private" },
     heating = { production = "municipality", distribution = "municipality" },
-    -- Águas de Portugal's multimunicipal systems supply bulk water and treat
-    -- sewage; the municipality runs the pipes to homes.
-    water = { bulk = "state", distribution = "municipality" },
+    -- Water is a municipal or intermunicipal company's: bulk supply by an
+    -- intermunicipal system, the pipes to homes by the municipality (SMAS
+    -- or a municipal company). Multimunicipal systems with Águas de
+    -- Portugal still treat much of the sewage.
+    water = { bulk = "intermunicipal", distribution = "municipality" },
     sewage = { treatment = "state", collection = "municipality" },
     waste = { treatment = "intermunicipal", collection = "municipality" },
     -- IP and CP for heavy rail; the Lisbon and Porto metros are state companies.

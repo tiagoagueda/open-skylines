@@ -1,6 +1,6 @@
 # Tunnels
 
-Road tunnels under land and water, and the bore sizes rail tunnels will use.
+Road and rail tunnels under land and water.
 Everything is at true scale: a bore is as wide as what runs in it needs, a
 portal stands where the road meets the ground. The pure model lives in
 `Assets/OpenSkylines/Core/Underground` (tested by `TunnelDesignTests`, also
@@ -45,10 +45,16 @@ tubes) and horseshoes (drill and blast) are the same envelope with walls.
 Rail: the kinematic envelope is the gauge plus 1.7 m wide (3.15 m standard,
 3.38 m Iberian), as high as the kind's clearance, or its overhead clearance
 less 0.4 m (rigid conductor rail) under wire. Fast lines get the free area
-the air pushed by trains needs (`rail_free_area`, by design speed). The
-rail network is not built yet; `TunnelProfiles.Rail` is ready for it and
-reads `RailRules` (gauge, spacing, clearances, design speed) from the rail
-presets.
+the air pushed by trains needs (`rail_free_area`, by design speed). A
+railway laid in tunnel mode (any section on the rail network) is sized by
+`TunnelProfiles.Rail` from its preset: kind, tracks, electrification and
+gauge (the wider one of dual-gauge track), with `RailRules` giving spacing,
+clearances and design speed. Its bore, dig volume, price and clash
+envelopes all come from that profile, and the safety works follow the rail
+rules (no jet fans, lay-bys or road speed limit). A gauge changer, which is
+not a preset, is sized from its own tracks, wire and gauge. Bores hold one
+or two tracks: a three- or four-track railway is sized as two. Road and
+tram-track tunnels keep the road profile.
 
 Twin bores: one per direction for roads with more than one lane each way,
 two-way roads longer than `single_bore_two_way_max_length`, or when asked.

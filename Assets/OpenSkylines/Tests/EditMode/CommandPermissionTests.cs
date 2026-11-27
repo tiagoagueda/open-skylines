@@ -67,6 +67,34 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void AJunctionWithAnyStateArmIsTheStates()
+        {
+            // A local street joins a trunk road; the point picked is on the street, beside the junction.
+            using var world = new World("state junction");
+            EntityManager em = world.EntityManager;
+            RoadNetworkEditor.BuildRoad(em, Bezier3.Line(new float3(0, 0, 0), new float3(200, 0, 0)),
+                RoadPresets.Get(RoadPresets.TrunkRoad), TerraformContext.ScenarioEditor, out _);
+            RoadNetworkEditor.BuildRoad(em, Bezier3.Line(new float3(200, 0, 0), new float3(200, 0, 200)),
+                RoadPresets.Get(RoadPresets.LocalStreet), TerraformContext.ScenarioEditor, out _);
+            Entity node = RoadNetworkEditor.FindNode(em, new float3(200, 0, 0), 1f);
+            Assert.That(node, Is.Not.EqualTo(Entity.Null));
+            Assert.That(JunctionArms.AnyStateRoad(em, node), Is.True);
+
+            var beside = new float3(200, 0, 10);
+            var toll = JunctionSettings.Of(IntersectionControl.TollGantry);
+            toll.TollCents = 150;
+            Assert.That(CommandPermissions.For(new SetJunctionCommand(beside, JunctionSettings.Of(IntersectionControl.Signal)), em), Is.EqualTo(Permissions.StateRoads));
+            Assert.That(CommandPermissions.For(new SetJunctionCommand(beside, toll), em), Is.EqualTo(Permissions.StateRoads));
+            Assert.That(CommandPermissions.For(new SetJunctionArmCommand(beside, new float3(200, 0, 50), new ArmSettings { Crossing = CrossingRule.Marked }), em),
+                Is.EqualTo(Permissions.StateRoads));
+            Assert.That(CommandPermissions.For(new ResetJunctionCommand(beside), em), Is.EqualTo(Permissions.StateRoads));
+
+            // Tolls and crossings along a road: the road decides.
+            Assert.That(CommandPermissions.For(new SetJunctionCommand(new float3(100, 0, 0), toll, alongRoad: true), em), Is.EqualTo(Permissions.StateRoads));
+            Assert.That(CommandPermissions.For(new SetJunctionCommand(new float3(200, 0, 120), toll, alongRoad: true), em), Is.EqualTo(Permissions.RoadsTraffic));
+        }
+
+        [Test]
         public void ParallelNetworksNeedEveryStrandsPermission()
         {
             var guide = new List<PlanarCubic>();

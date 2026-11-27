@@ -74,5 +74,75 @@ namespace OpenSkylines.Tests
                 new[] { Run("water.bulk_connection"), Run("sewage.connection"), Run("demand.homes") });
             Assert.That(m.TotalCents, Is.Zero);
         }
+
+        [Test]
+        public void TheCityPaysForWhatItBuysThroughOutsideConnections()
+        {
+            // 1 MW from the grid, 100 L/s of bulk water and 2 MW of gas, all into the city's own networks.
+            FacilityRun[] connections =
+            {
+                Run("power.grid_hv", output: 1_000_000), Run("water.bulk_connection", output: 100_000), Run("gas.city_gate", output: 2_000_000),
+            };
+            UtilityMonthlyCosts m = Month(UtilityRules.Default(), new (LineType, double)[0], connections);
+
+            double kwh = 1000 * UtilityCosts.HoursPerMonth;
+            double m3 = 0.1 * 3600 * UtilityCosts.HoursPerMonth;
+            Assert.That(m.PowerBoughtKwh, Is.EqualTo((long)kwh));
+            Assert.That(m.PowerBoughtCents, Is.EqualTo((long)(kwh * Roads.BulkElectricityCentsPerKwh)).Within(1), "10 cents a kWh");
+            Assert.That(m.WaterBoughtM3, Is.EqualTo((long)m3));
+            Assert.That(m.WaterBoughtCents, Is.EqualTo((long)(m3 * Roads.BulkWaterCentsPerM3)).Within(1), "60 cents a m³");
+            Assert.That(m.GasBoughtKwh, Is.EqualTo((long)(2 * kwh)));
+            Assert.That(m.GasBoughtCents, Is.EqualTo((long)(2 * kwh * Roads.BulkGasCentsPerKwh)).Within(1), "4 cents a kWh");
+            Assert.That(m.BoughtCents, Is.EqualTo(m.PowerBoughtCents + m.WaterBoughtCents + m.GasBoughtCents));
+            Assert.That(m.TotalCents, Is.EqualTo(m.BoughtCents), "the connections themselves cost the city nothing to keep");
+            Assert.That(m.RunningCents, Is.Zero, "bought in, not run");
+            Assert.That(m.NotPaid, Is.EqualTo(3));
+
+            UtilityMonthlyCosts idle = Month(UtilityRules.Default(), new (LineType, double)[0], new[] { Run("power.grid_hv") });
+            Assert.That(idle.BoughtCents, Is.Zero, "nothing drawn, nothing bought");
+        }
+
+        [Test]
+        public void BulkSupplyPricesComeFromTheRuleset()
+        {
+            var prices = new RoadCostRules { BulkElectricityCentsPerKwh = 20, BulkWaterCentsPerM3 = 100, BulkGasCentsPerKwh = 8 };
+            UtilityMonthlyCosts power = UtilityCosts.BoughtMonth(Run("power.grid_mv", output: 1_000_000), prices);
+            Assert.That(power.PowerBoughtCents, Is.EqualTo((long)(1000 * UtilityCosts.HoursPerMonth * 20)).Within(1));
+            UtilityMonthlyCosts water = UtilityCosts.BoughtMonth(Run("water.bulk_connection", output: 1_000), prices);
+            Assert.That(water.WaterBoughtCents, Is.EqualTo((long)(0.001 * 3600 * UtilityCosts.HoursPerMonth * 100)).Within(1), "1 L/s for a month at €1 a m³");
+            UtilityMonthlyCosts gas = UtilityCosts.BoughtMonth(Run("gas.city_gate", output: 1_000_000), prices);
+            Assert.That(gas.GasBoughtCents, Is.EqualTo((long)(1000 * UtilityCosts.HoursPerMonth * 8)).Within(1));
+        }
+
+        [Test]
+        public void WhoeverRunsTheNetworkAConnectionFeedsBuysWhatComesIn()
+        {
+            Assert.That(UtilityCosts.SupplyLayer(UtilityCatalog.Facility("power.grid_hv")), Is.EqualTo(UtilityLayer.PowerHighVoltage));
+            Assert.That(UtilityCosts.SupplyLayer(UtilityCatalog.Facility("gas.city_gate")), Is.EqualTo(UtilityLayer.GasDistribution));
+
+            // High voltage and bulk water are the state's: it buys its own; the city still buys at the 15 kV feeder.
+            UtilityRules rules = UtilityRules.FromOwners((network, part) =>
+                (network == "power" && (part == "transmission" || part == "high")) || (network == "water" && part == "bulk")
+                    ? UtilityOwner.State : UtilityOwner.Municipal);
+            UtilityMonthlyCosts m = Month(rules, new (LineType, double)[0],
+                new[] { Run("power.grid_hv", output: 1_000_000), Run("water.bulk_connection", output: 100_000), Run("power.grid_mv", output: 500_000) });
+            Assert.That(m.WaterBoughtCents, Is.Zero);
+            Assert.That(m.PowerBoughtKwh, Is.EqualTo((long)(500 * UtilityCosts.HoursPerMonth)), "only the feeder into the city's medium voltage");
+
+            // Bulk water run by an intermunicipal company (as in Portugal): the city pays its share.
+            UtilityRules intermunicipal = UtilityRules.FromOwners((network, part) =>
+                network == "water" && part == "bulk" ? UtilityOwner.Regional : UtilityOwner.Municipal);
+            UtilityMonthlyCosts shared = Month(intermunicipal, new (LineType, double)[0],
+                new[] { Run("water.bulk_connection", output: 100_000) });
+            Assert.That(shared.WaterBoughtCents, Is.GreaterThan(0), "an intermunicipal company's water is the city's to pay for");
+
+            UtilityMonthlyCosts conceded = Month(UtilityRules.Default(), new (LineType, double)[0],
+                new[] { Run("power.grid_mv", output: 500_000) }, UtilityOperator.Concession);
+            Assert.That(conceded.BoughtCents, Is.Zero, "a concessionaire buys its own");
+
+            UtilityMonthlyCosts others = Month(UtilityRules.Default(), new (LineType, double)[0],
+                new[] { Run("sewage.connection", output: 100_000), Run("fibre.exchange", output: 1_000) });
+            Assert.That(others.BoughtCents, Is.Zero, "sewage and telecom are not bought by the unit");
+        }
     }
 }

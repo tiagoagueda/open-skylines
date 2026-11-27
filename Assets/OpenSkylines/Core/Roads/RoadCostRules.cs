@@ -187,6 +187,16 @@ namespace OpenSkylines.Core.Roads
         public int ChargersUpkeepBp = 800;
 
         /// <summary>
+        /// What the municipality pays for bulk supply bought through outside
+        /// connections into the utility networks it runs: electricity a kWh
+        /// (wholesale with the grid charges at the connection), water a m³
+        /// (the bulk tariff), natural gas a kWh at the city gate.
+        /// </summary>
+        public long BulkElectricityCentsPerKwh = 10;
+        public long BulkWaterCentsPerM3 = 60;
+        public long BulkGasCentsPerKwh = 4;
+
+        /// <summary>
         /// Demolition: within <see cref="RefundDays"/> of being built a road
         /// gives back <see cref="RecentRefundBp"/> of its price (a mistake undone);
         /// later it gives back <see cref="LaterRefundBp"/> and removing it costs

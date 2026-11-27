@@ -278,6 +278,7 @@ namespace OpenSkylines.Core.People
                 c = a.HouseholdId.CompareTo(b.HouseholdId);
                 if (c != 0) return c;
                 c = a.PersonId.CompareTo(b.PersonId);
+                if (c != 0) return c;
                 c = ((int)a.Purpose).CompareTo((int)b.Purpose);
                 return c != 0 ? c : ((int)a.From.Kind).CompareTo((int)b.From.Kind);
             }

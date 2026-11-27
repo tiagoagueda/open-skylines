@@ -289,8 +289,8 @@ Road shipments of the economy become vehicles (`Deliveries`,
 - Wires drawn over the roads and a switch for the trolleybus poles at the
   end of the wires; tram stops on islands in the middle of the road; tram
   loops and crossovers at termini (today a tram turns like a bus).
-- Riders and passengers saved with traffic (today a load starts with empty
-  buses); car trips through traffic instead of the stand-in.
+- Car trips through traffic instead of the stand-in. (Vehicles on their
+  rounds, riders aboard and people waiting are saved: `transport.runs`.)
 - Kerbside loading blocking a lane in traffic; delivery time windows.
 - Rail, metro and ferries: the same lines, rounds, timetables, operators and
   riders, on their own guideways; stations with platforms as stop keys.

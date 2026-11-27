@@ -157,6 +157,22 @@ namespace OpenSkylines.Core.Transit
             return gone;
         }
 
+        /// <summary>The places someone waits at, by line then place in its round (for saving).</summary>
+        public List<(int line, int index)> Occupied()
+        {
+            var keys = new List<(int line, int index)>();
+            foreach (KeyValuePair<(int line, int index), List<Rider>> kv in m_Queues)
+            {
+                if (kv.Value.Count > 0)
+                {
+                    keys.Add(kv.Key);
+                }
+            }
+
+            keys.Sort((a, b) => a.line != b.line ? a.line.CompareTo(b.line) : a.index.CompareTo(b.index));
+            return keys;
+        }
+
         internal List<Rider> QueueForBoarding(int line, int index) => m_Queues.TryGetValue((line, index), out List<Rider> q) ? q : null;
 
         public void Clear() => m_Queues.Clear();

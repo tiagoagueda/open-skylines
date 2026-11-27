@@ -77,7 +77,7 @@ namespace OpenSkylines.Commands
             if (budget != null)
             {
                 budget.Pay("construction:utilities", cents);
-                budget.ReportProject("utilities", cents);
+                budget.ReportProject(cents, ProjectTags.ForUtility(layer));
             }
 
             return cents;

@@ -231,6 +231,8 @@ namespace OpenSkylines.Simulation.Zoning
 
             building.GroundLevel = GroundLevel(map, building.Footprint);
             Entity e = em.CreateEntity(typeof(Building), typeof(UnderConstruction));
+            // A stable id from the saved counter, so saves (and households' homes) refer to it the same on every replay.
+            Core.Saving.PersistentIds.Assign(em, e);
             em.SetComponentData(e, building);
             // The instant-construction cheat: the site finishes on the next check.
             long days = GameSetup.Current.Has(Cheats.InstantConstruction) ? 0 : building.BuildDays;

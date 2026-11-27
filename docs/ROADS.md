@@ -57,6 +57,16 @@ Surfaces: asphalt, concrete, setts, calçada, gravel, dirt, pavers, grass.
 `SurfaceInfo.Of` gives speed factor, dry and wet grip, noise, wear, build and
 upkeep cost per square metre.
 
+Carriageways, shoulders and other low strips are drawn in their surface's
+colour: asphalt dark grey, concrete (and pavers) light grey, setts (and
+calçada) a warm grey-brown, gravel and dirt in their tones, grass and ballast
+as before (`RoadMeshBuilder.SurfaceSubMesh`, one submesh and material each).
+Raised strips behind kerbs (sidewalks, verges, medians) stay pavement grey. A
+junction's plate takes the best-made surface of the roads meeting there
+(asphalt, then concrete, setts, gravel, dirt), so a gravel lane joining an
+asphalt road meets an asphalt junction; where only gravel roads meet, it is
+gravel.
+
 **Presets** (`RoadPresets`) are written for right-hand traffic and mirrored for
 left-hand traffic (`CrossSection.Mirrored`, strip order reversed). Built in:
 local street (12 m, the original road), local street with parking, one-way
@@ -154,7 +164,8 @@ Households do not drive in traffic yet: the car trips are the stand-in random
 trips (`traffic trips`), a share of them electric, and the fleet is as large
 as the most electric cars out at once. When households drive, each one's car
 becomes an `EvCar` and the same rules apply. `parking ev` shows the figures.
-Electric cars are drawn as battery-car models. Not saved yet, like traffic.
+Electric cars are drawn as battery-car models. The fleet, every battery's
+charge and the cars on charge are saved with the traffic (`traffic.agents`).
 
 **Overhead wires** (`CrossSection.Overhead`, flags): trolleybus wires over
 driving or bus lanes, tram catenary over tram track. They are saved with the
@@ -434,10 +445,13 @@ motorways are the state's and every other road the municipality's.
 | Rebuild it (`SetCrossSectionCommand`, upgrade tool U) | `roads.build`; `state.roads` when it is, or becomes, a state road | The new owner |
 | Build a roundabout (`BuildRoundaboutCommand`) | `roads.build`; `state.roads` when it takes in, or becomes, a state road | The ring's owner, for the ring alone |
 | Remove it (`BulldozeRoadCommand`) | `roads.demolish`; `state.roads` for a state road | Its owner |
+| Set a junction or a toll (`SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`) | `roads.traffic`; `state.roads` when any road at the junction is a state road, or for a toll or crossing along one | Nothing to pay |
 
 In normal play only the central government holds `state.roads`, so the
 mayor cannot build, change or remove trunk roads and motorways (their
-pictograms are greyed, "the state's"); with the god-mode cheat the player
+pictograms are greyed, "the state's"), nor set the control, priority,
+signals, crossings or tolls where one meets a junction (the junction panel
+greys them); with the god-mode cheat the player
 holds the state's office too and may. The checks run on every command
 through the governance permissions (docs/GOVERNANCE.md).
 
@@ -489,8 +503,6 @@ before earthworks and viaducts, which are priced as before (terraforming,
   preset and toggles supplements; single lanes and surfaces are still changed
   with the `road` console command.
 - Trams and trolleybuses running on their tracks and wires.
-- Surfaces drawn in their own colours (the mesh has asphalt, pavement and
-  markings only).
 - Presets as data in a `core.roads` package.
 - Turn lanes before junctions, tunnels. Roundabouts: spiral lane markings
   on two-lane rings, turbo roundabouts, signalised rings, and a drawn island
@@ -500,5 +512,4 @@ before earthworks and viaducts, which are priced as before (terraforming,
 - Roundabout control from the junction panel.
 - A state budget: the state's roads cost the city nothing and their money is
   only totalled. The mayor cannot ask the state for a road yet (lobbying).
-- Junction settings and tolls on state roads are still the mayor's.
 - Upkeep of viaducts, and roads wearing with traffic.

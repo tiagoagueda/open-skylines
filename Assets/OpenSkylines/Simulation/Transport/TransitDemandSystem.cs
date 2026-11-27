@@ -37,6 +37,19 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>Riders on their way now.</summary>
         public int Riding => m_Riding.Count;
 
+        /// <summary>For saves: the trip each rider stands for (see <see cref="TransitRunsSaveSection"/>).</summary>
+        internal IReadOnlyDictionary<Rider, TripRequest> RidingTrips => m_Riding;
+
+        /// <summary>A loaded game's riders and their trips.</summary>
+        internal void RestoreRiding(List<(Rider rider, TripRequest trip)> riding)
+        {
+            m_Riding.Clear();
+            foreach ((Rider rider, TripRequest trip) in riding)
+            {
+                m_Riding[rider] = trip;
+            }
+        }
+
         protected override void OnCreate()
         {
             RequireForUpdate<PeopleSingleton>();

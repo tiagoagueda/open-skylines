@@ -158,6 +158,12 @@ namespace OpenSkylines.Core.Transport
         public BayKind Kind { get; }
         public int Bays => m_FreeAt.Length;
 
+        /// <summary>Tick a bay is free from (saved with the game).</summary>
+        public ulong FreeAt(int bay) => m_FreeAt[bay];
+
+        /// <summary>Sets when a bay is free again, for a loaded game.</summary>
+        public void SetFreeAt(int bay, ulong tick) => m_FreeAt[bay] = tick;
+
         public BaySchedule(BayKind kind, int bays)
         {
             Kind = kind;

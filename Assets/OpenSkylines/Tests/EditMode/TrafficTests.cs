@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Traffic;
@@ -273,6 +274,62 @@ namespace OpenSkylines.Tests
             Assert.That(sim.Stats.Arrived, Is.EqualTo(1));
             double expected = car.Route.Seconds;
             Assert.That(sim.Stats.TripSeconds, Is.InRange(expected * 0.6, expected * 1.6), "about the free-flow estimate");
+        }
+
+        // Heavy rain: the weather's own factors, so this follows WeatherEffects if it is retuned.
+        static readonly WeatherState HeavyRain = new() { Condition = WeatherCondition.HeavyRain, PrecipitationRate = 8f, Temperature = 12f, Visibility = 5000f, GroundWetness = 1f };
+
+        // Long blocks, so a car has room to reach its free speed before the junction.
+        static TrafficNetwork LongGrid() =>
+            GridNetwork.Build(new GridNetwork.Options { BlockSize = 400f, FourWayControl = IntersectionControl.Uncontrolled });
+
+        static (float topSpeed, double seconds) DriveOneCar(bool heavyRain)
+        {
+            TrafficNetwork network = LongGrid();
+            var sim = new TrafficSim(network);
+            if (heavyRain)
+            {
+                sim.SetWeather(WeatherEffects.TrafficSpeedFactor(HeavyRain), WeatherEffects.TrafficHeadwayFactor(HeavyRain));
+            }
+
+            int start = GridNetwork.DrivingLane(network, South, Centre);
+            int end = GridNetwork.DrivingLane(network, Centre, North);
+            int id = sim.AddTrip(TravelMode.Car, start, 0f, end, 80f, 0);
+            float top = 0f;
+            Run(sim, 0, 120 * SimConstants.TicksPerSecond, s => top = math.max(top, s.Agents[id].Speed));
+            Assert.That(sim.Agents[id].Finished, Is.True);
+            return (top, sim.Stats.TripSeconds);
+        }
+
+        [Test]
+        public void HeavyRainLowersACarsFreeSpeed()
+        {
+            float factor = WeatherEffects.TrafficSpeedFactor(HeavyRain);
+            Assert.That(factor, Is.LessThan(0.9f));
+
+            TrafficNetwork network = LongGrid();
+            float limit = network.SpeedLimitOf(GridNetwork.DrivingLane(network, South, Centre), TravelMode.Car);
+            (float dryTop, double drySeconds) = DriveOneCar(false);
+            (float wetTop, double wetSeconds) = DriveOneCar(true);
+
+            Assert.That(dryTop, Is.GreaterThan(limit * factor + 0.5f), "on dry roads it gets past the wet-weather speed");
+            Assert.That(wetTop, Is.LessThanOrEqualTo(limit * factor + 0.01f), "in heavy rain it keeps under the lowered free speed");
+            Assert.That(wetSeconds, Is.GreaterThan(drySeconds), "and the trip takes longer");
+        }
+
+        [Test]
+        public void BadWeatherLengthensTheGapAndOutlastsARoadEdit()
+        {
+            var sim = new TrafficSim(Grid());
+            Assert.That(sim.WeatherSpeedFactor, Is.EqualTo(1f));
+            Assert.That(sim.WeatherHeadwayFactor, Is.EqualTo(1f));
+            sim.SetWeather(WeatherEffects.TrafficSpeedFactor(HeavyRain), WeatherEffects.TrafficHeadwayFactor(HeavyRain));
+            Assert.That(sim.WeatherHeadwayFactor, Is.GreaterThan(1.2f));
+
+            // Kept across a road edit.
+            TrafficSim rebuilt = TrafficSim.Rebuild(sim, Grid());
+            Assert.That(rebuilt.WeatherSpeedFactor, Is.EqualTo(sim.WeatherSpeedFactor));
+            Assert.That(rebuilt.WeatherHeadwayFactor, Is.EqualTo(sim.WeatherHeadwayFactor));
         }
 
         [Test]

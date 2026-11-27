@@ -172,6 +172,16 @@ namespace OpenSkylines.Core.Underground
             return Twin(s, twin ? 2 : 1, ground, rules);
         }
 
+        /// <summary>
+        /// The bores of a railway's tunnel: its kind, tracks, electrification
+        /// and gauge (the wider one of dual-gauge track), dug with a method's
+        /// shape. Bores hold one or two tracks; wider railways are sized as
+        /// two.
+        /// </summary>
+        public static TunnelSection Rail(RailCrossSection rail, TunnelShape shape, TunnelLayout layout, float length, DigClass ground,
+            RailRules railRules = null, TunnelRules rules = null) =>
+            Rail(rail.Kind, rail.TrackCount, rail.Electrification, Math.Max(rail.GaugeMm, rail.SecondGaugeMm), shape, layout, length, ground, railRules, rules);
+
         static TunnelSection Twin(TunnelSection s, int bores, DigClass ground, TunnelRules rules)
         {
             s.Bores = bores;

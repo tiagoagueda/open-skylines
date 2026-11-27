@@ -99,7 +99,7 @@ namespace OpenSkylines.UI
             {
                 Name = "utility",
                 Usage = "operator [<layer> direct|concession] | costs | demo",
-                Help = "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, shows what the networks cost the city a month (upkeep, staff, energy, fuel), or builds a small demo town with power, water, sewers and storm drains.",
+                Help = "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, shows what the networks cost the city a month (upkeep, staff, energy, fuel, and electricity, water and gas bought through outside connections), or builds a small demo town with power, water, sewers and storm drains.",
                 Run = Run,
             });
         }

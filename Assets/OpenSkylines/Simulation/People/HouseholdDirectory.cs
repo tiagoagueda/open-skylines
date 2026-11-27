@@ -28,6 +28,18 @@ namespace OpenSkylines.Simulation.People
         public static HouseholdDirectory Connect(World world)
         {
             s_Directory = new HouseholdDirectory(world);
+
+            // Leavers recorded before this (loaded from a save, or by an earlier directory) still reach the economy.
+            if (CityMarkets.Jobs is EconomyJobs waiting)
+            {
+                var leavers = new List<(long personId, int firmId)>();
+                waiting.TakeLeavers(leavers);
+                foreach ((long personId, int firmId) in leavers)
+                {
+                    s_Directory.Jobs.Release(firmId, (ulong)personId);
+                }
+            }
+
             CityMarkets.Jobs = s_Directory.Jobs;
             External = true;
             return s_Directory;
@@ -274,5 +286,8 @@ namespace OpenSkylines.Simulation.People
             into.AddRange(m_Leavers);
             m_Leavers.Clear();
         }
+
+        /// <summary>The same as <see cref="TakeLeavers"/> without taking them, for saved games.</summary>
+        public void PeekLeavers(List<(long personId, int firmId)> into) => into.AddRange(m_Leavers);
     }
 }

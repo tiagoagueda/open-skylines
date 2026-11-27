@@ -33,6 +33,9 @@ namespace OpenSkylines.UI
         VisualElement m_Body;
         uint m_ShownVersion = uint.MaxValue;
         bool m_Dirty = true;
+        VisualElement m_Header;
+        string m_Needs;
+        bool m_May = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -91,11 +94,16 @@ namespace OpenSkylines.UI
             }
 
             uint version = RoadNetworkEditor.GetVersion(Em.Value);
-            if (m_Dirty || version != m_ShownVersion)
+            if (m_Dirty || version != m_ShownVersion || Core.Politics.GovernanceSession.LocalMay(m_Needs) != m_May)
             {
                 m_Dirty = false;
                 m_ShownVersion = version;
                 Refresh(Em.Value, pick);
+                // A junction on the state's roads is the state's to set: greyed unless the player holds the state's office (god mode).
+                foreach (VisualElement child in m_Body.Children())
+                {
+                    if (child != m_Header) child.SetEnabled(m_May);
+                }
             }
         }
 
@@ -114,13 +122,20 @@ namespace OpenSkylines.UI
         {
             m_Body.Clear();
             var header = Ui.Box("os-row");
+            m_Header = header;
             header.Add(new Icon(IconKind.Junction).Classes("os-lead"));
             header.Add(Ui.Box("os-grow"));
             Entity node = NodeOf(em, pick);
+            m_Needs = node != Entity.Null
+                ? (JunctionArms.AnyStateRoad(em, node) ? Core.Politics.Permissions.StateRoads : Core.Politics.Permissions.RoadsTraffic)
+                : JunctionArms.PermissionAt(em, pick.Point, RoadSpec.SnapRadius);
+            m_May = Core.Politics.GovernanceSession.LocalMay(m_Needs);
             if (node != Entity.Null)
             {
-                header.Add(Ui.IconButton(IconKind.Restore, "Back to the game's choice", () =>
-                    CommandQueue.Enqueue(new ResetJunctionCommand(Position(em, node)))));
+                Button reset = Ui.IconButton(IconKind.Restore, "Back to the game's choice", () =>
+                    CommandQueue.Enqueue(new ResetJunctionCommand(Position(em, node))));
+                reset.SetEnabled(m_May);
+                header.Add(reset);
             }
 
             header.Add(Ui.IconButton(IconKind.Close, "Close (Esc)", RoadTool.ClearPick));

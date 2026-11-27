@@ -109,11 +109,19 @@ float sun = WeatherEffects.SolarIrradiance(sky.Sun.ElevationDegrees, w.CloudCove
 ```
 
 `WeatherEffects` has electricity, heating and water demand factors, a
-traffic speed factor (rain, snow, ice, fog), an outdoor activity factor
+traffic speed factor (rain, snow, ice, fog) and a headway factor (the longer
+gap drivers leave in bad weather), an outdoor activity factor
 (leisure, tourism), solar irradiance, wind at a height (turbines), runoff for
 storm drains, and when roads need gritting or ploughing. `WeatherState` also
 carries lightning strikes per hour (fires, power lines), wind direction (air
 pollution drift), snow on the ground and recent rainfall (floods).
+
+Traffic uses the speed and headway factors: `TrafficSystem` reads
+`WeatherNow` once a tick and passes them to `TrafficSim.SetWeather`, so cars,
+buses and bikes slow down and keep further apart in rain, snow, ice and fog
+(people on foot slow half as much; trams and trains are not affected). It
+reads the simulated state, not `WeatherReport` or the sky on screen, so the
+traffic stays deterministic. See [docs/design/TRAFFIC.md](design/TRAFFIC.md).
 
 `NightLights.WindowLitShare(use, hour, darkness)` gives the share of a
 building's windows lit by hour for homes, offices, shops and industry; the
@@ -143,6 +151,19 @@ Shader globals: `_OsSkyActive`, `_OsGrassTint`, `_OsSnowLine`,
 
 The top bar shows a weather pictogram and the temperature; the tooltip has
 the details.
+
+## Photo mode
+
+`SkyPresenter` registers photo mode's time of day, day of the year and
+weather (As it is, Clear, Cloudy, Rain, Snow, Fog) in `PhotoModeControls`.
+While photo mode is open the presenter draws that moment and weather instead
+of the city's: the sun and moon from `SkySession.SkyAt` at the chosen time,
+the weather from `WeatherModel.Preview` (the forced-weather numbers on a copy
+of the hour, with wet streets or lying snow to match). Everything that reads
+`SkyPresenter.Sky`, `ShownWeather` and `StreetLights` (rain and snow, street
+lamps) and the shader globals follow. It is a preview only: the clock and
+`WeatherNow` are untouched, and closing photo mode shows the city's sky again
+at once. See [CAMERA.md](CAMERA.md#photo-mode).
 
 ## Still to do
 

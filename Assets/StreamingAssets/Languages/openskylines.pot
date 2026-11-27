@@ -504,6 +504,14 @@ msgstr ""
 msgid "The city cannot afford it."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/TransportCommands.cs
+msgid "Proposed: the line opens once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TransportCommands.cs
+msgid "The approved transit line could not open"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
 msgid "The asset id must be lower-case letters, digits, '-' or '_', such as \"corner-house\"."
 msgstr ""
@@ -1964,6 +1972,26 @@ msgstr ""
 msgid "Freeze {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Take out a {1}-year loan of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Raise {0} to {1} a month"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Cut {0} to {1} a month"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Open a transit line with {0} stops"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Light rail"
 msgstr ""
@@ -2919,6 +2947,42 @@ msgstr ""
 msgid "Tower block"
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs
+msgid "Time of day"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs
+msgid "Day of the year: the sun's path and the season"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs
+msgid "Weather"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs
+msgid "As it is"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Clear"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs
+msgid "Cloudy"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Rain"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Snow"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Sky/SkyPresenter.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+msgid "Fog"
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Terrain/MapBootstrap.cs
 #, csharp-format
 msgid "Established {0}"
@@ -3798,6 +3862,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityCostSystem.cs
 msgid "Utility works: staff, energy and fuel"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityCostSystem.cs
+msgid "Utilities bought in: electricity, water and gas"
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -4965,10 +5033,6 @@ msgid "winter"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
-msgid "Clear"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "Partly cloudy"
 msgstr ""
 
@@ -4977,15 +5041,7 @@ msgid "Overcast"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
-msgid "Fog"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "Drizzle"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
-msgid "Rain"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
@@ -4994,10 +5050,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "Sleet"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
-msgid "Snow"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
@@ -5622,7 +5674,7 @@ msgid "Shows the wells and how far pumping has lowered and sewage has polluted t
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
-msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, shows what the networks cost the city a month (upkeep, staff, energy, fuel), or builds a small demo town with power, water, sewers and storm drains."
+msgid "Lists who owns and runs each utility layer, hands a municipal layer to a concessionaire or back, shows what the networks cost the city a month (upkeep, staff, energy, fuel, and electricity, water and gas bought through outside connections), or builds a small demo town with power, water, sewers and storm drains."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityConsole.cs
@@ -7747,7 +7799,12 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
-msgid "Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel; {4} in all. The city pays for {5} lines and works; {6} are another level's or a concessionaire's."
+msgid "Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel, {4} bought in; {5} in all. The city pays for {6} lines and works; {7} are another level's or a concessionaire's."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Bought in through outside connections: {0} kWh of electricity for {1}, {2} m³ of water for {3}, {4} kWh of gas for {5}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -7872,6 +7929,26 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
 #, csharp-format
 msgid "{0} buildings, {1} of them building sites and {5} coming down; {2} homes and {3} jobs finished; {4} free plots."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
+msgid "Credits"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "OpenSkylines is free software under the MIT licence. It is built on the work of others, named here with their licences."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "Licence"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "Third-party notices"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "The licence files are missing from this copy of the game. They come with every build, in the Licences folder next to the game."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs

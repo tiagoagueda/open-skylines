@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.People;
+using OpenSkylines.Core.Saving;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -32,6 +33,8 @@ namespace OpenSkylines.Simulation.People
             bool hasCar, ushort nextSerial, in PeopleSettings settings)
         {
             Entity e = em.CreateEntity(typeof(Household));
+            // Saved games refer to households by persistent id; given here, in household order, so replays agree.
+            PersistentIds.Assign(em, e);
             DynamicBuffer<Person> members = em.AddBuffer<Person>(e);
             foreach (Person p in people)
             {

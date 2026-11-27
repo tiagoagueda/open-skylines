@@ -3,6 +3,8 @@ using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Core.Utilities;
 
 namespace OpenSkylines.Tests
 {
@@ -251,6 +253,43 @@ namespace OpenSkylines.Tests
             b2.ReportProject("transit", 3_400_000_00);
             Assert.That(b2.Grants.Single().Status, Is.EqualTo(GrantStatus.Completed));
             Assert.That(cash, Is.GreaterThan(0));
+        }
+
+        /// <summary>Issue #300: grants named tags no building ever reported, so every one was clawed back.</summary>
+        [Test]
+        public void BuildingWhatAGrantFundsMeetsIt()
+        {
+            var rules = new FixedFiscalRules();
+            rules.GrantList.Add(new GrantRule { Id = "water_network", Name = "Water and sanitation fund", AmountCents = 3_000_000_00, CoFundingBp = 2500, DeadlineMonths = 48, Requires = "water" });
+            var b = new MunicipalBudget(rules, Start);
+            Assert.That(b.ApplyForGrant("urban_mobility", 10_000, Start), Is.Null);
+            Assert.That(b.ApplyForGrant("water_network", 10_000, Start), Is.Null);
+            long now = Start;
+            b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            Grant transit = b.Grants.Single(g => g.Rule.Id == "urban_mobility");
+            Grant water = b.Grants.Single(g => g.Rule.Id == "water_network");
+            Assert.That(transit.Status, Is.EqualTo(GrantStatus.Approved));
+            Assert.That(water.Status, Is.EqualTo(GrantStatus.Approved));
+
+            // Car parks, power lines and plain roads are not what either grant funds.
+            b.ReportProject(5_000_000_00, ProjectTags.ForTransport(TransportFacilityKind.ParkingGarage));
+            b.ReportProject(5_000_000_00, ProjectTags.ForUtility(UtilityLayer.PowerMediumVoltage));
+            b.ReportProject(5_000_000_00, ProjectTags.ForRoad(false));
+            Assert.That(transit.SpentCents, Is.Zero);
+            Assert.That(water.SpentCents, Is.Zero);
+
+            // A bus depot and tram track are transit; a treatment works and a main are water.
+            b.ReportProject(2_000_000_00, ProjectTags.ForTransport(TransportFacilityKind.BusDepot));
+            b.ReportProject(1_400_000_00, ProjectTags.ForRoad(true));
+            Assert.That(transit.Status, Is.EqualTo(GrantStatus.Completed));
+            b.ReportProject(3_000_000_00, ProjectTags.ForUtility(UtilityLayer.WaterSources));
+            b.ReportProject(1_000_000_00, ProjectTags.ForUtility(UtilityLayer.WaterDistribution));
+            Assert.That(water.Status, Is.EqualTo(GrantStatus.Completed));
+            Assert.That(water.SpentCents, Is.EqualTo(4_000_000_00), "each cost counts once");
+
+            for (int m = 0; m < 50; m++) b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 10_000, _ => true);
+            Assert.That(b.Grants.Count(g => g.Status == GrantStatus.ClawedBack), Is.Zero, "nothing paid back");
         }
 
         [Test]

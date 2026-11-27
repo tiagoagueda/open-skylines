@@ -213,10 +213,7 @@ namespace OpenSkylines.Core.Sky
 
             ApplyOverride(ref s, hourNumber, ref temperature, ref cloud, ref rate, ref wind, ref gust, ref visibility, ref lightning, random.NextFloat());
 
-            PrecipitationKind kind = rate <= 0.05f ? PrecipitationKind.None
-                : temperature <= 0.5f ? PrecipitationKind.Snow
-                : temperature < 2.5f ? PrecipitationKind.Sleet
-                : PrecipitationKind.Rain;
+            PrecipitationKind kind = KindOf(rate, temperature);
             if (kind == PrecipitationKind.None)
             {
                 rate = 0f;
@@ -275,6 +272,78 @@ namespace OpenSkylines.Core.Sky
             s.Humidity = humidity;
             s.LightningStrikes = lightning;
             s.Condition = Classify(s);
+        }
+
+        /// <summary>Rain, sleet or snow by the temperature; none below 0.05 mm/h.</summary>
+        static PrecipitationKind KindOf(float rate, float temperature) =>
+            rate <= 0.05f ? PrecipitationKind.None
+            : temperature <= 0.5f ? PrecipitationKind.Snow
+            : temperature < 2.5f ? PrecipitationKind.Sleet
+            : PrecipitationKind.Rain;
+
+        /// <summary>
+        /// How forced weather would look this hour, for photo mode: the same
+        /// numbers as <see cref="SetOverride"/> on a copy of the hour, with the
+        /// ground made to match at once (wet streets in rain, snow lying in
+        /// snow, dry under a clear sky) instead of over the hours. The real
+        /// weather is not touched; <see cref="WeatherOverride.None"/> gives it back.
+        /// </summary>
+        public static WeatherState Preview(in WeatherState now, WeatherOverride kind)
+        {
+            WeatherState s = now;
+            if (kind == WeatherOverride.None)
+            {
+                return s;
+            }
+
+            // Start from a dry hour with clear air, so the city's own rain or fog does not leak into the picture.
+            float temperature = s.Temperature, cloud = s.CloudCover, rate = 0f, wind = s.WindSpeed, gust = s.WindGust, visibility = 30000f;
+            int lightning = 0;
+            s.Override = kind;
+            s.OverrideUntilHour = s.HourNumber + 1;
+            ApplyOverride(ref s, s.HourNumber, ref temperature, ref cloud, ref rate, ref wind, ref gust, ref visibility, ref lightning, 0.5f);
+            s.Override = now.Override;
+            s.OverrideUntilHour = now.OverrideUntilHour;
+
+            PrecipitationKind precipitation = KindOf(rate, temperature);
+            if (precipitation == PrecipitationKind.None)
+            {
+                rate = 0f;
+            }
+            else
+            {
+                visibility = Math.Min(visibility, precipitation == PrecipitationKind.Snow ? 4000f / (1f + rate) : 20000f / (1f + rate));
+            }
+
+            switch (kind)
+            {
+                case WeatherOverride.Clear:
+                case WeatherOverride.Heat:
+                    s.GroundWetness = 0f;
+                    break;
+                case WeatherOverride.Rain:
+                case WeatherOverride.HeavyRain:
+                case WeatherOverride.Storm:
+                    s.GroundWetness = 1f;
+                    break;
+                case WeatherOverride.Snow:
+                    // About 5 cm of fresh snow: enough to cover the lowlands.
+                    s.SnowWater = Math.Max(s.SnowWater, 5f);
+                    s.GroundWetness = Math.Max(s.GroundWetness, 0.3f);
+                    break;
+            }
+
+            s.Temperature = temperature;
+            s.CloudCover = cloud;
+            s.PrecipitationRate = rate;
+            s.PrecipitationKind = precipitation;
+            s.Visibility = visibility;
+            s.WindSpeed = wind;
+            s.WindGust = gust;
+            s.LightningStrikes = lightning;
+            s.Humidity = visibility < 1000f ? 0.98f : rate > 0f ? 0.92f : s.Humidity;
+            s.Condition = Classify(s);
+            return s;
         }
 
         static float RainWeight(int hourOfSpell, int spellHours)

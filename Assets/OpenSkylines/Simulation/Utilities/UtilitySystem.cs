@@ -512,7 +512,7 @@ namespace OpenSkylines.Simulation.Utilities
 
                 int strips = 0;
                 var laneKeys = new List<long>();
-                ulong segmentKey = ((ulong)(uint)segment.Index << 32) | (uint)segment.Version;
+                ulong segmentKey = LaneNetworkSystem.SegmentKey(em, segment);
                 DynamicBuffer<SegmentLane> lanes = em.GetBuffer<SegmentLane>(segment, true);
                 for (int l = 0; l < lanes.Length; l++)
                 {

@@ -1,0 +1,478 @@
+using System.Collections.Generic;
+using System.IO;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.People;
+using OpenSkylines.Core.Saving;
+using Unity.Entities;
+
+namespace OpenSkylines.Simulation.People
+{
+    /// <summary>
+    /// Households and their people in saved games, with everything waiting for
+    /// them: today's planned trips and the cursor through them, trips handed
+    /// to traffic and outcomes not yet read, job leavers the economy has not
+    /// yet heard about, and the stand-in housing and job markets (which homes and
+    /// jobs are taken). Also the people settings, the id counter and the
+    /// population statistics and history.
+    ///
+    /// <para>Household and person ids are written as they are, so the economy
+    /// and politics sections, which refer to households by
+    /// <see cref="Household.Id"/>, still point at the right ones. Household
+    /// entities are owned here, so other sections (traffic, transit) can refer
+    /// to them with <see cref="SaveWriter.WriteEntity"/>.</para>
+    ///
+    /// <para>Homes are the housing market's numbers (<see cref="Household.HomeId"/>),
+    /// not building entities, while the stand-in market provides them.</para>
+    /// </summary>
+    [SaveSection]
+    public sealed class HouseholdSaveSection : SaveSection
+    {
+        public override string Id => "people.households";
+        public override int Version => 1;
+
+        /// <summary>After the buildings (400 to 449) that homes will be.</summary>
+        public override int Order => 450;
+
+        public override ComponentType[] OwnedComponents => new[] { ComponentType.ReadOnly<Household>() };
+
+        /// <summary>Who provides homes or jobs: someone else (who saves them), the stand-in, or the economy's firms.</summary>
+        const byte NotStub = 0, Stub = 1, Firms = 2;
+
+        public override void Write(SaveWriter w)
+        {
+            EntityManager em = w.EntityManager;
+            BinaryWriter o = w.Out;
+
+            // Without the people singleton (no people system has run yet), what a new one would hold.
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<PeopleSingleton>());
+            bool has = query.TryGetSingletonEntity<PeopleSingleton>(out Entity singleton);
+
+            WriteSettings(o, has ? em.GetComponentData<PeopleSettings>(singleton) : PeopleSettings.Default);
+            o.Write(has ? em.GetComponentData<PeopleIds>(singleton).NextHouseholdId : 1u);
+
+            // Statistics: plain counters, written as their bytes (change the structs, bump the version).
+            w.WriteRaw(has ? em.GetComponentData<PopulationStats>(singleton) : default);
+            if (has)
+            {
+                DynamicBuffer<AgePyramidBand> pyramid = em.GetBuffer<AgePyramidBand>(singleton, true);
+                o.Write(pyramid.Length);
+                for (int i = 0; i < pyramid.Length; i++) w.WriteRaw(pyramid[i]);
+                DynamicBuffer<PopulationMonth> history = em.GetBuffer<PopulationMonth>(singleton, true);
+                o.Write(history.Length);
+                for (int i = 0; i < history.Length; i++) w.WriteRaw(history[i]);
+            }
+            else
+            {
+                o.Write(AgePyramidBand.Count);
+                for (int i = 0; i < AgePyramidBand.Count; i++) w.WriteRaw(default(AgePyramidBand));
+                o.Write(0);
+            }
+
+            WriteMarkets(o);
+
+            List<Entity> households = w.Owned(ComponentType.ReadOnly<Household>());
+            o.Write(households.Count);
+            foreach (Entity e in households)
+            {
+                w.WriteOwned(e);
+                WriteHousehold(o, em.GetComponentData<Household>(e));
+                DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
+                o.Write(members.Length);
+                for (int i = 0; i < members.Length; i++) WritePerson(o, members[i]);
+            }
+
+            TripExchange exchange = has ? em.GetComponentData<TripExchange>(singleton) : new TripExchange { SampleEvery = 1 };
+            o.Write(exchange.ExternalTraffic);
+            o.Write(exchange.Cursor);
+            o.Write(exchange.SampleEvery);
+            o.Write(exchange.PlannedToday);
+            o.Write(exchange.RequestedToday);
+            o.Write(exchange.CompletedToday);
+            o.Write(exchange.TravelSecondsToday);
+
+            if (!has)
+            {
+                o.Write(0); // planned trips
+                o.Write(0); // requests
+                o.Write(0); // outcomes
+                return;
+            }
+
+            DynamicBuffer<ScheduledTrip> schedule = em.GetBuffer<ScheduledTrip>(singleton, true);
+            o.Write(schedule.Length);
+            for (int i = 0; i < schedule.Length; i++) WriteTrip(w, schedule[i].Trip);
+            DynamicBuffer<TripRequest> requests = em.GetBuffer<TripRequest>(singleton, true);
+            o.Write(requests.Length);
+            for (int i = 0; i < requests.Length; i++) WriteTrip(w, requests[i]);
+            DynamicBuffer<TripOutcome> outcomes = em.GetBuffer<TripOutcome>(singleton, true);
+            o.Write(outcomes.Length);
+            for (int i = 0; i < outcomes.Length; i++)
+            {
+                TripOutcome t = outcomes[i];
+                o.Write(t.TripId);
+                WriteHouseholdRef(w, t.Household);
+                o.Write(t.HouseholdId);
+                o.Write(t.PersonId);
+                o.Write((byte)t.Purpose);
+                o.Write((byte)t.Mode);
+                o.Write(t.TravelSeconds);
+                o.Write(t.Arrived);
+            }
+        }
+
+        public override void Read(SaveReader r)
+        {
+            EntityManager em = r.EntityManager;
+            BinaryReader i = r.In;
+            Entity singleton = PeopleWorld.Ensure(em);
+
+            em.SetComponentData(singleton, ReadSettings(i));
+            em.SetComponentData(singleton, new PeopleIds { NextHouseholdId = i.ReadUInt32() });
+
+            em.SetComponentData(singleton, r.ReadRaw<PopulationStats>());
+            int bands = i.ReadInt32();
+            var pyramid = new AgePyramidBand[bands];
+            for (int n = 0; n < bands; n++) pyramid[n] = r.ReadRaw<AgePyramidBand>();
+            int months = i.ReadInt32();
+            var history = new PopulationMonth[months];
+            for (int n = 0; n < months; n++) history[n] = r.ReadRaw<PopulationMonth>();
+
+            ReadMarkets(i);
+
+            int count = i.ReadInt32();
+            for (int n = 0; n < count; n++)
+            {
+                Entity e = r.ReadEntity();
+                Household h = ReadHousehold(i);
+                int people = i.ReadInt32();
+                var members = new Person[people];
+                for (int p = 0; p < people; p++) members[p] = ReadPerson(i);
+                if (e == Entity.Null)
+                {
+                    continue;
+                }
+
+                em.AddComponentData(e, h);
+                DynamicBuffer<Person> buffer = em.AddBuffer<Person>(e);
+                foreach (Person p in members) buffer.Add(p);
+            }
+
+            var exchange = new TripExchange
+            {
+                ExternalTraffic = i.ReadByte(),
+                Cursor = i.ReadInt32(),
+                SampleEvery = i.ReadInt32(),
+                PlannedToday = i.ReadInt32(),
+                RequestedToday = i.ReadInt32(),
+                CompletedToday = i.ReadInt32(),
+                TravelSecondsToday = i.ReadInt64(),
+            };
+            em.SetComponentData(singleton, exchange);
+
+            var schedule = new TripRequest[i.ReadInt32()];
+            for (int n = 0; n < schedule.Length; n++) schedule[n] = ReadTrip(r);
+            var requests = new TripRequest[i.ReadInt32()];
+            for (int n = 0; n < requests.Length; n++) requests[n] = ReadTrip(r);
+            var outcomes = new TripOutcome[i.ReadInt32()];
+            for (int n = 0; n < outcomes.Length; n++)
+            {
+                outcomes[n] = new TripOutcome
+                {
+                    TripId = i.ReadUInt64(),
+                    Household = r.ReadEntity(),
+                    HouseholdId = i.ReadUInt32(),
+                    PersonId = i.ReadUInt64(),
+                    Purpose = (TripPurpose)i.ReadByte(),
+                    Mode = (TravelMode)i.ReadByte(),
+                    TravelSeconds = i.ReadInt32(),
+                    Arrived = i.ReadByte(),
+                };
+            }
+
+            // Buffers last: no structural change may follow while they are held.
+            DynamicBuffer<AgePyramidBand> pyramidBuffer = em.GetBuffer<AgePyramidBand>(singleton);
+            pyramidBuffer.Clear();
+            foreach (AgePyramidBand b in pyramid) pyramidBuffer.Add(b);
+            DynamicBuffer<PopulationMonth> historyBuffer = em.GetBuffer<PopulationMonth>(singleton);
+            historyBuffer.Clear();
+            foreach (PopulationMonth m in history) historyBuffer.Add(m);
+            DynamicBuffer<ScheduledTrip> scheduleBuffer = em.GetBuffer<ScheduledTrip>(singleton);
+            scheduleBuffer.Clear();
+            foreach (TripRequest t in schedule) scheduleBuffer.Add(new ScheduledTrip { Trip = t });
+            DynamicBuffer<TripRequest> requestBuffer = em.GetBuffer<TripRequest>(singleton);
+            requestBuffer.Clear();
+            foreach (TripRequest t in requests) requestBuffer.Add(t);
+            DynamicBuffer<TripOutcome> outcomeBuffer = em.GetBuffer<TripOutcome>(singleton);
+            outcomeBuffer.Clear();
+            foreach (TripOutcome t in outcomes) outcomeBuffer.Add(t);
+        }
+
+        /// <summary>A save from before people were saved: a city with nobody in it yet.</summary>
+        public override void ReadMissing(SaveReader r)
+        {
+            EntityManager em = r.EntityManager;
+            Entity singleton = PeopleWorld.Ensure(em);
+            em.SetComponentData(singleton, PeopleSettings.Default);
+            em.SetComponentData(singleton, new PeopleIds { NextHouseholdId = 1 });
+            em.SetComponentData(singleton, default(PopulationStats));
+            em.SetComponentData(singleton, new TripExchange { SampleEvery = 1 });
+            em.GetBuffer<ScheduledTrip>(singleton).Clear();
+            em.GetBuffer<TripRequest>(singleton).Clear();
+            em.GetBuffer<TripOutcome>(singleton).Clear();
+            em.GetBuffer<PopulationMonth>(singleton).Clear();
+            DynamicBuffer<AgePyramidBand> pyramid = em.GetBuffer<AgePyramidBand>(singleton);
+            pyramid.Clear();
+            for (int n = 0; n < AgePyramidBand.Count; n++) pyramid.Add(default);
+
+            if (CityMarkets.Housing is StubHousingMarket) CityMarkets.Housing = new StubHousingMarket();
+            if (CityMarkets.Jobs is StubJobMarket) CityMarkets.Jobs = new StubJobMarket();
+        }
+
+        // ---------------- Markets and the economy ----------------
+
+        static void WriteMarkets(BinaryWriter o)
+        {
+            if (CityMarkets.Housing is StubHousingMarket homes)
+            {
+                o.Write(Stub);
+                o.Write(homes.Count);
+                for (int id = 0; id < homes.Count; id++) o.Write(homes.OccupantOf(id));
+            }
+            else
+            {
+                // Zoning's market saves its own homes.
+                o.Write(NotStub);
+            }
+
+            if (CityMarkets.Jobs is StubJobMarket jobs)
+            {
+                o.Write(Stub);
+                o.Write(jobs.Count);
+                for (int id = 0; id < jobs.Count; id++) o.Write(jobs.IsOpen(id));
+            }
+            else if (CityMarkets.Jobs is EconomyJobs economy)
+            {
+                // The firms save the jobs; what waits here is who left one since the economy last asked.
+                o.Write(Firms);
+                var leavers = new List<(long personId, int firmId)>();
+                economy.PeekLeavers(leavers);
+                o.Write(leavers.Count);
+                foreach ((long personId, int firmId) in leavers)
+                {
+                    o.Write(personId);
+                    o.Write(firmId);
+                }
+            }
+            else
+            {
+                o.Write(NotStub);
+            }
+        }
+
+        static void ReadMarkets(BinaryReader i)
+        {
+            if (i.ReadByte() == Stub)
+            {
+                var homes = new StubHousingMarket();
+                int count = i.ReadInt32();
+                homes.AddHomes(count);
+                for (int id = 0; id < count; id++) homes.Occupy(id, i.ReadUInt32());
+                CityMarkets.Housing = homes;
+            }
+
+            byte jobsKind = i.ReadByte();
+            if (jobsKind == Stub)
+            {
+                var jobs = new StubJobMarket();
+                int count = i.ReadInt32();
+                jobs.AddJobs(count);
+                for (int id = 0; id < count; id++)
+                {
+                    if (!i.ReadBoolean()) jobs.Fill(id);
+                }
+
+                CityMarkets.Jobs = jobs;
+            }
+            else if (jobsKind == Firms)
+            {
+                // Holds the leavers until the first tick connects the economy (PeopleEconomy.Connect takes them over).
+                var economy = new EconomyJobs();
+                int count = i.ReadInt32();
+                for (int n = 0; n < count; n++)
+                {
+                    long personId = i.ReadInt64();
+                    economy.Release(i.ReadInt32(), (ulong)personId);
+                }
+
+                CityMarkets.Jobs = economy;
+            }
+        }
+
+        // ---------------- Records ----------------
+
+        static void WriteSettings(BinaryWriter o, in PeopleSettings s)
+        {
+            o.Write(s.FertilityPercent);
+            o.Write(s.MortalityPercent);
+            o.Write(s.RetirementAge);
+            o.Write(s.OutsideUnemploymentPermille);
+            o.Write(s.OutsideQualityOfLife);
+            o.Write(s.ReligiousPercent);
+            o.Write(s.UnemploymentBenefitCents);
+            o.Write(s.LivingCostAdultCents);
+            o.Write(s.LivingCostChildCents);
+        }
+
+        static PeopleSettings ReadSettings(BinaryReader i) => new PeopleSettings
+        {
+            FertilityPercent = i.ReadInt32(),
+            MortalityPercent = i.ReadInt32(),
+            RetirementAge = i.ReadInt32(),
+            OutsideUnemploymentPermille = i.ReadInt32(),
+            OutsideQualityOfLife = i.ReadInt32(),
+            ReligiousPercent = i.ReadInt32(),
+            UnemploymentBenefitCents = i.ReadInt32(),
+            LivingCostAdultCents = i.ReadInt32(),
+            LivingCostChildCents = i.ReadInt32(),
+        };
+
+        static void WriteHousehold(BinaryWriter o, in Household h)
+        {
+            o.Write(h.Id);
+            o.Write(h.HomeId);
+            WriteFloat3(o, h.HomePosition);
+            o.Write((byte)h.Kind);
+            o.Write(h.MovedInDay);
+            o.Write(h.NextMemberSerial);
+            o.Write(h.MonthlyIncomeCents);
+            o.Write(h.IncomeThisMonthCents);
+            o.Write(h.MonthlyRentCents);
+            o.Write(h.CashCents);
+            o.Write(h.Satisfaction);
+            o.Write(h.CommuteMinutes);
+            WritePlace(o, h.Shops);
+            WritePlace(o, h.Leisure);
+            o.Write(h.HasCar);
+        }
+
+        static Household ReadHousehold(BinaryReader i) => new Household
+        {
+            Id = i.ReadUInt32(),
+            HomeId = i.ReadInt32(),
+            HomePosition = ReadFloat3(i),
+            Kind = (HouseholdKind)i.ReadByte(),
+            MovedInDay = i.ReadInt32(),
+            NextMemberSerial = i.ReadUInt16(),
+            MonthlyIncomeCents = i.ReadInt32(),
+            IncomeThisMonthCents = i.ReadInt32(),
+            MonthlyRentCents = i.ReadInt32(),
+            CashCents = i.ReadInt64(),
+            Satisfaction = i.ReadByte(),
+            CommuteMinutes = i.ReadUInt16(),
+            Shops = ReadPlace(i),
+            Leisure = ReadPlace(i),
+            HasCar = i.ReadByte(),
+        };
+
+        static void WritePerson(BinaryWriter o, in Person p)
+        {
+            o.Write(p.Id);
+            o.Write(p.BirthDay);
+            o.Write((byte)p.Sex);
+            o.Write((byte)p.Role);
+            o.Write((byte)p.Education);
+            o.Write((byte)p.Skill);
+            o.Write((byte)p.Activity);
+            o.Write(p.Health);
+            o.Write(p.Religious);
+            o.Write(p.JobId);
+            o.Write(p.MonthlyWageCents);
+            WritePlace(o, p.Work);
+            WritePlace(o, p.School);
+            o.Write(p.ShiftStartMinute);
+            o.Write(p.DaysWorked);
+            o.Write(p.MonthsSeeking);
+        }
+
+        static Person ReadPerson(BinaryReader i) => new Person
+        {
+            Id = i.ReadUInt64(),
+            BirthDay = i.ReadInt32(),
+            Sex = (Sex)i.ReadByte(),
+            Role = (HouseholdRole)i.ReadByte(),
+            Education = (Education)i.ReadByte(),
+            Skill = (SkillLevel)i.ReadByte(),
+            Activity = (Activity)i.ReadByte(),
+            Health = i.ReadByte(),
+            Religious = i.ReadByte(),
+            JobId = i.ReadInt32(),
+            MonthlyWageCents = i.ReadInt32(),
+            Work = ReadPlace(i),
+            School = ReadPlace(i),
+            ShiftStartMinute = i.ReadInt16(),
+            DaysWorked = i.ReadInt32(),
+            MonthsSeeking = i.ReadByte(),
+        };
+
+        static void WriteTrip(SaveWriter w, in TripRequest t)
+        {
+            BinaryWriter o = w.Out;
+            o.Write(t.TripId);
+            WriteHouseholdRef(w, t.Household);
+            o.Write(t.HouseholdId);
+            o.Write(t.PersonId);
+            o.Write(t.DepartCalendarMs);
+            WritePlace(o, t.From);
+            WritePlace(o, t.To);
+            o.Write((byte)t.Purpose);
+            o.Write(t.CarAvailable);
+            o.Write((byte)t.Mode);
+            o.Write(t.Weight);
+        }
+
+        static TripRequest ReadTrip(SaveReader r)
+        {
+            BinaryReader i = r.In;
+            return new TripRequest
+            {
+                TripId = i.ReadUInt64(),
+                Household = r.ReadEntity(),
+                HouseholdId = i.ReadUInt32(),
+                PersonId = i.ReadUInt64(),
+                DepartCalendarMs = i.ReadInt64(),
+                From = ReadPlace(i),
+                To = ReadPlace(i),
+                Purpose = (TripPurpose)i.ReadByte(),
+                CarAvailable = i.ReadByte(),
+                Mode = (TravelMode)i.ReadByte(),
+                Weight = i.ReadUInt16(),
+            };
+        }
+
+        /// <summary>
+        /// A trip's household, or 0 when it has left the city since the trip
+        /// was planned: such trips are dropped when due, and are after a load too
+        /// (without the warning <see cref="SaveWriter.WriteEntity"/> would give).
+        /// </summary>
+        static void WriteHouseholdRef(SaveWriter w, Entity household) =>
+            w.Out.Write(PersistentIds.Of(w.EntityManager, household));
+
+        static void WritePlace(BinaryWriter o, in PlaceRef p)
+        {
+            o.Write((byte)p.Kind);
+            o.Write(p.Id);
+            WriteFloat3(o, p.Position);
+        }
+
+        static PlaceRef ReadPlace(BinaryReader i) => new PlaceRef((PlaceKind)i.ReadByte(), i.ReadInt32(), ReadFloat3(i));
+
+        static void WriteFloat3(BinaryWriter o, Unity.Mathematics.float3 v)
+        {
+            o.Write(v.x);
+            o.Write(v.y);
+            o.Write(v.z);
+        }
+
+        static Unity.Mathematics.float3 ReadFloat3(BinaryReader i) => new Unity.Mathematics.float3(i.ReadSingle(), i.ReadSingle(), i.ReadSingle());
+    }
+}

@@ -77,6 +77,14 @@ namespace OpenSkylines.Core.Sky
         }
 
         /// <summary>
+        /// Time gap drivers leave to the vehicle ahead against dry roads (1):
+        /// the worse the road, the longer the gap. Follows the speed factor,
+        /// 2.5 times its loss: 1.5 in heavy rain, 2 on snow or in thick fog
+        /// (the "double the gap in the wet" of driving advice, and more).
+        /// </summary>
+        public static float TrafficHeadwayFactor(in WeatherState w) => 1f + 2.5f * (1f - TrafficSpeedFactor(w));
+
+        /// <summary>
         /// Share of people who choose to be outdoors (walking, cycling, parks,
         /// terraces, tourism) against a pleasant day (1).
         /// </summary>

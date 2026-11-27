@@ -66,6 +66,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SystemMediaTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceScriptTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LicenceFilesTests.cs" />
   </ItemGroup>
 
   <ItemGroup>

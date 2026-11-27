@@ -9,8 +9,9 @@ using UnityEngine;
 namespace OpenSkylines.Presentation.Roads
 {
     /// <summary>
-    /// Builds road meshes from road data. Three sub-meshes, one per material:
-    /// 0 asphalt, 1 pavement and kerbs, 2 road markings.
+    /// Builds road meshes from road data, one sub-mesh per material: 0 asphalt,
+    /// 1 pavement and kerbs, 2 road markings, then ballast, rails, grass and the
+    /// other carriageway surfaces (concrete, setts, gravel, dirt).
     ///
     /// Shapes are built at ground level with heights as offsets; every vertex is
     /// then lifted onto the open map's terrain, so roads drape over hills. Until
@@ -25,6 +26,9 @@ namespace OpenSkylines.Presentation.Roads
 
         /// <summary>Railway ballast, rails and sleepers, and grass under tram track of its own.</summary>
         public const int BallastSubMesh = 3, RailSubMesh = 4, GrassSubMesh = 5;
+
+        /// <summary>Carriageways and other low strips not laid in asphalt (submesh 0): concrete, setts, gravel, dirt.</summary>
+        public const int ConcreteSubMesh = 6, SettsSubMesh = 7, GravelSubMesh = 8, DirtSubMesh = 9;
 
         /// <summary>Top of the rails above the strip they lie on, and how wide a rail head is drawn, metres.</summary>
         const float RailHeight = 0.16f, RailHalfWidth = 0.05f;
@@ -41,7 +45,11 @@ namespace OpenSkylines.Presentation.Roads
 
         readonly List<Vector3> m_Vertices = new List<Vector3>();
         readonly List<Vector3> m_Normals = new List<Vector3>();
-        readonly List<int>[] m_Triangles = { new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+        readonly List<int>[] m_Triangles =
+        {
+            new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(),
+            new List<int>(), new List<int>(), new List<int>(), new List<int>(), new List<int>(),
+        };
 
         /// <summary>While true, points carry their own heights (a viaduct deck) instead of being laid on the ground.</summary>
         bool m_OnDeck;
@@ -129,9 +137,8 @@ namespace OpenSkylines.Presentation.Roads
                 edges[k] = section.LaneEdges(k);
                 // Ballast lies low, like the carriageway: no kerbs between a railway's strips.
                 raised[k] = IsRaised(lane.Type) && lane.Surface != Surface.Ballast;
-                subMesh[k] = lane.Surface == Surface.Ballast ? BallastSubMesh
-                    : lane.Type.IsTrack() && lane.Surface == Surface.Grass ? GrassSubMesh
-                    : raised[k] ? PavementSubMesh : AsphaltSubMesh;
+                // Raised strips are pavement behind kerbs; low ones (carriageway, shoulders, track) show their surface.
+                subMesh[k] = raised[k] ? PavementSubMesh : SurfaceSubMesh(lane.Surface);
             }
 
             int steps = math.max(1, (int)math.ceil(length / 3f));
@@ -250,6 +257,89 @@ namespace OpenSkylines.Presentation.Roads
             }
         }
 
+        /// <summary>
+        /// The submesh a low strip of this surface is drawn in. Pavers count as
+        /// concrete and calçada as setts: a small palette, close enough from above.
+        /// </summary>
+        public static int SurfaceSubMesh(Surface surface) => surface switch
+        {
+            Surface.Concrete or Surface.Pavers => ConcreteSubMesh,
+            Surface.Setts or Surface.Calcada => SettsSubMesh,
+            Surface.Gravel => GravelSubMesh,
+            Surface.Dirt => DirtSubMesh,
+            Surface.Grass => GrassSubMesh,
+            Surface.Ballast => BallastSubMesh,
+            _ => AsphaltSubMesh,
+        };
+
+        /// <summary>
+        /// What a road's carriageway is mostly laid in: the surface covering the
+        /// most width of its traffic lanes (not track). Asphalt when it has none.
+        /// </summary>
+        public static Surface CarriagewaySurface(CrossSection section)
+        {
+            Surface best = Surface.Asphalt;
+            float bestWidth = 0f;
+            for (int k = 0; k < section.Lanes.Count; k++)
+            {
+                LaneSpec lane = section.Lanes[k];
+                if (!lane.Type.IsForMovingVehicles() || lane.Type.IsTrack())
+                {
+                    continue;
+                }
+
+                float width = 0f;
+                for (int m = 0; m < section.Lanes.Count; m++)
+                {
+                    if (section.Lanes[m].Surface == lane.Surface && section.Lanes[m].Type.IsForMovingVehicles() && !section.Lanes[m].Type.IsTrack())
+                    {
+                        float2 edge = section.LaneEdges(m);
+                        width += edge.y - edge.x;
+                    }
+                }
+
+                if (width > bestWidth)
+                {
+                    best = lane.Surface;
+                    bestWidth = width;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// The surface of a junction's plate where roads of different surfaces meet:
+        /// the best-made of them (asphalt, then concrete, setts, gravel, dirt), as
+        /// the bigger road is paved through the junction. Track arms do not count.
+        /// </summary>
+        public static Surface JunctionSurface(List<JunctionArm> arms)
+        {
+            Surface best = Surface.Asphalt;
+            int bestRank = int.MaxValue;
+            foreach (JunctionArm arm in arms)
+            {
+                int rank = PavedRank(arm.Surface);
+                if (!arm.Track && rank < bestRank)
+                {
+                    best = arm.Surface;
+                    bestRank = rank;
+                }
+            }
+
+            return best;
+        }
+
+        static int PavedRank(Surface surface) => SurfaceSubMesh(surface) switch
+        {
+            AsphaltSubMesh => 0,
+            ConcreteSubMesh => 1,
+            SettsSubMesh => 2,
+            GravelSubMesh => 3,
+            DirtSubMesh => 4,
+            _ => 5,
+        };
+
         /// <summary>Strips that sit on a kerb above the carriageway.</summary>
         static bool IsRaised(LaneType type) =>
             type == LaneType.Sidewalk || type == LaneType.Planting || type == LaneType.Median || type == LaneType.Buffer;
@@ -323,6 +413,9 @@ namespace OpenSkylines.Presentation.Roads
 
             /// <summary>A railway or tram track of its own: where only such arms meet, the junction is ballast, not asphalt.</summary>
             public bool Track;
+
+            /// <summary>What the arm's carriageway is laid in (<see cref="CarriagewaySurface"/>); the plate takes the best-made of them.</summary>
+            public Surface Surface;
         }
 
         /// <summary>
@@ -401,9 +494,10 @@ namespace OpenSkylines.Presentation.Roads
             }
 
             bool allTrack = arms.Count > 0 && arms.TrueForAll(a => a.Track);
+            int plate = allTrack ? BallastSubMesh : SurfaceSubMesh(JunctionSurface(arms));
             for (int i = 0; i < ring.Count; i++)
             {
-                AddTriangleUp(allTrack ? BallastSubMesh : AsphaltSubMesh,
+                AddTriangleUp(plate,
                     centre + Up(AsphaltY), ring[i] + Up(AsphaltY), ring[(i + 1) % ring.Count] + Up(AsphaltY));
             }
 

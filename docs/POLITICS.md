@@ -14,7 +14,7 @@ the rules each country sets (elections, seats, what needs a vote) are in
 | `Core/Politics/Stubs.cs` | Stand-ins until those systems plug in, and `SimpleRules` for tests |
 | `Scripting/RulesetPolitics.cs` | `IPoliticalRules` over the ruleset in force |
 | `Scripting/PoliticsSystem.cs` | Starts politics on the first tick, steps it each calendar day, posts its news, carries out what it enacts |
-| `Commands/PoliticsCommands.cs` | Player actions, and `PoliticalGate` for decisions that need a vote |
+| `Commands/PoliticsCommands.cs` | Player actions, and `PoliticalGate` for decisions that need a vote (taxes, fees, loans, transit lines) |
 | `UI/Politics/PoliticsHud.cs` | The politics panel (toolbar button, key P) |
 | `Tests/EditMode/PoliticsModelTests.cs` | Model tests; run in Unity and with `dotnet test DotNet/OpenSkylines.Pure.sln` |
 | `Core/Politics/Governance` | The government hierarchy: offices, who appoints whom, what each office may do. See [GOVERNANCE.md](GOVERNANCE.md) |
@@ -146,16 +146,64 @@ Player tax changes (`SetTaxRateCommand`) already go through politics: with
 the default rules the assembly votes on them, and the approved copy applies
 when the vote passes. Scripts set taxes directly (they are the rules).
 
+Other player decisions go through the same gate (`PoliticalGate`), each
+under the ruleset's `approvals` for its kind; `PlayerRequests` builds the
+proposals:
+
+| Command | Kind | Default | Portugal | France |
+| --- | --- | --- | --- | --- |
+| `SetTaxRateCommand` | `tax_rate` | assembly | assembleia | conseil municipal |
+| `SetFeeCommand` | `fees` | mayor | assembleia | conseil municipal |
+| `TakeLoanCommand` | `loan` (by the amount borrowed) | mayor up to 1 000 000, then the assembly | assembleia | conseil municipal |
+| `AddBusLineCommand` (bus, tram and train lines) | `transit_line` | mayor | câmara | maire |
+| `AppointCommand`, `DismissCommand` (offices that need a vote, [GOVERNANCE.md](GOVERNANCE.md)) | `office_appointment`, `office_dismissal` | mayor | mayor | conseil municipal |
+
+Where the mayor decides alone the command is carried out at once. Otherwise
+it becomes a proposal (the command's `Proposed` is set) and its approved
+copy (`AsApproved()`) is carried out when enacted. A loan or fee the rules
+would refuse anyway (over the debt limit, outside the fee's range) is
+refused at once instead of being proposed; a loan is checked against the
+debt limit again when it is carried out. Approved copies and commands made
+in the scenario editor never ask. In god mode a kind the state decides is
+the player's alone, as for every proposal (`PlayerActsAsState`).
+
+Every one of these commands is an `IProposalPayload`, so a proposal still
+open when the game is saved keeps its approved copy and carries it out when
+enacted after the load: a line proposed before a save opens once approved
+after it, an appointment put to the vote is made. A loan or fee proposal
+also carries its `Effect` (`loan`: the amount, and the years as the target;
+`fees`: the fee id and amount), as a tax change does, which is what is
+carried out when its payload could not be read back.
+
+Not gated yet, for want of a command: `budget` (sharing the budget out
+between departments, `finance.budget`) and `sell_land` (the game cannot
+sell municipal land yet).
+
 **Saved games.** The `politics` section (`Scripting/PoliticsSaveSection.cs`)
 writes the whole state with `PoliticsWorld.Write`: parties, seats, the
 coalition, proposals, promises, elections, the news and every household's
 opinion. A load keeps the bytes in `PoliticsSession.PendingLoad` until the
 game's first tick, when `PoliticsSystem` rebuilds politics under the loaded
-ruleset. A proposal's `Payload` is not saved: after a load, an enacted
-proposal is carried out from its `Effect` (tax rates are), so a system that
-puts its own command in `Payload` should also give an `Effect` or watch
-`Enacted` for the proposal's id. Change the layout? Bump
-`PoliticsWorld.SaveVersion` (the section's version) and read the old one.
+ruleset.
+
+A proposal's `Payload` is saved, while the proposal is open, when it is an
+`IProposalPayload` (`Core/Politics/ProposalPayloads.cs`): a stable
+`PayloadId` ("transport.line") and `WritePayload(BinaryWriter)`. It is read
+back by the static method marked `[ProposalPayloadReader("transport.line")]`
+(`object Read(BinaryReader)`, found in any assembly, so C# mods can add
+theirs) or one registered with `ProposalPayloads.Register`. The player's
+commands are: `rules.tax_rate`, `economy.loan`, `economy.fee`,
+`transport.line`, `governance.appoint`, `governance.dismiss`,
+`governance.resign` and `governance.delegate`. Any other payload is not
+saved, and one whose reader is gone (a mod was removed) loads as null with a
+warning (`PoliticsWorld.LoadWarnings`, posted to the timeline). When enacted,
+`PoliticsSystem` carries out the payload if there is one, and only
+otherwise the `Effect` (tax rates, loans, fees), never both. So a system
+whose payload is not an `IProposalPayload` should also give an `Effect` or
+watch `Enacted` for the proposal's id. Change the layout? Bump
+`PoliticsWorld.SaveVersion` (the section's version) and read the old one:
+version 1 had no payloads (they are written last; the section upgrades
+version 1 bytes by adding an empty list).
 
 Who may act is decided by the government hierarchy
 ([GOVERNANCE.md](GOVERNANCE.md)): the player's office follows who wins the

@@ -127,6 +127,21 @@ pictograms with numbers, names in tooltips, education and skill bars, the age
 pyramid and the last two years. The `people` console command prints the same
 figures and one household (see [COMMANDS.md](COMMANDS.md)).
 
+## Saved games
+
+The `people.households` section (`Simulation/People/HouseholdSaveSection.cs`)
+saves every household and its people with their ids unchanged (the economy
+and politics refer to households by `Household.Id`), and everything still
+pending: today's schedule (`ScheduledTrip`) and the cursor through it, the
+`TripRequest` and `TripOutcome` buffers, the job leavers the economy has not
+taken yet, and which stand-in homes and jobs are taken. Settings, the id
+counter and the statistics and history come back too. Households are owned by
+the section: `HouseholdOps.Spawn` gives each a persistent id, so other
+sections can refer to them with `WriteEntity`. A household that left the city
+after planning its day is saved as no household on its trips, which are then
+dropped when due, as they would have been. Homes are the housing market's
+numbers while the stand-in provides them. See [SAVES.md](SAVES.md).
+
 ## Code
 
 | Where | What |
@@ -137,7 +152,7 @@ figures and one household (see [COMMANDS.md](COMMANDS.md)).
 | `Core/People/Trips.cs` | `TripRequest`, `TripOutcome`, `TripExchange`, `DayPlanner` |
 | `Core/People/Markets.cs` | Housing, job and city-life interfaces and stand-ins |
 | `Core/People/PopulationStats.cs` | Statistics components |
-| `Simulation/People/` | The systems, `HouseholdOps`, `HouseholdDirectory` |
+| `Simulation/People/` | The systems, `HouseholdOps`, `HouseholdDirectory`, `HouseholdSaveSection` |
 | `Commands/PeopleCommands.cs` | `AddStubHomesAndJobsCommand`, `SettleHouseholdsCommand` |
 | `UI/Hud/PeoplePanel.cs`, `UI/Console/PeopleConsole.cs` | Panel and console command |
 

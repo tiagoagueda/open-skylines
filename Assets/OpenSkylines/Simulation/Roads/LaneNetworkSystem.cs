@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Setup;
 using Unity.Collections;
 using Unity.Entities;
@@ -28,7 +29,8 @@ namespace OpenSkylines.Simulation.Roads
     /// <summary>
     /// Rebuilds the lane network after road edits, at the start of the tick
     /// right after commands are applied, so every system in the tick sees lanes
-    /// that match the roads. Deterministic: entities are visited in index order.
+    /// that match the roads. Deterministic: entities are visited in persistent
+    /// id order, so a loaded game numbers its lanes as the saved one did.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
     [UpdateAfter(typeof(SimTickBeginGroup))]
@@ -90,7 +92,33 @@ namespace OpenSkylines.Simulation.Roads
             return singleton;
         }
 
-        /// <summary>Reads the road graph into the builder's input, in entity index order.</summary>
+        /// <summary>
+        /// The key a road segment's lanes are keyed by (<see cref="LaneNetworkBuilder.LaneKey"/>):
+        /// its persistent id, the same after a save and load, so lanes, kerbs and chargers keep
+        /// their keys and saved traffic finds its lanes again. A segment without one (made by
+        /// hand in a test) is keyed by its entity, in the top half of the range.
+        /// </summary>
+        public static ulong SegmentKey(EntityManager em, Entity segment)
+        {
+            ulong id = em.HasComponent<PersistentId>(segment) ? em.GetComponentData<PersistentId>(segment).Value : 0;
+            return id != 0 ? id : (1UL << 63) | ((ulong)(uint)segment.Index << 32) | (uint)segment.Version;
+        }
+
+        /// <summary>Roads in the order they were made (persistent id), which a loaded game keeps; entities without an id after, by index.</summary>
+        static Entity[] InSavedOrder(EntityManager em, Entity[] entities)
+        {
+            var keys = new ulong[entities.Length];
+            for (int i = 0; i < entities.Length; i++)
+            {
+                ulong id = em.HasComponent<PersistentId>(entities[i]) ? em.GetComponentData<PersistentId>(entities[i]).Value : 0;
+                keys[i] = id != 0 ? id : (1UL << 63) | (uint)entities[i].Index;
+            }
+
+            System.Array.Sort(keys, entities);
+            return entities;
+        }
+
+        /// <summary>Reads the road graph into the builder's input, in the order the roads were made.</summary>
         public static NetworkInput ReadInput(EntityManager em, out Entity[] segmentEntities, out Entity[] nodeEntities)
         {
             var input = new NetworkInput
@@ -102,8 +130,7 @@ namespace OpenSkylines.Simulation.Roads
 
             using EntityQuery nodeQuery = em.CreateEntityQuery(typeof(RoadNode));
             using NativeArray<Entity> nodes = nodeQuery.ToEntityArray(Allocator.Temp);
-            nodeEntities = nodes.ToArray();
-            System.Array.Sort(nodeEntities, (a, b) => a.Index.CompareTo(b.Index));
+            nodeEntities = InSavedOrder(em, nodes.ToArray());
             var nodeIndex = new Dictionary<Entity, int>(nodeEntities.Length);
             foreach (Entity node in nodeEntities)
             {
@@ -131,14 +158,13 @@ namespace OpenSkylines.Simulation.Roads
 
             using EntityQuery segmentQuery = em.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<Entity> segments = segmentQuery.ToEntityArray(Allocator.Temp);
-            segmentEntities = segments.ToArray();
-            System.Array.Sort(segmentEntities, (a, b) => a.Index.CompareTo(b.Index));
+            segmentEntities = InSavedOrder(em, segments.ToArray());
             foreach (Entity segment in segmentEntities)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
                 input.Segments.Add(new NetworkInput.Segment
                 {
-                    Key = ((ulong)(uint)segment.Index << 32) | (uint)segment.Version,
+                    Key = SegmentKey(em, segment),
                     Start = nodeIndex[data.Start],
                     End = nodeIndex[data.End],
                     Curve = data.Curve,

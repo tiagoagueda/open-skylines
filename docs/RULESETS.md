@@ -322,6 +322,7 @@ road_costs = {
   trolleybus_wire = 400,               -- per metre and direction
   chargers = { ac7 = 3000, ac22 = 6000, dc50 = 35000, dc150 = 90000 },   -- per charge point
   upkeep = { trees = 0.04, utilities = 0.01, track = 0.03, wires = 0.03, chargers = 0.08 },   -- of the price, a year
+  bulk_supply = { electricity = 0.10, water = 0.60, gas = 0.04 },   -- bought through outside connections: a kWh, a m³, a kWh
   demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
   rework = 0.15,                       -- rebuilding with new lanes re-lays this share of the paving
 },

@@ -4,6 +4,7 @@ using NUnit.Framework;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Rules;
@@ -81,6 +82,105 @@ namespace OpenSkylines.Tests
             // Once enacted, the approved copy applies without asking again.
             ((SetTaxRateCommand)p.Payload).Apply(em, 2);
             Assert.That(RulesStateAccess.TaxRateBp(em, "property_residential", 40), Is.EqualTo(60));
+        }
+
+        [Test]
+        public void APlayersLoanAndFeeWaitForTheAssemblyWhereTheRulesetSaysSo()
+        {
+            using var world = new World("Politics test world");
+            EntityManager em = world.EntityManager;
+            Entity clock = em.CreateEntity(typeof(SimClock));
+            em.SetComponentData(clock, SimClock.Create(42, Start));
+            EconomySession.Prepare(new GoodsCatalog(), new FixedFiscalRules());
+            try
+            {
+                MunicipalBudget budget = EconomySession.Start(42, Start, false).Budget;
+                budget.MinimumDebtLimitCents = 2_000_000_00;
+                long feeBefore = budget.FeeCents("waste");
+
+                var rules = new SimpleRules();
+                rules.Approvals[Decisions.Loan] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+                rules.Approvals[Decisions.Fees] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+                PoliticsWorld w = new PoliticsWorld(rules, Voters(400), 42, Start);
+                w.StepDay(Start);
+                PoliticsSession.Use(w);
+
+                var loan = new TakeLoanCommand(1_000_000_00, 10, approved: false);
+                loan.Apply(em, 1);
+                Assert.That(loan.Proposed, Is.True);
+                Assert.That(loan.Error, Is.Null);
+                Assert.That(budget.DebtCents, Is.EqualTo(0), "not before the vote");
+
+                var fee = new SetFeeCommand("waste", feeBefore + 2_00, approved: false);
+                fee.Apply(em, 2);
+                Assert.That(fee.Proposed, Is.True);
+                Assert.That(budget.FeeCents("waste"), Is.EqualTo(feeBefore), "not before the vote");
+
+                // What the rules would refuse anyway is refused at once, with no proposal.
+                var overLimit = new TakeLoanCommand(3_000_000_00, 10, approved: false);
+                overLimit.Apply(em, 3);
+                Assert.That(overLimit.Proposed, Is.False);
+                Assert.That(overLimit.Error, Is.Not.Null);
+                var outOfRange = new SetFeeCommand("waste", 1_000_000_00, approved: false);
+                outOfRange.Apply(em, 3);
+                Assert.That(outOfRange.Proposed, Is.False);
+                Assert.That(outOfRange.Error, Is.Not.Null);
+
+                Proposal borrow = w.Proposals.Single(p => p.Kind == Decisions.Loan);
+                Proposal charge = w.Proposals.Single(p => p.Kind == Decisions.Fees);
+                Assert.That(borrow.Stage, Is.EqualTo(ProposalStage.AwaitingVote));
+                Assert.That(borrow.CostCents, Is.EqualTo(1_000_000_00));
+                Assert.That(charge.Stage, Is.EqualTo(ProposalStage.AwaitingVote));
+
+                // Once enacted, the approved copies apply without asking again.
+                ((TakeLoanCommand)borrow.Payload).Apply(em, 4);
+                Assert.That(budget.DebtCents, Is.EqualTo(1_000_000_00));
+                ((SetFeeCommand)charge.Payload).Apply(em, 5);
+                Assert.That(budget.FeeCents("waste"), Is.EqualTo(feeBefore + 2_00));
+
+                // Where the mayor decides alone (the default ruleset's small loans, fees), it is done at once.
+                rules.Approvals.Remove(Decisions.Loan);
+                var small = new TakeLoanCommand(100_000_00, 5, approved: false);
+                small.Apply(em, 6);
+                Assert.That(small.Proposed, Is.False);
+                Assert.That(budget.DebtCents, Is.EqualTo(1_100_000_00));
+            }
+            finally
+            {
+                EconomySession.Reset();
+                EconomySession.Prepare(null, null);
+            }
+        }
+
+        [Test]
+        public void APlayersTransitLineWaitsForTheCamaraButNotInTheScenarioEditor()
+        {
+            using var world = new World("Politics test world");
+            EntityManager em = world.EntityManager;
+            Entity clock = em.CreateEntity(typeof(SimClock));
+            em.SetComponentData(clock, SimClock.Create(42, Start));
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.TransitLine] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+            PoliticsWorld w = new PoliticsWorld(rules, Voters(400), 42, Start);
+            w.StepDay(Start);
+            PoliticsSession.Use(w);
+            var stops = new[] { new Unity.Mathematics.float3(100, 0, 0), new Unity.Mathematics.float3(200, 0, 0) };
+
+            var line = new AddBusLineCommand(Unity.Mathematics.float3.zero, stops, 2, 5f, editor: false);
+            line.Apply(em, 1);
+            Assert.That(line.Proposed, Is.True);
+            Assert.That(line.Line, Is.EqualTo(Entity.Null));
+            Proposal p = w.Proposals.Single();
+            Assert.That(p.Kind, Is.EqualTo(Decisions.TransitLine));
+            Assert.That(p.Stage, Is.EqualTo(ProposalStage.AwaitingVote));
+            Assert.That(p.Payload, Is.InstanceOf<AddBusLineCommand>());
+            Assert.That(((AddBusLineCommand)p.Payload).Approved, Is.True);
+
+            // The scenario editor builds without asking (here it then finds no depot).
+            var edited = new AddBusLineCommand(Unity.Mathematics.float3.zero, stops, 2, 5f, editor: true);
+            edited.Apply(em, 2);
+            Assert.That(edited.Proposed, Is.False);
+            Assert.That(w.Proposals.Count, Is.EqualTo(1));
         }
 
         [Test]

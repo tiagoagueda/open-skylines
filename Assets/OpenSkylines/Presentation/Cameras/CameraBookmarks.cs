@@ -12,9 +12,11 @@ namespace OpenSkylines.Presentation.Cameras
 {
     /// <summary>
     /// Nine saved camera views per map. Ctrl+1..9 saves the current view, Alt+1..9
-    /// flies back to it. They belong to this computer and are kept per map in
-    /// <c>&lt;persistent data&gt;/Bookmarks/&lt;map&gt;.json</c>; <see cref="ToJson"/> and
-    /// <see cref="LoadJson"/> let a saved game carry them instead.
+    /// flies back to it. A saved game carries its own
+    /// (<see cref="CameraBookmarksSaveSection"/>). Each map also keeps the last
+    /// ones used on it, on this computer, in
+    /// <c>&lt;persistent data&gt;/Bookmarks/&lt;map&gt;.json</c>: a new game starts
+    /// with those, and so does a save made before saves carried bookmarks.
     /// </summary>
     public sealed class CameraBookmarks : MonoBehaviour
     {
@@ -36,6 +38,10 @@ namespace OpenSkylines.Presentation.Cameras
 
         static Slot[] s_Slots = NewSlots();
         static string s_MapKey;
+
+        // The map a saved game's bookmarks were loaded for, until the city
+        // opens: it keeps them instead of reading the map's file.
+        static string s_SavedForMap;
 
         /// <summary>Raised when a bookmark is saved, cleared or loaded.</summary>
         public static event Action Changed;
@@ -86,7 +92,7 @@ namespace OpenSkylines.Presentation.Cameras
             }
         }
 
-        /// <summary>All bookmarks as JSON, for a saved game.</summary>
+        /// <summary>All bookmarks as JSON, as the map's file keeps them.</summary>
         public static string ToJson() => JsonUtility.ToJson(new File { Slots = s_Slots });
 
         /// <summary>Replaces the bookmarks with ones from <see cref="ToJson"/>; an empty or broken text clears them.</summary>
@@ -107,6 +113,32 @@ namespace OpenSkylines.Presentation.Cameras
             catch (ArgumentException)
             {
                 // A damaged file loses its bookmarks, not the game.
+            }
+
+            Changed?.Invoke();
+        }
+
+        /// <summary>
+        /// Replaces the bookmarks with a saved game's: <paramref name="views"/>
+        /// and <paramref name="names"/> by slot (index 0 is slot 1), null for an
+        /// empty slot. The city that opens next keeps them instead of reading
+        /// the map's file. Null arrays (a save without bookmarks) clear them and
+        /// let the city read the map's file as before.
+        /// </summary>
+        public static void LoadSaved(CameraView?[] views, string[] names)
+        {
+            s_Slots = NewSlots();
+            s_SavedForMap = views == null ? null : MapKey() ?? string.Empty;
+            for (int i = 0; views != null && i < Count && i < views.Length; i++)
+            {
+                if (views[i] is CameraView view)
+                {
+                    s_Slots[i] = new Slot
+                    {
+                        Set = true, Name = names != null && i < names.Length ? names[i] : null,
+                        X = view.Focus.x, Y = view.Focus.y, Z = view.Focus.z, Yaw = view.Yaw, Distance = view.Distance, Tilt = view.Tilt,
+                    };
+                }
             }
 
             Changed?.Invoke();
@@ -194,7 +226,18 @@ namespace OpenSkylines.Presentation.Cameras
         void Start()
         {
             m_Camera = FindAnyObjectByType<RtsCameraController>();
-            LoadForMap();
+            if (s_SavedForMap != null && s_SavedForMap == (MapKey() ?? string.Empty))
+            {
+                // A saved game was just loaded: keep its bookmarks, and write
+                // them to the map's file when they change.
+                s_MapKey = MapKey();
+            }
+            else
+            {
+                LoadForMap();
+            }
+
+            s_SavedForMap = null;
             MapSession.Opened += OnMapOpened;
         }
 
@@ -249,6 +292,7 @@ namespace OpenSkylines.Presentation.Cameras
         {
             s_Slots = NewSlots();
             s_MapKey = null;
+            s_SavedForMap = null;
             Changed = null;
             Used = null;
         }

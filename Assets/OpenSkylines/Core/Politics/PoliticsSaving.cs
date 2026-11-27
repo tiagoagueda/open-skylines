@@ -11,14 +11,25 @@ namespace OpenSkylines.Core.Politics
     // key), so the same politics always saves to the same bytes. What is
     // derived (the households' lives, read again each day) is not saved.
     //
-    // Not saved: a proposal's Payload (an object only its requester knows).
-    // After a load, an enacted proposal is carried out from its Effect, or
-    // by the requester watching PoliticsWorld.Enacted for its proposal id.
+    // A proposal's Payload is saved while the proposal is open when it is an
+    // IProposalPayload (the player's commands are): its id and bytes, read
+    // back by the reader registered for the id (ProposalPayloads). Any other
+    // payload, or one whose reader is gone (a mod removed), loads as null and
+    // the proposal is carried out from its Effect, or by the requester
+    // watching PoliticsWorld.Enacted for its proposal id.
+    //
+    // Versions: 1 had no payloads; 2 adds them at the very end, so version 1
+    // bytes are version 2 bytes with an empty payload list.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 1;
+        public const int SaveVersion = 2;
+
+        readonly List<string> m_LoadWarnings = new List<string>();
+
+        /// <summary>What could not be restored when this politics was read from a save (payloads nothing knows any more), in English.</summary>
+        public IReadOnlyList<string> LoadWarnings => m_LoadWarnings;
 
         PoliticsWorld(IPoliticalRules rules, PoliticsServices services, uint seed, int startYear)
         {
@@ -85,11 +96,21 @@ namespace OpenSkylines.Core.Politics
 
             News.Write(o);
             Electorate.Write(o);
+            WritePayloads(o);
         }
 
-        /// <summary>Rebuilds politics written by <see cref="Write"/>, under the rules and services of the loaded game.</summary>
-        public static PoliticsWorld Read(BinaryReader i, IPoliticalRules rules, PoliticsServices services)
+        /// <summary>
+        /// Rebuilds politics written by <see cref="Write"/>, under the rules and
+        /// services of the loaded game. <paramref name="version"/> is the
+        /// layout the bytes were written with (<see cref="SaveVersion"/> or older).
+        /// </summary>
+        public static PoliticsWorld Read(BinaryReader i, IPoliticalRules rules, PoliticsServices services, int version = SaveVersion)
         {
+            if (version < 1 || version > SaveVersion)
+            {
+                throw new InvalidDataException($"politics save version {version} is not one this game reads (1 to {SaveVersion})");
+            }
+
             uint seed = i.ReadUInt32();
             int startYear = i.ReadInt32();
             var w = new PoliticsWorld(rules, services, seed, startYear);
@@ -141,7 +162,47 @@ namespace OpenSkylines.Core.Politics
 
             w.News.Read(i);
             w.Electorate.Read(i);
+            if (version >= 2)
+            {
+                w.ReadPayloads(i);
+            }
+
             return w;
+        }
+
+        /// <summary>The payloads of open proposals that can be saved, by proposal id, in proposal order.</summary>
+        void WritePayloads(BinaryWriter o)
+        {
+            List<Proposal> kept = m_Proposals.Where(p => p.IsOpen && p.Payload is IProposalPayload).ToList();
+            o.Write(kept.Count);
+            foreach (Proposal p in kept)
+            {
+                o.Write(p.Id);
+                ProposalPayloads.Write(o, (IProposalPayload)p.Payload);
+            }
+        }
+
+        void ReadPayloads(BinaryReader i)
+        {
+            int count = i.ReadInt32();
+            for (int k = 0; k < count; k++)
+            {
+                int id = i.ReadInt32();
+                object payload = ProposalPayloads.Read(i, out string warning);
+                if (warning != null)
+                {
+                    m_LoadWarnings.Add(warning);
+#if UNITY_5_3_OR_NEWER
+                    UnityEngine.Debug.LogWarning("OpenSkylines: " + warning);
+#endif
+                }
+
+                Proposal p = m_Proposals.FirstOrDefault(x => x.Id == id);
+                if (p != null)
+                {
+                    p.Payload = payload;
+                }
+            }
         }
 
         // ---------- pieces ----------

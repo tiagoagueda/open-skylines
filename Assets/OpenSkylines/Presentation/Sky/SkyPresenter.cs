@@ -4,7 +4,9 @@ using System.Globalization;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Sky;
+using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Presentation.Debugging;
 using Unity.Entities;
 using UnityEngine;
@@ -22,6 +24,11 @@ namespace OpenSkylines.Presentation.Sky
     /// One directional light does both jobs: it follows the sun by day and
     /// fades over to the moon at night, so every shader that reads the main
     /// light keeps working. Reads the simulation, never writes it.
+    ///
+    /// Photo mode's time of day, day of the year and weather are registered
+    /// here: while photo mode is open the sky shows that moment and weather
+    /// instead of the city's, and goes back when it closes. Only the view
+    /// changes; the clock and the simulated weather carry on untouched.
     /// </summary>
     public sealed class SkyPresenter : MonoBehaviour
     {
@@ -59,6 +66,24 @@ namespace OpenSkylines.Presentation.Sky
         float m_NextFlash;
         readonly System.Random m_FlashRandom = new System.Random(1);
 
+        // Photo mode's preview: the calendar moment and weather shown instead of the city's while it is open.
+        static readonly WeatherOverride[] PhotoWeathers =
+        {
+            WeatherOverride.None, WeatherOverride.Clear, WeatherOverride.Cloudy,
+            WeatherOverride.Rain, WeatherOverride.Snow, WeatherOverride.Fog,
+        };
+
+        // Month names as the top bar has them translated (context "month").
+        static readonly string[] MonthNames =
+        {
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December",
+        };
+
+        bool m_Preview;
+        long m_PreviewMs;
+        int m_PreviewWeather;
+
         void Awake()
         {
             m_Light = FindSun();
@@ -78,10 +103,12 @@ namespace OpenSkylines.Presentation.Sky
         void Start()
         {
             StartCoroutine(ApplyDeveloperSwitches());
+            RegisterPhotoControls();
         }
 
         void OnDestroy()
         {
+            UnregisterPhotoControls();
             Shader.SetGlobalFloat(SkyActiveId, 0f);
             if (m_Skybox != null)
             {
@@ -137,9 +164,15 @@ namespace OpenSkylines.Presentation.Sky
                 return;
             }
 
-            SkyNow sky = SkySession.SkyAt(clock.CalendarMs);
+            // Photo mode may show another moment and weather; the simulation keeps its own.
+            long calendarMs = m_Preview ? m_PreviewMs : clock.CalendarMs;
+            SkyNow sky = SkySession.SkyAt(calendarMs);
             Sky = sky;
             WeatherState weather = WeatherReport.HasWeather ? WeatherReport.Current : new WeatherState { Visibility = 30000f, Temperature = 15f };
+            if (m_Preview)
+            {
+                weather = WeatherModel.Preview(weather, PhotoWeathers[m_PreviewWeather]);
+            }
 
             float ease = 1f - Mathf.Exp(-Time.unscaledDeltaTime / 1.5f);
             if (m_Cloud < 0f)
@@ -172,10 +205,102 @@ namespace OpenSkylines.Presentation.Sky
             Shader.SetGlobalFloat(SnowLineId, weather.SnowLine(stationHeight) + 300f);
             Shader.SetGlobalFloat(SnowCoverId, m_Snow);
             Shader.SetGlobalFloat(WetnessId, m_Wet);
-            Shader.SetGlobalVector(GrassTintId, GrassTint(SkySession.Climate, clock.CalendarMs));
+            Shader.SetGlobalVector(GrassTintId, GrassTint(SkySession.Climate, calendarMs));
             Shader.SetGlobalFloat(StreetLightsId, StreetLights);
             Shader.SetGlobalFloat(DarknessId, 1f - daylight * cloudDim);
-            Shader.SetGlobalFloat(HourOfDayId, (float)(clock.MsOfDay / (double)GameCalendar.MsPerHour));
+            long msOfDay = calendarMs - GameCalendar.DayNumber(calendarMs) * GameCalendar.MsPerDay;
+            Shader.SetGlobalFloat(HourOfDayId, (float)(msOfDay / (double)GameCalendar.MsPerHour));
+        }
+
+        // ---------- Photo mode ----------
+
+        void RegisterPhotoControls()
+        {
+            PhotoModeControls.Opened += BeginPreview;
+            PhotoModeControls.Closed += EndPreview;
+            PhotoModeControls.Register(new PhotoSlider
+            {
+                Id = "time", Name = "Time of day", Icon = "clock", Min = 0f, Max = 24f, Order = 100,
+                Get = () => PreviewHour, Set = SetPreviewHour, Format = FormatHour,
+            });
+            PhotoModeControls.Register(new PhotoSlider
+            {
+                Id = "date", Name = "Day of the year: the sun's path and the season", Icon = "calendar", Min = 0f, Max = 365f, Order = 101,
+                Get = () => PreviewDayOfYear, Set = SetPreviewDayOfYear, Format = FormatDayOfYear,
+            });
+            PhotoModeControls.Register(new PhotoChoice
+            {
+                Id = "weather", Name = "Weather", Icon = "cloud-sun", Order = 100,
+                Options = new[] { "As it is", "Clear", "Cloudy", "Rain", "Snow", "Fog" },
+                Get = () => m_PreviewWeather, Set = i => m_PreviewWeather = Mathf.Clamp(i, 0, PhotoWeathers.Length - 1),
+            });
+            if (PhotoModeControls.IsOpen)
+            {
+                BeginPreview();
+            }
+        }
+
+        void UnregisterPhotoControls()
+        {
+            PhotoModeControls.Opened -= BeginPreview;
+            PhotoModeControls.Closed -= EndPreview;
+            PhotoModeControls.Unregister("time");
+            PhotoModeControls.Unregister("date");
+            PhotoModeControls.Unregister("weather");
+        }
+
+        /// <summary>Photo mode opened: start from the city's own moment and weather.</summary>
+        void BeginPreview()
+        {
+            m_PreviewMs = TryGetClock(out SimClock clock) ? clock.CalendarMs : GameCalendar.DefaultStartMs;
+            m_PreviewWeather = 0;
+            m_Preview = true;
+        }
+
+        /// <summary>Photo mode closed: back to the city's sky at once, without easing.</summary>
+        void EndPreview()
+        {
+            m_Preview = false;
+            m_PreviewWeather = 0;
+            m_Cloud = -1f;
+        }
+
+        long PreviewDayStart => GameCalendar.DayNumber(m_PreviewMs) * GameCalendar.MsPerDay;
+
+        float PreviewHour => (float)((m_PreviewMs - PreviewDayStart) / (double)GameCalendar.MsPerHour);
+
+        void SetPreviewHour(float hours)
+        {
+            // To the minute, and never 24:00, which would be the next day.
+            long minutes = Math.Min((long)Mathf.Round(hours * 60f), 24 * 60 - 1);
+            m_PreviewMs = PreviewDayStart + Math.Max(0L, minutes) * GameCalendar.MsPerMinute;
+        }
+
+        long PreviewYearStart => GameCalendar.ToMilliseconds(GameCalendar.YearOf(m_PreviewMs), 1, 1);
+
+        float PreviewDayOfYear => GameCalendar.DayNumber(m_PreviewMs) - GameCalendar.DayNumber(PreviewYearStart);
+
+        void SetPreviewDayOfYear(float day)
+        {
+            int year = GameCalendar.YearOf(m_PreviewMs);
+            int last = GameCalendar.IsLeapYear(year) ? 365 : 364;
+            long msOfDay = m_PreviewMs - PreviewDayStart;
+            m_PreviewMs = PreviewYearStart + Mathf.Clamp(Mathf.RoundToInt(day), 0, last) * GameCalendar.MsPerDay + msOfDay;
+        }
+
+        static string FormatHour(float hours)
+        {
+            int minutes = Mathf.Clamp(Mathf.RoundToInt(hours * 60f), 0, 24 * 60 - 1);
+            return $"{minutes / 60:00}:{minutes % 60:00}";
+        }
+
+        string FormatDayOfYear(float day)
+        {
+            // The slider gives the day of the year; show it as a date in the preview's year.
+            int year = GameCalendar.YearOf(m_PreviewMs);
+            int last = GameCalendar.IsLeapYear(year) ? 365 : 364;
+            CalendarDate date = GameCalendar.ToDate(GameCalendar.ToMilliseconds(year, 1, 1) + Mathf.Clamp(Mathf.RoundToInt(day), 0, last) * GameCalendar.MsPerDay);
+            return $"{date.Day} {Translations.TC("month", MonthNames[date.Month - 1])}";
         }
 
         void UpdateMainLight(SkyNow sky, float sunEl, float daylight, float cloudDim)

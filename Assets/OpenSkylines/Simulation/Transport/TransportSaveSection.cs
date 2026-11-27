@@ -6,9 +6,9 @@ using Unity.Entities;
 namespace OpenSkylines.Simulation.Transport
 {
     /// <summary>
-    /// Car parks, bus depots, bus stops and bus lines. Parked cars and buses
-    /// on the road are traffic, which is not saved yet: after loading, car
-    /// parks start empty and buses leave their depots again, without riders.
+    /// Car parks, bus depots, bus stops and bus lines. Parked cars are saved
+    /// with the traffic (<see cref="Traffic.TrafficSaveSection"/>), the lines'
+    /// vehicles, riders and queues in <see cref="TransitRunsSaveSection"/>.
     /// Version 2 adds each line's shape, bus type, operator and timetable
     /// (version 1 lines load as loops of city buses on the standard timetable);
     /// version 3 each line's own timetable, period by period.

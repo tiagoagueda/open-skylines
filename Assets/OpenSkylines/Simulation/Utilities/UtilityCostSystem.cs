@@ -11,8 +11,9 @@ namespace OpenSkylines.Simulation.Utilities
 {
     /// <summary>
     /// Books what the utility networks cost the municipality on its budget, as
-    /// two monthly costs (<see cref="UtilityCosts"/>): upkeep of its lines and
-    /// facilities, and running its works (staff, energy, fuel). Recomputed
+    /// three monthly costs (<see cref="UtilityCosts"/>): upkeep of its lines and
+    /// facilities, running its works (staff, energy, fuel), and the bulk
+    /// electricity, water and gas it buys through outside connections. Recomputed
     /// after each utility solve, since what the works draw and give out
     /// changes with demand, and whenever the economy is replaced (a new game).
     /// </summary>
@@ -22,6 +23,7 @@ namespace OpenSkylines.Simulation.Utilities
     {
         public const string UpkeepId = "utilities.upkeep";
         public const string RunningId = "utilities.running";
+        public const string BoughtId = "utilities.bought";
 
         /// <summary>The month as booked at the last recompute, for panels and the console.</summary>
         public static UtilityMonthlyCosts Last { get; private set; }
@@ -56,6 +58,7 @@ namespace OpenSkylines.Simulation.Utilities
             Last = Compute(EntityManager, m_Lines, m_Facilities);
             budget.SetRecurring(UpkeepId, Translations.Mark("Utility networks: upkeep"), Last.UpkeepCents);
             budget.SetRecurring(RunningId, Translations.Mark("Utility works: staff, energy and fuel"), Last.RunningCents);
+            budget.SetRecurring(BoughtId, Translations.Mark("Utilities bought in: electricity, water and gas"), Last.BoughtCents);
         }
 
         /// <summary>The month for what is drawn and placed now, with the facilities as they ran at the last solve.</summary>

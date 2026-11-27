@@ -8,7 +8,7 @@ using Unity.Mathematics;
 
 namespace OpenSkylines.Simulation.Transport
 {
-    /// <summary>What parking has done since the game started (not saved yet, like traffic).</summary>
+    /// <summary>What parking has done since the game started (saved with the traffic).</summary>
     public sealed class ParkingStats
     {
         /// <summary>Car trips that held a bay before they left.</summary>
@@ -122,6 +122,9 @@ namespace OpenSkylines.Simulation.Transport
         TrafficSim m_Sim;
         LaneLocator m_Locator;
 
+        /// <summary>A loaded game's parked cars by place key, until the supply is built on the loaded traffic.</summary>
+        List<(long key, int parked)> m_SavedParked;
+
         public ParkingSupply Supply { get; private set; } = new ParkingSupply();
 
         /// <summary>The traffic the supply was built for; car trips go into it.</summary>
@@ -184,7 +187,27 @@ namespace OpenSkylines.Simulation.Transport
             m_Locator = sim == null ? null : new LaneLocator(sim.Network);
             ParkingSupply old = Supply;
             Supply = Build(sim?.Network, m_Locator, carParks, rules);
-            Stats.Displaced += Supply.CarryFrom(old);
+            if (m_SavedParked != null && sim != null)
+            {
+                // A loaded game: the parked cars go back to the places they were saved in.
+                foreach ((long key, int parked) in m_SavedParked)
+                {
+                    ParkingPlace place = Supply.ByKey(key);
+                    int kept = 0;
+                    while (kept < parked && Supply.Park(place, reserved: false))
+                    {
+                        kept++;
+                    }
+
+                    Stats.Displaced += parked - kept;
+                }
+
+                m_SavedParked = null;
+            }
+            else
+            {
+                Stats.Displaced += Supply.CarryFrom(old);
+            }
 
             // Cars still driving keep their bays where the bays still are.
             var trips = new List<int>(m_Trips.Keys);
@@ -756,6 +779,262 @@ namespace OpenSkylines.Simulation.Transport
             if (m_Sim.AddTrip(TravelMode.Walk, place.WalkLane, place.WalkDistance, lane, along, departTick) >= 0)
             {
                 Stats.WalksStarted++;
+            }
+        }
+
+        // ---------------------------------------------------------------- saved games
+
+        /// <summary>
+        /// Writes the cars for a save (see <see cref="Traffic.TrafficSaveSection"/>): the electric
+        /// fleet and every battery's charge, the car trips on their way to a bay, the stays of
+        /// parked cars, the cars waiting for the recovery truck and how many cars stand in each
+        /// place, in a fixed order. Held bays are not written: the trips hold them again.
+        /// </summary>
+        internal void WriteState(System.IO.BinaryWriter w)
+        {
+            w.Write(Stats.TripsWithBay);
+            w.Write(Stats.NoBayFound);
+            w.Write(Stats.Parked);
+            w.Write(Stats.BayLost);
+            w.Write(Stats.Left);
+            w.Write(Stats.Displaced);
+            w.Write(Stats.WalksStarted);
+            w.Write(Stats.FeesCents);
+            w.Write(m_Sequence);
+
+            IReadOnlyList<(long capacityWh, int whPerKm)> models = Fleet.Models;
+            w.Write(models.Count);
+            foreach ((long capacityWh, int whPerKm) m in models)
+            {
+                w.Write(m.capacityWh);
+                w.Write(m.whPerKm);
+            }
+
+            EvStats ev = Fleet.Stats;
+            w.Write(ev.Trips);
+            w.Write(ev.DestinationCharges);
+            w.Write(ev.ChargingStops);
+            w.Write(ev.NoFreeCharger);
+            w.Write(ev.Stranded);
+            w.Write(ev.PublicWh);
+            w.Write(ev.HomeWh);
+            w.Write(ev.WorkWh);
+            w.Write(ev.ElsewhereWh);
+            w.Write(ev.FeesCents);
+            w.Write(Fleet.Cars.Count);
+            foreach (EvCar car in Fleet.Cars)
+            {
+                w.Write(car.CapacityWh);
+                w.Write(car.WhPerKm);
+                w.Write(car.ChargeWh);
+                w.Write(car.HomeCharger);
+                w.Write(car.WorkCharger);
+                w.Write((byte)car.State);
+                w.Write(car.IdleSince);
+                w.Write(car.Trips);
+                w.Write(car.MetresDriven);
+            }
+
+            var agents = new List<int>(m_Trips.Keys);
+            agents.Sort();
+            w.Write(agents.Count);
+            foreach (int agent in agents)
+            {
+                CarTrip t = m_Trips[agent];
+                w.Write(agent);
+                w.Write(t.PlaceKey);
+                w.Write(t.HasBay);
+                w.Write(t.Destination.x);
+                w.Write(t.Destination.y);
+                w.Write(t.StayTicks);
+                w.Write(t.Car?.Id ?? -1);
+                w.Write(t.EnRoute);
+                w.Write(t.FinalTo.x);
+                w.Write(t.FinalTo.y);
+                w.Write(t.Strands);
+            }
+
+            w.Write(m_Stays.Count);
+            foreach ((ulong tick, long seq, long key, ulong stay) s in m_Stays)
+            {
+                w.Write(s.tick);
+                w.Write(s.seq);
+                w.Write(s.key);
+                w.Write(s.stay);
+            }
+
+            var seqs = new List<long>(m_EvStays.Keys);
+            seqs.Sort();
+            w.Write(seqs.Count);
+            foreach (long seq in seqs)
+            {
+                EvStay s = m_EvStays[seq];
+                w.Write(seq);
+                w.Write(s.Car.Id);
+                w.Write(s.Charging);
+                w.Write((int)s.Kind);
+                w.Write(s.LaneKey);
+                w.Write(s.Watts);
+                w.Write(s.EnRoute);
+                w.Write(s.At.x);
+                w.Write(s.At.y);
+                w.Write(s.FinalTo.x);
+                w.Write(s.FinalTo.y);
+                w.Write(s.FinalStay);
+                w.Write(s.RemainingTicks);
+            }
+
+            w.Write(m_Recoveries.Count);
+            foreach ((ulong tick, long seq, int car) rec in m_Recoveries)
+            {
+                w.Write(rec.tick);
+                w.Write(rec.seq);
+                w.Write(rec.car);
+            }
+
+            var parked = m_SavedParked;
+            if (parked == null)
+            {
+                parked = new List<(long key, int parked)>();
+                foreach (ParkingPlace p in Supply.Places)
+                {
+                    if (p.Parked > 0) parked.Add((p.Key, p.Parked));
+                }
+
+                parked.Sort((a, b) => a.key.CompareTo(b.key));
+            }
+
+            w.Write(parked.Count);
+            foreach ((long key, int count) in parked)
+            {
+                w.Write(key);
+                w.Write(count);
+            }
+        }
+
+        /// <summary>
+        /// Reads what <see cref="WriteState"/> wrote. The cars go back into their places when the
+        /// supply is next built (<see cref="Rebuild"/>, on the loaded traffic); trips whose car
+        /// the traffic no longer has end there, as after a road edit.
+        /// </summary>
+        internal void ReadState(System.IO.BinaryReader r)
+        {
+            m_Trips.Clear();
+            m_Stays.Clear();
+            m_Ended.Clear();
+            m_EvStays.Clear();
+            m_Recoveries.Clear();
+
+            Stats.TripsWithBay = r.ReadInt32();
+            Stats.NoBayFound = r.ReadInt32();
+            Stats.Parked = r.ReadInt32();
+            Stats.BayLost = r.ReadInt32();
+            Stats.Left = r.ReadInt32();
+            Stats.Displaced = r.ReadInt32();
+            Stats.WalksStarted = r.ReadInt32();
+            Stats.FeesCents = r.ReadInt64();
+            m_Sequence = r.ReadInt64();
+
+            Fleet = new EvFleet();
+            int modelCount = r.ReadInt32();
+            var models = new List<(long, int)>();
+            for (int i = 0; i < modelCount; i++)
+            {
+                long capacity = r.ReadInt64();
+                models.Add((capacity, r.ReadInt32()));
+            }
+
+            Fleet.SetModels(models);
+            EvStats ev = Fleet.Stats;
+            ev.Trips = r.ReadInt32();
+            ev.DestinationCharges = r.ReadInt32();
+            ev.ChargingStops = r.ReadInt32();
+            ev.NoFreeCharger = r.ReadInt32();
+            ev.Stranded = r.ReadInt32();
+            ev.PublicWh = r.ReadInt64();
+            ev.HomeWh = r.ReadInt64();
+            ev.WorkWh = r.ReadInt64();
+            ev.ElsewhereWh = r.ReadInt64();
+            ev.FeesCents = r.ReadInt64();
+            int cars = r.ReadInt32();
+            TransportRules defaults = TransportRules.Default();
+            for (int i = 0; i < cars; i++)
+            {
+                // A car of the fleet (its id is its place), with the saved battery and state.
+                EvCar car = Fleet.Add(defaults);
+                car.CapacityWh = r.ReadInt64();
+                car.WhPerKm = r.ReadInt32();
+                car.ChargeWh = r.ReadInt64();
+                car.HomeCharger = r.ReadBoolean();
+                car.WorkCharger = r.ReadBoolean();
+                car.State = (EvState)r.ReadByte();
+                car.IdleSince = r.ReadUInt64();
+                car.Trips = r.ReadInt32();
+                car.MetresDriven = r.ReadInt64();
+            }
+
+            int trips = r.ReadInt32();
+            for (int i = 0; i < trips; i++)
+            {
+                int agent = r.ReadInt32();
+                var t = new CarTrip { PlaceKey = r.ReadInt64(), HasBay = r.ReadBoolean() };
+                float x = r.ReadSingle();
+                t.Destination = new float2(x, r.ReadSingle());
+                t.StayTicks = r.ReadUInt64();
+                t.Car = Fleet[r.ReadInt32()];
+                t.EnRoute = r.ReadBoolean();
+                x = r.ReadSingle();
+                t.FinalTo = new float2(x, r.ReadSingle());
+                t.Strands = r.ReadBoolean();
+                m_Trips[agent] = t;
+            }
+
+            int stays = r.ReadInt32();
+            for (int i = 0; i < stays; i++)
+            {
+                m_Stays.Add((r.ReadUInt64(), r.ReadInt64(), r.ReadInt64(), r.ReadUInt64()));
+            }
+
+            // Cars on charge are plugged in again.
+            ChargingGrid.ClearLoad();
+            int evStays = r.ReadInt32();
+            for (int i = 0; i < evStays; i++)
+            {
+                long seq = r.ReadInt64();
+                var s = new EvStay
+                {
+                    Car = Fleet[r.ReadInt32()],
+                    Charging = r.ReadBoolean(),
+                    Kind = (ChargerKind)r.ReadInt32(),
+                    LaneKey = r.ReadInt64(),
+                    Watts = r.ReadInt64(),
+                    EnRoute = r.ReadBoolean(),
+                };
+                float x = r.ReadSingle();
+                s.At = new float2(x, r.ReadSingle());
+                x = r.ReadSingle();
+                s.FinalTo = new float2(x, r.ReadSingle());
+                s.FinalStay = r.ReadUInt64();
+                s.RemainingTicks = r.ReadUInt64();
+                m_EvStays[seq] = s;
+                if (s.Charging)
+                {
+                    ChargingGrid.Plug(s.LaneKey, s.Watts);
+                }
+            }
+
+            int recoveries = r.ReadInt32();
+            for (int i = 0; i < recoveries; i++)
+            {
+                m_Recoveries.Add((r.ReadUInt64(), r.ReadInt64(), r.ReadInt32()));
+            }
+
+            int places = r.ReadInt32();
+            m_SavedParked = new List<(long key, int parked)>(places);
+            for (int i = 0; i < places; i++)
+            {
+                long key = r.ReadInt64();
+                m_SavedParked.Add((key, r.ReadInt32()));
             }
         }
 

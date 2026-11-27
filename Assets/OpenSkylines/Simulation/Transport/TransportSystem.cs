@@ -78,6 +78,8 @@ namespace OpenSkylines.Simulation.Transport
             ulong tick = query.TryGetSingleton(out SimClock clock) ? clock.Tick : 0;
             TrafficSim sim = TrafficSystem.Of(World);
             m_Rules = TransportRules.Current;
+            TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
+            m_Types = TransitVehicleCatalog.Types;
             Rebuild(sim, tick, m_Rules);
             m_Sim = sim;
             m_Version = TransportEditor.Version(EntityManager);
@@ -336,6 +338,76 @@ namespace OpenSkylines.Simulation.Transport
             m_Upkeep = TransportEditor.MonthlyUpkeepCents(EntityManager);
             budget.SetRecurring(UpkeepId, Translations.Mark("Car parks, bus depots and stops"), m_Upkeep);
             budget.SetRecurring(FleetId, Translations.Mark("Buses: leasing and insurance"), FleetMonthlyCents());
+        }
+
+        /// <summary>
+        /// For saves: the lines cut off now (so a loaded game does not announce them again), and
+        /// the wires' load as last worked out and when it is next (see <see cref="KeepTraction"/>).
+        /// </summary>
+        internal void WriteState(SaveWriter w)
+        {
+            var cut = new List<int>(m_Cut);
+            cut.Sort();
+            w.Out.Write(cut.Count);
+            foreach (int line in cut)
+            {
+                w.Out.Write(line);
+            }
+
+            w.Out.Write(m_NextTractionTick);
+            var lines = new List<int>(m_LineDepot.Keys);
+            lines.Sort();
+            w.Out.Write(lines.Count);
+            foreach (int line in lines)
+            {
+                w.Out.Write(line);
+                w.WriteEntity(m_LineDepot[line]);
+            }
+
+            // In the order they were worked out, which is the order they are handed to the utilities.
+            w.Out.Write(m_Traction.Count);
+            foreach (KeyValuePair<Entity, (float3 at, long watts)> kv in m_Traction)
+            {
+                w.WriteEntity(kv.Key);
+                w.Write(kv.Value.at);
+                w.Out.Write(kv.Value.watts);
+            }
+        }
+
+        internal void ReadState(SaveReader r)
+        {
+            m_Cut.Clear();
+            int count = r.In.ReadInt32();
+            for (int i = 0; i < count; i++)
+            {
+                m_Cut.Add(r.In.ReadInt32());
+            }
+
+            // The lines were built on the loaded traffic before this was read: their cuts are old news.
+            m_NewlyCut.RemoveAll(c => m_Cut.Contains(c.line));
+            m_Restored.RemoveAll(n => m_Cut.Contains(n));
+            m_NextTractionTick = r.In.ReadUInt64();
+            m_LineDepot.Clear();
+            count = r.In.ReadInt32();
+            for (int i = 0; i < count; i++)
+            {
+                int line = r.In.ReadInt32();
+                m_LineDepot[line] = r.ReadEntity();
+            }
+
+            m_Traction.Clear();
+            var loads = new List<(Entity, float3, long)>();
+            count = r.In.ReadInt32();
+            for (int i = 0; i < count; i++)
+            {
+                Entity depot = r.ReadEntity();
+                float3 at = r.ReadFloat3();
+                long watts = r.In.ReadInt64();
+                m_Traction[depot] = (at, watts);
+                loads.Add((depot, at, watts));
+            }
+
+            TractionPower.SetLoads(loads);
         }
 
         /// <summary>The transport of a world, or null when it has none.</summary>

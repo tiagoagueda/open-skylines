@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using NUnit.Framework;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Rail;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
@@ -190,6 +191,30 @@ namespace OpenSkylines.Tests
             using NativeArray<Entity> tunnels = q.ToEntityArray(Allocator.Temp);
             Assert.That(tunnels.Length, Is.GreaterThan(0));
             Assert.That(SegmentCrossSection.Read(Em, tunnels[0]).Modules.Exists(m => m.Rating == TunnelServicePresets.HighVoltage), Is.True);
+        }
+
+        [Test]
+        public void ARailwayTunnelIsSizedForTrainsNotRoadTraffic()
+        {
+            CrossSection railway = RoadPresets.Get(RailPresets.Default);
+            RailCrossSection rail = RailSections.RailOf(railway);
+            Assert.That(rail.Kind, Is.EqualTo(RailKind.Commuter));
+
+            TunnelSection bores = UndergroundTunnels.SectionOf(railway, DigMethod.TunnelBoring, TunnelLayout.SingleBore, 2000f, DigClass.Soil);
+            TunnelSection expected = TunnelProfiles.Rail(RailKind.Commuter, 2, Electrification.Overhead, rail.GaugeMm,
+                TunnelShape.Circular, TunnelLayout.SingleBore, 2000f, DigClass.Soil);
+            Assert.That(bores.InnerWidth, Is.EqualTo(expected.InnerWidth), "the bore comes from the rail profile");
+            Assert.That(bores.InnerHeight, Is.EqualTo(expected.InnerHeight));
+            Assert.That(bores.CentreAbove, Is.EqualTo(expected.CentreAbove).Within(1e-4f));
+            Assert.That(bores.FreeArea, Is.EqualTo(expected.FreeArea).Within(1e-3f));
+            Assert.That(bores.PerBore, Is.EqualTo(2), "both tracks in the one bore");
+
+            // A road keeps the road profile.
+            CrossSection road = RoadPresets.Get(RoadPresets.Default);
+            TunnelSection roadBores = UndergroundTunnels.SectionOf(road, DigMethod.TunnelBoring, TunnelLayout.SingleBore, 2000f, DigClass.Soil);
+            RoadTunnelNeeds needs = UndergroundTunnels.NeedsOf(road);
+            needs.JetFans = 2000f >= TunnelRules.Current.MechanicalVentilationFrom;
+            Assert.That(roadBores.InnerWidth, Is.EqualTo(TunnelProfiles.Road(needs, TunnelShape.Circular, TunnelLayout.SingleBore, 2000f, DigClass.Soil).InnerWidth));
         }
 
         [Test]

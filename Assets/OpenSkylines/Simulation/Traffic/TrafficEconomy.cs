@@ -8,7 +8,7 @@ using Unity.Mathematics;
 
 namespace OpenSkylines.Simulation.Traffic
 {
-    /// <summary>What deliveries have done since the game started (not saved yet, like traffic).</summary>
+    /// <summary>What deliveries have done since the game started (saved with the traffic).</summary>
     public sealed class FreightStats
     {
         /// <summary>Vehicles sent, by <see cref="DeliveryVehicle"/>.</summary>
@@ -86,6 +86,16 @@ namespace OpenSkylines.Simulation.Traffic
         TrafficSim m_Bound;
         LaneLocator m_Locator;
         long m_Sequence;
+
+        /// <summary>Loaded games: the zone bookings were those of the kerbs as saved, so the first kerbs seen take them over.</summary>
+        bool m_AdoptZones;
+
+        /// <summary>
+        /// Loaded games: the carrier had not yet followed the last road edit when the game was
+        /// saved; its vehicles stay on the road only if the traffic it next sees is <see cref="m_FollowTo"/>.
+        /// </summary>
+        bool m_Stale;
+        TrafficSim m_FollowTo;
 
         public TrafficFreightCarrier(Func<TrafficSim> sim, Func<ulong> tick)
         {
@@ -248,8 +258,13 @@ namespace OpenSkylines.Simulation.Traffic
 
             if (supply != m_ZonesOf)
             {
-                // The kerbs were rebuilt: zones may have moved, so their bookings start afresh.
-                m_Zones.Clear();
+                // The kerbs were rebuilt: zones may have moved, so their bookings start afresh (unless just loaded).
+                if (!m_AdoptZones)
+                {
+                    m_Zones.Clear();
+                }
+
+                m_AdoptZones = false;
                 m_ZonesOf = supply;
             }
 
@@ -307,7 +322,7 @@ namespace OpenSkylines.Simulation.Traffic
         void Bind()
         {
             TrafficSim sim = m_Sim();
-            if (sim == m_Bound)
+            if (sim == m_Bound && !m_Stale)
             {
                 return;
             }
@@ -315,10 +330,16 @@ namespace OpenSkylines.Simulation.Traffic
             // The network was replaced. After a road edit the vehicles keep their ids in the new
             // traffic and stay on the road; goods on vehicles that no longer exist arrive now.
             ulong now = m_Tick();
-            if (m_Bound != null)
+            if (m_Bound != null || m_Stale)
             {
-                m_Bound.TripEnded -= OnTripEnded;
-                bool followed = sim != null && sim.Predecessor == m_Bound;
+                if (m_Bound != null)
+                {
+                    m_Bound.TripEnded -= OnTripEnded;
+                }
+
+                bool followed = sim != null && (m_Stale ? sim == m_FollowTo : sim.Predecessor == m_Bound);
+                m_Stale = false;
+                m_FollowTo = null;
                 var agents = new List<int>(m_InTransit.Keys);
                 agents.Sort();
                 foreach (int agent in agents)
@@ -354,6 +375,203 @@ namespace OpenSkylines.Simulation.Traffic
                 m_InTransit.Remove(agent.Id);
                 ulong done = agent.Arrived ? Handle(SiteOf(v.ToFirm, v.LinkId, v.To), v.To, v.Load, v.Cargo, m_Bound.Tick) : m_Bound.Tick;
                 m_Arrivals.Add((done, m_Sequence++, v.Shipment));
+            }
+        }
+
+        // ---------------------------------------------------------------- saved games
+
+        /// <summary>
+        /// Writes the vehicles on the road and the goods still to arrive, the bays' bookings and
+        /// the totals, in a fixed order. <paramref name="current"/> is the traffic being saved.
+        /// </summary>
+        internal void WriteState(System.IO.BinaryWriter w, TrafficSim current)
+        {
+            // 0 not following any traffic, 1 following the saved one, 2 one road edit behind it, 3 further behind.
+            byte binding = m_Stale
+                ? (byte)(current != null && m_FollowTo == current ? 2 : 3)
+                : m_Bound == null ? (byte)0 : m_Bound == current ? (byte)1 : (byte)(current != null && current.Predecessor == m_Bound ? 2 : 3);
+            w.Write(binding);
+            for (int i = 0; i < Stats.Vehicles.Length; i++) w.Write(Stats.Vehicles[i]);
+            for (int i = 0; i < Stats.Handled.Length; i++) w.Write(Stats.Handled[i]);
+            w.Write(Stats.DoubleParked);
+            w.Write(Stats.AtLoadingZones);
+            w.Write(Stats.NoLoadingZone);
+            w.Write(Stats.BayWaitSeconds);
+            w.Write(Stats.Delivered);
+            w.Write(Stats.Estimated);
+            w.Write(m_Sequence);
+
+            var agents = new List<int>(m_InTransit.Keys);
+            agents.Sort();
+            w.Write(agents.Count);
+            foreach (int agent in agents)
+            {
+                Vehicle v = m_InTransit[agent];
+                w.Write(agent);
+                w.Write(v.Shipment);
+                w.Write((int)v.Load.Vehicle);
+                w.Write(v.Load.MassKg);
+                w.Write((int)v.Cargo);
+                w.Write(v.ToFirm);
+                w.Write(v.LinkId);
+                w.Write(v.To.X);
+                w.Write(v.To.Z);
+            }
+
+            var shipments = new List<long>(m_Remaining.Keys);
+            shipments.Sort();
+            w.Write(shipments.Count);
+            foreach (long id in shipments)
+            {
+                w.Write(id);
+                w.Write(m_Remaining[id]);
+            }
+
+            w.Write(m_Arrivals.Count);
+            foreach ((ulong tick, long sequence, long id) a in m_Arrivals)
+            {
+                w.Write(a.tick);
+                w.Write(a.sequence);
+                w.Write(a.id);
+            }
+
+            WriteBays(w, m_Bays);
+            bool zones = m_AdoptZones || (m_ZonesOf != null && m_ZonesOf == Parking?.Invoke());
+            w.Write(zones);
+            if (zones)
+            {
+                WriteBays(w, m_Zones);
+            }
+        }
+
+        static void WriteBays(System.IO.BinaryWriter w, Dictionary<long, BaySchedule> bays)
+        {
+            var keys = new List<long>(bays.Keys);
+            keys.Sort();
+            w.Write(keys.Count);
+            foreach (long key in keys)
+            {
+                BaySchedule s = bays[key];
+                w.Write(key);
+                w.Write((int)s.Kind);
+                w.Write(s.Bays);
+                for (int i = 0; i < s.Bays; i++) w.Write(s.FreeAt(i));
+            }
+        }
+
+        static void ReadBays(System.IO.BinaryReader r, Dictionary<long, BaySchedule> into)
+        {
+            int count = r.ReadInt32();
+            for (int i = 0; i < count; i++)
+            {
+                long key = r.ReadInt64();
+                var kind = (BayKind)r.ReadInt32();
+                int n = r.ReadInt32();
+                var s = new BaySchedule(kind, n);
+                for (int b = 0; b < n; b++) s.SetFreeAt(b, r.ReadUInt64());
+                into[key] = s;
+            }
+        }
+
+        /// <summary>
+        /// Reads what <see cref="WriteState"/> wrote, onto the loaded traffic <paramref name="sim"/>
+        /// (null when none was saved or could be put back). Vehicles the traffic no longer has
+        /// deliver their goods now, as after a road edit.
+        /// </summary>
+        internal void ReadState(System.IO.BinaryReader r, TrafficSim sim)
+        {
+            if (m_Bound != null)
+            {
+                m_Bound.TripEnded -= OnTripEnded;
+            }
+
+            m_Bound = null;
+            m_Locator = null;
+            m_InTransit.Clear();
+            m_Remaining.Clear();
+            m_Arrivals.Clear();
+            m_Bays.Clear();
+            m_Zones.Clear();
+            m_ZonesOf = null;
+
+            byte binding = r.ReadByte();
+            for (int i = 0; i < Stats.Vehicles.Length; i++) Stats.Vehicles[i] = r.ReadInt32();
+            for (int i = 0; i < Stats.Handled.Length; i++) Stats.Handled[i] = r.ReadInt32();
+            Stats.DoubleParked = r.ReadInt32();
+            Stats.AtLoadingZones = r.ReadInt32();
+            Stats.NoLoadingZone = r.ReadInt32();
+            Stats.BayWaitSeconds = r.ReadDouble();
+            Stats.Delivered = r.ReadInt32();
+            Stats.Estimated = r.ReadInt32();
+            m_Sequence = r.ReadInt64();
+
+            int vehicles = r.ReadInt32();
+            for (int i = 0; i < vehicles; i++)
+            {
+                int agent = r.ReadInt32();
+                var v = new Vehicle
+                {
+                    Shipment = r.ReadInt64(),
+                    Load = new DeliveryLoad { Vehicle = (DeliveryVehicle)r.ReadInt32(), MassKg = r.ReadInt64() },
+                    Cargo = (CargoClass)r.ReadInt32(),
+                    ToFirm = r.ReadInt32(),
+                    LinkId = r.ReadInt32(),
+                };
+                int x = r.ReadInt32();
+                v.To = new MapPoint(x, r.ReadInt32());
+                m_InTransit[agent] = v;
+            }
+
+            int shipments = r.ReadInt32();
+            for (int i = 0; i < shipments; i++)
+            {
+                long id = r.ReadInt64();
+                m_Remaining[id] = r.ReadInt32();
+            }
+
+            int arrivals = r.ReadInt32();
+            for (int i = 0; i < arrivals; i++)
+            {
+                m_Arrivals.Add((r.ReadUInt64(), r.ReadInt64(), r.ReadInt64()));
+            }
+
+            ReadBays(r, m_Bays);
+            m_AdoptZones = r.ReadBoolean();
+            if (m_AdoptZones)
+            {
+                ReadBays(r, m_Zones);
+            }
+
+            if (binding == 1 && sim != null)
+            {
+                // Following the loaded traffic from its first step, as the saved carrier was.
+                ulong now = m_Tick();
+                var agents = new List<int>(m_InTransit.Keys);
+                agents.Sort();
+                foreach (int agent in agents)
+                {
+                    if (agent >= sim.Agents.Count || sim.Agents[agent].Finished)
+                    {
+                        m_Arrivals.Add((now, m_Sequence++, m_InTransit[agent].Shipment));
+                        m_InTransit.Remove(agent);
+                    }
+                }
+
+                m_Bound = sim;
+                m_Locator = new LaneLocator(sim.Network);
+                sim.TripEnded += OnTripEnded;
+                m_Stale = false;
+                m_FollowTo = null;
+            }
+            else if (binding != 0)
+            {
+                m_Stale = true;
+                m_FollowTo = binding == 2 ? sim : null;
+            }
+            else
+            {
+                m_Stale = false;
+                m_FollowTo = null;
             }
         }
     }

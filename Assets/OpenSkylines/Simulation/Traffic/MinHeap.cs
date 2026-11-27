@@ -18,6 +18,9 @@ namespace OpenSkylines.Simulation.Traffic
 
         public int Count => m_Items.Count;
 
+        /// <summary>Every entry, in no particular order (for saving: sort by key and tie-breaker).</summary>
+        public IReadOnlyList<(TKey key, long tie, TValue value)> Items => m_Items;
+
         public void Clear() => m_Items.Clear();
 
         public void Push(TKey key, long tie, TValue value)

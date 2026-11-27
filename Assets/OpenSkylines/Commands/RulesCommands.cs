@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Politics;
@@ -117,7 +118,7 @@ namespace OpenSkylines.Commands
     /// a proposal and its approved copy is applied once the vote passes.
     /// Scripts (the rules themselves) and approved copies apply at once.
     /// </summary>
-    public sealed class SetTaxRateCommand : ISimCommand
+    public sealed class SetTaxRateCommand : ISimCommand, IProposalPayload
     {
         public readonly string TaxId;
         public readonly int RateBp;
@@ -164,6 +165,22 @@ namespace OpenSkylines.Commands
         }
 
         public SetTaxRateCommand AsApproved() => new SetTaxRateCommand(TaxId, RateBp, MinRateBp, MaxRateBp, approved: true);
+
+        // Kept in saved games while its proposal is open (PoliticalGate.TaxRate).
+        public string PayloadId => "rules.tax_rate";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(TaxId);
+            o.Write(RateBp);
+            o.Write(MinRateBp);
+            o.Write(MaxRateBp);
+            o.Write(Approved);
+        }
+
+        [ProposalPayloadReader("rules.tax_rate")]
+        static SetTaxRateCommand ReadPayload(BinaryReader i) =>
+            new SetTaxRateCommand(i.ReadString(), i.ReadInt32(), i.ReadInt32(), i.ReadInt32(), i.ReadBoolean());
     }
 
     /// <summary>A message on the notification timeline from a ruleset or scenario script.</summary>

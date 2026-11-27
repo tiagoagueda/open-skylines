@@ -88,6 +88,12 @@ namespace OpenSkylines.Scripting
             m_World.PlayerActsAsState = Rules.GodMode;
             m_World.News.Published += OnNews;
             m_World.Enacted += OnEnacted;
+            foreach (string warning in m_World.LoadWarnings)
+            {
+                // A proposal's decision the save kept but nothing loaded can read (a mod was removed).
+                NotificationFeed.Post(clock.CalendarMs, NotificationArea.Politics, Importance.Warning, warning, source: "politics");
+            }
+
             RuleStats.Register("approval", StatUnit.ShareBp, () => PoliticsSession.Current?.ApprovalBp ?? 0);
         }
 
@@ -110,7 +116,11 @@ namespace OpenSkylines.Scripting
             NotificationFeed.Post(m_LastCalendarMs, area, importance, n.Text(), source: "politics");
         }
 
-        /// <summary>Carries out a decision politics approved: the requester's own command, or what an AI mayor or a motion decided.</summary>
+        /// <summary>
+        /// Carries out a decision politics approved: the requester's own command
+        /// (kept in saved games, see <see cref="IProposalPayload"/>), or else what
+        /// an AI mayor or a motion decided, from its effect. Never both.
+        /// </summary>
         void OnEnacted(Proposal p)
         {
             if (p.Payload is ISimCommand command)
@@ -122,6 +132,17 @@ namespace OpenSkylines.Scripting
             if (p.Effect.Kind == Decisions.TaxRate && Rules.Current?.Tax(p.Effect.Target) is TaxRule tax && tax.MunicipalitySetsRate)
             {
                 CommandQueue.EnqueueFromRules(new SetTaxRateCommand(tax.Id, (int)p.Effect.Value, tax.MinRateBp, tax.MaxRateBp, approved: true));
+            }
+
+            // A loan or fee whose command a save could not bring back (its reader is gone): its effect is still there.
+            if (p.Effect.Kind == Decisions.Loan && int.TryParse(p.Effect.Target, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int years))
+            {
+                CommandQueue.EnqueueFromRules(new TakeLoanCommand(p.Effect.Value, years, approved: true));
+            }
+
+            if (p.Effect.Kind == Decisions.Fees && p.Effect.Target != null)
+            {
+                CommandQueue.EnqueueFromRules(new SetFeeCommand(p.Effect.Target, p.Effect.Value, approved: true));
             }
         }
     }

@@ -17,8 +17,8 @@ namespace OpenSkylines.Commands
     /// </summary>
     public sealed class SetJunctionCommand : ISimCommand, IWorldGovernedCommand
     {
-        /// <summary>Junctions on the state's roads are the state's to set.</summary>
-        public string PermissionIn(EntityManager em) => RoadCharges.PermissionAt(em, Point, Radius, Permissions.RoadsTraffic);
+        /// <summary>Junctions on the state's roads, and tolls on them, are the state's to set.</summary>
+        public string PermissionIn(EntityManager em) => JunctionArms.PermissionAt(em, Point, AlongRoad ? RoadSpec.SnapRadius : Radius);
 
         /// <summary>How close to a node the point must be, in metres.</summary>
         public const float Radius = 16f;
@@ -74,7 +74,7 @@ namespace OpenSkylines.Commands
     public sealed class SetJunctionArmCommand : ISimCommand, IWorldGovernedCommand
     {
         /// <summary>Junctions on the state's roads are the state's to set.</summary>
-        public string PermissionIn(EntityManager em) => RoadCharges.PermissionAt(em, Point, SetJunctionCommand.Radius, Permissions.RoadsTraffic);
+        public string PermissionIn(EntityManager em) => JunctionArms.PermissionAt(em, Point, SetJunctionCommand.Radius);
 
         public readonly float3 Point;
         public readonly float3 Towards;
@@ -106,7 +106,7 @@ namespace OpenSkylines.Commands
     public sealed class ResetJunctionCommand : ISimCommand, IWorldGovernedCommand
     {
         /// <summary>Junctions on the state's roads are the state's to set.</summary>
-        public string PermissionIn(EntityManager em) => RoadCharges.PermissionAt(em, Point, SetJunctionCommand.Radius, Permissions.RoadsTraffic);
+        public string PermissionIn(EntityManager em) => JunctionArms.PermissionAt(em, Point, SetJunctionCommand.Radius);
 
         public readonly float3 Point;
 
@@ -135,6 +135,37 @@ namespace OpenSkylines.Commands
             }
 
             return count;
+        }
+
+        /// <summary>True when any road at the node is the state's (a trunk road or a motorway, per the ruleset).</summary>
+        public static bool AnyStateRoad(EntityManager em, Entity node)
+        {
+            foreach (NodeSegment s in em.GetBuffer<NodeSegment>(node, isReadOnly: true))
+            {
+                if (RoadCosts.IsState(SegmentCrossSection.Read(em, s.Segment)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// What changing the junction nearest a point needs: <see cref="Permissions.StateRoads"/>
+        /// when any of its roads is the state's, otherwise <see cref="Permissions.RoadsTraffic"/>.
+        /// With no junction there yet (a toll or a crossing along a road), the road
+        /// within <paramref name="roadRadius"/> decides.
+        /// </summary>
+        public static string PermissionAt(EntityManager em, float3 point, float roadRadius)
+        {
+            Entity node = RoadNetworkEditor.FindNode(em, point, SetJunctionCommand.Radius);
+            if (node == Entity.Null)
+            {
+                return RoadCharges.PermissionAt(em, point, roadRadius, Permissions.RoadsTraffic);
+            }
+
+            return AnyStateRoad(em, node) ? Permissions.StateRoads : Permissions.RoadsTraffic;
         }
     }
 }

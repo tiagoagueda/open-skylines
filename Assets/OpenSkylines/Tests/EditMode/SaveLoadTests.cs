@@ -1,15 +1,23 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Core.Zoning;
+using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Simulation;
 using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Traffic;
+using OpenSkylines.Simulation.Zoning;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -27,9 +35,36 @@ namespace OpenSkylines.Tests
             GameSetup.Current = new GameSetup();
             GameSession.IsScenarioEditor = false;
             GameSession.TerraformSpent = 0;
+            OpenSkylines.Core.People.CityMarkets.Reset();
             MapDefinition definition = MapDefinition.Create(2048f, 2048f, 8f);
             MapSession.Open(new TerrainMap(definition, new ProceduralHeightSource(ProceduralSettings.Default(3))), "Test hills");
+            ZoneCatalog.Set(new[] { Blocks }, new ConstructionRules());
+            PlotService.Clear();
         }
+
+        /// <summary>A mixed zone, so buildings get business premises as well as homes.</summary>
+        static readonly ZoneRules Blocks = new ZoneRules
+        {
+            Index = 0,
+            Id = "blocks",
+            Name = "Blocks",
+            Group = "mixed",
+            PlanClasses = new[] { LandUse.Residential, LandUse.Commercial },
+            MaxHeight = 35f,
+            MaxFloorAreaRatio = 3f,
+            MaxSiteCoverage = 0.8f,
+            FrontSetback = 0f,
+            SideSetback = 0f,
+            RearSetback = 4f,
+            MinFrontage = 12f,
+            MaxFrontage = 20f,
+            MinDepth = 20f,
+            MaxDepth = 35f,
+            Uses = new[] { new UseShare(BuildingUse.Housing, 0, 900), new UseShare(BuildingUse.Shops, 0, 600), new UseShare(BuildingUse.Offices, 0, 600) },
+            ParkingPerHome = 1f,
+            ParkingPer100m2Shops = 2f,
+            ParkingPer100m2Offices = 1.5f,
+        };
 
         [TearDown]
         public void TearDown()
@@ -40,6 +75,8 @@ namespace OpenSkylines.Tests
             m_Worlds.Clear();
             GameSetup.Current = new GameSetup();
             GameSession.TerraformSpent = 0;
+            ZoneCatalog.Clear();
+            PlotService.Clear();
         }
 
         /// <summary>A world with the clock and the command systems, ticked by hand.</summary>
@@ -48,11 +85,15 @@ namespace OpenSkylines.Tests
             public World World;
             public SystemHandle Clock;
             public ApplyCommandsSystem Apply;
+            public LaneNetworkSystem Lanes;
+            public TrafficSystem Traffic;
             public EntityManager Em => World.EntityManager;
 
             public void Tick()
             {
                 Apply.Update();
+                Lanes.Update();
+                Traffic.Update();
                 Clock.Update(World.Unmanaged);
             }
 
@@ -75,6 +116,8 @@ namespace OpenSkylines.Tests
                 World = world,
                 Clock = world.CreateSystem<SimClockSystem>(),
                 Apply = world.CreateSystemManaged<ApplyCommandsSystem>(),
+                Lanes = world.CreateSystemManaged<LaneNetworkSystem>(),
+                Traffic = world.CreateSystemManaged<TrafficSystem>(),
             };
         }
 
@@ -86,8 +129,38 @@ namespace OpenSkylines.Tests
                 case 2:
                     CommandQueue.Enqueue(BuildRoadCommand.Straight(new float3(-300, 0, 0), new float3(300, 0, 0)));
                     break;
+                case 3:
+                    CommandQueue.Enqueue(new AddStubHomesAndJobsCommand(80, 40));
+                    break;
+                case 4:
+                    CommandQueue.Enqueue(new SettleHouseholdsCommand(10));
+                    break;
                 case 5:
                     CommandQueue.Enqueue(BuildRoadCommand.Straight(new float3(0, 0, -300), new float3(0, 0, 300)));
+                    break;
+                // Zoning: plan and zone along the south road, start building sites, demolish one part-built.
+                case 6:
+                    CommandQueue.Enqueue(new ChangeLandUsePlanCommand(new float2(0, -150), 120, LandUse.Residential, PlanAuthority.Politics, false));
+                    break;
+                case 7:
+                    CommandQueue.Enqueue(new PaintZoneCommand(new float2(0, -150), 120, "blocks"));
+                    break;
+                case 8:
+                    foreach (float2 p in ZonedSites) CommandQueue.Enqueue(new PlaceBuildingCommand(p));
+                    break;
+                case 10:
+                    CommandQueue.Enqueue(new DemolishBuildingCommand(ZonedSites[1]));
+                    break;
+                case 11:
+                    // Traffic on the roads, leaving over the next minutes: some on the move or waiting to leave at the save.
+                    CommandQueue.Enqueue(new AddRandomTripsCommand(300));
+                    break;
+                case 31:
+                    CommandQueue.Enqueue(new PlaceBuildingCommand(new float2(-24, -200)));
+                    CommandQueue.Enqueue(new PlaceBuildingCommand(new float2(24, -100)));
+                    break;
+                case 34:
+                    CommandQueue.Enqueue(new DemolishBuildingCommand(ZonedSites[2]));
                     break;
                 case 9:
                     CommandQueue.Enqueue(new SetCalendarPaceCommand(CalendarPace.WeekPerHour));
@@ -101,12 +174,19 @@ namespace OpenSkylines.Tests
                 case 21:
                     CommandQueue.Enqueue(new BulldozeRoadCommand(new float3(150, 0, 0)));
                     break;
+                case 23:
+                    // After the save: households settled into the loaded homes get the same ids as in the original.
+                    CommandQueue.Enqueue(new SettleHouseholdsCommand(6));
+                    break;
                 case 26:
                     CommandQueue.Enqueue(new BuildRoadCommand(new Bezier3(
                         new float3(-200, 0, 150), new float3(-50, 0, 260), new float3(100, 0, 260), new float3(250, 0, 150))));
                     break;
             }
         }
+
+        /// <summary>Points on the plots beside the south road where <see cref="PlayerActions"/> starts buildings.</summary>
+        static readonly float2[] ZonedSites = { new float2(-24, -150), new float2(24, -150), new float2(-24, -120), new float2(24, -200) };
 
         static void Run(Sim sim, ulong untilTick)
         {
@@ -157,8 +237,12 @@ namespace OpenSkylines.Tests
             Run(a, end);
             ulong expected = WorldSaver.StateHash(a.Em);
             int roads = Count<RoadSegment>(a.Em);
+            int households = Count<OpenSkylines.Core.People.Household>(a.Em);
+            Assert.That(households, Is.GreaterThan(10), "households settled before and after the save");
             Assert.That(roads, Is.GreaterThan(2), "the scripted actions built roads");
             Assert.That(MapSession.Current.DeltaTileCount, Is.GreaterThan(0), "and changed layer 1");
+            Assert.That(TrafficSystem.Of(a.World).Agents.Count, Is.GreaterThan(100), "and sent traffic onto the roads");
+            Assert.That(Count<Building>(a.Em), Is.GreaterThan(0), "and zoned and built");
 
             // Load the save into a fresh world and play the same actions on.
             Sim b = NewSim();
@@ -172,6 +256,7 @@ namespace OpenSkylines.Tests
             Run(b, end);
             Assert.That(WorldSaver.StateHash(b.Em), Is.EqualTo(expected), "the loaded game went on exactly like the original");
             Assert.That(Count<RoadSegment>(b.Em), Is.EqualTo(roads));
+            Assert.That(Count<OpenSkylines.Core.People.Household>(b.Em), Is.EqualTo(households));
         }
 
         [Test]
@@ -251,6 +336,160 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ZonedBuildingsAndTheirSitesComeBackWithTheirStagesAndTimers()
+        {
+            Sim a = NewSim();
+            Run(a, 12);
+            Dictionary<ulong, Entity> before = BuildingsById(a.Em);
+            Assert.That(before.Count, Is.GreaterThanOrEqualTo(2), "the scripted actions started buildings");
+            Assert.That(Count<UnderConstruction>(a.Em), Is.GreaterThan(0), "one is being built");
+            Assert.That(Count<UnderDemolition>(a.Em), Is.GreaterThan(0), "one is coming down");
+
+            // A firm in a building's premises and an outage there come back too.
+            Entity site = Entity.Null;
+            foreach (Entity e in before.Values)
+            {
+                if (a.Em.HasComponent<UnderConstruction>(e)) site = e;
+            }
+
+            if (!a.Em.HasComponent<FirmSiteSlot>(site)) a.Em.AddComponentData(site, new FirmSiteSlot { Id = 1000 });
+            FirmSiteSlot slot = a.Em.GetComponentData<FirmSiteSlot>(site);
+            slot.FirmId = 5;
+            a.Em.SetComponentData(site, slot);
+            if (!a.Em.HasComponent<UtilityService>(site)) a.Em.AddComponent<UtilityService>(site);
+            a.Em.SetComponentData(site, new UtilityService { PowerOutageSinceMs = 123456, WaterOutageSinceMs = 654321, SewageOutageSinceMs = 7 });
+            using EntityQuery qa = a.Em.CreateEntityQuery(typeof(BuildingRegistry));
+            BuildingRegistry registry = qa.GetSingleton<BuildingRegistry>();
+            SaveFile file = FromBytes(ToBytes(Capture(a)));
+
+            Sim b = NewSim();
+            var warnings = new List<string>();
+            WorldSaver.Restore(b.Em, file.Chunks, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Dictionary<ulong, Entity> after = BuildingsById(b.Em);
+            Assert.That(after.Keys, Is.EquivalentTo(before.Keys), "the same buildings, under the same ids");
+            foreach (KeyValuePair<ulong, Entity> pair in before)
+            {
+                Entity was = pair.Value, now = after[pair.Key];
+                Assert.That(b.Em.GetComponentData<Building>(now), Is.EqualTo(a.Em.GetComponentData<Building>(was)), "plot, asset, uses and storeys");
+                Assert.That(b.Em.HasComponent<UnderConstruction>(now), Is.EqualTo(a.Em.HasComponent<UnderConstruction>(was)));
+                if (a.Em.HasComponent<UnderConstruction>(was))
+                {
+                    Assert.That(b.Em.GetComponentData<UnderConstruction>(now), Is.EqualTo(a.Em.GetComponentData<UnderConstruction>(was)), "the building site's timers");
+                }
+
+                Assert.That(b.Em.HasComponent<UnderDemolition>(now), Is.EqualTo(a.Em.HasComponent<UnderDemolition>(was)));
+                if (a.Em.HasComponent<UnderDemolition>(was))
+                {
+                    Assert.That(b.Em.GetComponentData<UnderDemolition>(now), Is.EqualTo(a.Em.GetComponentData<UnderDemolition>(was)), "the demolition's timers and what stood");
+                }
+
+                Assert.That(b.Em.HasComponent<FirmSiteSlot>(now), Is.EqualTo(a.Em.HasComponent<FirmSiteSlot>(was)));
+                if (a.Em.HasComponent<FirmSiteSlot>(was))
+                {
+                    Assert.That(b.Em.GetComponentData<FirmSiteSlot>(now), Is.EqualTo(a.Em.GetComponentData<FirmSiteSlot>(was)), "the premises keep their site id and firm");
+                }
+            }
+
+            UtilityService service = b.Em.GetComponentData<UtilityService>(after[PersistentIds.Of(a.Em, site)]);
+            Assert.That(service.PowerOutageSinceMs, Is.EqualTo(123456));
+            Assert.That(service.WaterOutageSinceMs, Is.EqualTo(654321));
+            Assert.That(service.SewageOutageSinceMs, Is.EqualTo(7));
+            using EntityQuery qb = b.Em.CreateEntityQuery(typeof(BuildingRegistry));
+            Assert.That(qb.GetSingleton<BuildingRegistry>(), Is.EqualTo(registry), "new premises get new site ids");
+            PlotService.Get(b.Em, MapSession.Current);
+            Assert.That(PlotService.OccupiedCount, Is.EqualTo(before.Count), "their plots stay taken");
+
+            // A save made before buildings were saved opens with none.
+            file.Chunks.RemoveAll(c => c.Id == "zoning.buildings");
+            WorldSaver.Restore(b.Em, file.Chunks, SaveRegistry.Sections, new List<string>());
+            Assert.That(Count<Building>(b.Em), Is.EqualTo(0));
+        }
+
+        static Dictionary<ulong, Entity> BuildingsById(EntityManager em)
+        {
+            var byId = new Dictionary<ulong, Entity>();
+            using EntityQuery q = em.CreateEntityQuery(typeof(Building));
+            using NativeArray<Entity> buildings = q.ToEntityArray(Allocator.Temp);
+            foreach (Entity e in buildings)
+            {
+                Assert.That(em.HasComponent<PersistentId>(e), "a building gets its id when it is placed");
+                byId[PersistentIds.Of(em, e)] = e;
+            }
+
+            return byId;
+        }
+
+        [Test]
+        public void TheTimelineAndCameraBookmarksComeBack()
+        {
+            try
+            {
+                NotificationFeed.Clear();
+                for (int i = 0; i < NotificationSaveSection.Kept + 5; i++)
+                {
+                    NotificationFeed.Post(1000 + i, NotificationArea.General, Importance.Info, "old " + i);
+                }
+
+                NotificationFeed.Post(5000, NotificationArea.Transport, Importance.Warning, "Line 3 suspended", "No trains on it",
+                    new float3(10, 2, -30), "transport");
+                CameraBookmarks.LoadSaved(null, null);
+                CameraBookmarks.Save(2, new CameraView { Focus = new float3(100, 5, -200), Yaw = 45, Distance = 300, Tilt = -5 }, "Harbour");
+                CameraBookmarks.Save(9, new CameraView { Focus = new float3(-1, 0, 1), Yaw = 0, Distance = 50, Tilt = 0 });
+
+                Sim a = NewSim();
+                Run(a, 2); // before the first scripted action, so nothing else is posted
+                SaveFile file = FromBytes(ToBytes(Capture(a)));
+                long nextId = NotificationFeed.NextId;
+                long lastId = NotificationFeed.Items[NotificationFeed.Items.Count - 1].Id;
+
+                NotificationFeed.Clear();
+                CameraBookmarks.LoadSaved(null, null);
+                Sim b = NewSim();
+                var warnings = new List<string>();
+                WorldSaver.Restore(b.Em, file.Chunks, SaveRegistry.Sections, warnings);
+                Assert.That(warnings, Is.Empty);
+
+                // The newest entries, each as it was.
+                Assert.That(NotificationFeed.Items.Count, Is.EqualTo(NotificationSaveSection.Kept));
+                Notification last = NotificationFeed.Items[NotificationFeed.Items.Count - 1];
+                Assert.That(last.Id, Is.EqualTo(lastId));
+                Assert.That(last.CalendarMs, Is.EqualTo(5000));
+                Assert.That(last.Area, Is.EqualTo(NotificationArea.Transport));
+                Assert.That(last.Importance, Is.EqualTo(Importance.Warning));
+                Assert.That(last.Title, Is.EqualTo("Line 3 suspended"));
+                Assert.That(last.Body, Is.EqualTo("No trains on it"));
+                Assert.That(last.Location, Is.EqualTo(new float3(10, 2, -30)));
+                Assert.That(last.Source, Is.EqualTo("transport"));
+                Assert.That(NotificationFeed.Items[0].Title, Is.EqualTo("old 6"), "the oldest entries are dropped");
+                Assert.That(NotificationFeed.Items[0].HasLocation, Is.False);
+                Assert.That(NotificationFeed.NextId, Is.EqualTo(nextId), "ids keep increasing after a load");
+
+                Assert.That(CameraBookmarks.TryGet(2, out CameraView harbour));
+                Assert.That(harbour.Focus, Is.EqualTo(new float3(100, 5, -200)));
+                Assert.That(harbour.Yaw, Is.EqualTo(45f));
+                Assert.That(harbour.Distance, Is.EqualTo(300f));
+                Assert.That(harbour.Tilt, Is.EqualTo(-5f));
+                Assert.That(CameraBookmarks.NameOf(2), Is.EqualTo("Harbour"));
+                Assert.That(CameraBookmarks.Has(9));
+                Assert.That(CameraBookmarks.NameOf(9), Is.Null);
+                Assert.That(CameraBookmarks.Has(1), Is.False);
+
+                // A save made before either was saved still opens: no timeline, no bookmarks.
+                file.Chunks.RemoveAll(c => c.Id == "core.notifications" || c.Id == "camera.bookmarks");
+                WorldSaver.Restore(NewSim().Em, file.Chunks, SaveRegistry.Sections, warnings);
+                Assert.That(warnings, Is.Empty);
+                Assert.That(NotificationFeed.Items, Is.Empty);
+                Assert.That(CameraBookmarks.Has(2), Is.False);
+            }
+            finally
+            {
+                NotificationFeed.Clear();
+                CameraBookmarks.LoadSaved(null, null);
+            }
+        }
+
+        [Test]
         public void LayerOneIsSavedAsADeltaAndLayerZeroIsReferenced()
         {
             Sim a = NewSim();
@@ -261,8 +500,10 @@ namespace OpenSkylines.Tests
             Assert.That(raised - original, Is.GreaterThan(0.5f));
             SaveFile file = Capture(a);
             int mapBytes = file.Find("core.map").Data.Length;
-            Assert.That(mapBytes, Is.LessThan(MapSession.Current.DeltaTileCount * 256 * 256 * 4 + 8192),
-                "only the edited layer 1 tiles and a reference to layer 0");
+            // The player's actions also change the land-use plan and zones (category layers), saved as changed tiles too.
+            long categoryBytes = MapSession.Current.AllLayers.Sum(l => (long)l.OverrideTileCount * (CategoryLayer.Size * CategoryLayer.Size + 8));
+            Assert.That(mapBytes, Is.LessThan(MapSession.Current.DeltaTileCount * 256 * 256 * 4 + categoryBytes + 8192),
+                "only the edited layer 1 and category tiles and a reference to layer 0");
 
             // Open the map again from the save alone: same ground.
             MapSession.Close();

@@ -817,6 +817,10 @@ with basements, the frame and envelope with storeys):
 A site abandoned part-built is demolished from what stands (only cleared
 if nothing rose yet) in the share of the time its progress calls for.
 
+Sites are saved with their buildings (section `zoning.buildings`, see
+[SAVES.md](SAVES.md)): their start and end times, and for a demolition the
+height that stood, so a loaded city's sites carry on at the same stage.
+
 Tower cranes are the only moving part: the jib slews back and forth, the
 trolley runs along it and the hook rises and falls. That motion is
 presentation only (frame time, no effect on the city). Hoarding,

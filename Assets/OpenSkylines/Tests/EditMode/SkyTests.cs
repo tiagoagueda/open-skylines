@@ -265,6 +265,35 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void PhotoPreviewShowsTheWeatherWithoutChangingIt()
+        {
+            Climate lisbon = ClimateCatalog.Lisbon;
+            WeatherState now = WeatherModel.Start(lisbon, 1, Utc(2026, 7, 1, 12), ClimateSettings.Default);
+            WeatherState before = now;
+
+            WeatherState rain = WeatherModel.Preview(now, WeatherOverride.Rain);
+            Assert.That(rain.IsRaining, Is.True);
+            Assert.That(rain.GroundWetness, Is.EqualTo(1f));
+
+            WeatherState snow = WeatherModel.Preview(now, WeatherOverride.Snow);
+            Assert.That(snow.IsSnowing, Is.True);
+            Assert.That(snow.SnowWater, Is.GreaterThanOrEqualTo(3f), "enough to cover the ground");
+
+            WeatherState fog = WeatherModel.Preview(now, WeatherOverride.Fog);
+            Assert.That(fog.IsFoggy, Is.True);
+            Assert.That(fog.PrecipitationRate, Is.EqualTo(0f));
+
+            WeatherState clear = WeatherModel.Preview(fog, WeatherOverride.Clear);
+            Assert.That(clear.Condition, Is.EqualTo(WeatherCondition.Clear));
+            Assert.That(clear.GroundWetness, Is.EqualTo(0f));
+
+            Assert.That(WeatherModel.Preview(now, WeatherOverride.Cloudy).Condition, Is.EqualTo(WeatherCondition.Overcast));
+            Assert.That(WeatherModel.Preview(now, WeatherOverride.None), Is.EqualTo(now));
+            Assert.That(now, Is.EqualTo(before), "the real weather is untouched");
+            Assert.That(rain.Override, Is.EqualTo(now.Override));
+        }
+
+        [Test]
         public void ClimateChangeIsOffByDefaultAndWarmsWhenOn()
         {
             Assert.That(ClimateSettings.Default.ClimateChange, Is.False);
@@ -305,6 +334,8 @@ namespace OpenSkylines.Tests
             Assert.That(WeatherEffects.ElectricityDemandFactor(hot), Is.GreaterThan(1.3f));
             Assert.That(WeatherEffects.HeatingDemandFactor(cold), Is.GreaterThan(2f));
             Assert.That(WeatherEffects.TrafficSpeedFactor(storm), Is.LessThan(0.9f));
+            Assert.That(WeatherEffects.TrafficHeadwayFactor(mild), Is.EqualTo(1f), "dry roads: the usual gap");
+            Assert.That(WeatherEffects.TrafficHeadwayFactor(storm), Is.GreaterThan(1.2f), "a longer gap in the wet");
             Assert.That(WeatherEffects.RunoffPerSquareMetre(storm), Is.GreaterThan(15f));
             Assert.That(WeatherEffects.SolarIrradiance(60, 0f), Is.InRange(800f, 1000f));
             Assert.That(WeatherEffects.SolarIrradiance(60, 1f), Is.LessThan(300f));

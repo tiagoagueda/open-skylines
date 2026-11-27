@@ -247,11 +247,11 @@ namespace OpenSkylines.Commands
                         cents += RoadCosts.Build(section, em.GetComponentData<RoadSegment>(segment).Length).Total;
                     }
 
-                    RoadCharges.Pay(owner, cents);
+                    RoadCharges.Pay(owner, cents, section);
                 }
 
                 RoadCharges.PayGrading(owner, g.Cost);
-                RoadCharges.PayStructures(owner, s.Cost);
+                RoadCharges.PayStructures(owner, s.Cost, section);
             }
         }
 

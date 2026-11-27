@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Rail;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
@@ -208,12 +209,46 @@ namespace OpenSkylines.Simulation.Underground
         /// <summary>Whether the road has a hard shoulder (then a tunnel needs no lay-bys).</summary>
         static bool HasShoulder(CrossSection section) => section.Has(LaneType.Shoulder);
 
-        /// <summary>The bores of a road's tunnel dug with a method, laid out as asked, for its length and ground.</summary>
+        /// <summary>The bores of a road's or railway's tunnel dug with a method, laid out as asked, for its length and ground.</summary>
         public static TunnelSection SectionOf(CrossSection section, DigMethod method, TunnelLayout layout, float length, DigClass ground)
         {
             RoadTunnelNeeds needs = NeedsOf(section);
             needs.JetFans = length >= TunnelRules.Current.MechanicalVentilationFrom;
-            return TunnelProfiles.Road(needs, TunnelProfiles.ShapeOf(method), layout, length, ground);
+            return Bores(section, needs, TunnelProfiles.ShapeOf(method), layout, length, ground);
+        }
+
+        /// <summary>Whether a section is a railway (its tunnels sized for trains, not road traffic).</summary>
+        static bool IsRailway(CrossSection section) => section.Network == TrackNetwork.Rail;
+
+        /// <summary>
+        /// The bores for what runs in a section: a railway by its kind, tracks,
+        /// overhead wire and gauge (<see cref="TunnelProfiles.Rail(RailCrossSection, TunnelShape, TunnelLayout, float, DigClass, RailRules, TunnelRules)"/>),
+        /// a road or tram track by its lanes.
+        /// </summary>
+        static TunnelSection Bores(CrossSection section, RoadTunnelNeeds road, TunnelShape shape, TunnelLayout layout, float length, DigClass ground)
+        {
+            if (!IsRailway(section))
+            {
+                return TunnelProfiles.Road(road, shape, layout, length, ground);
+            }
+
+            RailCrossSection rail = RailSections.RailOf(section);
+            if (rail != null)
+            {
+                return TunnelProfiles.Rail(rail, shape, layout, length, ground);
+            }
+
+            // Not a railway preset (a gauge changer): its tracks, wire and gauge as laid.
+            int tracks = 0;
+            foreach (LaneSpec lane in section.Lanes)
+            {
+                if (lane.Type == LaneType.Rail) tracks++;
+            }
+
+            Electrification wire = (section.Overhead & OverheadWires.RailCatenary) != 0 ? Electrification.Overhead
+                : (section.Overhead & OverheadWires.ThirdRail) != 0 ? Electrification.ThirdRail
+                : Electrification.None;
+            return TunnelProfiles.Rail(RailKind.Heavy, tracks, wire, section.TrackGaugeMm, shape, layout, length, ground);
         }
 
         /// <summary>Open water's surface at a map point, NaN where dry.</summary>
@@ -293,7 +328,7 @@ namespace OpenSkylines.Simulation.Underground
 
         /// <summary>
         /// Designs and prices the tunnels of a planned road's profile: each run
-        /// sized for the road's lanes (<see cref="TunnelProfiles"/>), dug with
+        /// sized for the road's lanes or the railway's tracks (<see cref="TunnelProfiles"/>), dug with
         /// <paramref name="method"/> (null: the recommended one for that run) in
         /// the bore <paramref name="layout"/>, under land or water, equipped
         /// by the tunnel rules, and checked against <paramref name="existing"/>
@@ -342,8 +377,8 @@ namespace OpenSkylines.Simulation.Underground
                 RoadTunnelNeeds runNeeds = needs;
                 runNeeds.JetFans = length >= TunnelRules.Current.MechanicalVentilationFrom;
                 TunnelDesign design = TunnelDesigner.Design(route,
-                    (shape, ground) => TunnelProfiles.Road(runNeeds, shape, layout, length, ground),
-                    method, rail: false, twoWayBore: !needs.OneWay, hardShoulder, GroundModel.Current, Surface, WaterAt);
+                    (shape, ground) => Bores(section, runNeeds, shape, layout, length, ground),
+                    method, rail: IsRailway(section), twoWayBore: !needs.OneWay, hardShoulder, GroundModel.Current, Surface, WaterAt);
 
                 var run = new Result
                 {

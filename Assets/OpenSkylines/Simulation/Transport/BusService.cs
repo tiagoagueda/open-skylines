@@ -9,7 +9,7 @@ using Unity.Mathematics;
 
 namespace OpenSkylines.Simulation.Transport
 {
-    /// <summary>What the buses have done since the game started (not saved yet, like traffic).</summary>
+    /// <summary>What the buses have done since the game started (saved with the traffic).</summary>
     public sealed class BusStats
     {
         /// <summary>Times a bus pulled in at a stop.</summary>
@@ -121,7 +121,7 @@ namespace OpenSkylines.Simulation.Transport
             /// <summary>Movement-clock tick it may leave.</summary>
             public ulong ReadyTick;
 
-            /// <summary>Movement-clock tick it pulled in at the place it stands at (doors open from then until <see cref="ReadyTick"/>; display only, not saved).</summary>
+            /// <summary>Movement-clock tick it pulled in at the place it stands at (doors open from then until <see cref="ReadyTick"/>; display only).</summary>
             public ulong ArrivedTick;
 
             /// <summary>Tick it left on the leg it is on, and the dwell before it.</summary>
@@ -502,6 +502,10 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             BuildGraph();
+            if (m_Saved != null && sim != null)
+            {
+                ApplySaved();
+            }
         }
 
         static bool SameRound(Line a, Line b)
@@ -1442,8 +1446,529 @@ namespace OpenSkylines.Simulation.Transport
             }
         }
 
+        // ---------------------------------------------------------------- saved games
+
+        /// <summary>A loaded game's lines in motion, until the lines are built on the loaded traffic.</summary>
+        sealed class SavedRuns
+        {
+            public byte[] Bytes;
+            public int LastMinute;
+            public double OperatingCarry, ConcessionCarry;
+            public readonly int[] Stats = new int[8];
+            public readonly List<Rider> Riders = new List<Rider>();
+            public readonly List<(int line, int index, List<int> riders)> Queues = new List<(int, int, List<int>)>();
+            public readonly List<(int rider, bool arrived, ulong tick)> Finished = new List<(int, bool, ulong)>();
+            public readonly List<(string line, long cents)> Income = new List<(string, long)>();
+            public readonly List<(string line, long cents)> Costs = new List<(string, long)>();
+            public readonly List<SavedLine> Lines = new List<SavedLine>();
+            public readonly List<(long block, int line, int run)> Blocks = new List<(long, int, int)>();
+        }
+
+        sealed class SavedLine
+        {
+            public int Number;
+            public string Type;
+            public readonly List<long> Round = new List<long>();
+            public bool Powered;
+            public int HeadwayNow, TimetableHeadway;
+            public readonly List<float> LegSeconds = new List<float>();
+            public readonly List<(int place, ulong tick)> LastDeparture = new List<(int, ulong)>();
+            public readonly List<(Run run, bool offWire, long laneKey, long nextLaneKey)> Runs = new List<(Run, bool, long, long)>();
+        }
+
+        SavedRuns m_Saved;
+
+        /// <summary>A lane with no road key (none, or not on this network).</summary>
+        const long NoLaneKey = long.MinValue;
+
+        long LaneKeyOf(int lane) => m_Sim != null && lane >= 0 && lane < m_Sim.Network.Lanes.Count ? m_Sim.Network.Lanes[lane].RoadId : NoLaneKey;
+
+        /// <summary>
+        /// Writes the lines in motion for a save (see <see cref="TransitRunsSaveSection"/>): every
+        /// vehicle of every line, where it stands or which trip it is on, who is aboard and the
+        /// track it holds; the people waiting at the stops; riders whose journey just ended; and
+        /// the money and totals not yet booked. Returns the riders in the order they were
+        /// written, so who they are can be written alongside.
+        /// </summary>
+        internal List<Rider> WriteState(System.IO.BinaryWriter w)
+        {
+            if (m_Saved != null)
+            {
+                // Read from a save and not yet put on the lines: exactly as read.
+                w.Write(m_Saved.Bytes.Length);
+                w.Write(m_Saved.Bytes);
+                return m_Saved.Riders;
+            }
+
+            var riders = new List<Rider>();
+            var index = new Dictionary<Rider, int>();
+            int IndexOf(Rider r)
+            {
+                if (!index.TryGetValue(r, out int i))
+                {
+                    i = riders.Count;
+                    index[r] = i;
+                    riders.Add(r);
+                }
+
+                return i;
+            }
+
+            List<(int line, int index)> waiting = Queues.Occupied();
+            foreach ((int line, int place) in waiting)
+            {
+                foreach (Rider r in Queues.Queue(line, place)) IndexOf(r);
+            }
+
+            foreach (Line line in m_Lines)
+            {
+                foreach (Run run in line.Runs)
+                {
+                    foreach (Rider r in run.Load.Riders) IndexOf(r);
+                }
+            }
+
+            foreach ((Rider rider, bool _, ulong _) in m_Finished) IndexOf(rider);
+
+            using var block = new System.IO.MemoryStream();
+            using (var b = new System.IO.BinaryWriter(block, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                b.Write(m_LastMinute);
+                b.Write(m_OperatingCarry);
+                b.Write(m_ConcessionCarry);
+                b.Write(Stats.StopCalls);
+                b.Write(Stats.Legs);
+                b.Write(Stats.NoRoute);
+                b.Write(Stats.Lost);
+                b.Write(Stats.RidersArrived);
+                b.Write(Stats.RidersStranded);
+                b.Write(Stats.NoPower);
+                b.Write(Stats.BatteryLegs);
+
+                b.Write(riders.Count);
+                foreach (Rider r in riders) WriteRider(b, r);
+
+                b.Write(waiting.Count);
+                foreach ((int line, int place) in waiting)
+                {
+                    IReadOnlyList<Rider> queue = Queues.Queue(line, place);
+                    b.Write(line);
+                    b.Write(place);
+                    b.Write(queue.Count);
+                    foreach (Rider r in queue) b.Write(index[r]);
+                }
+
+                b.Write(m_Finished.Count);
+                foreach ((Rider rider, bool arrived, ulong tick) f in m_Finished)
+                {
+                    b.Write(index[f.rider]);
+                    b.Write(f.arrived);
+                    b.Write(f.tick);
+                }
+
+                WriteMoney(b, m_Income);
+                WriteMoney(b, m_Costs);
+
+                var runPlace = new Dictionary<Run, (int line, int run)>();
+                b.Write(m_Lines.Count);
+                foreach (Line line in m_Lines)
+                {
+                    b.Write(line.Number);
+                    b.Write(line.Type?.Id ?? "");
+                    b.Write(line.Round.Count);
+                    foreach (Point p in line.Round) b.Write(p.Key);
+                    b.Write(line.Powered);
+                    b.Write(line.HeadwayNow);
+                    b.Write(line.TimetableHeadway);
+                    b.Write(line.LegSeconds.Count);
+                    foreach (float s in line.LegSeconds) b.Write(s);
+                    var departures = new List<int>(line.LastDeparture.Keys);
+                    departures.Sort();
+                    b.Write(departures.Count);
+                    foreach (int d in departures)
+                    {
+                        b.Write(d);
+                        b.Write(line.LastDeparture[d]);
+                    }
+
+                    b.Write(line.Runs.Count);
+                    for (int i = 0; i < line.Runs.Count; i++)
+                    {
+                        Run run = line.Runs[i];
+                        runPlace[run] = (line.Number, i);
+                        bool offWire = run.Agent >= 0 && line.OffWire != null && m_Sim != null && run.Agent < m_Sim.Agents.Count &&
+                                       m_Sim.Agents[run.Agent].Profile == line.OffWire;
+                        b.Write(run.Battery.RangeMetres);
+                        b.Write(run.Battery.ChargeMetres);
+                        b.Write(run.Agent);
+                        b.Write(offWire);
+                        b.Write(run.At);
+                        b.Write(run.ReadyTick);
+                        b.Write(run.ArrivedTick);
+                        b.Write(run.LegStart);
+                        b.Write(run.DwellSeconds);
+                        b.Write(run.FromDepot);
+                        b.Write(run.Lane);
+                        b.Write(LaneKeyOf(run.Lane));
+                        b.Write(run.Distance);
+                        b.Write(run.NextLane);
+                        b.Write(LaneKeyOf(run.NextLane));
+                        b.Write(run.NextDistance);
+                        b.Write(run.Load.Riders.Count);
+                        foreach (Rider r in run.Load.Riders) b.Write(index[r]);
+                        b.Write(run.Blocks.Count);
+                        foreach (long held in run.Blocks) b.Write(held);
+                    }
+                }
+
+                var blocks = new List<long>(m_Blocks.Keys);
+                blocks.Sort();
+                int known = 0;
+                foreach (long held in blocks)
+                {
+                    if (runPlace.ContainsKey(m_Blocks[held])) known++;
+                }
+
+                b.Write(known);
+                foreach (long held in blocks)
+                {
+                    if (runPlace.TryGetValue(m_Blocks[held], out (int line, int run) at))
+                    {
+                        b.Write(held);
+                        b.Write(at.line);
+                        b.Write(at.run);
+                    }
+                }
+            }
+
+            byte[] bytes = block.ToArray();
+            w.Write(bytes.Length);
+            w.Write(bytes);
+            return riders;
+        }
+
+        /// <summary>
+        /// Reads what <see cref="WriteState"/> wrote and returns the riders in their saved order.
+        /// They go on the lines now if the lines are built on traffic, else when they are
+        /// (<see cref="Rebuild"/>, on the loaded traffic).
+        /// </summary>
+        internal List<Rider> ReadState(System.IO.BinaryReader r)
+        {
+            var s = new SavedRuns { Bytes = r.ReadBytes(r.ReadInt32()) };
+            using (var block = new System.IO.MemoryStream(s.Bytes))
+            using (var b = new System.IO.BinaryReader(block, System.Text.Encoding.UTF8))
+            {
+                s.LastMinute = b.ReadInt32();
+                s.OperatingCarry = b.ReadDouble();
+                s.ConcessionCarry = b.ReadDouble();
+                for (int i = 0; i < s.Stats.Length; i++) s.Stats[i] = b.ReadInt32();
+                int riders = b.ReadInt32();
+                for (int i = 0; i < riders; i++) s.Riders.Add(ReadRider(b));
+                int queues = b.ReadInt32();
+                for (int i = 0; i < queues; i++)
+                {
+                    int line = b.ReadInt32();
+                    int place = b.ReadInt32();
+                    s.Queues.Add((line, place, ReadIndices(b)));
+                }
+
+                int finished = b.ReadInt32();
+                for (int i = 0; i < finished; i++)
+                {
+                    int rider = b.ReadInt32();
+                    bool arrived = b.ReadBoolean();
+                    s.Finished.Add((rider, arrived, b.ReadUInt64()));
+                }
+
+                ReadMoney(b, s.Income);
+                ReadMoney(b, s.Costs);
+                int lines = b.ReadInt32();
+                for (int i = 0; i < lines; i++)
+                {
+                    var line = new SavedLine { Number = b.ReadInt32(), Type = b.ReadString() };
+                    int round = b.ReadInt32();
+                    for (int k = 0; k < round; k++) line.Round.Add(b.ReadInt64());
+                    line.Powered = b.ReadBoolean();
+                    line.HeadwayNow = b.ReadInt32();
+                    line.TimetableHeadway = b.ReadInt32();
+                    int legs = b.ReadInt32();
+                    for (int k = 0; k < legs; k++) line.LegSeconds.Add(b.ReadSingle());
+                    int departures = b.ReadInt32();
+                    for (int k = 0; k < departures; k++)
+                    {
+                        int at = b.ReadInt32();
+                        line.LastDeparture.Add((at, b.ReadUInt64()));
+                    }
+
+                    int runs = b.ReadInt32();
+                    for (int k = 0; k < runs; k++)
+                    {
+                        var run = new Run();
+                        run.Battery.RangeMetres = b.ReadInt32();
+                        run.Battery.ChargeMetres = b.ReadInt32();
+                        run.Agent = b.ReadInt32();
+                        bool offWire = b.ReadBoolean();
+                        run.At = b.ReadInt32();
+                        run.ReadyTick = b.ReadUInt64();
+                        run.ArrivedTick = b.ReadUInt64();
+                        run.LegStart = b.ReadUInt64();
+                        run.DwellSeconds = b.ReadSingle();
+                        run.FromDepot = b.ReadBoolean();
+                        run.Lane = b.ReadInt32();
+                        long laneKey = b.ReadInt64();
+                        run.Distance = b.ReadSingle();
+                        run.NextLane = b.ReadInt32();
+                        long nextLaneKey = b.ReadInt64();
+                        run.NextDistance = b.ReadSingle();
+                        foreach (int rider in ReadIndices(b)) run.Load.Riders.Add(s.Riders[rider]);
+                        int held = b.ReadInt32();
+                        for (int h = 0; h < held; h++) run.Blocks.Add(b.ReadInt64());
+                        line.Runs.Add((run, offWire, laneKey, nextLaneKey));
+                    }
+
+                    s.Lines.Add(line);
+                }
+
+                int blocks = b.ReadInt32();
+                for (int i = 0; i < blocks; i++)
+                {
+                    long held = b.ReadInt64();
+                    int line = b.ReadInt32();
+                    s.Blocks.Add((held, line, b.ReadInt32()));
+                }
+            }
+
+            m_Saved = s;
+            if (m_Sim != null)
+            {
+                ApplySaved();
+            }
+
+            return s.Riders;
+        }
+
+        /// <summary>
+        /// Puts a loaded game's vehicles, riders and queues on the lines just built on the loaded
+        /// traffic. A line that came back different (its stops or vehicles changed) starts afresh
+        /// and its riders are set down, as when a line changes; so are riders of a vehicle the
+        /// traffic no longer has, which waits and starts again.
+        /// </summary>
+        void ApplySaved()
+        {
+            SavedRuns s = m_Saved;
+            m_Saved = null;
+            ulong tick = m_Sim.Tick;
+            m_OperatingCarry = s.OperatingCarry;
+            m_ConcessionCarry = s.ConcessionCarry;
+            Stats.StopCalls = s.Stats[0];
+            Stats.Legs = s.Stats[1];
+            Stats.NoRoute = s.Stats[2];
+            Stats.Lost = s.Stats[3];
+            Stats.RidersArrived = s.Stats[4];
+            Stats.RidersStranded = s.Stats[5];
+            Stats.NoPower = s.Stats[6];
+            Stats.BatteryLegs = s.Stats[7];
+            foreach ((int rider, bool arrived, ulong at) in s.Finished) m_Finished.Add((s.Riders[rider], arrived, at));
+            m_Income.AddRange(s.Income);
+            m_Costs.AddRange(s.Costs);
+
+            // Lane numbers are the saved ones when the traffic came back on the very network; otherwise found by road key.
+            Dictionary<long, int> laneByKey = null;
+            int MapLane(int saved, long key, ref float distance)
+            {
+                if (m_Sim.LoadedExactly || saved < 0)
+                {
+                    return saved;
+                }
+
+                if (laneByKey == null)
+                {
+                    laneByKey = new Dictionary<long, int>();
+                    foreach (Lane l in m_Sim.Network.Lanes) laneByKey.TryAdd(l.RoadId, l.Id);
+                }
+
+                if (key == NoLaneKey || !laneByKey.TryGetValue(key, out int lane))
+                {
+                    return -1;
+                }
+
+                distance = math.clamp(distance, 0f, m_Sim.Network.Lanes[lane].Length);
+                return lane;
+            }
+
+            var kept = new Dictionary<int, Line>();
+            foreach (SavedLine saved in s.Lines)
+            {
+                Line line = LineByNumber(saved.Number);
+                bool same = line != null && line.Type != null && line.Type.Id == saved.Type && line.Round.Count == saved.Round.Count;
+                for (int i = 0; same && i < saved.Round.Count; i++)
+                {
+                    same = line.Round[i].Key == saved.Round[i];
+                }
+
+                if (!same)
+                {
+                    foreach ((Run run, bool _, long _, long _) in saved.Runs) Strand(run.Load.Riders, tick);
+                    continue;
+                }
+
+                kept[line.Number] = line;
+                line.Powered = saved.Powered;
+                line.HeadwayNow = saved.HeadwayNow;
+                line.TimetableHeadway = saved.TimetableHeadway;
+                for (int i = 0; i < saved.LegSeconds.Count && i < line.LegSeconds.Count; i++)
+                {
+                    line.LegSeconds[i] = saved.LegSeconds[i];
+                }
+
+                line.LastDeparture.Clear();
+                foreach ((int place, ulong at) in saved.LastDeparture) line.LastDeparture[place] = at;
+                for (int i = 0; i < saved.Runs.Count; i++)
+                {
+                    (Run run, bool offWire, long laneKey, long nextLaneKey) = saved.Runs[i];
+                    if (i >= line.Runs.Count)
+                    {
+                        Strand(run.Load.Riders, tick);
+                        continue;
+                    }
+
+                    float distance = run.Distance;
+                    run.Lane = MapLane(run.Lane, laneKey, ref distance);
+                    run.Distance = distance;
+                    float next = run.NextDistance;
+                    run.NextLane = MapLane(run.NextLane, nextLaneKey, ref next);
+                    run.NextDistance = next;
+                    if (run.At >= line.Round.Count)
+                    {
+                        run.At = -1;
+                    }
+
+                    if (run.Agent >= 0)
+                    {
+                        if (run.Agent < m_Sim.Agents.Count && !m_Sim.Agents[run.Agent].Finished)
+                        {
+                            // On its way: the traffic has the vehicle; it keeps to the line's lanes again.
+                            m_ByAgent[run.Agent] = (line, run);
+                            AgentProfile profile = offWire && line.OffWire != null ? line.OffWire : line.Profile;
+                            m_Sim.Agents[run.Agent].Profile = profile;
+                        }
+                        else
+                        {
+                            Strand(run.Load.Riders, tick);
+                            run.Load.Riders.Clear();
+                            run.Blocks.Clear();
+                            run.Agent = -1;
+                            run.At = -1;
+                            run.Lane = -1;
+                            run.ReadyTick = tick + (ulong)RetryTicks;
+                        }
+                    }
+
+                    line.Runs[i] = run;
+                }
+            }
+
+            foreach ((long held, int number, int index) in s.Blocks)
+            {
+                if (kept.TryGetValue(number, out Line line) && index < line.Runs.Count && line.Runs[index].Blocks.Contains(held))
+                {
+                    m_Blocks[held] = line.Runs[index];
+                }
+            }
+
+            foreach ((int number, int place, List<int> riders) in s.Queues)
+            {
+                foreach (int i in riders)
+                {
+                    Rider rider = s.Riders[i];
+                    if (kept.ContainsKey(number))
+                    {
+                        Queues.Enqueue(rider, rider.WaitingSince);
+                    }
+                    else
+                    {
+                        Strand(new List<Rider> { rider }, tick);
+                    }
+                }
+            }
+
+            BuildGraph();
+            m_LastMinute = s.LastMinute;
+        }
+
+        static void WriteRider(System.IO.BinaryWriter b, Rider r)
+        {
+            b.Write(r.TripId);
+            b.Write(r.Count);
+            b.Write(r.Legs.Count);
+            foreach (TransitLeg leg in r.Legs)
+            {
+                b.Write(leg.Line);
+                b.Write(leg.BoardAt);
+                b.Write(leg.AlightAt);
+            }
+
+            b.Write(r.LegIndex);
+            b.Write(r.WaitingSince);
+            b.Write(r.StartTick);
+            b.Write(r.EgressSeconds);
+            b.Write(r.WaitTicks);
+            b.Write(r.Denied);
+            b.Write(r.FarePaidCents);
+        }
+
+        static Rider ReadRider(System.IO.BinaryReader b)
+        {
+            var r = new Rider { TripId = b.ReadUInt64(), Count = b.ReadInt32() };
+            int legs = b.ReadInt32();
+            for (int i = 0; i < legs; i++)
+            {
+                int line = b.ReadInt32();
+                int board = b.ReadInt32();
+                r.Legs.Add(new TransitLeg(line, board, b.ReadInt32()));
+            }
+
+            r.LegIndex = b.ReadInt32();
+            r.WaitingSince = b.ReadUInt64();
+            r.StartTick = b.ReadUInt64();
+            r.EgressSeconds = b.ReadSingle();
+            r.WaitTicks = b.ReadUInt64();
+            r.Denied = b.ReadInt32();
+            r.FarePaidCents = b.ReadInt64();
+            return r;
+        }
+
+        static List<int> ReadIndices(System.IO.BinaryReader b)
+        {
+            int count = b.ReadInt32();
+            var list = new List<int>(count);
+            for (int i = 0; i < count; i++) list.Add(b.ReadInt32());
+            return list;
+        }
+
+        static void WriteMoney(System.IO.BinaryWriter b, List<(string budgetLine, long cents)> money)
+        {
+            b.Write(money.Count);
+            foreach ((string line, long cents) in money)
+            {
+                b.Write(line);
+                b.Write(cents);
+            }
+        }
+
+        static void ReadMoney(System.IO.BinaryReader b, List<(string line, long cents)> into)
+        {
+            int count = b.ReadInt32();
+            for (int i = 0; i < count; i++)
+            {
+                string line = b.ReadString();
+                into.Add((line, b.ReadInt64()));
+            }
+        }
+
         public void Clear()
         {
+            m_Saved = null;
             if (m_Sim != null)
             {
                 m_Sim.TripEnded -= OnTripEnded;

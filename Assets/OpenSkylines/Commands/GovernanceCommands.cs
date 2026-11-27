@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
@@ -15,7 +16,7 @@ namespace OpenSkylines.Commands
     /// needs a vote, the change becomes a proposal and an approved copy is
     /// applied once politics enacts it. Does nothing before the government starts.
     /// </summary>
-    public abstract class GovernanceCommand : ISimCommand, IIssuedCommand
+    public abstract class GovernanceCommand : ISimCommand, IIssuedCommand, IProposalPayload
     {
         public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
@@ -76,6 +77,40 @@ namespace OpenSkylines.Commands
         protected abstract GovernanceResult Act(GovernanceState state, bool approved);
 
         protected abstract GovernanceCommand ApprovedCopy();
+
+        // The approved copy put to the vote is kept in saved games while its proposal is open.
+        public abstract string PayloadId { get; }
+
+        public void WritePayload(BinaryWriter o)
+        {
+            WriteFields(o);
+            o.Write(Issuer);
+            o.Write(Approved);
+        }
+
+        /// <summary>The command's own fields, read back by its <see cref="ProposalPayloadReaderAttribute"/> reader before <see cref="ReadIssued"/>.</summary>
+        protected abstract void WriteFields(BinaryWriter o);
+
+        /// <summary>Reads the issuer and approval <see cref="WritePayload"/> wrote after the fields.</summary>
+        protected static GovernanceCommand ReadIssued(BinaryReader i, GovernanceCommand command)
+        {
+            command.Issuer = i.ReadInt32();
+            command.Approved = i.ReadBoolean();
+            return command;
+        }
+
+        protected static void WriteStrings(BinaryWriter o, string[] values)
+        {
+            o.Write(values.Length);
+            foreach (string v in values) o.Write(v ?? string.Empty);
+        }
+
+        protected static string[] ReadStrings(BinaryReader i)
+        {
+            var values = new string[i.ReadInt32()];
+            for (int k = 0; k < values.Length; k++) values[k] = i.ReadString();
+            return values;
+        }
     }
 
     /// <summary>Puts a player (or the AI) in an appointed office, with what is delegated to them.</summary>
@@ -97,6 +132,18 @@ namespace OpenSkylines.Commands
         protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Appoint(Issuer, Office, Target, Delegated, approved);
 
         protected override GovernanceCommand ApprovedCopy() => new AppointCommand(Office, Target, Delegated);
+
+        public override string PayloadId => "governance.appoint";
+
+        protected override void WriteFields(BinaryWriter o)
+        {
+            o.Write(Office);
+            o.Write(Target);
+            WriteStrings(o, Delegated);
+        }
+
+        [ProposalPayloadReader("governance.appoint")]
+        static GovernanceCommand ReadPayload(BinaryReader i) => ReadIssued(i, new AppointCommand(i.ReadString(), i.ReadInt32(), ReadStrings(i)));
     }
 
     /// <summary>Removes a holder from an office. They stay in the game: they can run in the next election.</summary>
@@ -116,6 +163,17 @@ namespace OpenSkylines.Commands
         protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Dismiss(Issuer, Office, Target, approved);
 
         protected override GovernanceCommand ApprovedCopy() => new DismissCommand(Office, Target);
+
+        public override string PayloadId => "governance.dismiss";
+
+        protected override void WriteFields(BinaryWriter o)
+        {
+            o.Write(Office);
+            o.Write(Target);
+        }
+
+        [ProposalPayloadReader("governance.dismiss")]
+        static GovernanceCommand ReadPayload(BinaryReader i) => ReadIssued(i, new DismissCommand(i.ReadString(), i.ReadInt32()));
     }
 
     /// <summary>The issuer leaves an appointed office.</summary>
@@ -130,6 +188,13 @@ namespace OpenSkylines.Commands
         protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Resign(Issuer, Office);
 
         protected override GovernanceCommand ApprovedCopy() => new ResignCommand(Office);
+
+        public override string PayloadId => "governance.resign";
+
+        protected override void WriteFields(BinaryWriter o) => o.Write(Office);
+
+        [ProposalPayloadReader("governance.resign")]
+        static GovernanceCommand ReadPayload(BinaryReader i) => ReadIssued(i, new ResignCommand(i.ReadString()));
     }
 
     /// <summary>The appointer changes what a holder may do (gives or takes back a pelouro, a délégation).</summary>
@@ -151,6 +216,18 @@ namespace OpenSkylines.Commands
         protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Delegate(Issuer, Office, Target, Grants);
 
         protected override GovernanceCommand ApprovedCopy() => new DelegateCommand(Office, Target, Grants);
+
+        public override string PayloadId => "governance.delegate";
+
+        protected override void WriteFields(BinaryWriter o)
+        {
+            o.Write(Office);
+            o.Write(Target);
+            WriteStrings(o, Grants);
+        }
+
+        [ProposalPayloadReader("governance.delegate")]
+        static GovernanceCommand ReadPayload(BinaryReader i) => ReadIssued(i, new DelegateCommand(i.ReadString(), i.ReadInt32(), ReadStrings(i)));
     }
 }
 

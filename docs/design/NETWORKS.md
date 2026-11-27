@@ -304,9 +304,11 @@ framework.
 
 - Follows real roles, set by the ruleset. Portugal default: the
   high-voltage transmission grid and most generation are national, and
-  reach the map as outside supply at connection points (substations,
-  bulk water mains). Local distribution is municipal, run directly or
-  handed to a concessionaire. The player can build municipal generation
+  reach the map as outside supply at connection points (substations).
+  Water is a municipal or intermunicipal company's: the player builds bulk
+  mains with the intermunicipal system, and the city pays for the bulk
+  water bought at the connection. Local distribution is municipal, run directly or handed to a
+  concessionaire. The player can build municipal generation
   (solar, waste-to-energy, small hydro) and municipal water sources. Dams
   and reservoirs, for power, water and irrigation, are designed in
   [dams](DAMS.md).
@@ -470,7 +472,8 @@ Code: `Simulation/Utilities/BuildingConsumers.cs`, `Core/Utilities/Sanitation.cs
   demand blocks always did. One consumer per building, by its main use:
   homes for housing, jobs otherwise; a block of flats over shops counts as
   its flats. Public services (by their asset type) are shed last. Derived
-  from the building, so not saved: added again after a load.
+  from the building, so not saved: added again after a load. When the
+  building's outages began is saved with the building (`zoning.buildings`).
 - **Outages are felt** through the same field as sewage, as two more
   levels: **power cut** (no electricity: a trip, a rota cut, or no grid
   within reach) and **water cut** (none from the mains, or too little
@@ -645,15 +648,29 @@ transmitters and mobile masts; map mode "Internet and television"; console
 
 Lines and works cost the city every month, not only to build
 (`Core/Utilities/UtilityCosts.cs`, booked by `UtilityCostSystem` after each
-solve as two recurring budget lines, "Utility networks: upkeep" and
-"Utility works: staff, energy and fuel"; console `utility costs`).
+solve as three recurring budget lines, "Utility networks: upkeep",
+"Utility works: staff, energy and fuel" and "Utilities bought in:
+electricity, water and gas"; console `utility costs`).
 
 - **Who pays:** the city, for the layers the ruleset gives the municipality
   and runs directly, and for what it builds itself on a layer another level
   owns (municipal solar, a town well). A concessionaire pays its own way;
   state and regional lines and works, and outside connections, cost the
-  city nothing; so does bulk supply bought through them, which tariffs pass
-  on to customers.
+  city nothing to keep.
+- **Bulk supply** (issue #244): what comes in through an outside
+  connection is bought by whoever runs the network it feeds. A 60 kV grid
+  connection feeds the high-voltage lines, a 15 kV feeder the medium-voltage
+  ones, a bulk water connection the bulk mains and a city gate the gas mains
+  in the streets; when that layer is the municipality's or an intermunicipal
+  company's (bulk water in Portugal), and not run by a concessionaire, the
+  city pays for what the connection gave at the last solve: electricity
+  at 10 cents a kWh (wholesale with the grid charges), water at 60 cents a
+  m³ (a bulk tariff), gas at 4 cents a kWh. The ruleset sets the prices in
+  `road_costs.bulk_supply` (`electricity`, `water`, `gas`, in euros). The
+  sewage interceptor and telecom exchanges are not bought by the unit. Where
+  the state owns the layer (the high-voltage grid in Portugal), the state
+  buys; the handover between a state network and a municipal one is not
+  charged yet.
 - **Upkeep, a year:** drawn lines the ruleset's `road_costs.upkeep.utilities`
   share of their building cost (1 %, as for mains under roads); works by
   role: plants, treatment works and masts 3 %, pumps 2.5 %, substations and

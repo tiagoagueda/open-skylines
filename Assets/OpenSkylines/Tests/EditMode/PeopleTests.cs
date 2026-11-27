@@ -149,6 +149,18 @@ namespace OpenSkylines.Tests
         public void MondayIsDayZeroOfTheWeek() => Assert.That(DayPlanner.DayOfWeek(Monday), Is.EqualTo(0));
 
         [Test]
+        public void TwoPeopleLeavingTogetherAreOrderedByPerson()
+        {
+            // Same household, same minute, same purpose: the plan's parallel queue may hand them over in either order.
+            var first = new TripRequest { HouseholdId = 3, PersonId = 7, DepartCalendarMs = 1000, Purpose = TripPurpose.Shopping };
+            TripRequest second = first;
+            second.PersonId = 8;
+            var order = new DayPlanner.DepartureOrder();
+            Assert.That(order.Compare(first, second), Is.LessThan(0));
+            Assert.That(order.Compare(second, first), Is.GreaterThan(0));
+        }
+
+        [Test]
         public void AWorkerCommutesOnWeekdaysAndArrivesBeforeTheShift()
         {
             List<TripRequest> trips = Plan(Monday, 1, Worker(Monday));

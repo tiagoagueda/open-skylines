@@ -42,7 +42,8 @@ namespace OpenSkylines.Editor
             }
         }
 
-        static string StreamingAssetsFolder(BuildReport report)
+        /// <summary>The built player's StreamingAssets folder; null for a target that is not a desktop player.</summary>
+        internal static string StreamingAssetsFolder(BuildReport report)
         {
             string output = report.summary.outputPath;
             switch (report.summary.platform)

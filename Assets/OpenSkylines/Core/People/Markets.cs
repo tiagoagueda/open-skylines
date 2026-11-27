@@ -229,6 +229,21 @@ namespace OpenSkylines.Core.People
         }
 
         public HomeOffer Get(int homeId) => homeId >= 0 && homeId < m_Homes.Count ? m_Homes[homeId] : default;
+
+        /// <summary>The household living in a home, or 0 when it is vacant. For saved games.</summary>
+        public uint OccupantOf(int homeId) => homeId >= 0 && homeId < m_Occupant.Count ? m_Occupant[homeId] : 0;
+
+        /// <summary>Puts a household in a home, as a saved game had it (0 leaves the home vacant).</summary>
+        public void Occupy(int homeId, uint householdId)
+        {
+            if (homeId < 0 || homeId >= m_Homes.Count || householdId == 0)
+            {
+                return;
+            }
+
+            m_Vacant[m_Homes[homeId].Bedrooms].Remove(homeId);
+            m_Occupant[homeId] = householdId;
+        }
     }
 
     /// <summary>
@@ -292,6 +307,18 @@ namespace OpenSkylines.Core.People
             if (jobId >= 0 && jobId < m_JobSkill.Count)
             {
                 m_Open[(int)m_JobSkill[jobId]].Add(jobId);
+            }
+        }
+
+        /// <summary>True if nobody holds the job. For saved games.</summary>
+        public bool IsOpen(int jobId) => jobId >= 0 && jobId < m_JobSkill.Count && m_Open[(int)m_JobSkill[jobId]].Contains(jobId);
+
+        /// <summary>Marks a job as held, as a saved game had it.</summary>
+        public void Fill(int jobId)
+        {
+            if (jobId >= 0 && jobId < m_JobSkill.Count)
+            {
+                m_Open[(int)m_JobSkill[jobId]].Remove(jobId);
             }
         }
     }

@@ -466,7 +466,7 @@ namespace OpenSkylines.Tests
         [Test]
         public void StateLayersAreOutsideSupplyExceptMunicipalGeneration()
         {
-            // As the Portugal ruleset: the state owns everything but low voltage and street mains.
+            // The state owns everything but low voltage and street mains.
             UtilityRules r = UtilityRules.FromOwners((network, part) =>
                 part == "low" || part == "distribution" ? UtilityOwner.Municipal : UtilityOwner.State);
             Assert.That(r.PlayerMayBuild(UtilityLayer.PowerMediumVoltage), Is.False);

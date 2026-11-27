@@ -95,6 +95,29 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ARailwayPresetsTunnelIsSizedByItsKindWireAndGauge()
+        {
+            RailRules railRules = RailRules.Default();
+            RailCrossSection commuter = RailPresets.Compose(RailKind.Commuter, 2, Electrification.Overhead, railRules);
+            TunnelSection bores = TunnelProfiles.Rail(commuter, TunnelShape.Circular, TunnelLayout.SingleBore, 2000f, DigClass.Soil, railRules, Rules);
+            TunnelSection expected = TunnelProfiles.Rail(RailKind.Commuter, 2, Electrification.Overhead, commuter.GaugeMm,
+                TunnelShape.Circular, TunnelLayout.SingleBore, 2000f, DigClass.Soil, railRules, Rules);
+            Assert.That(bores.InnerWidth, Is.EqualTo(expected.InnerWidth));
+            Assert.That(bores.CentreAbove, Is.EqualTo(expected.CentreAbove));
+            Assert.That(bores.PerBore, Is.EqualTo(2));
+
+            RailCrossSection wired = RailPresets.Compose(RailKind.Commuter, 1, Electrification.Overhead, railRules);
+            RailCrossSection unwired = RailPresets.Compose(RailKind.Commuter, 1, Electrification.None, railRules);
+            Assert.That(TunnelProfiles.Rail(wired, TunnelShape.Circular, TunnelLayout.SingleBore, 2000f, DigClass.Soil, railRules, Rules).InnerWidth,
+                Is.GreaterThan(TunnelProfiles.Rail(unwired, TunnelShape.Circular, TunnelLayout.SingleBore, 2000f, DigClass.Soil, railRules, Rules).InnerWidth),
+                "room for the catenary");
+
+            RailCrossSection iberian = RailPresets.Compose(RailKind.Commuter, 2, Electrification.Overhead, railRules, RailRules.IberianGaugeMm);
+            Assert.That(TunnelProfiles.Rail(iberian, TunnelShape.Circular, TunnelLayout.SingleBore, 2000f, DigClass.Soil, railRules, Rules).InnerWidth,
+                Is.GreaterThan(bores.InnerWidth), "a wider gauge, a wider train");
+        }
+
+        [Test]
         public void DoubleTrackSplitsIntoTwinBoresWhenAsked()
         {
             TunnelSection twin = RailBore(RailKind.HighSpeed, 2, layout: TunnelLayout.TwinBore);

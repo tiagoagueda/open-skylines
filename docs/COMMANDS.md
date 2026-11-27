@@ -291,9 +291,10 @@ Given to the game's executable, for scripted checks.
 | `-oscamerademo` | Cars, residents and a tower to follow, until traffic and people arrive |
 | `-ostransportdemo` | With `-osdemo`: multi-storey, underground and surface car parks, a bus depot, four stops, a bus line with three buses and 400 car trips that park |
 | `-osfollow kind[,view]` | Follow a `vehicle`, `citizen` or `building` near the view; view `orbit`, `chase` or `eyes` |
-| `-osuipage new\|load\|mods\|settings` | Open a menu page |
+| `-osuipage new\|load\|mods\|settings\|credits` | Open a menu page |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
+| `-osuitab licence\|credits\|thirdparty` | Open a credits tab (with `-osuipage credits`) |
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |
 | `-osuistart` | Press Start on the new-game page |

@@ -703,7 +703,8 @@ namespace OpenSkylines.Scripting
         /// the structure under strips that carry vehicles per m² and the wear
         /// factor on surface upkeep; per surface its price and yearly upkeep per
         /// m²; utility lines, tram track and wires per metre; charge points;
-        /// upkeep rates of the supplements; demolition refunds. Left out: the
+        /// upkeep rates of the supplements; what bulk electricity, water and gas
+        /// bought through outside connections cost; demolition refunds. Left out: the
         /// game's European defaults (docs/RULESETS.md).
         /// </summary>
         static Core.Roads.RoadCostRules ReadRoadCosts(LuaTableReader root)
@@ -719,7 +720,7 @@ namespace OpenSkylines.Scripting
             var known = new HashSet<string>(StringComparer.Ordinal)
             {
                 "classes", "footway_structure", "surfaces", "planting", "lines", "tram_track", "tram_wire", "trolleybus_wire",
-                "chargers", "upkeep", "demolition", "rework",
+                "chargers", "upkeep", "bulk_supply", "demolition", "rework",
             };
             foreach (var (key, _) in t.Entries())
             {
@@ -819,6 +820,22 @@ namespace OpenSkylines.Scripting
                 rules.TrackUpkeepBp = (int)upkeep.Fixed("track", 10_000, rules.TrackUpkeepBp, 0, 10_000);
                 rules.WiresUpkeepBp = (int)upkeep.Fixed("wires", 10_000, rules.WiresUpkeepBp, 0, 10_000);
                 rules.ChargersUpkeepBp = (int)upkeep.Fixed("chargers", 10_000, rules.ChargersUpkeepBp, 0, 10_000);
+            }
+
+            LuaTableReader bulk = t.Table("bulk_supply");
+            if (bulk != null)
+            {
+                foreach ((string key, LuaValue _) in bulk.Entries())
+                {
+                    if (key != "electricity" && key != "water" && key != "gas")
+                    {
+                        throw bulk.Error($"unknown supply '{key}' (expected electricity, gas, water)");
+                    }
+                }
+
+                rules.BulkElectricityCentsPerKwh = bulk.Fixed("electricity", 100, rules.BulkElectricityCentsPerKwh, 0, 10_000);
+                rules.BulkWaterCentsPerM3 = bulk.Fixed("water", 100, rules.BulkWaterCentsPerM3, 0, 10_000);
+                rules.BulkGasCentsPerKwh = bulk.Fixed("gas", 100, rules.BulkGasCentsPerKwh, 0, 10_000);
             }
 
             LuaTableReader demolition = t.Table("demolition");

@@ -101,29 +101,45 @@ its own; focus on what the camera looks at, or by hand), exposure, time of day,
 weather and the picture size. The camera may tilt up to the sky. Everything is
 put back on leaving.
 
-Time and weather belong to the sky and weather system, which registers them in
-`Presentation/Cameras/PhotoModeControls.cs`:
+Time and weather belong to the sky and weather system: `SkyPresenter`
+(`Presentation/Sky/SkyPresenter.cs`) registers them in
+`Presentation/Cameras/PhotoModeControls.cs` when it starts:
+
+- **Time of day** (`time`, 00:00 to 23:59, to the minute) and **day of the
+  year** (`date`, 1 January to 31 December of the city's current year), which
+  move the sun and moon along their real paths for the map's place, with the
+  season's grass, the street lamps and the lit windows following.
+- **Weather** (`weather`): As it is, Clear, Cloudy, Rain, Snow or Fog. The look
+  comes from `WeatherModel.Preview`, the console's forced weather applied to a
+  copy of the current hour with the ground made to match (wet streets in rain,
+  snow lying in snow, dry under a clear sky). Clouds, fog and rain or snow
+  ease in over a few seconds as they do in play.
+
+This is a preview in the view only. On `PhotoModeControls.Opened` the sky
+starts from the city's own moment and weather; on `Closed` it snaps back to
+them. The calendar clock and the simulated weather are never changed, so
+nothing in the city (traffic, demand, solar panels) feels the picture's
+weather, and nothing needs putting back. (The `-osdate`, `-ostime` and
+`-osweather` developer switches are different: they move the real calendar
+and force the real weather through commands, for scripted screenshots.)
+Ambient sounds still follow the real weather.
 
 ```csharp
-PhotoModeControls.Register(new PhotoSlider
-{
-    Id = "time", Name = "Time of day", Icon = "clock", Min = 0, Max = 24,
-    Get = () => sky.Hour, Set = h => sky.PreviewHour(h),
-    Format = h => $"{(int)h:00}:{(int)(h % 1 * 60):00}",
-});
 PhotoModeControls.Register(new PhotoChoice
 {
     Id = "weather", Name = "Weather", Icon = "cloud-sun",
-    Options = new[] { "Clear", "Cloudy", "Rain", "Fog", "Snow" },
-    Get = () => (int)sky.Weather, Set = i => sky.PreviewWeather((Weather)i),
+    Options = new[] { "As it is", "Clear", "Cloudy", "Rain", "Snow", "Fog" },
+    Get = () => m_PreviewWeather, Set = i => m_PreviewWeather = i,
 });
-PhotoModeControls.Closed += sky.EndPreview;   // put the real sky back
+PhotoModeControls.Opened += BeginPreview;   // start from the city's sky
+PhotoModeControls.Closed += EndPreview;     // and go back to it
 ```
 
 A registered `time` slider replaces photo mode's stand-in (which only turns
-the sun); a registered `weather` choice replaces the "coming" row. Any other
-slider or choice (cloud cover, season, street lights) is listed too. Icons are
-Lucide names that `Tools/lucide/generate_icons.py` includes.
+the sun, for scenes without the sky); a registered `weather` choice replaces
+the "coming" row. Any other slider or choice (cloud cover, season, street
+lights) is listed too. Icons are Lucide names that
+`Tools/lucide/generate_icons.py` includes.
 
 ## Screenshots
 
@@ -136,8 +152,10 @@ events the UI listens to.
 ## Bookmarks
 
 `Presentation/Cameras/CameraBookmarks.cs`. Ctrl+1..9 saves the view, Alt+1..9
-flies back. Nine per map, kept on this computer in
-`<persistent data>/Bookmarks/<map>.json`. `CameraBookmarks.ToJson` and
-`LoadJson` are there for save and load to carry them in a saved game instead.
+flies back. Nine per game: a saved game carries its own (the
+`camera.bookmarks` section, `CameraBookmarksSaveSection.cs`, see
+[SAVES.md](SAVES.md)). Each map also keeps the last ones used on it, on this
+computer, in `<persistent data>/Bookmarks/<map>.json`; a new game on that map
+starts with those, and so does a save made before saves carried bookmarks.
 Tools ignore their digit keys while Ctrl or Alt is held
 (`ToolCoordinator.PlainKeys`).

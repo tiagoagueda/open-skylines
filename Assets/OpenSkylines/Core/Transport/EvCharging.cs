@@ -228,7 +228,7 @@ namespace OpenSkylines.Core.Transport
         }
     }
 
-    /// <summary>What electric cars have done since the game started (not saved yet, like traffic).</summary>
+    /// <summary>What electric cars have done since the game started (saved with the traffic).</summary>
     public sealed class EvStats
     {
         /// <summary>Trips made by electric cars.</summary>
@@ -283,6 +283,9 @@ namespace OpenSkylines.Core.Transport
 
         public IReadOnlyList<EvCar> Cars => m_Cars;
         public EvStats Stats { get; } = new EvStats();
+
+        /// <summary>The battery cars new ones are drawn from (see <see cref="SetModels"/>), saved with the game.</summary>
+        public IReadOnlyList<(long capacityWh, int whPerKm)> Models => m_Models;
 
         /// <summary>
         /// The battery cars new ones are drawn from: usable capacity and
@@ -505,6 +508,9 @@ namespace OpenSkylines.Core.Transport
                 s_Watts.Remove(laneKey);
             }
         }
+
+        /// <summary>Unplugs every car (a loaded game plugs its own back in); power stays as the last solve left it.</summary>
+        public static void ClearLoad() => s_Watts.Clear();
 
         /// <summary>A new game: no load, power not worked out yet.</summary>
         public static void Clear()

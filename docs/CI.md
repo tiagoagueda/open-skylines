@@ -58,6 +58,28 @@ Unity -batchmode -nographics -quit -projectPath . -buildTarget Linux64 -executeM
 
 `-buildTarget` is `Linux64`, `Win64` or `OSXUniversal`.
 
+## What a player build carries
+
+Besides the game, every player build (from these scripts or the Build
+Profiles window) gets its licence notices, copied after the build by
+`Assets/OpenSkylines/Editor/BuildLicences.cs`:
+
+- a `Licences` folder next to the executable (next to the `.app` on macOS)
+  with the repository's `LICENSE` (MIT), `Assets/ThirdParty/CREDITS.md`, and
+  every licence or notice file under `Assets/ThirdParty/` (any name starting
+  with LICENSE, LICENCE, NOTICE or COPYING), each in its project's folder:
+  `Licences/ABStreet/LICENSE.txt`, `Licences/ABStreet/NOTICE.txt`,
+  `Licences/Lucide/LICENSE.txt` and so on;
+- the same files in the player's `StreamingAssets/Licences`, where the main
+  menu's Credits page reads them.
+
+The repository's files are the only source; nothing is generated under
+`Assets/`. A new third-party project needs only its licence file in its own
+folder under `Assets/ThirdParty/` and its line in `CREDITS.md`. A build stops
+with an error when `LICENSE` is missing or the copy fails, and
+`PlayerBuild` exits with code 1 in batch mode when the `Licences` folder is
+not next to the executable afterwards. `LicenceFilesTests` checks the list.
+
 ## The plain .NET build
 
 Much of the game's logic (economy, modding, calendar, localisation, setup,

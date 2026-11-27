@@ -168,6 +168,109 @@ namespace OpenSkylines.Tests
             Assert.AreEqual(w.TotalSeats("assembly"), p.Vote.For + p.Vote.Against + p.Vote.Abstain);
         }
 
+        /// <summary>SimpleRules with loans tiered by amount, as the default ruleset has them: the mayor up to 1 000 000, the assembly above.</summary>
+        sealed class TieredLoans : IPoliticalRules
+        {
+            public readonly SimpleRules Inner = new SimpleRules();
+            public string Id => Inner.Id;
+            public IReadOnlyList<BodyView> Bodies => Inner.Bodies;
+            public string MayorFrom => Inner.MayorFrom;
+            public int MaxConsecutiveTerms => Inner.MaxConsecutiveTerms;
+            public int TermYears => Inner.TermYears;
+            public IReadOnlyList<TaxView> MunicipalTaxes => Inner.MunicipalTaxes;
+            public CalendarDate NextElection(CalendarDate from, int gameStartYear) => Inner.NextElection(from, gameStartYear);
+            public int SeatsFor(string bodyId, long electors) => Inner.SeatsFor(bodyId, electors);
+            public int[] AllocateSeats(string bodyId, long[] votes, int seats, uint seed) => Inner.AllocateSeats(bodyId, votes, seats, seed);
+
+            public ApprovalRule ApprovalFor(string kind, long cents) =>
+                kind == Decisions.Loan && cents > 100_000_000 ? new ApprovalRule { By = Approver.Body, BodyId = "assembly" } : Inner.ApprovalFor(kind, cents);
+        }
+
+        [Test]
+        public void ALoanIsDecidedByTheTierForItsAmount()
+        {
+            var rules = new TieredLoans();
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 } };
+            var w = new PoliticsWorld(rules, services, 3, Start);
+            w.StepDay(Start);
+            PoliticsSession.Use(w);
+            try
+            {
+                object small = "small loan";
+                Assert.IsTrue(PoliticsSession.Gate(PlayerRequests.Loan(PoliticsSession.PlayerSponsor, 50_000_000, 20, small), out Proposal now),
+                    "500 000 is the mayor's alone: taken at once");
+                Assert.AreEqual(Decisions.Loan, now.Kind);
+                Assert.AreEqual(ProposalStage.Enacted, now.Stage);
+
+                object big = "big loan";
+                Assert.IsFalse(PoliticsSession.Gate(PlayerRequests.Loan(PoliticsSession.PlayerSponsor, 500_000_000, 20, big), out Proposal vote),
+                    "5 000 000 goes to the assembly");
+                Assert.AreEqual(ProposalStage.AwaitingVote, vote.Stage);
+                Assert.AreEqual("assembly", vote.Rule.BodyId);
+                Assert.AreEqual(500_000_000, vote.CostCents, "the tier goes by the amount borrowed");
+                Assert.AreSame(big, vote.Payload, "the command to carry out on enactment");
+                Assert.AreEqual(Decisions.Loan, vote.Effect.Kind, "a saved game can still carry it out");
+                Assert.AreEqual(500_000_000, vote.Effect.Value);
+                Assert.AreEqual("20", vote.Effect.Target);
+            }
+            finally
+            {
+                PoliticsSession.Reset();
+            }
+        }
+
+        [Test]
+        public void FeesAndTransitLinesGoToTheVoteWhereTheRulesetSaysSo()
+        {
+            var rules = new SimpleRules();
+            PoliticsWorld w = World(out _, rules: rules);
+            ProposalRequest fee = PlayerRequests.Fee(w.PlayerPartyId, "waste", "Waste collection", 1_000, 1_500, "fee");
+            ProposalRequest line = PlayerRequests.TransitLine(w.PlayerPartyId, 4, new MapPoint(100, 200), "line");
+            Assert.AreEqual(ProposalStage.Enacted, w.Submit(fee).Stage, "without an approval entry the mayor decides");
+            Assert.AreEqual(ProposalStage.Enacted, w.Submit(line).Stage);
+
+            // As in Portugal: fees go to the assembleia, new lines to the câmara.
+            rules.Approvals[Decisions.Fees] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+            rules.Approvals[Decisions.TransitLine] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+            GoverningMajority(w);
+            var enacted = new List<Proposal>();
+            w.Enacted += enacted.Add;
+            Proposal f = w.Submit(fee), l = w.Submit(line);
+            Assert.AreEqual(ProposalStage.AwaitingVote, f.Stage);
+            Assert.AreEqual(ProposalStage.AwaitingVote, l.Stage);
+            Assert.AreEqual(Decisions.Fees, f.Kind);
+            Assert.AreEqual(Decisions.TransitLine, l.Kind);
+            StringAssert.Contains("Waste collection", f.Title.ToString());
+            Assert.AreEqual("waste", f.Effect.Target);
+            Assert.AreEqual(1_500, f.Effect.Value);
+            Assert.IsNull(l.Effect.Kind, "a line is carried out from its command only");
+            Assert.IsTrue(l.HasLocation);
+
+            RunDays(w, PoliticsWorld.VoteNoticeDays + 1);
+            Assert.AreEqual(ProposalStage.Enacted, f.Stage);
+            Assert.AreEqual(ProposalStage.Enacted, l.Stage);
+            CollectionAssert.AreEquivalent(new object[] { "fee", "line" }, enacted.Select(p => p.Payload));
+        }
+
+        [Test]
+        public void InGodModeTheStatesSayOnALoanIsThePlayers()
+        {
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.Loan] = new ApprovalRule { By = Approver.State };
+            PoliticsWorld w = World(out _, rules: rules);
+            Assert.AreNotEqual(ProposalStage.Enacted, w.Submit(PlayerRequests.Loan(w.PlayerPartyId, 10_000, 5, null)).Stage, "the state decides");
+            w.PlayerActsAsState = true;
+            Assert.AreEqual(ProposalStage.Enacted, w.Submit(PlayerRequests.Loan(w.PlayerPartyId, 10_000, 5, null)).Stage, "god mode: the player is the state");
+        }
+
+        [Test]
+        public void WithoutPoliticsEverythingGoesAhead()
+        {
+            PoliticsSession.Reset();
+            Assert.IsTrue(PoliticsSession.Gate(PlayerRequests.Loan(PoliticsSession.PlayerSponsor, 900_000_000, 30, null), out Proposal p));
+            Assert.IsNull(p);
+        }
+
         [Test]
         public void MajoritiesFollowTheRuleset()
         {
@@ -438,6 +541,90 @@ namespace OpenSkylines.Tests
             RunUntil(b, b.NextElectionDay + 30);
             Assert.AreEqual(1, a.Elections.Count);
             CollectionAssert.AreEqual(Save(a), Save(b));
+        }
+
+        sealed class LinePayload : IProposalPayload
+        {
+            public int Stops;
+            public string Name;
+            public string PayloadId => "test.line";
+
+            public void WritePayload(System.IO.BinaryWriter o)
+            {
+                o.Write(Stops);
+                o.Write(Name);
+            }
+
+            public static object Read(System.IO.BinaryReader i) => new LinePayload { Stops = i.ReadInt32(), Name = i.ReadString() };
+        }
+
+        sealed class ModPayload : IProposalPayload
+        {
+            public string PayloadId => "test.removed_mod";
+            public void WritePayload(System.IO.BinaryWriter o) => o.Write(7L);
+            public static object Read(System.IO.BinaryReader i) => i.ReadInt64() == 7L ? new ModPayload() : null;
+        }
+
+        [Test]
+        public void OpenProposalsKeepTheirPayloadsAndAnUnknownOneFallsBackToItsEffect()
+        {
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.TransitLine] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+            rules.Approvals[Decisions.Fees] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+            PoliticsWorld a = World(out _, rules: rules);
+            GoverningMajority(a);
+            Proposal line = a.Submit(PlayerRequests.TransitLine(a.PlayerPartyId, 3, new MapPoint(100, 200), new LinePayload { Stops = 3, Name = "Harbour" }));
+            Proposal fee = a.Submit(PlayerRequests.Fee(a.PlayerPartyId, "waste", "Waste collection", 1_000, 1_500, new ModPayload()));
+            Proposal plain = a.Submit(PlayerRequests.Fee(a.PlayerPartyId, "water", "Water", 1_000, 1_200, "not savable"));
+            Assert.AreEqual(ProposalStage.AwaitingVote, line.Stage);
+            byte[] saved = Save(a);
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 }, City = new Taxes() };
+
+            PoliticsWorld Load(byte[] bytes, int version = PoliticsWorld.SaveVersion)
+            {
+                using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(bytes));
+                return PoliticsWorld.Read(reader, rules, services, version);
+            }
+
+            // With every reader there, a loaded game saves to the same bytes.
+            using (ProposalPayloads.Register("test.line", LinePayload.Read))
+            using (ProposalPayloads.Register("test.removed_mod", ModPayload.Read))
+            {
+                CollectionAssert.AreEqual(saved, Save(Load(saved)));
+            }
+
+            // The mod that made the fee's payload is gone: it loads as null, with a warning, and its effect stays.
+            PoliticsWorld b;
+            using (ProposalPayloads.Register("test.line", LinePayload.Read))
+            {
+                b = Load(saved);
+            }
+
+            var kept = b.Proposal(line.Id).Payload as LinePayload;
+            Assert.IsNotNull(kept, "the line's command comes back");
+            Assert.AreEqual(3, kept.Stops);
+            Assert.AreEqual("Harbour", kept.Name);
+            Proposal lostFee = b.Proposal(fee.Id);
+            Assert.IsNull(lostFee.Payload);
+            Assert.AreEqual(Decisions.Fees, lostFee.Effect.Kind, "carried out from its effect instead");
+            Assert.AreEqual("waste", lostFee.Effect.Target);
+            Assert.AreEqual(1_500, lostFee.Effect.Value);
+            Assert.IsNull(b.Proposal(plain.Id).Payload, "a payload that is not an IProposalPayload is not saved");
+            Assert.AreEqual(1, b.LoadWarnings.Count);
+            StringAssert.Contains("test.removed_mod", b.LoadWarnings[0]);
+
+            // Approved after the load: enacted with the command that was saved.
+            var enacted = new List<Proposal>();
+            b.Enacted += enacted.Add;
+            RunDays(b, PoliticsWorld.VoteNoticeDays + 1);
+            Assert.AreEqual(ProposalStage.Enacted, b.Proposal(line.Id).Stage);
+            Assert.AreSame(kept, enacted.Single(p => p.Id == line.Id).Payload);
+
+            // Settled proposals keep no payload; a version 1 save (no payloads at the end) still opens.
+            byte[] settled = Save(b);
+            CollectionAssert.AreEqual(new byte[4], settled.Skip(settled.Length - 4).ToArray(), "no payloads written once all are decided");
+            byte[] version1 = settled.Take(settled.Length - 4).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version1, 1)));
         }
     }
 }

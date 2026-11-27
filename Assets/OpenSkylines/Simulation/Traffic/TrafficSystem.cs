@@ -1,6 +1,7 @@
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Utilities;
@@ -16,7 +17,9 @@ namespace OpenSkylines.Simulation.Traffic
     /// and rebuilt, keeping every agent, whenever they change; or a demo grid
     /// while one runs. Presentation reads it. Also holds what traffic offers the economy:
     /// <see cref="Freight"/>, <see cref="TravelTimes"/> and <see cref="ExternalConnections"/>,
-    /// which it plugs into <see cref="EconomySession.Services"/>.
+    /// which it plugs into <see cref="EconomySession.Services"/>. Saved by
+    /// <see cref="TrafficSaveSection"/>, which puts the traffic back on a
+    /// loaded game's roads as it read the save.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
     [UpdateAfter(typeof(LaneNetworkSystem))]
@@ -87,6 +90,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             ApplyStreetWater();
+            ApplyWeather();
             Sim?.Step(Tick);
             BookTolls();
         }
@@ -136,6 +140,30 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        /// <summary>
+        /// Slows road users and lengthens drivers' gaps for the weather. Read once a
+        /// tick from the simulated weather (the <see cref="WeatherNow"/> singleton,
+        /// which is saved and changed only by the weather system and commands), never
+        /// from what the sky shows, so every machine and every replay drives alike.
+        /// Dry roads when there is no weather yet.
+        /// </summary>
+        void ApplyWeather()
+        {
+            if (Sim == null)
+            {
+                return;
+            }
+
+            if (SystemAPI.TryGetSingleton(out WeatherNow now))
+            {
+                Sim.SetWeather(WeatherEffects.TrafficSpeedFactor(now.State), WeatherEffects.TrafficHeadwayFactor(now.State));
+            }
+            else
+            {
+                Sim.SetWeather(1f, 1f);
+            }
+        }
+
         /// <summary>Whether the traffic is on the current roads' lanes (false for a frame or so after a road change, and with the demo network).</summary>
         public bool FollowsRoads => Sim != null && !DemoActive && m_Lanes != null && m_Lanes == LaneNetworkSystem.Get(EntityManager)?.Network;
 
@@ -159,11 +187,80 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(lanes, rules.Junction, rules.PedestriansFirstAtCrossings,
-                rules.RoundaboutEntriesGiveWay);
-            TrafficNetwork network = built.Network;
-            m_LaneSegment = LaneSegments(LaneNetworkSystem.Get(EntityManager), built);
+            TrafficNetwork network = BuildNetwork(LaneNetworkSystem.Get(EntityManager), rules);
             Sim = Sim == null ? new TrafficSim(network) : TrafficSim.Rebuild(Sim, network);
+        }
+
+        /// <summary>The traffic network of a lane network under the ruleset's priority rules; notes each lane's road segment.</summary>
+        TrafficNetwork BuildNetwork(LaneNetworkSingleton singleton, TrafficPriorityRules rules)
+        {
+            TrafficNetworkAdapter.Result built = TrafficNetworkAdapter.Build(singleton.Network, rules.Junction, rules.PedestriansFirstAtCrossings,
+                rules.RoundaboutEntriesGiveWay);
+            m_LaneSegment = LaneSegments(singleton, built);
+            return built.Network;
+        }
+
+        // ---------------------------------------------------------------- saved games
+
+        /// <summary>
+        /// Writes the traffic for a save (see <see cref="TrafficSaveSection"/>): the tick, the
+        /// traffic on the player's roads (a demo grid is not saved) and the freight on it.
+        /// </summary>
+        internal void WriteState(System.IO.BinaryWriter w)
+        {
+            w.Write(Tick);
+            bool live = Sim != null && !DemoActive;
+            w.Write(live);
+            if (live)
+            {
+                using var block = new System.IO.MemoryStream();
+                using (var bw = new System.IO.BinaryWriter(block, System.Text.Encoding.UTF8, leaveOpen: true))
+                {
+                    Sim.WriteState(bw);
+                }
+
+                byte[] bytes = block.ToArray();
+                w.Write(bytes.Length);
+                w.Write(bytes);
+            }
+
+            Freight.WriteState(w, live ? Sim : null);
+        }
+
+        /// <summary>
+        /// Reads what <see cref="WriteState"/> wrote, at once: builds the lane network from the
+        /// loaded roads, puts the traffic back on it, and the freight. Whatever ran before goes.
+        /// </summary>
+        internal void ReadState(System.IO.BinaryReader r, System.Collections.Generic.List<string> warnings)
+        {
+            ulong tick = r.ReadUInt64();
+            UseRoads();
+            Tick = tick;
+            byte[] saved = r.ReadBoolean() ? r.ReadBytes(r.ReadInt32()) : null;
+            if (saved != null)
+            {
+                using EntityQuery roads = EntityManager.CreateEntityQuery(typeof(OpenSkylines.Core.Roads.RoadNetwork));
+                if (roads.IsEmpty)
+                {
+                    warnings.Add("The traffic of the save was left out: the city has no roads.");
+                }
+                else
+                {
+                    // The lanes as they will be after the first tick, built now, so the traffic goes on from the saved one.
+                    LaneNetworkSingleton singleton = LaneNetworkSystem.Rebuild(EntityManager);
+                    TrafficPriorityRules rules = TrafficPriorityRules.Current;
+                    TrafficNetwork network = BuildNetwork(singleton, rules);
+                    using var block = new System.IO.MemoryStream(saved);
+                    using var br = new System.IO.BinaryReader(block, System.Text.Encoding.UTF8);
+                    Sim = TrafficSim.ReadState(br, network);
+                    m_Lanes = singleton.Network;
+                    m_Rules = rules;
+                    m_TollCentsBooked = Sim.Stats.TollCents;
+                    ApplyStreetWater();
+                }
+            }
+
+            Freight.ReadState(r, Sim);
         }
 
         static Entity[] LaneSegments(LaneNetworkSingleton singleton, TrafficNetworkAdapter.Result built)

@@ -128,6 +128,33 @@ namespace OpenSkylines.Core.Notifications
             Cleared?.Invoke();
         }
 
+        /// <summary>The id the next entry gets. Saved with the timeline so ids keep increasing after a load.</summary>
+        public static long NextId => s_NextId;
+
+        /// <summary>
+        /// Replaces the timeline with a saved game's entries (oldest first) and
+        /// id counter (<see cref="Saving.NotificationSaveSection"/>). Raises
+        /// <see cref="Cleared"/>, not <see cref="Posted"/>: nothing new happened.
+        /// </summary>
+        public static void Restore(IEnumerable<Notification> items, long nextId)
+        {
+            s_Items.Clear();
+            long highest = 0;
+            foreach (Notification n in items)
+            {
+                s_Items.Add(n);
+                highest = Math.Max(highest, n.Id);
+            }
+
+            if (s_Items.Count > Capacity)
+            {
+                s_Items.RemoveRange(0, s_Items.Count - Capacity);
+            }
+
+            s_NextId = Math.Max(nextId, highest + 1);
+            Cleared?.Invoke();
+        }
+
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {

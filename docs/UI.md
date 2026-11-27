@@ -59,7 +59,8 @@ panels, no IMGUI). The design they follow is in
 | `Core/Localization` | `Translations.T/TC/N/Mark`, `[Localised]`, PO files, plural rules, language codes, the made-up test language. Plain C#, also built and tested in .NET by `DotNet/` |
 | `Core/Notifications/NotificationFeed.cs` | The one timeline: `NotificationFeed.Post(...)`, filter by importance and area |
 | `UI/Common` | Shared panel and stylesheet, builders (`Ui.Text`, `Ui.Button`...), vector icons, tooltips, user settings |
-| `UI/Menu` | Start menu: new game (real place, generated, existing map), load, mods, settings |
+| `UI/Menu` | Start menu: new game (real place, generated, existing map), load, mods, settings, credits |
+| `Core/Licences/LicenceFiles.cs` | Which licence files ship (LICENSE, CREDITS.md, third-party notices), where the Credits page finds them |
 | `UI/Hud` | Top bar, toolbar, overlays, notification timeline, pause menu |
 | `UI/GameFlow.cs` | Menu to city and back |
 | `UI/Resources/OpenSkylinesUI/Common.uss` | Every colour, size and spacing. Change the look here |
@@ -228,6 +229,18 @@ Four tabs, all saved in `settings.json` and applied at once:
 - **Sound**: master volume and the mixer's channels (city sounds, ambience, interface), mute in the background; problems in sound packages are listed here. See [AUDIO.md](AUDIO.md).
 - **Music**: on or off, volume, shuffle, the music source (pictograms: game music, system media, automatic) and the playlist: previous, play/pause, next, tracks to leave out, click a track to play it. `MusicPlayer` plays the music of the loaded packages and the player's own files in `<persistent data>/Music`. On the top bar a music button (a note, or headphones for the system media source) opens a mini player beside it with the track's name and previous, play/pause and next; with the system media source they pause and skip the music another app plays (see [AUDIO.md](AUDIO.md)). The top bar also shows the city's name and the player's role beside it: their office ("Mayor"), "Acting …" for one they run until someone is appointed, or "God" in god mode.
 
+## Credits
+
+The menu's Credits page has three tabs: **Licence** (the game's `LICENSE`,
+MIT), **Credits** (`Assets/ThirdParty/CREDITS.md`) and **Third-party
+notices** (every licence and notice under `Assets/ThirdParty/`, headed by
+its project folder, such as `ABStreet/NOTICE.txt`). A player build reads them
+from `StreamingAssets/Licences`, copied there after the build (see "What a
+player build carries" in [CI.md](CI.md)); the editor reads the repository's
+files where they are, so there is one copy to keep up to date. The page's
+own words are translated; the licence texts are legal documents and are shown
+as written, one label per paragraph with rich text off.
+
 ## Console
 
 **Ctrl+Shift+C** opens and closes the console, in the menu and in a city.
@@ -253,9 +266,10 @@ closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 
 | Switch | Effect |
 | --- | --- |
-| `-osuipage new\|load\|mods\|settings` | Open a menu page |
+| `-osuipage new\|load\|mods\|settings\|credits` | Open a menu page |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
+| `-osuitab licence\|credits\|thirdparty` | Open a credits tab (with `-osuipage credits`) |
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |
 | `-osuistart` | Press Start on the new-game page |

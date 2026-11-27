@@ -64,7 +64,7 @@ namespace OpenSkylines.Simulation.Traffic
     /// a command, never by where the camera happens to be; every loop runs in id
     /// order; no clock but the movement tick.</para>
     /// </summary>
-    public sealed class TrafficSim
+    public sealed partial class TrafficSim
     {
         /// <summary>A front vehicle asks for its turn within this distance of the line (or its braking distance, if longer).</summary>
         const float RequestDistance = 20f;
@@ -196,6 +196,27 @@ namespace OpenSkylines.Simulation.Traffic
         public int UsersOf(int turn) => m_TurnUsers[turn];
 
         public bool IsDetailed(int traversable) => m_Detailed[traversable];
+
+        /// <summary>
+        /// Share of their free speed road users keep in this weather (1 on dry roads;
+        /// <c>WeatherEffects.TrafficSpeedFactor</c>). Set by the traffic system from the
+        /// simulated weather before each step, so it is the same on every machine.
+        /// </summary>
+        public float WeatherSpeedFactor { get; private set; } = 1f;
+
+        /// <summary>Time gap drivers leave in this weather against dry roads (1; <c>WeatherEffects.TrafficHeadwayFactor</c>).</summary>
+        public float WeatherHeadwayFactor { get; private set; } = 1f;
+
+        /// <summary>
+        /// Sets the weather's effect on road users: free speeds times <paramref name="speedFactor"/>
+        /// (clamped to 0.3-1), drivers' time gap times <paramref name="headwayFactor"/> (1-3).
+        /// Takes effect from the next step; vehicles already on a free run keep its timing.
+        /// </summary>
+        public void SetWeather(float speedFactor, float headwayFactor)
+        {
+            WeatherSpeedFactor = math.clamp(speedFactor, 0.3f, 1f);
+            WeatherHeadwayFactor = math.clamp(headwayFactor, 1f, 3f);
+        }
 
         /// <summary>
         /// Adds a trip from <paramref name="startDist"/> metres along <paramref name="startLane"/>
@@ -386,6 +407,7 @@ namespace OpenSkylines.Simulation.Traffic
         public static TrafficSim Rebuild(TrafficSim old, TrafficNetwork network)
         {
             var sim = new TrafficSim(network) { Tick = old.Tick, Stats = old.Stats };
+            sim.SetWeather(old.WeatherSpeedFactor, old.WeatherHeadwayFactor);
             sim.SetDetail(old.Detail, old.DetailArea);
             old.Predecessor = null;
             sim.Predecessor = old;
@@ -811,7 +833,23 @@ namespace OpenSkylines.Simulation.Traffic
         float Target(TrafficAgent agent) =>
             agent.OnLastStep ? agent.Route.EndOffset : m_Network.LengthOf(agent.CurrentStep.Traversable);
 
-        float FreeSpeed(TrafficAgent agent, int trav) => math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode)));
+        float FreeSpeed(TrafficAgent agent, int trav) =>
+            math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode)) * WeatherSpeedOf(agent.Mode));
+
+        /// <summary>
+        /// How much of its free speed the weather leaves a mode: all of the loss for
+        /// cars, buses and bikes, half for people on foot (they slow on snow and ice,
+        /// not much in the rain), none for trams and trains (signalled, on rails).
+        /// </summary>
+        float WeatherSpeedOf(TravelMode mode) => mode switch
+        {
+            TravelMode.Car or TravelMode.Bus or TravelMode.Bike => WeatherSpeedFactor,
+            TravelMode.Walk => 1f - 0.5f * (1f - WeatherSpeedFactor),
+            _ => 1f,
+        };
+
+        /// <summary>The weather's time-gap factor for a vehicle: road vehicles only, as for speed.</summary>
+        float WeatherHeadwayOf(TravelMode mode) => mode is TravelMode.Car or TravelMode.Bus or TravelMode.Bike ? WeatherHeadwayFactor : 1f;
 
         void SwitchMode(TrafficAgent agent, float distance)
         {
@@ -985,7 +1023,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             float s = math.max(gap, 0.01f);
-            float desired = p.MinGap + math.max(0f, v * p.Headway + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
+            float desired = p.MinGap + math.max(0f, v * p.Headway * WeatherHeadwayOf(agent.Mode) + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
             float accel = p.Accel * (free - (desired / s) * (desired / s));
             return math.max(accel, -9f);
         }
