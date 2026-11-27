@@ -3,6 +3,10 @@
 # for this repository only, with the label "unity" in host mode. No Unity secrets are
 # stored in Forgejo.
 #
+# Windows steps use `pwsh` (PowerShell 7), not `powershell` (5.1): Windows PowerShell's
+# execution policy on pegasus is Restricted, which refuses the step scripts the runner
+# writes, while PowerShell 7 defaults to RemoteSigned and runs them.
+#
 # Edit-mode tests on every push; the Windows player on main and on demand. pegasus has
 # the Windows and Linux build modules only, so the Linux and macOS players stay out of
 # the matrix until a runner can build them (see "Cross-platform builds" in docs/CI.md).
@@ -34,7 +38,7 @@ jobs:
           restore-keys: library-${{ runner.os }}-editmode-
       - name: Run edit-mode tests (Windows)
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: pwsh
         run: .\Tools\ci\unity.ps1 test-editmode "${{ github.workspace }}\Logs\editmode-results.xml"
       - name: Run edit-mode tests (Linux, macOS)
         if: runner.os != 'Windows'
@@ -73,7 +77,7 @@ jobs:
           restore-keys: library-${{ runner.os }}-${{ matrix.platform }}-
       - name: Build (Windows host)
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: pwsh
         run: .\Tools\ci\unity.ps1 build ${{ matrix.platform }}
       - name: Build (Linux or macOS host)
         if: runner.os != 'Windows'
