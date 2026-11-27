@@ -82,6 +82,7 @@ namespace OpenSkylines.UI
             PhotoModeControls.Changed += OnControlsChanged;
             Translations.Changed += OnControlsChanged;
             Screenshots.HideInterface += OnShooting;
+            CinematicCamera.Changed += OnCinematicChanged;
         }
 
         void OnDestroy()
@@ -90,6 +91,7 @@ namespace OpenSkylines.UI
             PhotoModeControls.Changed -= OnControlsChanged;
             Translations.Changed -= OnControlsChanged;
             Screenshots.HideInterface -= OnShooting;
+            CinematicCamera.Changed -= OnCinematicChanged;
             if (Instance == this) Instance = null;
         }
 
@@ -105,9 +107,12 @@ namespace OpenSkylines.UI
         {
             if (m_Panel != null)
             {
-                m_Panel.style.display = hide || m_PanelHidden ? DisplayStyle.None : DisplayStyle.Flex;
+                m_Panel.style.display = hide || m_PanelHidden || CinematicCamera.IsPlaying ? DisplayStyle.None : DisplayStyle.Flex;
             }
         }
+
+        // A playing cinematic path hides the panel, so the whole screen is the shot.
+        void OnCinematicChanged() => OnShooting(false);
 
         public void Toggle() => SetOpen(!IsOpen);
 
@@ -200,6 +205,7 @@ namespace OpenSkylines.UI
                 m_Sun.intensity = m_SunIntensityBefore;
             }
 
+            CinematicCamera.Stop();
             GameSpeed.Paused = m_PausedBefore;
             m_Panel?.RemoveFromHierarchy();
             m_Panel = null;
@@ -325,6 +331,8 @@ namespace OpenSkylines.UI
             size.Add(Ui.Segmented(new List<(int, string)> { (1, "×1"), (2, "×2"), (4, "×4") },
                 () => Screenshots.SuperSize, v => Screenshots.SuperSize = v));
             m_Rows.Add(size);
+
+            m_Rows.Add(CinematicPanel.Rows());
 
             m_Root.Add(m_Panel);
             Tooltips.Enable(m_Root);
@@ -476,7 +484,8 @@ namespace OpenSkylines.UI
             if (IsOpen)
             {
                 // Keep the game paused: the space bar must not start the city under a posed shot.
-                GameSpeed.Paused = true;
+                // A cinematic path may let it run while it plays.
+                GameSpeed.Paused = !(CinematicCamera.IsPlaying && CinematicCamera.CityRuns);
                 if (m_AutoFocus && m_Dof != null)
                 {
                     UpdateFocus();
@@ -484,6 +493,6 @@ namespace OpenSkylines.UI
             }
         }
 
-        void LateUpdate() => m_CameraBusy = m_Camera != null && (m_Camera.IsFollowing || m_Camera.IsPicking);
+        void LateUpdate() => m_CameraBusy = CinematicCamera.IsPlaying || (m_Camera != null && (m_Camera.IsFollowing || m_Camera.IsPicking));
     }
 }

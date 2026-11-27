@@ -61,7 +61,7 @@ namespace OpenSkylines.Simulation.People
 
             NativeArray<Person> array = members.AsNativeArray();
             household.Kind = HouseholdRules.Classify(array, today);
-            UsePlaces(ref household, members);
+            UsePlaces(ref household, members, today);
             FindJobs(ref household, members, today);
             household.MonthlyIncomeCents = HouseholdRules.MonthlyIncome(members.AsNativeArray(), settings, false);
             if (bringsCars)
@@ -121,17 +121,51 @@ namespace OpenSkylines.Simulation.People
             return homes;
         }
 
-        /// <summary>Points the household at its shops, leisure and schools from <see cref="CityMarkets.Life"/>.</summary>
-        public static void UsePlaces(ref Household household, DynamicBuffer<Person> members)
+        /// <summary>For <see cref="UsePlaces"/> called without the date: schools are not chosen by age.</summary>
+        public const int NoDay = int.MinValue;
+
+        /// <summary>
+        /// Points the household at its shops, leisure and schools from
+        /// <see cref="CityMarkets.Life"/>. Given <paramref name="today"/>, each
+        /// child gets the place for their level (issue #292,
+        /// <see cref="ISchoolPlaces"/>): day care for infants, a primary or a
+        /// secondary school for pupils by age, a university for students. With
+        /// <paramref name="attend"/> (once a month) pupils and students (#293) also count a month at
+        /// that place towards their school quality (<see cref="Core.Services.Schooling.Attend"/>).
+        /// </summary>
+        public static void UsePlaces(ref Household household, DynamicBuffer<Person> members, int today = NoDay, bool attend = false)
         {
             ICityLife life = CityMarkets.Life;
             household.Shops = life.Shops(household.HomePosition);
             household.Leisure = life.Leisure(household.HomePosition);
+            ISchoolPlaces schools = life as ISchoolPlaces;
             for (int i = 0; i < members.Length; i++)
             {
                 Person p = members[i];
-                bool studies = p.Activity == Activity.Pupil || p.Activity == Activity.Student;
-                p.School = studies ? life.School(household.HomePosition, p.Activity == Activity.Student) : PlaceRef.None;
+                // Infants' day care: a day care service where the city has one, else the stand-in's school place.
+                bool studies = p.Activity == Activity.Pupil || p.Activity == Activity.Student || p.Activity == Activity.Infant;
+                int quality = Core.Services.Schooling.StandInQuality;
+                if (!studies)
+                {
+                    p.School = PlaceRef.None;
+                }
+                else if (schools != null && today != NoDay)
+                {
+                    Core.Services.SchoolLevel level = Core.Services.Schooling.LevelOf(p.Activity == Activity.Infant, p.Activity == Activity.Pupil,
+                        p.Activity == Activity.Student, Demography.AgeOn(p.BirthDay, today));
+                    p.School = schools.SchoolFor(household.HomePosition, level, out quality);
+                }
+                else
+                {
+                    p.School = life.School(household.HomePosition, p.Activity == Activity.Student);
+                }
+
+                // Students count their university the same way (issue #293, HigherEducation.DegreeChancePercent).
+                if (attend && (p.Activity == Activity.Pupil || p.Activity == Activity.Student))
+                {
+                    Core.Services.Schooling.Attend(ref p.SchoolMonths, ref p.SchoolQuality, quality);
+                }
+
                 members[i] = p;
             }
         }
@@ -227,6 +261,9 @@ namespace OpenSkylines.Simulation.People
             h.HomeBuilding = Entity.Null;
             h.MonthlyRentCents = 0;
             h.NoticeMonths = (byte)HomeMoving.EvictionNoticeMonths;
+            // Newly homeless (issue #268): no months yet, and a shelter bed only at the month's end.
+            h.HomelessMonths = 0;
+            h.Sheltered = false;
             em.SetComponentData(e, h);
             return market != null && TryRehouse(em, e, market, Today(em, h.MovedInDay));
         }
@@ -255,6 +292,8 @@ namespace OpenSkylines.Simulation.People
                 HouseholdId = h.Id,
                 MaxRentCents = HomeMoving.AffordableRent(h.MonthlyIncomeCents, h.CashCents),
                 MinBedrooms = HouseholdRules.BedroomsNeeded(members.AsNativeArray(), today),
+                IncomeCents = h.MonthlyIncomeCents,
+                Members = members.Length,
             };
             search.HasNearPosition = TryWorkPosition(members, out search.NearPosition);
             if (!market.TryMoveIn(search, out HomeOffer home))
@@ -281,7 +320,9 @@ namespace OpenSkylines.Simulation.People
             h.MonthlyRentCents = home.RentCents;
             h.MovedInDay = today;
             h.NoticeMonths = 0;
-            UsePlaces(ref h, members);
+            h.HomelessMonths = 0;
+            h.Sheltered = false;
+            UsePlaces(ref h, members, today);
         }
 
         /// <summary>Where the household works: the workplace of its first member with a job.</summary>

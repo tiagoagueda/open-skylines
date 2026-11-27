@@ -89,6 +89,8 @@ namespace OpenSkylines.Simulation.Zoning
             long expected = Utilities.UtilityStatus.Telecom.ExpectedKbps;
             Random random = SimRandom.ForTick(clock.WorldSeed, Stream, clock.Tick);
             PlotLayout layout = null;
+            // Developers weigh what each plot is worth (issue #109; with sewage problems and floods).
+            Core.Terrain.Layers.NumberLayer landValue = LandValueSession.Layer(em);
             var chosen = new List<(Entity entity, Plot plot, float floorArea)>();
             foreach (int i in order)
             {
@@ -101,8 +103,9 @@ namespace OpenSkylines.Simulation.Zoning
                 if (zone == null || !zone.AllowsBuildings) continue;
 
                 int demand = zone.MainUse == BuildingUse.Housing ? housingDemand : businessDemand;
-                int age = b.BuiltYear <= 0 ? -1 : year - b.BuiltYear;
-                int land = Utilities.SanitationSession.LandValuePermille(new float3(b.Footprint.Centre.x, 0f, b.Footprint.Centre.y));
+                // An abandoned building (issue #269) is old enough whatever its age.
+                int age = b.BuiltYear <= 0 || BuildingCondition.IsAbandoned(em, entities[i]) ? -1 : year - b.BuiltYear;
+                int land = LandValueSession.PlotPermille(landValue, b.Footprint);
                 if (!Redevelopment.Eligible(age, demand, land)) continue;
                 float2 c = b.Footprint.Centre;
                 int quality = broadband == null ? 1000 : broadband.FactorPermille(c.x, c.y, DevelopmentSystem.BroadbandSensitivity(zone), expected);
@@ -226,7 +229,8 @@ namespace OpenSkylines.Simulation.Zoning
             int totalHomes = 0;
             for (int i = 0; i < finished.Length; i++)
             {
-                if (buildings[i].Homes <= 0) continue;
+                // An abandoned building's homes are not on offer (issue #269).
+                if (buildings[i].Homes <= 0 || BuildingCondition.IsAbandoned(em, finished[i])) continue;
                 homes[finished[i]] = buildings[i].Homes;
                 totalHomes += buildings[i].Homes;
             }

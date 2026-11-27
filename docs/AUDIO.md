@@ -81,6 +81,41 @@ AmbienceSources.Register(new StadiumAmbience());  // an extra IAmbienceSource, h
 
 The console command `sound ambience` shows the levels playing.
 
+## Vehicles
+
+`VehicleSoundPlayer` gives the vehicles near the camera their own sound: eight
+looping voices (on the Effects channel), each following one of the loudest
+vehicles heard. Ten times a second it reads the traffic (`TrafficSim.GetPose`,
+read only), works out how each vehicle is heard (`VehicleSoundRules`) and
+hands out the voices (`VehicleVoiceMixer`); volume, pitch and stereo position
+glide in between, so it costs little however big the city.
+
+- **Kind**: car, lorry (a road vehicle 7.5 m or longer), bus, tram (and
+  trolleybus) or train, each with its own loop `vehicle.<kind>`. Bicycles are
+  quiet.
+- **Speed**: standing, an engine idles low and quiet and an electric vehicle
+  barely hums; the faster it goes, the louder and higher the loop plays (pitch
+  1 at the kind's cruising speed). While the game is paused vehicles idle.
+- **Distance**: full level within 12 m, then falling as 1/distance and fading
+  to nothing at the kind's range (cars 150 m, lorries 220 m, buses and trams
+  200 m, trains 450 m), measured from the camera itself. From high up nothing
+  is near enough, and the ambience's traffic layer is the city's hum.
+- **Voices** stay with their vehicle while it is at least 70 % as loud as the
+  quietest of the loudest, so they do not jump from car to car; a voice handed
+  to another vehicle fades out quickly first, and each vehicle starts its loop
+  at a random point so two never sound in step.
+
+Without a package file the loops are synthesised at load from noise and sine
+waves (`VehicleSynth`, CC0: engine harmonics pulsing like the cylinders,
+tyre and wheel rumble, an electric whine for trams, rail-joint clacks for
+trains), two seconds each and seamless. A package replaces one by giving the
+id a file (best a seamless loop recorded at a steady cruising speed), or
+silences it with an empty list. The rules, the voice picking and the
+synthesis are Unity-free and tested in `Tests/EditMode/VehicleSoundsTests.cs`.
+
+Later, perhaps: horns and brakes as one-shots, sirens for the emergency
+services, electric cars with their own whine, Doppler shift for fast trains.
+
 ## Interface sounds
 
 `UiSounds.Attach` listens on the root of every UI document (`Ui.CreateDocument`
@@ -200,6 +235,7 @@ licence of each file.
 | `city.road.build`, `city.bulldoze`, `city.terraform` | Road built, road removed, ground shaped (through `[commands]`) |
 | `ambience.wind`, `.sea`, `.water`, `.birds`, `.insects`, `.crowd`, `.traffic`, `.industry`, `.rain` | Ambience loops |
 | `ambience.<layer>.detail` | Occasional sounds on top of a layer; `ambience.rain.detail` is thunder |
+| `vehicle.car`, `.truck`, `.bus`, `.tram`, `.train` | Loops of the vehicles near the camera, pitched by speed (synthesised in the game unless a package gives a file) |
 
 ## The base sounds
 

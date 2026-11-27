@@ -12,6 +12,8 @@ depth_m = 8.83
 height_m = 8.57
 storeys = 1
 icon = "flower-2"
+season = "autumn"
+variant_of = "tree-cherry"
 
 [capacity]
 households = 0

@@ -72,6 +72,8 @@ namespace OpenSkylines.Scripting
         public Core.Roads.Bridges.BridgeRules Bridges { get; private set; }
         /// <summary>Tunnel limits, safety equipment spacing, fit-out prices and speed limits from the <c>tunnels</c> table (docs/TUNNELS.md).</summary>
         public Core.Underground.TunnelRules Tunnels { get; private set; }
+        /// <summary>School holidays and day care closures from the <c>school_calendar</c> table, or null for the game's default calendar.</summary>
+        public Core.People.SchoolCalendar? SchoolCalendar { get; private set; }
 
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
@@ -221,6 +223,7 @@ namespace OpenSkylines.Scripting
                 r.Bridges = ReadBridges(reader);
                 r.Tunnels = ReadTunnels(reader);
                 r.Transit = ReadTransit(reader);
+                r.SchoolCalendar = ReadSchoolCalendar(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -560,6 +563,7 @@ namespace OpenSkylines.Scripting
                 RoundaboutPriority = t.Enum("roundabout_priority", RoundaboutPriority.Circulating),
                 TurnOnRed = t.Enum("turn_on_red", TurnOnRed.Never),
                 PedestrianPriorityAtCrossings = t.Bool("pedestrian_priority_at_crossings", true),
+                EmergencySignalPreemption = t.Bool("emergency_signal_preemption", true),
                 MinDrivingAge = (int)t.Integer("min_driving_age", 18, 14, 25),
                 BloodAlcoholLimitMgPerL = (int)t.Fixed("blood_alcohol_limit", 1000, 500, 0, 5000),
             };
@@ -722,7 +726,7 @@ namespace OpenSkylines.Scripting
             var known = new HashSet<string>(StringComparer.Ordinal)
             {
                 "classes", "footway_structure", "surfaces", "planting", "lines", "tram_track", "tram_wire", "trolleybus_wire",
-                "chargers", "upkeep", "bulk_supply", "tariffs", "demolition", "rework",
+                "chargers", "upkeep", "bulk_supply", "tariffs", "demolition", "rework", "noise_walls",
             };
             foreach (var (key, _) in t.Entries())
             {
@@ -775,6 +779,7 @@ namespace OpenSkylines.Scripting
             }
 
             rules.PlantingPerSquareMetreCents = t.Fixed("planting", 100, rules.PlantingPerSquareMetreCents, 0, MaxCents);
+            rules.NoiseWallPerSquareMetreCents = t.Fixed("noise_walls", 100, rules.NoiseWallPerSquareMetreCents, 0, MaxCents);
             LuaTableReader lines = t.Table("lines");
             if (lines != null)
             {
@@ -822,6 +827,7 @@ namespace OpenSkylines.Scripting
                 rules.TrackUpkeepBp = (int)upkeep.Fixed("track", 10_000, rules.TrackUpkeepBp, 0, 10_000);
                 rules.WiresUpkeepBp = (int)upkeep.Fixed("wires", 10_000, rules.WiresUpkeepBp, 0, 10_000);
                 rules.ChargersUpkeepBp = (int)upkeep.Fixed("chargers", 10_000, rules.ChargersUpkeepBp, 0, 10_000);
+                rules.NoiseWallsUpkeepBp = (int)upkeep.Fixed("noise_walls", 10_000, rules.NoiseWallsUpkeepBp, 0, 10_000);
             }
 
             LuaTableReader bulk = t.Table("bulk_supply");
@@ -966,6 +972,79 @@ namespace OpenSkylines.Scripting
 
             return rules;
         }
+        /// <summary>
+        /// The <c>school_calendar</c> table: <c>holidays</c> and
+        /// <c>day_care_closed</c>, each a list of periods, either
+        /// <c>{ from = "MM-DD", to = "MM-DD" }</c> (inclusive, may run over the
+        /// new year) or <c>{ easter = offset, days = n }</c> (days from Easter
+        /// Sunday). A list left out keeps the default's.
+        /// </summary>
+        static Core.People.SchoolCalendar? ReadSchoolCalendar(LuaTableReader root)
+        {
+            LuaTableReader t = root.Table("school_calendar");
+            if (t == null)
+            {
+                return null;
+            }
+
+            Core.People.SchoolCalendar calendar = Core.People.SchoolCalendar.Default;
+            if (t.Has("holidays"))
+            {
+                calendar.School.Clear();
+                foreach (LuaTableReader p in t.List("holidays"))
+                {
+                    AddPeriod(ref calendar.School, p);
+                }
+            }
+
+            if (t.Has("day_care_closed"))
+            {
+                calendar.DayCare.Clear();
+                foreach (LuaTableReader p in t.List("day_care_closed"))
+                {
+                    AddPeriod(ref calendar.DayCare, p);
+                }
+            }
+
+            return calendar;
+        }
+
+        static void AddPeriod(ref Unity.Collections.FixedList128Bytes<Core.People.HolidayPeriod> list, LuaTableReader p)
+        {
+            if (list.Length >= Core.People.SchoolCalendar.Capacity)
+            {
+                throw p.Error($"at most {Core.People.SchoolCalendar.Capacity} periods");
+            }
+
+            if (p.Has("easter"))
+            {
+                int first = (int)p.Integer("easter", 0, -120, 120);
+                int days = (int)p.Integer("days", 1, 1, 120);
+                list.Add(Core.People.HolidayPeriod.FromEaster(first, days));
+                return;
+            }
+
+            (int fm, int fd) = MonthDay(p, "from");
+            (int tm, int td) = MonthDay(p, "to");
+            list.Add(Core.People.HolidayPeriod.Dates(fm, fd, tm, td));
+        }
+
+        /// <summary>A "MM-DD" date of a holiday period.</summary>
+        static (int month, int day) MonthDay(LuaTableReader p, string key)
+        {
+            string s = p.String(key);
+            string[] parts = s.Split('-');
+            if (parts.Length == 2
+                && int.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int month)
+                && int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int day)
+                && month >= 1 && month <= 12 && day >= 1 && day <= Core.Calendar.GameCalendar.DaysInMonth(2024, month))
+            {
+                return (month, day);
+            }
+
+            throw p.Error($"'{key}' must be a date \"MM-DD\", not \"{s}\"");
+        }
+
         /// <summary>
         /// The <c>bridges</c> table: span and clearance limits in metres, per
         /// type <c>max_span</c>, <c>main_span</c> and <c>cost_per_m2</c>, and the

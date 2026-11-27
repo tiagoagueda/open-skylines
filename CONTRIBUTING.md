@@ -119,3 +119,11 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 Open an issue with: what you did, what you expected, what happened, your OS and
 GPU, and the `Player.log` (or `Editor.log`) if there was an error.
+
+## Other ways to help
+
+Not everyone can write code, draw or test, and that's fine. You can also help
+by reporting bugs, translating the game, or donating: the project accepts
+Bitcoin at `bc1qey658w906vzystkg4946dfngz9azkq4stc84fr` (QR code and details in
+the README's [Support the project](README.md#support-the-project) section, and
+in the game on the Credits page).

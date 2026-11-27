@@ -62,11 +62,40 @@ here" for the citizen cam and the `follow` command. `CameraTargets.DistanceToRay
 helps sources that pick by bounding spheres. `FixedCameraTarget` is a target
 with settable values (a building lot, a test).
 
-**Traffic** registers a source for its vehicles (Kind `Vehicle`, eye height
-the driver's seat), **people** for citizens (`Citizen`, eyes at about 1.65 m),
-and **zoning/buildings** for buildings (`Building`, height of the building).
-`Presentation/Debugging/CameraDemoTargets.cs` is a complete small example, and
-stands in for all three until they land (`camera demo`, `-oscamerademo`).
+The real city's sources are in `UI/Camera/CityCameraTargets.cs` (issue #92),
+registered when the game starts. They pick with the inspectors' own hit tests
+(`VehicleInspector`, `BuildingInspector`, stopped by the ground), so the
+camera follows what a click would inspect:
+
+- **Vehicles** (`Vehicle`): every vehicle in traffic and every line's vehicle,
+  as `VehicleCameraTarget` (the inspector's Follow button uses the same
+  class). A line's vehicle is followed by its run, so the camera stays on it
+  at each stop; it is gone when its trip ends or it goes back to the depot.
+  Eyes: the driver's seat (1.2 m in a car, 2.3 m in anything bigger).
+- **People** (`Citizen`): pedestrians in traffic, and residents on a household
+  trip by bike or car (`HouseholdTraffic.IsHouseholdTrip`), as
+  `PersonCameraTarget`. Clicks pick people on foot; riders and drivers are
+  picked with their vehicles. Eyes at 1.65 m on foot, 1.6 m on a bike, 1.2 m
+  at the wheel. A person is followed by the traffic agent carrying them, so
+  the camera lets go when that agent's trip ends (at the lane by the door; a
+  car that cruises for a space goes on as a new agent).
+- **Buildings** (`Building`): every building entity, as
+  `BuildingCameraTarget`, at the middle of its footprint, as tall as it stands
+  (at least 4 m for a site); named by its zone. Gone when demolished.
+
+`Any` answers with one of the eight nearest to the view, the seed choosing
+which (`CameraTargetChoice`, Unity-free, `CameraTargetChoiceTests`), so C
+again moves to someone else close by. The same thing always comes back as
+the same target object. Targets drawn as a traffic agent implement
+`Presentation/Traffic/ITrafficAgentTarget`, and `TrafficPresenter` leaves that
+agent out while the camera looks through its eyes. Not done yet: the body of
+a line's vehicle standing at a stop is still drawn in the Eyes view, and a
+household trip is not followed across its legs (the walk from the lane to the
+door, or a car's new agent after cruising).
+
+`Presentation/Debugging/CameraDemoTargets.cs` is a complete small example
+(`camera demo`, `-oscamerademo`); its stand-ins are still useful on an empty
+map.
 
 Views (`FollowView`):
 
@@ -140,6 +169,45 @@ the sun, for scenes without the sky); a registered `weather` choice replaces
 the "coming" row. Any other slider or choice (cloud cover, season, street
 lights) is listed too. Icons are Lucide names that
 `Tools/lucide/generate_icons.py` includes.
+
+## Cinematic camera
+
+`Presentation/Cameras/CinematicCamera.cs`, with the path maths in
+`Core/Cameras/CinematicPath.cs` (Unity-free, unit tested in
+`CinematicPathTests`). Camera paths for cinematic shots: record keyframes,
+play them back as one smooth move.
+
+- **Recording.** In photo mode the panel's "Cinematic camera" rows add the
+  current view as the next keyframe (+), take the last one back (−) or clear
+  them all. A keyframe is a whole `CameraView` (focus, yaw, distance, tilt) and
+  a time; keyframes are spaced evenly, 4 s apart by default (the clock slider,
+  0.5 to 30 s; the console allows up to 60). Up to 64 per path.
+- **Playback.** Play hides the panel and moves the camera along the path; Esc
+  stops it (a second Esc leaves photo mode). The camera ignores the mouse and
+  keys meanwhile (`RtsCameraController.Scripted`) and is put on each frame's
+  view with no smoothing (`RtsCameraController.Pose`); it still keeps its
+  clearance over the ground. The game stays paused unless the gauge button
+  lets the city run while the path plays, so traffic and people move through
+  the shot; it pauses again when playback stops.
+- **Smooth.** Each value follows a cubic Hermite curve through the keyframes,
+  with slopes from the neighbouring keyframes and their real times
+  (Catmull-Rom), so the speed never jumps at a keyframe. The move starts and
+  ends gently. Yaw turns the short way round; the distance moves on a log
+  scale, so zooming from the street to the whole city goes at an even pace.
+- **Loop.** The loop button closes the path: after the last keyframe the
+  camera flies back to the first (one more gap) and goes round again, with no
+  stop at the seam.
+- **Console.** `cinematic` lists the keyframes; `cinematic add|undo|clear|play|stop|loop`,
+  `cinematic go <n>` (fly to keyframe n, to check it) and
+  `cinematic seconds <s>` work anywhere in a city. Played outside photo mode
+  the interface stays on screen.
+- **Saved.** The path travels with the saved game (`camera.cinematic`,
+  `CinematicSaveSection.cs`); a new game starts with none.
+
+Not yet: editing or moving a single keyframe in the middle, a different time
+per keyframe from the panel (the data and the save already carry one),
+field of view and depth of field per keyframe, following a target along the
+path, and recording the playback to a video file.
 
 ## Screenshots
 

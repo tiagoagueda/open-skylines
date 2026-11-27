@@ -481,6 +481,13 @@ namespace OpenSkylines.Simulation.Zoning
         protected override void OnUpdate()
         {
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            long hoursPassed = Core.Sky.WeatherModel.HourNumber(clock.CalendarMs) - Core.Sky.WeatherModel.HourNumber(clock.PreviousCalendarMs);
+            if (hoursPassed > 0 && SystemAPI.TryGetSingleton(out Core.Sky.WeatherNow weather))
+            {
+                CompleteDependency();
+                DelayForWeather(EntityManager, clock, weather.State, hoursPassed);
+            }
+
             if (!clock.StartedNewDay && clock.Tick % SimConstants.TicksPerSecond != 0)
             {
                 return;
@@ -488,6 +495,59 @@ namespace OpenSkylines.Simulation.Zoning
 
             CompleteDependency();
             Run(EntityManager, clock, MapSession.HasMap ? MapSession.Current : null);
+        }
+
+        /// <summary>
+        /// Building and demolition sites lose the work the weather stopped in
+        /// the hour (or hours) just ended (issue #339,
+        /// <see cref="Core.Sky.WeatherEffects.ConstructionWorkFactor"/>): rain,
+        /// frost, snow, gales and storms. A site that lost work is paused for
+        /// that time, its start and end both moved on, so it keeps its build
+        /// time and finishes later. Runs on the first tick of each calendar
+        /// hour with the simulated (saved) weather of the moment, and only
+        /// changes saved times, so it replays the same.
+        /// </summary>
+        public static void DelayForWeather(EntityManager em, in SimClock clock, in Core.Sky.WeatherState weather, long hoursPassed)
+        {
+            float work = Core.Sky.WeatherEffects.ConstructionWorkFactor(weather);
+            if (work >= 1f || GameSetup.Current.Has(Cheats.InstantConstruction))
+            {
+                return;
+            }
+
+            long lost = (long)math.round((1f - work) * math.min(hoursPassed, 48L) * (double)Core.Calendar.GameCalendar.MsPerHour);
+            if (lost <= 0)
+            {
+                return;
+            }
+
+            using (EntityQuery query = em.CreateEntityQuery(typeof(UnderConstruction)))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            using (NativeArray<UnderConstruction> sites = query.ToComponentDataArray<UnderConstruction>(Allocator.Temp))
+            {
+                for (int i = 0; i < sites.Length; i++)
+                {
+                    UnderConstruction s = sites[i];
+                    if (s.StartMs > clock.PreviousCalendarMs || s.EndMs <= clock.CalendarMs) continue;
+                    s.StartMs += lost;
+                    s.EndMs += lost;
+                    em.SetComponentData(entities[i], s);
+                }
+            }
+
+            using (EntityQuery query = em.CreateEntityQuery(typeof(UnderDemolition)))
+            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
+            using (NativeArray<UnderDemolition> works = query.ToComponentDataArray<UnderDemolition>(Allocator.Temp))
+            {
+                for (int i = 0; i < works.Length; i++)
+                {
+                    UnderDemolition d = works[i];
+                    if (d.StartMs > clock.PreviousCalendarMs || d.EndMs <= clock.CalendarMs) continue;
+                    d.StartMs += lost;
+                    d.EndMs += lost;
+                    em.SetComponentData(entities[i], d);
+                }
+            }
         }
 
         /// <summary>One check: finishes and clears the sites whose time has come.</summary>
@@ -597,6 +657,9 @@ namespace OpenSkylines.Simulation.Zoning
                     float2 c = plots[i].Area.Centre;
                     chance = chance * broadband.FactorPermille(c.x, c.y, BroadbandSensitivity(zone), expected) / 1000f;
                 }
+
+                // Contaminated ground (issue #113) puts off developers of homes and farms, less those of shops and offices.
+                chance = chance * GroundContaminationSystem.DevelopmentPermille(map, zone, plots[i].Area.Centre) / 1000f;
 
                 if (random.NextFloat() < chance) drawn.Add((i, chance));
             }
@@ -759,7 +822,8 @@ namespace OpenSkylines.Simulation.Zoning
                     Building b = buildings[i];
                     bool going = em.HasComponent<UnderConstruction>(entities[i]);
                     if (going) input.HomesBuilding += b.Homes;
-                    else input.Homes += b.Homes;
+                    // An abandoned building's homes (issue #269) are not on offer.
+                    else if (!BuildingCondition.IsAbandoned(em, entities[i])) input.Homes += b.Homes;
                     bool empty = !going && em.HasComponent<FirmSiteSlot>(entities[i]) && em.GetComponentData<FirmSiteSlot>(entities[i]).FirmId < 0;
                     for (int u = DevelopmentDemand.Shops; u < DevelopmentDemand.UseCount; u++)
                     {

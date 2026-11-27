@@ -62,6 +62,9 @@ namespace OpenSkylines.Core.Assets
         /// <summary>Assets with a real-world [location], for real maps to place by themselves.</summary>
         public IReadOnlyList<CatalogAsset> Located { get; private set; } = Array.Empty<CatalogAsset>();
 
+        /// <summary>Seasonal looks: which model each asset with seasonal variants shows in each season (<see cref="SeasonalVariants"/>).</summary>
+        public SeasonalVariants Seasons { get; private set; } = SeasonalVariants.Empty;
+
         public CatalogAsset Find(uint key) => key != 0 && m_ByKey.TryGetValue(key, out CatalogAsset a) ? a : null;
 
         public CatalogAsset Find(string fullId) => fullId != null && m_ById.TryGetValue(fullId, out CatalogAsset a) ? a : null;
@@ -154,7 +157,9 @@ namespace OpenSkylines.Core.Assets
             }
 
             catalog.Growables = catalog.m_All.Where(a => AssetDefinition.IsGrowable(a.Definition.Type)).ToList();
-            catalog.Props = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Prop).ToList();
+            // A seasonal look of another asset is not placed by itself: placing the base shows it in its season.
+            catalog.Seasons = SeasonalVariants.Build(catalog);
+            catalog.Props = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Prop && !catalog.Seasons.IsVariant(a.Key)).ToList();
             catalog.Vehicles = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Vehicle).ToList();
             catalog.Landmarks = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Landmark).ToList();
             catalog.Located = catalog.m_All.Where(a => a.Definition.Location != null && a.Definition.Location.IsValid && a.Definition.Type != BuildingType.Vehicle && !AssetDefinition.IsGrowable(a.Definition.Type)).ToList();

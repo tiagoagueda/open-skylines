@@ -9,20 +9,25 @@ namespace OpenSkylines.Commands
     /// Adds homes and jobs to the stand-in housing and job markets. The flats
     /// are only offered while the city has no zoned homes (they are the
     /// zoned market's fallback); jobs only while firms do not provide them
-    /// (<see cref="CityMarkets"/>). A developer command.
+    /// (<see cref="CityMarkets"/>). Also shelter beds for the homeless
+    /// (issue #268) while services do not provide shelters. A developer command.
     /// </summary>
     public sealed class AddStubHomesAndJobsCommand : ISimCommand
     {
         public readonly int Homes;
         public readonly int Jobs;
 
+        /// <summary>Shelter beds to add (<see cref="StubShelters"/>).</summary>
+        public readonly int ShelterBeds;
+
         /// <summary>False if zoning provides homes or jobs and the stubs were not used.</summary>
         public bool Applied { get; private set; }
 
-        public AddStubHomesAndJobsCommand(int homes, int jobs)
+        public AddStubHomesAndJobsCommand(int homes, int jobs, int shelterBeds = 0)
         {
             Homes = homes;
             Jobs = jobs;
+            ShelterBeds = shelterBeds;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -33,7 +38,9 @@ namespace OpenSkylines.Commands
             bool jobs = CityMarkets.Jobs is StubJobMarket;
             if (homes && Homes > 0) stub.AddHomes(Homes);
             if (jobs && Jobs > 0) ((StubJobMarket)CityMarkets.Jobs).AddJobs(Jobs);
-            Applied = homes || jobs;
+            bool shelters = CityMarkets.Shelters is StubShelters;
+            if (shelters && ShelterBeds > 0) ((StubShelters)CityMarkets.Shelters).AddBeds(ShelterBeds);
+            Applied = homes || jobs || (shelters && ShelterBeds > 0);
         }
     }
 

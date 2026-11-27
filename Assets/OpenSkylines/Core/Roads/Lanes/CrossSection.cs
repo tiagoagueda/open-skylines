@@ -23,6 +23,20 @@ namespace OpenSkylines.Core.Roads.Lanes
     }
 
     /// <summary>
+    /// Noise walls along a road or railway (issue #111): which edges carry one,
+    /// left and right looking from the segment's Start to its End. Part of the
+    /// save format: append only.
+    /// </summary>
+    [Flags]
+    public enum NoiseWallSides : byte
+    {
+        None = 0,
+        Left = 1 << 0,
+        Right = 1 << 1,
+        Both = Left | Right,
+    }
+
+    /// <summary>
     /// Which network a segment belongs to, from its cross-section: a road
     /// (anything with traffic lanes, tram track in the street included), tram
     /// track of its own (only tram track), or a railway (only railway track).
@@ -111,6 +125,19 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Gauge of its tram track in millimetres; 0 for standard gauge (1435 mm).</summary>
         public int TrackGaugeMm;
 
+        /// <summary>Noise walls along its edges (issue #111), standing just outside the outermost strips.</summary>
+        public NoiseWallSides NoiseWalls;
+
+        /// <summary>Height of its noise walls above the road, metres (<see cref="DefaultNoiseWallHeight"/> when 0).</summary>
+        public float NoiseWallHeight;
+
+        /// <summary>The usual noise wall height, metres, and the range allowed.</summary>
+        public const float DefaultNoiseWallHeight = 3f, MinNoiseWallHeight = 1f, MaxNoiseWallHeight = 8f;
+
+        /// <summary>Height of its noise walls, metres: <see cref="NoiseWallHeight"/>, or the default; 0 without walls.</summary>
+        public float NoiseWallHeightOrDefault =>
+            NoiseWalls == NoiseWallSides.None ? 0f : NoiseWallHeight > 0f ? NoiseWallHeight : DefaultNoiseWallHeight;
+
         public CrossSection()
         {
         }
@@ -126,7 +153,10 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public CrossSection Clone()
         {
-            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes) { Overhead = Overhead, Kerb = Kerb, TrackGaugeMm = TrackGaugeMm };
+            var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes)
+            {
+                Overhead = Overhead, Kerb = Kerb, TrackGaugeMm = TrackGaugeMm, NoiseWalls = NoiseWalls, NoiseWallHeight = NoiseWallHeight,
+            };
             copy.Modules.AddRange(Modules);
             return copy;
         }
@@ -270,8 +300,14 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
 
             NegateModuleOffsets(copy);
+            copy.NoiseWalls = SwapSides(copy.NoiseWalls);
             return copy;
         }
+
+        /// <summary>Left walls become right ones and back (the strips were reversed).</summary>
+        static NoiseWallSides SwapSides(NoiseWallSides sides) =>
+            ((sides & NoiseWallSides.Left) != 0 ? NoiseWallSides.Right : NoiseWallSides.None) |
+            ((sides & NoiseWallSides.Right) != 0 ? NoiseWallSides.Left : NoiseWallSides.None);
 
         static TurnMask MirrorTurns(TurnMask turns)
         {
@@ -301,6 +337,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
 
             NegateModuleOffsets(copy);
+            copy.NoiseWalls = SwapSides(copy.NoiseWalls);
             return copy;
         }
 
@@ -372,6 +409,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                 problems.Add("trolleybus wires need a lane buses can use");
             }
 
+            if (NoiseWalls != NoiseWallSides.None && NoiseWallHeight != 0f &&
+                !(NoiseWallHeight >= MinNoiseWallHeight && NoiseWallHeight <= MaxNoiseWallHeight))
+            {
+                problems.Add($"noise walls must be {MinNoiseWallHeight:0} to {MaxNoiseWallHeight:0} m high");
+            }
+
             return problems;
         }
 
@@ -425,6 +468,12 @@ namespace OpenSkylines.Core.Roads.Lanes
             if (!Kerb.Equals(default(KerbParking)) && Has(LaneType.Parking))
             {
                 text.Append(" P:").Append(Kerb);
+            }
+
+            if (NoiseWalls != NoiseWallSides.None)
+            {
+                text.Append(" walls ").Append(NoiseWalls).Append(' ')
+                    .Append(NoiseWallHeightOrDefault.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)).Append(" m");
             }
 
             return text.ToString();

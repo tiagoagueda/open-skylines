@@ -12,6 +12,8 @@ depth_m = 5.69
 height_m = 15.25
 storeys = 1
 icon = "trees"
+season = "autumn"
+variant_of = "core.europe-starter/tree-birch"
 
 [capacity]
 households = 0

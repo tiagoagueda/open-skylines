@@ -543,8 +543,11 @@ description = "{PACK['description']}"
 author = "OpenSkylines"
 version = "{VERSION}"
 game = ">=0.1"
-kind = ["assets"]
+api = "1"
+kind = ["assets", "lua"]
 category = ["buildings", "props"]
+# Waste collection as a public service (docs/design/SERVICES.md "Garbage"); written by hand, not by this script.
+services = ["services/waste.lua"]
 """
 
 

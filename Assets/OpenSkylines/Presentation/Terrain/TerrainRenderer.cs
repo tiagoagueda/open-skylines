@@ -52,8 +52,8 @@ namespace OpenSkylines.Presentation.Terrain
             public Texture2D Overlay;
             public uint OverlayRevision;
 
-            /// <summary>The layer the overlay colours were built from: another layer (even at the same revision) rebuilds them.</summary>
-            public OpenSkylines.Core.Terrain.Layers.CategoryLayer OverlayLayer;
+            /// <summary>The layer (category or number) the overlay colours were built from: another layer (even at the same revision) rebuilds them.</summary>
+            public object OverlayLayer;
             public MaterialPropertyBlock Properties;
             public ChunkKey Key;
             public Matrix4x4 Matrix;
@@ -137,6 +137,39 @@ namespace OpenSkylines.Presentation.Terrain
         /// </summary>
         public static OpenSkylines.Core.Terrain.Layers.CategoryLayer Overlay;
         public static System.Func<byte, Color32> OverlayColours;
+
+        /// <summary>
+        /// A number layer to tint the terrain with (noise, pollution, land
+        /// value), blended smoothly, coloured by <see cref="NumberOverlayRamp"/>.
+        /// Shown only while no category <see cref="Overlay"/> is; set both with
+        /// <see cref="ShowNumbers"/> and clear them with <see cref="HideNumbers"/>.
+        /// </summary>
+        public static OpenSkylines.Core.Terrain.Layers.NumberLayer NumberOverlay;
+        public static OpenSkylines.Core.Terrain.Layers.NumberRamp NumberOverlayRamp;
+
+        /// <summary>Tints the terrain with a number layer through a colour ramp, taking the place of any category overlay.</summary>
+        public static void ShowNumbers(OpenSkylines.Core.Terrain.Layers.NumberLayer layer, OpenSkylines.Core.Terrain.Layers.NumberRamp ramp)
+        {
+            Overlay = null;
+            NumberOverlay = layer;
+            NumberOverlayRamp = ramp;
+        }
+
+        /// <summary>Stops tinting with <paramref name="layer"/> (any number layer when null), leaving other overlays alone.</summary>
+        public static void HideNumbers(OpenSkylines.Core.Terrain.Layers.NumberLayer layer = null)
+        {
+            if (layer != null && NumberOverlay != layer) return;
+            NumberOverlay = null;
+            NumberOverlayRamp = null;
+        }
+
+        /// <summary>What the overlay draws this frame: the category layer, else the number layer, else null.</summary>
+        static object OverlaySource =>
+            Overlay != null && OverlayColours != null ? Overlay :
+            NumberOverlay != null && NumberOverlayRamp != null ? NumberOverlay : (object)null;
+
+        static uint OverlaySourceRevision =>
+            Overlay != null && OverlayColours != null ? Overlay.Revision : NumberOverlay != null ? NumberOverlay.Revision : 0u;
 
         /// <summary>
         /// The underground view's slice: when <see cref="CutMaterial"/> is set and
@@ -357,7 +390,9 @@ namespace OpenSkylines.Presentation.Terrain
                 return;
             }
 
-            bool overlay = Overlay != null && OverlayColours != null;
+            object overlaySource = OverlaySource;
+            uint overlayRevision = OverlaySourceRevision + 1;
+            bool overlay = overlaySource != null;
             m_TerrainMaterial.SetFloat("_OverlayStrength", overlay ? 0.75f : 0f);
             int overlayBuilds = 0;
 
@@ -366,7 +401,7 @@ namespace OpenSkylines.Presentation.Terrain
             {
                 Chunk chunk = m_Chunks[key];
                 chunk.LastUsedFrame = frame;
-                if (overlay && (chunk.Overlay == null || chunk.OverlayLayer != Overlay || chunk.OverlayRevision != Overlay.Revision + 1) && overlayBuilds++ < 16)
+                if (overlay && (chunk.Overlay == null || chunk.OverlayLayer != overlaySource || chunk.OverlayRevision != overlayRevision) && overlayBuilds++ < 16)
                 {
                     BuildOverlay(chunk);
                 }
@@ -592,24 +627,51 @@ namespace OpenSkylines.Presentation.Terrain
                 chunk.Properties = new MaterialPropertyBlock();
             }
 
-            // Read the layer at about the resolution this chunk shows.
-            int level = (int)math.floor(math.log2(math.max(1f, extent / OverlayTexels / Overlay.CellSize)));
             var pixels = new Color32[OverlayTexels * OverlayTexels];
-            for (int j = 0; j < OverlayTexels; j++)
+            object source = OverlaySource;
+            if (source is OpenSkylines.Core.Terrain.Layers.NumberLayer numbers)
             {
-                for (int i = 0; i < OverlayTexels; i++)
+                // A number layer is blended: sampled bilinearly and the texture filtered, so the tint has no steps.
+                OpenSkylines.Core.Terrain.Layers.NumberRamp ramp = NumberOverlayRamp;
+                chunk.Overlay.filterMode = FilterMode.Bilinear;
+
+                // Hidden texels keep the lowest colour (at no opacity), so filtering does not darken the edge of the tint.
+                uint hidden = (uint)ramp.Rgb(ramp.Low) << 8;
+                for (int j = 0; j < OverlayTexels; j++)
                 {
-                    float2 p = bounds.xy + (new float2(i, j) + 0.5f) * (extent / OverlayTexels);
-                    pixels[j * OverlayTexels + i] = OverlayColours(Overlay.At(p, level));
+                    for (int i = 0; i < OverlayTexels; i++)
+                    {
+                        float2 p = bounds.xy + (new float2(i, j) + 0.5f) * (extent / OverlayTexels);
+                        uint c = ramp.Colour(numbers.Sample(p.x, p.y));
+                        if ((c & 0xFFu) == 0) c = hidden;
+                        pixels[j * OverlayTexels + i] = new Color32((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)c);
+                    }
                 }
+
+                chunk.OverlayRevision = numbers.Revision + 1;
+            }
+            else
+            {
+                // Read the layer at about the resolution this chunk shows.
+                chunk.Overlay.filterMode = FilterMode.Point;
+                int level = (int)math.floor(math.log2(math.max(1f, extent / OverlayTexels / Overlay.CellSize)));
+                for (int j = 0; j < OverlayTexels; j++)
+                {
+                    for (int i = 0; i < OverlayTexels; i++)
+                    {
+                        float2 p = bounds.xy + (new float2(i, j) + 0.5f) * (extent / OverlayTexels);
+                        pixels[j * OverlayTexels + i] = OverlayColours(Overlay.At(p, level));
+                    }
+                }
+
+                chunk.OverlayRevision = Overlay.Revision + 1;
             }
 
             chunk.Overlay.SetPixels32(pixels);
             chunk.Overlay.Apply(false);
             chunk.Properties.SetTexture("_OverlayTex", chunk.Overlay);
             chunk.Properties.SetVector("_OverlayRect", new Vector4(bounds.x, bounds.y, 1f / extent, 1f / extent));
-            chunk.OverlayRevision = Overlay.Revision + 1;
-            chunk.OverlayLayer = Overlay;
+            chunk.OverlayLayer = source;
         }
 
         /// <summary>

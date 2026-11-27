@@ -101,6 +101,30 @@ namespace OpenSkylines.Tests
         // ---- the Portugal ruleset ---------------------------------------------
 
         [Test]
+        public void PortugalClosesSchoolsForCarnivalEasterAndSummer()
+        {
+            using Ruleset pt = LoadShipped("core.rules-portugal");
+            Assert.That(pt.SchoolCalendar.HasValue, Is.True);
+            Core.People.SchoolCalendar c = pt.SchoolCalendar.Value;
+            int Day(int y, int m, int d) => (int)GameCalendar.DaysFromCivil(y, m, d);
+            Assert.That(c.IsSchoolHoliday(Day(2026, 2, 17)), Is.True, "Carnival Tuesday");
+            Assert.That(c.IsSchoolHoliday(Day(2026, 2, 19)), Is.False);
+            Assert.That(c.IsSchoolHoliday(Day(2026, 4, 2)), Is.True, "Easter");
+            Assert.That(c.IsSchoolHoliday(Day(2026, 4, 14)), Is.False);
+            Assert.That(c.IsSchoolHoliday(Day(2026, 6, 30)), Is.True);
+            Assert.That(c.IsSchoolHoliday(Day(2026, 9, 15)), Is.False);
+            Assert.That(c.IsSchoolHoliday(Day(2026, 12, 31)), Is.True);
+            Assert.That(c.IsDayCareClosed(Day(2026, 8, 10)), Is.True);
+            Assert.That(c.IsDayCareClosed(Day(2026, 7, 10)), Is.False);
+
+            using Ruleset def = LoadShipped("core.rules");
+            Assert.That(def.SchoolCalendar.HasValue, Is.False, "the default ruleset keeps the game's calendar");
+
+            const string source = "return { id = \"x\", school_calendar = { holidays = { { from = \"13-01\", to = \"01-02\" } } } }";
+            Assert.Throws<ScriptException>(() => Ruleset.FromSource("a.mod", source, "r.lua", Clock()));
+        }
+
+        [Test]
         public void PortugalBuildsMainLinesIberianAndHighSpeedStandard()
         {
             using Ruleset pt = LoadShipped("core.rules-portugal");

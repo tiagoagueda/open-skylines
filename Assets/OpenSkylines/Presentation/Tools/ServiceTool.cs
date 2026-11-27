@@ -1,0 +1,585 @@
+using System;
+using System.Globalization;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Assets;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Services;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Transport;
+using OpenSkylines.Core.Zoning;
+using OpenSkylines.Presentation.Assets;
+using OpenSkylines.Presentation.Rendering;
+using OpenSkylines.Presentation.Utilities;
+using OpenSkylines.Simulation.Assets;
+using OpenSkylines.Simulation.Roads;
+using OpenSkylines.Simulation.Services;
+using OpenSkylines.Simulation.Transport;
+using Unity.Entities;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace OpenSkylines.Presentation.Tools
+{
+    /// <summary>
+    /// Puts up public service buildings (issue #278, docs/design/SERVICES.md):
+    /// a type from <see cref="ServiceRegistry"/>, drawn as its asset's model
+    /// where it will stand, its footprint outlined green where it may go and
+    /// red where it may not (and why, in the hint), its reach ringed on the
+    /// ground, its cost in the hint. It faces the nearest road until R turns
+    /// it by hand (O faces the road again). Remove mode pulls one down. Acts
+    /// only through commands (<see cref="PlaceServiceBuildingCommand"/>,
+    /// <see cref="RemoveServiceBuildingCommand"/>).
+    /// </summary>
+    public sealed class ServiceTool : MonoBehaviour
+    {
+        public enum Mode
+        {
+            None,
+            Place,
+            Remove,
+        }
+
+        public const float CoarseTurn = 15f;
+        public const float FineTurn = 1f;
+
+        /// <summary>
+        /// Whether the player may build a type at all beyond who runs it
+        /// (<see cref="ServiceOwnership"/>): the reason it is refused (English,
+        /// marked for translation: the scenario has not unlocked it), or null.
+        /// Set by the game UI; null lets everything through.
+        /// </summary>
+        public static Func<ServiceType, string> Refusal;
+
+        const int Ok = 0, No = 1, Reach = 2, Full = 3;
+
+        public Mode CurrentMode { get; private set; }
+
+        /// <summary>The service type placed (<see cref="ServiceType.Id"/>).</summary>
+        public string TypeId { get; private set; }
+
+        /// <summary>Heading of the front, degrees clockwise from north.</summary>
+        public float Yaw { get; private set; }
+
+        /// <summary>True while the building turns to face the nearest road by itself.</summary>
+        public bool FacesRoad { get; private set; } = true;
+
+        public bool HasHover { get; private set; }
+        public float2 Hover { get; private set; }
+
+        /// <summary>Why the spot under the cursor is refused (English, marked), or null.</summary>
+        public string Reason { get; private set; }
+
+        /// <summary>The building under the cursor in remove mode, 0 for none.</summary>
+        public int HoverBuilding { get; private set; }
+
+        /// <summary>What the last command said: its cost, or why it was refused. Already translated.</summary>
+        public string LastMessage { get; private set; }
+
+        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(4);
+        Mesh m_Mesh;
+        Material[] m_Materials;
+        ISimCommand m_Pending;
+        Vector2 m_RightPress;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Refusal = null;
+
+        void Awake()
+        {
+            m_Mesh = new Mesh { name = "Service tool preview" };
+            m_Mesh.MarkDynamic();
+            m_Materials = new[]
+            {
+                CityMaterials.Unlit(new Color(0.35f, 0.85f, 0.45f)),
+                CityMaterials.Unlit(new Color(1f, 0.35f, 0.3f)),
+                CityMaterials.Unlit(new Color(0.35f, 0.65f, 1f)),
+                CityMaterials.Unlit(new Color(0.6f, 0.8f, 1f)),
+            };
+        }
+
+        void OnDestroy() => Destroy(m_Mesh);
+        void OnEnable() => ToolCoordinator.Activated += OnToolActivated;
+        void OnDisable() => ToolCoordinator.Activated -= OnToolActivated;
+
+        void OnToolActivated(object tool)
+        {
+            if (tool != (object)this && CurrentMode != Mode.None) SetMode(Mode.None);
+        }
+
+        public bool IsOn(Mode mode) => CurrentMode == mode;
+
+        public void SetMode(Mode mode)
+        {
+            CurrentMode = mode;
+            HasHover = false;
+            Reason = null;
+            if (mode != Mode.None) ToolCoordinator.Activate(this);
+        }
+
+        public void Toggle(Mode mode) => SetMode(CurrentMode == mode ? Mode.None : mode);
+
+        /// <summary>Picks the type to place and turns placing on.</summary>
+        public void Pick(string typeId)
+        {
+            TypeId = typeId;
+            LastMessage = null;
+            if (CurrentMode != Mode.Place) SetMode(Mode.Place);
+        }
+
+        /// <summary>The type placed; the registry's first until one is picked.</summary>
+        public ServiceType Type
+        {
+            get
+            {
+                ServiceRegistry registry = ServiceRegistry.Current;
+                ServiceType t = registry.Find(TypeId);
+                if (t == null && registry.Types.Count > 0)
+                {
+                    t = registry.Types[0];
+                    TypeId = t.Id;
+                }
+
+                return t;
+            }
+        }
+
+        /// <summary>Turns it by hand: it no longer faces the road by itself.</summary>
+        public void Turn(float degrees)
+        {
+            FacesRoad = false;
+            Yaw = Wrap360(Yaw + degrees);
+        }
+
+        public void FaceRoad() => FacesRoad = true;
+
+        static float Wrap360(float degrees)
+        {
+            float d = degrees % 360f;
+            return d < 0f ? d + 360f : d;
+        }
+
+        // ------------------------------------------------------------------ assets and footprints
+
+        /// <summary>The asset a type is put up as today: the first of its assets the catalog has and the calendar offers.</summary>
+        public static CatalogAsset AssetOf(ServiceType type)
+        {
+            AssetCatalog catalog = AssetCatalog.Current;
+            if (catalog == null) return null;
+            string full = ServicePlacement.AssetFor(type, id =>
+            {
+                CatalogAsset a = catalog.Find(id) ?? catalog.FindLoose(id);
+                return a != null && AssetCalendar.Offered(a) ? a.FullId : null;
+            });
+            return catalog.Find(full);
+        }
+
+        /// <summary>Whether some asset of the type is in the loaded packages at all, offered today or not.</summary>
+        static bool HasAnyAsset(ServiceType type)
+        {
+            AssetCatalog catalog = AssetCatalog.Current;
+            return catalog != null && ServicePlacement.AssetFor(type, id => (catalog.Find(id) ?? catalog.FindLoose(id))?.FullId) != null;
+        }
+
+        /// <summary>Width, depth and height of an asset (a stand-in box for none), metres.</summary>
+        public static float3 SizeOf(CatalogAsset asset)
+        {
+            AssetDefinition d = asset?.Definition;
+            if (d == null || d.WidthMetres <= 0 || d.DepthMetres <= 0) return new float3(ServicePlacement.StandInSize, 8f, ServicePlacement.StandInSize);
+            return new float3((float)d.WidthMetres, (float)math.max(3.0, d.HeightMetres), (float)d.DepthMetres);
+        }
+
+        /// <summary>The footprint of a building of a size at a position, its front turned to a heading in degrees.</summary>
+        public static Rect2 Footprint(float3 size, float2 position, float yawDegrees)
+        {
+            ServicePlacement.Axes(yawDegrees, out float fx, out float fz, out _, out _);
+            return new Rect2(position, new float2(fx, fz), new float2(size.x, size.z) * 0.5f);
+        }
+
+        /// <summary>The footprint of a building standing in the city.</summary>
+        public static Rect2 Footprint(in ServiceBuilding b) =>
+            Footprint(SizeOf(AssetCatalog.Current?.Find(b.AssetKey)), b.Position, b.Yaw);
+
+        /// <summary>Where a building stands: on the lowest ground under its corners, so none of it floats.</summary>
+        public static float BaseHeight(float3 size, float2 position, float yawDegrees)
+        {
+            float low = MapSession.GroundHeight(position.x, position.y);
+            foreach ((float x, float z) in ServicePlacement.Corners(position.x, position.y, yawDegrees, size.x, size.z))
+            {
+                low = math.min(low, MapSession.GroundHeight(x, z));
+            }
+
+            return low;
+        }
+
+        // ------------------------------------------------------------------ the site check
+
+        /// <summary>
+        /// Why a building of a type may not go up at a spot (English, marked
+        /// for translation), or null when it may: who runs it (the ruleset's
+        /// owner, then <see cref="Refusal"/>), the calendar, the map edge,
+        /// protected areas, water, slope, what already stands there (roads,
+        /// buildings, utilities, stops, depots, landmarks, other services),
+        /// an entrance on a road and the money. The scenario editor skips who
+        /// runs it, the calendar, protected areas, the road and the money.
+        /// </summary>
+        public static string Check(EntityManager em, ServiceType type, CatalogAsset asset, float2 position, float yawDegrees, bool editor, out long costCents)
+        {
+            costCents = 0;
+            if (type == null) return Translations.Mark("There is no such public service.");
+            if (!editor && !ServiceOwnership.PlayerRuns(type.CategoryId)) return Translations.Mark("The state runs this service.");
+            if (!editor && Refusal?.Invoke(type) is string refused) return refused;
+            if (!editor && asset == null && HasAnyAsset(type)) return Translations.Mark("Not available on this date.");
+
+            float3 size = SizeOf(asset);
+            Rect2 footprint = Footprint(size, position, yawDegrees);
+            (float x, float z)[] corners = ServicePlacement.Corners(position.x, position.y, yawDegrees, size.x, size.z);
+            if (MapSession.HasMap)
+            {
+                TerrainMap map = MapSession.Current;
+                foreach ((float x, float z) in corners)
+                {
+                    if (!map.Definition.Contains(new float2(x, z))) return Translations.Mark("Outside the map.");
+                }
+
+                // Protected areas (issue #118), as the command checks them.
+                if (ProtectedAreas.BuildingRefusal(map, position, ProtectedBuilding.PublicService, editor) is string protectedArea) return protectedArea;
+                if (map.IsWater(position)) return Translations.Mark("Cannot stand in the water.");
+                foreach ((float x, float z) in corners)
+                {
+                    if (map.IsWater(new float2(x, z))) return Translations.Mark("Cannot stand in the water.");
+                }
+
+                float slope = ServicePlacement.Slope(
+                    MapSession.GroundHeight(corners[0].x, corners[0].z), MapSession.GroundHeight(corners[1].x, corners[1].z),
+                    MapSession.GroundHeight(corners[2].x, corners[2].z), MapSession.GroundHeight(corners[3].x, corners[3].z), size.x, size.z);
+                if (slope > ServicePlacement.MaxSlope) return Translations.Mark("The ground is too steep here: level it first.");
+            }
+
+            foreach (ServiceBuilding other in ServiceBuildings.All(em))
+            {
+                if (Rect2.Overlap(footprint, Footprint(other))) return Translations.Mark("Another public service stands here.");
+            }
+
+            if (TransportEditor.OverlapsRoad(em, footprint)) return Translations.Mark("A road runs through it.");
+            if (TransportEditor.OverlapsBuilding(em, footprint) || TransportEditor.OverlapsUtility(em, footprint) ||
+                OverlapsTransport(em, footprint) || OverlapsLandmark(em, footprint))
+            {
+                return Translations.Mark("Something else stands here.");
+            }
+
+            if (!editor)
+            {
+                (float ex, float ez) = ServicePlacement.Entrance(position.x, position.y, yawDegrees, size.z);
+                float3 entrance = new float3(ex, MapSession.GroundHeight(ex, ez), ez);
+                if (RoadNetworkEditor.FindSegment(em, entrance, TransportEditor.EntranceReach, out _, TrackNetwork.Road) == Entity.Null)
+                {
+                    return Translations.Mark("The entrance must face a road.");
+                }
+
+                costCents = type.BuildCostCents;
+                MunicipalBudget budget = EconomySession.Current?.Budget;
+                if (budget != null && costCents > 0 && !budget.CanAfford(costCents)) return Translations.Mark("The city cannot afford it.");
+            }
+
+            return null;
+        }
+
+        static bool OverlapsTransport(EntityManager em, in Rect2 footprint)
+        {
+            foreach ((Entity _, TransportFacility f) in TransportEditor.Facilities(em))
+            {
+                TransportFacilityType t = TransportCatalog.Type(f.Type.ToString());
+                if (t != null && Rect2.Overlap(footprint, f.Footprint(t))) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>A placed landmark or building asset (not a prop or tree: those are cleared by hand).</summary>
+        static bool OverlapsLandmark(EntityManager em, in Rect2 footprint)
+        {
+            AssetCatalog catalog = AssetCatalog.Current;
+            if (catalog == null) return false;
+            foreach (PlacedAsset placed in PlacedAssets.All(em))
+            {
+                AssetDefinition d = catalog.Find(placed.AssetKey)?.Definition;
+                if (d == null || d.Type == BuildingType.Prop || d.WidthMetres <= 0 || d.DepthMetres <= 0) continue;
+                Rect2 r = Footprint(new float3((float)d.WidthMetres, 0f, (float)d.DepthMetres), placed.Position, placed.Yaw);
+                if (Rect2.Overlap(footprint, r)) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>The service building whose footprint holds a point, 0 for none.</summary>
+        public static int BuildingAt(EntityManager em, float2 point)
+        {
+            foreach (ServiceBuilding b in ServiceBuildings.All(em))
+            {
+                if (Footprint(b).Contains(point, 1f)) return b.Id;
+            }
+
+            return 0;
+        }
+
+        /// <summary>The heading that turns a building's front to the nearest road within reach, or null.</summary>
+        static float? RoadHeading(EntityManager em, float2 position, float depth)
+        {
+            float3 p = new float3(position.x, 0f, position.y);
+            Entity segment = RoadNetworkEditor.FindSegment(em, p, depth * 0.5f + TransportEditor.EntranceReach, out float t, TrackNetwork.Road);
+            if (segment == Entity.Null) return null;
+            float2 to = em.GetComponentData<RoadSegment>(segment).Curve.Position(t).xz - position;
+            if (math.lengthsq(to) < 1e-4f) return null;
+            return Wrap360(math.degrees(math.atan2(to.x, to.y)));
+        }
+
+        // ------------------------------------------------------------------ input
+
+        void Update()
+        {
+            CollectResult();
+            HasHover = false;
+            HoverBuilding = 0;
+            if (CurrentMode == Mode.None) return;
+            Keyboard keyboard = ToolCoordinator.TextInputActive ? null : Keyboard.current;
+            Mouse mouse = Mouse.current;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (mouse == null || world == null || !world.IsCreated || !MapSession.HasMap) return;
+            if (keyboard != null)
+            {
+                if (keyboard.escapeKey.wasPressedThisFrame)
+                {
+                    SetMode(Mode.None);
+                    return;
+                }
+
+                if (keyboard.rKey.wasPressedThisFrame) Turn(keyboard.shiftKey.isPressed ? FineTurn : CoarseTurn);
+                if (keyboard.oKey.wasPressedThisFrame) FaceRoad();
+            }
+
+            if (mouse.rightButton.wasPressedThisFrame) m_RightPress = mouse.position.ReadValue();
+            if (mouse.rightButton.wasReleasedThisFrame && (mouse.position.ReadValue() - m_RightPress).sqrMagnitude < 25f)
+            {
+                SetMode(Mode.None);
+                return;
+            }
+
+            Vector2 pointer = mouse.position.ReadValue();
+            Camera camera = Camera.main;
+            if (camera == null || ToolCoordinator.IsOverPanel(pointer)) return;
+            Ray ray = camera.ScreenPointToRay(pointer);
+            if (!MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit)) return;
+            EntityManager em = world.EntityManager;
+            HasHover = true;
+            Hover = math.round(hit.xz * 10f) / 10f;
+
+            if (CurrentMode == Mode.Remove)
+            {
+                HoverBuilding = BuildingAt(em, Hover);
+                Reason = HoverBuilding == 0 ? Translations.Mark("No public service building here.") : null;
+                if (mouse.leftButton.wasPressedThisFrame && HoverBuilding != 0) Send(new RemoveServiceBuildingCommand(HoverBuilding));
+                return;
+            }
+
+            ServiceType type = Type;
+            CatalogAsset asset = AssetOf(type);
+            if (FacesRoad && RoadHeading(em, Hover, SizeOf(asset).z) is float heading) Yaw = heading;
+            bool editor = GameSession.IsScenarioEditor;
+            Reason = Check(em, type, asset, Hover, Yaw, editor, out _);
+            if (mouse.leftButton.wasPressedThisFrame && Reason == null)
+            {
+                // The asset's full id names both the service and the model; a type with no model goes by its own id.
+                string service = asset != null && ServiceRegistry.Current.ForAsset(asset.FullId) == type ? asset.FullId : type.Id;
+                Send(new PlaceServiceBuildingCommand(service, Hover, Yaw, editor));
+            }
+        }
+
+        void Send(ISimCommand command)
+        {
+            CommandQueue.Enqueue(command);
+            m_Pending = command;
+        }
+
+        /// <summary>Picks up what the last command said once the simulation applied it.</summary>
+        void CollectResult()
+        {
+            switch (m_Pending)
+            {
+                case PlaceServiceBuildingCommand place when place.Placed != 0 || place.Reason != null:
+                    LastMessage = place.Reason != null
+                        ? Translations.T(place.Reason)
+                        : place.CostCents > 0 ? Translations.T("Built for {0}.", DisplayUnits.Money(place.CostCents / 100.0)) : null;
+                    m_Pending = null;
+                    break;
+                case RemoveServiceBuildingCommand remove when remove.Removed:
+                    LastMessage = null;
+                    m_Pending = null;
+                    break;
+            }
+        }
+
+        // ------------------------------------------------------------------ preview
+
+        /// <summary>Preview building id for the reach's catchment cache: never a real building's.</summary>
+        const int PreviewId = int.MinValue;
+
+        /// <summary>How far the cursor moves, metres, or how long passes, seconds, before the travel-time reach is asked again.</summary>
+        const float AreaMoveMetres = 10f, AreaSeconds = 0.25f;
+
+        readonly System.Collections.Generic.List<(float x, float z, float radius)> m_Area = new System.Collections.Generic.List<(float, float, float)>();
+        float2 m_AreaAt = new float2(float.NaN);
+        uint m_AreaType;
+        float m_AreaTime;
+
+        /// <summary>
+        /// The reach of the building being placed. With coverage by travel time
+        /// (<see cref="IServiceReachArea"/>, issue #280) the area it reaches over
+        /// the networks: the walk round it and a ring round every network node
+        /// it reaches, as wide as the walk left there. Otherwise, or where
+        /// there is no network yet, the straight-line rings: its range and,
+        /// inside, where it serves at full strength.
+        /// </summary>
+        void ReachPreview(ServiceType type)
+        {
+            if (ServiceBuildings.Reach is IServiceReachArea area && !(ServiceBuildings.Reach is StraightLineReach))
+            {
+                if (m_AreaType != type.Key || math.distance(m_AreaAt, Hover) > AreaMoveMetres && Time.unscaledTime >= m_AreaTime + AreaSeconds)
+                {
+                    var point = new ServicePoint { Id = PreviewId, TypeKey = type.Key, X = Hover.x, Z = Hover.y, StaffingBp = 10_000, Open = true };
+                    area.Area(type, point, m_Area);
+                    m_AreaAt = Hover;
+                    m_AreaType = type.Key;
+                    m_AreaTime = Time.unscaledTime;
+                }
+
+                // One disc is the fallback (no network for the type yet): the plain rings say more.
+                if (m_Area.Count > 1)
+                {
+                    float2 shift = Hover - m_AreaAt;
+                    for (int i = 0; i < m_Area.Count && i < 600; i++)
+                    {
+                        (float x, float z, float radius) d = m_Area[i];
+                        Ring(i == 0 ? Reach : Full, new float2(d.x, d.z) + (i == 0 ? shift : float2.zero), d.radius, i == 0 ? 1f : 0.5f);
+                    }
+
+                    return;
+                }
+            }
+
+            Ring(Reach, Hover, type.RangeMetres, 1.2f);
+            Ring(Full, Hover, ServicePlacement.FullStrengthRadius(type), 0.6f);
+        }
+
+        void LateUpdate()
+        {
+            if (!HasHover || CurrentMode == Mode.None) return;
+            m_Builder.Clear();
+            if (CurrentMode == Mode.Remove)
+            {
+                World world = World.DefaultGameObjectInjectionWorld;
+                if (HoverBuilding != 0 && world != null && world.IsCreated &&
+                    ServiceBuildings.TryFind(world.EntityManager, HoverBuilding, out _, out ServiceBuilding b))
+                {
+                    float3 size = SizeOf(AssetCatalog.Current?.Find(b.AssetKey));
+                    Outline(No, b.Position, b.Yaw, size);
+                }
+                else
+                {
+                    m_Builder.AddDisc(No, new float3(Hover.x, 0f, Hover.y), 4f, 0.5f);
+                }
+            }
+            else
+            {
+                ServiceType type = Type;
+                CatalogAsset asset = AssetOf(type);
+                float3 size = SizeOf(asset);
+                int bucket = Reason == null ? Ok : No;
+                Outline(bucket, Hover, Yaw, size);
+                (float ex, float ez) = ServicePlacement.Entrance(Hover.x, Hover.y, Yaw, size.z);
+                m_Builder.AddDisc(bucket, new float3(ex, 0f, ez), 1.5f, 0.4f);
+                if (type != null) ReachPreview(type);
+
+                // The model itself, where it will stand; a plain box until it has loaded (or when it has none).
+                float y = BaseHeight(size, Hover, Yaw);
+                if (asset == null || !AssetModels.Draw(asset.Key, new Vector3(Hover.x, y, Hover.y), Yaw))
+                {
+                    m_Builder.AddBoxAt(bucket, new float3(Hover.x, y, Hover.y), y, math.radians(Yaw), size);
+                }
+            }
+
+            m_Builder.ToMesh(m_Mesh);
+            for (int i = 0; i < m_Materials.Length; i++)
+            {
+                if (m_Mesh.GetSubMesh(i).indexCount == 0) continue;
+                var rp = new RenderParams(m_Materials[i]) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off };
+                Graphics.RenderMesh(rp, m_Mesh, i, Matrix4x4.identity);
+            }
+        }
+
+        void Outline(int bucket, float2 position, float yaw, float3 size)
+        {
+            (float x, float z)[] c = ServicePlacement.Corners(position.x, position.y, yaw, size.x, size.z);
+            for (int i = 0; i < 4; i++)
+            {
+                (float x, float z) a = c[i], b = c[(i + 1) % 4];
+                m_Builder.AddRibbon(bucket, new float3(a.x, 0f, a.z), new float3(b.x, 0f, b.z), 0.4f, 0.3f);
+            }
+        }
+
+        /// <summary>A ring on the ground (it follows the hills) at a radius around a point.</summary>
+        void Ring(int bucket, float2 centre, float radius, float halfWidth)
+        {
+            if (radius <= 1f) return;
+            int sides = math.clamp((int)(radius / 25f), 12, 160);
+            for (int i = 0; i < sides; i++)
+            {
+                math.sincos(2f * math.PI * i / sides, out float s0, out float c0);
+                math.sincos(2f * math.PI * (i + 1) / sides, out float s1, out float c1);
+                m_Builder.AddRibbon(bucket, new float3(centre.x + s0 * radius, 0f, centre.y + c0 * radius),
+                    new float3(centre.x + s1 * radius, 0f, centre.y + c1 * radius), halfWidth, 0.5f);
+            }
+        }
+
+        // ------------------------------------------------------------------ hint
+
+        /// <summary>One line for the HUD: what to do now, what it costs, and why the spot is refused.</summary>
+        public string Hint()
+        {
+            string what;
+            switch (CurrentMode)
+            {
+                case Mode.Place:
+                {
+                    ServiceType type = Type;
+                    if (type == null) return Translations.T("No public services in the loaded packages.");
+                    string heading = Yaw.ToString("0.#", CultureInfo.InvariantCulture) + "°";
+                    what = Translations.T("{0}: click to place. R turns it, O faces it to the nearest road.", Translations.T(type.Name)) +
+                           $" ({heading})";
+                    bool editor = GameSession.IsScenarioEditor;
+                    what += "\n" + (editor
+                        ? Translations.T("Free in the scenario editor. Runs {0} a month, serves within {1}.",
+                            DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres))
+                        : Translations.T("Costs {0} to build and {1} a month to run, serves within {2}.",
+                            DisplayUnits.Money(type.BuildCostCents / 100.0), DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres)));
+                    break;
+                }
+
+                case Mode.Remove:
+                    what = Translations.T("Click a public service building to pull it down.");
+                    break;
+                default:
+                    return null;
+            }
+
+            string extra = HasHover && Reason != null ? Translations.T(Reason) : LastMessage;
+            return string.IsNullOrEmpty(extra) ? what : what + "\n" + extra;
+        }
+    }
+}

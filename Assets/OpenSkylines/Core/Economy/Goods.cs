@@ -171,6 +171,21 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Workers a newly founded firm starts with.</summary>
         public int StartWorkers { get; set; } = 3;
 
+        OpeningHours m_Hours;
+
+        /// <summary>
+        /// When its firms open (each varies it a little, see <see cref="Firm.Hours"/>):
+        /// from content, or the usual hours of its <see cref="Kind"/>.
+        /// </summary>
+        public OpeningHours Hours
+        {
+            get => m_Hours.IsSet ? m_Hours : OpeningHours.For(Kind);
+            set => m_Hours = value;
+        }
+
+        /// <summary>Whether customers come in (shops, restaurants, bars): workers come before opening and stay to closing.</summary>
+        public bool CustomerFacing => Kind == IndustryKind.Retail || Kind == IndustryKind.Service;
+
         public bool Produces(int good)
         {
             foreach (GoodRate r in Outputs)

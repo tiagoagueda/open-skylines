@@ -154,8 +154,11 @@ namespace OpenSkylines.Simulation.Roads
             /// <summary>Its price in the context it was asked in.</summary>
             public double Cost;
 
+            /// <summary>What building its designed bridges involves (#153); empty for viaducts priced by length only, and for widened decks.</summary>
+            public OpenSkylines.Core.Roads.Bridges.BridgeQuantities Bridges;
+
             public static StructureResult operator +(StructureResult a, StructureResult b) =>
-                new StructureResult { Length = a.Length + b.Length, Cost = a.Cost + b.Cost };
+                new StructureResult { Length = a.Length + b.Length, Cost = a.Cost + b.Cost, Bridges = a.Bridges + b.Bridges };
         }
 
         /// <summary>Viaduct length and price for the parts of a profile on structures, <paramref name="width"/> metres wide.</summary>

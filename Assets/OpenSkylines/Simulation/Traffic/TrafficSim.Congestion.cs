@@ -49,6 +49,7 @@ namespace OpenSkylines.Simulation.Traffic
                 congestion.Add(trav, agent.Ticked ? agent.Speed : agent.Queued ? 0f : free, free);
             }
 
+            MeasureOutside(congestion); // the summed flows beyond the municipality: TrafficSim.Outside.cs
             congestion.End(Tick);
         }
 

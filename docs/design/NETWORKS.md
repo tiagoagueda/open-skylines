@@ -446,7 +446,10 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   power below 15 °C and more cooling and water above 24 °C. Temperature and cloud come
   from the sky's weather (`WeatherNow`), with heating and cooling starting
   at the same temperatures as `WeatherEffects`; solar farms follow the real
-  sun and cloud. Without the weather (tests) a seeded stand-in climate is
+  sun and cloud. Each building feels the weather warmer by the heat island
+  where it stands (#116, `UtilitySystem.FeltWeather`: the `heat-island`
+  layer times `HeatIsland.WeatherFactor`, in tenths of a degree), so a
+  dense centre cools more in summer and heats less in winter. Without the weather (tests) a seeded stand-in climate is
   used (`StandInClimate`).
 - **When it runs.** Every 10 calendar minutes and right after any change to
   utilities, roads or consumers. Results go to each consumer's
@@ -517,11 +520,56 @@ menus and console share the electricity and water code.
   0.2 % and close at 1 %. Saved with the game; the natural table is read
   from the geology again on load.
 
-Simplifications to revisit: pollution into rivers and the sea is only
-counted. (Basins emptying at a fixed rate to nowhere was replaced by real
+Simplifications to revisit: (pollution into rivers and the sea, once only
+counted, is now carried downstream: issue #114, below.) (Basins emptying at a fixed rate to nowhere was replaced by real
 outlets in issue #241, below.)
 Repainting the geology in the scenario editor (`PaintGeologyCommand`)
 calls `GroundwaterSession.GeologyChanged()` to re-read the natural table.
+
+### Sewage in rivers, lakes and the sea (issue #114, 28 November 2026)
+
+Code: `Core/Utilities/SurfaceWaterPollution.cs` (pure C#, tested in
+`SurfaceWaterPollutionTests`), `Simulation/Utilities/WaterPollutionSession.cs`,
+the steps in `UtilitySystem.cs` / `UtilitySystem.Drainage.cs` (`WaterSpills`,
+`NotifyIntakes`), the map mode `UI/Hud/WaterPollutionOverlay.cs`.
+
+- **The field.** A saved number layer, `water-pollution` (docs/design/LAYERS.md),
+  of parts per million of raw sewage in the water, in 32 m cells. A cell is
+  water where any of nine points across it has a water surface; land cells
+  hold nothing. Saved by `core.number-layers`, so it needs no section of its own.
+- **Spills.** After each drainage solve: what a treatment works spills
+  untreated (full or without power), 0.5 % of what it lets out treated, and
+  0.1 % of storm water from outfalls and basins letting out into the water.
+  Each goes into the water cell nearest it within 96 m. A river's outfall cell
+  settles near the spill over a 5 m³/s river: 50 L/s of raw sewage is about
+  1 % (10 000 ppm).
+- **Carried downstream.** Every 5 game minutes, a cell whose neighbour's water
+  surface is at least 2 cm lower (a river) carries half of what it holds to the
+  lowest such neighbour and spreads 4 % to each water neighbour; still water
+  (lakes, the sea, level reaches) spreads 20 % to each; still cells on the map's
+  edge let 10 % out of the map. Flowing water keeps 98.9 % per step, still
+  water 98 % (bacteria die, sunlight, mixing into deeper water). So a plume
+  reaches kilometres down a river but a few hundred metres round a sea outfall,
+  and clears in days once the spill stops. Deterministic: fixed steps, cells
+  visited by tile then cell, no time or random input.
+- **Intakes.** River and lake intakes, river works and desalination read the
+  water nearest them (within 96 m and half their size). Above 100 ppm treating
+  it takes more energy and chemicals (power draw, so the energy bill, up to
+  twice the usual at 2 000 ppm and three times at most); above 2 000 ppm they
+  give less, nothing at 20 000 ppm (2 %). A notification says when intakes are
+  polluted and when they are clean again.
+- **The shore.** Water above the bathing limit (100 ppm) spoils the land within
+  100 m (the sanitation field's overflow nuisance: quality of life and land
+  value), from 5 % of the worst at 100 ppm to all of it at 2 000 ppm.
+- **Map mode.** "Water pollution" in the overlays: the layer on the ground,
+  pale where there are traces, ochre unfit for bathing, brown where intakes
+  need heavy treatment, near black where they shut, with a legend and how much
+  untreated sewage goes into the water now.
+
+Simplifications to revisit: river flow is the same reference everywhere (no
+real discharge, no dry-season concentration); no beaches or bathing as such
+(the shore nuisance stands in for leisure); no industrial or farm pollution
+yet; the overlay tints the ground under the water, so deep water may hide it.
 
 ### Rising mains and depth along a chain (28 November 2026)
 

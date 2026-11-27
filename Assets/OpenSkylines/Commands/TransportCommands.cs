@@ -49,6 +49,14 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             TransportFacilityType type = TransportCatalog.Type(Type);
+            if (type != null && Core.Terrain.MapSession.HasMap)
+            {
+                // Protected areas (issue #118): stops go anywhere; the scenario editor may build anywhere.
+                var building = type.Kind == TransportFacilityKind.BusStop ? Core.Terrain.Layers.ProtectedBuilding.Stop : Core.Terrain.Layers.ProtectedBuilding.Transport;
+                Reason = Core.Terrain.Layers.ProtectedAreas.BuildingRefusal(Core.Terrain.MapSession.Current, Position.xz, building, Editor);
+                if (Reason != null) return;
+            }
+
             if (type != null && !Editor)
             {
                 long estimate = TransportEditor.CostCents(entityManager, type, Position, Yaw, Levels);

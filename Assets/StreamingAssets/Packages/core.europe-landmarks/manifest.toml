@@ -6,5 +6,8 @@ description = "Cathedrals, castles, palaces, gates, a stadium, an opera house an
 author = "OpenSkylines"
 version = "1.0.0"
 game = ">=0.1"
-kind = ["assets"]
+api = "1"
+kind = ["assets", "lua"]
 category = "buildings"
+# Sports venues and their events as public services (docs/design/SERVICES.md); written by hand, not by this script.
+services = ["services/sports.lua"]

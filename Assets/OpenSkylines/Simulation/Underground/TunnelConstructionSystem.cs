@@ -28,8 +28,9 @@ namespace OpenSkylines.Simulation.Underground
     /// order, checked by the calendar.
     /// </summary>
     /// <remarks>
-    /// Road construction and roadworks in general (#152) can close segments the
-    /// same way: add them to <see cref="Closed"/>.
+    /// The lane network reads every closure through <see cref="Simulation.Roads.RoadWorksSystem.Closures"/>,
+    /// which adds these to the works on ordinary roads (#152: roads being built,
+    /// rebuilds, repairs).
     /// </remarks>
     [UpdateInGroup(typeof(SimulationTickGroup))]
     [UpdateAfter(typeof(SimTickBeginGroup))]

@@ -17,8 +17,8 @@ namespace OpenSkylines.UI
         public static void Register() => ConsoleCommands.Register(new ConsoleCommand
         {
             Name = "people",
-            Usage = "[household <id> | stub <homes> <jobs> | settle <households>]",
-            Help = "Shows the population, or one household; stub adds stand-in homes and jobs, settle moves households in.",
+            Usage = "[household <id> | stub <homes> <jobs> | shelter <beds> | settle <households>]",
+            Help = "Shows the population, or one household; stub adds stand-in homes and jobs, shelter adds stand-in shelter beds for the homeless, settle moves households in.",
             Run = Run,
         });
 
@@ -40,6 +40,16 @@ namespace OpenSkylines.UI
                     CommandQueue.Enqueue(new AddStubHomesAndJobsCommand(homes, jobs));
                     return Translations.T("Stand-in homes to add: {0}. Stand-in jobs to add: {1}. They last until zoning builds real ones.", homes, jobs);
 
+                case "shelter":
+                    if (args.Length < 2 || !TryInt(args[1], out int beds))
+                    {
+                        return Translations.T("Use: people shelter 50");
+                    }
+
+                    CommandQueue.Enqueue(new AddStubHomesAndJobsCommand(0, 0, beds));
+                    return Translations.N(beds, "{0} shelter bed to add for the homeless. They last until services build real shelters.",
+                        "{0} shelter beds to add for the homeless. They last until services build real shelters.");
+
                 case "settle":
                     if (args.Length < 2 || !TryInt(args[1], out int households))
                     {
@@ -58,7 +68,7 @@ namespace OpenSkylines.UI
                     return Summary();
 
                 default:
-                    return Translations.T("Use: people, people household <id>, people stub <homes> <jobs> or people settle <households>.");
+                    return Translations.T("Use: people, people household <id>, people stub <homes> <jobs>, people shelter <beds> or people settle <households>.");
             }
         }
 
@@ -99,7 +109,8 @@ namespace OpenSkylines.UI
                        DisplayUnits.Count(trips.PlannedToday), DisplayUnits.Count(trips.RequestedToday), trips.SampleEvery, DisplayUnits.Count(trips.CompletedToday))
                    + "\n" + Translations.T("Cars owned: {0} ({1} electric), parked at home when not in use. Households without a car: {2}.",
                        DisplayUnits.Count(s.Cars), DisplayUnits.Count(s.ElectricCars), DisplayUnits.Count(s.CarFreeHouseholds))
-                   + "\n" + Translations.T("Vacant homes: {0}.", DisplayUnits.Count(CityMarkets.Housing.VacantHomes));
+                   + "\n" + Translations.T("Vacant homes: {0}.", DisplayUnits.Count(CityMarkets.Housing.VacantHomes))
+                   + "\n" + Translations.T("Homeless households: {0}. Shelter beds: {1}.", DisplayUnits.Count(s.Homeless), DisplayUnits.Count(CityMarkets.Shelters?.Beds ?? 0));
         }
 
         static string Household(uint id)
@@ -126,6 +137,12 @@ namespace OpenSkylines.UI
                     h.Id, h.Kind, h.HomeId, DisplayUnits.Money(h.MonthlyIncomeCents / 100.0), DisplayUnits.Money(h.MonthlyRentCents / 100.0),
                     DisplayUnits.Money(h.CashCents / 100.0), h.Satisfaction, h.CommuteMinutes));
                 text.Append(", ").Append(Translations.T("cars {0} ({1} electric)", h.Cars, h.ElectricCars));
+                if (h.IsHomeless)
+                {
+                    text.Append(", ").Append(h.Sheltered
+                        ? Translations.T("in a shelter, homeless {0} months", h.HomelessMonths)
+                        : Translations.T("sleeping rough, homeless {0} months", h.HomelessMonths));
+                }
                 DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
                 for (int i = 0; i < members.Length; i++)
                 {

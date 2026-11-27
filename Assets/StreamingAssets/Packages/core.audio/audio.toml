@@ -42,6 +42,9 @@
 "ambience.rain" = "ambience/rain.ogg"
 "ambience.rain.detail" = ["ambience/rain-detail-1.ogg", "ambience/rain-detail-2.ogg"]
 
+# Vehicle loops ("vehicle.car", ".truck", ".bus", ".tram", ".train") are
+# synthesised by the game while no package gives them a file.
+
 [gain]
 "ui.hover" = 0.3
 "ui.slider" = 0.4

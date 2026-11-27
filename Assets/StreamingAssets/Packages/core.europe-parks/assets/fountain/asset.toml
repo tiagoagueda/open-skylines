@@ -22,3 +22,9 @@ visitors = 0
 basement_levels = 0
 depth_m = 0.8
 footprint = [[-4.0, -4.0], [4.0, -4.0], [4.0, 4.0], [-4.0, 4.0]]
+
+[animation]
+living = ["water:jet:hours"]
+
+[animation-points]
+jet = [0.0, 2.6, 0.0]

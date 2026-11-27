@@ -255,8 +255,51 @@ room. Requests are served in the order they were made, then by agent id.
 `TrafficSystem` builds them into the network, and rebuilds it, keeping every
 trip, when they change. A traffic demo keeps the rules it was started with.
 
-**Open:** actuated and adaptive signals, signal pre-emption for emergency
-vehicles, and the ruleset hooks for these; placing turn-on-red signs from
+**Emergency vehicles** (issue #157, `Simulation/Traffic/TrafficSim.Emergency.cs`,
+`Core/Traffic/SignalPreemption.cs`). A vehicle with blue lights is one the
+traffic's `IsEmergency` says is (the service dispatcher's
+`ServiceDispatcher.IsEmergency`: a service vehicle on its way to an
+emergency call; tests set their own). At the start of each tick the traffic
+finds those near a junction (waiting at one, crossing a signalled one, or
+within 10 s at the lane's limit, and at least 60 m, of a signalled line),
+in id order, asking only about vehicles that near; nothing about it is
+stored on the agents, so a loaded game agrees.
+
+- **Pre-emption** (`SignalPreemption`): each calls for the stage that lets
+  its movement go (protected, else permitted). The stage showing green runs
+  its amber and all-red at once (an amber or all-red under way is finished,
+  not restarted), then the called stage goes green and stays green while the
+  vehicle calls, approaching and crossing, plus 1 s; then it runs its own
+  amber and all-red and the junction goes back to its fixed-time plan
+  wherever that is by then. A held green shows people on foot no time left,
+  so nobody starts across. One call per junction at a time: a vehicle
+  wanting another stage meanwhile waits or goes through red. A green held
+  60 s (a stuck vehicle) is cut, and the junction then runs its plan 30 s
+  before answering again. `TrafficSim.SignalState` is what the junction
+  shows (the lights are drawn from it); the junctions being pre-empted are
+  saved (`traffic.preemption`, docs/SAVES.md). The ruleset's
+  `traffic.emergency_signal_preemption` (default true) turns it off;
+  `TrafficSystem` passes it on every tick, so changing it doesn't rebuild
+  the traffic.
+- **Giving way.** Waiting agents whose turn crosses or merges with a waiting
+  emergency vehicle's give way to it (`WaitReason.GiveWay`), people on foot
+  too, at every kind of junction, unless it waits for room or a train;
+  trains never stop for it. It is served first and gives way to nobody
+  waiting: at stop signs, give-way lines, roundabouts and uncontrolled
+  junctions it goes as soon as no conflicting turn is in use and the lane
+  after has room.
+- **Through red.** Facing red, with no pre-emption on its way for its stage
+  (turned off, or another emergency vehicle has the junction), it stops at
+  the line for 2 s and then goes once the junction is clear, at 15 km/h
+  (`TrafficSim.EmergencyRedSpeed`) until it is across.
+
+Pulling aside on the lane (vehicles ahead moving over to let it pass a
+queue) is not modelled yet: it waits in the queue like anyone, though
+pre-emption clears the queue ahead of it at signals. Nor do emergency
+vehicles drive faster than their own top speed or the lane's limit.
+
+**Open:** actuated and adaptive signals, and the ruleset hooks for these;
+pulling aside for emergency vehicles; placing turn-on-red signs from
 the junction editor (the traffic network has them, the road data doesn't
 yet).
 
@@ -494,6 +537,68 @@ capacity and in-commuters against capacity.
 whole, in-commuters' cars driving in on the traffic network, and the
 lorries' share and loads from the ruleset.
 
+## Beyond the municipality (28 November 2026)
+
+Issue #158. Traffic outside the governed municipality runs as summed flows,
+not agents (the roadmap's decision: "outside governed municipalities, traffic
+is summed"). The pieces: `Core/Traffic/OutsideFlows.cs` (pure, tested in .NET
+in `OutsideFlowsTests`), `Simulation/Traffic/TrafficSim.Outside.cs` and
+`TrafficSystem.Territory.cs`; engine tests in `TrafficBeyondTests`.
+
+- **Which lanes.** `TrafficSystem` hands the traffic the open map's territory
+  layer (`TerrainMap.TerritoryCells`, issue #333) with `TrafficSim.SetTerritory`
+  whenever the network, the map or the layer changes. Each lane takes the
+  territory of its middle; lanes not in the governed municipality (a
+  neighbour's, or past every boundary) are *outside*. Maps without boundaries
+  are governed everywhere, so nothing changes there; the demo grid and tests
+  without a territory hand nothing over.
+- **Hand-over at the boundary.** A car, bus, bike or person on foot entering
+  an outside lane (`Enter`) leaves the agents: it gives back the room it took,
+  leaves every queue and becomes a pending trip (`TrafficAgent.Beyond`). The
+  stretch to the next governed lane of its route (turns included), or to its
+  destination, takes the lanes' free-flow time (weather and snow as usual)
+  times each lane's slowdown at its summed flow; the vehicle is counted on each
+  of those lanes. When the time is up it comes back at the start of that
+  governed lane like any trip setting off (waiting at the boundary while the
+  lane is full), or, if the trip ends outside, it arrives there. Coming back
+  is the same trip: its start time stays and it is not counted as a new
+  spawn. Trams and trains stay agents everywhere (signals and their services
+  follow them block by block). Vehicles already on an outside lane when the
+  territory changes go on as agents until their next lane.
+- **Summed flows.** Each outside lane counts the vehicles that entered it in
+  twelve five-minute buckets (the last hour, rolling), plus a background flow.
+  Travel time follows the BPR curve: free time times
+  1 + 0.15 (flow / capacity)^4, at most ten times; capacity by speed limit
+  (1 900 an hour per lane at motorway speeds, 1 500 on fast roads, 1 200 from
+  50 km/h, 900 from 30 km/h, 600 below, as in "Roads at the map edge"; no
+  limit on footways, bike lanes and track).
+- **Neighbours (issue #334).** When the neighbouring municipalities exist
+  (`NeighbourSession`), each one's own traffic goes on its outside driving
+  lanes as background: 100 vehicles an hour per thousand residents and jobs,
+  shared evenly, each lane held to four fifths of its capacity
+  (`OutsideFlows.SetNeighbourBackground`), set again each game month. With no
+  neighbours there is no background. `OutsideFlows.FlowIn(territory)` gives
+  a model of a neighbour the vehicles an hour on its lanes.
+- **Route costs and the map.** At each congestion measure every outside lane
+  with a flow counts as one measure at its share of free speed, so routes go
+  round busy outside roads. The Traffic map mode colours outside lanes by the
+  same share.
+- **Saving.** `traffic.agents` version 6 keeps the hand-over totals
+  (`TrafficStats.HandedOut`, `HandedIn`, `ArrivedBeyond`), which trips are out
+  there or have been, and the counts by lane and road key; they follow their
+  lanes across road edits. Territory, capacities and background are worked out
+  again. Older saves load with nobody beyond.
+
+**Open:** the stretch's time is fixed when the vehicle is handed over (a jam
+building behind it does not slow it); a trip handed over keeps only the rest
+of its route, so whoever reads the whole route at the end (electric cars'
+battery use) sees only the part after the boundary; the traffic map legend
+counts each summed lane as one vehicle; the neighbours' background is a flat
+rate, not their commuters to and from the city; trips that start and end
+outside without crossing in (through traffic) are only background, not trips;
+and a neighbour that becomes governed should turn its summed flows back into
+agents (with multiplayer, M8).
+
 ## Parking (21 November 2026)
 
 Car trips park. The supply (`Core/Transport/ParkingSupply.cs`) is every bay of
@@ -636,6 +741,7 @@ typical Portuguese and Western European prices. Underground car parks follow
 | Console | `UI/Console/TrafficConsoleCommands.cs` (`traffic`) |
 | Nearest lane to a point | `Simulation/Traffic/LaneLocator.cs` |
 | Economy seams | `Simulation/Traffic/TrafficEconomy.cs` |
+| Traffic beyond the governed municipality, summed | `Core/Traffic/OutsideFlows.cs`, `Simulation/Traffic/TrafficSim.Outside.cs`, `TrafficSystem.Territory.cs` (tests: `OutsideFlowsTests`, `TrafficBeyondTests`) |
 | Saving | `Simulation/Traffic/TrafficSim.Saving.cs`, `TrafficSaveSection.cs`, `Simulation/Transport/TransitRunsSaveSection.cs` |
 | Tests | `Tests/EditMode/TrafficTests.cs`, `TrafficSaveTests.cs`, `TrafficCollisionTests.cs`, `LaneChangeTests.cs`, `LaneChangeRulesTests.cs` (plain .NET too) |
 | Car parks, depots, stops: catalogue, owners and costs, parking supply | `Core/Transport/` |

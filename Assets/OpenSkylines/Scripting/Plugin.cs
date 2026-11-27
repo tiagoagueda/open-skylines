@@ -296,6 +296,7 @@ namespace OpenSkylines.Scripting
                 }
 
                 UnityEngine.Debug.LogError(e.Message);
+                ModRuntimeErrors.Record(plugin.PackageId, "plugins", e.Message); // shown next to its package on the Content page (#406)
                 NotificationFeed.Post(now, NotificationArea.General, Importance.Warning,
                     Translations.T("Plugin {0} failed", plugin.Name), e.Message, source: "plugins");
             });

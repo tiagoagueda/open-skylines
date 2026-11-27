@@ -17,9 +17,11 @@ game = ">=0.4, <0.6"                  # compatible game versions (default "*")
 api = "1"                             # plugin API version, if it has scripts
 kind = ["assets", "lua"]              # assets, lua, csharp (default assets)
 category = "transport"                # Content page tab(s); see "Categories" below
+thumbnail = "thumbnail.png"           # Content page picture; see "Listings" below
 rulesets = ["rulesets/portugal.lua"]  # Lua rulesets it provides
 economy = ["economy/goods.lua"]       # goods and industries it adds
 fiscal = ["economy/fiscal.lua"]       # fiscal profiles: fees, transfers, grants, bank terms per ruleset
+services = ["services/health.lua"]    # public service categories and types (see design/SERVICES.md)
 scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides (a scenario may bring a map and city, see RULESETS.md)
 governance = ["governance/portugal.lua"]  # government hierarchies (see GOVERNANCE.md)
 plugins = ["plugins/hello.lua"]       # general Lua plugins, run in load order (see "Plugins")
@@ -77,6 +79,147 @@ roads = ["roads/presets.toml"]       # road and railway presets (see "Road and r
   plus any other with at least a quarter of them; an `audio.toml` adds
   Sounds; nothing recognised is Other. The game's own packages declare
   theirs, set by their generator scripts in `Tools/assets/`.
+- **Listings** (#404, `PackageListItem`): each package on the Content page
+  shows a thumbnail and a compatibility badge against the running game.
+  - *Thumbnail* (`thumbnail`, `ModThumbnail`): a path inside the package to
+    a PNG or JPEG, 16:9 (within 2%), at most 640×360 and 512 KB, at least
+    160×90. A package without one, or with one that breaks these rules or
+    is missing, shows a placeholder icon for its main category; a path
+    that is not a `.png`/`.jpg`/`.jpeg` or leaves the package is a manifest
+    error. The asset editor renders `thumbnail.png` when it packs, unless
+    the manifest names a picture of another name (see ASSETS.md).
+  - *Badge* (`ModCompatibility`), worst first: **Incompatible** (the `game`
+    range excludes this version across a breaking release, i.e. a new
+    major, or a new minor while the major is 0, or the package needs a
+    newer game; or its `api` is not one this build has), **Missing
+    dependencies** (a dependency is not installed, not at a version in
+    range, or cannot load itself, checked with the resolver on the
+    dependencies alone), **Untested on this version** (the range ends
+    before this version but on the same compatibility line, such as
+    `<=0.2.1` on game 0.2.3: `VersionRange.IsOutgrownBy`), **Compatible**.
+    A package installed at several versions shows its best version's badge.
+    The reasons are the badge's tooltip and, unless compatible, are listed
+    under the description. The badge does not change what loads: the
+    resolver still keeps to declared ranges, so an untested package does
+    not load until its author widens the range. Each package is checked on
+    its own; whether the enabled set loads together is the status line
+    under the list. Still to do: letting players load untested packages
+    anyway, and the same item in the repository browser (#362).
+- **Troubleshooting** (#406, `ModDiagnostics` in `Core/Modding/ModDiagnostics.cs`,
+  drawn by `UI/Menu/ContentHealthView.cs`): the Content page opens with a
+  *Content health* panel for the enabled set (the game's own packages plus
+  the enabled ones, as a game start would resolve them).
+  - *Problems* are structured (`ModProblem`): a kind (incompatible or
+    untested game version, unsupported API, missing dependency, dependency
+    version, dependency that cannot load, declared conflict, overlapping
+    content, broken file, plugin error, content error, set cannot load), a
+    severity (error: it or the set does not load; warning: it loads, but
+    something of it is left out or replaced), the packages involved and
+    one-click fixes (`ModFix`): *Disable* (it, plus the enabled packages that
+    need it, since a disabled package still loads while an enabled one
+    depends on it; never a core package), *Get* a dependency (opens the
+    content folder, or what `ContentHealthView.GetDependency` installs
+    from), *Keep* one of overlapping packages (turns the others off). Each
+    listed package also gets a health badge (problems as its tooltip) and a
+    *Dependencies* fold-out: what it needs and which version is used, what
+    needs it, and what stops working without it.
+  - *Overlaps* (`ModOverlaps`): content ids provided by several packages,
+    with the winner (the last in load order). Assets, achievements and
+    plugins are named `package/id` and cannot overlap; road and rail presets
+    can (their top-level tables). An overlap is a problem only between two
+    community packages: replacing the game's own preset is what such a
+    package is for. Other content can add a source with
+    `ModOverlaps.Register`. Lua-registered ids (goods, services, rulesets)
+    are not read statically; their loaders' errors come in as content errors.
+  - *Errors of the last game* (`ModRuntimeErrors`): `GameContent.StartGame`
+    attributes the load errors of rulesets, goods, assets, presets,
+    achievements, services and plugins to the package whose id starts the
+    message, and a plugin's calendar hook that fails is recorded under its
+    package. Not saved; cleared when the next game starts.
+  - *Safe mode* turns off every community package (kept to restore), and
+    *Find the culprit* (`ModBisect`) turns half of the suspects on at a time;
+    after each try the player says whether the problem is still there, and
+    the suspects halve until one is left. It assumes one culprit, and the
+    state lives only while the game runs.
+  - *Copy a troubleshooting report* copies (and saves as
+    `content-report.txt` in the persistent data folder) the game version,
+    every package with version, state and source file name (no folders), the
+    load order, the problems, overlaps and the end of the player log.
+  - Saves: `ModDiagnostics.CompareWithSave` lists how a save's packages
+    differ from what is installed (missing, other versions only, cannot load
+    on this version), for the load dialog (#377).
+  - Still to do: showing `CompareWithSave` before a save loads (#377);
+    choosing an overlap's winner without turning the others off (a load
+    order preference, which saves would have to record); keeping safe mode
+    and the culprit search across a crash; attributing errors of C# plugins
+    and of meshes decoded after the game started.
+- **Installing from git** (#405, `GitInstaller` in `Core/Modding/GitSources.cs`,
+  UI in `UI/Menu/GitContentPanel.cs`): "Add from git" on the Content page
+  takes a repository address and an optional branch or tag. The repository
+  must be a package (`manifest.toml` at its root).
+  - *Addresses* (`GitAddress`): only `https://`, `ssh://` and
+    `user@host:path`; plain http, `file://`, local paths, `transport::`
+    helpers, anything starting with `-` and passwords in the address are
+    refused. Branch and tag names are plain (letters, digits, `. _ / + -`).
+  - *Install*: cloned into `<content folder>/.git-staging/<name>`, checked
+    (`GitPackageCheck`: a valid manifest, no symbolic links, no Git LFS
+    pointer files, at most 1 GB of files), then moved to
+    `<content folder>/<name>`, where `<name>` comes from the address
+    (`station-props`, `station-props-2`...). Nothing is written outside the
+    content folder, nothing in the repository runs, and the package is not
+    switched on: the player does that, as for any package.
+  - *Registry*: `<content folder>/git-sources.toml` keeps each folder's
+    address, branch or tag, pin and installed commit, and the global
+    `auto_update` switch. Entries that fail the address or folder checks
+    are ignored, so a hand-edited file cannot point outside the folder.
+  - *Updates*: when the main menu first opens (`GitContentPanel.UpdateOnLoad`,
+    in the background) every package not pinned is fetched and
+    fast-forwarded (never merged or rewritten; a force-pushed branch is
+    reported, not followed). An update that fails the checks is undone
+    (`reset --hard` to the previous commit), and so is one that adds C# to
+    a package that had none; "Update now" on the item updates a pinned
+    package and accepts new C#. Offline or with the server down, the
+    installed version stays and the Content page says so. A git package's
+    item shows a "git" badge, its address, branch, commit and last update.
+  - *Private repositories* (`Core/Modding/GitCredentials.cs`): ssh
+    addresses use the player's keys or ssh agent as git normally does, in
+    BatchMode, so a key that needs a passphrase and is not in an agent fails
+    with a hint to `ssh-add` it rather than waiting for input. https
+    addresses use the player's own credential helpers (Git Credential
+    Manager and the like); a manual install or "Update now" lets the
+    manager show its sign-in window, updates at game start do not
+    (`GCM_INTERACTIVE=never`). Or the player types a user name (default
+    `git`; Forgejo, GitHub and GitLab accept any with a token) and an
+    access token in the panel:
+    - the token field is a password field, emptied once Install is pressed;
+      the token never goes into `git-sources.toml`, the address, a log or
+      the screen again;
+    - git gets it only through its environment (`OS_GIT_USERNAME`,
+      `OS_GIT_PASSWORD`), read by a credential helper given on the command
+      line by variable name only, scoped to that one host
+      (`credential.https://host.helper`, with the other helpers cleared for
+      that host) and that one command, so it never shows in process lists;
+    - it is kept (only once the install worked) in the system's store
+      behind `ICredentialStore`: Windows Credential Manager
+      (`WindowsCredentialStore`), libsecret through `secret-tool` over stdin
+      on Linux (`SecretToolCredentialStore`); elsewhere (macOS for now) only
+      until the game closes, which the panel says. Keyed by repository
+      address (`GitAuth.StoreKey`);
+    - git's errors and every update message go through `GitRedact`, which
+      removes the token and any `user:password@` from addresses; passwords
+      typed into the address itself are still refused;
+    - "Forget token" on the item, or removing the package (once no other
+      branch of that repository is installed), deletes the stored token.
+  - *Git itself* (`IGitRunner`): for now the system's git
+    (`ProcessGitRunner`), run with only https and ssh allowed, no
+    submodules, symbolic links checked out as plain files, LFS downloads
+    off and no prompts; without git the page says it is needed. Tests use a
+    fake runner. Still to do: a git shipped with the game (LibGit2Sharp or
+    a managed client behind the same interface), clone progress
+    percentages, holding a game start until a running update ends, saves
+    recording the commit of each git package and warning when it has
+    changed (#377), signatures (#361; git packages are unsigned and trusted
+    as far as their https or ssh host), and Git LFS (refused for now).
 - **Resolving** (`ModResolver.Resolve`): picks the newest version of every
   requested package and its dependencies that satisfies every range, the
   game version and the plugin API, with no conflicts; backtracks when the

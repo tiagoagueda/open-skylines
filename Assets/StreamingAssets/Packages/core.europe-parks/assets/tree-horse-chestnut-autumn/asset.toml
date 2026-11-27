@@ -12,6 +12,8 @@ depth_m = 19.24
 height_m = 17.04
 storeys = 1
 icon = "trees"
+season = "autumn"
+variant_of = "tree-horse-chestnut"
 
 [capacity]
 households = 0

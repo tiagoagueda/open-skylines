@@ -63,7 +63,15 @@ Scene** and press Play.
 6. **Pack** (package icon): saves, checks, and writes
    `<id>-<version>.osmod` to `Documents/OpenSkylines Assets/Packed`. The
    play icon then copies it into the game's content folder (`Mods` on
-   disk); switch it on in the main menu's Content page.
+   disk); switch it on in the main menu's Content page. Packing also
+   renders the asset in the preview, alone and from its front corner, to
+   `thumbnail.png` (640×360) and names it as the package's `thumbnail`,
+   the picture the Content page shows. To use your own picture instead,
+   put a 16:9 PNG or JPEG of at most 640×360 in the package under any
+   other name and enter it in the package's Thumbnail field; it is then
+   checked and kept. Packing from the command line (`-osassetpack`) waits
+   for the model to load first; without a GPU (`-nographics`) no thumbnail
+   is rendered and the listing shows the category placeholder.
 
 The checks list at the bottom updates as you type. Errors (red) block
 packing; warnings (amber) are worth a look; notes (blue) are information.
@@ -75,6 +83,7 @@ the `.osmod` is that folder zipped:
 
 ```
 manifest.toml
+thumbnail.png                        (optional: the Content page picture)
 assets/<asset id>/asset.toml
 assets/<asset id>/model.glb          (or name.gltf, its .bin and textures)
 ```
@@ -856,14 +865,21 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
   cherry in summer, autumn and winter (cherry also in blossom), birch in
   autumn and winter, a row of cypresses, an old umbrella pine, an olive and
   two palms. The seasons of a species share one skeleton, as separate
-  models; the game cannot swap them by season yet (it would need `season`
-  and `variant_of` keys). All `prop`.
+  models, each a seasonal look (`season`, `variant_of`) of the summer tree
+  (for the birch, `core.europe-starter`'s), so a placed tree turns with the
+  year (see "Seasonal looks"); the looks themselves are not in the menu.
+  And whole parks, one model each, that the park service types place
+  (`services/parks.lua`, docs/design/SERVICES.md): a small park
+  (`pocket-park`, 30 x 30 m), a town square (`town-square`, 40 x 30 m,
+  with the fountain's jet) and a town park (`town-park`, 120 x 90 m, with a
+  pond and groves). All `prop`.
 - **`core.europe-waste`** (`europe_waste.py`): landfill, household recycling
   centre, materials recovery facility, transfer station, composting site and
   refuse depot (type `service`), and street containers (`prop`): bring banks
   for four waste streams, underground containers, wheelie and communal bins,
-  a recycling litter bin, a clothes bank, a hooklift container. The game has
-  no waste service yet.
+  a recycling litter bin, a clothes bank, a hooklift container. The refuse
+  depot is the waste collection service (`services/waste.lua`, issue #283,
+  docs/design/SERVICES.md "Garbage"); the other facilities wait for #284.
 - **`core.europe-workplaces`** (`europe_workplaces.py`): growable
   workplaces: supermarket, retail park unit, service station, EV charging
   hub, two hotels, covered market, garden centre, a café row with flats
@@ -1032,7 +1048,7 @@ asset gets them for free; later an asset may ship its own site stages
 - Flags and awnings in the wind, trees swaying, fountains running,
   following the weather.
 - Seasonal looks: leaves turning and falling, snow on roofs (with the
-  weather's snow cover).
+  weather's snow cover). Built (#387): see "Seasonal looks" below.
 
 **Moving parts** (built): any model can have parts that move, found by
 the name of their glTF node, so a model made in Blender only needs its
@@ -1066,41 +1082,278 @@ yet (no port, airport or railway runs): `boom`, `jib`, `ramp`, `barrier`
 (hinge about the horizontal axis through the origin, positive raises the
 tip), `slew` and `vane` (turn about Y), `trolley` (slides along its boom;
 nested inside it) and `door+x`, `door-x` (slide their own width along X).
-The wind does not turn sails or windsocks yet: there is no wind in the
-weather.
+Wind-driven parts (`vane`, `windsock`, flags, turbine rotors, windmill
+sails) move when an asset declares them with the `wind` driver: see
+"Wind-driven parts" below.
 
-**Degradation** (planned): what happens to an asset.
+**Degradation**: what happens to an asset. Ageing and neglect are drawn
+(issue #389); fire and flood are planned.
 
 - **Fire:** smoke and flames while a fire burns (from the fire service and
   disaster systems), then scorch marks, and a burnt-out shell if it is
-  lost; repair or demolition removes them.
+  lost; repair or demolition removes them. The simulation side is done
+  (issue #288, docs/design/SERVICES.md "Fire"): `BuildingFire` on the
+  building, `State` burning (with `IntensityPercent`), damaged or burnt
+  out, cleared once renovated or rebuilt; not drawn yet.
 - **Flood:** the water line on walls while flooded, then stains and mud
   until cleaned (from the water and disaster systems).
-- **Ageing and weathering:** dirt, faded paint, moss, patina on copper,
-  rust on steel, growing slowly with the building's age and upkeep;
-  renovation resets it.
-- **Neglect and abandonment:** boarded windows, graffiti, broken glass,
-  an overgrown garden and finally a derelict shell, from vacancy, the
-  housing market and upkeep.
+- **Ageing and weathering:** dirt and faded paint growing with the
+  building's condition (`BuildingCondition`, which falls with age, vacancy
+  and poor land; docs/design/LAND.md); renovation resets it. Done
+  (`Core/Assets/Weathering.cs`, `Presentation/Assets/WeatheredMaterials.cs`):
+  as new from 60 % up, then three steps of grime, at worn (below 60 %),
+  derelict (below 30 %) and near the bottom (below 10 %). Each step fades
+  every material towards its own grey and towards a sooty grey-brown, and
+  dulls its shine, as a weathered copy of the material, so alike buildings
+  still draw in one batch; works on package models and on the game's own
+  building boxes alike. Lamps and signs keep their glow while lived in.
+  **Later:** moss, patina on copper, rust on steel and streaks by texture
+  (a weathering shader with per-instance amounts).
+- **Neglect and abandonment:** an abandoned building's windows and shop
+  front are boarded up (window glass, named as for lit windows, drawn as
+  plywood), it looks at least derelict, and nothing in it lights up at
+  night: no lit windows, lamps or signs (aviation beacons stay on). Done
+  (same files). **Later:** graffiti, broken glass, an overgrown garden and
+  finally a derelict shell.
 
-How assets will declare them, so the format can grow without breaking
-packages (not read by the game yet; planned keys):
+An asset's `degradation` list (below) picks what it shows: without
+`ageing` it stays clean, without `neglect` it is never boarded up. Windows
+still go dark when nobody is inside, since that is not damage.
+
+### Animation keys in asset.toml
+
+An asset declares its living animations and damage states in two tables
+of `asset.toml`. The game reads and writes them (`AssetAnimation`), the
+asset checks look them over and the asset editor edits them; each effect
+is drawn by its own view, which is not built yet for most of them (see
+below). TOML in asset files has one level of tables, so the points are a
+table of their own, `[animation-points]`, not `[animation.points]`.
 
 ```toml
 [animation]
-living = ["smoke:chimney", "lights:windows"]   # generic effects at named points
-degradation = ["fire", "flood", "ageing"]       # which generic states it shows (default: all)
+living = ["smoke:chimney-1", "steam:vent", "water:basin:hours"]  # effect:point[:driver]
+parts = ["vane:wind", "shutter:hours", "boom:use", "leaves:season"]  # glTF node:driver
+degradation = ["fire", "flood", "ageing"]  # damage states it shows; leave out for all, [] for none
 
 [animation-points]
-chimney = [4.0, 34.6, -14.0]                    # model-space anchor points, metres
+chimney-1 = [22.52, 38.6, -12.0]  # metres from the model's origin, model axes (+Y up, front +Z)
+vent = [-4.0, 12.5, 3.0]
+basin = [0.0, 0.6, 0.0]
 ```
+
+- **`living`**: effects that come from a named point: `smoke`, `steam`,
+  `water` (a fountain's jet, a weir) and `shimmer` (heat haze). Each names a
+  key of `[animation-points]`, and may name a driver; without one, water
+  runs in opening hours and the rest while the building is in use.
+- **`parts`**: moving parts, the glTF node of that name (matched like
+  moving parts below: `vane` also moves `vane.001` and `vane_left`) and the
+  driver that moves it. A node with a built-in motion (`door+y`, `gate-left`,
+  `swing`, `rotor`...) takes the driver's value as how open or how active
+  it is; any other name (a vane, a shutter, a boom, a tree's crown) is
+  moved by whatever its effect registers (`AnimatedParts.Register`) and
+  stays still until then.
+- **`degradation`**: the generic damage states it shows: `fire`, `flood`,
+  `ageing`, `neglect`. Leave it out for all of them; `[]` for none (a
+  monument kept pristine).
+
+Drivers, each a value from 0 to 1 read from the simulation
+(`AnimationInputs`), never from chance in the view:
+
+| Driver | Value | For |
+|---|---|---|
+| `clock` | always 1; the movement clock gives the phase | sails, fans, a water wheel |
+| `wind` | wind strength, calm to a gale | flags, windsocks, vanes, wind turbines, trees swaying (#383, #386) |
+| `use` | how much the building is in use (occupancy, a plant working) | smoke and steam (#382), port and site cranes |
+| `time` | the time of day, midnight to midnight | signs, clocks |
+| `hours` | open (1) or shut (0), easing over two minutes at opening and closing; a building with a firm in it keeps that firm's hours, anything else 7:00 to 21:00 | shutters and doors (#384), barriers, fountains (#386) |
+| `season` | the time of year from 1 January (half a year on south of the equator) | leaves turning, snow (#387) |
+
+Unknown effects, drivers and damage states still load (a package made for
+a newer game keeps working) and are written back as they were; the checks
+warn about them, refuse an effect whose point is missing, and warn about a
+part the model has no node for, a point outside the model, or a part listed
+twice. In the editor's Animation section each key is a text box, one entry
+per line (points as `name = x, y, z`; damage states as a list, empty for
+all, `none` for none).
+
+**Shutters and opening hours** (issue #384). A building's `hours` driver
+comes from the real opening hours of the firm working in it
+(`SiteOpenHours`, built from `EconomyWorld.Firms` and rebuilt once a
+calendar day and whenever a firm is founded; with several firms, the most
+open one); a building with no firm, a placed prop or a park keeps the
+generic table (`ModelMotion.PlaceOpen`). It eases over two calendar
+minutes (`SiteOpenHours.EaseMs`), and a firm an outage shuts today stays
+shut. `BuildingPresenter` gives each model its premises
+(`FirmSiteSlot`) only when the asset declares something driven by `hours`
+(`Shutters.SiteFor`), and `Shutters.PoseFor` sets the driver. Parts named
+`shutter` (`shutter.001`, `shutter_left`...) have a built-in mover: model
+the shutter down (shut), with its node's origin at its top edge under the
+roller box; open, it rolls up into the box (scaled towards the origin,
+leaving 4 % showing), and comes down again at closing:
+
+```toml
+[animation]
+parts = ["shutter:hours", "door+z:hours"]
+```
+
+Lit shop windows and signs can read the same value with
+`Shutters.OpenNow(siteId, calendarMs, fallback)`; the window glow is still
+drawn for every building at once (one material per use), so per-building
+shop lights are left for when the glow takes a per-instance value.
+
+**The runtime hook.** `ModelPose` carries the drivers' values
+(`ModelPose.Drivers`; `ModelPose.Standing` fills them from the calendar,
+with the wind's strength from the weather (`WindField.Now`) and every
+building in use until buildings have occupancy; a view passes its own with
+`WithDrivers`).
+`AssetModels` marks each mesh under a declared part with its driver, and
+`AnimatedParts.Move` turns the value into the part's motion when it is
+drawn. `AnimatedParts.Effects` lists an asset's effects for a pose, each
+with its point in the world and its strength, for the smoke, steam and
+water views to draw. Still to do, each in its own issue: damage states
+(#389) and moving cranes.
+
+**Wind-driven parts** (#383). Parts declared with the `wind` driver whose
+node is named below move with the weather's wind (`WindParts`, called by
+`AssetModels.Draw` with the instance's world matrix, since they need the
+wind's direction in the model). Model them as if the wind blew from the
+front (+Z in glTF): a vane's arrow and a rotor's face point +Z, a flag or
+windsock streams towards -Z from its node's origin (the pole or ring).
+
+| Node name | Moves |
+|---|---|
+| `vane`, `weathervane` | Turns about Y through its origin to point into the wind |
+| `windsock` | Turns downwind about its origin; hangs down in a calm (80°), straight out from a fresh breeze (about 7 m/s), swinging a little |
+| `flag`, `banner`, `pennant` | Like a windsock, and flaps: wide and lazy in a light wind, quick and tight in a strong one |
+| `awning` | Ripples a few degrees about X (its hinge) |
+| `sail` | A boat's or a shade sail: luffs a few degrees about Y (its mast) |
+| `rotor`, `blades` | A wind turbine's: turns into the wind about the model's vertical axis through its origin (the tower), and about its own Z by the wind at an 80 m hub: still below 3 m/s, up to 15 turns a minute from 12 m/s, feathered (still) from 25 m/s |
+| `sails` | A windmill's: faces the wind like a rotor; still in a calm, 4 to 15 turns a minute, furled in a gale |
+| `nacelle`, `cap` | A turbine's or windmill's head: turns into the wind about the tower, like the rotor |
+
+A `rotor` with any other driver keeps the built-in 12 turns a minute.
+Any other node with the `wind` driver (a tree's crown) sways like a tree
+(below) unless a view registers a mover for its name with
+`AnimatedParts.Register`; a view that registers one of the names above
+takes it over too. The direction eases over about four seconds of the
+movement clock; rotor angles and flapping are summed frame by frame, so a
+change of wind never jumps a blade, and each instance is offset by where it
+stands so a wind farm does not turn in step. All of it reads the weather
+only (`WindField`, see [SKY.md](SKY.md)); nothing is saved or fed back.
+Not yet: real cloth (flags are rigid and turn as a whole).
+
+**Trees swaying** (#386). Trees bend in the wind as a whole, a cheap
+transform sway: a shear about the model's origin (its foot), so the trunk
+stays planted, the top moves most, and it costs one matrix per instance
+with GPU instancing kept (`WindSway`, from `AssetModels.Draw`; the
+arithmetic is `LivingMotion.Sway`). A prop is a tree when its id is `tree`
+or starts `tree-`, or its icon is `trees`, `tree-pine`, `tree-deciduous`,
+`tree-palm` or `palmtree`, and it declares no `[animation]` parts: it needs
+no key in asset.toml. A tree that declares parts sways only the parts it
+gives the `wind` driver (`parts = ["crown:wind"]`), bent about the model's
+origin as if the whole tree leant. Still in a calm; a gentle to-and-fro in
+a breeze; a steady lean downwind (about 0.5 m at the top of a 16 m tree)
+with a stronger sway in a gale; slow gusts swell and fade it. The strength
+is the pose's `wind` driver, the direction the weather's
+(`WindField.Now`). Gusts cross the city downwind at 7 m/s and every tree
+has a small delay of its own from where it stands, so a row of trees ripples
+rather than moving in step. Vertex sway in a shader (leaves fluttering,
+branches bending separately) would need the trees' own material, and is
+not done.
+
+**Fountains** (#386). Every `water` effect of an asset drawn through
+`AssetModels.Draw` throws a jet of drops from its point (`FountainView`,
+drops from `LivingMotion.JetDrop`): up to 1.8 m above the nozzle, falling
+back 0.9 m below it in a ring within a metre, each of its 48 drops on its
+own phase of the arc, so the jet is a steady stream. The driver's value
+(`hours` by default: 7:00 to 21:00 for a placed prop, easing at opening
+and closing) makes it lower and thinner as it starts and stops, and off
+while shut; the wind blows the water downwind. Drops are small lit
+octahedra, instanced, worked out from the movement clock each frame, so
+nothing is kept or saved; they are drawn within 700 m of the camera, at
+most 12,000 a frame, nearest jets first. Both base-game fountains
+(core.europe-city and core.europe-parks) declare one:
+
+```toml
+[animation]
+living = ["water:jet:hours"]
+
+[animation-points]
+jet = [0.0, 2.6, 0.0]  # the nozzle, metres from the model's origin
+```
+
+Not yet: a weir's sheet of water, ripples on the basin, splash sound.
+
+**Smoke and steam** (#382). Every `smoke` and `steam` effect of an asset
+drawn through `AssetModels.Draw` with a pose gives off a plume of soft,
+camera-facing puffs (`PlumeView`, shader `Resources/Shaders/Plume`). Each
+puff's place in its life comes from the movement clock and a seed fixed by
+the point's position (`Plumes.At`), so nothing is kept between frames,
+saved or pooled, and neighbouring chimneys puff out of step. Smoke is grey,
+slow and lingers about ten seconds; steam is white, rises faster and clears
+in six. The driver (`use` by default) thins the plume: at 0 nothing shows,
+weakly used buildings let out fewer, fainter puffs. The wind
+(`WindField.Now`, with its gusts and veering) carries the puffs downwind,
+further and laid lower the stronger it blows; in a calm they drift
+slowly south. Plumes show in full within 700 m of the
+camera and fade out by 2.6 km; at most 6,000 puffs are drawn a frame,
+nearest plumes first. Shimmer (heat haze) is not drawn yet. Like the
+other moving parts, plumes follow the movement clock, so they stop while
+the game is paused and hurry at high speed.
 
 A model may also carry glTF animations or extra meshes named after a
 state (`state:burnt`, `state:derelict`) for makers who want their own; the
 game would use the generic effect where an asset has none. The simulation
-side needs per-building state that does not exist yet: a fire or flood
-record, an age and condition value, and vacancy. Those come with the fire
+side needs per-building state: a fire record (`BuildingFire`, issue
+#288), a flood record, an age and condition value, and vacancy. Those come with the fire
 service, disasters, upkeep and the housing market on the roadmap.
+
+### Seasonal looks
+
+Trees (or any asset) can change with the time of year (#387). Each look
+is an asset of its own, with its own model, that names the asset it is a
+look of and the season it is for:
+
+```toml
+id = "tree-lime-autumn"
+season = "autumn"          # spring, summer, autumn or winter
+variant_of = "tree-lime"   # an id in this package, or a full id: "core.europe-starter/tree-birch"
+```
+
+Placed, the base asset (`tree-lime`) is drawn as the look for the day; a
+season with no look shows the base itself (the summer look, unless a
+variant claims summer), so an evergreen needs none and a lime with no
+blossom stays in leaf in spring. The looks are not offered in the menus
+(`AssetCatalog.Props` leaves them out; `AssetCatalog.Seasons` maps each
+base to its looks), but a saved game that placed one keeps it, and it
+turns with the seasons too. A look whose base is not loaded, or whose
+season the game does not know, is an ordinary asset; the checks warn about
+a `season` without `variant_of` and the other way round.
+
+When each look shows (`SeasonalLooks.LookOn`) follows a deciduous tree in
+temperate Europe, not the astronomical seasons: bare from mid-November to
+the end of March, in blossom in April, in leaf from May, turning in
+October, half a year on south of the equator. The map's climate moves
+these dates by about 2.5 days a degree of its coldest month's mean above
+3 °C (`ClimateShiftDays`: Lisbon's trees are bare three weeks less, Oslo's
+a fortnight and more longer), a tropical climate (coldest month 18 °C or
+more) keeps the summer look, and each tree is up to six days early or late
+by where it stands, so a park turns over a fortnight. The view reads the
+day the sky shows, so photo mode's day of the year changes the trees as
+well. Presentation only (`SeasonalModels.Pick`, called by
+`AssetModels.Draw`): nothing is saved, and the simulation never sees which
+look is drawn. A look's model loads the first time it is wanted; until it
+is ready the tree keeps the look it had.
+
+**Snow on roofs.** While snow lies (the weather's snow cover, as on the
+terrain, patchy where it is thin) or a model stands above the snow line,
+snow is drawn over every upward face of buildings, props and trees, roofs
+up to about 55°, by the `SnowCover` shader (`Resources/Shaders`), the same
+mesh drawn again blended on top. Walls, glass, water, lamps, cut-out
+materials, vehicles and people get none. It costs nothing without snow:
+the overlay is not drawn at all. An asset needs nothing for it. Not yet:
+snow as its own look of a model (`state:snow`), icicles, and snow that
+melts off heated roofs first.
 
 ## The manifest and achievements
 
@@ -1131,6 +1384,12 @@ achievement that allows asset packages.
 | `Core/Assets/GltfInfo.cs` | Size, triangles, files and extensions of a `.glb`/`.gltf` without loading it |
 | `Core/Assets/JsonLite.cs` | The JSON reader `GltfInfo` uses |
 | `Core/Assets/AssetChecks.cs` | The checks above |
+| `Core/Assets/AssetAnimation.cs` | `[animation]` and `[animation-points]`: effects, driven parts, points, damage states; the drivers' values (`AnimationInputs`) |
+| `Presentation/Assets/AnimatedParts.cs` | The runtime hook: moves a declared part by its driver, lists effects to draw, movers that effects register |
+| `Core/Assets/Plumes.cs` | Smoke and steam plumes: each puff's place, size and opacity from the clock, use and wind; fading with distance |
+| `Presentation/Assets/PlumeView.cs` | Draws the plumes of the assets drawn this frame, instanced (`Resources/Shaders/Plume.shader`) |
+| `Tests/EditMode/PlumesTests.cs` | The plumes' arithmetic (plain .NET) |
+| `Tests/EditMode/AssetAnimationTests.cs` | Reading, writing, checking and editing the animation keys; the drivers' values |
 | `Core/Assets/VehicleSpec.cs` | Vehicle performance, capacity detail, energy, emissions and costs; defaults by role |
 | `Core/Assets/VehicleEconomics.cs` | Integer value, maintenance, wear, failure odds, energy and dwell of a vehicle |
 | `Core/Assets/AssetPackageFolder.cs` | Import a model, read and write a package folder, check, pack |

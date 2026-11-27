@@ -15,7 +15,8 @@ namespace OpenSkylines.Simulation.Zoning
     /// the year it went up, for its style's era (version 3, <see cref="Building.BuiltYear"/>);
     /// for a redevelopment's demolition, the zone the bigger building goes up
     /// under and the floor area it replaces (version 4, <see cref="UnderDemolition.RedevelopZone"/>);
-    /// its real outline when it is not a rectangle (version 5, <see cref="FootprintPoint"/>, issue #263).
+    /// its real outline when it is not a rectangle (version 5, <see cref="FootprintPoint"/>, issue #263);
+    /// its condition, last renovation and whether it is abandoned (version 6, <see cref="BuildingCondition"/>, issue #269).
     /// The registry's version and next site id come back too, so site ids stay
     /// unique and stable. Plots are derived from the buildings and rebuilt; the
     /// utility consumer is derived from the building and added again.
@@ -24,7 +25,7 @@ namespace OpenSkylines.Simulation.Zoning
     public sealed class BuildingSaveSection : SaveSection
     {
         public override string Id => "zoning.buildings";
-        public override int Version => 5;
+        public override int Version => 6;
 
         /// <summary>After the economy (400), whose firms name these buildings' premises by site id.</summary>
         public override int Order => 410;
@@ -118,6 +119,17 @@ namespace OpenSkylines.Simulation.Zoning
                     }
                 }
                 else w.Out.Write(0);
+
+                // Its state of repair (version 6, issue #269); a building not yet looked at has none.
+                bool kept = em.HasComponent<BuildingCondition>(e);
+                w.Out.Write(kept);
+                if (kept)
+                {
+                    BuildingCondition c = em.GetComponentData<BuildingCondition>(e);
+                    w.Out.Write(c.ConditionPermille);
+                    w.Out.Write(c.RenovatedYear);
+                    w.Out.Write(c.Abandoned);
+                }
             }
         }
 
@@ -283,6 +295,17 @@ namespace OpenSkylines.Simulation.Zoning
 
                         BuildingOutlines.Attach(em, e, BuildingOutlines.FromPoints(outline));
                     }
+                }
+
+                // Version 5 and older saves have no conditions: the ageing system gives each one from its age.
+                if (r.Version >= 6 && r.In.ReadBoolean())
+                {
+                    em.AddComponentData(e, new BuildingCondition
+                    {
+                        ConditionPermille = r.In.ReadInt16(),
+                        RenovatedYear = r.In.ReadInt16(),
+                        Abandoned = r.In.ReadBoolean(),
+                    });
                 }
             }
         }

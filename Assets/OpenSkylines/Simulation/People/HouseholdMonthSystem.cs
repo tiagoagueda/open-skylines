@@ -65,6 +65,11 @@ namespace OpenSkylines.Simulation.People
             long qualitySum = 0;
             int qualityCount = 0;
             int departures = 0;
+            long socialRents = 0;
+            // Last month's unemployment, which households compare with the neighbours'.
+            int unemploymentPermille = em.GetComponentData<PopulationStats>(singleton).UnemploymentPermille;
+            // Shelter beds still free this month (issue #268).
+            int shelterBeds = CityMarkets.Shelters?.Beds ?? 0;
 
             using (NativeArray<Entity> households = HouseholdOps.SortedHouseholds(em, Allocator.Temp))
             {
@@ -74,14 +79,34 @@ namespace OpenSkylines.Simulation.People
                     DynamicBuffer<Person> members = em.GetBuffer<Person>(e);
                     Random random = SimRandom.ForKey(seed, StreamId, month, h.Id);
 
-                    Jobs(ref h, members, ref random, today);
-                    HouseholdOps.UsePlaces(ref h, members);
+                    // Homeless households stay in the city (issue #268): a shelter bed for each member while beds last,
+                    // in household id order, otherwise they sleep rough; the months homeless count up.
+                    if (h.IsHomeless)
+                    {
+                        h.HomelessMonths = Homelessness.NextMonth(h.HomelessMonths);
+                        h.Sheltered = Homelessness.TryShelter(members.Length, ref shelterBeds);
+                    }
+                    else
+                    {
+                        h.HomelessMonths = 0;
+                        h.Sheltered = false;
+                    }
+
+                    Homelessness.State homeless = h.HomelessState;
+                    Jobs(ref h, members, ref random, today, Homelessness.ExtraJobLossPer10000(homeless));
+                    HouseholdOps.UsePlaces(ref h, members, today, true);
                     HomeHazards hazards = CityMarkets.Hazards.At(h.HomePosition);
-                    Health(members, CityMarkets.Life.HealthcareAccess(h.HomePosition), hazards.HealthPenalty, ref random, today);
+                    // Air pollution at home (issue #112) takes health too.
+                    int airPenalty = h.IsHomeless ? 0 : OpenSkylines.Simulation.Air.AirPollutionSession.HealthPenaltyAt(h.HomePosition);
+                    // So does living by polluted water: chronic illness (issue #290).
+                    if (!h.IsHomeless) airPenalty += OpenSkylines.Simulation.Services.DiseaseSession.ChronicPenaltyAt(h.HomePosition);
+                    Health(members, CityMarkets.Life.HealthcareAccess(h.HomePosition), hazards.HealthPenalty + Homelessness.HealthPenalty(homeless) + airPenalty, ref random, today);
 
                     // Money.
                     NativeArray<Person> array = members.AsNativeArray();
-                    h.MonthlyRentCents = h.HomeId >= 0 ? CityMarkets.Housing.Get(h.HomeId).RentCents : 0;
+                    // A social home's rent follows last month's income and goes to the municipality (issue #267).
+                    h.MonthlyRentCents = ZonedHousingMarket.MonthlyRent(CityMarkets.Housing, h.HomeId, h.MonthlyIncomeCents, out bool socialTenant);
+                    if (socialTenant) socialRents += h.MonthlyRentCents;
                     if (PeopleEconomy.External)
                     {
                         // The economy paid wages and charged shopping during the month; pensions and benefits come from here.
@@ -98,7 +123,10 @@ namespace OpenSkylines.Simulation.People
                     h.IncomeThisMonthCents = 0;
 
                     // Sewage backing up, cesspits, spills and floods spoil the place (see SanitationField).
-                    int quality = math.clamp(CityMarkets.Life.QualityOfLife(h.HomePosition) - hazards.QualityPenalty, 0, 100);
+                    // So does traffic noise at the home (issue #110), and crime around it (issue #287).
+                    int quality = math.clamp(CityMarkets.Life.QualityOfLife(h.HomePosition) - hazards.QualityPenalty
+                        - OpenSkylines.Simulation.Traffic.NoiseSession.QualityPenaltyAt(h.HomePosition)
+                        - CrimeSession.QualityPenaltyAt(h.HomePosition), 0, 100);
                     qualitySum += quality;
                     qualityCount++;
                     h.Satisfaction = (byte)HouseholdRules.Satisfaction(array, h, today, quality, CityMarkets.Life.ReligiousServiceNear(h.HomePosition));
@@ -113,7 +141,9 @@ namespace OpenSkylines.Simulation.People
                     if (h.IsHomeless && h.NoticeMonths > 0) h.NoticeMonths--;
                     em.SetComponentData(e, h);
 
-                    int leaveChance = HouseholdRules.LeaveChancePer10000(h.Satisfaction, h.IsHomeless);
+                    // Better or worse neighbours make leaving likelier or rarer (issue #271).
+                    int leaveChance = NeighbourMigration.ScaleLeaveChance(HouseholdRules.LeaveChancePer10000(h),
+                        NeighbourMigration.LeaveChancePercent(CityMarkets.Neighbours, unemploymentPermille, quality));
                     if (random.NextInt(0, 10000) < (onNotice ? 0 : leaveChance))
                     {
                         leaving.Add(e);
@@ -126,6 +156,9 @@ namespace OpenSkylines.Simulation.People
 
                 PairUp(em, households, leaving, today, seed, month);
             }
+
+            // Social housing tenants' rents are the municipality's income (issue #267).
+            EconomySession.Current?.Budget?.Receive(SocialHousingRules.RentLine, socialRents);
 
             // Structural changes from here on.
             foreach (Entity e in leaving)
@@ -177,7 +210,7 @@ namespace OpenSkylines.Simulation.People
 
         public static MonthReport LastMonth;
 
-        static void Jobs(ref Household h, DynamicBuffer<Person> members, ref Random random, int today)
+        static void Jobs(ref Household h, DynamicBuffer<Person> members, ref Random random, int today, int extraJobLossPer10000)
         {
             for (int i = 0; i < members.Length; i++)
             {
@@ -188,7 +221,7 @@ namespace OpenSkylines.Simulation.People
                 {
                     HouseholdOps.LoseJob(ref p);
                 }
-                else if (p.Activity == Activity.Working && random.NextInt(0, 10000) < JobLossPer10000)
+                else if (p.Activity == Activity.Working && random.NextInt(0, 10000) < JobLossPer10000 + extraJobLossPer10000)
                 {
                     HouseholdOps.LoseJob(ref p);
                 }
@@ -335,6 +368,8 @@ namespace OpenSkylines.Simulation.People
                     MinBedrooms = reason == HomeMoving.Reason.Crowded ? current.Bedrooms + 1 : needed,
                     NearPosition = work,
                     HasNearPosition = hasWork,
+                    IncomeCents = h.MonthlyIncomeCents,
+                    Members = members.Length,
                 };
                 if (!market.TryMoveIn(search, out HomeOffer offer))
                 {
@@ -388,6 +423,8 @@ namespace OpenSkylines.Simulation.People
                     HouseholdId = id,
                     MaxRentCents = HouseholdRules.AffordableRent(math.max(p.MonthlyWageCents, HouseholdRules.ExpectedWage(p.Skill))),
                     MinBedrooms = 1,
+                    IncomeCents = p.MonthlyWageCents,
+                    Members = 1,
                 };
                 if (CityMarkets.Housing.TryMoveIn(search, out HomeOffer home))
                 {
@@ -436,14 +473,16 @@ namespace OpenSkylines.Simulation.People
             return math.min(wanted, math.min(vacant, 5000));
         }
 
-        /// <summary>0 to 100: how attractive the city is to people deciding where to live.</summary>
+        /// <summary>
+        /// 0 to 100: how attractive the city is to people deciding where to
+        /// live, against outside (the settings) and the neighbouring
+        /// municipalities (<see cref="CityMarkets.Neighbours"/>, issue #271).
+        /// </summary>
         public static int Attraction(in PeopleSettings settings, int unemploymentPermille, int qualityOfLife, int openJobs, int jobSeekers)
         {
-            int attraction = 40
-                + (settings.OutsideUnemploymentPermille - unemploymentPermille) / 4
-                + (qualityOfLife - settings.OutsideQualityOfLife)
-                + (openJobs > jobSeekers ? 30 : 0);
-            return math.clamp(attraction, 0, 100);
+            NeighbourMigration.Reference(settings.OutsideUnemploymentPermille, settings.OutsideQualityOfLife, CityMarkets.Neighbours,
+                out int referenceUnemployment, out int referenceQuality);
+            return NeighbourMigration.Attraction(referenceUnemployment, referenceQuality, unemploymentPermille, qualityOfLife, openJobs, jobSeekers);
         }
     }
 }

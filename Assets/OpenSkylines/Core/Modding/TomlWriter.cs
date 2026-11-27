@@ -46,6 +46,10 @@ namespace OpenSkylines.Core.Modding
         public TomlWriter Set(string key, bool value) => Line(key, value ? "true" : "false");
         public TomlWriter Set(string key, IEnumerable<string> values) => Line(key, "[" + string.Join(", ", values.Select(Quote)) + "]");
 
+        /// <summary>One [x, y, z] point.</summary>
+        public TomlWriter Set(string key, (double, double, double) point) =>
+            Line(key, "[" + Number(point.Item1) + ", " + Number(point.Item2) + ", " + Number(point.Item3) + "]");
+
         /// <summary>An array of [x, y, z] number triples, such as points in a model.</summary>
         public TomlWriter Set(string key, IEnumerable<(double, double, double)> triples) =>
             Line(key, "[" + string.Join(", ", triples.Select(p => "[" + Number(p.Item1) + ", " + Number(p.Item2) + ", " + Number(p.Item3) + "]")) + "]");

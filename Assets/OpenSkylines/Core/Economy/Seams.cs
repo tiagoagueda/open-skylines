@@ -90,6 +90,18 @@ namespace OpenSkylines.Core.Economy
         void SetEmployment(long personId, int firmId, MapPoint workplace, long monthlyWageCents);
     }
 
+    /// <summary>
+    /// Optional, for an <see cref="IHouseholdDirectory"/> that keeps work
+    /// hours: after each <see cref="IHouseholdDirectory.SetEmployment"/> at a
+    /// firm, the economy says when the person's shift starts there, from the
+    /// firm's opening hours (issue #272).
+    /// </summary>
+    public interface IWorkShifts
+    {
+        /// <summary>The person's shift starts at <paramref name="minuteOfDay"/> (0 to 1439).</summary>
+        void SetShiftStart(long personId, int minuteOfDay);
+    }
+
     // ---------------- Zoning and buildings ----------------
 
     /// <summary>Premises a firm can use: a lot with a building, from zoning.</summary>

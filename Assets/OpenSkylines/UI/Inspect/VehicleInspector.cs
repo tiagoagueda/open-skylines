@@ -180,7 +180,7 @@ namespace OpenSkylines.UI
         };
 
         /// <summary>On the ground, or up on a viaduct at the lane's own height (as the traffic presenter draws it).</summary>
-        static float3 OnGround(float3 p)
+        internal static float3 OnGround(float3 p)
         {
             float ground = MapSession.GroundHeight(p.x, p.z);
             p.y = p.y - ground > RoadEngineering.ViaductFrom * 0.5f ? p.y : ground;
@@ -256,7 +256,7 @@ namespace OpenSkylines.UI
             spot.Forward = Level(dir);
         }
 
-        static float3 Level(float3 dir)
+        internal static float3 Level(float3 dir)
         {
             float2 f = math.normalizesafe(dir.xz, new float2(0f, 1f));
             return new float3(f.x, 0f, f.y);
@@ -606,7 +606,7 @@ namespace OpenSkylines.UI
     /// target id (a traffic agent, or a line's run, which keeps its identity
     /// from stop to stop). Gone when its trip ends or it is back in the depot.
     /// </summary>
-    public sealed class VehicleCameraTarget : ICameraTarget
+    public sealed class VehicleCameraTarget : ICameraTarget, ITrafficAgentTarget
     {
         public readonly long Id;
         readonly string m_Name;
@@ -616,6 +616,7 @@ namespace OpenSkylines.UI
         float3 m_Forward = new float3(0f, 0f, 1f);
         float m_Height = 1.6f;
         float m_Eyes = 1.2f;
+        int m_Agent = -1;
 
         public VehicleCameraTarget(long id, string englishName)
         {
@@ -662,6 +663,16 @@ namespace OpenSkylines.UI
             }
         }
 
+        /// <summary>The traffic agent driving it now, or -1 while it stands at a stop (hidden in the Eyes view).</summary>
+        public int TrafficAgent
+        {
+            get
+            {
+                Refresh();
+                return m_Valid && m_Agent >= 0 ? m_Agent : -1;
+            }
+        }
+
         public float EyeHeight
         {
             get
@@ -687,6 +698,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
+            m_Agent = s.Agent != null ? s.Agent.Id : -1;
             m_Position = s.Centre;
             m_Forward = s.Forward;
             (_, float height) = VehicleInspector.SizeOf(s.Profile, s.Mode);

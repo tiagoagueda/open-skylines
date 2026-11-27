@@ -111,7 +111,8 @@ namespace OpenSkylines.Core.People
         {
             if (household.IsHomeless)
             {
-                return 5;
+                // Sleeping rough or in a shelter (issue #268).
+                return Homelessness.Satisfaction(household.HomelessState);
             }
 
             int score = 50;
@@ -151,6 +152,16 @@ namespace OpenSkylines.Core.People
         /// <summary>Monthly chance (out of 10 000) that a household leaves the city.</summary>
         public static int LeaveChancePer10000(int satisfaction, bool homeless) =>
             homeless ? 2500 : 15 + math.max(0, 50 - satisfaction) * 6;
+
+        /// <summary>
+        /// Monthly chance (out of 10 000) that this household leaves the city:
+        /// by its satisfaction, or, homeless, by whether it sleeps rough or in a
+        /// shelter and for how long (issue #268, <see cref="Homelessness.LeaveChancePer10000"/>).
+        /// </summary>
+        public static int LeaveChancePer10000(in Household household) =>
+            household.IsHomeless
+                ? Homelessness.LeaveChancePer10000(household.HomelessState, household.HomelessMonths, household.OnNotice)
+                : LeaveChancePer10000(household.Satisfaction, false);
     }
 
     /// <summary>

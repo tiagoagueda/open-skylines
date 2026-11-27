@@ -285,11 +285,19 @@ namespace OpenSkylines.UI
         public static bool LoadGame(string path, List<string> errors)
         {
             SaveFile file = SaveGames.Open(path, errors);
-            if (file == null)
-            {
-                return false;
-            }
+            return file != null && OpenSave(file, errors, null);
+        }
 
+        /// <summary>
+        /// Opens a city from a save held in memory, as <see cref="LoadGame"/>
+        /// opens one from a file: the before and after comparison
+        /// (<see cref="BeforeAfterSession"/>) puts the city back this way after
+        /// its replays. <paramref name="opened"/> runs once the world is restored.
+        /// </summary>
+        public static bool ReopenCity(SaveFile file, List<string> errors, System.Action opened) => OpenSave(file, errors, opened);
+
+        static bool OpenSave(SaveFile file, List<string> errors, System.Action opened)
+        {
             // Everything that can fail without changing the running game first.
             MapSaveSection.Reference map = MapSaveSection.Resolve(file, errors);
             if (map == null)
@@ -307,7 +315,9 @@ namespace OpenSkylines.UI
 
             if (InMenu)
             {
-                return Restore(file, map, errors);
+                if (!Restore(file, map, errors)) return false;
+                opened?.Invoke();
+                return true;
             }
 
             ReturnToMenu(() =>
@@ -317,7 +327,10 @@ namespace OpenSkylines.UI
                 {
                     NotificationFeed.Post(header.CalendarMs, NotificationArea.General, Importance.Warning,
                         Translations.T("Could not open {0}", header.Title), string.Join(" ", late));
+                    return;
                 }
+
+                opened?.Invoke();
             });
             return true;
         }
@@ -510,6 +523,8 @@ namespace OpenSkylines.UI
             // The next tick starts a fresh economy with the new game's seed and date.
             Core.Economy.EconomySession.Reset();
             OpenSkylines.Core.People.CityMarkets.Reset();
+            // The neighbouring municipalities are seeded again from the new game's map and seed (or read from the save).
+            OpenSkylines.Core.Territory.NeighbourSession.Clear();
         }
 
         /// <summary>Starts both clocks again from the setup's seed, date and pace.</summary>

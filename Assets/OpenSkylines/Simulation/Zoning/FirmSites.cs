@@ -11,9 +11,10 @@ namespace OpenSkylines.Simulation.Zoning
     /// <summary>
     /// The economy's view of business premises (<see cref="IFirmSites"/>):
     /// every finished building with shops, offices, industry or farm floor
-    /// area is one site a firm can occupy. Rents and assessed values are flat
-    /// rates per square metre by use until land value exists (M4), lowered
-    /// where sewage problems or floods hit (<see cref="Utilities.SanitationSession.LandValuePermille"/>).
+    /// area is one site a firm can occupy. Rents and assessed values are rates
+    /// per square metre by use for an ordinary plot, scaled by the plot's land
+    /// value (issue #109), which takes in sewage problems and floods
+    /// (<see cref="LandValueSession.PlotPermille(EntityManager, in Rect2)"/>).
     /// </summary>
     public sealed class FirmSites : IFirmSites
     {
@@ -46,8 +47,10 @@ namespace OpenSkylines.Simulation.Zoning
                 ZoneRules zone = ZoneCatalog.FromValue(buildings[i].Zone);
                 if (zone == null || !GroupFits(landUse, zone.Group) || zone.MaxPollutionClass < pollutionClass) continue;
                 if (BusinessArea(buildings[i]) < minFloorAreaM2) continue;
-                // Nearest, weighed by the broadband at the premises: offices seek it out, shops less (BroadbandDemand).
-                long distance = BroadbandDemand.WeighedDistance(Position(buildings[i]).DistanceTo(near), BroadbandFactor(entities[i], buildings[i]));
+                // Nearest, weighed by the broadband at the premises: offices seek it out, shops less (BroadbandDemand);
+                // and by crime around them: shops shun it most (issue #287).
+                int factor = BroadbandFactor(entities[i], buildings[i]) * People.CrimeSession.BusinessPermille(buildings[i]) / 1000;
+                long distance = BroadbandDemand.WeighedDistance(Position(buildings[i]).DistanceTo(near), factor);
                 if (distance < best || (distance == best && slots[i].Id < slots[bestIndex].Id))
                 {
                     best = distance;
@@ -64,7 +67,7 @@ namespace OpenSkylines.Simulation.Zoning
             }
 
             if (bestIndex < 0) return false;
-            site = View(buildings[bestIndex], slots[bestIndex]);
+            site = View(LandValueSession.Layer(m_EntityManager), buildings[bestIndex], slots[bestIndex]);
             return true;
         }
 
@@ -72,7 +75,7 @@ namespace OpenSkylines.Simulation.Zoning
         {
             site = default;
             if (!Find(siteId, out Entity e)) return Underground.UndergroundMallEditor.TryGetUnit(m_EntityManager, siteId, out site);
-            site = View(m_EntityManager.GetComponentData<Building>(e), m_EntityManager.GetComponentData<FirmSiteSlot>(e));
+            site = View(LandValueSession.Layer(m_EntityManager), m_EntityManager.GetComponentData<Building>(e), m_EntityManager.GetComponentData<FirmSiteSlot>(e));
             return true;
         }
 
@@ -151,7 +154,7 @@ namespace OpenSkylines.Simulation.Zoning
 
         static MapPoint Position(in Building b) => new MapPoint((int)math.round(b.Footprint.Centre.x), (int)math.round(b.Footprint.Centre.y));
 
-        static FirmSite View(in Building b, in FirmSiteSlot slot)
+        static FirmSite View(Core.Terrain.Layers.NumberLayer landValue, in Building b, in FirmSiteSlot slot)
         {
             ZoneRules zone = ZoneCatalog.FromValue(b.Zone);
             long rent = 0, value = 0;
@@ -162,8 +165,8 @@ namespace OpenSkylines.Simulation.Zoning
                 value += area * ValuePerM2Cents[u];
             }
 
-            // Sewage backing up, spills and floods nearby bring rents and values down.
-            int worth = Utilities.SanitationSession.LandValuePermille(new float3(b.Footprint.Centre.x, 0f, b.Footprint.Centre.y));
+            // What the plot is worth (issue #109): access, services, views, nuisances, and sewage problems and floods.
+            int worth = LandValueSession.PlotPermille(landValue, b.Footprint);
             rent = rent * worth / 1000;
             value = value * worth / 1000;
 

@@ -151,6 +151,20 @@ namespace OpenSkylines.Core.Modding
             return new ModPackage(manifest, $"memory:{manifest.Id}", source);
         }
 
+        /// <summary>Like <see cref="FromMemory(string, IDictionary{string, string})"/>, with binary files (pictures).</summary>
+        public static ModPackage FromMemoryBinary(string manifestToml, IDictionary<string, byte[]> files)
+        {
+            var source = new MemorySource();
+            source.Files[ModManifest.FileName] = Encoding.UTF8.GetBytes(manifestToml);
+            foreach (KeyValuePair<string, byte[]> f in files ?? new Dictionary<string, byte[]>())
+            {
+                source.Files[ModPaths.Normalise(f.Key)] = f.Value;
+            }
+
+            ModManifest manifest = ModManifest.Parse(manifestToml);
+            return new ModPackage(manifest, $"memory:{manifest.Id}", source);
+        }
+
         /// <summary>
         /// Opens every package in a folder: *.osmod files and sub-folders with a
         /// manifest. Unreadable packages are skipped and reported in
@@ -310,7 +324,8 @@ namespace OpenSkylines.Core.Modding
                 string root = m_Root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
                 return Directory.GetFiles(m_Root, "*", SearchOption.AllDirectories)
                     .Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
-                    .Select(f => Path.GetFullPath(f).Substring(root.Length).Replace('\\', '/'));
+                    .Select(f => Path.GetFullPath(f).Substring(root.Length).Replace('\\', '/'))
+                    .Where(p => !p.StartsWith(".git/", StringComparison.Ordinal)); // a package installed from git (#405)
             }
 
             public void Dispose()

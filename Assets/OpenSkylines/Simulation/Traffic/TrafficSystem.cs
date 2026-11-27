@@ -40,6 +40,8 @@ namespace OpenSkylines.Simulation.Traffic
         uint m_WaterRevision;
         TrafficSim m_SnowedSim;
         uint m_SnowRevision;
+        TrafficSim m_WornSim;
+        uint m_WearRevision;
 
         /// <summary>The running traffic, or null before any lane network exists.</summary>
         public TrafficSim Sim { get; private set; }
@@ -99,7 +101,14 @@ namespace OpenSkylines.Simulation.Traffic
 
             ApplyStreetWater();
             ApplyRoadSnow();
+            ApplyRoadWear();
+            ApplyTerritory(); // TrafficSystem.Territory.cs
             ApplyWeather();
+            if (Sim != null)
+            {
+                Sim.SignalPreemptionEnabled = TrafficPriorityRules.Current.EmergencyPreemption; // issue #157
+            }
+
             Sim?.Step(Tick);
             BookTolls();
             ReportGridlocks(clock.CalendarMs);
@@ -225,6 +234,98 @@ namespace OpenSkylines.Simulation.Traffic
             for (int lane = 0; lane < m_LaneSegment.Length && lane < network.Lanes.Count; lane++)
             {
                 network.SetSnowLoss(lane, RoadSnowSession.SpeedLossPermilleOf(m_LaneSegment[lane]));
+            }
+        }
+
+        /// <summary>
+        /// Puts the wear of each road (<see cref="RoadWearSession"/>) on its lanes,
+        /// whenever it changed or the network was rebuilt: road users slow down on
+        /// worn roads (potholes, ruts).
+        /// </summary>
+        void ApplyRoadWear()
+        {
+            if (Sim == null || m_LaneSegment == null || (Sim == m_WornSim && RoadWearSession.Revision == m_WearRevision))
+            {
+                return;
+            }
+
+            m_WornSim = Sim;
+            m_WearRevision = RoadWearSession.Revision;
+            TrafficNetwork network = Sim.Network;
+            for (int lane = 0; lane < m_LaneSegment.Length && lane < network.Lanes.Count; lane++)
+            {
+                network.SetWearLoss(lane, RoadWearSession.SpeedLossPermilleOf(m_LaneSegment[lane]));
+            }
+        }
+
+        /// <summary>
+        /// Adds the road vehicles on each road segment's lanes now, light (cars,
+        /// vans, bikes) to <paramref name="light"/> and heavy (lorries, buses) to
+        /// <paramref name="heavy"/>, for the wear they put on the road. People on foot and trains are left out.
+        /// </summary>
+        public void CountRoadVehiclesBySegment(System.Collections.Generic.Dictionary<Entity, int> light, System.Collections.Generic.Dictionary<Entity, int> heavy)
+        {
+            if (Sim == null || DemoActive || m_LaneSegment == null)
+            {
+                return;
+            }
+
+            int lanes = System.Math.Min(m_LaneSegment.Length, Sim.Network.Lanes.Count);
+            for (int lane = 0; lane < lanes; lane++)
+            {
+                Entity segment = m_LaneSegment[lane];
+                System.Collections.Generic.IReadOnlyList<int> queue = Sim.QueueOf(lane);
+                if (segment == Entity.Null || queue.Count == 0)
+                {
+                    continue;
+                }
+
+                for (int q = 0; q < queue.Count; q++)
+                {
+                    TrafficAgent agent = Sim.Agents[queue[q]];
+                    if (agent == null || (agent.Mode != TravelMode.Car && agent.Mode != TravelMode.Bus && agent.Mode != TravelMode.Bike))
+                    {
+                        continue;
+                    }
+
+                    System.Collections.Generic.Dictionary<Entity, int> into = agent.Profile.IsHeavy(agent.Mode) ? heavy : light;
+                    into.TryGetValue(segment, out int before);
+                    into[segment] = before + 1;
+                }
+            }
+        }
+
+        /// <summary>Adds the trains and the trams on each segment's lanes now to <paramref name="trains"/> and <paramref name="trams"/> (for the noise they make, issue #110).</summary>
+        public void CountRailVehiclesBySegment(System.Collections.Generic.Dictionary<Entity, int> trains, System.Collections.Generic.Dictionary<Entity, int> trams)
+        {
+            if (Sim == null || DemoActive || m_LaneSegment == null)
+            {
+                return;
+            }
+
+            int lanes = System.Math.Min(m_LaneSegment.Length, Sim.Network.Lanes.Count);
+            for (int lane = 0; lane < lanes; lane++)
+            {
+                Entity segment = m_LaneSegment[lane];
+                System.Collections.Generic.IReadOnlyList<int> queue = Sim.QueueOf(lane);
+                if (segment == Entity.Null || queue.Count == 0)
+                {
+                    continue;
+                }
+
+                for (int q = 0; q < queue.Count; q++)
+                {
+                    TrafficAgent agent = Sim.Agents[queue[q]];
+                    System.Collections.Generic.Dictionary<Entity, int> into =
+                        agent == null ? null : agent.Mode == TravelMode.Train ? trains : agent.Mode == TravelMode.Tram ? trams : null;
+                    if (into == null)
+                    {
+                        continue;
+                    }
+
+                    into.TryGetValue(segment, out int before);
+                    into[segment] = before + 1;
+                }
             }
         }
 
@@ -371,6 +472,8 @@ namespace OpenSkylines.Simulation.Traffic
                     m_TollCentsBooked = Sim.Stats.TollCents;
                     ApplyStreetWater();
                     ApplyRoadSnow();
+                    ApplyRoadWear();
+                    ApplyTerritory();
                 }
             }
 

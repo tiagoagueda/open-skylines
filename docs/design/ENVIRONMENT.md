@@ -26,6 +26,59 @@ and how other systems read the weather.
 - **Ground** pollution stays where it is until cleaned up, and can reach
   groundwater.
 
+### Air pollution: what is built (issue #112)
+
+The field is the saved number layer **`air-pollution`** (`AirPollution.LayerName`,
+32 m cells, see [LAYERS.md](LAYERS.md)): µg/m³ of fine particles (PM2.5)
+the city adds above the clean background, 0 and up. Other systems read it
+with `AirPollutionSession.At(x, z)` or the layer's `Sample`/`Mean` (land
+value, #109, reads it this way). Model: `Core/Air/AirPollution.cs` (plain
+C#); stepping: `Simulation/Air/AirPollutionSystem.cs`.
+
+Once a game hour, in this fixed order:
+
+1. **Sources** emit grams an hour, each added at its place (`AddPoint`), one
+   gram raising a cell by 1e6 / (cell area x 100 m mixing height) µg/m³:
+   - traffic: each road's cars (0.5 g) and lorries and buses (3 g) counted on
+     it that moment, spread along it a point per 32 m, roads in the lane
+     network's order;
+   - industry: active firms, workers x a rate by the industry's pollution
+     class (0, 0.05, 0.3, 1.5 g per worker for classes 0 to 3), by firm id;
+   - burning plants (`AirPollution.FacilityGramsPerHour`, mods may add):
+     waste to energy 40 g; heating plants (gas boiler 15 g, biomass 120 g)
+     at a hot-water share all year plus the rest with the heating load
+     (0 at 15.5 °C, full 20 °C colder), by persistent id;
+   - homes' own heating: 0.04 g x the heating load per household, by household id.
+2. **Drift**: the field moves downwind (the hour's mean wind from
+   `WeatherNow`; a 3 m/s westerly with no weather) as far as the wind goes in
+   60 s (`CarrySeconds`: game hours are short, so plumes stay on the map), a
+   cell or less a step (`NumberLayer.Advect`), the direction to the nearest of
+   16 compass points from a fixed table. What crosses the map's edge is gone.
+3. **Spreading**: `Diffuse` at 0.05 + 0.02 per m/s of wind (at most 0.2).
+4. **Clearing**: `Decay` with a half-life of 12 h in still air, shortened by
+   wind (divided by 1 + speed / 4 m/s) and at most 3 h in rain or snow
+   (0.3 mm/h or more); the share kept is the Padé form of 2^(-1/h).
+
+Deterministic: only +, -, x, / on floats, sources in fixed order, stepped by
+the calendar hour (at most 24 at once). The hour last stepped is saved in
+`environment.air`; the field in `core.number-layers`.
+
+**Effects.** Health: each month people at home drift towards a health a point
+lower for every 6 µg/m³ above 10 (the WHO's aim), at most 15
+(`AirPollution.HealthPenalty`, in `HouseholdMonthSystem`). Bands of the
+European air quality index (`AirPollution.Band`: good to 10, fair 20,
+moderate 25, poor 50, very poor 75, extremely poor above) for UI wording.
+
+**Map mode.** "Air pollution" in the overlays (`UI/Hud/AirPollutionOverlay.cs`):
+`NumberRamp.Intensity(75, 2)`, hidden at 2 µg/m³ or less, a legend in µg/m³,
+and a note with the wind and last hour's shares by source.
+
+**Not done yet:** emissions follow vehicles counted at the hour rather than
+the hour's flow; no inversion (lower mixing height on cold still nights),
+terrain sheltering or buildings blocking; no NO2 or ozone, only particles;
+no effect on quality of life, tourism or demand beyond health and land value;
+no policies (low-emission zones, filters) and no wildfire or volcanic smoke.
+
 ## Climate change (decided 19 November 2026)
 
 - Optional setting, **off by default**. When on, the climate shifts over

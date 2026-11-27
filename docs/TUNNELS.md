@@ -116,8 +116,9 @@ take (`RoadTunnel.WorksStartMs`, `WorksDays`, saved in `core.tunnels` v4;
 older saves' tunnels are open). `TunnelConstructionSystem` checks the
 calendar every game second, opens the tunnels whose days are up, rebuilds
 the lanes and posts "Tunnel open". `TunnelConstructionSystem.Closed` is the
-set of segments closed for works that the lane network reads; road works
-in general (#152) can close segments the same way. The scenario editor and
+set of segments a tunnel's works close; the lane network reads it through
+`RoadWorksSystem.Closures`, with the works on ordinary roads (#152, see
+"Construction and roadworks" in [ROADS.md](ROADS.md)). The scenario editor and
 the instant-construction cheat build tunnels open.
 
 The road tool's hint says a tunnel is closed until built (and, for cut and

@@ -1,0 +1,202 @@
+using System.Collections.Generic;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.People;
+using OpenSkylines.Core.Services;
+using OpenSkylines.Simulation.People;
+using Unity.Collections;
+using Unity.Entities;
+
+namespace OpenSkylines.Simulation.Services
+{
+    /// <summary>
+    /// Runs the city's public services (docs/design/SERVICES.md):
+    /// <list type="bullet">
+    /// <item>every tick, makes <see cref="CityMarkets.Life"/> this world's <see cref="ServiceCityLife"/>;</item>
+    /// <item>when the buildings, the registry or the economy change, books each
+    /// category's upkeep on the budget (<c>services.&lt;category&gt;</c>, paid by
+    /// the services department);</item>
+    /// <item>at the start of each month, before households take stock
+    /// (<see cref="HouseholdMonthSystem"/>), staffs the buildings from the
+    /// services department's service level times each category's
+    /// (<see cref="ServiceLevels"/>) and shares their capacity out
+    /// between the homes (<see cref="ServiceCoverageMap.Assign"/>).</item>
+    /// </list>
+    /// </summary>
+    [UpdateInGroup(typeof(PeopleSystemGroup))]
+    [UpdateAfter(typeof(HousingMarketSystem))]
+    [UpdateBefore(typeof(HouseholdMonthSystem))]
+    public partial class ServiceMonthSystem : SystemBase
+    {
+        uint m_UpkeepVersion = uint.MaxValue;
+        int m_UpkeepRegistry = -1;
+        MunicipalBudget m_Budget;
+        readonly HashSet<string> m_Booked = new HashSet<string>();
+
+        protected override void OnCreate() => RequireForUpdate<SimClock>();
+
+        protected override void OnUpdate()
+        {
+            Install(EntityManager);
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            if (clock.StartedNewMonth)
+            {
+                CompleteDependency();
+                RunMonth(EntityManager);
+            }
+
+            BookUpkeep();
+        }
+
+        /// <summary>This world's <see cref="ServiceCityLife"/>, put in <see cref="CityMarkets.Life"/> if another is there.</summary>
+        public static ServiceCityLife Install(EntityManager em)
+        {
+            ICityLife current = CityMarkets.Life;
+            if (current is ServiceCityLife mine && mine.EntityManager.Equals(em)) return mine;
+            ICityLife fallback = current is ServiceCityLife other ? other.Fallback : current;
+            var life = new ServiceCityLife(em, fallback);
+            CityMarkets.Life = life;
+            return life;
+        }
+
+        void BookUpkeep()
+        {
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            uint version = ServiceBuildings.Version(EntityManager);
+            int registry = ServiceRegistry.Current.Version;
+            if (budget == null || (budget == m_Budget && version == m_UpkeepVersion && registry == m_UpkeepRegistry)) return;
+            if (budget != m_Budget) m_Booked.Clear();
+            m_Budget = budget;
+            m_UpkeepVersion = version;
+            m_UpkeepRegistry = registry;
+            Book(budget, ServiceBuildings.Points(EntityManager), m_Booked, ServiceLevelStore.Of(EntityManager));
+        }
+
+        /// <summary>
+        /// Sets each category's monthly upkeep on the budget, and clears the
+        /// costs of categories booked before that are no longer in the registry.
+        /// Each category's upkeep is at its service level (<paramref name="levels"/>, issue #282).
+        /// </summary>
+        public static void Book(MunicipalBudget budget, IReadOnlyList<ServicePoint> points, HashSet<string> booked, ServiceLevels levels = null)
+        {
+            var now = new HashSet<string>();
+            foreach ((ServiceCategory category, long cents) in ServiceUpkeep.MonthlyByCategory(ServiceRegistry.Current, points, levels, cityShareOnly: true))
+            {
+                budget.SetRecurring(category.CostId, category.Name, cents);
+                if (cents > 0) now.Add(category.CostId);
+            }
+
+            foreach (string id in booked)
+            {
+                if (!now.Contains(id)) budget.SetRecurring(id, null, 0);
+            }
+
+            booked.Clear();
+            booked.UnionWith(now);
+        }
+
+        /// <summary>One month of services: staffing, then who is served by what. Public so tests and commands can run it.</summary>
+        public static ServiceCoverageMap RunMonth(EntityManager em)
+        {
+            int levelBp = EconomySession.Current?.Budget.ServiceLevelBp(Departments.Services) ?? EconomyMath.BasisPoints;
+            ServiceLevels levels = ServiceLevelStore.Of(em);
+            using (EntityQuery q = em.CreateEntityQuery(typeof(ServiceBuilding)))
+            using (NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity e in entities)
+                {
+                    ServiceBuilding b = em.GetComponentData<ServiceBuilding>(e);
+                    ServiceType type = ServiceRegistry.Current.Find(b.TypeKey);
+                    b.StaffingBp = b.Open ? levels.StaffingBp(type?.CategoryId, levelBp) : 0;
+                    b.Staffed = ServiceUpkeep.Staffed(type, b.StaffingBp);
+                    em.SetComponentData(e, b);
+                }
+            }
+
+            ServiceCoverageMap map = ServiceCoverageMap.Assign(ServiceRegistry.Current, Sites(em), ServiceBuildings.Points(em), ServiceBuildings.Reach);
+            using (EntityQuery q = em.CreateEntityQuery(typeof(ServiceBuilding)))
+            using (NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity e in entities)
+                {
+                    ServiceBuilding b = em.GetComponentData<ServiceBuilding>(e);
+                    b.Load = map.Load(b.Id);
+                    em.SetComponentData(e, b);
+                }
+            }
+
+            ServiceBuildings.SetCoverage(em, map);
+            return map;
+        }
+
+        /// <summary>
+        /// Every home with people in it, households at the same spot together,
+        /// with their clients by kind: pupils by level (6 to 14 basic, 15 to
+        /// 17 upper secondary) and the infants who go to day care
+        /// (<see cref="DayPlanner.InDayCare"/>), for schools by level (issue #292).
+        /// Without a clock every pupil counts as basic and no infant as in day care.
+        /// </summary>
+        public static List<ServiceSite> Sites(EntityManager em)
+        {
+            bool dated;
+            SimClock clock;
+            using (EntityQuery cq = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>()))
+            {
+                dated = cq.TryGetSingleton(out clock);
+            }
+
+            int today = dated ? (int)clock.DayNumber : 0;
+            var sites = new Dictionary<long, ServiceSite>();
+            using (NativeArray<Entity> households = HouseholdOps.SortedHouseholds(em, Allocator.Temp))
+            {
+                foreach (Entity e in households)
+                {
+                    Household h = em.GetComponentData<Household>(e);
+                    if (h.IsHomeless) continue;
+                    DynamicBuffer<Person> members = em.GetBuffer<Person>(e);
+                    long key = ServiceSite.KeyOf(h.HomePosition.x, h.HomePosition.z);
+                    if (!sites.TryGetValue(key, out ServiceSite s))
+                    {
+                        s = new ServiceSite { Key = key, X = h.HomePosition.x, Z = h.HomePosition.z };
+                    }
+
+                    s.Households++;
+                    s.Residents += members.Length;
+                    bool carerAtHome = false;
+                    for (int i = 0; i < members.Length && dated; i++)
+                    {
+                        Person m = members[i];
+                        carerAtHome |= Demography.AgeOn(m.BirthDay, today) >= Demography.AdultAge
+                            && (m.Activity == Activity.Retired || m.Activity == Activity.JobSeeking);
+                    }
+
+                    for (int i = 0; i < members.Length; i++)
+                    {
+                        Person m = members[i];
+                        if (m.Activity == Activity.Pupil)
+                        {
+                            s.Pupils++;
+                            if (dated && Demography.AgeOn(m.BirthDay, today) >= Schooling.SecondaryAge) s.SecondaryPupils++;
+                            else s.PrimaryPupils++;
+                        }
+                        else if (m.Activity == Activity.Student)
+                        {
+                            s.Students++;
+                        }
+                        else if (m.Activity == Activity.Infant && dated
+                                 && DayPlanner.InDayCare(m, Demography.AgeOn(m.BirthDay, today), carerAtHome, clock.WorldSeed))
+                        {
+                            s.Infants++;
+                        }
+                    }
+
+                    sites[key] = s;
+                }
+            }
+
+            var list = new List<ServiceSite>(sites.Values);
+            list.Sort((a, b) => a.Key.CompareTo(b.Key));
+            return list;
+        }
+    }
+}

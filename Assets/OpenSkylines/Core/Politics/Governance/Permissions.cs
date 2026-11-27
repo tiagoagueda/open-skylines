@@ -197,6 +197,8 @@ namespace OpenSkylines.Core.Politics
             ("transport.bus.line", Permissions.TransportLines),
             ("transport.", Permissions.TransportFacilities),
             ("props.", Permissions.PropsPlace),
+            ("services.remove", Permissions.ServicesBuild),
+            ("services.", Permissions.ServicesBuild),
         };
 
         /// <summary>The permission a tool or tool option needs, or null when it needs none.</summary>

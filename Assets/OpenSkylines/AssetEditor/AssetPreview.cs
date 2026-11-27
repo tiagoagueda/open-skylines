@@ -282,6 +282,71 @@ namespace OpenSkylines.AssetEditor
             ApplyCamera();
         }
 
+        /// <summary>
+        /// Renders the model alone (no grid, person, box or underground
+        /// outline) from the front corner into a PNG of the given size, for
+        /// the package thumbnail (#404). Null while loading or when no model
+        /// is shown. The view the author left is put back afterwards.
+        /// </summary>
+        public byte[] RenderThumbnail(int width, int height)
+        {
+            Bounds b = ModelBounds();
+            if (IsLoading || b.size == Vector3.zero || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                return null; // nothing to show, or no GPU (-nographics): the listing shows a placeholder
+            }
+
+            Vector3 target = m_Target;
+            float yaw = m_Yaw, pitch = m_Pitch, distance = m_Distance;
+            bool grid = ShowGrid, person = ShowPerson, ground = m_Ground.activeSelf;
+            bool box = m_Box != null && m_Box.activeSelf, underground = m_Underground != null && m_Underground.activeSelf;
+            RenderTexture previousTarget = m_Camera.targetTexture, previousActive = RenderTexture.active;
+            RenderTexture rt = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
+            Texture2D texture = null;
+            try
+            {
+                ShowGrid = false;
+                ShowPerson = false;
+                if (m_Box != null) m_Box.SetActive(false);
+                if (m_Underground != null) m_Underground.SetActive(false);
+                m_Ground.SetActive(true);
+
+                float size = Mathf.Max(b.size.x, b.size.y, b.size.z, 4f);
+                m_Target = b.center;
+                m_Distance = size * 1.5f + 3f;
+                m_Yaw = 215;
+                m_Pitch = 24;
+                ApplyCamera();
+
+                m_Camera.targetTexture = rt;
+                m_Camera.aspect = width / (float)height;
+                m_Camera.Render();
+                RenderTexture.active = rt;
+                texture = new Texture2D(width, height, TextureFormat.RGB24, false);
+                texture.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                texture.Apply();
+                return texture.EncodeToPNG();
+            }
+            finally
+            {
+                RenderTexture.active = previousActive;
+                m_Camera.targetTexture = previousTarget;
+                m_Camera.ResetAspect();
+                RenderTexture.ReleaseTemporary(rt);
+                if (texture != null) Destroy(texture);
+                ShowGrid = grid;
+                ShowPerson = person;
+                if (m_Box != null) m_Box.SetActive(box);
+                if (m_Underground != null) m_Underground.SetActive(underground);
+                m_Ground.SetActive(ground);
+                m_Target = target;
+                m_Yaw = yaw;
+                m_Pitch = pitch;
+                m_Distance = distance;
+                ApplyCamera();
+            }
+        }
+
         void Update()
         {
             Mouse mouse = Mouse.current;

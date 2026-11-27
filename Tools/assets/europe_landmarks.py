@@ -1001,8 +1001,11 @@ description = "{PACK['description']}"
 author = "OpenSkylines"
 version = "{VERSION}"
 game = ">=0.1"
-kind = ["assets"]
+api = "1"
+kind = ["assets", "lua"]
 category = "buildings"
+# Sports venues and their events as public services (docs/design/SERVICES.md); written by hand, not by this script.
+services = ["services/sports.lua"]
 """
 
 

@@ -38,9 +38,14 @@ namespace OpenSkylines.Simulation.People
         /// statistics count them. 4: households live in zoned buildings, saved
         /// as a reference to the building after the cars. 5: the months of
         /// notice an evicted household has left (<see cref="Household.NoticeMonths"/>),
-        /// one byte after the building.
+        /// one byte after the building. 6: homelessness as a lasting state
+        /// (issue #268): the stand-in shelters' beds after the markets, and each
+        /// household's months homeless and whether it is sheltered, one byte
+        /// each after the notice. 7: each person's months at school in the
+        /// current level and the mean quality of their school places (issue
+        /// #292), a byte and a ushort after the months seeking work.
         /// </summary>
-        public override int Version => 5;
+        public override int Version => 7;
 
         /// <summary>After the buildings (400 to 449) that homes will be.</summary>
         public override int Order => 450;
@@ -81,6 +86,8 @@ namespace OpenSkylines.Simulation.People
             }
 
             WriteMarkets(o);
+            // The stand-in shelters' beds, or -1 when services provide shelters (and save them).
+            o.Write(CityMarkets.Shelters is StubShelters shelters ? shelters.Beds : -1);
 
             List<Entity> households = w.Owned(ComponentType.ReadOnly<Household>());
             o.Write(households.Count);
@@ -91,6 +98,8 @@ namespace OpenSkylines.Simulation.People
                 WriteHousehold(o, household);
                 w.WriteEntity(household.HomeBuilding);
                 o.Write(household.NoticeMonths);
+                o.Write(household.HomelessMonths);
+                o.Write(household.Sheltered);
                 DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
                 o.Write(members.Length);
                 for (int i = 0; i < members.Length; i++) WritePerson(o, members[i]);
@@ -154,6 +163,9 @@ namespace OpenSkylines.Simulation.People
             for (int n = 0; n < months; n++) history[n] = r.ReadRaw<PopulationMonth>();
 
             ReadMarkets(i);
+            // Before version 6 there were no shelters; -1: services provide them and put them back themselves.
+            int shelterBeds = r.Version >= 6 ? i.ReadInt32() : 0;
+            if (shelterBeds >= 0) CityMarkets.Shelters = new StubShelters(shelterBeds);
 
             int count = i.ReadInt32();
             for (int n = 0; n < count; n++)
@@ -164,9 +176,12 @@ namespace OpenSkylines.Simulation.People
                 h.HomeBuilding = r.Version >= 4 ? r.ReadEntity() : Entity.Null;
                 // Before version 5 nobody was on notice: homeless households were simply homeless.
                 h.NoticeMonths = r.Version >= 5 ? i.ReadByte() : (byte)0;
+                // Before version 6 nobody counted months homeless or had a shelter bed (issue #268).
+                h.HomelessMonths = r.Version >= 6 ? i.ReadByte() : (byte)0;
+                h.Sheltered = r.Version >= 6 && i.ReadBoolean();
                 int people = i.ReadInt32();
                 var members = new Person[people];
-                for (int p = 0; p < people; p++) members[p] = ReadPerson(i);
+                for (int p = 0; p < people; p++) members[p] = ReadPerson(i, r.Version);
                 if (e == Entity.Null)
                 {
                     continue;
@@ -473,9 +488,24 @@ namespace OpenSkylines.Simulation.People
             o.Write(p.ShiftStartMinute);
             o.Write(p.DaysWorked);
             o.Write(p.MonthsSeeking);
+            o.Write(p.SchoolMonths);
+            o.Write(p.SchoolQuality);
         }
 
-        static Person ReadPerson(BinaryReader i) => new Person
+        static Person ReadPerson(BinaryReader i, int version)
+        {
+            Person p = ReadPersonV6(i);
+            // Before version 7 nobody had counted their school places (issue #292): the stand-in's quality.
+            if (version >= 7)
+            {
+                p.SchoolMonths = i.ReadByte();
+                p.SchoolQuality = i.ReadUInt16();
+            }
+
+            return p;
+        }
+
+        static Person ReadPersonV6(BinaryReader i) => new Person
         {
             Id = i.ReadUInt64(),
             BirthDay = i.ReadInt32(),

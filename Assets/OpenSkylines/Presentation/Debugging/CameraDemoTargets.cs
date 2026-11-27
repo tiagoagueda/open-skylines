@@ -10,7 +10,8 @@ using UnityEngine;
 namespace OpenSkylines.Presentation.Debugging
 {
     /// <summary>
-    /// Stand-in things to follow until traffic and people arrive: cars that drive
+    /// Stand-in things to follow on an empty map (the real city's are in
+    /// UI/Camera/CityCameraTargets.cs): cars that drive
     /// round the demo town, people who walk its pavements, and one tower block.
     /// A developer tool (<c>-oscamerademo</c> or the console's <c>camera demo</c>);
     /// it is also the smallest example of an <see cref="ICameraTargetSource"/>.

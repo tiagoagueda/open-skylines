@@ -25,7 +25,7 @@ namespace OpenSkylines.UI
     /// utilities keep no history yet, so their tabs chart the current figures
     /// and say so. Read-only, like every panel.
     /// </summary>
-    public sealed class StatisticsWindow : MonoBehaviour
+    public sealed partial class StatisticsWindow : MonoBehaviour
     {
         enum Area
         {
@@ -34,6 +34,7 @@ namespace OpenSkylines.UI
             Economy,
             Traffic,
             Utilities,
+            Compare,
         }
 
         static readonly (Area, string)[] s_Tabs =
@@ -43,6 +44,7 @@ namespace OpenSkylines.UI
             (Area.Economy, Translations.Mark("Economy")),
             (Area.Traffic, Translations.Mark("Traffic")),
             (Area.Utilities, Translations.Mark("Utilities")),
+            (Area.Compare, Translations.Mark("Before and after")),
         };
 
         /// <summary>Months of births, deaths and migration drawn as bars (more would be too thin to read).</summary>
@@ -86,11 +88,19 @@ namespace OpenSkylines.UI
             m_Panel = Ui.Box("os-panel", "os-stats-panel", "os-col", "os-hidden");
             m_Root.Add(m_Panel);
             Tooltips.Enable(m_Root);
+            if (BeforeAfterSession.ShowOnOpen) m_Area = Area.Compare;
             Build();
             Register();
             HudRegistry.Changed += RegisterIfCleared;
             Translations.Changed += Build;
             m_Root.schedule.Execute(Refresh).Every(2000);
+            m_Root.schedule.Execute(RefreshCompare).Every(250);
+            if (BeforeAfterSession.ShowOnOpen)
+            {
+                // Back from a comparison: show its result.
+                BeforeAfterSession.ShowOnOpen = false;
+                SetOpen(true);
+            }
         }
 
         void OnDestroy()
@@ -175,6 +185,7 @@ namespace OpenSkylines.UI
                 case Area.Budget: FillBudget(body); break;
                 case Area.Economy: FillEconomy(body); break;
                 case Area.Traffic: FillTraffic(body); break;
+                case Area.Compare: FillCompare(body); break;
                 default: FillUtilities(body); break;
             }
         }
@@ -205,6 +216,9 @@ namespace OpenSkylines.UI
                     TrafficSim sim = TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
                     return sim == null ? "-" : sim.Stats.TripsAdded + "/" + sim.Stats.Arrived + "/" + sim.ActiveCount;
                 }
+
+                case Area.Compare:
+                    return CompareSignature();
 
                 default:
                     return UtilityStatus.Revision.ToString();

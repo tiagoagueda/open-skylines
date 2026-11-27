@@ -45,6 +45,12 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             FacilityType type = UtilityCatalog.Facility(Type);
+            if (type != null && Core.Terrain.MapSession.HasMap &&
+                (Reason = Core.Terrain.Layers.ProtectedAreas.BuildingRefusal(Core.Terrain.MapSession.Current, Position.xz, Core.Terrain.Layers.ProtectedBuilding.Utility, Editor)) != null)
+            {
+                return;
+            }
+
             if (type != null && (Reason = CannotAfford(entityManager, type.Layer, type.CostCents, Editor)) != null)
             {
                 return;

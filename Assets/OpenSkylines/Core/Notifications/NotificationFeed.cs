@@ -62,6 +62,13 @@ namespace OpenSkylines.Core.Notifications
 
         public static IReadOnlyList<Notification> Items => s_Items;
 
+        /// <summary>
+        /// While true, <see cref="Post"/> still records but does not raise
+        /// <see cref="Posted"/>: no toasts or sounds. Set while a before and
+        /// after replay runs, whose news is not the player's city's.
+        /// </summary>
+        public static bool Silent { get; set; }
+
         public static Notification Post(long calendarMs, NotificationArea area, Importance importance, string title,
             string body = null, float3? location = null, string source = null)
         {
@@ -73,7 +80,7 @@ namespace OpenSkylines.Core.Notifications
                 s_Items.RemoveRange(0, s_Items.Count - Capacity);
             }
 
-            Posted?.Invoke(n);
+            if (!Silent) Posted?.Invoke(n);
             return n;
         }
 

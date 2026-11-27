@@ -638,8 +638,11 @@ description = "{PACK['description']}"
 author = "OpenSkylines"
 version = "{VERSION}"
 game = ">=0.1"
-kind = ["assets"]
+api = "1"
+kind = ["assets", "lua"]
 category = "buildings"
+# Day care, schools, universities and polytechnics, courts, prisons, the police and health, fire stations, the post, cemeteries and crematoria as public services (docs/design/SERVICES.md); written by hand, not by this script.
+services = ["services/education.lua", "services/higher-education.lua", "services/justice.lua", "services/police.lua", "services/health.lua", "services/fire.lua", "services/post.lua", "services/deathcare.lua"]
 """
 
 

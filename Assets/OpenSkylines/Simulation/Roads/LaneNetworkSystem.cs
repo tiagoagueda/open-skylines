@@ -123,6 +123,35 @@ namespace OpenSkylines.Simulation.Roads
             return copy;
         }
 
+        /// <summary>
+        /// As <see cref="ClosedForWorks(CrossSection)"/>, closing only the strips
+        /// marked in <paramref name="closedStrips"/> (phased works,
+        /// <see cref="RoadWorksSystem.Closures"/>); null closes them all.
+        /// </summary>
+        public static CrossSection ClosedForWorks(CrossSection section, bool[] closedStrips)
+        {
+            if (closedStrips == null)
+            {
+                return ClosedForWorks(section);
+            }
+
+            CrossSection copy = section.Clone();
+            for (int i = 0; i < copy.Lanes.Count && i < closedStrips.Length; i++)
+            {
+                if (!closedStrips[i])
+                {
+                    continue;
+                }
+
+                LaneSpec lane = copy.Lanes[i];
+                lane.Type = LaneType.Construction;
+                lane.Turns = TurnMask.None;
+                copy.Lanes[i] = lane;
+            }
+
+            return copy;
+        }
+
         /// <summary>Roads in the order they were made (persistent id), which a loaded game keeps; entities without an id after, by index.</summary>
         static Entity[] InSavedOrder(EntityManager em, Entity[] entities)
         {
@@ -178,8 +207,9 @@ namespace OpenSkylines.Simulation.Roads
             using EntityQuery segmentQuery = em.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<Entity> segments = segmentQuery.ToEntityArray(Allocator.Temp);
             segmentEntities = InSavedOrder(em, segments.ToArray());
-            // Segments closed for works (tunnels being built, the roads over a cut and cover trench) keep their lanes as roadworks.
-            HashSet<Entity> closed = Underground.TunnelConstructionSystem.Closed(em);
+            // Segments closed for works (roads and tunnels being built, the roads over a cut and cover trench,
+            // rebuilds and repairs, all or half at a time) keep their lanes as roadworks.
+            Dictionary<Entity, bool[]> closed = RoadWorksSystem.Closures(em);
             foreach (Entity segment in segmentEntities)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
@@ -192,7 +222,7 @@ namespace OpenSkylines.Simulation.Roads
                     Curve = data.Curve,
                     StartTrim = data.StartTrim,
                     EndTrim = data.EndTrim,
-                    Section = closed.Contains(segment) ? ClosedForWorks(section) : section,
+                    Section = closed.TryGetValue(segment, out bool[] strips) ? ClosedForWorks(section, strips) : section,
                     // A tunnelled road: traffic keeps its lane and longer gaps (TunnelRules), the whole segment for now.
                     Tunnel = data.Vertical.Tunnels(),
                 });

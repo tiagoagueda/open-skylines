@@ -8,7 +8,7 @@ namespace OpenSkylines.Core.Roads.Lanes
     /// <summary>
     /// Things a road can have on top of its preset, each switched on or off with
     /// one pictogram: utility lines under it, kerbside parking, cycle and bus lanes,
-    /// pavement widths, trees, tram track and trolleybus wires. Part of the save
+    /// pavement widths, trees, tram track, trolleybus wires and noise walls. Part of the save
     /// format of player settings (the road tool remembers them): append only.
     /// </summary>
     public enum RoadSupplement : byte
@@ -33,6 +33,8 @@ namespace OpenSkylines.Core.Roads.Lanes
         Telephone,
         /// <summary>Cable television (coax) under the pavement.</summary>
         CableTv,
+        /// <summary>Noise walls along both edges (issue #111).</summary>
+        NoiseWalls,
     }
 
     /// <summary>
@@ -67,6 +69,7 @@ namespace OpenSkylines.Core.Roads.Lanes
         {
             RoadSupplement.KerbParking, RoadSupplement.BikeLanes, RoadSupplement.BusLanes, RoadSupplement.WideSidewalks,
             RoadSupplement.NarrowSidewalks, RoadSupplement.Trees, RoadSupplement.TramTracks, RoadSupplement.TrolleybusWires,
+            RoadSupplement.NoiseWalls,
         };
 
         /// <summary>The utility line of a supplement and its usual size (see <see cref="UndergroundModule.Rating"/>), or None.</summary>
@@ -113,6 +116,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 RoadSupplement.Trees => section.Has(LaneType.Planting) || HasPlantedMedian(section),
                 RoadSupplement.TramTracks => section.Has(LaneType.LightRail),
                 RoadSupplement.TrolleybusWires => (section.Overhead & OverheadWires.Trolleybus) != 0,
+                RoadSupplement.NoiseWalls => section.NoiseWalls != NoiseWallSides.None,
                 _ => false,
             };
         }
@@ -166,6 +170,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 RoadSupplement.Trees => WithTrees(section, on),
                 RoadSupplement.TramTracks => section.WithTramTracks(on),
                 RoadSupplement.TrolleybusWires => section.WithOverhead(OverheadWires.Trolleybus, on),
+                RoadSupplement.NoiseWalls => section.WithNoiseWalls(RoadSide.Both, on),
                 _ => section.Clone(),
             };
         }
@@ -277,6 +282,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             RoadSupplement.Trees => "trees",
             RoadSupplement.TramTracks => "tram-front",
             RoadSupplement.TrolleybusWires => "cable-car",
+            RoadSupplement.NoiseWalls => "brick-wall",
             _ => "plus",
         };
 
@@ -301,6 +307,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             RoadSupplement.Trees => Translations.Mark("Street trees"),
             RoadSupplement.TramTracks => Translations.Mark("Tram tracks"),
             RoadSupplement.TrolleybusWires => Translations.Mark("Trolleybus wires"),
+            RoadSupplement.NoiseWalls => Translations.Mark("Noise walls"),
             _ => supplement.ToString(),
         };
 
@@ -327,6 +334,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 case "trees": supplement = RoadSupplement.Trees; return true;
                 case "tram": supplement = RoadSupplement.TramTracks; return true;
                 case "trolleybus": case "wires": supplement = RoadSupplement.TrolleybusWires; return true;
+                case "noise-walls": case "noise-wall": case "walls": supplement = RoadSupplement.NoiseWalls; return true;
                 default: supplement = default; return false;
             }
         }

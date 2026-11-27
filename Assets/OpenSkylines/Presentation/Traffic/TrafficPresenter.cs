@@ -63,9 +63,22 @@ namespace OpenSkylines.Presentation.Traffic
         Mesh m_SidewalkMesh;
 
 
+        Cameras.RtsCameraController m_Camera;
+
         void Awake()
         {
             m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
+        }
+
+        /// <summary>The agent the camera looks out of (the Eyes view of an <see cref="ITrafficAgentTarget"/>), or -1: it is not drawn.</summary>
+        int AgentSeenFromWithin()
+        {
+            if (m_Camera == null)
+            {
+                m_Camera = FindAnyObjectByType<Cameras.RtsCameraController>();
+            }
+
+            return m_Camera != null && m_Camera.View == Cameras.FollowView.Eyes && m_Camera.Target is ITrafficAgentTarget t ? t.TrafficAgent : -1;
         }
 
         void OnDestroy()
@@ -95,10 +108,11 @@ namespace OpenSkylines.Presentation.Traffic
             m_Cars.Clear();
             m_EventCars.Clear();
             m_People.Clear();
+            int hidden = AgentSeenFromWithin();
             foreach (int id in sim.Active)
             {
                 TrafficAgent agent = sim.Agents[id];
-                if (agent.Finished)
+                if (agent.Finished || id == hidden)
                 {
                     continue;
                 }
@@ -456,7 +470,7 @@ namespace OpenSkylines.Presentation.Traffic
                     continue;
                 }
 
-                (int stage, SignalPhase phase, _) = node.Signals.StateAt(sim.Tick);
+                (int stage, SignalPhase phase, _) = sim.SignalState(node.Id); // the plan, or an emergency vehicle's pre-emption
                 m_Approaches.Clear();
                 foreach (int laneId in network.IncomingLanes(node.Id))
                 {

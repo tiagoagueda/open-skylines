@@ -368,10 +368,17 @@ namespace OpenSkylines.Simulation.Traffic
                     w.Write(a.LaneChangeTick);
                 }
             }
+
+            // Since version 6: traffic beyond the governed municipality (TrafficSim.Outside.cs): hand-overs
+            // so far, which trips are out there or have been, and the summed counts by lane and road key.
+            if (agentLayout >= 6)
+            {
+                WriteOutside(w);
+            }
         }
 
         /// <summary>The section version whose layout <see cref="WriteState"/> writes (see <see cref="TrafficSaveSection"/>).</summary>
-        public const int StateVersion = 5;
+        public const int StateVersion = 6;
 
         /// <summary>Top bit of the saved detail mode: the players' views (<see cref="Views"/>) follow the detail area.</summary>
         const byte ViewsSavedFlag = 0x80;
@@ -411,7 +418,8 @@ namespace OpenSkylines.Simulation.Traffic
         /// before version 3 there were no measured lane speeds (routes start from free-flow costs);
         /// before version 4 no lane changes were kept (nobody has changed lately); before version 5
         /// every agent ever was saved, finished ones without their finish tick (those are forgotten
-        /// on loading, TrafficSim.Agents.cs).
+        /// on loading, TrafficSim.Agents.cs); before version 6 nobody was beyond the municipality and nothing was
+        /// counted there (TrafficSim.Outside.cs).
         /// </summary>
         public static TrafficSim ReadState(BinaryReader r, TrafficNetwork network, int version = StateVersion)
         {
@@ -587,6 +595,9 @@ namespace OpenSkylines.Simulation.Traffic
                 }
             }
 
+            // Version 6: traffic beyond the municipality. Older saves had none: nobody is out there, nothing is counted.
+            OutsideFlows.Saved outside = version >= 6 ? ReadOutside(r, stats, byId) : default;
+
             var sim = new TrafficSim(network) { Tick = tick, Stats = stats, Gridlocks = gridlocks };
             sim.SetWeather(speedFactor, headwayFactor);
             if (views != null)
@@ -608,6 +619,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             sim.Congestion.Restore(congestion, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
+            sim.m_OutsideFlows.Restore(outside, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
             if (signature == Signature(network))
             {
                 sim.LoadedExactly = true;
@@ -664,6 +676,8 @@ namespace OpenSkylines.Simulation.Traffic
                     DepartTick = saved.DepartTick,
                     SpawnTick = saved.SpawnTick,
                     GridlockRetries = saved.GridlockRetries,
+                    Beyond = saved.Beyond,
+                    HandOvers = saved.HandOvers,
                     Finished = true,
                     Arrived = saved.Arrived,
                     FinishTick = saved.Finished ? saved.FinishTick : tick,

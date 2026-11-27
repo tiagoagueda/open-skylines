@@ -31,6 +31,14 @@ namespace OpenSkylines.Core.Transit
 
         /// <summary>Its fare for this person, cents (0 with a pass or a free concession).</summary>
         public long FareCents;
+
+        /// <summary>
+        /// How much longer walking and cycling feel in the weather of the hour
+        /// (<c>WeatherEffects.WalkWeatherFactor</c> and <c>BikeWeatherFactor</c>,
+        /// issue #339); 0, the default, counts as 1 (fair weather).
+        /// </summary>
+        public float WalkWeatherFactor;
+        public float BikeWeatherFactor;
     }
 
     /// <summary>The result of a choice: the mode and how likely each one was (for statistics).</summary>
@@ -111,12 +119,12 @@ namespace OpenSkylines.Core.Transit
             if (o.Metres <= p.MaxWalkMetres)
             {
                 // Walking all the way is the trip itself, not a walk to a stop: it counts at face value.
-                uWalk = -WalkMinutes(o.Metres) + p.WalkBias;
+                uWalk = -WalkMinutes(o.Metres) * (o.WalkWeatherFactor > 0f ? o.WalkWeatherFactor : 1f) + p.WalkBias;
             }
 
             if (o.Metres <= p.MaxBikeMetres)
             {
-                uBike = -BikeMinutes(o.Metres, p) * 1.3f + p.BikeBias;
+                uBike = -BikeMinutes(o.Metres, p) * 1.3f * (o.BikeWeatherFactor > 0f ? o.BikeWeatherFactor : 1f) + p.BikeBias;
             }
 
             if (o.CarAvailable)

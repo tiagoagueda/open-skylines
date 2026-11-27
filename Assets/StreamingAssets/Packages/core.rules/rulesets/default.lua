@@ -185,8 +185,11 @@ return {
   -- Who runs what ------------------------------------------------------------
   -- Every city service is the municipality's. Courts and prisons stay with
   -- the state: the player is never central government.
+  -- A service category takes the owner of the entry with its id: the state's
+  -- (and private ones) are built and run only in god mode (state.services);
+  -- the rest need services.build and services.level (docs/GOVERNANCE.md).
   services = {
-    police = "municipality", fire = "municipality", health = "municipality",
+    police = "municipality", fire = "municipality", health = "municipality", hospitals = "municipality",
     education_primary = "municipality", education_secondary = "municipality",
     garbage = "municipality", parks = "municipality", deathcare = "municipality",
     post = "municipality", social_housing = "municipality", courts = "state", prisons = "state",

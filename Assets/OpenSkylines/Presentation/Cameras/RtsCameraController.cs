@@ -145,6 +145,12 @@ namespace OpenSkylines.Presentation.Cameras
         /// </summary>
         public bool PhotoMode { get; set; }
 
+        /// <summary>
+        /// Set while a cinematic path plays (<see cref="CinematicCamera"/>): the
+        /// mouse and keys leave the camera alone, and <see cref="Pose"/> moves it.
+        /// </summary>
+        public bool Scripted { get; set; }
+
         /// <summary>The view the camera is heading to, for bookmarks.</summary>
         public CameraView CurrentView => new CameraView
         {
@@ -166,6 +172,19 @@ namespace OpenSkylines.Presentation.Cameras
             m_TargetYaw = view.Yaw;
             m_TargetDistance = math.clamp(view.Distance, m_MinDistance, MaxDistance);
             m_TargetTilt = ClampTilt(view.Tilt);
+        }
+
+        /// <summary>
+        /// Puts the camera exactly on a view, tilt included, with no smoothing: a
+        /// cinematic path calls it every frame. Stops following.
+        /// </summary>
+        public void Pose(CameraView view)
+        {
+            StopFollowing();
+            m_TargetFocus = m_Focus = Clamp(view.Focus);
+            m_TargetYaw = m_Yaw = view.Yaw;
+            m_TargetDistance = m_Distance = math.clamp(view.Distance, m_MinDistance, MaxDistance);
+            m_TargetTilt = m_Tilt = ClampTilt(view.Tilt);
         }
 
         /// <summary>Jumps straight to a view, with no smoothing. For scripted views and screenshots.</summary>
@@ -476,13 +495,13 @@ namespace OpenSkylines.Presentation.Cameras
 
             // Keys do nothing while the player types in a text field.
             bool keys = !ToolCoordinator.TextInputActive;
-            Keyboard keyboard = keys ? Keyboard.current : null;
+            Keyboard keyboard = keys && !Scripted ? Keyboard.current : null;
             if (keyboard != null)
             {
                 HandleShortcuts(keyboard, pointer, pointerFree);
             }
 
-            if (m_PickMode && pointerFree && Mouse.current != null)
+            if (!Scripted && m_PickMode && pointerFree && Mouse.current != null)
             {
                 if (Mouse.current.leftButton.wasPressedThisFrame)
                 {
@@ -502,9 +521,12 @@ namespace OpenSkylines.Presentation.Cameras
             }
 
             float2 delta = m_PointerDelta.ReadValue<Vector2>();
-            Zoom(keys, pointer, pointerFree, dt);
-            Turn(keys, delta, dt);
-            Pan(keys, pointer, delta, dt);
+            if (!Scripted)
+            {
+                Zoom(keys, pointer, pointerFree, dt);
+                Turn(keys, delta, dt);
+                Pan(keys, pointer, delta, dt);
+            }
 
             // Smooth towards the targets, framerate-independent.
             float k = RtsCameraMath.Damp(m_Sharpness, dt);

@@ -22,6 +22,11 @@
 --              oil_gas, forest, fish (sites come from the map's deposits)
 --   skills     share of jobs per skill level: basic, skilled, professional, expert
 --   floor_area_per_worker  square metres of premises per worker
+--   hours      opening hours: open and close as hours of the day (8.5 is 08:30;
+--              a close at or before the open is after midnight), days "daily",
+--              "weekdays", "mon-sat", "fri,sat"... Without it: shops 9-20
+--              Monday to Saturday, services 10-23 daily, offices 8-19 and
+--              works 7-19 on weekdays. Workers' shifts follow them.
 
 return {
   goods = {
@@ -77,13 +82,15 @@ return {
       inputs = { fuel = 0.03, chemicals = 0.05, machinery = 0.002 }, outputs = { grain = 1.0 }, workers = { min = 1, max = 40, start = 2 } },
     { id = "livestock_farm", name = "Livestock farm", land_use = "agricultural", pollution = 1, floor_area_per_worker = 1200,
       skills = { basic = 0.6, skilled = 0.35, professional = 0.05 },
-      inputs = { grain = 0.6, fuel = 0.01, medicines = 0.0002 }, outputs = { livestock = 0.05, milk = 0.4 }, workers = { min = 1, max = 60, start = 3 } },
+      inputs = { grain = 0.6, fuel = 0.01, medicines = 0.0002 }, outputs = { livestock = 0.05, milk = 0.4 }, workers = { min = 1, max = 60, start = 3 },
+      hours = { open = 6, close = 20, days = "daily" } },
     { id = "market_garden", name = "Market garden", land_use = "agricultural", floor_area_per_worker = 800,
       skills = { basic = 0.75, skilled = 0.25 },
       inputs = { fuel = 0.01, chemicals = 0.03 }, outputs = { fruit_vegetables = 0.2 }, workers = { min = 1, max = 80, start = 3 } },
     { id = "fishery", name = "Fishing fleet", resource = "fish", land_use = "industrial", floor_area_per_worker = 60,
       skills = { basic = 0.5, skilled = 0.5 },
-      inputs = { fuel = 0.05 }, outputs = { fish = 0.06 }, workers = { min = 2, max = 120, start = 4 } },
+      inputs = { fuel = 0.05 }, outputs = { fish = 0.06 }, workers = { min = 2, max = 120, start = 4 },
+      hours = { open = 4, close = 16, days = "mon-sat" } },
     { id = "forestry", name = "Forestry", resource = "forest", land_use = "natural", floor_area_per_worker = 300,
       skills = { basic = 0.5, skilled = 0.5 },
       inputs = { fuel = 0.03, machinery = 0.002 }, outputs = { logs = 3 }, workers = { min = 1, max = 60, start = 3 } },
@@ -114,19 +121,23 @@ return {
       inputs = { logs = 2, fuel = 0.02, machinery = 0.002 }, outputs = { lumber = 0.8 }, workers = { min = 3, max = 200, start = 5 } },
     { id = "paper_mill", name = "Paper mill", land_use = "industrial", pollution = 2, floor_area_per_worker = 150,
       skills = { basic = 0.35, skilled = 0.5, professional = 0.13, expert = 0.02 },
-      inputs = { logs = 2.5, chemicals = 0.05, natural_gas = 2, business_services = 0.1 }, outputs = { paper = 0.6 }, workers = { min = 10, max = 500, start = 15 } },
+      inputs = { logs = 2.5, chemicals = 0.05, natural_gas = 2, business_services = 0.1 }, outputs = { paper = 0.6 }, workers = { min = 10, max = 500, start = 15 },
+      hours = { open = 0, close = 24 } },
     { id = "materials_plant", name = "Building materials plant", land_use = "industrial", pollution = 2, floor_area_per_worker = 200,
       skills = { basic = 0.45, skilled = 0.45, professional = 0.1 },
       inputs = { aggregates = 8, clay = 3, natural_gas = 4, fuel = 0.03 }, outputs = { building_materials = 5 }, workers = { min = 5, max = 300, start = 8 } },
     { id = "steel_mill", name = "Steel mill", land_use = "industrial", pollution = 3, floor_area_per_worker = 250,
       skills = { basic = 0.3, skilled = 0.5, professional = 0.17, expert = 0.03 },
-      inputs = { metal_ore = 2, natural_gas = 10, chemicals = 0.05, business_services = 0.1 }, outputs = { metals = 1.0 }, workers = { min = 30, max = 3000, start = 40 } },
+      inputs = { metal_ore = 2, natural_gas = 10, chemicals = 0.05, business_services = 0.1 }, outputs = { metals = 1.0 }, workers = { min = 30, max = 3000, start = 40 },
+      hours = { open = 0, close = 24 } },
     { id = "refinery", name = "Refinery", land_use = "industrial", pollution = 3, floor_area_per_worker = 500,
       skills = { basic = 0.15, skilled = 0.5, professional = 0.3, expert = 0.05 },
-      inputs = { crude_oil = 2.2, chemicals = 0.01, business_services = 0.2 }, outputs = { fuel = 2 }, workers = { min = 50, max = 2000, start = 60 } },
+      inputs = { crude_oil = 2.2, chemicals = 0.01, business_services = 0.2 }, outputs = { fuel = 2 }, workers = { min = 50, max = 2000, start = 60 },
+      hours = { open = 0, close = 24 } },
     { id = "chemical_plant", name = "Chemical plant", land_use = "industrial", pollution = 3, floor_area_per_worker = 200,
       skills = { basic = 0.2, skilled = 0.45, professional = 0.3, expert = 0.05 },
-      inputs = { crude_oil = 1.2, natural_gas = 5, business_services = 0.1 }, outputs = { chemicals = 0.8 }, workers = { min = 20, max = 2000, start = 25 } },
+      inputs = { crude_oil = 1.2, natural_gas = 5, business_services = 0.1 }, outputs = { chemicals = 0.8 }, workers = { min = 20, max = 2000, start = 25 },
+      hours = { open = 0, close = 24 } },
     { id = "textile_mill", name = "Textile mill", land_use = "industrial", pollution = 1, floor_area_per_worker = 60,
       skills = { basic = 0.6, skilled = 0.32, professional = 0.07, expert = 0.01 },
       inputs = { fruit_vegetables = 0.05, chemicals = 0.03, natural_gas = 0.3 }, outputs = { textiles = 0.03 }, workers = { min = 5, max = 800, start = 10 } },
@@ -157,7 +168,7 @@ return {
     { id = "supermarket", name = "Supermarket", kind = "retail", land_use = "commercial", floor_area_per_worker = 40,
       skills = { basic = 0.75, skilled = 0.2, professional = 0.05 },
       sells = { "food", "fruit_vegetables", "beverages", "consumer_goods" }, sales_per_worker_day = 600, markup = 0.25,
-      workers = { min = 3, max = 200, start = 8 } },
+      workers = { min = 3, max = 200, start = 8 }, hours = { open = 8, close = 21, days = "daily" } },
     { id = "general_store", name = "Department store", kind = "retail", land_use = "commercial", floor_area_per_worker = 60,
       skills = { basic = 0.65, skilled = 0.3, professional = 0.05 },
       sells = { "consumer_goods", "furniture", "electronics" }, sales_per_worker_day = 700, markup = 0.35,
@@ -167,7 +178,8 @@ return {
       sells = { "medicines" }, sales_per_worker_day = 900, markup = 0.3, workers = { min = 2, max = 20, start = 3 } },
     { id = "fuel_station", name = "Fuel station", kind = "retail", land_use = "commercial", floor_area_per_worker = 80,
       skills = { basic = 0.8, skilled = 0.2 },
-      sells = { "fuel" }, sales_per_worker_day = 3000, markup = 0.12, workers = { min = 2, max = 20, start = 3 } },
+      sells = { "fuel" }, sales_per_worker_day = 3000, markup = 0.12, workers = { min = 2, max = 20, start = 3 },
+      hours = { open = 7, close = 23, days = "daily" } },
     { id = "car_dealer", name = "Car dealer", kind = "retail", land_use = "commercial", floor_area_per_worker = 150,
       skills = { basic = 0.3, skilled = 0.6, professional = 0.1 },
       sells = { "vehicles" }, sales_per_worker_day = 4000, markup = 0.1, workers = { min = 2, max = 60, start = 4 } },
@@ -175,7 +187,13 @@ return {
     -- Services.
     { id = "personal_service", name = "Restaurants and salons", kind = "service", land_use = "commercial", floor_area_per_worker = 25,
       skills = { basic = 0.6, skilled = 0.4 },
-      inputs = { food = 0.015, beverages = 0.01, consumer_goods = 0.002 }, outputs = { personal_services = 5 }, workers = { min = 1, max = 80, start = 3 } },
+      inputs = { food = 0.015, beverages = 0.01, consumer_goods = 0.002 }, outputs = { personal_services = 5 }, workers = { min = 1, max = 80, start = 3 },
+      hours = { open = 10, close = 23, days = "daily" } },
+    -- Night venues: open late, past midnight, mostly the nights before the weekend (issue #272).
+    { id = "nightlife", name = "Bars and clubs", kind = "service", land_use = "commercial", floor_area_per_worker = 30,
+      skills = { basic = 0.7, skilled = 0.3 },
+      inputs = { beverages = 0.03, food = 0.003 }, outputs = { personal_services = 4 }, workers = { min = 2, max = 60, start = 4 },
+      hours = { open = 21, close = 4, days = "wed-sat" } },
     { id = "office", name = "Office", kind = "office", land_use = "commercial", floor_area_per_worker = 12,
       skills = { skilled = 0.35, professional = 0.5, expert = 0.15 },
       inputs = { paper = 0.002, electronics = 0.0002 }, outputs = { business_services = 3.5 }, workers = { min = 2, max = 2000, start = 5 } },

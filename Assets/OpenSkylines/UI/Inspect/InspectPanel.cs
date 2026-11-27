@@ -340,7 +340,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>How far along the ray (unit direction) it meets the ground, or <paramref name="far"/> when it does not.</summary>
-        static float GroundDistance(Ray ray, float far, out float3 point)
+        internal static float GroundDistance(Ray ray, float far, out float3 point)
         {
             if (Core.Terrain.MapSession.HasMap && Core.Terrain.MapSession.Current.Raycast(ray.origin, ray.direction, far, out float3 hit))
             {

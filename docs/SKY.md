@@ -172,12 +172,81 @@ storm drains, and when roads need gritting or ploughing. `WeatherState` also
 carries lightning strikes per hour (fires, power lines), wind direction (air
 pollution drift), snow on the ground and recent rainfall (floods).
 
+**The wind as things feel it** (`Core/Sky/WindField.cs`, #383). The weather
+saves each hour's mean wind, strongest gusts and direction (`WindSpeed`,
+`WindGust`, `WindFrom` in the `sky.weather` save section). `WindField.At(w,
+seconds)` adds the gusts and veering within the hour as a fixed function of
+the movement clock (three slow waves that rise to the gusts only now and
+then; the direction swings up to 8° either way, less in a strong wind), so
+nothing more is saved and every player sees the same wind. Views ask
+`WindField.Now(seconds)` (from `WeatherReport.Current`; calm with no
+weather), which gives a `WindSample`: `Speed` in m/s, `Strength` 0 calm to
+1 a gale (18 m/s; the `wind` animation driver), `FromDegrees`, and unit
+ground vectors `UpwindX/Z` and `DownwindX/Z` (X east, Z north). Smoke
+drifts along the downwind vector; flags, vanes and turbines use it through
+`WindParts` (see [ASSETS.md](ASSETS.md), "Wind-driven parts"). It also
+has a turbine's curve for a future wind farm: `TurbineRpm`, `TurbinePower`
+(cut-in 3 m/s, rated 12 m/s, cut-out 25 m/s at the hub) and
+`TurbinePermille(w)` for an hour's output; there is no wind power plant in
+the utilities yet.
+
 Traffic uses the speed and headway factors: `TrafficSystem` reads
 `WeatherNow` once a tick and passes them to `TrafficSim.SetWeather`, so cars,
 buses and bikes slow down and keep further apart in rain, snow, ice and fog
 (people on foot slow half as much; trams and trains are not affected). It
 reads the simulated state, not `WeatherReport` or the sky on screen, so the
 traffic stays deterministic. See [docs/design/TRAFFIC.md](design/TRAFFIC.md).
+
+### Weather in people's days, building sites and the economy (issue #339)
+
+All of these read the simulated, saved weather (`WeatherNow`), never the sky
+on screen, so they replay alike; none adds saved state. The numbers are pure
+functions in `WeatherEffects`, tested in .NET (`WeatherActivityTests`).
+
+- **The day's outlook.** Systems that decide a whole day at midnight use
+  `WeatherEffects.DayOutlook`: the weather moved on, on a copy, to 15:00 of
+  that day (`OutlookHour`), so it carries the day's plan (wet or not, how
+  long and how hard it rains, a storm) and its afternoon heat. Forced weather
+  counts. `WeatherOutlook.TryForDay` (`Core/Sky/Ecs/WeatherNow.cs`) reads it
+  for the simulation.
+- **Shopping and going out.** `DayPlanSystem` keeps each person's shopping
+  trip with `ShoppingTripPercent` chance (100 on a dry day, 92 on a wet one,
+  82 in a downpour, 75 in a storm, deep snow, a heat wave or hard frost) and
+  their leisure outing with `LeisureTripPercent` (45 + 55 times
+  `OutdoorDayFactor`, the outdoor factor weighted by the wet share of the
+  day: indoor outings carry on). The trip home goes with the trip out (one
+  seeded draw per person, day and purpose, `DayPlanSystem.KeepForWeather`).
+- **How people travel.** Mode choice multiplies the walking and cycling time
+  by `WalkWeatherFactor` and `BikeWeatherFactor` of the hour
+  (`TripOptions`, set by `TransitDemandSystem`): rain, snow and ice, heat,
+  cold and, for bikes, wind push people to the bus and the car.
+- **Health.** `LifeCycleSystem` scales the day's death risk by
+  `HeatColdMortalityPercent` of the outlook: 4 % more per degree of afternoon
+  heat above 30 °C, 1.5 % per degree below 0 °C, at most 2.5 times. The
+  excess is almost all among the old, who are almost all the deaths. The
+  outlook is first warmed by the heat island where people live
+  (`HeatIslandSession.HomesDegrees`, the mean over households, times
+  `HeatIsland.WeatherFactor`; issue #116, see design/LAYERS.md): a heat wave
+  kills more in a dense, treeless city, a frost a little less.
+- **Building sites.** On the first tick of each calendar hour
+  `ConstructionSystem.DelayForWeather` pauses building and demolition sites
+  for the share of the hour the weather stopped work
+  (`ConstructionWorkFactor`: none in thunderstorms, 30 % in heavy rain,
+  snowfall and gales over 20 m/s gusts, 60 % in rain and frost below -2 °C,
+  less in heat waves), moving their saved start and end on.
+- **The economy.** `EconomySystem` sets `EconomyWorld.WeatherFieldWorkPermille`
+  (`FieldWorkPermille`: farms make less in downpours, snow, hard frost,
+  storms and great heat) and `WeatherSpendingPermille`
+  (`DiscretionarySpendingPermille`: households buy fewer non-essentials,
+  goods of necessity 20 or more, in rain, snow, storms and heat) before each
+  hour. Heating, cooling and water demand were already weather-driven
+  (utilities).
+
+Not yet: there is no tourism model to feed (`OutdoorFactor` is ready for
+it); household satisfaction does not count the weather; fine days do not add
+outings (bad days only take them away); farms read the weather of the hour
+they work in, not the day's; and the household inspector's preview of a
+day's trips ignores the weather.
 
 ### Snow on the roads: ploughing and gritting
 

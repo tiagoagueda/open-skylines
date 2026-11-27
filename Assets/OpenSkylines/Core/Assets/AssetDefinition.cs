@@ -182,6 +182,22 @@ namespace OpenSkylines.Core.Assets
         public static readonly string[] Placements = { "middle", "end-left", "end-right", "corner-left", "corner-right" };
 
         /// <summary>
+        /// A seasonal look of another asset (<see cref="VariantOf"/>): "spring",
+        /// "summer", "autumn" or "winter" (<see cref="SeasonalLooks"/>). Empty
+        /// for an asset that is not one. A name the game does not know is kept
+        /// and written back; the variant is then never shown.
+        /// </summary>
+        public string Season = string.Empty;
+
+        /// <summary>
+        /// The asset this one is a seasonal look of: its id in the same package
+        /// ("tree-lime") or its full id ("core.europe-starter/tree-birch").
+        /// Placed, the base asset shows this model in its <see cref="Season"/>;
+        /// the variant itself is not offered in the menus. Empty when none.
+        /// </summary>
+        public string VariantOf = string.Empty;
+
+        /// <summary>
         /// Landmarks: at most one on a map ([landmark] unique). A real building
         /// exists once; placing it again is refused (PlaceAssetsCommand).
         /// </summary>
@@ -201,6 +217,9 @@ namespace OpenSkylines.Core.Assets
 
         /// <summary>A structure's real speed limits for the traffic across it ([structure]); null when it sets none.</summary>
         public StructureSpec Structure;
+
+        /// <summary>Living animations: effects at named points, moving parts and what drives them, damage states ([animation], [animation-points]); null when none.</summary>
+        public AssetAnimation Animation;
 
         /// <summary>When the real thing first existed (a model's launch, a building's opening): <c>available</c>; null when not given.</summary>
         public AssetDate? Available;
@@ -335,6 +354,8 @@ namespace OpenSkylines.Core.Assets
             w.Set("height_m", Round(HeightMetres));
             w.Set("storeys", Storeys);
             if (!string.IsNullOrEmpty(Icon)) w.Set("icon", Icon);
+            if (!string.IsNullOrEmpty(Season)) w.Set("season", Season);
+            if (!string.IsNullOrEmpty(VariantOf)) w.Set("variant_of", VariantOf);
             if (!string.IsNullOrEmpty(TrafficSide)) w.Set("traffic_side", TrafficSide);
             if (!string.IsNullOrEmpty(Placement)) w.Set("placement", Placement);
             if (Available.HasValue) w.Set("available", Available.Value.ToString());
@@ -349,6 +370,7 @@ namespace OpenSkylines.Core.Assets
                 w.Set("cargo_t", Round(CargoTonnes));
                 if (!string.IsNullOrEmpty(Role)) w.Set("role", Role);
                 Spec.Write(w);
+                Animation?.Write(w);
                 return w.ToString();
             }
 
@@ -425,6 +447,8 @@ namespace OpenSkylines.Core.Assets
                 }
             }
 
+            Animation?.Write(w);
+
             return w.ToString();
         }
 
@@ -486,6 +510,8 @@ namespace OpenSkylines.Core.Assets
                 throw new ModException($"{a.Id}: placement '{a.Placement}' must be one of {string.Join(", ", Placements)}");
             }
 
+            a.Season = Str(t, "season") ?? string.Empty;
+            a.VariantOf = Str(t, "variant_of") ?? string.Empty;
             a.Available = Date(a.Id, t, "available");
             a.Discontinued = Date(a.Id, t, "discontinued");
 
@@ -623,6 +649,8 @@ namespace OpenSkylines.Core.Assets
                     }
                 }
             }
+
+            a.Animation = AssetAnimation.Read(a.Id, t);
 
             // Vehicles stand on the ground (or float, or fly): nothing of them is underground.
             Dictionary<string, object> under = Table(a.Id, t, "underground");

@@ -62,9 +62,26 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>The zone at a point, or null.</summary>
         public static ZoneRules ZoneAt(TerrainMap map, float2 xz) => ZoneCatalog.FromValue(map.Zoning.At(xz));
 
-        /// <summary>Whether a zone may be painted at a point under the current land-use plan.</summary>
+        /// <summary>
+        /// Whether a zone may be painted at a point under the current land-use
+        /// plan and protected areas (<see cref="ProtectedAreas"/>; the scenario
+        /// editor too: protection is the rule its zoning must follow).
+        /// </summary>
         public static bool Allowed(TerrainMap map, ZoneRules zone, float2 xz) =>
-            zone == null || zone.AllowedOn((LandUse)map.LandUsePlan.At(xz));
+            zone == null || (zone.AllowedOn((LandUse)map.LandUsePlan.At(xz)) && ProtectedAreas.ZoneRefusal(map, zone.Group, xz) == null);
+
+        /// <summary>
+        /// Why a zone may not be painted at a point (English, marked for
+        /// translation), or null when it may: the protected areas' reason
+        /// first, then the land-use plan's.
+        /// </summary>
+        public static string Refusal(TerrainMap map, ZoneRules zone, float2 xz)
+        {
+            if (zone == null) return null;
+            string protectedReason = ProtectedAreas.ZoneRefusal(map, zone.Group, xz);
+            if (protectedReason != null) return protectedReason;
+            return zone.AllowedOn((LandUse)map.LandUsePlan.At(xz)) ? null : Localization.Translations.Mark("The land-use plan does not allow this zone here.");
+        }
 
         /// <summary>
         /// Paints a zone (or removes zoning, with null) within a radius, only on

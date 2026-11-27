@@ -120,6 +120,8 @@ namespace OpenSkylines.Core.Assets
             CheckTransport(asset, Add);
             CheckLandmark(asset, Add);
             CheckDates(asset, Add);
+            CheckAnimation(asset, model, Add);
+            CheckSeason(asset, Add);
 
             // The model itself.
             if (model == null)
@@ -173,6 +175,30 @@ namespace OpenSkylines.Core.Assets
             CheckStoreys(asset, Add);
             CheckUnderground(asset, measured, Add);
             return r;
+        }
+
+        /// <summary>A seasonal look (season, variant_of) names both a season the game knows and another asset.</summary>
+        static void CheckSeason(AssetDefinition asset, Action<CheckSeverity, string, string> add)
+        {
+            bool season = !string.IsNullOrEmpty(asset.Season), of = !string.IsNullOrEmpty(asset.VariantOf);
+            if (season && !SeasonalLooks.TryParse(asset.Season, out _))
+            {
+                add(CheckSeverity.Warning, "season", T("'{0}' is not a season the game knows (spring, summer, autumn, winter); this look will not be shown.", asset.Season));
+            }
+
+            if (season && !of)
+            {
+                add(CheckSeverity.Warning, "season", T("A seasonal look also needs variant_of: the asset it is a look of."));
+            }
+            else if (of && !season)
+            {
+                add(CheckSeverity.Warning, "season", T("variant_of needs a season: the time of year this look is for."));
+            }
+
+            if (of && asset.VariantOf == asset.Id)
+            {
+                add(CheckSeverity.Error, "season", T("An asset cannot be a seasonal look of itself."));
+            }
         }
 
         static void CheckUnits(AssetDefinition asset, Bounds3 m, Action<CheckSeverity, string, string> add)
@@ -622,6 +648,76 @@ namespace OpenSkylines.Core.Assets
             if (asset.Available.HasValue && asset.Discontinued.HasValue && AssetDate.CompareShared(asset.Discontinued.Value, asset.Available.Value) < 0)
             {
                 add(CheckSeverity.Warning, "dates", T("It is discontinued ({0}) before it is available ({1}).", asset.Discontinued.Value.ToString(), asset.Available.Value.ToString()));
+            }
+        }
+
+        /// <summary>How far an animation point may stand outside the declared size (a plume starts just above a chimney's rim).</summary>
+        public const double AnimationPointSlackMetres = 1.0;
+
+        static void CheckAnimation(AssetDefinition asset, GltfInfo model, Action<CheckSeverity, string, string> add)
+        {
+            AssetAnimation anim = asset.Animation;
+            if (anim == null)
+            {
+                return;
+            }
+
+            foreach (AnimationEffect e in anim.Living)
+            {
+                if (!AssetAnimation.Effects.Contains(e.Effect))
+                {
+                    add(CheckSeverity.Warning, "animation", T("'{0}' is not an effect the game knows ({1}); it will not be drawn.", e.Effect, string.Join(", ", AssetAnimation.Effects)));
+                }
+
+                if (!anim.TryGetPoint(e.Point, out _))
+                {
+                    add(CheckSeverity.Error, "animation", T("The effect '{0}' comes from the point '{1}', which is not in [animation-points].", e.ToString(), e.Point));
+                }
+
+                if (e.Driver == AnimationDriver.Unknown)
+                {
+                    add(CheckSeverity.Warning, "animation", T("'{0}' is not a driver the game knows ({1}).", e.DriverName, string.Join(", ", AssetAnimation.DriverNames)));
+                }
+            }
+
+            foreach (AnimatedPart p in anim.Parts)
+            {
+                if (p.Driver == AnimationDriver.Unknown)
+                {
+                    add(CheckSeverity.Warning, "animation", T("'{0}' is not a driver the game knows ({1}).", p.DriverName, string.Join(", ", AssetAnimation.DriverNames)));
+                }
+
+                if (anim.Parts.Count(o => string.Equals(o.Node, p.Node, StringComparison.OrdinalIgnoreCase)) > 1)
+                {
+                    add(CheckSeverity.Warning, "animation", T("The part '{0}' is listed more than once; only the first counts.", p.Node));
+                }
+
+                if (model != null && model.NodeNames.Count > 0 && !model.NodeNames.Any(n => AssetAnimation.NodeMatches(n, p.Node)))
+                {
+                    add(CheckSeverity.Warning, "animation", T("The model has no node named '{0}' to move.", p.Node));
+                }
+            }
+
+            foreach (string state in anim.Degradation ?? new List<string>())
+            {
+                if (!AssetAnimation.DegradationStates.Contains(state))
+                {
+                    add(CheckSeverity.Warning, "animation", T("'{0}' is not a damage state the game knows ({1}).", state, string.Join(", ", AssetAnimation.DegradationStates)));
+                }
+            }
+
+            double s = AnimationPointSlackMetres;
+            foreach (AnimationPoint p in anim.Points)
+            {
+                if (asset.WidthMetres > 0 && (Math.Abs(p.X) > asset.WidthMetres / 2 + s || Math.Abs(p.Z) > asset.DepthMetres / 2 + s || p.Y > asset.HeightMetres + s || p.Y < -asset.UndergroundDepthMetres - s))
+                {
+                    add(CheckSeverity.Warning, "animation", T("The point '{0}' is outside the model. Points are in metres from the model's origin, +Y up.", p.Name));
+                }
+
+                if (!anim.Living.Any(e => e.Point == p.Name))
+                {
+                    add(CheckSeverity.Info, "animation", T("No effect comes from the point '{0}'.", p.Name));
+                }
             }
         }
 

@@ -186,11 +186,13 @@ namespace OpenSkylines.UI.Economy
                 "grant" => IconKind.Grant,
                 "clawback" => IconKind.Critical,
                 "loan" or "interest" or "principal" => IconKind.Loan,
-                "upkeep" or "backlog" => IconKind.Building,
+                "upkeep" or "backlog" or "repairs" => IconKind.Building,
                 "construction" => IconKind.Mountain,
                 "incentive" => IconKind.Shop,
                 "overdraft" => IconKind.Warning,
                 "flood" => IconKind.Rain,
+                "disposal" => IconKind.Bulldoze,
+                "events" => IconKind.Trophy,
                 _ => IconKind.Money,
             };
         }
@@ -213,13 +215,27 @@ namespace OpenSkylines.UI.Economy
                 case "principal": return Translations.T("Repayment of loan {0}", id);
                 case "upkeep": return Translations.T(world.Budget.RecurringCosts.FirstOrDefault(c => c.Id == id)?.Name ?? id);
                 case "construction": return Translations.T("Construction and terraforming");
+                case "disposal": return DisposalName(id);
+                case "sales": return id == "recycling" ? Translations.T("Recycled materials sold") : id == "composting" ? Translations.T("Compost sold") : line;
                 case "incentive": return Translations.T("Rent paid for new firms (incentive)");
                 case "overdraft": return Translations.T("Overdraft interest");
+                case "repairs": return id == "bridges" ? Translations.T("Bridge inspections and repairs") : Translations.T("Road resurfacing");
                 case "flood": return id == "roads" ? Translations.T("Flood repairs: streets") : Translations.T("Flood repairs: public buildings");
+                case "events": return Translations.T("Sports events: tickets and running costs");
                 case "backlog": return Translations.T("Maintenance put off, now done: {0}", Translations.T(Departments.All.FirstOrDefault(d => d.Id == id)?.Name ?? id));
                 default: return line;
             }
         }
+
+        /// <summary>A budget line of waste disposal (issues #283 and #284).</summary>
+        static string DisposalName(string id) => id switch
+        {
+            "export" => Translations.T("Waste trucked out of the city"),
+            "haul" => Translations.T("Waste hauled to the facilities"),
+            "landfill" => Translations.T("Landfill tax"),
+            "incinerator" => Translations.T("Incineration tax"),
+            _ => Translations.T("Waste disposal"),
+        };
 
         /// <summary>A budget line of utility bills the city collects (<see cref="Core.Utilities.UtilityTariffs"/>).</summary>
         static string TariffName(string id) => id switch

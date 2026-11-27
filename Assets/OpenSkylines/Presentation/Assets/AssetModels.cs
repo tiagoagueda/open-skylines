@@ -30,7 +30,12 @@ namespace OpenSkylines.Presentation.Assets
             public readonly PartMotion Motion;
             public readonly float Amount;
 
-            public Part(Mesh mesh, int subMesh, Material material, Matrix4x4 local, PartMotion motion = PartMotion.None, float amount = 0f)
+            /// <summary>A part declared in the asset's [animation] parts: its name there and what drives it (<see cref="AnimatedParts"/>); Unknown for any other part.</summary>
+            public readonly string Node;
+            public readonly AnimationDriver Driver;
+
+            public Part(Mesh mesh, int subMesh, Material material, Matrix4x4 local, PartMotion motion = PartMotion.None, float amount = 0f,
+                string node = null, AnimationDriver driver = AnimationDriver.Unknown)
             {
                 Mesh = mesh;
                 SubMesh = subMesh;
@@ -38,6 +43,8 @@ namespace OpenSkylines.Presentation.Assets
                 Local = local;
                 Motion = motion;
                 Amount = amount;
+                Node = node;
+                Driver = driver;
             }
         }
 
@@ -76,7 +83,15 @@ namespace OpenSkylines.Presentation.Assets
         /// </summary>
         public readonly sbyte DoorSide;
 
+        /// <summary>The values that drive the parts an asset declares in [animation] (wind, use, time of day, opening hours, season; <see cref="AnimatedParts"/>).</summary>
+        public readonly AnimationInputs Drivers;
+
         public ModelPose(double travelled, float doorsOpen, float gait = 0f, double seconds = 0, float placeOpen = 0f, sbyte doorSide = 0)
+            : this(travelled, doorsOpen, gait, seconds, placeOpen, doorSide, default)
+        {
+        }
+
+        ModelPose(double travelled, float doorsOpen, float gait, double seconds, float placeOpen, sbyte doorSide, in AnimationInputs drivers)
         {
             Travelled = travelled;
             DoorsOpen = doorsOpen;
@@ -84,14 +99,25 @@ namespace OpenSkylines.Presentation.Assets
             Seconds = seconds;
             PlaceOpen = placeOpen;
             DoorSide = doorSide;
+            Drivers = drivers;
         }
 
         /// <summary>The same pose seen from a vehicle turned round (a train's far end car): its doors' left and right swap.</summary>
-        public ModelPose TurnedRound() => new ModelPose(Travelled, DoorsOpen, Gait, Seconds, PlaceOpen, (sbyte)-DoorSide);
+        public ModelPose TurnedRound() => new ModelPose(Travelled, DoorsOpen, Gait, Seconds, PlaceOpen, (sbyte)-DoorSide, Drivers);
 
-        /// <summary>The pose of things standing in the city at this moment: parks open by day (<see cref="ModelMotion.PlaceOpen"/>), sails turning with the movement clock.</summary>
-        public static ModelPose Standing(in SimClock clock) =>
-            new ModelPose(0, 0f, 0f, clock.Tick / (double)SimConstants.TicksPerSecond, ModelMotion.PlaceOpen(clock.CalendarMs));
+        /// <summary>The same pose with the values that drive declared parts: a building's own use, the wind.</summary>
+        public ModelPose WithDrivers(in AnimationInputs drivers) => new ModelPose(Travelled, DoorsOpen, Gait, Seconds, PlaceOpen, DoorSide, drivers);
+
+        /// <summary>
+        /// The pose of things standing in the city at this moment: parks open by day (<see cref="ModelMotion.PlaceOpen"/>),
+        /// sails turning with the movement clock, declared parts driven by the calendar (<see cref="AnimationInputs.At"/>) and the wind (<see cref="OpenSkylines.Core.Sky.WindField.Now"/>).
+        /// </summary>
+        public static ModelPose Standing(in SimClock clock)
+        {
+            double seconds = clock.Tick / (double)SimConstants.TicksPerSecond;
+            return new ModelPose(0, 0f, 0f, seconds, ModelMotion.PlaceOpen(clock.CalendarMs), 0,
+                AnimationInputs.At(clock.CalendarMs, seconds, OpenSkylines.Core.Sky.WindField.Now(seconds).Strength));
+        }
     }
 
     /// <summary>
@@ -185,15 +211,39 @@ namespace OpenSkylines.Presentation.Assets
         /// Queues one instance with its moving parts posed: wheels turned by the
         /// distance travelled, door leaves slid open (<see cref="ModelMotion"/>).
         /// </summary>
-        public static bool Draw(uint key, in Matrix4x4 world, in ModelPose pose)
+        public static bool Draw(uint key, in Matrix4x4 world, in ModelPose pose) => Draw(key, world, pose, default);
+
+        /// <summary>
+        /// Queues a posed instance worn to <paramref name="wear"/> (issue #389,
+        /// <see cref="Weathering"/>): grimy, boarded up, its windows dark when
+        /// nobody is inside (<see cref="WeatheredMaterials"/>).
+        /// </summary>
+        public static bool Draw(uint key, in Matrix4x4 world, in ModelPose pose, WearLook wear)
         {
+            // A tree with seasonal looks shows the one for the time of year (#387).
+            key = SeasonalModels.Pick(key, world);
             if (!TryGet(key, out AssetModel model)) return false;
             foreach (AssetModel.Part part in model.Parts)
             {
-                var k = (part.Mesh, part.SubMesh, part.Material);
+                Material material = part.Material;
+                // Snow on roofs (#387): only while it lies, and never weathered.
+                bool snow = SeasonalModels.IsSnow(material);
+                if (snow && !SeasonalModels.SnowShows) continue;
+                if (!snow && !wear.IsNone)
+                {
+                    // Window glow: none in an empty building; any other material weathered.
+                    if (s_NightOnly.Contains(material)) { if (wear.Dark) continue; }
+                    else material = WeatheredMaterials.ForModel(material, wear) ?? material;
+                }
+
+                var k = (part.Mesh, part.SubMesh, material);
                 if (!s_Queue.TryGetValue(k, out List<Matrix4x4> list)) s_Queue[k] = list = new List<Matrix4x4>();
                 Matrix4x4 m = world * part.Local;
-                if (part.Motion != PartMotion.None) m *= Moved(part, pose);
+                // Trees (and other wind parts WindParts does not move) bend from the model's base (WindSway, #386).
+                if (WindSway.Sways(part)) m = WindSway.Bend(world, pose) * m;
+                // Wind parts (flags, vanes, turbines) need the wind's direction in the model, so they get the world matrix (WindParts).
+                else if (part.Driver != AnimationDriver.Unknown) m *= WindParts.TryMove(part, pose, world, out Matrix4x4 windMove) ? windMove : AnimatedParts.Move(part, pose);
+                else if (part.Motion != PartMotion.None) m *= Moved(part, pose);
                 list.Add(m);
             }
 
@@ -201,11 +251,19 @@ namespace OpenSkylines.Presentation.Assets
             for (int i = 0; i < lights.Count; i++)
             {
                 AssetLight l = lights[i];
+                // An abandoned building's lamps are out; aviation beacons stay on.
+                if (wear.Dark && l.Kind != AssetLightKind.Beacon) continue;
                 // glTF is right-handed and the importer turns it into Unity's left-handed space by negating X; so do the light points.
                 Vector3 at = world.MultiplyPoint3x4(new Vector3(-l.X, l.Y, l.Z));
                 (l.Kind == AssetLightKind.Beacon ? s_Beacons : s_Lamps).Add(Matrix4x4.TRS(at, Quaternion.identity,
                     Vector3.one * (l.Kind == AssetLightKind.Beacon ? BeaconHalo : LampHalo)));
             }
+
+            // Chimney smoke and steam from the asset's living effects (#382).
+            if (model.Asset.Definition.Animation != null && model.Asset.Definition.Animation.Living.Count > 0) PlumeView.Queue(model.Asset.Definition, world, pose);
+
+            // Fountains' water from the asset's living effects (#386).
+            if (model.Asset.Definition.Animation != null && model.Asset.Definition.Animation.Living.Count > 0) FountainView.Queue(model.Asset.Definition, world, pose);
 
             AssetModelRenderer.EnsureExists();
             return true;
@@ -487,8 +545,9 @@ namespace OpenSkylines.Presentation.Assets
                     continue;
                 }
 
-                var parameters = glow
-                    ? new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false }
+                // Snow on roofs (SeasonalModels) is an overlay too: it casts no shadow but lies in the shade.
+                var parameters = glow || SeasonalModels.IsSnow(material)
+                    ? new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = !glow }
                     : new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
                 for (int start = 0; start < matrices.Count; start += Batch)
                 {
@@ -554,20 +613,32 @@ namespace OpenSkylines.Presentation.Assets
                     Material[] materials = renderer.sharedMaterials;
                     Matrix4x4 local = units * toModel * filter.transform.localToWorldMatrix;
                     PartMotion motion = MotionOf(filter.transform, holder.transform);
-                    // A wheel turns by its radius in metres; a door leaf slides its own depth, in its node's units.
+                    // A part the asset declares in [animation] parts moves by its driver (AnimatedParts).
+                    bool driven = DeclaredPart(asset.Definition.Animation, filter.transform, holder.transform, out AnimatedPart declared);
+                    // A tree that declares no parts sways whole in the wind (WindSway, #386).
+                    if (!driven && motion == PartMotion.None && LivingMotion.SwaysAsTree(asset.Definition))
+                    {
+                        declared = new AnimatedPart(LivingMotion.TreePart, "wind");
+                        driven = true;
+                    }
+
+                    // A wheel turns by its radius in metres; a door leaf slides its own depth, in its node's units; any other driven part gets its height.
                     float amount = motion == PartMotion.Wheel ? mesh.bounds.extents.y * local.lossyScale.y
                         : motion == PartMotion.DoorPlusY ? mesh.bounds.size.y
-                        : motion != PartMotion.None ? mesh.bounds.size.z : 0f;
-                    if (motion != PartMotion.None) slot.Model.HasMovingParts = true;
+                        : motion != PartMotion.None ? mesh.bounds.size.z
+                        : driven ? mesh.bounds.size.y : 0f;
+                    if (motion != PartMotion.None || driven) slot.Model.HasMovingParts = true;
                     s_WindowSubMeshes.Clear();
                     for (int s = 0; s < mesh.subMeshCount; s++)
                     {
                         Material m = materials.Length == 0 ? null : materials[Mathf.Min(s, materials.Length - 1)];
                         if (m == null) continue;
                         m.enableInstancing = true;
-                        slot.Model.m_Parts.Add(new AssetModel.Part(mesh, s, m, local, motion, amount));
+                        slot.Model.m_Parts.Add(driven
+                            ? new AssetModel.Part(mesh, s, m, local, motion, amount, declared.Node, declared.Driver)
+                            : new AssetModel.Part(mesh, s, m, local, motion, amount));
                         // A building's window glass glows at night: the same submesh again, drawn with the glow of its use.
-                        Material glow = windowUse != WindowUse.None && motion == PartMotion.None && LitWindows.IsWindowMaterial(m.name) ? WindowGlow(windowUse) : null;
+                        Material glow = windowUse != WindowUse.None && motion == PartMotion.None && !driven && LitWindows.IsWindowMaterial(m.name) ? WindowGlow(windowUse) : null;
                         if (glow != null)
                         {
                             slot.Model.m_Parts.Add(new AssetModel.Part(mesh, s, glow, local));
@@ -578,6 +649,7 @@ namespace OpenSkylines.Presentation.Assets
                     SeedWindows(mesh, s_WindowSubMeshes);
                 }
 
+                SeasonalModels.AddSnowParts(slot.Model);
                 UnityEngine.Object.Destroy(holder);
                 slot.Model.Import = import;
                 slot.State = slot.Model.m_Parts.Count > 0 ? State.Ready : State.Failed;
@@ -611,6 +683,19 @@ namespace OpenSkylines.Presentation.Assets
             }
 
             return PartMotion.None;
+        }
+
+        /// <summary>The part of [animation] parts the nearest named node belongs to, from the mesh's own up to the model's root.</summary>
+        static bool DeclaredPart(AssetAnimation animation, Transform node, Transform root, out AnimatedPart part)
+        {
+            part = default;
+            if (animation == null || animation.Parts.Count == 0) return false;
+            for (Transform t = node; t != null && t != root; t = t.parent)
+            {
+                if (animation.TryGetPart(t.name, out part)) return true;
+            }
+
+            return false;
         }
 
         static Transform Root()

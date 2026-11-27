@@ -135,6 +135,15 @@ namespace OpenSkylines.Core.Roads.Bridges
         /// <summary>Price in a game.</summary>
         public double Cost;
 
+        /// <summary>Deck, square metres (every span times the deck's width), for its build time and upkeep (#153).</summary>
+        public double DeckArea;
+
+        /// <summary>Of <see cref="DeckArea"/>, the spans longer than a plain viaduct's (girder, arch, cable-stayed, suspension).</summary>
+        public double LongSpanDeckArea;
+
+        /// <summary>Height of all its piers together, deck to ground (to the bed under water), metres.</summary>
+        public double PierMetres;
+
         public float Length => To - From;
 
         /// <summary>The longest span.</summary>
@@ -239,6 +248,17 @@ namespace OpenSkylines.Core.Roads.Bridges
                 }
 
                 return main;
+            }
+        }
+
+        /// <summary>What building these bridges involves (#153): deck, piers, foundations in water, the longest span.</summary>
+        public BridgeQuantities Quantities
+        {
+            get
+            {
+                var q = new BridgeQuantities();
+                foreach (BridgeStructure s in Structures) q += BridgeQuantities.Of(s);
+                return q;
             }
         }
 

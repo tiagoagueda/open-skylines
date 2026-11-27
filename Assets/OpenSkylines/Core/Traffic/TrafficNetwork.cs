@@ -531,6 +531,55 @@ namespace OpenSkylines.Core.Traffic
             };
         }
 
+        // ------------------------------------------------------------ worn roads
+
+        short[] m_WearLossPermille;
+
+        /// <summary>Speed a road's wear takes from road users on a lane, thousandths (0 on a road in fair condition).</summary>
+        public int WearLossOn(int lane) => m_WearLossPermille == null ? 0 : m_WearLossPermille[lane];
+
+        /// <summary>
+        /// Sets the speed the wear of its road (potholes, ruts) takes from road
+        /// users on a lane, in thousandths (from <c>RoadWear.SpeedLossPermille</c>).
+        /// Turns stay smooth.
+        /// </summary>
+        public void SetWearLoss(int lane, int lossPermille)
+        {
+            lossPermille = Math.Max(0, Math.Min(900, lossPermille));
+            if (m_WearLossPermille == null)
+            {
+                if (lossPermille == 0)
+                {
+                    return;
+                }
+
+                m_WearLossPermille = new short[LaneList.Count];
+            }
+
+            m_WearLossPermille[lane] = (short)lossPermille;
+        }
+
+        /// <summary>
+        /// The share of its free speed a worn road leaves a road user: all of the
+        /// loss for cars and buses, as much again for bikes (capped), none for
+        /// people on foot, trams and trains. 1 on turns and roads in fair condition.
+        /// </summary>
+        public float WearSpeedOf(int traversable, TravelMode mode)
+        {
+            if (m_WearLossPermille == null || traversable >= LaneList.Count || m_WearLossPermille[traversable] == 0)
+            {
+                return 1f;
+            }
+
+            float loss = m_WearLossPermille[traversable] * 0.001f;
+            return mode switch
+            {
+                TravelMode.Car or TravelMode.Bus => 1f - loss,
+                TravelMode.Bike => Math.Max(0.3f, 1f - 1.5f * loss),
+                _ => 1f,
+            };
+        }
+
         /// <summary>Who wades, for a travel mode (lorries count as cars for now).</summary>
         public static Wader WaderOf(TravelMode mode) => mode switch
         {

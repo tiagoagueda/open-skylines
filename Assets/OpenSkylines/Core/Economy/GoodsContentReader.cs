@@ -25,7 +25,8 @@ namespace OpenSkylines.Core.Economy
     ///       inputs = { fuel = 0.01 }, outputs = { grain = 1.5 },   -- units per worker per day
     ///       workers = { min = 1, max = 30, start = 2 } },
     ///     { id = "supermarket", kind = "retail", land_use = "commercial", sells = { "food", "beverages" },
-    ///       sales_per_worker_day = 600, markup = 0.25, ... },
+    ///       sales_per_worker_day = 600, markup = 0.25, ...,
+    ///       hours = { open = 8, close = 21, days = "daily" } },        -- optional; close at or before open: after midnight
     ///   },
     /// }
     /// </code>
@@ -199,6 +200,20 @@ namespace OpenSkylines.Core.Economy
                 i.MinWorkers = (int)workers.Fixed("min", 1, 1, 1, 100_000);
                 i.MaxWorkers = (int)workers.Fixed("max", 1, 500, 1, 100_000);
                 i.StartWorkers = (int)workers.Fixed("start", 1, i.MinWorkers, 1, 100_000);
+            }
+
+            Table hours = t.Child("hours");
+            if (hours != null)
+            {
+                // Hours of the day, decimals for minutes (8.5 is 08:30); a close at or before the open is after midnight.
+                int open = (int)hours.Fixed("open", 60, 0, 0, OpeningHours.MinutesPerDay - 1);
+                int close = (int)hours.Fixed("close", 60, OpeningHours.MinutesPerDay, 0, OpeningHours.MinutesPerDay);
+                string dayText = hours.String("days", "daily");
+                if (!OpeningHours.TryParseDays(dayText, out byte days))
+                    throw new ContentException($"{hours.Where}: 'days' must be like \"daily\", \"weekdays\", \"mon-sat\" or \"fri,sat\", not \"{dayText}\"");
+                if ((close == 0 ? OpeningHours.MinutesPerDay : close) == open)
+                    throw new ContentException($"{hours.Where}: it cannot close when it opens");
+                i.Hours = new OpeningHours(open, close, days);
             }
 
             catalog.Add(i);

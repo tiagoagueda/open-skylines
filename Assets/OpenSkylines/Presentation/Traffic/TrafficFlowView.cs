@@ -230,7 +230,7 @@ namespace OpenSkylines.Presentation.Traffic
             foreach (int id in sim.Active)
             {
                 TrafficAgent agent = sim.Agents[id];
-                if (agent.Finished || !agent.IsVehicle)
+                if (agent.Finished || !agent.Spawned || !agent.IsVehicle)
                 {
                     continue;
                 }
@@ -243,6 +243,27 @@ namespace OpenSkylines.Presentation.Traffic
                 }
 
                 s_Flow.Add(trav, agent.CurrentSpeed, FreeSpeed(sim, agent, trav));
+            }
+
+            // Beyond the municipality traffic is summed, not agents: each lane with a flow shows its share of free speed.
+            OutsideFlows outside = sim.Outside;
+            if (outside.AnyOutside)
+            {
+                foreach (int lane in outside.CountedLanes)
+                {
+                    if (outside.IsOutside(lane) && lane < network.Lanes.Count && IsDrawn(network.Lanes[lane].Kind))
+                    {
+                        s_Flow.Add(lane, outside.ShareOf(lane), 1f);
+                    }
+                }
+
+                foreach (int lane in outside.BackgroundLanes)
+                {
+                    if (outside.IsOutside(lane) && outside.CountedOn(lane) == 0 && lane < network.Lanes.Count && IsDrawn(network.Lanes[lane].Kind))
+                    {
+                        s_Flow.Add(lane, outside.ShareOf(lane), 1f);
+                    }
+                }
             }
 
             return s_Flow.End();

@@ -315,6 +315,7 @@ namespace OpenSkylines.Simulation.Utilities
             using NativeArray<UtilityFacility> facilityData = m_Facilities.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
             using NativeArray<Entity> consumerEntities = m_Consumers.ToEntityArray(Allocator.Temp);
             using NativeArray<UtilityConsumer> consumers = m_Consumers.ToComponentDataArray<UtilityConsumer>(Allocator.Temp);
+            WeatherSample[] felt = FeltWeather(em, weather, consumers);
             using NativeArray<Entity> segmentEntities = m_Segments.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = m_Segments.ToComponentDataArray<RoadSegment>(Allocator.Temp);
 
@@ -492,9 +493,9 @@ namespace OpenSkylines.Simulation.Utilities
                 int fibreNode = flows[UtilityKind.Fibre].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
                 heatedBy[i] = heatNode >= 0 ? HeatSource.District : gasNode >= 0 ? HeatSource.Gas : HeatSource.Electric;
                 heatConsumer[i] = heatNode < 0 ? -1 : flows[UtilityKind.Heating].Graph.AddConsumer(heatNode,
-                    math.max(1, DemandModel.HeatWatts(c.Category, c.Units, weather)), c.Priority, tag: consumerEntities[i].Index);
+                    math.max(1, DemandModel.HeatWatts(c.Category, c.Units, felt[i])), c.Priority, tag: consumerEntities[i].Index);
                 gasConsumer[i] = gasNode < 0 ? -1 : flows[UtilityKind.Gas].Graph.AddConsumer(gasNode,
-                    math.max(1, DemandModel.GasWatts(c.Category, c.Units, weather, heatedBy[i] == HeatSource.Gas)), c.Priority, tag: consumerEntities[i].Index);
+                    math.max(1, DemandModel.GasWatts(c.Category, c.Units, felt[i], heatedBy[i] == HeatSource.Gas)), c.Priority, tag: consumerEntities[i].Index);
                 fibreConsumer[i] = fibreNode < 0 ? -1 : flows[UtilityKind.Fibre].Graph.AddConsumer(fibreNode,
                     math.max(1, DemandModel.FibrePremises(c.Category, c.Units)), c.Priority, tag: consumerEntities[i].Index);
                 // A telephone pair per premises, like fibre.
@@ -514,9 +515,19 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 UtilityConsumer c = consumers[i];
                 int node = power.Attach(c.ServicePoint, ServiceReach, e => e.Rating == ServiceRating && !e.Enclosed);
-                WeatherSample felt = heatedBy[i] == HeatSource.Electric ? weather : DemandModel.WithoutElectricHeating(weather);
+                WeatherSample meter = heatedBy[i] == HeatSource.Electric ? felt[i] : DemandModel.WithoutElectricHeating(felt[i]);
                 powerConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node,
-                    DemandModel.Demand(UtilityKind.Power, c.Category, c.Units, now, felt), c.Priority, tag: consumerEntities[i].Index);
+                    DemandModel.Demand(UtilityKind.Power, c.Category, c.Units, now, meter), c.Priority, tag: consumerEntities[i].Index);
+            }
+
+            // Intakes on rivers, lakes and the sea: the sewage in the water there, from the last step (issue #114).
+            var intakePpm = new Dictionary<Entity, float>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (SurfaceWaterPollution.IsSurfaceIntake(f.Type))
+                {
+                    intakePpm[f.Entity] = WaterPollutionSession.AtIntake(f.Data.Position, f.Type.Size);
+                }
             }
 
             var plantConsumer = new Dictionary<Entity, int>();
@@ -528,9 +539,14 @@ namespace OpenSkylines.Simulation.Utilities
                     continue;
                 }
 
-                // Water plants draw by the water they handle; telecom sites a steady load.
+                // Water plants draw by the water they handle; telecom sites a steady load; dirty water takes more treating.
                 long flow = m_PlantFlow.TryGetValue(f.Entity, out long last) ? last : f.Type.Capacity / 2;
                 long watts = f.Type.WhPerM3 > 0 ? flow * f.Type.WhPerM3 * 3600 / 1_000_000 : f.Type.PowerWatts;
+                if (intakePpm.TryGetValue(f.Entity, out float dirt))
+                {
+                    watts = watts * (1000 + SurfaceWaterPollution.ExtraTreatmentPermille(dirt)) / 1000;
+                }
+
                 plantDraw[f.Entity] = watts;
                 int node = power.Attach(f.Data.Position, f.Type.Size * 0.5f + PlantPowerReach, e => e.Rating <= PlantMaxRating && !e.Enclosed);
                 plantConsumer[f.Entity] = node < 0 ? -1 : power.Graph.AddConsumer(node, math.max(1, watts), priority: 5, tag: f.Entity.Index);
@@ -691,6 +707,8 @@ namespace OpenSkylines.Simulation.Utilities
             GroundwaterField groundwater = GroundwaterSession.Field;
             IGroundwaterGeology geology = GroundwaterSession.Geology;
             var wellState = new Dictionary<Entity, WellState>();
+            int intakesPolluted = 0;
+            float3? intakeAt = null;
             var waterSource = new Dictionary<Entity, int>();
             var reservoirIndex = new Dictionary<Entity, int>();
             var pumpLink = new Dictionary<Entity, int>();
@@ -723,6 +741,18 @@ namespace OpenSkylines.Simulation.Utilities
                             // Wells pump what the groundwater under them gives now.
                             cap = groundwater.WellCapacity(geology, f.Data.Position.x, f.Data.Position.z, f.Type.WellDepthM, f.Type.Boreholes, cap, out WellState ws);
                             wellState[f.Entity] = ws;
+                        }
+
+                        // Sewage in the river, lake or sea it draws from: less water it can make drinkable, none past the limit.
+                        if (intakePpm.TryGetValue(f.Entity, out float dirty))
+                        {
+                            int clean = SurfaceWaterPollution.IntakeOutputPermille(dirty);
+                            cap = cap * clean / 1000;
+                            if (clean < 1000)
+                            {
+                                intakesPolluted++;
+                                intakeAt ??= f.Data.Position;
+                            }
                         }
 
                         if (f.Type.WhPerM3 > 0 && !Powered(f.Entity))
@@ -770,7 +800,7 @@ namespace OpenSkylines.Simulation.Utilities
                 UtilityConsumer c = consumers[i];
                 int node = water.Attach(c.ServicePoint, ServiceReach, e => e.Taps);
                 waterConsumer[i] = node < 0 ? -1 : water.Graph.AddConsumer(node,
-                    DemandModel.Demand(UtilityKind.Water, c.Category, c.Units, now, weather), c.Priority,
+                    DemandModel.Demand(UtilityKind.Water, c.Category, c.Units, now, felt[i]), c.Priority,
                     rules.MinPressureKpa(c.Floors), rules.MaxPressureKpa, consumerEntities[i].Index);
             }
 
@@ -861,9 +891,12 @@ namespace OpenSkylines.Simulation.Utilities
                 noTelevision[i] = Telecom.NoTelevision(telecom[i], year);
             }
 
-            SanitationSession.Field.Step(SanitationNow(drainage, consumers, onMains, streetDepths, facilities, groundwater, powerCut, waterCut, heatCut,
-                    noBroadband, noTelevision),
-                elapsedMs / 1000);
+            // Sewage into rivers, lakes and the sea, carried downstream (issue #114); dirty water spoils the shore.
+            WaterPollutionSession.Step(elapsedMs / 1000, WaterSpills(drainage, facilities));
+            SanitationSources sanitation = SanitationNow(drainage, consumers, onMains, streetDepths, facilities, groundwater, powerCut, waterCut, heatCut,
+                noBroadband, noTelevision);
+            WaterPollutionSession.AddShores(sanitation);
+            SanitationSession.Field.Step(sanitation, elapsedMs / 1000);
             StreetWater.Set(streetDepths, drainage.JunctionDepths);
 
             // What the water did to buildings and streets, charged to who owns them (issue #241).
@@ -1073,6 +1106,35 @@ namespace OpenSkylines.Simulation.Utilities
 
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
             NotifyDrainage(now, drainage, wellsClosed, wellsDry, wellAt);
+            NotifyIntakes(now, intakesPolluted, intakeAt);
+        }
+
+        /// <summary>
+        /// The weather each building feels: <paramref name="weather"/> warmer by
+        /// the heat island where it stands (issue #116), scaled by the sky's
+        /// wind and cloud now, in whole tenths of a degree. More cooling in a
+        /// hot spell, less heating in winter. Just the weather when the sky
+        /// does not run (tests with <see cref="TestWeather"/>, the stand-in climate).
+        /// </summary>
+        WeatherSample[] FeltWeather(EntityManager em, in WeatherSample weather, NativeArray<UtilityConsumer> consumers)
+        {
+            var felt = new WeatherSample[consumers.Length];
+            OpenSkylines.Core.Terrain.Layers.NumberLayer island = null;
+            float factor = 0f;
+            if (!TestWeather.HasValue && m_Weather.TryGetSingleton(out WeatherNow w))
+            {
+                island = OpenSkylines.Simulation.Zoning.HeatIslandSession.Layer(em);
+                factor = OpenSkylines.Core.Terrain.Layers.HeatIsland.WeatherFactor(w.State);
+            }
+
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                int deci = island == null ? 0 : (int)math.round(OpenSkylines.Core.Terrain.Layers.HeatIsland.DegreesAt(island, consumers[i].Position.x, consumers[i].Position.z, factor) * 10f);
+                felt[i] = deci == 0 ? weather
+                    : new WeatherSample(weather.TemperatureDeci + deci, weather.CloudPermille, weather.RainDeciMmPerHour, weather.RunoffDeciMmPerHour);
+            }
+
+            return felt;
         }
 
         /// <summary>

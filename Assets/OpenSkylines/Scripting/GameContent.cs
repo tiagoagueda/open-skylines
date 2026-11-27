@@ -48,6 +48,11 @@ namespace OpenSkylines.Scripting
                 return false;
             }
 
+            // This game's content errors, attributed to their packages for the Content page (#406).
+            ModRuntimeErrors.Clear();
+            List<string> loadedIds = resolution.LoadOrder.Select(p => p.Id).ToList();
+            int firstLoadError = errors.Count;
+
             // Rulesets read the clock only for seeded random numbers while loading.
             SimClock clock = SimClock.Create(SimClockSystem.DefaultWorldSeed, GameCalendar.DefaultStartMs);
             List<Ruleset> rulesets = Ruleset.LoadAll(resolution.LoadOrder, clock, errors);
@@ -60,6 +65,7 @@ namespace OpenSkylines.Scripting
             catch (ScriptException e)
             {
                 errors.Add(e.Message);
+                ModRuntimeErrors.RecordAll("rules", errors.Skip(firstLoadError), loadedIds);
                 rulesets.ForEach(r => r.Dispose());
                 return false;
             }
@@ -96,9 +102,21 @@ namespace OpenSkylines.Scripting
                 new RulesetFiscalRules(chosen, FiscalProfile.For(profiles, chosen.FullId), clock));
             EconomyContent.RegisterStats();
 
+            // Public service types from every package (docs/design/SERVICES.md). A broken file is left out and reported.
+            var serviceErrors = new List<string>();
+            Core.Services.ServiceRegistry.Current = ServiceContent.LoadRegistry(resolution.LoadOrder, clock, serviceErrors);
+            foreach (string e in serviceErrors) Debug.LogWarning("OpenSkylines: " + e);
+
             // General Lua plugins, in load order. A broken plugin is left out and reported, not the game.
             Plugins.Load(resolution.LoadOrder, clock);
             foreach (string e in Plugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
+
+            ModRuntimeErrors.RecordAll("rules", errors.Skip(firstLoadError), loadedIds); // rulesets, goods, fiscal profiles
+            ModRuntimeErrors.RecordAll("assets", AssetErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("road presets", presetErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("achievements", achievementErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("services", serviceErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("plugins", Plugins.Errors, loadedIds);
 
             // Assets an achievement unlocks stay out of the pickers, growth and purchases until the
             // game has it (docs/ACHIEVEMENTS.md "Unlocks"). Last, after anything that resets the date

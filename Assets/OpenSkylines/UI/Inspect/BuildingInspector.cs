@@ -173,6 +173,27 @@ namespace OpenSkylines.UI
                 view.Row(IconKind.Construction, Translations.T("Being built: {0}, {1}", Translations.T(BuildingFacts.Phase(look.Phase)), DisplayUnits.Permille((int)(progress * 1000f))),
                     Translations.T("Finished on {0}", GameDates.Day(site.EndMs)), FactTone.Warning);
             }
+            else if (em.HasComponent<BuildingCondition>(e))
+            {
+                // Its state of repair (issue #269).
+                BuildingCondition condition = em.GetComponentData<BuildingCondition>(e);
+                string detail = condition.RenovatedYear > 0 ? Translations.T("Last renovated in {0}", condition.RenovatedYear) : null;
+                switch (condition.Level)
+                {
+                    case ConditionLevel.Abandoned:
+                        view.Row(IconKind.Vacant, Translations.T("Abandoned: nobody lives or works in it"), detail, FactTone.Bad);
+                        break;
+                    case ConditionLevel.Derelict:
+                        view.Row(IconKind.Warning, Translations.T("Derelict: condition {0} of 100", condition.Percent), detail, FactTone.Bad);
+                        break;
+                    case ConditionLevel.Worn:
+                        view.Row(IconKind.Building, Translations.T("Worn: condition {0} of 100", condition.Percent), detail, FactTone.Warning);
+                        break;
+                    default:
+                        view.Row(IconKind.Building, Translations.T("Condition {0} of 100", condition.Percent), detail);
+                        break;
+                }
+            }
         }
 
         static void Floors(in Building b, InspectView view)
@@ -205,6 +226,14 @@ namespace OpenSkylines.UI
             if (b.Homes > 0)
             {
                 view.Section(IconKind.Home, Translations.N(b.Homes, "{0} home", "{0} homes"));
+                if (em.HasComponent<Core.Saving.PersistentId>(e)
+                    && Simulation.People.SocialHousingOps.Contains(em, HomeIds.ForBuilding(em.GetComponentData<Core.Saving.PersistentId>(e).Value)))
+                {
+                    // Issue #267: municipal homes, let by income.
+                    view.Row(IconKind.Home, Translations.T("Social housing"),
+                        Translations.T("Municipal homes, let to households under the income ceiling at a rent from their income"));
+                }
+
                 HouseholdInspector.Residents(em, e, b, view);
             }
 

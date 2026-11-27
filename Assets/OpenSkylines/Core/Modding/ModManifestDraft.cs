@@ -22,6 +22,8 @@ namespace OpenSkylines.Core.Modding
         public string Author = string.Empty;
         public string Description = string.Empty;
         public string Api = string.Empty;
+        /// <summary>The listing picture, a path inside the package; empty for none. See <see cref="ModThumbnail"/>.</summary>
+        public string Thumbnail = string.Empty;
         public ModKind Kind = ModKind.Assets;
         public List<string> Rulesets = new List<string>();
         public List<string> Governance = new List<string>();
@@ -47,6 +49,7 @@ namespace OpenSkylines.Core.Modding
             Author = m.Author,
             Description = m.Description,
             Api = m.Api,
+            Thumbnail = m.Thumbnail,
             Kind = m.Kind,
             Rulesets = m.Rulesets.ToList(),
             Governance = m.Governance.ToList(),
@@ -77,6 +80,7 @@ namespace OpenSkylines.Core.Modding
             if (!string.IsNullOrWhiteSpace(Author)) w.Set("author", Author.Trim());
             if (!string.IsNullOrWhiteSpace(Description)) w.Set("description", Description.Trim());
             if (!string.IsNullOrWhiteSpace(Api)) w.Set("api", Api.Trim());
+            if (!string.IsNullOrWhiteSpace(Thumbnail)) w.Set(ModThumbnail.ManifestKey, Thumbnail.Trim());
             w.Set("kind", KindNames());
             if (Categories.Count > 0) w.Set(ModCategories.ManifestKey, Categories.Distinct().Select(ModCategories.Key));
             if (Rulesets.Count > 0) w.Set("rulesets", Rulesets);

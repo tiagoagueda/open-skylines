@@ -200,6 +200,9 @@ namespace OpenSkylines.Core.People
 
         public int Age;
         public Sex Sex;
+
+        /// <summary>Deaths: where the household lives (its home's position), for the hearse (issue #291).</summary>
+        public float3 Home;
     }
 
     /// <summary>The daily step of one household, shared by the Burst job and the tests.</summary>
@@ -235,7 +238,7 @@ namespace OpenSkylines.Core.People
 
                 if (random.NextUInt() < Demography.DeathThreshold(p, age, settings.MortalityPercent))
                 {
-                    events.Enqueue(new LifeEvent { Kind = LifeEventKind.Death, HouseholdId = household.Id, PersonId = p.Id, JobId = p.JobId, Age = age, Sex = p.Sex });
+                    events.Enqueue(new LifeEvent { Kind = LifeEventKind.Death, HouseholdId = household.Id, PersonId = p.Id, JobId = p.JobId, Age = age, Sex = p.Sex, Home = household.HomePosition });
                     members.RemoveAt(i);
                     continue;
                 }
@@ -298,17 +301,30 @@ namespace OpenSkylines.Core.People
                 p.Activity = Activity.Pupil;
             }
 
-            if (age == Demography.BasicSchoolEndAge && p.Activity == Activity.Pupil && p.Education == Education.None)
+            // How good their schools were moves the chances of finishing (issue #292);
+            // at the stand-in's quality (no school in the city) they are 97 % and 85 %.
+            if (age == Demography.BasicSchoolEndAge && p.Activity == Activity.Pupil)
             {
-                p.Education = random.NextInt(0, 100) < 97 ? Education.Basic : Education.None;
+                if (p.Education == Education.None)
+                {
+                    int quality = OpenSkylines.Core.Services.Schooling.QualityOf(p.SchoolMonths, p.SchoolQuality);
+                    p.Education = random.NextInt(0, 100) < OpenSkylines.Core.Services.Schooling.BasicChancePercent(quality) ? Education.Basic : Education.None;
+                }
+
+                p.SchoolMonths = 0;
+                p.SchoolQuality = 0;
             }
 
             if (age == Demography.AdultAge && p.Activity == Activity.Pupil)
             {
-                if (random.NextInt(0, 100) < 85)
+                int quality = OpenSkylines.Core.Services.Schooling.QualityOf(p.SchoolMonths, p.SchoolQuality);
+                if (random.NextInt(0, 100) < OpenSkylines.Core.Services.Schooling.SecondaryChancePercent(quality))
                 {
                     p.Education = Education.Secondary;
                 }
+
+                p.SchoolMonths = 0;
+                p.SchoolQuality = 0;
 
                 // About half of secondary graduates go to university.
                 p.Activity = p.Education == Education.Secondary && random.NextInt(0, 100) < 50 ? Activity.Student : Activity.JobSeeking;
@@ -319,11 +335,15 @@ namespace OpenSkylines.Core.People
 
             if (age == Demography.DegreeAge && p.Activity == Activity.Student)
             {
-                if (random.NextInt(0, 100) < 80)
+                // How good their university was moves the chance of a degree (issue #293); 80 % elsewhere.
+                int studyQuality = OpenSkylines.Core.Services.Schooling.QualityOf(p.SchoolMonths, p.SchoolQuality);
+                if (random.NextInt(0, 100) < OpenSkylines.Core.Services.HigherEducation.DegreeChancePercent(studyQuality))
                 {
                     p.Education = Education.Tertiary;
                 }
 
+                p.SchoolMonths = 0;
+                p.SchoolQuality = 0;
                 p.Activity = Activity.JobSeeking;
                 p.School = PlaceRef.None;
                 p.Skill = Demography.SkillFor(p.Education, p.DaysWorked);

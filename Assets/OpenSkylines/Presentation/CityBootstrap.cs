@@ -45,6 +45,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<WaterLineRenderer>(city);
             AddIfMissing<RoadMeshPresenter>(city);
             AddIfMissing<OverheadWirePresenter>(city);
+            AddIfMissing<NoiseWallPresenter>(city);
             AddIfMissing<LevelCrossingPresenter>(city);
             AddIfMissing<TrafficPresenter>(city);
             AddIfMissing<TrafficFlowView>(city);
@@ -64,7 +65,9 @@ namespace OpenSkylines.Presentation
             AddIfMissing<ZoningTool>(city);
             AddIfMissing<Buildings.BuildingPresenter>(city);
             AddIfMissing<Assets.PlacedAssetPresenter>(city);
+            AddIfMissing<Assets.ServiceBuildingPresenter>(city);
             AddIfMissing<PropTool>(city);
+            AddIfMissing<ServiceTool>(city);
             AddIfMissing<ParallelTool>(city);
             AddIfMissing<DevCommandLine>(city);
             AddIfMissing<GameSpeedControls>(city);
@@ -73,6 +76,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<WeatherParticles>(city);
             AddIfMissing<SkyLayersPresenter>(city);
             AddIfMissing<CameraBookmarks>(city);
+            AddIfMissing<CinematicCamera>(city);
             AddIfMissing<ScreenshotKey>(city);
         }
 

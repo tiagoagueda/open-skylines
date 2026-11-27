@@ -251,10 +251,16 @@ namespace OpenSkylines.Core.Roads.Bridges
 
                 structure.Spans.Add(new BridgeSpan(a, b, type, above));
                 structure.Cost += rules.SpanCost(type, length, width, MeanHeight(stations, a, b));
+                structure.DeckArea += length * (double)width;
+                if (type != BridgeType.Viaduct)
+                {
+                    structure.LongSpanDeckArea += length * (double)width;
+                }
             }
 
             foreach (float pier in structure.Piers)
             {
+                structure.PierMetres += Math.Max(0f, DeckAt(stations, pier) - GroundAt(stations, pier));
                 if (WetAt(stations, pier))
                 {
                     structure.PiersInWater++;

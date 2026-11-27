@@ -93,6 +93,14 @@ namespace OpenSkylines.UI
 
         static ulong? s_SavedTick;
         static int s_SavedCommands;
+        static bool s_UnsavedOnReopen;
+
+        /// <summary>
+        /// Makes the next <see cref="MarkSaved"/> (the one a city's opening
+        /// makes) leave the city unsaved: for a city reopened from memory that
+        /// had changes not yet saved to a file.
+        /// </summary>
+        public static void StayUnsavedOnReopen() => s_UnsavedOnReopen = true;
 
         /// <summary>
         /// Remembers the running city as it is now as saved: after every save
@@ -101,6 +109,14 @@ namespace OpenSkylines.UI
         /// </summary>
         public static void MarkSaved()
         {
+            if (s_UnsavedOnReopen)
+            {
+                // A city put back from memory (the before and after comparison) is as unsaved as it was before.
+                s_UnsavedOnReopen = false;
+                s_SavedTick = null;
+                return;
+            }
+
             s_SavedTick = CurrentTick();
             s_SavedCommands = CommandQueue.History.Count;
         }

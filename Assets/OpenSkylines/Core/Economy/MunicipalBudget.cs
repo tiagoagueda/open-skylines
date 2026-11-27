@@ -505,7 +505,7 @@ namespace OpenSkylines.Core.Economy
     /// which a grant's <c>requires</c> names: the broad one for what kind of
     /// building it is ("roads", "transport", "utilities") and, where it fits,
     /// what it is for ("transit", "water"). Things the game cannot build yet
-    /// (schools, social housing) have no tag until it can.
+    /// (schools) have no tag until it can.
     /// </summary>
     public static class ProjectTags
     {
@@ -514,6 +514,12 @@ namespace OpenSkylines.Core.Economy
         public const string Utilities = "utilities";
         public const string Transit = "transit";
         public const string Water = "water";
+
+        /// <summary>A building taken into the municipality's social housing stock (issue #267).</summary>
+        public const string SocialHousing = "social_housing";
+
+        /// <summary>Buying and refitting a building for social housing.</summary>
+        public static string[] ForSocialHousing() => new[] { SocialHousing };
 
         /// <summary>A road, or tram or railway track (<paramref name="track"/>), which is also transit.</summary>
         public static string[] ForRoad(bool track) => track ? new[] { Roads, Transit } : new[] { Roads };

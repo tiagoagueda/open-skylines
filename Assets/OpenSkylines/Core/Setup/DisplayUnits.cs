@@ -88,6 +88,12 @@ namespace OpenSkylines.Core.Setup
                 ? Unit("{0} °F", celsius * 9 / 5 + 32, "#,0")
                 : Unit("{0} °C", celsius, "#,0");
 
+        /// <summary>A difference of temperature, signed, to a tenth: "+2.5 °C" or "+4.5 °F".</summary>
+        public static string TemperatureRise(double celsiusDegrees, UnitSystem? system = null) =>
+            (system ?? System) == UnitSystem.Imperial
+                ? Unit("{0} °F", celsiusDegrees * 9 / 5, "+#,0.#;-#,0.#;0")
+                : Unit("{0} °C", celsiusDegrees, "+#,0.#;-#,0.#;0");
+
         /// <summary>Money, with the language's thousands separators and no currency symbol (currency comes with the ruleset).</summary>
         public static string Money(double amount) => amount.ToString("#,0", Translations.Culture);
 

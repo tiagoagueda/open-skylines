@@ -24,6 +24,8 @@ namespace OpenSkylines.Core.Roads
         Chargers,
         /// <summary>A railway: formation, ballast, sleepers, rails and its electrification, at the rail rules' price per track metre.</summary>
         Railway,
+        /// <summary>Noise walls along the edges (issue #111): footings, posts and absorbent panels.</summary>
+        NoiseWalls,
     }
 
     /// <summary>
@@ -54,6 +56,9 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Metres of trolleybus wire pairs (one pair per direction).</summary>
         public double TrolleybusWire;
+
+        /// <summary>Square metres of noise wall (length along each walled edge times its height).</summary>
+        public double NoiseWallArea;
 
         /// <summary>Charge points at the kerb, and their kind.</summary>
         public int ChargePoints;
@@ -101,6 +106,7 @@ namespace OpenSkylines.Core.Roads
             RoadCostItem.Wires => Translations.Mark("Overhead wires"),
             RoadCostItem.Chargers => Translations.Mark("Charge points"),
             RoadCostItem.Railway => Translations.Mark("Railway"),
+            RoadCostItem.NoiseWalls => Translations.Mark("Noise walls"),
             _ => Translations.Mark("Paving"),
         };
 
@@ -113,6 +119,7 @@ namespace OpenSkylines.Core.Roads
             RoadCostItem.Wires => "cable-car",
             RoadCostItem.Chargers => "battery-charging",
             RoadCostItem.Railway => "train-front",
+            RoadCostItem.NoiseWalls => "brick-wall",
             _ => "construction",
         };
     }
@@ -176,6 +183,13 @@ namespace OpenSkylines.Core.Roads
         /// <summary>A pair of trolleybus wires with poles and feeders, per metre and direction.</summary>
         public long TrolleybusWirePerMetreCents = 40_000;
 
+        /// <summary>
+        /// A noise wall per square metre of its face: piled footings, steel
+        /// posts and absorbent aluminium or timber panels (about €300 to €500
+        /// a square metre in Western Europe in the 2020s).
+        /// </summary>
+        public long NoiseWallPerSquareMetreCents = 35_000;
+
         /// <summary>One charge point, installed and connected, per kind.</summary>
         public readonly long[] ChargerCents = new long[4];
 
@@ -185,6 +199,7 @@ namespace OpenSkylines.Core.Roads
         public int TrackUpkeepBp = 300;
         public int WiresUpkeepBp = 300;
         public int ChargersUpkeepBp = 800;
+        public int NoiseWallsUpkeepBp = 100;
 
         /// <summary>
         /// What the municipality pays for bulk supply bought through outside
@@ -266,6 +281,7 @@ namespace OpenSkylines.Core.Roads
             e.Add(RoadCostItem.TramTrack, Cents(q.TramTrack * TramTrackPerMetreCents));
             e.Add(RoadCostItem.Wires, Cents(q.TramWire * TramWirePerMetreCents + q.TrolleybusWire * TrolleybusWirePerMetreCents));
             e.Add(RoadCostItem.Chargers, q.ChargePoints * ChargerCents[(int)q.Charger % ChargerCents.Length]);
+            e.Add(RoadCostItem.NoiseWalls, Cents(q.NoiseWallArea * NoiseWallPerSquareMetreCents));
             return e;
         }
 
@@ -293,6 +309,7 @@ namespace OpenSkylines.Core.Roads
             e.Add(RoadCostItem.TramTrack, build[RoadCostItem.TramTrack] * TrackUpkeepBp / BasisPoints);
             e.Add(RoadCostItem.Wires, build[RoadCostItem.Wires] * WiresUpkeepBp / BasisPoints);
             e.Add(RoadCostItem.Chargers, build[RoadCostItem.Chargers] * ChargersUpkeepBp / BasisPoints);
+            e.Add(RoadCostItem.NoiseWalls, build[RoadCostItem.NoiseWalls] * NoiseWallsUpkeepBp / BasisPoints);
             return e;
         }
 

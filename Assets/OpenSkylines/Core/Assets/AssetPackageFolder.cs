@@ -165,6 +165,8 @@ namespace OpenSkylines.Core.Assets
                 {
                     manifestProblems.Add(new CheckResult(CheckSeverity.Error, "manifest", Translations.T("An asset package must have the kind \"assets\".")));
                 }
+
+                manifestProblems.AddRange(CheckThumbnail(folder, manifest.Thumbnail));
             }
             catch (ModException e)
             {
@@ -187,6 +189,51 @@ namespace OpenSkylines.Core.Assets
             }
 
             return results;
+        }
+
+        /// <summary>
+        /// The listing picture named in the manifest (#404): none is fine
+        /// (players see a placeholder, and the asset editor renders one when
+        /// it packs); one that is named must exist and follow
+        /// <see cref="ModThumbnail.Problems"/>.
+        /// </summary>
+        public static List<CheckResult> CheckThumbnail(string folder, string thumbnail)
+        {
+            var results = new List<CheckResult>();
+            if (string.IsNullOrWhiteSpace(thumbnail))
+            {
+                results.Add(new CheckResult(CheckSeverity.Info, "thumbnail", Translations.T("The package has no thumbnail; the game shows a placeholder.")));
+                return results;
+            }
+
+            string path = Path.Combine(folder, ModPaths.Normalise(thumbnail).Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(path))
+            {
+                results.Add(new CheckResult(CheckSeverity.Error, "thumbnail", Translations.T("The thumbnail {0} is missing.", thumbnail)));
+                return results;
+            }
+
+            results.AddRange(ModThumbnail.Problems(File.ReadAllBytes(path)).Select(p => new CheckResult(CheckSeverity.Error, "thumbnail", p)));
+            return results;
+        }
+
+        /// <summary>
+        /// Writes a rendered thumbnail as <see cref="ModThumbnail.GeneratedFileName"/>
+        /// and names it in <paramref name="manifest"/>, when the manifest names
+        /// no picture of its own (<see cref="ModThumbnail.ShouldGenerate"/>).
+        /// The caller saves the manifest. Returns whether it wrote one.
+        /// </summary>
+        public static bool WriteGeneratedThumbnail(string folder, ModManifestDraft manifest, byte[] png)
+        {
+            if (png == null || !ModThumbnail.ShouldGenerate(manifest.Thumbnail))
+            {
+                return false;
+            }
+
+            Directory.CreateDirectory(folder);
+            File.WriteAllBytes(Path.Combine(folder, ModThumbnail.GeneratedFileName), png);
+            manifest.Thumbnail = ModThumbnail.GeneratedFileName;
+            return true;
         }
 
         /// <summary>

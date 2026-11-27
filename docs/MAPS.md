@@ -552,6 +552,64 @@ change made in a scenario or a game is kept apart as sparse override tiles
 be restored. Subsurface geology is another such layer (`geology`, 64 m
 cells, see [GEOLOGY.md](GEOLOGY.md)).
 
+### Cell sizes and sparse layers
+
+A layer's grid is a `LayerGrid` (`Core/Terrain/Layers/LayerGrid.cs`), shared
+by every kind of layer so they agree on cells and tiles: the map, a **cell
+factor** and the tile pyramid (256x256 tiles, level L sampling every 2^L
+level-0 cells, as for the terrain). The cell factor is a signed power of two
+(issue #107): 1, 2, 4... make cells that many times the terrain's (geology 8,
+the land-use plan 2, zoning 1 on an 8 m map), and -2, -4, -8... make them
+that many times *finer*, down to 1 m (`LayerGrid.MinCellSize`): a 2 m layer
+on an 8 m map is -4, and `LayerGrid.FactorFor(terrainCell, metres)` picks it.
+-1, 0 and other numbers are refused. Cells, tiles, cell centres and the cell
+at a point (`CellsX`, `TilesX`, `CellPosition`, `CellAt`) come from the grid;
+`CategoryLayer` passes them through unchanged.
+
+A fine layer has many cells (a 24 km map at 1 m is 24,000 by 16,000), so it
+is meant to be **sparse**: held only where it holds something. A layer is
+sparse when its source says where it has content (`ISparseCategorySource`:
+a `Background` value and, per level, the tiles that may differ from it;
+`UniformCategorySource` has none, a map folder's tiles are the files it
+has). Then:
+
+- reading a cell outside those tiles and outside the changes gives the
+  background without filling a tile (`CategoryLayer.Original`);
+- `CategoryLayer.TilesWithContent(level)` lists the tiles that may hold
+  anything else: the source's, plus those that read the change tiles (a
+  coarse level's cell reads the level-0 cell at its corner, so a change
+  reaches one tile per level, and the last tile of a row also reaches the
+  extra edge cells); a dense layer lists every tile;
+- changes are the same sparse override tiles as for any layer, so a fine
+  layer painted in one street costs one 64 KB tile, and the save
+  (`MapStorage.WriteLayerChanges` in `core.map`, format unchanged) carries
+  only those tiles;
+- the map file (`MapStorage.WriteCategoryLayer`, and through it the
+  scenario editor's export, `WriteEdited`) writes only the tiles with
+  content that are not all background, at every level, and the layer's
+  `layer.json` has its signed `CellFactor` and its `Background`. A missing
+  tile file reads as that background (0 in maps written before; they read
+  as before, and their layers count as sparse with background 0, so
+  exporting them writes only the tiles that hold something).
+
+Drawing (the overlay in `TerrainRenderer.BuildOverlay`) picks the layer
+level from the layer's own cell size, so a fine layer shows at its level 0
+up close and as point samples further away. Layers without a sparse source
+(a generated one, such as geology) stay dense: every tile is filled on demand
+and written whole, which is fine for coarse layers but not for a fine one over
+a whole map. Number layers (issue #108, `NumberLayer`) count their cell
+size the same way, as a cell shift (`LayerGrid.CellShift`, log2 of the layer
+cell over the terrain's; `LayerGrid.FactorOfShift` converts) with the same
+1 m floor, and are likewise held only where they differ from a baseline.
+
+**Number layers** (issue #108) hold a float per cell, blended between cells,
+for fields such as noise, pollution, land value and heat
+(`NumberLayer`, `TerrainMap.NumberLayers.GetOrCreate`): sparse 64x64 tiles
+on the same cells, deterministic accumulate, spread and decay, saved in
+`core.number-layers` or rebuilt by their owner, and shown on the terrain
+through a colour ramp with a legend (`TerrainRenderer.ShowNumbers`,
+`NumberLegend`). The whole API: [design/LAYERS.md](design/LAYERS.md).
+
 The first is the land-use plan (`LandUse`, 16 m cells): unplanned,
 residential, commercial, light and heavy industry, agricultural, natural,
 protected reserve, park, transport. On real maps it is seeded from
@@ -616,11 +674,71 @@ neighbours. Code: `Core/Territory` (`TerritorySet`, `Municipality`,
   municipality lightly and each neighbour in its own colour; the
   `territory` console command names the governed municipality, its
   neighbours and the one under the camera.
+- **Neighbours simulated**: each neighbour is simulated coarsely, as summed
+  residents, jobs, unemployment, quality of life and attractiveness, seeded
+  from the shipped census figures where its name matches (issue #334; see
+  "The neighbouring municipalities" in [PEOPLE.md](PEOPLE.md)).
 
 Not built yet: a brush tool for the boundary in the scenario editor (the
-console command stands in), neighbours simulated as municipalities,
+console command stands in), neighbours simulated in full (with buildings
+and households),
 statistics for the governed municipality alone, boundary changes through
 politics, and sub-municipal territories (parishes) for governance.
+
+## Protected areas
+
+Heritage, nature and the flood plain as legal boundaries (issue #118). Code:
+`Core/Terrain/Layers/ProtectedKinds.cs` (`ProtectedKind`,
+`ProtectedAreaRules`; Unity-free, tested in .NET by
+`ProtectedAreaRulesTests`), `Core/Terrain/Layers/ProtectedAreas.cs` and
+`TerrainMap.ProtectedCells` (Unity tests: `ProtectedAreaLayerTests`).
+
+- **The layer** (`protected`, 16 m cells like the land-use plan, sparse:
+  only tiles with a protected cell are kept) holds `ProtectedKind` bits, so
+  a place can be several kinds at once: 1 heritage (a listed building,
+  monument or historic district), 2 nature (reserve, national or natural
+  park), 4 flood plain. 0 is not protected; maps made before it have none.
+- **Rules** (`ProtectedAreaRules`; the strictest kind gives the reason):
+
+  | Kind | Zoning | Public service buildings | Utility facilities, car parks, depots | Stops |
+  | --- | --- | --- | --- | --- |
+  | Nature | refused | refused | refused | allowed |
+  | Heritage | refused (no redevelopment) | allowed | refused | allowed |
+  | Flood plain | no residential or mixed zones; others allowed | refused | allowed | allowed |
+
+  Zoning is checked everywhere, the scenario editor included
+  (`ZoningMap.Allowed`; `ZoningMap.Refusal` and `PaintZoneCommand.Reason`
+  say why when nothing was zoned). Placing a building is checked outside
+  the scenario editor (`PlaceServiceBuildingCommand`,
+  `PlaceUtilityFacilityCommand`, `PlaceTransportFacilityCommand` refuse
+  with a translatable `Reason`). Zoned buildings follow zoning; buildings
+  already standing stay. Roads, rail and utility lines may cross protected
+  land.
+- **Real places** take it from the same OpenStreetMap land-use download
+  (`LandUseFeatures.LoadProtectedAreas`; the query also asks for `heritage=*`,
+  `flood_prone=yes` and `hazard=flood` areas): `boundary=protected_area`
+  (`protect_class` 21-29, cultural assets, is heritage; the rest nature),
+  `boundary=national_park` and `leisure=nature_reserve` are nature; areas
+  tagged `heritage` are heritage; `flood_prone=yes` and `hazard=*flood*`
+  are flood plain. Overlapping areas keep every kind. The import writes
+  `layers/protected/` only where something is protected. The land-use
+  plan's "Protected reserve" class is still seeded from the same protected
+  areas.
+- **Painting it**: the scenario editor adds or takes off a kind within a
+  radius (`PaintProtectedAreaCommand`, console `protected add|remove`);
+  protecting zoned land clears the zoning it now refuses. In a game it is
+  fixed. The changes are layer overrides, saved in `core.map` with the
+  other layer changes, and baked into the map when the editor saves it.
+- **Seeing it**: the Protected areas overlay (`protected`) tints nature
+  green, heritage ochre and flood plain blue (the strictest kind where
+  several overlap); the `protected` console command names the kinds under
+  the camera (or at a map point) and what they refuse.
+
+Not built yet: a brush tool and legend for it in the scenario editor (the
+console command stands in), flood plains worked out from the terrain and
+rivers (return periods), building in a protected area by exception
+(politics, permits), heritage rules on demolishing or altering listed
+buildings, and protection of single OSM nodes (only areas are read).
 
 ## On disk
 
@@ -629,7 +747,8 @@ A map is a folder: `map.json` (definition and source), plus for tile maps
 heights, and for imported water `water/L{level}/{x}_{z}.bin` (only tiles with
 water; raw 0 means dry) and `water/lines.bin`, and `layers/{name}/` with a `layer.json` and deflated byte
 tiles per level for each category layer (the land-use plan is
-`layers/landuse`). A real place also has `buildings.bin`, its OpenStreetMap
+`layers/landuse`; `layer.json` holds the signed cell factor and the
+background a missing tile reads as, see "Cell sizes and sparse layers"). A real place also has `buildings.bin`, its OpenStreetMap
 buildings (see "Buildings" above), `plots.bin`, its land parcels (see "Plots" above), optionally `census.csv` (see "Census"
 above), and `territory.json` with its
 municipalities (the territory layer is `layers/territory`; see "Municipality

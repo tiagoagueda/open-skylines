@@ -4,13 +4,7 @@ using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Traffic
 {
-    /// <summary>What a signal shows at a given tick.</summary>
-    public enum SignalPhase : byte
-    {
-        Green,
-        Amber,
-        AllRed,
-    }
+    // SignalPhase is in SignalPreemption.cs (Unity-free, linked into the .NET tests).
 
     /// <summary>One stage of a signal cycle: the movements that may go, and for how long.</summary>
     public sealed class SignalStage

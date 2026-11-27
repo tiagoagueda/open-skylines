@@ -458,5 +458,80 @@ namespace OpenSkylines.Tests
                 Assert.That(h.NoticeMonths, Is.EqualTo(HomeMoving.EvictionNoticeMonths));
             }
         }
+
+        // ---- Homelessness as a lasting state (issue #268) ----
+
+        [Test]
+        public void HomelessHouseholdsStayInSheltersAndAreSaved()
+        {
+            SaveSection[] sections = { new BuildingSaveSection(), new HouseholdSaveSection() };
+            World w = NewWorld();
+            EntityManager em = w.EntityManager;
+            new AddStubHomesAndJobsCommand(0, 100, 1000).Apply(em, 0);
+            Assert.That(CityMarkets.Shelters.Beds, Is.EqualTo(1000));
+            Block(em, new float2(0f, 0f), 4, 4 * 85f);
+            ZonedHousingMarket market = HousingMarketSystem.Install(em);
+            market.Refresh(force: true);
+            Assert.That(Settle(em, 3), Is.GreaterThan(0));
+            Assert.That(BuildingPlacement.Demolish(em, new float2(0f, 0f)), Is.True);
+            market.Refresh();
+            int evicted = Households(em).Count;
+
+            // Past the notice: before #268 a quarter of them left every month; in shelters few do.
+            SimClock clock = Clock(em);
+            long start = clock.CalendarMs;
+            for (int m = 1; m <= HomeMoving.EvictionNoticeMonths + 3; m++)
+            {
+                HouseholdMonthSystem.RunMonth(em, SimClock.Create(clock.WorldSeed, start + m * 31L * GameCalendar.MsPerDay));
+            }
+
+            List<Household> still = Households(em);
+            Assert.That(still.Count, Is.GreaterThan(0));
+            foreach (Household h in still)
+            {
+                Assert.That(h.IsHomeless, Is.True, "no home in the city");
+                Assert.That(h.Sheltered, Is.True, "beds for everyone");
+                Assert.That(h.HomelessMonths, Is.EqualTo(HomeMoving.EvictionNoticeMonths + 3));
+                Assert.That(h.Satisfaction, Is.EqualTo(Homelessness.ShelteredSatisfaction));
+            }
+
+            Assert.That(still.Count, Is.GreaterThanOrEqualTo(evicted / 2));
+
+            var warnings = new List<string>();
+            List<SaveChunk> saved = WorldSaver.Capture(em, sections, warnings);
+            CityMarkets.Reset();
+            World b = NewWorld();
+            WorldSaver.Restore(b.EntityManager, saved, sections, warnings);
+            Assert.That(CityMarkets.Shelters.Beds, Is.EqualTo(1000), "the stand-in shelters are saved");
+            foreach (Household h in Households(b.EntityManager))
+            {
+                Assert.That(h.Sheltered, Is.True);
+                Assert.That(h.HomelessMonths, Is.EqualTo(HomeMoving.EvictionNoticeMonths + 3));
+            }
+        }
+
+        [Test]
+        public void WithoutShelterBedsHomelessHouseholdsSleepRough()
+        {
+            World w = NewWorld();
+            EntityManager em = w.EntityManager;
+            new AddStubHomesAndJobsCommand(0, 100).Apply(em, 0);
+            Block(em, new float2(0f, 0f), 4, 4 * 85f);
+            ZonedHousingMarket market = HousingMarketSystem.Install(em);
+            market.Refresh(force: true);
+            Assert.That(Settle(em, 3), Is.GreaterThan(0));
+            Assert.That(BuildingPlacement.Demolish(em, new float2(0f, 0f)), Is.True);
+            market.Refresh();
+
+            SimClock clock = Clock(em);
+            HouseholdMonthSystem.RunMonth(em, SimClock.Create(clock.WorldSeed, clock.CalendarMs + 31L * GameCalendar.MsPerDay));
+            foreach (Household h in Households(em))
+            {
+                Assert.That(h.Sheltered, Is.False);
+                Assert.That(h.HomelessState, Is.EqualTo(Homelessness.State.RoughSleeping));
+                Assert.That(h.HomelessMonths, Is.EqualTo(1));
+                Assert.That(h.Satisfaction, Is.EqualTo(Homelessness.RoughSleepingSatisfaction));
+            }
+        }
     }
 }

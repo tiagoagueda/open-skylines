@@ -65,7 +65,7 @@ namespace OpenSkylines.Simulation.People
     /// Main thread only. Household and person lookups use indexes rebuilt
     /// whenever an id is not where the index says.
     /// </summary>
-    public sealed class HouseholdDirectory : IHouseholdDirectory
+    public sealed class HouseholdDirectory : IHouseholdDirectory, IWorkShifts
     {
         readonly World m_World;
         readonly Dictionary<uint, Entity> m_Households = new Dictionary<uint, Entity>();
@@ -203,11 +203,25 @@ namespace OpenSkylines.Simulation.People
                 p.JobId = firmId;
                 p.MonthlyWageCents = (int)math.min(monthlyWageCents, int.MaxValue);
                 p.Work = new PlaceRef(PlaceKind.Work, firmId, new float3(workplace.X, 0f, workplace.Z));
-                // Shifts start between 7:30 and 9:30, spread by person.
+                // Shifts start between 7:30 and 9:30, spread by person, until the economy
+                // sets them from the firm's opening hours (SetShiftStart, issue #272).
                 p.ShiftStartMinute = (short)(7 * 60 + 30 + (int)(p.Id % 9) * 15);
                 p.MonthsSeeking = 0;
             }
 
+            members[index] = p;
+        }
+
+        public void SetShiftStart(long personId, int minuteOfDay)
+        {
+            if (minuteOfDay < 0 || minuteOfDay >= 24 * 60 || !TryFindPerson((ulong)personId, out Entity e, out int index))
+            {
+                return;
+            }
+
+            DynamicBuffer<Person> members = Em.GetBuffer<Person>(e);
+            Person p = members[index];
+            p.ShiftStartMinute = (short)minuteOfDay;
             members[index] = p;
         }
 

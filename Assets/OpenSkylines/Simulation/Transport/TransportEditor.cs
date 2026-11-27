@@ -482,7 +482,8 @@ namespace OpenSkylines.Simulation.Transport
             return false;
         }
 
-        static bool OverlapsRoad(EntityManager em, in Rect2 footprint)
+        /// <summary>Whether a road, tram track or railway runs through a footprint (the service building tool asks too).</summary>
+        public static bool OverlapsRoad(EntityManager em, in Rect2 footprint)
         {
             float4 bounds = footprint.Bounds();
             using var query = em.CreateEntityQuery(typeof(RoadSegment));
@@ -510,7 +511,8 @@ namespace OpenSkylines.Simulation.Transport
             return false;
         }
 
-        static bool OverlapsUtility(EntityManager em, in Rect2 footprint)
+        /// <summary>Whether a utility facility stands on a footprint.</summary>
+        public static bool OverlapsUtility(EntityManager em, in Rect2 footprint)
         {
             using var query = em.CreateEntityQuery(typeof(UtilityFacility));
             using NativeArray<UtilityFacility> facilities = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
@@ -528,7 +530,8 @@ namespace OpenSkylines.Simulation.Transport
             return false;
         }
 
-        static bool OverlapsBuilding(EntityManager em, in Rect2 footprint)
+        /// <summary>Whether a zoned building's plot overlaps a footprint.</summary>
+        public static bool OverlapsBuilding(EntityManager em, in Rect2 footprint)
         {
             using var query = em.CreateEntityQuery(typeof(Building));
             using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);

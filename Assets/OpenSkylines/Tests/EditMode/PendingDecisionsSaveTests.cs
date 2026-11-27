@@ -53,7 +53,12 @@ namespace OpenSkylines.Tests
             NotificationFeed.Clear();
         }
 
-        void Apply(ISimCommand command) => command.Apply(Em, 0);
+        /// <summary>Applies a command; roads it builds open at once (their works, #152, are not what these tests are about).</summary>
+        void Apply(ISimCommand command)
+        {
+            command.Apply(Em, 0);
+            OpenSkylines.Simulation.Roads.RoadWorksSystem.FinishAll(Em);
+        }
 
         static List<SaveChunk> Capture(EntityManager em, params SaveSection[] sections)
         {

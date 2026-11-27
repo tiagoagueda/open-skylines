@@ -136,15 +136,39 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | `props.place` | Place and remove props and trees | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand`; props tool |
 | `utilities.build`, `utilities.remove` | Build and remove utility facilities and lines | `PlaceUtilityFacilityCommand`, `BuildUtilityLineCommand`, `LayRoadUtilityCommand`, `RemoveUtilityCommand`; utility tools |
 | `utilities.operator` | Choose who runs a municipal utility | `SetUtilityOperatorCommand` |
-| `services.build`, `services.level` | Build city services, set service levels | `SetWinterServiceCommand` (ploughs and gritters); `winter` console command |
+| `services.build` | Build and pull down public service buildings (schools, clinics, stations...) the municipality runs | `PlaceServiceBuildingCommand`, `RemoveServiceBuildingCommand`; service placement tool (`services.*` tools) |
+| `services.level` | Run them: open and close service buildings, set a service's level (the share of its staff the city pays for), the winter service, a flu vaccination campaign | `SetServiceBuildingOpenCommand`, `SetServiceLevelCommand`, `SetWinterServiceCommand` (ploughs and gritters), `SetVaccinationCampaignCommand` (as the clinics' owner: `state.services` where the state runs them); `winter` and `disease campaign` console commands |
 | `transport.facilities`, `transport.remove` | Build and remove car parks, depots and stops | `PlaceTransportFacilityCommand`, `RemoveTransportFacilityCommand` |
 | `transport.lines` | Open, change and close transit lines; set fares and fare zones | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`, `SetBusLineServiceCommand`, `SetTransitFaresCommand`; bus line tool and lines panel |
 | `finance.taxes`, `finance.fees`, `finance.loans`, `finance.grants`, `finance.incentives` | Money | `SetTaxRateCommand`, `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`, `ApplyForGrantCommand`, `SetIncentiveCommand` |
 | `finance.budget` | Share out the budget between departments | `SetBudgetSharesCommand` |
 | `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion` | Politics | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand` |
 | `team.appoint`, `team.dismiss`, `team.delegate` | The team | `AppointCommand`, `DismissCommand`, `DelegateCommand` (also checked against the hierarchy) |
-| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's. `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish` | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand`, `BuildRoundaboutCommand` and the junction commands on state roads; their presets |
+| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's. `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish`. `state.services`: build and run the services the ruleset gives the state or a private concession (below), instead of `services.build` and `services.level` | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand`, `BuildRoundaboutCommand` and the junction commands on state roads; their presets |
 | `game.pace`, `game.weather`, `game.roles` | The game itself: always the host's | `SetCalendarPaceCommand`, `SetWeatherCommand`, `TakeOfficeCommand` |
+
+**Services by who runs them.** A public service's permission follows the
+ruleset's `services` table (`ServiceOwnership`, from `Rules.Activate`): a
+service category takes the owner of the entry with its id (`police`,
+`fire`, `health`...; a category the ruleset does not name is the
+municipality's). The municipality's, shared and intermunicipal services
+need `services.build` and `services.level`; the state's and private ones
+(Portugal and France: health and hospitals, higher education, courts, prisons, the
+post; the police is the state's too, but its `municipal_option` lets the
+city build its own; generic: courts and prisons) need
+`state.services`, which only god mode's offices hold (the head of
+government, `playable = "god_mode"`). The commands also refuse a state-run
+service outside god mode themselves ("The state runs this service."), so a
+game without governance keeps the rule. Who runs a service also decides
+who pays: the city's budget takes only its share of the upkeep and build
+cost (`municipal_cost_share`; nothing for the state's and private
+services, even when god mode builds them). The offices grant them as follows:
+
+| Ruleset | `services.build` and `services.level` | `services.level` only |
+| --- | --- | --- |
+| Generic (`core.rules`) | Mayor, head of services (`services.*`); deputy mayor by delegation | District manager |
+| Portugal | Presidente da Câmara; vice-presidente and vereadores com pelouro by delegation | Presidente da Junta de Freguesia |
+| France | Maire; adjoints and conseillers délégués by delegation | Maire délégué |
 
 The table lives in `Commands/CommandPermissions.cs` (commands) and
 `ToolPermissions` (toolbar tools, by tool id). A mod's command implements

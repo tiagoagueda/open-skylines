@@ -160,8 +160,7 @@ namespace OpenSkylines.AssetEditor
             string pack = Arg("-osassetpack");
             if (pack != null)
             {
-                bool ok = Pack(pack);
-                Application.Quit(ok ? 0 : 1);
+                StartCoroutine(PackAndQuit(pack));
                 return;
             }
 
@@ -170,6 +169,17 @@ namespace OpenSkylines.AssetEditor
             {
                 StartCoroutine(Screenshot(shot));
             }
+        }
+
+        /// <summary>Packs from the command line once the preview model has loaded, so the thumbnail shows it.</summary>
+        System.Collections.IEnumerator PackAndQuit(string outputFolder)
+        {
+            float until = Time.realtimeSinceStartup + 20;
+            yield return null;
+            while (m_Preview.IsLoading && Time.realtimeSinceStartup < until) yield return null;
+            yield return new WaitForEndOfFrame();
+            bool ok = Pack(outputFolder);
+            Application.Quit(ok ? 0 : 1);
         }
 
         System.Collections.IEnumerator Screenshot(string path)
@@ -410,6 +420,7 @@ namespace OpenSkylines.AssetEditor
             c.Add(Ui.Raw(T("This game is {0}", GameVersion.Current), "os-tiny", "os-faint"));
             c.Add(IconRow(IconKind.Person, "Author", Text(m_Manifest.Author, v => m_Manifest.Author = v)));
             c.Add(IconRow(IconKind.Info, "Description", Text(m_Manifest.Description, v => m_Manifest.Description = v, multiline: true)));
+            c.Add(IconRow(IconKind.Screenshot, "Thumbnail in the game's Content list: a 16:9 PNG or JPEG inside the package, at most 640×360. Leave empty, or keep thumbnail.png, to render one from the preview when packing", Text(m_Manifest.Thumbnail, v => m_Manifest.Thumbnail = v.Trim())));
 
             c.Add(Section(IconKind.Link, "Dependencies"));
             c.Add(IconRow(IconKind.Link, "Packages this one needs, one per line: id and version range, such as someone.props ^2.1", Text(Lines(m_Manifest.Dependencies), v => m_Manifest.Dependencies = ParseLines(v), multiline: true)));
@@ -535,6 +546,25 @@ namespace OpenSkylines.AssetEditor
             c.Add(IconRow(IconKind.DrawArea, "Underground footprint for clash checks with tunnels and pipes: one x, z corner per line, in metres", Text(Footprint(a), v => a.UndergroundFootprint = ParseFootprint(v, a.UndergroundFootprint), multiline: true)));
             c.Add(Ui.Raw(T("{0}, {1} deep", AssetChecks.Area(a.FootprintArea()), AssetChecks.Metres(a.UndergroundDepthMetres)), "os-small", "os-dim"));
 
+            // Living animations ([animation], [animation-points]): edited as text, one entry per line; a line that is not read keeps the last good list.
+            AssetAnimation anim = a.Animation ?? new AssetAnimation();
+            void Animation(Func<AssetAnimation, bool> set)
+            {
+                AssetAnimation edited = a.Animation ?? anim;
+                if (set(edited)) a.Animation = edited.IsEmpty ? null : edited;
+            }
+
+            c.Add(Section(IconKind.Play, "Animation"));
+            c.Add(IconRow(IconKind.Cloud, "Effects at named points, one per line: effect:point, or effect:point:driver, such as smoke:chimney", Text(anim.LivingText, v => Animation(x => x.TrySetLiving(v)), multiline: true)));
+            c.Add(IconRow(IconKind.Wind, "Moving parts, one per line: the model's node name and what drives it, such as vane:wind or shutter:hours", Text(anim.PartsText, v => Animation(x => x.TrySetParts(v)), multiline: true)));
+            c.Add(IconRow(IconKind.Measure, "Points effects come from, one per line: name = x, y, z in metres from the model's origin, +Y up", Text(anim.PointsText, v => Animation(x => x.TrySetPoints(v)), multiline: true)));
+            c.Add(IconRow(IconKind.Construction, "Damage it shows: fire, flood, ageing, neglect. Empty for all of them, none for none", Text(anim.DegradationText, v => Animation(x =>
+            {
+                x.SetDegradation(v);
+                return true;
+            }))));
+            c.Add(Ui.Raw(T("Effects: {0}. Drivers: {1}.", string.Join(", ", AssetAnimation.Effects), string.Join(", ", AssetAnimation.DriverNames)), "os-tiny", "os-faint", "os-wrap"));
+
             if (m_Model != null)
             {
                 c.Add(Section(IconKind.Box, "Model"));
@@ -592,6 +622,21 @@ namespace OpenSkylines.AssetEditor
             if (m_Manifest != null)
             {
                 results.AddRange(m_Manifest.Validate().Select(p => (string.Empty, new CheckResult(CheckSeverity.Error, "manifest", p))));
+                if (ModThumbnail.ShouldGenerate(m_Manifest.Thumbnail))
+                {
+                    results.Add((string.Empty, new CheckResult(CheckSeverity.Info, "thumbnail", T("The thumbnail is rendered from the preview when you pack."))));
+                }
+                else if (m_Folder != null)
+                {
+                    try
+                    {
+                        results.AddRange(AssetPackageFolder.CheckThumbnail(m_Folder, m_Manifest.Thumbnail).Select(r => (string.Empty, r)));
+                    }
+                    catch (Exception e) when (e is ModException || e is IOException || e is UnauthorizedAccessException)
+                    {
+                        results.Add((string.Empty, new CheckResult(CheckSeverity.Error, "thumbnail", e.Message)));
+                    }
+                }
             }
 
             foreach (AssetDefinition a in m_Assets)
@@ -915,6 +960,20 @@ namespace OpenSkylines.AssetEditor
 
         bool Pack(string outputFolder)
         {
+            // The listing picture (#404): rendered from the preview unless the author named their own.
+            if (m_Folder != null && m_Manifest != null && ModThumbnail.ShouldGenerate(m_Manifest.Thumbnail))
+            {
+                try
+                {
+                    AssetPackageFolder.WriteGeneratedThumbnail(m_Folder, m_Manifest, m_Preview.RenderThumbnail(ModThumbnail.MaxWidth, ModThumbnail.MaxHeight));
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    Status(e.Message, error: true);
+                    return false;
+                }
+            }
+
             if (!Save())
             {
                 return false;

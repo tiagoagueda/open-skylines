@@ -244,6 +244,30 @@ namespace OpenSkylines.Simulation.Roads
                 flat.A.y = flat.B.y = flat.C.y = flat.D.y = 0f;
                 plan.Construction = OpenSkylines.Simulation.Utilities.UtilityEditor.RoadBuildCost(section, flat, flat.Length());   // trenches by the ground (#233)
                 plan.UpkeepPerYearCents = RoadCosts.UpkeepPerYear(section, flat.Length()).Total;
+                if (plan.Bridges.Count > 0)
+                {
+                    plan.UpkeepPerYearCents += BridgeUpkeepPerYearCents(plan.Bridges, section.TotalWidth);   // #153
+                }
+
+                if (context == TerraformContext.Game)
+                {
+                    // How long the road outside its tunnels takes to build (#152), as BuildRoad will schedule it.
+                    var works = new RoadBuildQuantities
+                    {
+                        Class = section.Class,
+                        Width = section.TotalWidth,
+                        Length = math.max(0.0, flat.Length() - plan.Tunnel.Length),
+                        Cut = plan.Earthworks.Cut,
+                        Fill = plan.Earthworks.Fill,
+                        StructureLength = plan.Structures.Length,
+                        Structures = plan.Structures.Bridges,
+                        DigCostBp = MapSession.HasMap && plan.Profile.Count > 0
+                            ? RoadGrading.CuttingDigCostBp(MapSession.Current, plan.Profile.ToArray(),
+                                plan.OnStructure.Count == plan.Profile.Count ? plan.OnStructure.ToArray() : null, 0f)
+                            : 10_000,
+                    };
+                    plan.BuildDays = works.Length > 0.5 ? RoadWorksRules.Current.BuildDays(works) : 0;
+                }
             }
 
             return plan;
@@ -707,6 +731,20 @@ namespace OpenSkylines.Simulation.Roads
             stops.Sort((x, y) => x.t.CompareTo(y.t));
             bool split = mode.Tunnels() && checkedPlan.TunnelStretches.Count > 0;
 
+            // The road takes time to build (#152): what it involves, read before the ground is graded.
+            bool takesTime = context == TerraformContext.Game;
+            var works = new RoadBuildQuantities
+            {
+                Class = section.Class,
+                Width = section.TotalWidth,
+                DigCostBp = takesTime && MapSession.HasMap && checkedPlan.Profile.Count > 0
+                    ? RoadGrading.CuttingDigCostBp(MapSession.Current, checkedPlan.Profile.ToArray(),
+                        checkedPlan.OnStructure.Count == checkedPlan.Profile.Count ? checkedPlan.OnStructure.ToArray() : null, 0f)
+                    : 10_000,
+            };
+            double viaductBefore = structures.Length;
+            List<Entity> worksSegments = takesTime ? new List<Entity>() : null;
+
             int created = 0;
             for (int i = 1; i < stops.Count; i++)
             {
@@ -757,11 +795,31 @@ namespace OpenSkylines.Simulation.Roads
                         WorksDays = worksDays,
                     });
                 }
+                else if (worksSegments != null)
+                {
+                    worksSegments.Add(segment);
+                    works.Length += piece.Length();
+                }
+
                 GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures, shape.Bridge, newRoad: true);
 
                 touched.Add(n0);
                 touched.Add(n1);
                 created++;
+            }
+
+            if (worksSegments != null && worksSegments.Count > 0)
+            {
+                // Built over the days its works take, closed to traffic meanwhile (RoadWorksSystem); tunnels have their own.
+                works.Cut = grading.Cut;
+                works.Fill = grading.Fill;
+                works.StructureLength = structures.Length - viaductBefore;
+                works.Structures = structures.Bridges;   // the designed bridges of this road (#153); tunnels carry none
+                int days = RoadWorksRules.Current.BuildDays(works);
+                foreach (Entity segment in worksSegments)
+                {
+                    RoadWorksSystem.Start(em, segment, RoadWorksKind.Construction, days, phased: false, context);
+                }
             }
 
             Commit(em, touched);
@@ -792,6 +850,7 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             float oldHalfWidth = SegmentCrossSection.HalfWidth(em, segment);
+            CrossSection old = SegmentCrossSection.Read(em, segment);
             SegmentCrossSection.Write(em, segment, section);
             if (section.HalfWidth > oldHalfWidth + 0.01f)
             {
@@ -799,6 +858,16 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+
+            // Rebuilding the strips takes roadworks (#152), half the road at a time so the rest stays open.
+            float reworked = RoadWorksSystem.ReworkedWidth(old, section);
+            if (reworked > 0f && context == TerraformContext.Game)
+            {
+                bool phased = section.Lanes.Count >= 2;
+                int days = RoadWorksRules.Current.RebuildDays(section.Class, data.Length, reworked, phased);
+                RoadWorksSystem.Start(em, segment, RoadWorksKind.Rebuild, days, phased, context);
+            }
+
             Commit(em, new HashSet<Entity> { data.Start, data.End });
             return true;
         }
@@ -1151,6 +1220,8 @@ namespace OpenSkylines.Simulation.Roads
             List<RoadBridgeSpan> bridges = ReadBridgeSpans(em, segment);
             bool tunnelled = em.HasComponent<RoadTunnel>(segment);
             RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(segment) : default;
+            bool underWorks = em.HasComponent<RoadWorks>(segment);
+            RoadWorks works = underWorks ? em.GetComponentData<RoadWorks>(segment) : default;
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
@@ -1164,9 +1235,10 @@ namespace OpenSkylines.Simulation.Roads
 
             foreach (Entity piece in new[] { leftSegment, rightSegment })
             {
-                // The pieces are as old as the road they came from.
+                // The pieces are as old as the road they came from, and under its works until they end.
                 if (dated) em.SetComponentData(piece, built);
                 else if (em.HasComponent<RoadBuilt>(piece)) em.RemoveComponent<RoadBuilt>(piece);
+                if (underWorks) em.AddComponentData(piece, works);
             }
             touched.Add(node);
             touched.Add(data.Start);

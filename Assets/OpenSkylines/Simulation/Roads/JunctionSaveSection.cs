@@ -11,14 +11,15 @@ namespace OpenSkylines.Simulation.Roads
     /// What the player set on roads beyond their shape and lanes: junction control,
     /// right of way, crossings, signal timings and tolls per node, and the wires
     /// over each segment, the gauge of its tram track (version 2) and the layout
-    /// and reserved bays of its kerb parking (version 3). Kept apart from core.roads so each can change on its own;
+    /// and reserved bays of its kerb parking (version 3) and its noise walls
+    /// (version 4, issue #111). Kept apart from core.roads so each can change on its own;
     /// read after it, since it refers to its nodes and segments.
     /// </summary>
     [SaveSection]
     public sealed class JunctionSaveSection : SaveSection
     {
         public override string Id => "core.junctions";
-        public override int Version => 3;
+        public override int Version => 4;
         public override int Order => 101;
 
         public override void Write(SaveWriter w)
@@ -73,7 +74,8 @@ namespace OpenSkylines.Simulation.Roads
                 if (em.HasComponent<RoadCrossSectionInfo>(segment))
                 {
                     RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
-                    if (info.Overhead != OverheadWires.None || info.TrackGaugeMm != 0 || !info.Kerb.Equals(default(KerbParking)))
+                    if (info.Overhead != OverheadWires.None || info.TrackGaugeMm != 0 || !info.Kerb.Equals(default(KerbParking)) ||
+                        info.NoiseWalls != NoiseWallSides.None)
                     {
                         wired.Add(segment);
                     }
@@ -95,6 +97,8 @@ namespace OpenSkylines.Simulation.Roads
                 w.Out.Write(info.Kerb.Police);
                 w.Out.Write(info.Kerb.Ambulance);
                 w.Out.Write((byte)info.Kerb.Charger);
+                w.Out.Write((byte)info.NoiseWalls);
+                w.Out.Write(info.NoiseWallHeight);
             }
         }
 
@@ -160,12 +164,22 @@ namespace OpenSkylines.Simulation.Roads
                     };
                 }
 
+                NoiseWallSides walls = NoiseWallSides.None;
+                float wallHeight = 0f;
+                if (r.Version >= 4)
+                {
+                    walls = (NoiseWallSides)r.In.ReadByte();
+                    wallHeight = r.In.ReadSingle();
+                }
+
                 if (em.HasComponent<RoadCrossSectionInfo>(segment))
                 {
                     RoadCrossSectionInfo info = em.GetComponentData<RoadCrossSectionInfo>(segment);
                     info.Overhead = wires;
                     info.Kerb = kerb;
                     info.TrackGaugeMm = gauge;
+                    info.NoiseWalls = walls;
+                    info.NoiseWallHeight = wallHeight;
                     em.SetComponentData(segment, info);
                 }
             }

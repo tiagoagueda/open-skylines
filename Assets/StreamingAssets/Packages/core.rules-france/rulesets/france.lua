@@ -229,10 +229,14 @@ return {
   },
 
   -- Services and networks -----------------------------------------------------
+  -- A service category takes the owner of the entry with its id: the state's
+  -- (and private ones) are built and run only in god mode (state.services);
+  -- the rest need services.build and services.level (docs/GOVERNANCE.md).
   services = {
     police = { owner = "state", municipal_option = true },   -- Police nationale and gendarmerie; a police municipale is optional
     fire = "intermunicipal",                                  -- SDIS, run by the département
     health = "state",
+    hospitals = "state",                                      -- établissements publics de santé under the ARS; SAMU
     education_primary = "shared",                             -- écoles: buildings by the commune, teachers by the État
     education_secondary = "intermunicipal",                   -- collèges (département) and lycées (région)
     higher_education = "state",
@@ -261,6 +265,24 @@ return {
     -- The intercommunalité is usually the transport authority (AOM).
     transit = { authority = "intermunicipal", integrated_fares = "intermunicipal", bus = "intermunicipal" },
     parking = { off_street = "municipality", street = "municipality" },
+  },
+
+  -- School calendar (zone C, 2025/26 as the model): Toussaint, Christmas,
+  -- winter and spring holidays, and summer from early July. Crèches close
+  -- for three weeks in August and on Christmas and New Year's Day.
+  school_calendar = {
+    holidays = {
+      { from = "10-18", to = "11-02" },
+      { from = "12-20", to = "01-04" },
+      { from = "02-21", to = "03-08" },
+      { from = "04-18", to = "05-03" },
+      { from = "07-04", to = "08-31" },
+    },
+    day_care_closed = {
+      { from = "08-01", to = "08-21" },
+      { from = "12-25", to = "12-25" },
+      { from = "01-01", to = "01-01" },
+    },
   },
 
   -- Road code ---------------------------------------------------------------

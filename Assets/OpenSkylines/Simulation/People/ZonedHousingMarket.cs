@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.People;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Zoning;
@@ -32,6 +33,13 @@ namespace OpenSkylines.Simulation.People
     /// <para>Deterministic: buildings are kept by home number and a search takes
     /// the smallest home that fits, then the nearest to where the household
     /// works if it says, then the lowest number.</para>
+    ///
+    /// <para>Social housing (issue #267): the homes of buildings in the
+    /// municipality's stock (<see cref="SocialHousingOps"/>) are let only to
+    /// households the rules find eligible (<see cref="SocialHousingRules.Eligible"/>),
+    /// who are offered them before any other home, at a rent from their income
+    /// (<see cref="RentOf"/>). Newcomers from outside are not let them, and
+    /// they are not counted in <see cref="VacantHomes"/>.</para>
     /// </summary>
     public sealed class ZonedHousingMarket : IHousingMarket, IStubHousingFallback
     {
@@ -42,6 +50,12 @@ namespace OpenSkylines.Simulation.People
             public HomeOffer Offer;
             public int Count;
             public int Occupied;
+
+            /// <summary>In the social housing stock.</summary>
+            public bool Social;
+
+            /// <summary>How much the building's state draws people, thousandths (<see cref="BuildingAgeing.AttractionPermille"/>, issue #269).</summary>
+            public int Attraction = 1000;
         }
 
         readonly EntityManager m_EntityManager;
@@ -50,10 +64,21 @@ namespace OpenSkylines.Simulation.People
         /// <summary>Buildings with a vacant home, by bedrooms (index 1 to 4).</summary>
         readonly SortedSet<int>[] m_Vacant = { null, new SortedSet<int>(), new SortedSet<int>(), new SortedSet<int>(), new SortedSet<int>() };
 
+        /// <summary>Social housing buildings with a vacant home, by bedrooms (index 1 to 4).</summary>
+        readonly SortedSet<int>[] m_SocialVacant = { null, new SortedSet<int>(), new SortedSet<int>(), new SortedSet<int>(), new SortedSet<int>() };
+
         uint m_BuildingsVersion;
+        uint m_SocialRevision;
+        uint m_AgeingRevision;
+        uint m_LandValueRevision;
         bool m_Built;
         int m_Total;
         int m_VacantCount;
+        int m_SocialTotal;
+        int m_SocialVacantCount;
+
+        /// <summary>Buildings with homes that are worn or derelict (less attractive), as last counted.</summary>
+        int m_Worn;
 
         public ZonedHousingMarket(EntityManager entityManager, StubHousingMarket fallback)
         {
@@ -75,7 +100,47 @@ namespace OpenSkylines.Simulation.People
         /// <summary>Changes whenever someone moves in or out or the homes are recounted, for caches of who lives where.</summary>
         public uint Revision { get; private set; }
 
-        public int VacantHomes => m_VacantCount + (m_Total == 0 ? Fallback.VacantHomes : 0);
+        /// <summary>Homes in the social housing stock (issue #267), and of those the ones nobody lives in.</summary>
+        public int SocialHomes => m_SocialTotal;
+        public int SocialVacant => m_SocialVacantCount;
+
+        /// <summary>Homes anyone may move into: social homes are let only to eligible households already in the city.</summary>
+        public int VacantHomes => m_VacantCount - m_SocialVacantCount + (m_Total == 0 ? Fallback.VacantHomes : 0);
+
+        /// <summary>Whether a home number is a building of the social housing stock (as last counted).</summary>
+        public bool IsSocial(int homeId) => m_Homes.TryGetValue(homeId, out Homes homes) && homes.Social;
+
+        /// <summary>
+        /// The rent a household with this income pays for a home: the market
+        /// rent, or for a social home its share of the income (at most the
+        /// market rent).
+        /// </summary>
+        public int RentOf(int homeId, int incomeCents)
+        {
+            HomeOffer offer = Get(homeId);
+            return IsSocial(homeId) ? SocialHousingRules.Current.Rent(incomeCents, offer.RentCents) : offer.RentCents;
+        }
+
+        /// <summary>The month's rent of a home in whatever market the city has (see <see cref="RentOf"/>); <paramref name="social"/> when the municipality collects it.</summary>
+        public static int MonthlyRent(IHousingMarket market, int homeId, int incomeCents, out bool social)
+        {
+            social = false;
+            if (market == null || homeId < 0) return 0;
+            if (market is ZonedHousingMarket zoned)
+            {
+                social = zoned.IsSocial(homeId);
+                return zoned.RentOf(homeId, incomeCents);
+            }
+
+            return market.Get(homeId).RentCents;
+        }
+
+        /// <summary>The minimum wage the social housing income ceiling is measured in: the economy's, or the rules' fallback.</summary>
+        public static long MinimumWageCents()
+        {
+            long wage = Core.Economy.EconomySession.Current?.Budget?.Rules?.MinimumWageMonthCents ?? 0;
+            return wage > 0 ? wage : SocialHousingRules.FallbackMinimumWageCents;
+        }
 
         /// <summary>Bedrooms of each home in a building: from the housing floor area per home, about 40 m² a bedroom, 1 to 4.</summary>
         public static int BedroomsFor(in Building b)
@@ -94,18 +159,40 @@ namespace OpenSkylines.Simulation.People
         public void Refresh(bool force = false)
         {
             uint version = BuildingPlacement.Version(m_EntityManager);
-            if (m_Built && !force && version == m_BuildingsVersion)
+            uint social = SocialHousingOps.Revision;
+            uint ageing = BuildingAgeingSystem.Revision;
+            // Rents follow the land value (issue #109), worked out again when the city changes and each month.
+            Core.Terrain.Layers.NumberLayer landValue = LandValueSession.Layer(m_EntityManager);
+            uint land = LandValueSession.Revision;
+            if (m_Built && !force && version == m_BuildingsVersion && social == m_SocialRevision && ageing == m_AgeingRevision && land == m_LandValueRevision)
             {
                 return;
             }
 
             m_Built = true;
             m_BuildingsVersion = version;
+            m_SocialRevision = social;
+            m_AgeingRevision = ageing;
+            m_LandValueRevision = land;
             Revision++;
             m_Homes.Clear();
-            for (int b = 1; b <= 4; b++) m_Vacant[b].Clear();
+            for (int b = 1; b <= 4; b++)
+            {
+                m_Vacant[b].Clear();
+                m_SocialVacant[b].Clear();
+            }
+
             m_Total = 0;
             m_VacantCount = 0;
+            m_SocialTotal = 0;
+            m_SocialVacantCount = 0;
+            m_Worn = 0;
+            var stock = new List<int>();
+            SocialHousingOps.HomeNumbers(m_EntityManager, stock);
+            Core.Terrain.Layers.NumberLayer contamination = Core.Terrain.MapSession.HasMap
+                ? Core.Terrain.Layers.GroundContamination.Existing(Core.Terrain.MapSession.Current.NumberLayers)
+                : null;
+            if (contamination != null && contamination.IsEmpty) contamination = null;
 
             using (EntityQuery query = m_EntityManager.CreateEntityQuery(new EntityQueryDesc
             {
@@ -120,28 +207,44 @@ namespace OpenSkylines.Simulation.People
                 {
                     Building b = buildings[i];
                     int homeId = HomeIds.ForBuilding(ids[i].Value);
-                    if (b.Homes <= 0 || homeId < 0)
+                    // An abandoned building (issue #269) offers no homes: whoever lived there is evicted below.
+                    bool kept = m_EntityManager.HasComponent<BuildingCondition>(entities[i]);
+                    BuildingCondition condition = kept ? m_EntityManager.GetComponentData<BuildingCondition>(entities[i]) : default;
+                    if (b.Homes <= 0 || homeId < 0 || condition.Abandoned)
                     {
                         continue;
                     }
 
+                    int conditionPermille = kept ? condition.ConditionPermille : BuildingAgeing.Full;
                     int bedrooms = BedroomsFor(b);
+                    int attraction = BuildingAgeing.AttractionPermille(conditionPermille, false);
+                    // Homes on contaminated ground (issue #113) draw fewer households.
+                    if (contamination != null)
+                    {
+                        float2 at = b.Footprint.Centre;
+                        attraction = attraction * Core.Terrain.Layers.GroundContamination.HomeAttractionPermille(contamination.Sample(at.x, at.y)) / 1000;
+                    }
+
+                    if (attraction < 1000) m_Worn++;
                     m_Homes[homeId] = new Homes
                     {
                         Building = entities[i],
                         Count = b.Homes,
+                        Attraction = attraction,
                         Offer = new HomeOffer
                         {
                             HomeId = homeId,
                             Building = entities[i],
                             Position = new float3(b.Footprint.Centre.x, b.GroundLevel, b.Footprint.Centre.y),
                             Bedrooms = bedrooms,
-                            // Rents follow the stand-in's by size until the economy sets them.
-                            RentCents = StubHousingMarket.RentFor(bedrooms),
-                            Quality = 50,
+                            // The stand-in's rent by size for an ordinary plot, scaled by what the plot is worth (issue #109).
+                            RentCents = (int)Core.Economy.LandValue.Scale(StubHousingMarket.RentFor(bedrooms), LandValueSession.PlotPermille(landValue, b.Footprint)),
+                            Quality = BuildingAgeing.HomeQuality(conditionPermille),
                         },
+                        Social = stock.BinarySearch(homeId) >= 0,
                     };
                     m_Total += b.Homes;
+                    if (m_Homes[homeId].Social) m_SocialTotal += b.Homes;
                 }
             }
 
@@ -179,7 +282,8 @@ namespace OpenSkylines.Simulation.People
             {
                 int free = pair.Value.Count - pair.Value.Occupied;
                 m_VacantCount += free;
-                if (free > 0) m_Vacant[pair.Value.Offer.Bedrooms].Add(pair.Key);
+                if (pair.Value.Social) m_SocialVacantCount += free;
+                if (free > 0) VacantSet(pair.Value)[pair.Value.Offer.Bedrooms].Add(pair.Key);
             }
 
             foreach (Entity e in homeless)
@@ -197,25 +301,73 @@ namespace OpenSkylines.Simulation.People
             }
 
             home = default;
-            // The smallest home that fits and is affordable; nearest to work when the household says where that is.
+            // Eligible households already in the city are offered a social home first (issue #267), at a rent from their income.
+            if (m_SocialVacantCount > 0 && SocialHousingRules.Current.Eligible(search.IncomeCents, search.Members, MinimumWageCents())
+                && TryTake(m_SocialVacant, search, false, out home))
+            {
+                home.RentCents = SocialHousingRules.Current.Rent(search.IncomeCents, home.RentCents);
+                return true;
+            }
+
+            return TryTake(m_Vacant, search, true, out home);
+        }
+
+        SortedSet<int>[] VacantSet(Homes homes) => homes.Social ? m_SocialVacant : m_Vacant;
+
+        /// <summary>Takes the smallest vacant home of these that fits (and is affordable, if <paramref name="checkRent"/>), nearest to work when the household says where that is.</summary>
+        bool TryTake(SortedSet<int>[] vacantByBedrooms, in HomeSearch search, bool checkRent, out HomeOffer home)
+        {
+            home = default;
+            // Rents differ by building with the land value (issue #109): homes the household cannot afford are passed over.
+            int maxRent = checkRent ? search.MaxRentCents : int.MaxValue;
             for (int bedrooms = math.clamp(search.MinBedrooms, 1, 4); bedrooms <= 4; bedrooms++)
             {
-                SortedSet<int> vacant = m_Vacant[bedrooms];
-                if (vacant.Count == 0 || StubHousingMarket.RentFor(bedrooms) > search.MaxRentCents)
+                SortedSet<int> vacant = vacantByBedrooms[bedrooms];
+                if (vacant.Count == 0)
                 {
                     continue;
                 }
 
-                int best = vacant.Min;
+                int best = -1;
+                foreach (int id in vacant)
+                {
+                    if (m_Homes[id].Offer.RentCents > maxRent) continue;
+                    best = id;
+                    break;
+                }
+
+                if (best < 0)
+                {
+                    continue;
+                }
+
                 if (search.HasNearPosition)
                 {
                     float bestDistance = float.MaxValue;
                     foreach (int id in vacant)
                     {
-                        float d = math.distancesq(m_Homes[id].Offer.Position.xz, search.NearPosition.xz);
+                        if (m_Homes[id].Offer.RentCents > maxRent) continue;
+                        // Worn and derelict buildings (issue #269) draw people as if they were further away.
+                        float attraction = m_Homes[id].Attraction / 1000f;
+                        float d = math.distancesq(m_Homes[id].Offer.Position.xz, search.NearPosition.xz) / math.max(0.01f, attraction * attraction);
                         if (d < bestDistance)
                         {
                             bestDistance = d;
+                            best = id;
+                        }
+                    }
+                }
+                else if (m_Worn > 0)
+                {
+                    // The best kept building, lowest number first among equals (issue #269).
+                    int bestAttraction = m_Homes[best].Attraction;
+                    foreach (int id in vacant)
+                    {
+                        if (bestAttraction >= 1000) break;
+                        if (m_Homes[id].Offer.RentCents > maxRent) continue;
+                        if (m_Homes[id].Attraction > bestAttraction)
+                        {
+                            bestAttraction = m_Homes[id].Attraction;
                             best = id;
                         }
                     }
@@ -224,6 +376,7 @@ namespace OpenSkylines.Simulation.People
                 Homes homes = m_Homes[best];
                 homes.Occupied++;
                 m_VacantCount--;
+                if (homes.Social) m_SocialVacantCount--;
                 if (homes.Occupied >= homes.Count) vacant.Remove(best);
                 Revision++;
                 home = homes.Offer;
@@ -248,7 +401,8 @@ namespace OpenSkylines.Simulation.People
 
             homes.Occupied--;
             m_VacantCount++;
-            m_Vacant[homes.Offer.Bedrooms].Add(homeId);
+            if (homes.Social) m_SocialVacantCount++;
+            VacantSet(homes)[homes.Offer.Bedrooms].Add(homeId);
             Revision++;
         }
 
@@ -287,7 +441,8 @@ namespace OpenSkylines.Simulation.People
 
             homes.Occupied++;
             m_VacantCount--;
-            if (homes.Occupied >= homes.Count) m_Vacant[homes.Offer.Bedrooms].Remove(homeId);
+            if (homes.Social) m_SocialVacantCount--;
+            if (homes.Occupied >= homes.Count) VacantSet(homes)[homes.Offer.Bedrooms].Remove(homeId);
             Revision++;
             home = homes.Offer;
             return true;
@@ -305,9 +460,26 @@ namespace OpenSkylines.Simulation.People
     [UpdateBefore(typeof(HouseholdMonthSystem))]
     public partial class HousingMarketSystem : SystemBase
     {
+        /// <summary>The budget's line for the social housing stock's upkeep (issue #267).</summary>
+        public const string SocialUpkeepId = "social_housing";
+
+        Core.Economy.MunicipalBudget m_UpkeepBudget;
+        long m_Upkeep = -1;
+
         protected override void OnUpdate()
         {
-            Install(EntityManager).Refresh();
+            ZonedHousingMarket market = Install(EntityManager);
+            market.Refresh();
+
+            // The social homes' upkeep, the municipality's share of it, every month while the stock lasts.
+            Core.Economy.MunicipalBudget budget = Core.Economy.EconomySession.Current?.Budget;
+            long upkeep = SocialHousingRules.Current.MonthlyUpkeepCents(market.SocialHomes);
+            if (budget != null && (budget != m_UpkeepBudget || upkeep != m_Upkeep))
+            {
+                budget.SetRecurring(SocialUpkeepId, Translations.Mark("Social housing: upkeep"), upkeep);
+                m_UpkeepBudget = budget;
+                m_Upkeep = upkeep;
+            }
         }
 
         /// <summary>The zoned market for this world, putting it in <see cref="CityMarkets.Housing"/> if another is there.</summary>

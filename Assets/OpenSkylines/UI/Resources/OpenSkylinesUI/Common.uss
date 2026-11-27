@@ -301,6 +301,25 @@
 .os-badge--warn { background-color: #4A2620; color: #F3A79B; }
 .os-badge--core { background-color: var(--os-accent-dark); color: var(--os-accent); }
 
+/* Package listings (Content page): thumbnail and compatibility badge (#404) */
+.os-package-thumb {
+    width: 128px;
+    height: 72px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    border-radius: 6px;
+    background-color: var(--os-panel-3);
+    align-items: center;
+    justify-content: center;
+    -unity-background-scale-mode: scale-and-crop;
+}
+.os-package-thumb > .os-icon { width: 32px; height: 32px; color: var(--os-faint); }
+.os-badge--compatible { background-color: var(--os-on-dark); color: var(--os-on); }
+.os-badge--untested { background-color: var(--os-accent-dark); color: var(--os-warn); }
+.os-badge--missing { background-color: #4A2620; color: #F3A79B; }
+.os-badge--incompatible { background-color: #4A1E1A; color: var(--os-danger); }
+.os-package-reason { color: #F3A79B; white-space: normal; }
+
 /* Modal overlay (loading, pause menu) */
 .os-modal-backdrop {
     position: absolute;

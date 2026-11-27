@@ -12,6 +12,8 @@ depth_m = 10.74
 height_m = 21.9
 storeys = 1
 icon = "trees"
+season = "autumn"
+variant_of = "tree-lime"
 
 [capacity]
 households = 0

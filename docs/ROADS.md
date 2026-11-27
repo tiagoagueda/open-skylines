@@ -185,6 +185,13 @@ up where it comes closest. Power lines follow the same rule with their own
 clearance by voltage (5.5 m low, 6 m medium, 7 m from 60 kV) and sag
 (slacker at low voltage), poles added where a span would cross a rise too
 low; the placement preview shows the poles and sag the line will have.
+**Noise walls** (`CrossSection.NoiseWalls`: left, right or both edges;
+`NoiseWallHeight`, 1 to 8 m, 3 m by default): absorbent panels on posts just
+outside the outermost strip, so the road keeps its width; the **Noise walls**
+supplement (both edges) or `road walls on`. They survive mirroring and
+reversing (left and right swap), are saved with the road (`core.junctions`
+version 4), and screen the traffic noise behind them (see "Noise walls and
+the ground" in [design/LAYERS.md](design/LAYERS.md)).
 **Commands**: `BuildRoadCommand(curve, section)` builds with a cross-section
 (null for the default preset); `SetCrossSectionCommand(point, section)` changes
 the road nearest a point in place. A wider road grades more ground through
@@ -549,6 +556,8 @@ ruleset's `road_costs` table (docs/RULESETS.md), in euros:
   track and €400 per metre and direction of trolleybus wires.
 - **Charge points** at the kerb: €3 000 (AC 7.4 kW), €6 000 (AC 22 kW),
   €35 000 (DC 50 kW), €90 000 (DC 150 kW).
+- **Noise walls** (issue #111): €350 per square metre of wall face (a 3 m
+  wall on both sides is €2 100 a metre of road), 1 % of that a year to keep.
 
 A 12 m local street comes to about €1 100 a metre, €3 400 with water,
 sewer, storm drain, low voltage and fibre; a motorway about €3 900 a metre
@@ -573,6 +582,46 @@ before earthworks and viaducts, which are priced as before (terraforming,
   the municipal budget, earthworks to `construction:ground`. The state's
   budget is not modelled: what it spends is totalled in
   `GameSession.StateRoadSpent`.
+
+### Wear and repairs
+
+Roads wear out (`Core/Roads/RoadWear.cs`, stepped hourly by
+`Simulation/Roads/RoadWearSystem.cs`). Each segment keeps a wear from 0
+(new) to 1 (worn out); its condition is 1 minus that.
+
+- **Age**: every road wears out in 40 years with no traffic at all.
+- **Traffic**: once an hour the road vehicles on each segment are counted,
+  light (cars, vans, bikes) and heavy (lorries and buses,
+  `AgentProfile.IsHeavy`), and turned into vehicles an hour (at 10 m/s, at
+  most 2 000 a lane). Each puts standard axles on the road, a car 0.0004, a
+  lorry or bus 1.2 (the fourth-power law), against what a lane of its class
+  is built to carry over its life: a local street 300 000, a collector or
+  rural road 1 million, an arterial 5 million, a trunk road 15 million, a
+  motorway 40 million. The surface's `WearRate` scales it (setts and gravel
+  wear faster). A busy arterial comes up for repair in about ten years.
+- **Maintenance put off**: while the roads department has a backlog
+  (budget shares, `DeferMaintenance`), roads wear faster, up to twice as fast
+  with a month's upkeep or more behind.
+- **Speed**: below 60 % condition road users slow down (potholes, ruts), up to
+  30 % slower on a road worn out: the loss is put on each lane
+  (`TrafficNetwork.SetWearLoss`), cars and buses all of it, bikes half as
+  much again, people on foot and trams none.
+- **Repairs**: once a day the roads department starts resurfacing the worst
+  roads under 45 % condition, two at once plus one per 200 segments. Each is
+  phased road works (`RoadWorksKind.Repair`, see "Construction and roadworks"): half the road
+  closed at a time, for `RoadWorksRules.RebuildDays` of its carriageway's
+  width; when the works end the road is new. Resurfacing costs the new surface
+  per m² of carriageway (driving, bus, turning, parking and cycle lanes) plus
+  8 a m² of milling, paid up front on `repairs:roads`. The city's roads wait
+  while it cannot pay or the department has a backlog; the state's are
+  repaired at the state's expense. Roads under any works do not wear.
+- The `roadwear` console command shows how worn the roads are, how many slow
+  their traffic and the repairs under way or waiting for money. Saved in
+  `roads.wear` (see SAVES.md).
+
+Not yet: frost heave and winter potholes, wear on junctions, a road's
+condition in its inspector and as a map overlay, the player choosing which
+roads to repair, and patching (cheap, short repairs) before resurfacing.
 - The scenario editor builds and removes for free.
 - `road cost [metres]` in the console prices the chosen road item by item.
 
@@ -649,8 +698,116 @@ tram tracks in the street (`railway=tram` ways); street names; crossings
 city is slow, as every piece searches the whole network (no spatial index
 in the editor yet).
 
+## Construction and roadworks
+
+Roads take time to build (issue #152). A road is laid at once and paid
+for when it is laid, but in a running game it stays a construction site,
+closed to traffic, until its works are done. The days come from
+`RoadWorksRules.BuildDays` (`Core/Roads/RoadWorksRules.cs`), in this order:
+
+| Part | Days |
+|---|---|
+| Site set-up, by kind | footway 1, local 4, collector and rural 6, arterial 10, trunk 14, motorway 21 |
+| Earthworks | cut and fill at 2000 m³ a day; the cut slower by how hard the ground is to dig (`RoadGrading.CuttingDigCostBp`: rock up to several times ordinary ground) |
+| Paving | the length off viaduct times the cross-section's width, at 400 m² a day (sub-base, surface, kerbs, drains) |
+| Bridges | see below; a viaduct known only by its length (not designed as a bridge): 30 days of set-up, then 2 m a day |
+
+At least 2 days. So 300 m of local street takes about 13 days, a kilometre
+of motorway on the flat about three months. All the segments of one road
+share its works and open together; a tunnel's stretch keeps its own
+(see [TUNNELS.md](TUNNELS.md)). The road tool's hint says how many days.
+
+Bridges and viaducts (#153) go by what the designer made of them
+(`BridgeQuantities`, `RoadWorksRules.StructureDays`): the site is set up
+for the most demanding span type (viaduct 30 days, girder 45, arch 60,
+cable-stayed 90, suspension 120); the substructure takes 6 days per
+abutment (two per bridge), 5 per pier for its piling and footing, its
+height at 2 m a day, and 25 more for each pier standing in water (a
+cofferdam and a foundation in the bed); the deck goes at 60 m² a day on
+viaduct spans and 25 m² on long spans, plus the longest long span built
+out from its supports at 3 m a day. The deck follows the piers along the
+bridge, so half the shorter of the two overlaps the longer. A 200 m
+viaduct 12 m wide on 10 m piers takes about four months; a river crossing
+with piers in the water and a cable-stayed main span a year or more.
+
+Works on a built road close it too. Rebuilding a road to another
+cross-section (the `road` command, the roads menu) takes
+`RoadWorksRules.RebuildDays`: half the set-up, then the width of the
+strips that change (all of it when their number changes) at the paving
+rate. Speed limits, turn markings and the lines under the road take no
+works. Rebuilds are **phased**: half the cross-section at a time, a
+quarter longer than closing it all. `RoadWorksRules.ClosedStrips` decides
+the halves: a direction with two or more running lanes keeps half of them
+open in each phase; everything else (a single lane each way, pavements,
+parking, cycle lanes) is done by halves of the road, the left half first.
+So each phase keeps at least one lane and one pavement open.
+
+Each segment under works has a `RoadWorks` component (kind, start, days,
+phased, the half being worked on), saved in `core.roadworks`.
+`RoadWorksSystem` checks the calendar every game second: it moves phased
+works on to their second half halfway through and ends works whose days
+are up, rebuilding the lanes and posting "Road open" or "Roadworks
+finished". A segment split by a new junction or cut by a roundabout keeps
+its works on both pieces. `RoadWorksSystem.Closures` is the one set of
+closures the lane network reads (`LaneNetworkSystem.ReadInput`): every
+segment under works (all of it, or the strips of the phase) and every
+tunnel being dug, with the roads over a cut and cover trench. Closed
+strips keep their place and lane keys but become roadworks
+(`LaneType.Construction`), which nobody uses, so traffic detours.
+
+Other works close lanes the same way: start them with
+`RoadWorksSystem.Start(em, segment, kind, days, phased, context)` (repairs
+of worn roads use `RoadWorksKind.Repair`, see "Wear and repairs") and commit the network.
+Works already under way carry on to the later end. The scenario editor, the
+instant-construction cheat (which also finishes works under way when turned
+on) and worlds without a calendar build at once.
+
+## Bridge upkeep
+
+Bridges and viaducts cost upkeep and are inspected and repaired (issue
+#153; `Core/Roads/Bridges/BridgeUpkeep.cs`, `Simulation/Roads/BridgeUpkeepSystem.cs`).
+Once a calendar day, for every segment carried on bridges (`RoadBridgeSpan`)
+once it is open:
+
+- **Upkeep** by deck area and span type, EUR 20 a m² a year for a
+  viaduct, 30 girder, 45 arch, 60 cable-stayed, 80 suspension (about
+  0.8 % of building it), growing with age to twice that at 50 years. The
+  city's bridges are a monthly cost of the roads department, "Bridges and
+  viaducts" (`roads.bridges`); the state's are the state's. The road tool's
+  upkeep for a new road includes its bridges.
+- **Decay**: a bridge reaches the end of its life in 60 years without
+  repairs, faster (up to twice) while the roads department has maintenance
+  put off, as roads wear.
+- **Inspections** every 6 years: phased road works
+  (`RoadWorksKind.BridgeInspection`, a day per 5 000 m² of deck) costing
+  EUR 3 a m². An inspection that finds the bridge under 60 % condition calls
+  for repairs (a notification says so).
+- **Structural repairs**: phased road works (`RoadWorksKind.BridgeRepair`)
+  of 14 days set-up plus the deck at 60 m² a day (long spans half that),
+  costing 12 % of building the deck anew; afterwards the bridge is sound
+  again (its age, and so its upkeep, stays). One bridge at a time, one more
+  per 20 bridged segments, the most decayed first.
+- Inspections and repairs are paid up front on `repairs:bridges`; the city's
+  wait while it cannot pay (repairs also while the department has a
+  backlog). The `bridges` console command sums it all up. Saved in
+  `roads.bridges` (see SAVES.md); bridges in older saves count as new from
+  the day they are loaded.
+
+Not yet: a segment split by a new junction starts its bridges' age afresh;
+bridges' condition does not limit loads or close them; no inspection or
+condition in the road inspector; widened decks are priced but not timed.
+
 ## Not yet
 
+- Roadworks drawn as such: a road being built or rebuilt looks finished
+  apart from its lanes, and has no site, barriers or machines yet. The
+  utility lines under a road being built work at once, and buildings along
+  it are reached as soon as it opens.
+- Phased works cost nothing more than closing the road (only time), and
+  the player cannot yet choose between phasing and closing it all.
+- A roundabout's ring, the scripted road grid and streets imported from
+  OpenStreetMap are built at once; so are junctions made where a new road
+  crosses an old one (the old road stays open).
 - Editing single lanes with pictograms in the HUD. The roads menu picks the
   preset and toggles supplements; single lanes and surfaces are still changed
   with the `road` console command.
@@ -662,8 +819,7 @@ in the editor yet).
 - Tunnels. Roundabouts: spiral lane markings
   on two-lane rings, turbo roundabouts, signalised rings, and a drawn island
   (the ground shows through for now).
-- Build time for viaducts (they appear at once, like every road), and junctions or ramps on them.
+- Junctions or ramps on viaducts.
 - Vertical clearance under viaducts over water for shipping.
 - A state budget: the state's roads cost the city nothing and their money is
   only totalled. The mayor cannot ask the state for a road yet (lobbying).
-- Upkeep of viaducts, and roads wearing with traffic.

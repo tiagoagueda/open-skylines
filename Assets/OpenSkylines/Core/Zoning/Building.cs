@@ -197,4 +197,33 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>The firm using it, or -1.</summary>
         public int FirmId;
     }
+
+    /// <summary>
+    /// A finished building's state of repair (issue #269, <see cref="BuildingAgeing"/>):
+    /// it wears with age and neglect, renovation makes it as new, and at the
+    /// bottom it is abandoned (nobody lives or works in it). Added to every
+    /// finished building by <c>BuildingAgeingSystem</c>; part of the save
+    /// format. What the presentation reads (issue #389): <see cref="Percent"/>
+    /// and <see cref="Abandoned"/>, or <see cref="Level"/>.
+    /// </summary>
+    public struct BuildingCondition : IComponentData
+    {
+        /// <summary>Condition, thousandths: 1000 as new, 0 falling down.</summary>
+        public short ConditionPermille;
+
+        /// <summary>The calendar year it was last renovated, or 0 when never: its age counts from <see cref="Building.BuiltYear"/> then.</summary>
+        public short RenovatedYear;
+
+        /// <summary>Empty and left to rot: offers no homes and no premises.</summary>
+        public bool Abandoned;
+
+        /// <summary>Condition from 0 to 100.</summary>
+        public readonly int Percent => math.clamp(ConditionPermille / 10, 0, 100);
+
+        public readonly ConditionLevel Level => BuildingAgeing.LevelOf(ConditionPermille, Abandoned);
+
+        /// <summary>Whether a building is abandoned (false when it has no condition yet).</summary>
+        public static bool IsAbandoned(EntityManager em, Entity e) =>
+            em.HasComponent<BuildingCondition>(e) && em.GetComponentData<BuildingCondition>(e).Abandoned;
+    }
 }

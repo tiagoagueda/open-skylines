@@ -4,6 +4,7 @@ using OpenSkylines.Core.People;
 using Unity.Burst;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace OpenSkylines.Simulation.People
 {
@@ -135,6 +136,9 @@ namespace OpenSkylines.Simulation.People
     {
         EntityQuery m_Households;
 
+        /// <summary>Today's deaths, in event order, with their homes: the deathcare system's hearses collect them (issue #291).</summary>
+        public readonly System.Collections.Generic.List<LifeEvent> DeathsToday = new System.Collections.Generic.List<LifeEvent>();
+
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
@@ -150,12 +154,23 @@ namespace OpenSkylines.Simulation.People
                 return;
             }
 
+            // A heat wave or hard frost today raises deaths, almost all among the old (issue #339).
+            PeopleSettings settings = SystemAPI.GetSingleton<PeopleSettings>();
+            if (Core.Sky.WeatherOutlook.TryForDay(EntityManager, clock.DayNumber, clock.WorldSeed, out Core.Sky.WeatherState outlook))
+            {
+                // Felt where people live: the heat island (#116) makes a heat wave worse and a frost milder.
+                float island = OpenSkylines.Simulation.Zoning.HeatIslandSession.HomesDegreesNow(EntityManager) * Core.Terrain.Layers.HeatIsland.WeatherFactor(outlook);
+                outlook = Core.Terrain.Layers.HeatIsland.Warmer(outlook, island);
+                settings.MortalityPercent = settings.MortalityPercent * Core.Sky.WeatherEffects.HeatColdMortalityPercent(outlook) / 100;
+            }
+
+            DeathsToday.Clear();
             var events = new NativeQueue<LifeEvent>(Allocator.TempJob);
             new LifeCycleJob
             {
                 Today = (int)clock.DayNumber,
                 Seed = clock.WorldSeed,
-                Settings = SystemAPI.GetSingleton<PeopleSettings>(),
+                Settings = settings,
                 Events = events.AsParallelWriter(),
             }.ScheduleParallel(m_Households, Dependency).Complete();
 
@@ -171,6 +186,7 @@ namespace OpenSkylines.Simulation.People
                     case LifeEventKind.Death:
                         stats.ValueRW.DeathsThisMonth++;
                         stats.ValueRW.DeathsThisYear++;
+                        DeathsToday.Add(e);
                         if (e.JobId >= 0) CityMarkets.Jobs.Release(e.JobId, e.PersonId);
                         break;
                     case LifeEventKind.Birth:
@@ -221,6 +237,9 @@ namespace OpenSkylines.Simulation.People
     {
         EntityQuery m_Households;
 
+        /// <summary>Today's shops, restaurants and bars and the visits planned to each (issue #297); not saved.</summary>
+        public Core.Economy.TripVenues Venues { get; private set; }
+
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
@@ -247,34 +266,139 @@ namespace OpenSkylines.Simulation.People
                 Day = (int)clock.DayNumber,
                 Seed = clock.WorldSeed,
                 SampleEvery = sampleEvery,
+                Calendar = SchoolCalendar.Current,
                 Trips = trips.AsParallelWriter(),
             }.ScheduleParallel(m_Households, Dependency).Complete();
 
-            NativeArray<TripRequest> list = trips.ToArray(Allocator.Temp);
+            NativeArray<TripRequest> planned = trips.ToArray(Allocator.Temp);
             trips.Dispose();
+            if (Core.Sky.WeatherOutlook.TryForDay(em, clock.DayNumber, clock.WorldSeed, out Core.Sky.WeatherState outlook))
+            {
+                planned = KeepForWeather(planned, (int)clock.DayNumber, clock.WorldSeed,
+                    Core.Sky.WeatherEffects.ShoppingTripPercent(outlook), Core.Sky.WeatherEffects.LeisureTripPercent(outlook));
+            }
+
+            // The ill stay at home (issue #290): no work, school, shopping or outings today.
+            planned = KeepForIllness(planned, OpenSkylines.Simulation.Services.DiseaseSession.Ill);
+
+            // Shopping and going out go to the economy's shops, restaurants and
+            // bars open at the time (issue #297), in schedule order so the
+            // picks never depend on job order; without any, the household's places.
+            planned.Sort(new DayPlanner.DepartureOrder());
+            Venues = Core.Economy.TripVenues.From(Core.Economy.EconomySession.Current);
+            TripDestinations.Resolve(planned, Venues, clock.WorldSeed);
+
+            // Trips planned yesterday for after midnight (home from a night out
+            // or a late shift, issue #272) are not sent yet: they join today's.
+            DynamicBuffer<ScheduledTrip> schedule = em.GetBuffer<ScheduledTrip>(singleton);
+            long dayStartMs = clock.DayNumber * GameCalendar.MsPerDay;
+            var list = new NativeList<TripRequest>(planned.Length + 16, Allocator.Temp);
+            for (int i = math.max(0, exchange.Cursor); i < schedule.Length; i++)
+            {
+                if (schedule[i].Trip.DepartCalendarMs >= dayStartMs)
+                {
+                    list.Add(schedule[i].Trip);
+                }
+            }
+
+            list.AddRange(planned);
+            planned.Dispose();
             list.Sort(new DayPlanner.DepartureOrder());
 
-            DynamicBuffer<ScheduledTrip> schedule = em.GetBuffer<ScheduledTrip>(singleton);
             schedule.Clear();
             schedule.ResizeUninitialized(list.Length);
             ulong dayBits = (ulong)(uint)(int)clock.DayNumber << 32;
-            int planned = 0;
+            long nextDayMs = dayStartMs + GameCalendar.MsPerDay;
+            int plannedToday = 0;
             for (int i = 0; i < list.Length; i++)
             {
                 TripRequest t = list[i];
                 t.TripId = dayBits | (uint)i;
-                planned += t.Weight;
+                // Counted on the day they leave: those after midnight count tomorrow.
+                if (t.DepartCalendarMs < nextDayMs) plannedToday += t.Weight;
                 schedule[i] = new ScheduledTrip { Trip = t };
             }
 
             list.Dispose();
             exchange.Cursor = 0;
             exchange.SampleEvery = sampleEvery;
-            exchange.PlannedToday = planned;
+            exchange.PlannedToday = plannedToday;
             exchange.RequestedToday = 0;
             exchange.CompletedToday = 0;
             exchange.TravelSecondsToday = 0;
             em.SetComponentData(singleton, exchange);
+        }
+
+        /// <summary>Random stream of the weather's say in shopping and going out.</summary>
+        public const uint WeatherStreamId = 0x50454F0Eu;
+
+        /// <summary>
+        /// The day's weather keeps some people in (issue #339): each person's
+        /// shopping trip goes ahead with <paramref name="shoppingPercent"/>
+        /// chance and their outing with <paramref name="leisurePercent"/>
+        /// (<c>WeatherEffects.ShoppingTripPercent</c>, <c>LeisureTripPercent</c>),
+        /// and the trip home goes with the trip out (the same draw, keyed by the
+        /// person, the day and what they went for). Other trips are kept.
+        /// Disposes <paramref name="planned"/> and returns the kept trips, in
+        /// the same order.
+        /// </summary>
+        public static NativeArray<TripRequest> KeepForWeather(NativeArray<TripRequest> planned, int day, uint worldSeed, int shoppingPercent, int leisurePercent)
+        {
+            if (shoppingPercent >= 100 && leisurePercent >= 100)
+            {
+                return planned;
+            }
+
+            var kept = new NativeList<TripRequest>(planned.Length, Allocator.Temp);
+            for (int i = 0; i < planned.Length; i++)
+            {
+                TripRequest t = planned[i];
+                PlaceKind kind = t.Purpose == TripPurpose.Home ? t.From.Kind : t.To.Kind;
+                bool shopping = kind == PlaceKind.Shops && (t.Purpose == TripPurpose.Shopping || t.Purpose == TripPurpose.Home);
+                bool leisure = kind == PlaceKind.Leisure && (t.Purpose == TripPurpose.Leisure || t.Purpose == TripPurpose.Home);
+                if (shopping || leisure)
+                {
+                    int percent = shopping ? shoppingPercent : leisurePercent;
+                    ulong key = t.PersonId ^ ((ulong)(shopping ? 1 : 2) << 60);
+                    if (SimRandom.ForKey(worldSeed, WeatherStreamId, day, key).NextInt(0, 100) >= percent)
+                    {
+                        continue;
+                    }
+                }
+
+                kept.Add(t);
+            }
+
+            planned.Dispose();
+            NativeArray<TripRequest> result = kept.ToArray(Allocator.Temp);
+            kept.Dispose();
+            return result;
+        }
+
+        /// <summary>
+        /// Drops every trip of the people in <paramref name="ill"/> (issue #290,
+        /// <c>DiseaseSession.IllToday</c>): they stay home. Children an ill
+        /// parent would have taken to school stay home with them. Disposes
+        /// <paramref name="planned"/> when anything is dropped and returns the
+        /// kept trips, in the same order.
+        /// </summary>
+        public static NativeArray<TripRequest> KeepForIllness(NativeArray<TripRequest> planned, System.Collections.Generic.HashSet<ulong> ill)
+        {
+            if (ill == null || ill.Count == 0)
+            {
+                return planned;
+            }
+
+            var kept = new NativeList<TripRequest>(planned.Length, Allocator.Temp);
+            for (int i = 0; i < planned.Length; i++)
+            {
+                if (!ill.Contains(planned[i].PersonId)) kept.Add(planned[i]);
+            }
+
+            planned.Dispose();
+            NativeArray<TripRequest> result = kept.ToArray(Allocator.Temp);
+            kept.Dispose();
+            return result;
         }
 
         [BurstCompile]
@@ -283,10 +407,11 @@ namespace OpenSkylines.Simulation.People
             public int Day;
             public uint Seed;
             public int SampleEvery;
+            public SchoolCalendar Calendar;
             public NativeQueue<TripRequest>.ParallelWriter Trips;
 
             void Execute(Entity entity, in Household household, in DynamicBuffer<Person> members) =>
-                DayPlanner.Plan(entity, household, members.AsNativeArray(), Day, Seed, SampleEvery, Trips);
+                DayPlanner.Plan(entity, household, members.AsNativeArray(), Day, Seed, SampleEvery, Calendar, Trips);
         }
     }
 

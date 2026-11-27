@@ -487,6 +487,34 @@ namespace OpenSkylines.Core.Roads.Lanes
             return copy;
         }
 
+        /// <summary>
+        /// Puts up noise walls along one or both edges, or takes them down
+        /// (issue #111). <paramref name="height"/> in metres; 0 keeps the
+        /// height the road had (or the default).
+        /// </summary>
+        public static CrossSection WithNoiseWalls(this CrossSection section, RoadSide side, bool on, float height = 0f)
+        {
+            CrossSection copy = section.Clone();
+            NoiseWallSides sides = side switch
+            {
+                RoadSide.Left => NoiseWallSides.Left,
+                RoadSide.Right => NoiseWallSides.Right,
+                _ => NoiseWallSides.Both,
+            };
+            copy.NoiseWalls = on ? copy.NoiseWalls | sides : copy.NoiseWalls & ~sides;
+            if (height > 0f)
+            {
+                copy.NoiseWallHeight = height;
+            }
+
+            if (copy.NoiseWalls == NoiseWallSides.None)
+            {
+                copy.NoiseWallHeight = 0f;
+            }
+
+            return copy;
+        }
+
         /// <summary>Lays the bays of every parking strip out parallel, angled or perpendicular to the kerb; the strips widen or narrow to fit.</summary>
         public static CrossSection WithParkingLayout(this CrossSection section, ParkingLayout layout)
         {

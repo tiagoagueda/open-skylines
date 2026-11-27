@@ -15,7 +15,9 @@ The game's sounds and music are the package
 file: interface sounds by Kenney (CC0), field recordings from Wikimedia Commons
 (CC0, public domain, CC BY 3.0 and 4.0, authors named there), music by Kevin
 MacLeod (CC BY 3.0), and sounds and music synthesised for this project by
-`Tools/audio/synth.py` (CC0). Sound packages carry their own `CREDITS.md`.
+`Tools/audio/synth.py` (CC0). The vehicle sounds are synthesised by the game
+itself at load (`VehicleSynth`, CC0), with no files. Sound packages carry their
+own `CREDITS.md`.
 
 ## Code libraries
 

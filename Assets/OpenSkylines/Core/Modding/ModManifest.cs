@@ -27,6 +27,7 @@ namespace OpenSkylines.Core.Modding
     /// api = "1"
     /// kind = ["assets", "lua"]
     /// category = "transport"
+    /// thumbnail = "thumbnail.png"
     /// rulesets = ["rulesets/portugal.lua"]
     /// scenarios = ["scenarios/river-town.lua"]
     /// governance = ["governance/portugal.lua"]
@@ -81,6 +82,8 @@ namespace OpenSkylines.Core.Modding
         public IReadOnlyList<string> Roads => m_Roads;
         public string Description { get; private set; } = string.Empty;
         public string Author { get; private set; } = string.Empty;
+        /// <summary>The listing picture (<c>thumbnail</c>), a path inside the package; empty when it has none. See <see cref="ModThumbnail"/>.</summary>
+        public string Thumbnail { get; private set; } = string.Empty;
         /// <summary>Declared categories (<c>category</c>), the main one first; empty when the package does not say. Use <see cref="ModCategories.Of"/> to fall back on inference.</summary>
         public IReadOnlyList<ModCategory> Categories { get; private set; } = Array.Empty<ModCategory>();
 
@@ -130,6 +133,16 @@ namespace OpenSkylines.Core.Modding
             m.Name = OptionalString(toml, "name") ?? m.Id;
             m.Description = OptionalString(toml, "description") ?? string.Empty;
             m.Author = OptionalString(toml, "author") ?? string.Empty;
+            string thumbnail = OptionalString(toml, ModThumbnail.ManifestKey);
+            if (!string.IsNullOrWhiteSpace(thumbnail))
+            {
+                m.Thumbnail = ModPaths.Normalise(thumbnail);
+                if (!ModThumbnail.IsImagePath(m.Thumbnail))
+                {
+                    throw new ModException($"{m.Id}: thumbnail '{thumbnail}' must be a .png or .jpg picture");
+                }
+            }
+
             if (toml.TryGetValue(ModCategories.ManifestKey, out object category))
             {
                 var categories = new List<ModCategory>();

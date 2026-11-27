@@ -174,6 +174,13 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>Roads of this kind are the state's: the municipality cannot build them, and the state pays.</summary>
         public bool StateRoad;
 
+        /// <summary>
+        /// Days the road outside its tunnels takes to build, closed to traffic
+        /// meanwhile (#152, <see cref="RoadWorksSystem"/>); 0 when built at once
+        /// (the scenario editor). Preview only.
+        /// </summary>
+        public int BuildDays;
+
         public double TotalCost => Earthworks.Cost + Structures.Cost + Tunnel.Cost + Construction.Total / 100.0;
     }
 }

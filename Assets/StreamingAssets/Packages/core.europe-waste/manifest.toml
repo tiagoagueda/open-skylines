@@ -6,5 +6,8 @@ description = "A landfill, a household recycling centre, a materials recovery fa
 author = "OpenSkylines"
 version = "1.0.0"
 game = ">=0.1"
-kind = ["assets"]
+api = "1"
+kind = ["assets", "lua"]
 category = ["buildings", "props"]
+# Waste collection as a public service (docs/design/SERVICES.md "Garbage"); written by hand, not by this script.
+services = ["services/waste.lua"]

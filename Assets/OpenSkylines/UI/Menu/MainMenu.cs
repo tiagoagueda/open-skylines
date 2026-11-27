@@ -76,6 +76,7 @@ namespace OpenSkylines.UI
         void Awake()
         {
             GameSpeed.Paused = true;
+            GitContentPanel.UpdateOnLoad(); // #405: pull content installed from git, in the background
             m_Root = Ui.CreateDocument(gameObject);
             GameCatalog.OpenScenario = (entry, errors) =>
             {
@@ -223,6 +224,7 @@ namespace OpenSkylines.UI
                         "licence" => CreditsPage.Tab.Licence,
                         "credits" => CreditsPage.Tab.Credits,
                         "thirdparty" => CreditsPage.Tab.ThirdParty,
+                        "support" => CreditsPage.Tab.Support,
                         _ => null,
                     };
                     m_Content.Add(CreditsPage.Build(creditsTab));

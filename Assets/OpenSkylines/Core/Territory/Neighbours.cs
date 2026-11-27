@@ -1,0 +1,468 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using OpenSkylines.Core.People;
+
+namespace OpenSkylines.Core.Territory
+{
+    /// <summary>Where a neighbour's starting population came from.</summary>
+    public enum NeighbourSeed : byte
+    {
+        /// <summary>Drawn from the world seed: an invented map, or a real place with no census figures.</summary>
+        Estimated = 0,
+
+        /// <summary>The shipped census figures for a municipality of that name (<see cref="CensusCatalog"/>).</summary>
+        Census = 1,
+    }
+
+    /// <summary>
+    /// A neighbouring municipality as the game simulates it: summed, with no
+    /// buildings, households or firms of its own. Its residents, jobs,
+    /// unemployment and quality of life move a little every month
+    /// (<see cref="NeighbourSet.AdvanceMonth"/>); its attractiveness is on the
+    /// same 0 to 100 scale as the governed city's (the people model's
+    /// <c>HouseholdMonthSystem.Attraction</c>), so the two can be compared.
+    /// Whole numbers only, so it is the same on every machine.
+    /// </summary>
+    public sealed class NeighbourMunicipality
+    {
+        /// <summary>Months of populations kept, for the growth over a year.</summary>
+        public const int HistoryMonths = 12;
+
+        /// <summary>Its number on the territory layer (2 to 254; see <see cref="TerritorySet"/>).</summary>
+        public byte Number;
+
+        /// <summary>Its name as the territory gives it (not translated); empty for invented maps.</summary>
+        public string Name = string.Empty;
+
+        /// <summary>The OpenStreetMap relation it came from, 0 when invented.</summary>
+        public long OsmId;
+
+        public NeighbourSeed Seed;
+
+        /// <summary>Residents.</summary>
+        public int Population;
+
+        /// <summary>Jobs in the municipality (filled by its residents or by commuters).</summary>
+        public int Jobs;
+
+        /// <summary>Jobs it tends to have per thousand residents (its economy's size; set when seeded).</summary>
+        public int JobsPerThousand;
+
+        /// <summary>Unemployment among those in the labour market, in tenths of a percent.</summary>
+        public int UnemploymentPermille;
+
+        /// <summary>Quality of life, 0 to 100 (50 is the country's ordinary).</summary>
+        public int QualityOfLife;
+
+        /// <summary>How attractive it is to people choosing where to live, 0 to 100.</summary>
+        public int Attractiveness;
+
+        /// <summary>The yearly rate it is growing at now, in thousandths (natural change plus migration).</summary>
+        public int GrowthPermillePerYear;
+
+        /// <summary>People moved here (positive) or away (negative) by other systems this month (<see cref="NeighbourSet.RecordMigration"/>).</summary>
+        public int MigrationThisMonth;
+
+        /// <summary>The part of a person carried from month to month, in 1/12 000ths of a person, so small towns still change.</summary>
+        internal long Remainder;
+
+        /// <summary>Its population at the start of each of the last months, oldest first.</summary>
+        internal readonly List<int> History = new List<int>();
+
+        /// <summary>The growth over the last twelve months in thousandths, or the current rate while there is less history.</summary>
+        public int GrowthOverLastYearPermille
+        {
+            get
+            {
+                if (History.Count < HistoryMonths || History[0] <= 0) return GrowthPermillePerYear;
+                return (int)((Population - (long)History[0]) * 1000 / History[0]);
+            }
+        }
+
+        /// <summary>People in the labour market (working or looking): about 48 % of residents.</summary>
+        public int LabourForce => (int)((long)Population * NeighbourSet.LabourForcePerThousand / 1000);
+
+        public override string ToString() => string.IsNullOrEmpty(Name) ? "#" + Number : Name;
+    }
+
+    /// <summary>
+    /// The municipalities around the governed one (issue #334), simulated
+    /// coarsely: one record each for residents, jobs, unemployment, quality of
+    /// life and attractiveness, advanced once a calendar month. Seeded from the
+    /// map's territory (<see cref="TerritorySet"/>): a neighbour with shipped
+    /// census figures (<see cref="CensusCatalog"/>) starts with its real
+    /// population, any other with one drawn from the world seed. Read by the
+    /// systems that compare the city with its surroundings (migration, #271;
+    /// traffic summed outside the governed municipality, #158) and saved in
+    /// <c>territory.neighbours</c>. Pure: no Unity.
+    /// </summary>
+    public sealed class NeighbourSet : INeighbourOutlooks
+    {
+        /// <summary>Layout of <see cref="Write"/>.</summary>
+        public const int SaveVersion = 1;
+
+        /// <summary>People in the labour market per thousand residents.</summary>
+        public const int LabourForcePerThousand = 480;
+
+        /// <summary>The reference the attractiveness is measured from: the people model's "outside" defaults.</summary>
+        public const int ReferenceUnemploymentPermille = 65;
+        public const int ReferenceQualityOfLife = 50;
+
+        /// <summary>Natural change (births less deaths) a year, in thousandths: slightly negative, as in Portugal.</summary>
+        public const int NaturalGrowthPermillePerYear = -2;
+
+        /// <summary>Yearly migration, in thousandths, per point of attractiveness above the region's average.</summary>
+        public const int MigrationPermillePerPoint = 1;
+
+        /// <summary>Most a neighbour grows or shrinks a year by migration, in thousandths.</summary>
+        public const int MaxMigrationPermillePerYear = 30;
+
+        /// <summary>Estimated neighbours start with this many residents or more...</summary>
+        public const int EstimatedMinPopulation = 8_000;
+
+        /// <summary>...and fewer than this.</summary>
+        public const int EstimatedMaxPopulation = 60_000;
+
+        const ulong StreamKey = 0x4E454947_48000000UL; // "NEIGH"
+
+        readonly SortedDictionary<byte, NeighbourMunicipality> m_ByNumber = new SortedDictionary<byte, NeighbourMunicipality>();
+
+        /// <summary>Months advanced since seeding.</summary>
+        public int Months { get; private set; }
+
+        public int Count => m_ByNumber.Count;
+
+        /// <summary>Every neighbour, by number.</summary>
+        public IEnumerable<NeighbourMunicipality> All => m_ByNumber.Values;
+
+        public NeighbourMunicipality Find(byte number) => m_ByNumber.TryGetValue(number, out NeighbourMunicipality n) ? n : null;
+
+        readonly List<NeighbourMunicipality> m_Ordered = new List<NeighbourMunicipality>();
+
+        /// <summary>The neighbour at a place in number order (0 to <see cref="Count"/> - 1).</summary>
+        public NeighbourMunicipality At(int index) => m_Ordered[index];
+
+        /// <summary>What migrants see of the neighbour at <paramref name="index"/> (issue #271), in number order.</summary>
+        public NeighbourOutlook Get(int index)
+        {
+            NeighbourMunicipality n = m_Ordered[index];
+            return new NeighbourOutlook { Population = n.Population, UnemploymentPermille = n.UnemploymentPermille, QualityOfLife = n.QualityOfLife };
+        }
+
+        void Put(NeighbourMunicipality n)
+        {
+            m_ByNumber[n.Number] = n;
+            m_Ordered.Clear();
+            m_Ordered.AddRange(m_ByNumber.Values);
+        }
+
+        /// <summary>Residents of every neighbour together.</summary>
+        public long TotalPopulation
+        {
+            get
+            {
+                long total = 0;
+                foreach (NeighbourMunicipality n in m_ByNumber.Values) total += n.Population;
+                return total;
+            }
+        }
+
+        /// <summary>Jobs in every neighbour together.</summary>
+        public long TotalJobs
+        {
+            get
+            {
+                long total = 0;
+                foreach (NeighbourMunicipality n in m_ByNumber.Values) total += n.Jobs;
+                return total;
+            }
+        }
+
+        /// <summary>The neighbours' attractiveness weighted by their residents (0 to 100), or the reference 40 with none.</summary>
+        public int AverageAttractiveness => Weighted(n => n.Attractiveness, Attraction(ReferenceUnemploymentPermille, ReferenceQualityOfLife, 0, 0));
+
+        /// <summary>The neighbours' quality of life weighted by their residents, or <see cref="ReferenceQualityOfLife"/> with none.</summary>
+        public int AverageQualityOfLife => Weighted(n => n.QualityOfLife, ReferenceQualityOfLife);
+
+        /// <summary>The neighbours' unemployment weighted by their labour force, or <see cref="ReferenceUnemploymentPermille"/> with none.</summary>
+        public int AverageUnemploymentPermille => Weighted(n => n.UnemploymentPermille, ReferenceUnemploymentPermille);
+
+        int Weighted(Func<NeighbourMunicipality, int> value, int fallback)
+        {
+            long sum = 0, weight = 0;
+            foreach (NeighbourMunicipality n in m_ByNumber.Values)
+            {
+                sum += (long)value(n) * n.Population;
+                weight += n.Population;
+            }
+
+            return weight > 0 ? (int)(sum / weight) : fallback;
+        }
+
+        /// <summary>
+        /// 0 to 100: how attractive a place is to people deciding where to
+        /// live, measured like the governed city's (40, plus a quarter point
+        /// per tenth of a percent of unemployment below the reference, plus a
+        /// point per point of quality of life above it, plus 30 when jobs go
+        /// begging).
+        /// </summary>
+        public static int Attraction(int unemploymentPermille, int qualityOfLife, int openJobs, int jobSeekers)
+        {
+            int attraction = 40
+                + (ReferenceUnemploymentPermille - unemploymentPermille) / 4
+                + (qualityOfLife - ReferenceQualityOfLife)
+                + (openJobs > jobSeekers ? 30 : 0);
+            return Math.Max(0, Math.Min(100, attraction));
+        }
+
+        /// <summary>
+        /// The neighbours of a territory with their starting figures: one per
+        /// municipality other than the governed one. The same territory and
+        /// seed always give the same neighbours.
+        /// </summary>
+        public static NeighbourSet Seed(TerritorySet territory, uint worldSeed)
+        {
+            var set = new NeighbourSet();
+            if (territory == null) return set;
+            bool portugal = string.IsNullOrEmpty(territory.Country) || string.Equals(territory.Country, "PT", StringComparison.OrdinalIgnoreCase);
+            foreach (Municipality m in territory.All)
+            {
+                if (!TerritorySet.IsNeighbour(m.Number)) continue;
+                CensusRandom random = CensusRandom.ForKey(worldSeed, StreamKey ^ m.Number);
+                var n = new NeighbourMunicipality { Number = m.Number, Name = m.Name ?? string.Empty, OsmId = m.OsmId };
+
+                long census = portugal ? CensusPopulation(n.Name) : 0;
+                if (census > 0)
+                {
+                    n.Seed = NeighbourSeed.Census;
+                    n.Population = (int)Math.Min(census, int.MaxValue);
+                }
+                else
+                {
+                    n.Seed = NeighbourSeed.Estimated;
+                    n.Population = random.Next(EstimatedMinPopulation, EstimatedMaxPopulation);
+                }
+
+                n.JobsPerThousand = random.Next(360, 461);
+                n.Jobs = (int)((long)n.Population * n.JobsPerThousand / 1000);
+                n.QualityOfLife = random.Next(ReferenceQualityOfLife - 8, ReferenceQualityOfLife + 9);
+                n.UnemploymentPermille = TargetUnemployment(n);
+                n.Attractiveness = Attraction(n.UnemploymentPermille, n.QualityOfLife, 0, 0);
+                n.GrowthPermillePerYear = NaturalGrowthPermillePerYear;
+                set.Put(n);
+            }
+
+            return set;
+        }
+
+        /// <summary>The shipped census population of a municipality of that name, 0 when none is shipped.</summary>
+        public static long CensusPopulation(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return 0;
+            string key = CensusCatalog.Normalise(name);
+            foreach (string shipped in CensusCatalog.MunicipalityNames)
+            {
+                if (CensusCatalog.Normalise(shipped) != key) continue;
+                CensusProfile p = CensusCatalog.ForPlace("PT", shipped, 0, 0);
+                return p != null ? p.Population : 0;
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Records people moving between the governed city and a neighbour
+        /// (positive: they settled in the neighbour; negative: they left it),
+        /// for the migration model (#271). Unknown numbers are ignored.
+        /// </summary>
+        public void RecordMigration(byte number, int people)
+        {
+            NeighbourMunicipality n = Find(number);
+            if (n == null || people == 0) return;
+            int moved = Math.Max(-n.Population, people);
+            n.Population += moved;
+            n.MigrationThisMonth += moved;
+        }
+
+        /// <summary>
+        /// One calendar month: each neighbour's unemployment eases towards
+        /// what its jobs and labour force give, its quality of life drifts a
+        /// little (back towards the ordinary), its attractiveness follows, it
+        /// grows by natural change plus migration towards the more attractive
+        /// places of the region (the governed city counting, when
+        /// <paramref name="governedPopulation"/> is above 0, with
+        /// <paramref name="governedAttractiveness"/>), and its jobs follow its
+        /// residents. <paramref name="month"/> keys the random draws.
+        /// </summary>
+        public void AdvanceMonth(uint worldSeed, long month, int governedAttractiveness = -1, int governedPopulation = 0)
+        {
+            // The region's average attractiveness, as it stood before this month.
+            long sum = 0, weight = 0;
+            foreach (NeighbourMunicipality n in m_ByNumber.Values)
+            {
+                sum += (long)n.Attractiveness * n.Population;
+                weight += n.Population;
+            }
+
+            if (governedPopulation > 0 && governedAttractiveness >= 0)
+            {
+                sum += (long)Math.Min(100, governedAttractiveness) * governedPopulation;
+                weight += governedPopulation;
+            }
+
+            int regional = weight > 0 ? (int)(sum / weight) : 40;
+
+            foreach (NeighbourMunicipality n in m_ByNumber.Values)
+            {
+                CensusRandom random = CensusRandom.ForKey(worldSeed, StreamKey ^ ((ulong)month << 8) ^ n.Number ^ 0x8000_0000UL);
+
+                n.History.Add(n.Population);
+                if (n.History.Count > NeighbourMunicipality.HistoryMonths) n.History.RemoveAt(0);
+                n.MigrationThisMonth = 0;
+
+                // Quality of life: a step in four months, leaning back towards the ordinary.
+                int roll = random.Next(0, 8);
+                if (roll == 0) n.QualityOfLife += n.QualityOfLife < ReferenceQualityOfLife + 15 ? 1 : 0;
+                else if (roll == 1) n.QualityOfLife -= n.QualityOfLife > ReferenceQualityOfLife - 15 ? 1 : 0;
+                else if (roll == 2 && n.QualityOfLife != ReferenceQualityOfLife) n.QualityOfLife += n.QualityOfLife < ReferenceQualityOfLife ? 1 : -1;
+
+                // Unemployment: a sixth of the way to what the jobs give.
+                int target = TargetUnemployment(n);
+                n.UnemploymentPermille += (target - n.UnemploymentPermille) / 6;
+
+                int labour = n.LabourForce;
+                int openJobs = Math.Max(0, n.Jobs - labour * (1000 - n.UnemploymentPermille) / 1000);
+                int seekers = labour * n.UnemploymentPermille / 1000;
+                n.Attractiveness = Attraction(n.UnemploymentPermille, n.QualityOfLife, openJobs, seekers);
+
+                // Residents: natural change plus migration, carried in 1/12 000ths of a person.
+                int migration = Math.Max(-MaxMigrationPermillePerYear, Math.Min(MaxMigrationPermillePerYear, (n.Attractiveness - regional) * MigrationPermillePerPoint));
+                n.GrowthPermillePerYear = NaturalGrowthPermillePerYear + migration;
+                n.Remainder += (long)n.Population * n.GrowthPermillePerYear;
+                long change = n.Remainder / 12_000;
+                n.Remainder -= change * 12_000;
+                n.Population = (int)Math.Max(0, Math.Min(int.MaxValue, n.Population + change));
+
+                // Jobs: a twenty-fourth of the way to what its residents carry, give or take a small shock.
+                long wanted = (long)n.Population * n.JobsPerThousand / 1000;
+                long jobs = n.Jobs + (wanted - n.Jobs) / 24;
+                jobs += jobs * random.Next(-2, 3) / 1000;
+                n.Jobs = (int)Math.Max(0, Math.Min(int.MaxValue, jobs));
+            }
+
+            Months++;
+        }
+
+        /// <summary>Unemployment the jobs give: the reference when there is a job for each worker, more with fewer, less with more.</summary>
+        static int TargetUnemployment(NeighbourMunicipality n)
+        {
+            int labour = n.LabourForce;
+            if (labour <= 0) return ReferenceUnemploymentPermille;
+            // Jobs per worker in thousandths: residents fill most of them, commuters the rest.
+            long ratio = (long)n.Jobs * 1000 / labour;
+            long target = ReferenceUnemploymentPermille + (850 - ratio) / 3;
+            return (int)Math.Max(20, Math.Min(300, target));
+        }
+
+        public void Write(BinaryWriter w)
+        {
+            w.Write(Months);
+            w.Write(m_ByNumber.Count);
+            foreach (NeighbourMunicipality n in m_ByNumber.Values)
+            {
+                w.Write(n.Number);
+                w.Write(n.Name ?? string.Empty);
+                w.Write(n.OsmId);
+                w.Write((byte)n.Seed);
+                w.Write(n.Population);
+                w.Write(n.Jobs);
+                w.Write(n.JobsPerThousand);
+                w.Write(n.UnemploymentPermille);
+                w.Write(n.QualityOfLife);
+                w.Write(n.Attractiveness);
+                w.Write(n.GrowthPermillePerYear);
+                w.Write(n.MigrationThisMonth);
+                w.Write(n.Remainder);
+                w.Write(n.History.Count);
+                foreach (int p in n.History) w.Write(p);
+            }
+        }
+
+        /// <summary>Reads what <see cref="Write"/> wrote (layout <paramref name="version"/>), replacing every neighbour.</summary>
+        public static NeighbourSet Read(BinaryReader r, int version = SaveVersion)
+        {
+            if (version > SaveVersion) throw new InvalidDataException("Neighbours saved by a newer game (layout " + version + ").");
+            var set = new NeighbourSet { Months = r.ReadInt32() };
+            int count = r.ReadInt32();
+            for (int i = 0; i < count; i++)
+            {
+                var n = new NeighbourMunicipality
+                {
+                    Number = r.ReadByte(),
+                    Name = r.ReadString(),
+                    OsmId = r.ReadInt64(),
+                    Seed = (NeighbourSeed)r.ReadByte(),
+                    Population = r.ReadInt32(),
+                    Jobs = r.ReadInt32(),
+                    JobsPerThousand = r.ReadInt32(),
+                    UnemploymentPermille = r.ReadInt32(),
+                    QualityOfLife = r.ReadInt32(),
+                    Attractiveness = r.ReadInt32(),
+                    GrowthPermillePerYear = r.ReadInt32(),
+                    MigrationThisMonth = r.ReadInt32(),
+                    Remainder = r.ReadInt64(),
+                };
+                int history = r.ReadInt32();
+                for (int k = 0; k < history; k++) n.History.Add(r.ReadInt32());
+                set.Put(n);
+            }
+
+            return set;
+        }
+    }
+
+    /// <summary>
+    /// The neighbours of the game being played. <see cref="For"/> seeds them
+    /// from the open map's territory the first time they are asked for, so a
+    /// new game needs no setup; a loaded game reads them from its save.
+    /// </summary>
+    public static class NeighbourSession
+    {
+        static object s_Owner;
+
+        /// <summary>The current game's neighbours, or null before they are first asked for.</summary>
+        public static NeighbourSet Current { get; private set; }
+
+        /// <summary>
+        /// The neighbours belonging to <paramref name="owner"/> (the open map),
+        /// seeded from <paramref name="territory"/> when the current ones
+        /// belong to another map or there are none yet.
+        /// </summary>
+        public static NeighbourSet For(object owner, TerritorySet territory, uint worldSeed)
+        {
+            if (Current == null || !ReferenceEquals(s_Owner, owner))
+            {
+                Set(owner, NeighbourSet.Seed(territory, worldSeed));
+            }
+
+            return Current;
+        }
+
+        /// <summary>The neighbours if they belong to <paramref name="owner"/> (the open map), else null; never seeds.</summary>
+        public static NeighbourSet Of(object owner) => Current != null && ReferenceEquals(s_Owner, owner) ? Current : null;
+
+        /// <summary>Puts a game's neighbours in place (loading a save).</summary>
+        public static void Set(object owner, NeighbourSet neighbours)
+        {
+            s_Owner = owner;
+            Current = neighbours;
+        }
+
+        public static void Clear()
+        {
+            s_Owner = null;
+            Current = null;
+        }
+    }
+}

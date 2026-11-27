@@ -35,6 +35,7 @@ closes. Commands are not case sensitive.
 | `statehash` | Shows a hash of the whole simulation state, to compare two runs (see [SAVES.md](SAVES.md)) | Read only |
 | `time [hh:mm\|+hours]` | Shows the time, the sun's height, sunrise, sunset, the moon's phase and the season; with a time (`time 21:30`) or a number of hours (`time +3`), moves the calendar forward to it, never back | Simulation, through the command queue (`AdvanceCalendarCommand`) |
 | `winter [off\|basic\|standard\|full]` | Shows the snow on the roads, the winter service level and the last hour's ploughing and gritting; with a level, sets how many ploughs and gritters the city keeps | Simulation, through the command queue (`SetWinterServiceCommand`) |
+| `roadwear` | Shows how worn the roads are, how many slow their traffic, and the repairs under way or waiting for money | Read only |
 | `weather [kind] [hours]` | Shows the weather; with a kind (`clear`, `cloudy`, `fog`, `rain`, `heavyrain`, `snow`, `storm`, `wind`, `heat`, `cold`) forces it for some calendar hours (6 by default); `weather auto` hands it back to the simulation | Simulation, through the command queue (`SetWeatherCommand`) |
 | `climate` | Shows the map's climate, this month's normals and whether climate change is on | Read only |
 | `traffic trips [count]` | Adds trips (default 200, cars and pedestrians) between random points of the roads, leaving over the next five minutes | Simulation, through the command queue (`AddRandomTripsCommand`) |
@@ -71,6 +72,7 @@ closes. Commands are not case sensitive.
 | `citizencam` | Looks through the eyes of a resident near the view; again for another one | This computer (camera) |
 | `photo` | Opens or closes photo mode | This computer (camera) |
 | `screenshot [1\|2\|4] [ui]` | Takes a screenshot at 1, 2 or 4 times the screen size; `ui` keeps the interface in it. Files go to `<persistent data>/Screenshots` | This computer |
+| `cinematic [add\|undo\|clear\|play\|stop\|loop\|go <n>\|seconds <s>]` | The cinematic camera: lists the keyframes, or adds the view as the next one, removes the last, clears them, plays or stops the path (Esc stops it too), switches looping, flies to keyframe n, or spaces the keyframes s seconds apart (0.5 to 60); see [CAMERA.md](CAMERA.md) | This computer (camera); the path is saved with the game |
 | `bookmark [save\|go\|clear <1-9> [name]]` | Lists the saved camera views, or saves, goes to or clears one (per map, in `<persistent data>/Bookmarks`) | This computer (camera) |
 | `camera [goto <x> <z> [yaw] [distance]\|demo]` | Shows where the camera looks; `goto` flies there (map metres); `demo` adds cars, residents and a tower to follow until traffic and people arrive | This computer (camera) |
 | `budget` | Shows the municipal balance, last month's income and spending line by line, and debt against the legal limit | Read only |
@@ -85,6 +87,10 @@ closes. Commands are not case sensitive.
 | `people` | Population at a glance: residents, households, work, births, deaths, migration, today's trips, vacant homes | Read only |
 | `people household <id>` | One household and each of its people | Read only |
 | `people stub <homes> <jobs>` | Adds stand-in homes and jobs (developer); the homes are only offered while the city has no zoned homes | Simulation, through the command queue (`AddStubHomesAndJobsCommand`) |
+| `people shelter <beds>` | Adds stand-in shelter beds for homeless households (developer, issue #268); they last until services build real shelters | Simulation, through the command queue (`AddStubHomesAndJobsCommand`) |
+| `housing` | The social housing stock (buildings, homes, vacant) and its rules: income ceiling, rent, upkeep, the municipality's share (issue #267) | Read only |
+| `housing social [x z]` | Takes the finished residential building where the camera looks (or at x z) into social housing, paying the municipality's share of its price | Simulation, through the command queue (`TakeIntoSocialHousingCommand`) |
+| `housing release [x z]` | Gives that building back to the housing market; its tenants stay at market rents | Simulation, through the command queue (`ReleaseSocialHousingCommand`) |
 | `people settle <households>` | Moves up to that many households with a census-like mix of ages into vacant homes (developer) | Simulation, through the command queue (`SettleHouseholdsCommand`) |
 | `road [list \| cost [metres] \| <preset> \| parking\|bikes\|sidewalks\|median\|narrow on\|off \| <supplement> on\|off \| parking parallel\|angled\|perpendicular \| bays <use> <per 100 m> \| charger ac\|ac22\|dc\|dc150 \| surface <lane> <surface> \| utility <kind> on\|off \| gauge standard\|metre\|<mm> \| speed <km/h> \| slope [terrain\|adapt\|elevated\|tunnel] \| bridge [auto\|viaduct\|girder\|arch\|cable\|suspension] \| height [<m>] \| dig [auto\|cut\|tbm\|blast\|immersed] \| bores [auto\|one\|twin] \| services [road\|own\|utilities\|energy\|all] \| roundabout [compact\|single\|two-lane] [here]]` | Chooses the road preset the road tool builds (`road list` names them, `road avenue` picks one) and composes its cross-section; `road slope` shows or sets how new roads meet the ground (follow the terrain, constant slope with the terrain adapted, constant slope elevated where high, or elevated where high and in a tunnel where deep); `road bridge` shows or sets the bridge type of elevated roads (auto picks the cheapest that does each span); `road height 12` stands new road ends 12 m above the ground (constant slopes only, 0 to 120 m; in tunnel mode `road height -20` puts them 20 m below the ground, down to -120 m); `road dig` shows or sets how tunnels are dug (the method the ground suggests, cut and cover, tunnel boring machine, drill and blast, immersed tube under water); `road bores` shows or sets how their bores are laid out (as the tunnel rules suggest, one bore, or twin bores, one per direction); `road services` shows or sets the utility lines tunnels carry through the bore (only the road's own; own supply: low voltage and fibre; utilities: medium and low voltage, fibre, water; energy: 60 kV and 15 kV, fibre, gas, district heating; all); `road roundabout` shows or picks the size the roundabout tool places, and with `here` places one where the camera looks (on the junction or road there, or on open ground); without arguments, shows the cross-section. Supplements: `water`, `gas`, `fibre`, `telephone`, `cable-tv`, `lv`, `mv`, `sewer`, `storm`, `heating`, `bus`, `wide`, `narrow-pavements`, `trees`, `tram`, `trolleybus` (e.g. `road sewer on`). `road gauge metre` (or `iberian`, `standard`, a number of millimetres) sets the gauge of the road's tram track; trams only run on track of their own gauge Kerb parking: `road parking parallel|angled|perpendicular`, `road bays disabled|ev|loading|taxi|police|ambulance <per 100 m>` (0 removes), `road charger ac|ac22|dc|dc150` (7.4, 22, 50 or 150 kW). `road cost [metres]` prices the chosen road (default 100 m) item by item with its yearly upkeep, says whether it is the state's, and gives the length and upkeep of the city's and the state's roads | This computer (the road tool); building goes through the command queue |
 | `underground [xray \| slice [depth] \| off]` | Without an argument, counts what lies below ground (utility lines, basements, underground car parks, tunnels) and says where the ground model comes from; otherwise switches the underground view: see through the ground, cut it away to a depth in metres, or back to normal | This computer (the view); the count is read only |
@@ -120,8 +126,13 @@ closes. Commands are not case sensitive.
 | `geology paint <unit> <x> <z> [radius]` | Repaints the geology unit within a radius (200 m by default) of a map point; scenario editor only | Simulation, through the command queue (`PaintGeologyCommand`) |
 | `geology strata <scale\|natural> <x> <z> [radius]` | Sets the strata depths within a radius (200 m by default) of a map point: every layer of the unit but the last this many times its typical thickness (0.05 to 12.7), or `natural` for the unit's own; scenario editor only | Simulation, through the command queue (`PaintGeologyOverrideCommand`) |
 | `geology water <depth\|natural> <x> <z> [radius]` | Sets the natural water table this many metres below the original ground (0 to 150) within a radius of a map point, or `natural` for the unit's own; the groundwater follows; scenario editor only | Simulation, through the command queue (`PaintGeologyOverrideCommand`) |
+| `contamination [<x> <z>]` | The ground contamination over the map (worst value, tiles holding some, sources last month), or at a map point with what cleaning 50 m around it would cost (issue #113) | Read only |
+| `contamination clean <x> <z> [radius]` | Cleans up contaminated ground within a radius (50 m by default, at most 200) of a map point, paid by the municipality | Simulation, through the command queue (`CleanUpContaminationCommand`) |
+| `contamination seed <x> <z> [radius]` | Lays old contamination under the land-use plan's industry within a radius (50 m by default, at most 5 km): heavy industry past the intervention value, light industry slight; scenario editor only | Simulation, through the command queue (`SeedContaminationCommand`) |
 | `territory [<x> <z>]` | The governed municipality (its OpenStreetMap level and country on real maps), its neighbours by number, and which municipality is where the camera looks (or at a map point) | Read only |
 | `territory paint <number> <x> <z> [radius]` | Redraws the municipal boundary within a radius (200 m by default) of a map point: 1 the governed municipality, 2 to 254 a neighbour, 0 none; scenario editor only | Simulation, through the command queue (`PaintTerritoryCommand`) |
+| `protected [<x> <z>]` | The protected areas (heritage, nature reserve, flood plain) where the camera looks (or at a map point), and what they refuse | Read only |
+| `protected add\|remove heritage\|nature\|flood <x> <z> [radius]` | Adds or takes off a kind of protection within a radius (200 m by default) of a map point; zoning it now refuses is cleared; scenario editor only | Simulation, through the command queue (`PaintProtectedAreaCommand`) |
 | `gov` | Your offices, the vacant offices you run until someone is appointed, and everything you may do | Read only |
 | `gov tree` | The government hierarchy: levels, offices, who each answers to and who holds it | Read only |
 | `gov office <id>` | One office: how it is filled, who may dismiss its holder, whether it is playable, what it may do and what can be delegated to it | Read only |
@@ -238,6 +249,10 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | G (props) | Snap the position to a grid: none, 0.5, 1, 2 or 5 m |
 | [ and ] (props) | Closer or further apart in a row (0.5 m steps, 1 m above 10 m); for remove, a smaller or bigger reach |
 | Right click, Esc (props) | Drop the row being drawn; again, leave the tool |
+| Left button (public services) | Put up the service building picked in the public services menu, where its footprint shows green; in pull-down mode, pull down the building under the cursor |
+| R, Shift+R (public services) | Turn the building 15°, or 1° (it stops facing the road by itself) |
+| O (public services) | Turn the building to face the nearest road again |
+| Right click, Esc (public services) | Leave the tool |
 | F9 | Switch between scenario-editor and game pricing (developer shortcut; players open the editor from the start menu's Scenario editor) |
 | F3 | Shows or hides the developer overlay: frame time, tick, map and terrain streaming (hidden at start; console `debug`) |
 | U | Underground view: see through the ground, then cut it away to a depth, then back to normal (also the underground menu on the toolbar, and the overlays) |
@@ -251,6 +266,7 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | --- | --- |
 | F11, Esc | Leave photo mode |
 | H | Hide or show the photo mode panel |
+| Esc (while a cinematic path plays) | Stop the path; Esc again leaves photo mode |
 | F12 | Take the picture (at the size chosen in the panel: 1, 2 or 4 times the screen) |
 | Mouse and camera keys | As in a city; the camera may also tilt up to the sky |
 
@@ -305,7 +321,7 @@ Given to the game's executable, for scripted checks.
 | `-osuipage new\|editor\|load\|content\|achievements\|tutorials\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
-| `-osuitab licence\|credits\|thirdparty` | Open a credits tab (with `-osuipage credits`) |
+| `-osuitab licence\|credits\|thirdparty\|support` | Open a credits tab (with `-osuipage credits`) |
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |
 | `-osuistart` | Press Start on the new-game page |

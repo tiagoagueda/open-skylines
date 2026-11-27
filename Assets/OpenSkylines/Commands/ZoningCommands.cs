@@ -67,7 +67,17 @@ namespace OpenSkylines.Commands
             }
 
             CellsChanged = ZoningMap.Paint(MapSession.Current, Centre, Radius, zone, InScenarioEditor);
+            if (CellsChanged == 0)
+            {
+                Reason = ZoningMap.Refusal(MapSession.Current, zone, Centre);
+            }
         }
+
+        /// <summary>
+        /// When nothing was zoned, why not at the brush's centre (English,
+        /// marked for translation: a protected area or the land-use plan), or null.
+        /// </summary>
+        public string Reason { get; private set; }
     }
 
     /// <summary>

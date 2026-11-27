@@ -122,6 +122,8 @@ namespace OpenSkylines.Tests
             public void Tick()
             {
                 Apply.Update();
+                // Roads open as they are built: the bus line and the traffic need them (road works, #152, have RoadWorksTests).
+                RoadWorksSystem.FinishAll(Em);
                 Lanes.Update();
                 Traffic.Update();
                 Transport.Update();
@@ -308,7 +310,7 @@ namespace OpenSkylines.Tests
             // zoning.buildings, people, traffic, transport.facilities, transport.runs (a bus on its way, no
             // riders: no TransitDemandSystem here), rules.state, politics, utilities.networks, placed assets
             // and sky.weather. Not reached from commands here, so saved as they start: core.tunnels (no hill
-            // the test can count on; UndergroundTests), governance (PendingDecisionsSaveTests), economy.world
+            // the test can count on; UndergroundTests), core.roadworks (roads open as built here; RoadWorksTests), governance (PendingDecisionsSaveTests), economy.world
             // (no economy runs; EconomyModelTests), utilities.groundwater, utilities.sanitation and utilities.flooddamage (their systems do not run),
             // camera.bookmarks (TheTimelineAndCameraBookmarksComeBack). See docs/SAVES.md.
             var politicalRules = new SimpleRules();

@@ -169,10 +169,13 @@ pieces that make it up. Names in **bold** are other systems in this list.
   storage with the next item.
 - **Map layers at their own resolution** (Tiago's idea, 23 November 2026).
   Layers already choose a coarser cell than the terrain (geology 64 m, the
-  land-use plan 16 m, zoning 8 m: `CategoryLayer`'s cell factor, a power of
-  two of 1 or more, kept in the map file). To be added: a factor below 1
-  (a signed power of two, down to 1 m), stored sparsely so a fine layer
-  exists only where there is something to hold; and **number layers**
+  land-use plan 16 m, zoning 8 m: `CategoryLayer`'s cell factor, kept in the
+  map file). Done (issue #107): the cell factor is a signed power of two, so
+  a layer can be finer than the terrain down to 1 m (`LayerGrid`, shared by
+  all layers), and a layer whose source says where it has content is
+  sparse: it exists only where there is something to hold, in memory, in
+  saves and in the map file (see "Cell sizes and sparse layers" in
+  [MAPS.md](MAPS.md)). To be added: **number layers**
   beside today's category layers, with values blended between cells, for
   the fields below. Layers that can be worked out from the city are rebuilt
   and never saved; only what players do and what changes slowly is saved.
@@ -405,9 +408,11 @@ underground. One shared network framework, many utility types.
   ports. *Degradation* (planned): what happens to it: fire (smoke, flames,
   scorch, a burnt-out shell), flood (water line, stains, mud), ageing and
   weathering (dirt, fading, moss, patina) and neglect (boarded windows,
-  graffiti, broken glass, a derelict shell). **Needs** fire service and
-  disasters for fire and flood, upkeep and the housing market for ageing
-  and neglect. Design in [ASSETS.md](ASSETS.md), "Asset animations".
+  graffiti, broken glass, a derelict shell). Ageing and neglect are
+  drawn from each building's condition (issue #389: grime and fading,
+  boarded and dark windows when abandoned); moss, patina, graffiti and
+  broken glass are later. **Needs** fire service and disasters for fire
+  and flood. Design in [ASSETS.md](ASSETS.md), "Asset animations".
 
 ### To fix when possible (noted 24 November 2026)
 
@@ -793,7 +798,7 @@ What we adopt, and where it lands:
 | Parking | On- and off-street parking, cars searching for a space | M2 |
 | Pedestrians and cyclists | Sidewalks, crossings, crowds, bike lanes | M5 |
 | Buses from real data | Lines and stops from OSM or GTFS | M5 |
-| Before and after comparison | Run the same day with and without a change and compare trip times | M4 (overlays and data tools) |
+| Before and after comparison | Run the same day with and without a change and compare trip times | M4 (overlays and data tools); first version in the statistics window, see [UI.md](UI.md#before-and-after) |
 | Low-traffic neighbourhoods, 15-minute analysis | Modal filters as a policy; walkability as an overlay | M4 overlays, M7 policies |
 
 Not adopted as is: A/B Street's discrete-event traffic engine (agents jump

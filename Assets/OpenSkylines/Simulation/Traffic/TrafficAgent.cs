@@ -149,6 +149,17 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public int GridlockRetries { get; internal set; }
 
+        /// <summary>
+        /// Driving beyond the governed municipality as part of the summed flows
+        /// (<see cref="TrafficSim.Outside"/>), not as an agent: pending, not on any lane,
+        /// with its route from where it was handed over; it comes back at the first
+        /// governed lane after the stretch, or arrives there if its trip ends outside.
+        /// </summary>
+        public bool Beyond { get; internal set; }
+
+        /// <summary>Times it was handed over to the summed flows beyond the municipality on this trip.</summary>
+        public int HandOvers { get; internal set; }
+
         /// <summary>The turn the agent asked for, or -1.</summary>
         public int RequestedTurn { get; internal set; } = -1;
 

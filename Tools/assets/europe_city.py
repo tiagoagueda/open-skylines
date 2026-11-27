@@ -999,6 +999,13 @@ def footprint(a, lo, hi):
     return [(cx - fw / 2, cz - fd / 2), (cx + fw / 2, cz - fd / 2), (cx + fw / 2, cz + fd / 2), (cx - fw / 2, cz + fd / 2)]
 
 
+# Living animations (docs/ASSETS.md, "Animation keys in asset.toml"): the
+# fountain's jet runs in opening hours from the top of its column.
+ANIMATION = {
+    "fountain": '\n[animation]\nliving = ["water:jet:hours"]\n\n[animation-points]\njet = [0.0, 2.5, 0.0]\n',
+}
+
+
 def asset_toml(a, lo, hi, script):
     width, depth, height = hi[0] - lo[0], hi[2] - lo[2], hi[1] - max(0.0, lo[1])
     lines = [
@@ -1015,7 +1022,9 @@ def asset_toml(a, lo, hi, script):
         f"depth_m = {num(depth)}",
         f"height_m = {num(height)}",
         f"storeys = {a['storeys']}",
-    ] + ([f"icon = {quote(a['icon'])}"] if a["icon"] else []) + date_lines(a["id"]) + [
+    ] + ([f"icon = {quote(a['icon'])}"] if a["icon"] else []) + (
+        [f"season = {quote(a['season'])}", f"variant_of = {quote(a['variant_of'])}"] if a.get("variant_of") else []
+    ) + date_lines(a["id"]) + [
         "",
         "[capacity]",
         f"households = {a['households']}",
@@ -1131,7 +1140,7 @@ def write_pack(pack_id, pack, out, listing):
         os.makedirs(folder, exist_ok=True)
         write_glb(m, os.path.join(folder, "model.glb"), a["id"])
         with open(os.path.join(folder, "asset.toml"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(asset_toml(a, lo, hi, "Tools/assets/europe_city.py"))
+            f.write(asset_toml(a, lo, hi, "Tools/assets/europe_city.py") + ANIMATION.get(a["id"], ""))
         if listing:
             grows = ""
             if a["zones"]:

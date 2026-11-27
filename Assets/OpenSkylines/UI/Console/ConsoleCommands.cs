@@ -298,9 +298,11 @@ namespace OpenSkylines.UI
             MallConsoleCommands.Register();
             // follow, view, citizencam, photo, screenshot, bookmark, camera.
             CameraCommands.Register();
+            CinematicCommands.Register();
             UtilityConsole.Register();
             GeologyConsole.Register();
             TerritoryConsole.Register();
+            ProtectedAreaConsole.Register();
             GovernanceConsole.Register();
         }
 

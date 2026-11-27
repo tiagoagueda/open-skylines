@@ -29,37 +29,60 @@ namespace OpenSkylines.Core.Terrain
         class LayerFile
         {
             public int Version = FormatVersion;
+            /// <summary>Signed power of two: negative for cells finer than the terrain's (see LayerGrid).</summary>
             public int CellFactor;
+            /// <summary>What a missing tile holds (issue #107; 0 in older maps).</summary>
+            public int Background;
             public string Attribution;
         }
 
         /// <summary>
         /// Writes every tile of every level of a category layer from its source.
         /// With <paramref name="skipEmpty"/>, tiles that are all 0 are left out
-        /// (a missing tile file reads as 0).
+        /// (a missing tile file reads as 0). A sparse layer (a fine one, say)
+        /// writes only its tiles with content that are not all its background,
+        /// and a missing tile reads as that background.
         /// </summary>
         public static void WriteCategoryLayer(string folder, CategoryLayer layer, string attribution = null, bool skipEmpty = false)
         {
             string root = Path.Combine(folder, LayersFolder, layer.Name);
             Directory.CreateDirectory(root);
             File.WriteAllText(Path.Combine(root, "layer.json"),
-                JsonUtility.ToJson(new LayerFile { CellFactor = layer.CellFactor, Attribution = attribution }, prettyPrint: true));
+                JsonUtility.ToJson(new LayerFile { CellFactor = layer.CellFactor, Background = layer.Background, Attribution = attribution }, prettyPrint: true));
             for (int level = 0; level < layer.LevelCount; level++)
             {
                 string levelFolder = Path.Combine(root, "L" + level);
                 Directory.CreateDirectory(levelFolder);
+                if (layer.IsSparse)
+                {
+                    byte background = layer.Background;
+                    foreach (int2 tile in layer.TilesWithContent(level))
+                    {
+                        byte[] cells = layer.GetTile(level, tile.x, tile.y);
+                        if (Array.TrueForAll(cells, c => c == background)) continue;
+                        WriteCategoryTile(Path.Combine(levelFolder, $"{tile.x}_{tile.y}.bin"), cells);
+                    }
+
+                    continue;
+                }
+
                 for (int tz = 0; tz < layer.TilesZ(level); tz++)
                 {
                     for (int tx = 0; tx < layer.TilesX(level); tx++)
                     {
                         byte[] cells = layer.GetTile(level, tx, tz);
                         if (skipEmpty && Array.TrueForAll(cells, c => c == 0)) continue;
-                        using FileStream stream = File.Create(Path.Combine(levelFolder, $"{tx}_{tz}.bin"));
-                        using var deflate = new DeflateStream(stream, System.IO.Compression.CompressionLevel.Optimal);
-                        deflate.Write(cells, 0, cells.Length);
+                        WriteCategoryTile(Path.Combine(levelFolder, $"{tx}_{tz}.bin"), cells);
                     }
                 }
             }
+        }
+
+        static void WriteCategoryTile(string path, byte[] cells)
+        {
+            using FileStream stream = File.Create(path);
+            using var deflate = new DeflateStream(stream, System.IO.Compression.CompressionLevel.Optimal);
+            deflate.Write(cells, 0, cells.Length);
         }
 
         static void LoadCategoryLayers(string folder, TerrainMap map)
@@ -72,7 +95,7 @@ namespace OpenSkylines.Core.Terrain
                 if (!File.Exists(json)) continue;
                 LayerFile file = JsonUtility.FromJson<LayerFile>(File.ReadAllText(json));
                 string name = Path.GetFileName(dir);
-                ICategorySource source = new TileFileCategorySource(dir);
+                ICategorySource source = new TileFileCategorySource(dir, (byte)file.Background);
                 if (name == GeologyLayer.LayerName)
                 {
                     // Imported geology is only hints; the generator fills the rest.
@@ -530,12 +553,19 @@ namespace OpenSkylines.Core.Terrain
             }
         }
 
-        /// <summary>A category layer's current values (originals with changes), as a source: what <see cref="WriteEdited"/> writes.</summary>
-        sealed class EditedCategorySource : ICategorySource
+        /// <summary>
+        /// A category layer's current values (originals with changes), as a
+        /// source: what <see cref="WriteEdited"/> writes. Sparse when the layer is.
+        /// </summary>
+        sealed class EditedCategorySource : ISparseCategorySource
         {
             readonly CategoryLayer m_Layer;
 
             public EditedCategorySource(CategoryLayer layer) => m_Layer = layer;
+
+            public byte Background => m_Layer.Background;
+
+            public IEnumerable<int2> ContentTiles(CategoryLayer layer, int level) => m_Layer.IsSparse ? m_Layer.TilesWithContent(level) : null;
 
             public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
             {
@@ -811,19 +841,47 @@ namespace OpenSkylines.Core.Terrain
         }
     }
 
-    /// <summary>Category layer cells read from a map folder.</summary>
-    public sealed class TileFileCategorySource : ICategorySource
+    /// <summary>
+    /// Category layer cells read from a map folder. Sparse: a missing tile
+    /// file holds only the background (0 in maps from before issue #107).
+    /// </summary>
+    public sealed class TileFileCategorySource : ISparseCategorySource
     {
         readonly string m_Folder;
+        readonly byte m_Background;
 
-        public TileFileCategorySource(string folder) => m_Folder = folder;
+        public TileFileCategorySource(string folder, byte background = 0)
+        {
+            m_Folder = folder;
+            m_Background = background;
+        }
+
+        public byte Background => m_Background;
+
+        /// <summary>The tiles of a level that have a file.</summary>
+        public IEnumerable<int2> ContentTiles(CategoryLayer layer, int level)
+        {
+            var tiles = new List<int2>();
+            string dir = Path.Combine(m_Folder, "L" + level);
+            if (!Directory.Exists(dir)) return tiles;
+            foreach (string path in Directory.GetFiles(dir, "*.bin"))
+            {
+                string[] parts = Path.GetFileNameWithoutExtension(path).Split('_');
+                if (parts.Length == 2 && int.TryParse(parts[0], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int x) && int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int z))
+                {
+                    tiles.Add(new int2(x, z));
+                }
+            }
+
+            return tiles;
+        }
 
         public void FillTile(CategoryLayer layer, TileKey key, byte[] cells)
         {
             string path = Path.Combine(m_Folder, "L" + key.Level, $"{key.X}_{key.Z}.bin");
             if (!File.Exists(path))
             {
-                Array.Fill(cells, (byte)0);
+                Array.Fill(cells, m_Background);
                 return;
             }
 

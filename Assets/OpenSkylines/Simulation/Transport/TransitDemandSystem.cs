@@ -88,6 +88,14 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             TransitRules rules = TransitRules.Current;
+            // Rain, snow, ice, heat and wind put people off walking and cycling (issue #339): the simulated weather, saved, so choices replay.
+            float walkWeather = 1f, bikeWeather = 1f;
+            if (SystemAPI.TryGetSingleton(out Core.Sky.WeatherNow weatherNow))
+            {
+                walkWeather = Core.Sky.WeatherEffects.WalkWeatherFactor(weatherNow.State);
+                bikeWeather = Core.Sky.WeatherEffects.BikeWeatherFactor(weatherNow.State);
+            }
+
             FareRules fares = FaresInForce(rules);
             JourneyPlanner planner = buses != null && buses.Lines.Count > 0 ? new JourneyPlanner(buses.Graph) : null;
             TrafficTravelTimes driving = World.GetExistingSystemManaged<TrafficSystem>()?.TravelTimes;
@@ -132,6 +140,8 @@ namespace OpenSkylines.Simulation.Transport
                     CarSeconds = carSeconds,
                     Transit = journey,
                     FareCents = fare,
+                    WalkWeatherFactor = walkWeather,
+                    BikeWeatherFactor = bikeWeather,
                 };
                 double draw = SimRandom.ForKey(clock.WorldSeed, StreamId, (long)day, t.TripId ^ (t.PersonId * 0x9E3779B97F4A7C15UL)).NextDouble();
                 ModeChoiceResult choice = ModeChoice.Choose(options, rules.ModeChoice, draw);

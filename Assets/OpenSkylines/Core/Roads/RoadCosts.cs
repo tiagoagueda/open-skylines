@@ -62,6 +62,9 @@ namespace OpenSkylines.Core.Roads
                 q.TrolleybusWire = ((forward ? 1 : 0) + (backward ? 1 : 0)) * metres;
             }
 
+            int walls = ((section.NoiseWalls & NoiseWallSides.Left) != 0 ? 1 : 0) + ((section.NoiseWalls & NoiseWallSides.Right) != 0 ? 1 : 0);
+            q.NoiseWallArea = walls * section.NoiseWallHeightOrDefault * metres;
+
             if (parking > 0 && section.Kerb.EvCharging > 0)
             {
                 q.ChargePoints = (int)Math.Round(section.Kerb.EvCharging * parking * metres / 100.0);
@@ -87,7 +90,7 @@ namespace OpenSkylines.Core.Roads
 
             Rail.RailCrossSection rail = RailSections.RailOf(section);
             if (rail == null) return RoadCostRules.Current.Build(Quantities(section, metres));
-            RoadCostEstimate e = RoadCostRules.Current.Build(Quantities(new CrossSection().WithModulesOf(section), metres));
+            RoadCostEstimate e = RoadCostRules.Current.Build(Quantities(RailExtras(section), metres));
             e.Add(RoadCostItem.Railway, (long)Math.Round(Rail.RailRules.Current.CostPerMetreCents(rail) * Math.Max(0.0, metres)));
             return e;
         }
@@ -97,7 +100,7 @@ namespace OpenSkylines.Core.Roads
         {
             Rail.RailCrossSection rail = RailSections.RailOf(section);
             if (rail == null) return RoadCostRules.Current.UpkeepPerYear(Quantities(section, metres));
-            RoadCostEstimate e = RoadCostRules.Current.UpkeepPerYear(Quantities(new CrossSection().WithModulesOf(section), metres));
+            RoadCostEstimate e = RoadCostRules.Current.UpkeepPerYear(Quantities(RailExtras(section), metres));
             e.Add(RoadCostItem.Railway, (long)Math.Round(Rail.RailRules.Current.UpkeepPerKmCents(rail) * Math.Max(0.0, metres) / 1000.0));
             return e;
         }
@@ -117,6 +120,15 @@ namespace OpenSkylines.Core.Roads
             }
 
             return RoadCostRules.Current.Upgrade(Quantities(from, metres), Quantities(to, metres), layoutChanged);
+        }
+
+        /// <summary>What a railway's price adds to its track: the pipes and cables under it and its noise walls.</summary>
+        static CrossSection RailExtras(CrossSection section)
+        {
+            CrossSection extras = new CrossSection().WithModulesOf(section);
+            extras.NoiseWalls = section.NoiseWalls;
+            extras.NoiseWallHeight = section.NoiseWallHeight;
+            return extras;
         }
 
         /// <summary>Who owns roads like this, or for a railway, lines of its kind (the ruleset's <c>networks.rail</c>).</summary>

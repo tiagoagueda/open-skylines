@@ -62,6 +62,14 @@ namespace OpenSkylines.Core.People
         /// <summary>Where its people work, if anywhere, to prefer homes nearby.</summary>
         public float3 NearPosition;
         public bool HasNearPosition;
+
+        /// <summary>
+        /// For social housing (issue #267): the household's monthly income, in
+        /// cents, and how many it is. Members 0 (newcomers from outside) is
+        /// never let a social home.
+        /// </summary>
+        public int IncomeCents;
+        public int Members;
     }
 
     /// <summary>A job someone was hired for.</summary>
@@ -147,6 +155,24 @@ namespace OpenSkylines.Core.People
     }
 
     /// <summary>
+    /// School places by level (issue #292), for a city life that has real
+    /// schools: day care for infants, a primary or secondary school for pupils
+    /// by age, a university for students. Where <see cref="CityMarkets.Life"/>
+    /// does not implement it, everyone in education gets
+    /// <see cref="ICityLife.School"/> at the stand-in's quality.
+    /// </summary>
+    public interface ISchoolPlaces
+    {
+        /// <summary>
+        /// The place for someone of <paramref name="level"/> living at
+        /// <paramref name="home"/>, and its quality, 0 to 100
+        /// (<see cref="OpenSkylines.Core.Services.Schooling.PlaceQuality"/>;
+        /// <see cref="OpenSkylines.Core.Services.Schooling.StandInQuality"/> for a place elsewhere).
+        /// </summary>
+        PlaceRef SchoolFor(float3 home, OpenSkylines.Core.Services.SchoolLevel level, out int quality);
+    }
+
+    /// <summary>
     /// What a place does to the people living there beyond what
     /// <see cref="ICityLife"/> says: sewage backing up, cesspits, spills and
     /// floods (see <see cref="SanitationField"/>). Read only, once a month.
@@ -160,6 +186,30 @@ namespace OpenSkylines.Core.People
     public sealed class NoHomeHazards : IHomeHazards
     {
         public HomeHazards At(float3 home) => HomeHazards.None;
+    }
+
+    /// <summary>
+    /// Shelter beds for homeless households (issue #268): how many people the
+    /// city's shelters can sleep this month. <c>HouseholdMonthSystem</c> hands
+    /// them out in household id order (<see cref="Homelessness.TryShelter"/>).
+    /// </summary>
+    public interface IShelters
+    {
+        int Beds { get; }
+    }
+
+    /// <summary>
+    /// Stand-in shelters until services build real ones: a city-wide count of
+    /// beds, none to begin with, added with <c>people stub</c>. Saved with the
+    /// households.
+    /// </summary>
+    public sealed class StubShelters : IShelters
+    {
+        public int Beds { get; private set; }
+
+        public StubShelters(int beds = 0) => Beds = math.max(0, beds);
+
+        public void AddBeds(int beds) => Beds = (int)System.Math.Min(int.MaxValue, System.Math.Max(0L, (long)Beds + beds));
     }
 
     /// <summary>
@@ -183,6 +233,12 @@ namespace OpenSkylines.Core.People
         /// <summary>Set by the utilities while they run; nothing until then.</summary>
         public static IHomeHazards Hazards = new NoHomeHazards();
 
+        /// <summary>Shelter beds for the homeless (issue #268); the stand-in until services provide them.</summary>
+        public static IShelters Shelters = new StubShelters();
+
+        /// <summary>The neighbouring municipalities migrants compare with (issue #271); set by their simulation (#334), none until then.</summary>
+        public static INeighbourOutlooks Neighbours = new NoNeighbours();
+
         /// <summary>Back to fresh stubs, when a game starts or ends.</summary>
         public static void Reset()
         {
@@ -190,6 +246,8 @@ namespace OpenSkylines.Core.People
             Jobs = new StubJobMarket();
             Life = new StubCityLife();
             Hazards = new NoHomeHazards();
+            Shelters = new StubShelters();
+            Neighbours = new NoNeighbours();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

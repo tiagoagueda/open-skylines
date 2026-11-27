@@ -174,6 +174,11 @@ with their families and the remove tool; their map modes, with groundwater,
 are in the overlay list. The Opinion map mode (`OpinionOverlay`) tints the
 ground from households' opinions and hosts its legend (a `MapLegend`) as a
 `HudPanel` (see [POLITICS.md](POLITICS.md)).
+The Accessibility and Walkability map modes (`AccessibilityOverlay`) tint the
+ground from the accessibility number layers: jobs within 30 minutes by one
+mode at a time (the legend's last row steps through on foot, by bike, by
+public transport and by car), and the share of everyday needs within a
+15-minute walk (see [LAYERS.md](design/LAYERS.md), "Accessibility and walkability").
 The Traffic map mode (`TrafficHud`, drawn by `TrafficFlowView`) colours
 road lanes by how fast their vehicles go against their free speed, with its
 legend as a `HudPanel` too (see [TRAFFIC.md](design/TRAFFIC.md), "The traffic map mode").
@@ -327,10 +332,11 @@ are `BusService.TryRunOf`, `ParkingTraffic.TryCarTrip` and
 `TrafficFreightCarrier.TryOnBoard`. Texts and tones are in `VehicleFacts`
 (Unity-free, `VehicleInspectTests`). Not done yet: who is in a car (car
 trips carry no household, so the panel cannot link to
-`HouseholdInspector`), the origin of a trip, the route of a line's vehicle
-standing at a stop (its next leg is not routed until it leaves), and
-following vehicles by clicking with the camera's own follow button (traffic
-is not yet an `ICameraTargetSource`).
+`HouseholdInspector`), the origin of a trip and the route of a line's vehicle
+standing at a stop (its next leg is not routed until it leaves). The
+camera's own follow button and the citizen cam reach the same vehicles,
+people and buildings through `UI/Camera/CityCameraTargets.cs` (see
+docs/CAMERA.md).
 
 ## Statistics window
 
@@ -345,10 +351,51 @@ change.
 | Economy | Firms; residents working, commuting in, jobs open, looking for work; imports | `EconomyWorld.History` (`EconomyMonth`, three years, saved; see [ECONOMY.md](ECONOMY.md)) |
 | Traffic | How trips ended (arrived, no route, gridlock, stuck, flooded, road works); moving now, waiting to leave, average trip, tolls | `TrafficSim.Stats`: **current values only**, totals since the game began |
 | Utilities | Share of demand met for power, water, sewers, treatment, gas, heat and fibre; buildings not connected, with a problem, flooded | `UtilityStatus`: **current values only**, at the last check of the networks |
+| Before and after | The day after a mark, played without and with the player's changes, side by side | `BeforeAfterSession`, below |
 
 Traffic and the utilities keep no history yet, and their tabs say so. A
 history for them should be kept in the simulation, deterministic and saved,
 as the economy's is, not sampled by the window.
+
+### Before and after
+
+The Before and after tab (`UI/Hud/StatisticsWindow.Compare.cs`) borrows A/B
+Street's comparison: what would the same day have been without my change?
+
+1. **Mark the city as it is now.** `BeforeAfterSession.Mark` keeps the save
+   chunks of the city (`WorldSaver.Capture`) in memory, and from then on every
+   command the game applies (`CommandQueue.History`) as a `ReplayAction`: a
+   private copy of the command, with every `Entity` it names (fields of type
+   `Entity`, `Entity[]`, `List<Entity>`) written down as a `PersistentId`.
+   An action that names something with no id (built after the mark) cannot be
+   replayed; the tab counts them.
+2. **Change the city**, and play on or not.
+3. **Compare the day after the mark.** The city pauses and saves itself to
+   memory. `DayReplay` (Commands) restores the mark into a second world made of
+   the simulation systems only (`SimulationTickGroup` and below; scripts,
+   politics and mods' Lua are left out, in both halves) and runs a game day of
+   ticks, a slice per frame: first without the actions, then with each on the
+   tick it was first applied on. Each half's measures (`BeforeAfter.Measure`:
+   trips made, average trip time, trips given up, gridlocks, still moving at
+   the end, trips started, tolls, change in money, residents and unemployment
+   at the end) are compared with `BeforeAfter.Compare`, which marks each change
+   better or worse by the measure's direction.
+4. The replays share the game's static sessions (economy, markets, politics,
+   the notification feed's contents...), which their loads and systems write,
+   so the city is then **reopened from the memory save**, exactly as loading a
+   save opens it (`GameFlow.ReopenCity`), and the tab shows the result. The
+   mark and the kept actions survive the reopen; unsaved changes stay unsaved.
+   While the replays run, the paused city's panels may show the replay's
+   figures. The replays' notifications raise no toasts
+   (`NotificationFeed.Silent`), and their commands never touch the game's queue
+   or history (`CommandQueue.Isolate`).
+
+The mark is not saved: it lasts until the game quits, another city opens or
+the player forgets it. Not done yet: trip time percentiles and per-trip
+comparisons (the traffic totals only give the mean), comparing a span other
+than one day, keeping several marks, a chart of the two halves over the day,
+and running the replays without reopening the city, which needs the
+simulation's static sessions moved into the world.
 
 ## Text
 
@@ -411,7 +458,7 @@ Four tabs, all saved in `settings.json` and applied at once:
 
 ## Credits
 
-The menu's Credits page has three tabs: **Licence** (the game's `LICENSE`,
+The menu's Credits page has four tabs. The first three are **Licence** (the game's `LICENSE`,
 MIT), **Credits** (`Assets/ThirdParty/CREDITS.md`) and **Third-party
 notices** (every licence and notice under `Assets/ThirdParty/`, headed by
 its project folder, such as `ABStreet/NOTICE.txt`). A player build reads them
@@ -420,6 +467,18 @@ player build carries" in [CI.md](CI.md)); the editor reads the repository's
 files where they are, so there is one copy to keep up to date. The page's
 own words are translated; the licence texts are legal documents and are shown
 as written, one label per paragraph with rich text off.
+
+The fourth, **Support the project** (issue #407), shows how to donate: the
+Bitcoin address (`Core/Licences/Donations.cs`), its QR code and a **Copy
+address** button. The QR code is stored in `Donations.BitcoinQr` as rows of
+modules and drawn into a small point-filtered texture at run time, so it stays
+sharp at any scale and needs no texture asset; `docs/images/donate-bitcoin.svg`
+is the same code for the README. Both were made offline with a standard QR
+encoder (error correction M) and checked to decode back to the `bitcoin:`
+link; `DonationsTests` checks the address's bech32 checksum, the code's
+structure and format information, and that the README, CONTRIBUTING and the
+SVG carry the same address and code. If the address ever changes, regenerate
+both from the new `bitcoin:` link and update all three places.
 
 ## Console
 
@@ -449,7 +508,7 @@ closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 | `-osuipage new\|editor\|load\|content\|achievements\|tutorials\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
 | `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
-| `-osuitab licence\|credits\|thirdparty` | Open a credits tab (with `-osuipage credits`) |
+| `-osuitab licence\|credits\|thirdparty\|support` | Open a credits tab (with `-osuipage credits`) |
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |
 | `-osuistart` | Press Start on the new-game page |

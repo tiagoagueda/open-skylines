@@ -56,6 +56,15 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Vehicles that went through a toll barrier or gantry, and what they paid in cents.</summary>
         public int TollsPaid;
         public long TollCents;
+
+        /// <summary>
+        /// Trips handed to the summed flows beyond the governed municipality, taken back as
+        /// agents at its boundary, and ended out there (TrafficSim.Outside.cs). Arrivals beyond
+        /// count in <see cref="Arrived"/> too.
+        /// </summary>
+        public int HandedOut;
+        public int HandedIn;
+        public int ArrivedBeyond;
     }
 
     /// <summary>
@@ -299,7 +308,7 @@ namespace OpenSkylines.Simulation.Traffic
             foreach (int id in m_Active)
             {
                 TrafficAgent agent = m_Agents[id];
-                if (next[agent.CurrentStep.Traversable] != agent.Ticked)
+                if (agent.Spawned && next[agent.CurrentStep.Traversable] != agent.Ticked) // not one just handed over beyond the municipality
                 {
                     distances[id] = CurrentDistance(agent);
                 }
@@ -332,7 +341,9 @@ namespace OpenSkylines.Simulation.Traffic
         public void Step(ulong tick)
         {
             Tick = tick;
+            FindEmergencies(); // signal pre-emption: TrafficSim.Emergency.cs
             m_JamSearchesLeft = JamSearchesPerTick;
+            m_OutsideFlows.Advance(tick); // the summed flows beyond the municipality forget what is an hour old
             SpawnPending();
             RunEvents();
             MoveTicked();
@@ -352,7 +363,8 @@ namespace OpenSkylines.Simulation.Traffic
                 ResolveGridlock();
             }
 
-            m_Active.RemoveAll(id => m_Agents[id].Finished);
+            // Finished, and handed over beyond the municipality during the step (TrafficSim.Outside.cs).
+            m_Active.RemoveAll(id => m_Agents[id].Finished || !m_Agents[id].Spawned);
             ForgetFinished(); // TrafficSim.Agents.cs
             if (LaneCongestion.IsDue(tick))
             {
@@ -458,6 +470,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             var sim = new TrafficSim(network) { Tick = old.Tick, Stats = old.Stats, Gridlocks = old.Gridlocks };
             sim.SetWeather(old.WeatherSpeedFactor, old.WeatherHeadwayFactor);
+            sim.CarryEmergencyFrom(old); // TrafficSim.Emergency.cs
             sim.Views.CopyFrom(old.Views);
             sim.SetDetail(old.Detail, old.DetailArea);
             old.Predecessor = null;
@@ -471,6 +484,10 @@ namespace OpenSkylines.Simulation.Traffic
 
             // Lanes that are still there keep their measured speeds, before anyone looks for a new route.
             sim.Congestion.CarryFrom(old.Congestion, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1);
+
+            // The same territory on the new lanes, and their summed flows beyond the municipality (TrafficSim.Outside.cs).
+            sim.SetTerritory(old.m_TerritoryAt);
+            sim.m_OutsideFlows.CarryFrom(old.m_OutsideFlows, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1);
 
             bool Map(int oldLane, float oldDistance, out int newLane, out float newDistance)
             {
@@ -497,6 +514,8 @@ namespace OpenSkylines.Simulation.Traffic
                     DepartTick = previous.DepartTick,
                     SpawnTick = previous.SpawnTick,
                     GridlockRetries = previous.GridlockRetries,
+                    Beyond = previous.Beyond,
+                    HandOvers = previous.HandOvers,
                     Finished = true,
                     Arrived = previous.Arrived,
                     FinishTick = previous.Finished ? previous.FinishTick : old.Tick,
@@ -552,6 +571,7 @@ namespace OpenSkylines.Simulation.Traffic
 
             sim.m_Agents.SetCount(old.m_Agents.Count);
             sim.QueueFinishedKept();
+            sim.m_Active.RemoveAll(id => !sim.m_Agents[id].Spawned); // put back on a lane beyond the municipality: handed over
             return sim;
         }
 
@@ -591,6 +611,14 @@ namespace OpenSkylines.Simulation.Traffic
             for (int i = 0; i < m_Pending.Count; i++)
             {
                 TrafficAgent agent = m_Agents[m_Pending[i]];
+                if (agent.DepartTick <= Tick && agent.Beyond && !ComeBack(agent))
+                {
+                    // Its trip ended beyond the municipality (TrafficSim.Outside.cs).
+                    m_Pending.RemoveAt(i);
+                    i--;
+                    continue;
+                }
+
                 if (agent.DepartTick <= Tick && TrySpawn(agent))
                 {
                     m_Pending.RemoveAt(i);
@@ -604,7 +632,13 @@ namespace OpenSkylines.Simulation.Traffic
             int trav = agent.Route.Steps[0].Traversable;
             float d = agent.Route.StartOffset;
             int insertAt = 0;
-            if (agent.IsVehicle)
+            if (agent.IsVehicle && GoesBeyond(agent, trav))
+            {
+                // Setting off beyond the municipality needs no room there: Enter hands it over at once,
+                // giving this back (TrafficSim.Outside.cs).
+                m_Reserved[trav] += agent.Profile.Footprint;
+            }
+            else if (agent.IsVehicle)
             {
                 float footprint = agent.Profile.Footprint;
                 float length = m_Network.LengthOf(trav);
@@ -658,10 +692,15 @@ namespace OpenSkylines.Simulation.Traffic
             agent.Spawned = true;
             agent.LastProgressTick = Tick;
             int slot = m_Active.BinarySearch(agent.Id);
-            m_Active.Insert(slot < 0 ? ~slot : slot, agent.Id);
-            if (agent.GridlockRetries == 0)
+            if (slot < 0)
             {
-                // A retry after a gridlock is the same trip going on: it keeps its start.
+                // (A trip back from beyond the municipality may still be listed, if it was handed over since the last step ended.)
+                m_Active.Insert(~slot, agent.Id);
+            }
+
+            if (agent.GridlockRetries == 0 && agent.HandOvers == 0)
+            {
+                // A retry after a gridlock, or a trip back from beyond the municipality, is the same trip going on: it keeps its start.
                 agent.SpawnTick = Tick;
                 Stats.Spawned++;
             }
@@ -683,6 +722,12 @@ namespace OpenSkylines.Simulation.Traffic
             agent.Waiting = WaitReason.None;
             agent.StoppedSince = ulong.MaxValue;
             agent.Queued = false;
+            if (GoesBeyond(agent, trav))
+            {
+                HandOver(agent); // a lane beyond the municipality: summed flows from here (TrafficSim.Outside.cs)
+                return;
+            }
+
             if (agent.IsVehicle)
             {
                 List<int> queue = m_Queues[trav];
@@ -909,10 +954,10 @@ namespace OpenSkylines.Simulation.Traffic
         float Target(TrafficAgent agent) =>
             agent.OnLastStep ? agent.Route.EndOffset : m_Network.LengthOf(agent.CurrentStep.Traversable);
 
-        // The city-wide weather, then the snow on this lane (RoadSnow, ploughed or not).
-        float FreeSpeed(TrafficAgent agent, int trav) =>
+        // The city-wide weather, then the snow on this lane (RoadSnow, ploughed or not), then its road's wear (RoadWear).
+        float FreeSpeed(TrafficAgent agent, int trav) => EmergencySpeedCap(agent, trav, // through red with care: TrafficSim.Emergency.cs
             math.max(0.5f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav, agent.Mode, agent.Profile.IsHeavy(agent.Mode)))
-                * WeatherSpeedOf(agent.Mode) * m_Network.SnowSpeedOf(trav, agent.Mode));
+                * WeatherSpeedOf(agent.Mode) * m_Network.SnowSpeedOf(trav, agent.Mode) * m_Network.WearSpeedOf(trav, agent.Mode)));
 
         /// <summary>
         /// How much of its free speed the weather leaves a mode: all of the loss for
@@ -1311,6 +1356,13 @@ namespace OpenSkylines.Simulation.Traffic
 
             waiting.Sort((a, b) =>
             {
+                // Emergency vehicles first (TrafficSim.Emergency.cs).
+                bool ea = IsEmergencyNow(a), eb = IsEmergencyNow(b);
+                if (ea != eb)
+                {
+                    return ea ? -1 : 1;
+                }
+
                 int c = m_Agents[a].RequestTick.CompareTo(m_Agents[b].RequestTick);
                 return c != 0 ? c : a.CompareTo(b);
             });
@@ -1373,6 +1425,14 @@ namespace OpenSkylines.Simulation.Traffic
                 return WaitReason.Barrier;
             }
 
+            // Everyone else gives way to a waiting emergency vehicle; it gives way to none (TrafficSim.Emergency.cs).
+            if (GivesWayToEmergency(agent, turn, waiting))
+            {
+                return WaitReason.GiveWay;
+            }
+
+            bool emergency = IsEmergencyNow(agent.Id);
+
             // Away from lights: without priority, people cross only in a gap.
             if (walking && node.Control != IntersectionControl.Signal && !PedestrianGoesFirst(agent, turn) &&
                 VehicleAboutToGo(turn, waiting))
@@ -1384,10 +1444,10 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 case IntersectionControl.Signal:
                 {
-                    (int stage, SignalPhase phase, int ticksLeft) = node.Signals.StateAt(Tick);
+                    (int stage, SignalPhase phase, int ticksLeft) = SignalState(junction); // the plan, or a pre-emption
                     if (phase != SignalPhase.Green || !node.Signals.Allows(stage, turn.Id, out bool isProtected))
                     {
-                        WaitReason onRed = TurnOnRed(agent, node, turn, waiting, stage, phase == SignalPhase.Green);
+                        WaitReason onRed = emergency ? EmergencyOnRed(agent, junction, turn) : TurnOnRed(agent, node, turn, waiting, stage, phase == SignalPhase.Green);
                         if (onRed != WaitReason.None)
                         {
                             return onRed;
@@ -1411,7 +1471,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                 case IntersectionControl.StopSign:
                 {
-                    bool mustStop = !walking && node.MustStop(turn.FromLane);
+                    bool mustStop = !walking && !emergency && node.MustStop(turn.FromLane);
                     int stopTicks = node.StopTicks > 0 ? node.StopTicks : StopTicks;
                     if (mustStop && (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)stopTicks))
                     {
@@ -1419,12 +1479,12 @@ namespace OpenSkylines.Simulation.Traffic
                     }
 
                     // Priority over other traffic is none over a zebra: the major road gives way there too.
-                    if (!walking && PedestrianWaiting(turn, waiting))
+                    if (!walking && !emergency && PedestrianWaiting(turn, waiting))
                     {
                         return WaitReason.GiveWay;
                     }
 
-                    bool givesWay = mustStop || !walking && node.MustYield(turn.FromLane);
+                    bool givesWay = mustStop || !walking && !emergency && node.MustYield(turn.FromLane);
                     if (givesWay && YieldsTo(agent, turn, waiting, other => other.IsVehicle &&
                             HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)))
                     {
@@ -1436,7 +1496,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                 case IntersectionControl.Roundabout:
                 {
-                    if (walking)
+                    if (walking || emergency) // an emergency vehicle goes once its way is clear; the others give way to it
                     {
                         break;
                     }
@@ -1463,7 +1523,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                 default:
                 {
-                    if (!walking && GivesWayUncontrolled(agent, turn, waiting))
+                    if (!walking && !emergency && GivesWayUncontrolled(agent, turn, waiting))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1616,6 +1676,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Whether another waiting agent with a conflicting turn, matching <paramref name="hasPriority"/>, goes first.</summary>
         bool YieldsTo(TrafficAgent agent, Turn turn, List<int> waiting, Func<TrafficAgent, bool> hasPriority)
         {
+            if (IsEmergencyNow(agent.Id))
+            {
+                return false; // an emergency vehicle gives way to none waiting; they give way to it (TrafficSim.Emergency.cs)
+            }
+
             foreach (int id in waiting)
             {
                 if (id == agent.Id)

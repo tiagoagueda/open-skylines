@@ -211,8 +211,84 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   biggest building the zone allows goes up on the same plot (a package model
   only if it is 1.5 times the old floor area). If the plot's zoning changed
   meanwhile it is left free for ordinary development. `growth off` stops
-  redevelopment too. **Later:** ruleset-tunable thresholds, demand from the
-  demand model (#258), renovation, and heritage protection.
+  redevelopment too. An abandoned building (below) counts as old enough.
+  **Later:** ruleset-tunable thresholds, demand from the demand model
+  (#258), and heritage protection.
+- **Ageing, renovation, dereliction and abandonment** (issue #269,
+  `Core/Zoning/BuildingAgeing.cs`, `Simulation/Zoning/BuildingAgeingSystem.cs`).
+  Every finished building has a `BuildingCondition` (saved with it): a
+  condition from 0 to 1000 (`Percent`, 0 to 100, for the inspector and the
+  look), the year it was last renovated, and whether it is abandoned. Once a
+  month, in persistent-id order with a seeded stream of its own, each one
+  wears: 2 thousandths a month (about 2.4 % a year), 1 more per 40 years of
+  age (at most 2), 2 more when less than half of it is in use, 1 more on
+  blighted land (land value below 700). Buildings found without one (just
+  finished, or from older saves) start as new less the wear of their years,
+  never below 400 (800 when the age is unknown). Below 600 a building is
+  **worn**, and its owner may **renovate** it when that pays (land value at
+  least 500, some demand for the space): 1.5 % a month just worn, up to
+  4.5 % at the bottom, scaled by the land value and the municipality's
+  incentive (`BuildingAgeingSystem.IncentivePermille`, 1000 for none);
+  renovation makes it as new at once. Below 300 it is **derelict**. A
+  derelict building with nobody in it, or any below 100, is **abandoned**:
+  its homes leave the housing market (households living there are evicted
+  with notice, as in a demolition) and its firm premises go. An abandoned
+  building keeps rotting until it is redeveloped, demolished, or brought
+  back where the space is in demand (at least 500) on good land (1 % a
+  month at best), with new premises. Worn and derelict homes are less
+  attractive: their quality (30 to 70 of 100) follows the condition, and
+  households choosing a home weigh a worn building's distance up to 2.5
+  times further (`BuildingAgeing.AttractionPermille`). The building
+  inspector shows the condition. **Later:** renovation taking time and
+  money (a site, the owner's costs), the municipality's incentives and
+  requirements from the ruleset script, derelict buildings lowering the
+  land value around them, rents following the condition, households moving
+  out of derelict homes. **The look** (issue #389, `Core/Assets/Weathering.cs`):
+  worn buildings show grime and faded paint, a step more when derelict and
+  near the bottom; an abandoned one is boarded up and its windows stay dark
+  at night; renovation makes it clean again (see "Degradation" in
+  [ASSETS.md](../ASSETS.md)).
+- **Land value** (issue #109, `Core/Economy/LandValue.cs`,
+  `Simulation/Zoning/LandValueSession.cs`, map mode
+  `UI/Hud/LandValueOverlay.cs`). A derived number layer, `land-value`, in €
+  per m² of land on 8 m cells (see [LAYERS.md](LAYERS.md)), present only
+  within 64 m of a road on the ground (not viaducts or tunnels): land further
+  away is not building land and the layer is empty there. Each cell is an
+  index times 250 € per m² (an ordinary street with nothing near is 1, the
+  index runs from 0.3 to 3). The index multiplies: walkability (the
+  `walkability` layer of #117, 0.85 to 1.15, neutral without it); a bonus of
+  up to +40 % for services with quality or leisure points within their
+  reach (scaled by staffing, added up to 100 points), +15 % for parks and
+  nature in the land-use plan within 250 m, +25 % for water within 250 m,
+  +10 % for standing 40 m above the ground 300 m around (a view), +10 % for
+  tree cover (`tree-cover`, #115); up to -35 % for noise (`noise`, #110,
+  from 45 to 75 dB, read in whole decibels); up to -30 % for fine particles
+  (`air-pollution`, #112, from 2 to 30 µg/m³ above the background); up to
+  -25 % for crime (`crime`, #287, index 10 to 60, `LandValue.CrimeLoss`); and
+  0.9 to 1.1 for the city's demand for space (the mean of homes' and
+  premises', from vacancy, as developers see it). Layers that do not exist
+  count as neutral. The layer is rebuilt at the start of the tick after the
+  roads or the service buildings (placed, moved, removed) change or a
+  calendar month starts (`LandValueSystem`, or whichever reader comes
+  first). New buildings change only the demand, which is read then. It is
+  saved with that key (`zoning.land-value`, see [SAVES.md](../SAVES.md)), so a
+  loaded game keeps the same values and rebuilds on the same tick as one
+  never saved. **A
+  plot's value** (`LandValueSession.PlotPermille`) is the layer's mean over
+  the building's footprint against an ordinary plot, in thousandths, times
+  what sewage problems and floods take off there (the sanitation field, as
+  before); 1000 where the layer has nothing. It scales **home rents** (the
+  stand-in rent by bedrooms; households pass over homes they cannot afford,
+  and sitting tenants pay the new rent from the next month, as the housing
+  market is recounted when the layer changes), **firm premises' rents and
+  assessed values** (so business taxes), and is what **redevelopment** and
+  **ageing** weigh (blight below 700, renovation from 500). The **map mode**
+  (Overlays, Land value) tints building land pale to deep green, up to
+  twice the ordinary value, with a legend and the value where the camera
+  looks; it only reads the layer. **Later:** derelict buildings and
+  contaminated ground lowering it, heritage and landmarks raising it,
+  demand by district and by use, developers choosing what to build by it,
+  property tax from it, and its history.
 - **Look.** Stylised boxes at true size: walls in a palette colour, shop
   fronts, window bands, gable roofs on houses, flat roofs elsewhere; building
   and demolition sites go through the stages in [ASSETS.md](../ASSETS.md),
@@ -302,4 +378,6 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
 **Open:** land value deciding what developers build; real plots in their
 own outline and those that touch no street (OSM and cadastre plots are
 otherwise laid, see "Real plots" above);
-heritage protection; ageing and renovation.
+heritage protection; the municipality's renovation incentives and
+requirements, and blight spreading to the land value around derelict
+buildings (see "Ageing, renovation, dereliction and abandonment").

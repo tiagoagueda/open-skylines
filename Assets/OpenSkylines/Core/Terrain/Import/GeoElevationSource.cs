@@ -320,6 +320,15 @@ namespace OpenSkylines.Core.Terrain.Import
                 using var plan = new Layers.CategoryLayer(Layers.LandUsePlan.LayerName, definition, Layers.LandUsePlan.CellFactor, landUse);
                 MapStorage.WriteCategoryLayer(outputFolder, plan, LandUseFeatures.Attribution);
 
+                // Protected areas from the same file (issue #118): nature, heritage, flood zones; only tiles with any are written.
+                var protectedAreas = LandUseFeatures.LoadProtectedAreas(osmLandUseFile, definition);
+                UnityEngine.Debug.Log($"OpenSkylines: {protectedAreas.AreaCount} protected areas");
+                if (protectedAreas.AreaCount > 0)
+                {
+                    using var protection = new Layers.CategoryLayer(Layers.ProtectedAreaRules.LayerName, definition, Layers.ProtectedAreaRules.CellFactor, protectedAreas);
+                    MapStorage.WriteCategoryLayer(outputFolder, protection, LandUseFeatures.ProtectedAttribution, skipEmpty: true);
+                }
+
                 // Geology hints from the same file: wetlands, dunes, quarries.
                 hints = LandUseFeatures.LoadGeologyHints(osmLandUseFile, definition);
                 UnityEngine.Debug.Log($"OpenSkylines: {hints.AreaCount} geology hints");

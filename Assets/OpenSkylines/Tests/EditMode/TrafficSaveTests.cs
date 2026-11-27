@@ -58,7 +58,12 @@ namespace OpenSkylines.Tests
             Transport.Update();
         }
 
-        public void Apply(ISimCommand command) => command.Apply(Em, Tick);
+        /// <summary>Applies a command; roads it builds open at once (their works, #152, are not what these tests are about).</summary>
+        public void Apply(ISimCommand command)
+        {
+            command.Apply(Em, Tick);
+            RoadWorksSystem.FinishAll(Em);
+        }
 
         public List<SaveChunk> Save()
         {

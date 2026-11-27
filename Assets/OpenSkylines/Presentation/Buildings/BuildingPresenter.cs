@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Presentation.Assets;
@@ -29,11 +30,14 @@ namespace OpenSkylines.Presentation.Buildings
         {
             public Mesh Mesh;
             public bool Used;
+
+            /// <summary>How worn its buildings look (issue #389): buildings are grouped by look as well as by place, the low 4 bits of the key.</summary>
+            public WearLook Wear;
         }
 
         readonly Dictionary<long, Chunk> m_Chunks = new Dictionary<long, Chunk>();
-        readonly Dictionary<long, List<(Building building, SiteLook look, FootprintOutline outline)>> m_Groups =
-            new Dictionary<long, List<(Building, SiteLook, FootprintOutline)>>();
+        readonly Dictionary<long, List<(Building building, SiteLook look, FootprintOutline outline, int site)>> m_Groups =
+            new Dictionary<long, List<(Building, SiteLook, FootprintOutline, int)>>();
 
         /// <summary>A tower crane's turning top: where its mast ends, which way it faces at rest, and how far the jib reaches.</summary>
         struct CraneTop
@@ -50,6 +54,13 @@ namespace OpenSkylines.Presentation.Buildings
         readonly BuildingMeshBuilder m_Builder = new BuildingMeshBuilder();
         Material[] m_Materials;
         readonly List<(uint key, Matrix4x4 world)> m_Models = new List<(uint, Matrix4x4)>();
+
+        /// <summary>For each of <see cref="m_Models"/>, the premises whose firm's hours drive its <c>hours</c> parts, or -1 (<see cref="Shutters"/>, issue #384).</summary>
+        readonly List<int> m_ModelSites = new List<int>();
+
+        /// <summary>For each of <see cref="m_Models"/>, how worn it looks (<see cref="Weathering"/>, issue #389).</summary>
+        readonly List<WearLook> m_ModelWear = new List<WearLook>();
+        uint m_BuiltAgeing = uint.MaxValue;
         int m_BuiltModels = -1;
         uint m_BuiltVersion = uint.MaxValue;
         long m_BuiltDay = long.MinValue;
@@ -124,8 +135,11 @@ namespace OpenSkylines.Presentation.Buildings
             SimClock clock = m_Clock.TryGetSingleton(out SimClock c) ? c : default;
             long day = SiteCount > 0 ? clock.DayNumber : m_BuiltDay;
             BuildingStyle style = CurrentStyle();
-            if (version != m_BuiltVersion || day != m_BuiltDay || MapSession.Current != m_BuiltMap || AssetModels.Version != m_BuiltModels || style != m_BuiltStyle)
+            // Conditions change once a month (BuildingAgeingSystem): buildings then show their new wear.
+            if (version != m_BuiltVersion || day != m_BuiltDay || MapSession.Current != m_BuiltMap || AssetModels.Version != m_BuiltModels || style != m_BuiltStyle
+                || BuildingAgeingSystem.Revision != m_BuiltAgeing)
             {
+                m_BuiltAgeing = BuildingAgeingSystem.Revision;
                 m_BuiltModels = AssetModels.Version;
                 ApplyStyle(style);
                 m_BuiltStyle = style;
@@ -137,9 +151,10 @@ namespace OpenSkylines.Presentation.Buildings
 
             // Buildings grown from package models: drawn as the models themselves.
             ModelPose pose = ModelPose.Standing(clock);
-            foreach ((uint key, Matrix4x4 model) in m_Models)
+            for (int i = 0; i < m_Models.Count; i++)
             {
-                AssetModels.Draw(key, model, pose);
+                // Shutters and doors follow the hours of the firm inside, when there is one.
+                AssetModels.Draw(m_Models[i].key, m_Models[i].world, Shutters.PoseFor(pose, m_ModelSites[i], clock.CalendarMs), m_ModelWear[i]);
             }
 
             // The site kit: cabins, plant and materials, when their package is loaded.
@@ -153,16 +168,29 @@ namespace OpenSkylines.Presentation.Buildings
             // After dark, lit windows and shop fronts glow over the glass (the use comes from each building's uv2).
             Material glow = Core.Assets.LitWindows.GlowFor(Shader.GetGlobalFloat(DarknessId)) > 0.001f
                 ? AssetModels.WindowGlow(Core.Assets.WindowUse.Home) : null;
+            Material snow = SeasonalModels.SnowNow;
             foreach (Chunk chunk in m_Chunks.Values)
             {
                 if (!chunk.Used) continue;
                 for (int s = 0; s < BuildingMeshBuilder.SlotCount; s++)
                 {
-                    Graphics.RenderMesh(new RenderParams(m_Materials[s]) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true },
+                    // Worn buildings: grimy walls and roofs, windows and shop fronts boarded when abandoned (issue #389).
+                    Material material = chunk.Wear.IsNone ? m_Materials[s]
+                        : WeatheredMaterials.For(m_Materials[s], chunk.Wear, s == BuildingMeshBuilder.Windows || s == BuildingMeshBuilder.ShopFront) ?? m_Materials[s];
+                    Graphics.RenderMesh(new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true },
                         chunk.Mesh, s, Matrix4x4.identity);
                 }
 
-                if (glow == null) continue;
+                // Snow lying on the roofs (#387): the roofs again with the snow overlay, which only covers faces turned up.
+                if (snow != null)
+                {
+                    var snowy = new RenderParams(snow) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = true };
+                    Graphics.RenderMesh(snowy, chunk.Mesh, BuildingMeshBuilder.TileRoof, Matrix4x4.identity);
+                    Graphics.RenderMesh(snowy, chunk.Mesh, BuildingMeshBuilder.FlatRoof, Matrix4x4.identity);
+                }
+
+                // Nobody lives or works in an abandoned building: its windows stay dark.
+                if (glow == null || chunk.Wear.Dark) continue;
                 var lit = new RenderParams(glow) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false };
                 Graphics.RenderMesh(lit, chunk.Mesh, BuildingMeshBuilder.Windows, Matrix4x4.identity);
                 Graphics.RenderMesh(lit, chunk.Mesh, BuildingMeshBuilder.ShopFront, Matrix4x4.identity);
@@ -303,6 +331,8 @@ namespace OpenSkylines.Presentation.Buildings
         {
             foreach (var list in m_Groups.Values) list.Clear();
             m_Models.Clear();
+            m_ModelSites.Clear();
+            m_ModelWear.Clear();
             m_Cranes.Clear();
             m_Kit.Clear();
             using NativeArray<Entity> entities = m_Buildings.ToEntityArray(Allocator.Temp);
@@ -347,10 +377,20 @@ namespace OpenSkylines.Presentation.Buildings
                     }
                 }
 
-                long key = ChunkKey(b.Footprint.Centre);
-                if (!m_Groups.TryGetValue(key, out var list)) m_Groups[key] = list = new List<(Building, SiteLook, FootprintOutline)>();
-                // Its real outline when it is not a rectangle (issue #263).
-                list.Add((b, look, BuildingOutlines.Of(em, entities[i])));
+                // How worn it looks (issue #389): a finished building, by its condition and what its asset shows.
+                WearLook wear = default;
+                if (!site && em.HasComponent<BuildingCondition>(entities[i]))
+                {
+                    BuildingCondition condition = em.GetComponentData<BuildingCondition>(entities[i]);
+                    AssetAnimation animation = b.AssetKey != 0 ? AssetCatalog.Current.Find(b.AssetKey)?.Definition.Animation : null;
+                    wear = Weathering.For(condition.ConditionPermille, condition.Abandoned, animation);
+                }
+
+                long key = (ChunkKey(b.Footprint.Centre) << 4) | (long)wear.Index;
+                if (!m_Groups.TryGetValue(key, out var list)) m_Groups[key] = list = new List<(Building, SiteLook, FootprintOutline, int)>();
+                // Its real outline when it is not a rectangle (issue #263), and its premises (#384).
+                int premises = em.HasComponent<FirmSiteSlot>(entities[i]) ? em.GetComponentData<FirmSiteSlot>(entities[i]).Id : -1;
+                list.Add((b, look, BuildingOutlines.Of(em, entities[i]), premises));
             }
 
             foreach (Chunk chunk in m_Chunks.Values) chunk.Used = false;
@@ -364,21 +404,24 @@ namespace OpenSkylines.Presentation.Buildings
                     chunk.Mesh.MarkDynamic();
                 }
 
+                chunk.Wear = WearLook.FromIndex((int)(pair.Key & 15));
                 m_Builder.Clear();
-                foreach (var (building, look, outline) in pair.Value)
+                foreach (var (building, look, outline, premises) in pair.Value)
                 {
                     SlopeSurvey ground = BuildingPlacement.Survey(map, building.Footprint);
                     float lowest = ground.Lowest;
                     bool site = look.Phase != SitePhase.Done || look.IsDemolition;
                     if (site) m_Builder.AddSite(building, look, lowest);
                     if (!look.ShowBuilding) continue;
-                    if (building.AssetKey != 0 && AssetModels.TryGet(building.AssetKey, out _))
+                    if (building.AssetKey != 0 && AssetModels.TryGet(building.AssetKey, out AssetModel asset))
                     {
                         // The model stands at its ground floor level; a plinth or stepped base fills the slope below it.
                         m_Builder.AddBase(building, ground, BuildingMeshBuilder.WallSlotOf(building, m_Builder.Style, m_Builder.StyleFallbackYear));
                         float2 c = building.Footprint.Centre;
                         m_Models.Add((building.AssetKey, Matrix4x4.TRS(new Vector3(c.x, building.GroundLevel, c.y),
                             Quaternion.Euler(0f, AssetModels.YawOf(building.Footprint.Forward), 0f), Vector3.one)));
+                        m_ModelSites.Add(Shutters.SiteFor(asset, premises));
+                        m_ModelWear.Add(chunk.Wear);
                     }
                     else m_Builder.AddBuilding(building, ground, outline);
                 }

@@ -14,11 +14,33 @@ namespace OpenSkylines.Core.Terrain.Layers
         void FillTile(CategoryLayer layer, TileKey key, byte[] cells);
     }
 
+    /// <summary>
+    /// A source that knows where it holds something: every cell outside the
+    /// tiles it lists is <see cref="Background"/>. A layer with such a source
+    /// is sparse (<see cref="CategoryLayer.IsSparse"/>): it never fills the
+    /// other tiles, and the map file keeps only the listed ones. Fine layers
+    /// (cells smaller than the terrain's) are meant to be sparse.
+    /// </summary>
+    public interface ISparseCategorySource : ICategorySource
+    {
+        /// <summary>The value of every cell outside <see cref="ContentTiles"/>.</summary>
+        byte Background { get; }
+
+        /// <summary>
+        /// The tiles of a level that may hold anything other than the
+        /// background, or null when the source cannot tell (then the layer is
+        /// treated as dense).
+        /// </summary>
+        IEnumerable<int2> ContentTiles(CategoryLayer layer, int level);
+    }
+
     /// <summary>A layer that is the same everywhere (usually 0, "nothing").</summary>
-    public sealed class UniformCategorySource : ICategorySource
+    public sealed class UniformCategorySource : ISparseCategorySource
     {
         readonly byte m_Value;
         public UniformCategorySource(byte value = 0) => m_Value = value;
+        public byte Background => m_Value;
+        public IEnumerable<int2> ContentTiles(CategoryLayer layer, int level) => Array.Empty<int2>();
         public void FillTile(CategoryLayer layer, TileKey key, byte[] cells) => Array.Fill(cells, m_Value);
         public void Dispose() { }
     }
@@ -26,10 +48,13 @@ namespace OpenSkylines.Core.Terrain.Layers
     /// <summary>
     /// A per-map raster of small categories (one byte per cell): the land-use
     /// plan, later subsurface geology classes and the like. Same tile pyramid
-    /// as the terrain, at a cell size that is a power-of-two multiple of the
-    /// terrain's. The original cells come from a source (the map); changes made
-    /// in a scenario or a game are kept apart as sparse override tiles, so they
-    /// can be saved on their own and the original restored.
+    /// as the terrain, at a cell size that is a signed power of two of the
+    /// terrain's (<see cref="LayerGrid"/>: coarser, or finer down to 1 m). The
+    /// original cells come from a source (the map); changes made in a scenario
+    /// or a game are kept apart as sparse override tiles, so they can be saved
+    /// on their own and the original restored. With a sparse source
+    /// (<see cref="ISparseCategorySource"/>) the layer holds tiles only where
+    /// there is something, which is what lets a fine layer cover a whole map.
     /// </summary>
     public sealed class CategoryLayer : IDisposable
     {
@@ -39,10 +64,18 @@ namespace OpenSkylines.Core.Terrain.Layers
         public readonly string Name;
         public readonly MapDefinition Map;
 
-        /// <summary>Layer cell size as a multiple of the terrain cell size (1, 2, 4...).</summary>
-        public readonly int CellFactor;
+        /// <summary>The layer's cells and tile pyramid.</summary>
+        public readonly LayerGrid Grid;
+
+        /// <summary>
+        /// Layer cell size against the terrain cell size, a signed power of two:
+        /// 1, 2, 4... times coarser, or -2, -4... times finer (see <see cref="LayerGrid"/>).
+        /// </summary>
+        public int CellFactor => Grid.CellFactor;
 
         readonly ICategorySource m_Source;
+        readonly ISparseCategorySource m_Sparse;
+        HashSet<int2>[] m_SourceContent;
         readonly Dictionary<TileKey, LinkedListNode<(TileKey key, byte[] cells)>> m_Cache = new Dictionary<TileKey, LinkedListNode<(TileKey, byte[])>>();
         readonly LinkedList<(TileKey key, byte[] cells)> m_Lru = new LinkedList<(TileKey, byte[])>();
 
@@ -57,35 +90,89 @@ namespace OpenSkylines.Core.Terrain.Layers
 
         public CategoryLayer(string name, MapDefinition map, int cellFactor, ICategorySource source)
         {
-            if (cellFactor < 1 || (cellFactor & (cellFactor - 1)) != 0)
-            {
-                throw new ArgumentException("The cell factor must be a power of two.", nameof(cellFactor));
-            }
-
             Name = name;
             Map = map;
-            CellFactor = cellFactor;
+            Grid = new LayerGrid(map, cellFactor);
             m_Source = source ?? new UniformCategorySource();
-            LevelCount = 1;
-            while (TilesX(LevelCount - 1) > 1 || TilesZ(LevelCount - 1) > 1)
+            m_Sparse = m_Source as ISparseCategorySource;
+            if (m_Sparse != null && m_Sparse.ContentTiles(this, 0) == null)
             {
-                LevelCount++;
+                m_Sparse = null;
             }
         }
 
-        public int LevelCount { get; }
-        public float CellSize => Map.CellSize * CellFactor;
+        public int LevelCount => Grid.LevelCount;
+        public float CellSize => Grid.CellSize;
 
-        public int CellsX(int level) => Count((int)math.ceil(Map.Width / CellSize) + 1, level);
-        public int CellsZ(int level) => Count((int)math.ceil(Map.Length / CellSize) + 1, level);
-        public int TilesX(int level) => (CellsX(level) + Size - 1) / Size;
-        public int TilesZ(int level) => (CellsZ(level) + Size - 1) / Size;
-
-        static int Count(int cells0, int level) => ((cells0 - 1) >> level) + 1 + (((cells0 - 1) & ((1 << level) - 1)) != 0 ? 1 : 0);
+        public int CellsX(int level) => Grid.CellsX(level);
+        public int CellsZ(int level) => Grid.CellsZ(level);
+        public int TilesX(int level) => Grid.TilesX(level);
+        public int TilesZ(int level) => Grid.TilesZ(level);
 
         /// <summary>World X/Z of the centre of level-L cell (i, j); level-0 cells are centred on their sample point.</summary>
-        public float2 CellPosition(int level, int i, int j) =>
-            Map.Clamp(Map.Min + new float2(i, j) * CellSize * (1 << level));
+        public float2 CellPosition(int level, int i, int j) => Grid.CellPosition(level, i, j);
+
+        /// <summary>
+        /// True when the source says where it holds something: cells elsewhere
+        /// are <see cref="Background"/> and are never filled or written out.
+        /// </summary>
+        public bool IsSparse => m_Sparse != null;
+
+        /// <summary>What a sparse layer holds where its source has nothing (0 for a dense one).</summary>
+        public byte Background => m_Sparse?.Background ?? 0;
+
+        /// <summary>
+        /// The tiles of a level that may hold anything other than
+        /// <see cref="Background"/> (the source's content tiles and those the
+        /// overrides reach), by Z then X: every tile for a dense layer.
+        /// </summary>
+        public List<int2> TilesWithContent(int level)
+        {
+            var tiles = new List<int2>();
+            if (m_Sparse == null)
+            {
+                for (int tz = 0; tz < TilesZ(level); tz++)
+                {
+                    for (int tx = 0; tx < TilesX(level); tx++)
+                    {
+                        tiles.Add(new int2(tx, tz));
+                    }
+                }
+
+                return tiles;
+            }
+
+            var set = new HashSet<int2>(SourceContent(level));
+            var reading = new List<int2>();
+            foreach (int2 key in m_Overrides.Keys)
+            {
+                reading.Clear();
+                Grid.TilesReading(key, level, reading);
+                foreach (int2 t in reading) set.Add(t);
+            }
+
+            tiles.AddRange(set);
+            tiles.Sort((a, b) => a.y != b.y ? a.y.CompareTo(b.y) : a.x.CompareTo(b.x));
+            return tiles;
+        }
+
+        HashSet<int2> SourceContent(int level)
+        {
+            m_SourceContent ??= new HashSet<int2>[LevelCount];
+            if (m_SourceContent[level] == null)
+            {
+                var set = new HashSet<int2>();
+                IEnumerable<int2> tiles = m_Sparse.ContentTiles(this, level);
+                if (tiles != null)
+                {
+                    foreach (int2 t in tiles) set.Add(t);
+                }
+
+                m_SourceContent[level] = set;
+            }
+
+            return m_SourceContent[level];
+        }
 
         public byte[] GetTile(int level, int tx, int tz)
         {
@@ -114,6 +201,11 @@ namespace OpenSkylines.Core.Terrain.Layers
         {
             i = math.clamp(i, 0, CellsX(level) - 1);
             j = math.clamp(j, 0, CellsZ(level) - 1);
+            if (m_Sparse != null && !SourceContent(level).Contains(new int2(i >> HeightTile.Shift, j >> HeightTile.Shift)))
+            {
+                return m_Sparse.Background;
+            }
+
             return GetTile(level, i >> HeightTile.Shift, j >> HeightTile.Shift)[((j & HeightTile.Mask) << HeightTile.Shift) + (i & HeightTile.Mask)];
         }
 
@@ -141,14 +233,14 @@ namespace OpenSkylines.Core.Terrain.Layers
         public byte At(float2 xz, int level)
         {
             level = math.clamp(level, 0, LevelCount - 1);
-            int2 cell = (int2)math.round((Map.Clamp(xz) - Map.Min) / (CellSize * (1 << level)));
+            int2 cell = Grid.CellAt(xz, level);
             return Get(level, cell.x, cell.y);
         }
 
         /// <summary>The current value at a world position.</summary>
         public byte At(float2 xz)
         {
-            int2 cell = (int2)math.round((Map.Clamp(xz) - Map.Min) / CellSize);
+            int2 cell = Grid.CellAt(xz, 0);
             return Get(0, cell.x, cell.y);
         }
 

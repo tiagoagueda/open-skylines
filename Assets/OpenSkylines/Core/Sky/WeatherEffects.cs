@@ -129,6 +129,206 @@ namespace OpenSkylines.Core.Sky
             return f;
         }
 
+        // ---------------- People, growth and the economy (issue #339) ----------------
+
+        /// <summary>Hour of the day whose weather stands for the whole day in <see cref="DayOutlook"/>: mid-afternoon, the day's warmest.</summary>
+        public const int OutlookHour = 15;
+
+        /// <summary>
+        /// The weather people plan a day by: the simulated weather moved on, on a
+        /// copy, to <see cref="OutlookHour"/> of <paramref name="dayNumber"/>
+        /// (forced weather included), so it carries that day's plan (wet or not,
+        /// how much rain, a storm) and its afternoon temperature. A plain function
+        /// of the saved weather, so it replays alike. Without a climate, or when
+        /// the weather is already past that hour, the weather as it is.
+        /// </summary>
+        public static WeatherState DayOutlook(in WeatherState now, Climate climate, uint worldSeed, long dayNumber, in ClimateSettings settings)
+        {
+            WeatherState s = now;
+            if (climate != null)
+            {
+                WeatherModel.AdvanceTo(ref s, climate, worldSeed, dayNumber * 24 + OutlookHour, settings);
+            }
+
+            return s;
+        }
+
+        /// <summary>
+        /// Share of the waking day it rains or snows, 0 to 1, from the day's plan
+        /// (<see cref="WeatherState.DayWet"/>, <see cref="WeatherState.RainHours"/>)
+        /// or, failing that, from whether it is falling now.
+        /// </summary>
+        public static float WetShareOfDay(in WeatherState w)
+        {
+            float share = w.DayWet ? Math.Min(1f, w.RainHours / 14f) : 0f;
+            return w.PrecipitationRate > 0.05f ? Math.Max(share, 0.5f) : share;
+        }
+
+        /// <summary>
+        /// Like <see cref="OutdoorFactor"/> but for a whole day planned ahead
+        /// (<see cref="DayOutlook"/>): the dry hours and the wet ones, weighted by
+        /// how much of the day it rains, at the day's usual rate.
+        /// </summary>
+        public static float OutdoorDayFactor(in WeatherState outlook)
+        {
+            WeatherState dry = outlook;
+            dry.PrecipitationRate = 0f;
+            float wetShare = WetShareOfDay(outlook);
+            if (wetShare <= 0f)
+            {
+                return OutdoorFactor(dry);
+            }
+
+            WeatherState wet = outlook;
+            float dayRate = outlook.DayWet ? outlook.DayAmount / Math.Max(1, (int)outlook.RainHours) : 0f;
+            wet.PrecipitationRate = Math.Max(Math.Max(outlook.PrecipitationRate, dayRate), 0.1f);
+            if (outlook.DayStorm)
+            {
+                wet.PrecipitationRate = Math.Max(wet.PrecipitationRate, 4f);
+                wet.WindSpeed = Math.Max(wet.WindSpeed, 12f);
+            }
+
+            return OutdoorFactor(dry) * (1f - wetShare) + OutdoorFactor(wet) * wetShare;
+        }
+
+        /// <summary>
+        /// Leisure outings (parks, the beach, terraces, visits, going out)
+        /// against a pleasant day, percent: 100 on a fine day, down to about
+        /// 60 in a cold downpour. Indoor outings (cinema, restaurants, friends)
+        /// keep about half of them going whatever the weather.
+        /// </summary>
+        public static int LeisureTripPercent(in WeatherState outlook) =>
+            (int)Math.Round(45f + 55f * Math.Min(1f, OutdoorDayFactor(outlook)));
+
+        /// <summary>
+        /// Shopping trips against a dry mild day, percent: a wet day keeps some
+        /// shoppers at home (they shop another day or online), a storm, deep
+        /// snow, a heat wave or hard frost more. Errands still get done, so the
+        /// cut is small.
+        /// </summary>
+        public static int ShoppingTripPercent(in WeatherState outlook)
+        {
+            int p = 100;
+            float wetShare = WetShareOfDay(outlook);
+            if (outlook.DayStorm || outlook.IsStorm) p = 75;
+            else if (wetShare > 0f && outlook.DayAmount >= 10f) p = 82;
+            else if (wetShare > 0f) p = 92;
+
+            if (outlook.SnowWater > 5f) p = Math.Min(p, 75);
+            if (outlook.Temperature > 35f) p = Math.Min(p, 85);
+            if (outlook.Temperature < -10f) p = Math.Min(p, 85);
+            return p;
+        }
+
+        /// <summary>
+        /// How much longer walking feels in this weather (1 on a dry mild day):
+        /// rain, snow and ice underfoot, heat and cold. Mode choice multiplies
+        /// the walking time by it, so short walks hold up and long ones give way
+        /// to the bus or the car.
+        /// </summary>
+        public static float WalkWeatherFactor(in WeatherState w)
+        {
+            float f = 1f;
+            if (w.PrecipitationRate > 0.05f) f += w.PrecipitationRate < 1f ? 0.2f : w.PrecipitationRate < 4f ? 0.4f : 0.8f;
+            if (w.SnowWater > 1f || (w.Temperature < 0.5f && w.GroundWetness > 0.3f)) f += 0.3f;
+            if (w.Temperature > 32f) f += 0.04f * (w.Temperature - 32f);
+            if (w.Temperature < 0f) f += 0.02f * -w.Temperature;
+            return Math.Min(f, 3f);
+        }
+
+        /// <summary>
+        /// How much longer cycling feels in this weather (1 on a dry mild day):
+        /// cyclists mind rain, wind, snow and ice more than walkers.
+        /// </summary>
+        public static float BikeWeatherFactor(in WeatherState w)
+        {
+            float f = 1f;
+            if (w.PrecipitationRate > 0.05f) f += w.PrecipitationRate < 1f ? 0.4f : w.PrecipitationRate < 4f ? 0.9f : 1.8f;
+            if (w.SnowWater > 1f || (w.Temperature < 0.5f && w.GroundWetness > 0.3f)) f += 1.2f;
+            if (w.WindSpeed > 8f) f += 0.06f * (w.WindSpeed - 8f);
+            if (w.Temperature > 30f) f += 0.05f * (w.Temperature - 30f);
+            if (w.Temperature < 5f) f += 0.03f * (5f - w.Temperature);
+            return Math.Min(f, 4f);
+        }
+
+        /// <summary>
+        /// Share of an hour's building work done in this weather, 0 to 1: work
+        /// stops in storms and gales (cranes are stood down above about 20 m/s
+        /// gusts), heavy rain and snowfall; rain and hard frost (no concrete
+        /// pours) slow it; a heat wave shortens the working day.
+        /// </summary>
+        public static float ConstructionWorkFactor(in WeatherState w)
+        {
+            float f = 1f;
+            switch (w.Condition)
+            {
+                case WeatherCondition.Thunderstorm: f = 0f; break;
+                case WeatherCondition.HeavyRain: f = 0.3f; break;
+                case WeatherCondition.Snow: f = 0.3f; break;
+                case WeatherCondition.Sleet: f = 0.5f; break;
+                case WeatherCondition.Rain: f = 0.6f; break;
+                case WeatherCondition.Drizzle: f = 0.9f; break;
+            }
+
+            if (w.WindGust > 20f) f = Math.Min(f, 0.3f);
+            if (w.SnowWater > 10f) f = Math.Min(f, 0.5f);
+            if (w.Temperature < -10f) f = Math.Min(f, 0.3f);
+            else if (w.Temperature < -2f) f = Math.Min(f, 0.6f);
+            if (w.Temperature > 38f) f = Math.Min(f, 0.6f);
+            else if (w.Temperature > 33f) f = Math.Min(f, 0.85f);
+            return f;
+        }
+
+        /// <summary>
+        /// Field work done on farms this hour, thousandths: waterlogged fields,
+        /// snow and frost stop most of it, a storm all; heat slows it.
+        /// </summary>
+        public static int FieldWorkPermille(in WeatherState w)
+        {
+            int p = 1000;
+            if (w.IsStorm) p = 400;
+            else if (w.PrecipitationRate >= 4f) p = 600;
+            else if (w.PrecipitationRate > 0.5f) p = 850;
+
+            if (w.SnowWater > 5f) p = Math.Min(p, 500);
+            if (w.Temperature < -5f) p = Math.Min(p, 700);
+            if (w.Temperature > 36f) p = Math.Min(p, 800);
+            return p;
+        }
+
+        /// <summary>
+        /// Spending on goods that are not essentials (clothes, furniture,
+        /// leisure, eating out) this hour, thousandths: some is put off or goes
+        /// elsewhere in bad weather. Essentials are bought whatever the weather.
+        /// </summary>
+        public static int DiscretionarySpendingPermille(in WeatherState w)
+        {
+            int p = 1000;
+            if (w.IsStorm) p = 850;
+            else if (w.PrecipitationRate >= 4f) p = 880;
+            else if (w.PrecipitationRate > 0.5f) p = 940;
+
+            if (w.SnowWater > 5f) p = Math.Min(p, 850);
+            if (w.Temperature > 35f) p = Math.Min(p, 920);
+            return p;
+        }
+
+        /// <summary>
+        /// Deaths against an ordinary day, percent: heat waves kill (about 4 %
+        /// more per degree of afternoon heat above 30 °C, as in the European
+        /// heat-health studies) and so does hard cold, less sharply (about
+        /// 1.5 % per degree below 0 °C). 100 to 250. The excess is almost all
+        /// among the old, who are also almost all of the deaths, so the people
+        /// model scales everyone's daily risk by it.
+        /// </summary>
+        public static int HeatColdMortalityPercent(in WeatherState outlook)
+        {
+            float extra = 0f;
+            if (outlook.Temperature > 30f) extra += 4f * (outlook.Temperature - 30f);
+            if (outlook.Temperature < 0f) extra += 1.5f * -outlook.Temperature;
+            return (int)Math.Round(Math.Min(250f, 100f + extra));
+        }
+
         /// <summary>
         /// Sunlight on a flat panel, W/m²: clear-sky irradiance for the sun's
         /// elevation (Haurwitz model), cut by cloud (Kasten and Czeplak).

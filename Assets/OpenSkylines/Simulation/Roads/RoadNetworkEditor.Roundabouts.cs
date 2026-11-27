@@ -311,6 +311,8 @@ namespace OpenSkylines.Simulation.Roads
                 RoadBuilt built = dated ? em.GetComponentData<RoadBuilt>(cut.Segment) : default;
                 bool tunnelled = em.HasComponent<RoadTunnel>(cut.Segment);
                 RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(cut.Segment) : default;
+                bool underWorks = em.HasComponent<RoadWorks>(cut.Segment);
+                RoadWorks works = underWorks ? em.GetComponentData<RoadWorks>(cut.Segment) : default;
 
                 // None of the tunnel is inside the ring, so the pieces kept share all its upkeep and load.
                 float keptRange = 0f, sharedRange = 0f;
@@ -336,6 +338,7 @@ namespace OpenSkylines.Simulation.Roads
                     // As old as the road it came from, or cutting a road would renew its demolition refund.
                     if (dated) em.SetComponentData(kept, built);
                     else if (em.HasComponent<RoadBuilt>(kept)) em.RemoveComponent<RoadBuilt>(kept);
+                    if (underWorks) em.AddComponentData(kept, works);   // still being built or worked on (RoadWorksSystem)
                     if (tunnelled)
                     {
                         sharedRange += t1 - t0;

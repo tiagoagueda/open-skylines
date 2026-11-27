@@ -103,6 +103,20 @@ namespace OpenSkylines.Core.Economy
 
         public int Workers => Employees.Count;
 
+        /// <summary>When it is open: its industry's hours, varied by its id (issue #272). Not saved: derived.</summary>
+        public OpeningHours Hours => Industry != null ? Industry.Hours.VariedFor(Id) : default;
+
+        /// <summary>
+        /// Whether it is open for business at a calendar time: active, and
+        /// within its <see cref="Hours"/>. An outage that shuts it today
+        /// (<see cref="WorkPermille"/> 0) keeps it closed too.
+        /// </summary>
+        public bool IsOpenAt(long calendarMs) => State == FirmState.Active && WorkPermille > 0 && Hours.IsOpenAt(calendarMs);
+
+        /// <summary>Minute of the day this person's shift starts here (see <see cref="OpeningHours.ShiftStartMinute"/>).</summary>
+        public int ShiftStartMinute(long personId) =>
+            Hours.ShiftStartMinute(personId, Industry != null && Industry.CustomerFacing);
+
         public int WorkersAt(SkillLevel skill)
         {
             int n = 0;

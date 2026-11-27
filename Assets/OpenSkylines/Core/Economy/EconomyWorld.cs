@@ -127,6 +127,18 @@ namespace OpenSkylines.Core.Economy
         /// </summary>
         public bool UnlimitedResources { get; set; }
 
+        /// <summary>
+        /// The hour's weather, as the economy feels it (issue #339), in
+        /// thousandths: farm field work (<c>WeatherEffects.FieldWorkPermille</c>)
+        /// and households' spending on what is not essential
+        /// (<c>DiscretionarySpendingPermille</c>). Not saved here: the
+        /// simulation sets them each hour from the saved weather. 1000, fair
+        /// weather, when there is none.
+        /// </summary>
+        public int WeatherFieldWorkPermille { get; set; } = 1000;
+
+        public int WeatherSpendingPermille { get; set; } = 1000;
+
         /// <summary>The natural resource a site must reach for the industry, or null (none, or the cheat is on).</summary>
         public string ResourceNeeded(IndustryDef industry) => UnlimitedResources ? null : industry.Resource;
 
@@ -567,6 +579,41 @@ namespace OpenSkylines.Core.Economy
             return false;
         }
 
+        /// <summary>Whether firm <paramref name="firmId"/> is open for business at a calendar time (issue #272).</summary>
+        public bool IsFirmOpen(int firmId, long calendarMs) =>
+            firmId >= 0 && firmId < m_Firms.Count && m_Firms[firmId].IsOpenAt(calendarMs);
+
+        /// <summary>
+        /// Whether the firm working at <paramref name="siteId"/> (a building's
+        /// premises) is open at a calendar time: false when no active firm
+        /// works there, else <paramref name="open"/> says. For shutters, signs
+        /// and lit shop windows.
+        /// </summary>
+        public bool TryIsSiteOpen(int siteId, long calendarMs, out bool open)
+        {
+            open = false;
+            bool any = false;
+            foreach (Firm f in m_Firms)
+            {
+                if (f.State != FirmState.Active || f.SiteId != siteId) continue;
+                any = true;
+                if (f.IsOpenAt(calendarMs))
+                {
+                    open = true;
+                    break;
+                }
+            }
+
+            return any;
+        }
+
+        /// <summary>Tells the people model the person works at <paramref name="f"/>, and when their shift starts by its hours.</summary>
+        void Employ(long personId, Firm f, long monthlyWageCents)
+        {
+            Services.Households.SetEmployment(personId, f.Id, f.Position, monthlyWageCents);
+            if (Services.Households is IWorkShifts shifts) shifts.SetShiftStart(personId, f.ShiftStartMinute(personId));
+        }
+
         // ---------------- Firms: production, buying, selling ----------------
 
         void Produce(Firm f)
@@ -585,6 +632,12 @@ namespace OpenSkylines.Core.Economy
 
             // An outage at its premises: it makes only the share it can work today.
             factor = factor * f.WorkPermille / FirmOutages.Full;
+
+            // Farms work in the fields: rain, snow, frost and storms hold them up (issue #339).
+            if (f.Industry.Kind == IndustryKind.Producer && f.Industry.LandUse == "agricultural")
+            {
+                factor = factor * WeatherFieldWorkPermille / 1000;
+            }
 
             bool roomForAny = false;
             foreach (GoodRate r in f.Industry.Outputs)
@@ -869,6 +922,8 @@ namespace OpenSkylines.Core.Economy
                 // Demand scales with income by the good's elasticity: 1 + e (ratio - 1).
                 long scaleMilli = Math.Max(100, 1000 + (long)g.IncomeElasticityMilli * (ratioMilli - 1000) / 1000);
                 long micro = g.HouseholdMicroPerPersonDay * h.Persons * scaleMilli / 1000;
+                // Bad weather keeps people from the shops and terraces, but essentials are bought anyway (issue #339).
+                if (g.Necessity >= 20) micro = micro * WeatherSpendingPermille / 1000;
                 long qty = micro / 1000;
                 if (rng.Range(1000) < micro % 1000) qty++;
                 if (qty <= 0) continue;
@@ -1061,7 +1116,7 @@ namespace OpenSkylines.Core.Economy
                 if (i < 0) continue;
                 JobSeeker j = m_Seekers[i];
                 f.Employees.Add(new Employee { PersonId = j.PersonId, HouseholdId = j.HouseholdId, Skill = skill, MonthlyWageCents = wage, RegionId = -1 });
-                Services.Households.SetEmployment(j.PersonId, f.Id, f.Position, wage);
+                Employ(j.PersonId, f, wage);
                 return true;
             }
 
@@ -1387,7 +1442,7 @@ namespace OpenSkylines.Core.Economy
             m_OfferingDirty = true;
             foreach (Employee e in f.Employees)
             {
-                if (e.HouseholdId >= 0) Services.Households.SetEmployment(e.PersonId, f.Id, f.Position, e.MonthlyWageCents);
+                if (e.HouseholdId >= 0) Employ(e.PersonId, f, e.MonthlyWageCents);
             }
 
             m_Events.Add(new EconomyEvent(0, Translations.Mark("{0} moves to bigger premises"), null, f.Position, f.Industry.Name));
@@ -1429,7 +1484,7 @@ namespace OpenSkylines.Core.Economy
                     if (market <= e.MonthlyWageCents) continue;
                     e.MonthlyWageCents = market;
                     f.Employees[i] = e;
-                    if (e.HouseholdId >= 0) Services.Households.SetEmployment(e.PersonId, f.Id, f.Position, market);
+                    if (e.HouseholdId >= 0) Employ(e.PersonId, f, market);
                 }
             }
         }

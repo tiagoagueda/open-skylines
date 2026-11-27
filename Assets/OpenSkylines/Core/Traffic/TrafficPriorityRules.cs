@@ -35,13 +35,22 @@ namespace OpenSkylines.Core.Traffic
         /// <summary><c>turn_on_red</c>: whether a vehicle may turn to the near side against a red signal.</summary>
         public readonly TurnOnRedRule TurnOnRed;
 
+        /// <summary>
+        /// <c>emergency_signal_preemption</c>: whether emergency vehicles turn signals green
+        /// for their approach (issue #157). Read by the traffic every tick, not built into the
+        /// network, so it is left out of <see cref="Equals(TrafficPriorityRules)"/>: changing it
+        /// alone never rebuilds the traffic.
+        /// </summary>
+        public readonly bool EmergencyPreemption;
+
         public TrafficPriorityRules(PriorityRule junction = PriorityRule.YieldToRight, bool roundaboutEntriesGiveWay = true,
-            bool pedestriansFirstAtCrossings = true, TurnOnRedRule turnOnRed = TurnOnRedRule.Never)
+            bool pedestriansFirstAtCrossings = true, TurnOnRedRule turnOnRed = TurnOnRedRule.Never, bool emergencyPreemption = true)
         {
             Junction = junction;
             RoundaboutEntriesGiveWay = roundaboutEntriesGiveWay;
             PedestriansFirstAtCrossings = pedestriansFirstAtCrossings;
             TurnOnRed = turnOnRed;
+            EmergencyPreemption = emergencyPreemption;
         }
 
         public bool Equals(TrafficPriorityRules other) =>

@@ -156,6 +156,15 @@ namespace OpenSkylines.Core.People
         /// <summary>Months in a row without work while seeking it.</summary>
         public byte MonthsSeeking;
 
+        /// <summary>
+        /// Months at school in the current level (basic, then upper secondary, then university, #293),
+        /// up to 255; 0 again when a level ends (issue #292, <see cref="OpenSkylines.Core.Services.Schooling"/>).
+        /// </summary>
+        public byte SchoolMonths;
+
+        /// <summary>Running mean of the quality of the school places had in the current level, 0 to 100 times 100.</summary>
+        public ushort SchoolQuality;
+
         public readonly bool IsReligious => Religious != 0;
         public readonly bool HasJob => JobId >= 0;
     }
@@ -228,6 +237,18 @@ namespace OpenSkylines.Core.People
         /// does not leave. 0 otherwise. See <c>HomeMoving.EvictionNoticeMonths</c>.
         /// </summary>
         public byte NoticeMonths;
+
+        /// <summary>
+        /// Months the household has been homeless (issue #268), up to 255;
+        /// counts from its first month-end without a home, 0 once housed.
+        /// </summary>
+        public byte HomelessMonths;
+
+        /// <summary>Homeless with a shelter bed this month (issue #268, <see cref="CityMarkets.Shelters"/>); false otherwise.</summary>
+        public bool Sheltered;
+
+        /// <summary>Housed, sleeping rough or sheltered (issue #268).</summary>
+        public readonly Homelessness.State HomelessState => Homelessness.Of(IsHomeless, Sheltered);
 
         /// <summary>Whether the household owns a car at all.</summary>
         public readonly bool HasCar => Cars > 0;

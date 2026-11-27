@@ -27,8 +27,8 @@ farmland lets a building cover at most 5 % of its plot.
 
 Chimneys and vents carry named anchor points for the planned smoke and
 steam ([animation] and [animation-points] in asset.toml; docs/ASSETS.md,
-"Asset animations", proposes [animation.points], which the game's TOML
-reader cannot read: it takes one level of tables). The game does not read them yet.
+"Animation keys in asset.toml"). The game reads them (Core/Assets/AssetAnimation.cs);
+it does not draw the smoke yet.
 
 Writes Assets/StreamingAssets/Packages/core.europe-workplaces/ the same way
 as the other generators: true 1:1 metric scale, the street side facing +Z,

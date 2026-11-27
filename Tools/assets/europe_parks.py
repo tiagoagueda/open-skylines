@@ -11,7 +11,9 @@ railings and gates, a picnic table, a pond and a pond edge; and park trees
 in their seasons: lime, horse chestnut and wild cherry in summer, autumn
 and winter (the cherry also in blossom), silver birch in autumn and winter
 (core.europe-starter has it in summer), a row of cypresses, an old umbrella
-pine, an olive and two palms. Original, generic designs at true size
+pine, an olive and two palms. And whole parks to place as public services
+(services/parks.lua, issue #294): a small park, a town square and a large
+town park, each one model. Original, generic designs at true size
 (pitches and courts to the sports' own rules: FIFA 105 x 68 m, FIBA 28 x
 15 m, ITF 23.77 x 10.97 m).
 
@@ -102,8 +104,8 @@ lowpoly.MATERIALS.update({
 PACK_ID = "core.europe-parks"
 PACK = dict(
     name="European parks and public space",
-    description="Playgrounds, fountains, a bandstand, sports grounds, allotments, paving for squares, railings and gates, ponds, and park trees in their seasons.",
-    comment="Parks and public space: playground, fountain, bandstand, pitches and courts, allotments, plaza paving, railings, ponds, seasonal park trees.",
+    description="Ready-made parks and a town square, playgrounds, fountains, a bandstand, sports grounds, allotments, paving for squares, railings and gates, ponds, and park trees in their seasons.",
+    comment="Parks and public space: small and large parks, a town square, playground, fountain, bandstand, pitches and courts, allotments, plaza paving, railings, ponds, seasonal park trees.",
     assets=[])
 VERSION = "1.0.0"
 SCRIPT = "Tools/assets/europe_parks.py"
@@ -252,10 +254,17 @@ def crowns(m, tips, mats, size, flat=1.0, seed=1, level=2, extra=None):
         m.ellipsoid(mat, x, y, z, rx, ry, rz, seg=9, rings=5)
 
 
-def seasonal(id, name, description, icon, footing, depth, seasons):
-    """Registers one tree in several seasons: seasons = [(suffix, label, note, fn)]."""
+# The season each look's suffix is for (asset.toml's season); the look without one is the base, in summer.
+SEASON_OF = {"-blossom": "spring", "-autumn": "autumn", "-winter": "winter"}
+
+
+def seasonal(id, name, description, icon, footing, depth, seasons, base=None):
+    """Registers one tree in several seasons: seasons = [(suffix, label, note, fn)]. Each look but the
+    summer one is a variant (season, variant_of) of the base: this id, or another package's tree (base)."""
     for suffix, label, note, fn in seasons:
         prop(id + suffix, f"{name}{label}", f"{description}{note}", icon, depth, footing)(fn)
+        if suffix:
+            PACK["assets"][-1].update(season=SEASON_OF[suffix], variant_of=base or id)
 
 
 # ---------------------------------------------------------------- trees
@@ -319,7 +328,7 @@ def birch(m, season):
 seasonal("tree-birch", "Silver birch", "A white-barked silver birch. About 13 m", "trees", (2.0, 2.0), 1.2, [
     ("-autumn", " in autumn", ", its leaves turned gold (in summer: core.europe-starter's Silver birch).", lambda m: birch(m, "autumn")),
     ("-winter", " in winter", ", bare, its white bark showing.", lambda m: birch(m, "winter")),
-])
+], base="core.europe-starter/tree-birch")
 
 # Wild cherry: a spreading vase-shaped crown; pink blossom in spring, red in autumn. About 9 m.
 CHERRY = tree_skeleton(41, 1.8, 0.24, 5, 3.0, 1.2, spread=0.9)
@@ -480,6 +489,14 @@ def playground(m):
         m.box("timber", a0, a1, 0.0, 0.3, b0, b1)
     bench(m, 6.5, 6.6)
     bench(m, -0.2, 6.6)
+
+
+# Living animations (docs/ASSETS.md, "Animation keys in asset.toml"): the
+# fountain's jet runs in opening hours from the nozzle on its upper bowl.
+ANIMATION = {
+    "fountain": '\n[animation]\nliving = ["water:jet:hours"]\n\n[animation-points]\njet = [0.0, 2.6, 0.0]\n',
+    "town-square": '\n[animation]\nliving = ["water:jet:hours"]\n\n[animation-points]\njet = [0.0, 2.6, 0.0]\n',
+}
 
 
 @prop("fountain", "Fountain",
@@ -907,6 +924,119 @@ def pond_edge(m):
     pond_dressing(m, r, [(-2.0, -0.5, "reed"), (-1.2, -0.6, "reed"), (1.9, -0.5, "reed"), (0.4, 0.6, "lily"), (1.4, 1.0, "lily")])
 
 
+# ---------------------------------------------------------------- whole parks and squares
+#
+# Ready-made parks and a square, each one piece: the public service types of
+# services/parks.lua (issue #294, docs/design/SERVICES.md) place these. Their
+# trees are simple park trees drawn into the model (not separate tree props),
+# so they count as the park's green space through the service, not as tree
+# cover.
+
+def park_tree(m, x, z, height, crown, mat="leaf_green"):
+    """A simple park tree: a trunk and one oval crown, `height` tall and `crown` m across."""
+    m.tube("bark_grey", (x, 0.0, z), (x, height * 0.5, z), 0.22, 0.16, seg=6)
+    m.ellipsoid(mat, x, height * 0.62, z, crown / 2, height * 0.38, crown / 2, seg=8, rings=4)
+
+
+def lawn(m, mat, w, d):
+    m.box(mat, -w / 2, w / 2, 0.0, 0.04, -d / 2, d / 2)
+
+
+@prop("pocket-park", "Small park",
+      "A small neighbourhood park, 30 x 30 m: a lawn crossed by two gravel paths, a round flower bed where they meet, four shade trees and benches.",
+      "leaf", 0.3)
+def pocket_park(m):
+    S = 30.0
+    lawn(m, "grass_light", S, S)
+    strip(m, "gravel", (-S / 2, 0.0), (S / 2, 0.0), 2.4, 0.04, 0.06)
+    strip(m, "gravel", (0.0, -S / 2), (0.0, S / 2), 2.4, 0.04, 0.06)
+    m.frustum("gravel", 0, 0, 3.6, 3.6, 0.04, 0.06, seg=16)
+    m.frustum("soil", 0, 0, 2.4, 2.4, 0.06, 0.2, seg=16)
+    r = Rand(301)
+    for i in range(10):  # flowers in the bed
+        a = 2 * math.pi * i / 10
+        m.ellipsoid("blossom_pink" if i % 2 else "leaf_red", math.cos(a) * 1.6, 0.3, math.sin(a) * 1.6, 0.35, 0.18, 0.35, seg=6, rings=3)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            park_tree(m, sx * 8.0 + r.range(-1.0, 1.0), sz * 8.0 + r.range(-1.0, 1.0), r.range(9.0, 11.0), r.range(6.5, 8.0))
+    bench(m, -5.0, 2.2)
+    bench(m, 5.0, 2.2)
+    bench(m, 2.2, -5.0, yaw_z=True)
+    bench(m, -2.2, 5.0, yaw_z=True)
+
+
+@prop("town-square", "Town square",
+      "A paved town square, 40 x 30 m: granite slabs, a stone fountain in the middle, trees in stone planters at the corners and benches round it.",
+      "layout-grid", 0.8)
+def town_square(m):
+    W, D = 40.0, 30.0
+    m.box("granite_dark", -W / 2, W / 2, 0.0, 0.06, -D / 2, D / 2)
+    for row in range(int(D / 2)):
+        z = -D / 2 + row * 2.0
+        off = 0.0 if row % 2 == 0 else 1.5
+        x = -W / 2 - off
+        k = 0
+        while x < W / 2:
+            x0, x1 = max(-W / 2, x), min(W / 2, x + 3.0)
+            mat = "granite_light" if (k + row) % 3 else "stone"
+            m.box(mat, x0 + 0.02, x1 - 0.02, 0.06, 0.08, z + 0.02, z + 1.98)
+            x += 3.0
+            k += 1
+    fountain(m)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            x, z = sx * 15.0, sz * 10.0
+            m.cbox("stone", x, z, 3.0, 3.0, 0.0, 0.6)
+            m.cbox("soil", x, z, 2.6, 2.6, 0.6, 0.65)
+            park_tree(m, x, z, 8.0, 5.0)
+            bench(m, x - sx * 3.5, z, yaw_z=True)
+    for x in (-6.0, 6.0):
+        bench(m, x, -6.5)
+        bench(m, x, 6.5)
+
+
+@prop("town-park", "Town park",
+      "A large town park, 120 x 90 m: open lawns, a gravel walk round it and across, an oval pond with reeds, groves of shade trees and benches along the paths.",
+      "leaf", 0.3)
+def town_park(m):
+    W, D = 120.0, 90.0
+    lawn(m, "grass_dark", W, D)
+    m.box("grass_light", -W / 2 + 6.0, W / 2 - 6.0, 0.04, 0.05, -D / 2 + 6.0, D / 2 - 6.0)
+    # The walk: a loop 8 m inside the edge, and a path across from corner to corner.
+    loop = [(-W / 2 + 8, -D / 2 + 8), (W / 2 - 8, -D / 2 + 8), (W / 2 - 8, D / 2 - 8), (-W / 2 + 8, D / 2 - 8)]
+    for i in range(4):
+        strip(m, "gravel", loop[i], loop[(i + 1) % 4], 3.0, 0.05, 0.07)
+    strip(m, "gravel", loop[0], loop[2], 3.0, 0.05, 0.07)
+    # The pond, off the diagonal on the -x, +z side.
+    px, pz, RX, RZ = -22.0, 18.0, 14.0, 9.0
+    m.frustum("stone", px, pz, RX, RX, 0.0, 0.15, seg=28, rz0=RZ, rz1=RZ)
+    m.frustum("water_dark", px, pz, RX - 0.6, RX - 0.6, 0.15, 0.18, seg=28, rz0=RZ - 0.6, rz1=RZ - 0.6)
+    r = Rand(311)
+    pond_dressing(m, r, [(px - 10.0, pz + r.range(-2, 2), "reed") for _ in range(4)] +
+                  [(px + r.range(-6, 8), pz + r.range(-5, 5), "lily") for _ in range(10)])
+    # Groves: trees on a jittered grid, kept off the paths and the pond.
+    trees = 0
+    for gx in range(-5, 6):
+        for gz in range(-4, 5):
+            x, z = gx * 10.0 + r.range(-3, 3), gz * 9.0 + r.range(-3, 3)
+            if abs(x) > W / 2 - 4 or abs(z) > D / 2 - 4:
+                continue
+            if abs(abs(x) - (W / 2 - 8)) < 4 or abs(abs(z) - (D / 2 - 8)) < 4:
+                continue  # the loop
+            if abs(z - x * (D - 16) / (W - 16)) < 5:
+                continue  # the path across
+            if ((x - px) / (RX + 4)) ** 2 + ((z - pz) / (RZ + 4)) ** 2 < 1:
+                continue
+            if r.next() < 0.45:
+                continue  # open lawn
+            mat = ("leaf_green", "leaf_lime", "leaf_chestnut")[trees % 3]
+            park_tree(m, x, z, r.range(10.0, 15.0), r.range(7.0, 10.0), mat)
+            trees += 1
+    for x in (-36.0, -12.0, 12.0, 36.0):
+        bench(m, x, -D / 2 + 10.2)
+        bench(m, x, D / 2 - 10.2)
+
+
 # ---------------------------------------------------------------- writing
 
 def centre(m):
@@ -928,8 +1058,11 @@ description = "{PACK['description']}"
 author = "OpenSkylines"
 version = "{VERSION}"
 game = ">=0.1"
-kind = ["assets"]
+api = "1"
+kind = ["assets", "lua"]
 category = "props"
+# Parks, squares and playgrounds as public services (docs/design/SERVICES.md); written by hand, not by this script.
+services = ["services/parks.lua"]
 """
 
 
@@ -962,7 +1095,7 @@ def write_pack(out, listing):
         os.makedirs(folder, exist_ok=True)
         write_glb(m, os.path.join(folder, "model.glb"), a["id"])
         with open(os.path.join(folder, "asset.toml"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(asset_toml(a, lo, hi, SCRIPT))
+            f.write(asset_toml(a, lo, hi, SCRIPT) + ANIMATION.get(a["id"], ""))
         if listing:
             moving = ", ".join(sorted({n for n, _, _ in m.children}))
             print(f"{a['id']:26} {hi[0]-lo[0]:6.2f} x {hi[2]-lo[2]:6.2f} x {hi[1]-max(0, lo[1]):5.2f} m  {m.triangles():6d} tris  {moving}")

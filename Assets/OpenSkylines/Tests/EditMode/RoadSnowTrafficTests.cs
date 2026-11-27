@@ -37,6 +37,24 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void RoadWearSlowsCarsAndBikesNotWalkers()
+        {
+            TrafficNetwork network = LongGrid();
+            int lane = GridNetwork.DrivingLane(network, Centre, North);
+            Assert.That(network.WearSpeedOf(lane, TravelMode.Car), Is.EqualTo(1f));
+
+            network.SetWearLoss(lane, 200);
+            Assert.That(network.WearLossOn(lane), Is.EqualTo(200));
+            Assert.That(network.WearSpeedOf(lane, TravelMode.Car), Is.EqualTo(0.8f).Within(1e-5f));
+            Assert.That(network.WearSpeedOf(lane, TravelMode.Bike), Is.EqualTo(0.7f).Within(1e-5f));
+            Assert.That(network.WearSpeedOf(lane, TravelMode.Walk), Is.EqualTo(1f));
+            Assert.That(network.WearSpeedOf(network.TurnTraversable(0), TravelMode.Car), Is.EqualTo(1f), "junctions are not worn");
+
+            network.SetWearLoss(lane, 0);
+            Assert.That(network.WearSpeedOf(lane, TravelMode.Car), Is.EqualTo(1f));
+        }
+
+        [Test]
         public void ACarKeepsUnderTheSpeedTheSnowLeavesIt()
         {
             float Drive(int lossPermille)

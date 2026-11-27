@@ -61,6 +61,7 @@ return {
   services = { ... },
   networks = { ... },
   traffic = { ... },
+  school_calendar = { ... },
   on_new_day = function(date) end,
   on_new_month = function(date) end,
   on_new_year = function(date) end,
@@ -255,13 +256,16 @@ networks = {
 Owners: `municipality`, `intermunicipal` (an association of municipalities
 or a metropolitan authority), `state`, `shared`, `private`. The player
 builds a service when the owner is the municipality, shared or
-intermunicipal, or when `municipal_option` is true, and every state
-service in god mode. Services and network
+intermunicipal, or when `municipal_option` is true, and every state or
+private service in god mode (permission `state.services`; the others need
+`services.build` and `services.level`; a public service category takes
+the owner of the entry with its id, see "Services by who runs them" in
+[GOVERNANCE.md](GOVERNANCE.md)). Services and network
 parts the ruleset leaves out are the municipality's. The service ids the
-game uses: `police`, `fire`, `health`, `education_primary`,
+game uses: `police`, `fire`, `health` (clinics), `hospitals` (hospitals and their ambulances), `education_primary`,
 `education_secondary`, `higher_education`, `garbage`, `parks`,
 `deathcare`, `civil_protection`, `social_housing`, `post`, `courts`,
-`prisons`. Network parts: `power` (`generation`, `transmission`, `high`,
+`prisons` (`social_housing`'s owner and `municipal_cost_share` decide whether the player takes buildings into social housing and the city's share of its costs; see "Social housing" in [PEOPLE.md](PEOPLE.md)). Network parts: `power` (`generation`, `transmission`, `high`,
 `medium`, `low`), `gas` (`transmission`: city gate stations and high-pressure pipelines,
 `distribution`: mains in the streets), `telecom` (`backbone`: fibre and telephone exchanges and cable television headends, `access`: fibre,
 telephone and cable television cables, `radio`: television transmitters and mobile masts, which the player asks for wherever its owner is), `heating` (`production`: district heating plants, which the municipality may build whoever
@@ -332,11 +336,12 @@ road_costs = {
   footway_structure = 25,              -- under pavements, verges, medians, per m²
   surfaces = { asphalt = { cost = 45, upkeep = 1.2 }, setts = { cost = 120, upkeep = 1.0 } },   -- per m², upkeep a year
   planting = 150,                      -- street trees, per m² of planted strip
+  noise_walls = 350,                   -- noise walls, per m² of wall face
   lines = { water = 450, gas = 250, fibre = 80, telephone = 60, cable_tv = 60, low_voltage = 150, medium_voltage = 300, sewer = 900, storm = 800, heating = 1800 },   -- per metre
   tram_track = 1500, tram_wire = 600,  -- per metre of track
   trolleybus_wire = 400,               -- per metre and direction
   chargers = { ac7 = 3000, ac22 = 6000, dc50 = 35000, dc150 = 90000 },   -- per charge point
-  upkeep = { trees = 0.04, utilities = 0.01, track = 0.03, wires = 0.03, chargers = 0.08 },   -- of the price, a year
+  upkeep = { trees = 0.04, utilities = 0.01, track = 0.03, wires = 0.03, chargers = 0.08, noise_walls = 0.01 },   -- of the price, a year
   bulk_supply = { electricity = 0.10, water = 0.60, gas = 0.04 },   -- bought through outside connections: a kWh, a m³, a kWh
   tariffs = { electricity = 0.20, electricity_standing = 6.0, water = 1.50, sewage = 1.20, gas = 0.08, heating = 0.10 },   -- what customers pay: a kWh, a month per connection, a m³, a m³ of water, a kWh, a kWh
   demolition = { refund_days = 1, refund = 1.0, later_refund = 0, cost = 0.05 },
@@ -507,6 +512,7 @@ traffic = {
   roundabout_priority = "circulating",  -- circulating (entries give way), entering (the ring gives way)
   turn_on_red = "where_signed",         -- never, where_signed, kerb_side_after_stop
   pedestrian_priority_at_crossings = true,   -- at zebras; crossings without markings never give priority
+  emergency_signal_preemption = true,  -- emergency vehicles turn signals green for their approach (default true)
   min_driving_age = 18,
   blood_alcohol_limit = 0.5, novice_blood_alcohol_limit = 0.2,
   min_curve_radius = { [40] = 55, [60] = 130, [120] = 700 },   -- design speed (km/h) = metres
@@ -525,7 +531,11 @@ after stopping and giving way to the traffic and pedestrians the signal
 lets go: `kerb_side_after_stop` at every signal unless a sign forbids it
 (US-style), `where_signed` only where a sign or flashing arrow allows it
 (Portugal and the default ruleset), `never` (when left out) nowhere. A
-ruleset without a `traffic` table (France, for now) never allows it. A road class without `min_curve_radius` takes
+ruleset without a `traffic` table (France, for now) never allows it.
+`emergency_signal_preemption` (default true) lets emergency vehicles turn
+signals green for their approach; turned off, they still go through red
+with care and others still give way to them (design/TRAFFIC.md
+"Junctions"). A road class without `min_curve_radius` takes
 it from the table at its design speed (or the next faster speed listed);
 with neither, the standard R = V² / (127 (e + f)) with e = 0.07 and side
 friction f falling from 0.16 at 40 km/h to 0.09 at 120 km/h. For a class
@@ -581,6 +591,29 @@ bridges = {
 Every key is optional; the values above are the defaults (`BridgeRules.Default`).
 `navigation` replaces the whole list when given. How bridges use them is in
 [ROADS.md](ROADS.md), "Bridges".
+
+### School calendar
+
+```lua
+school_calendar = {
+  holidays = {                          -- schools and universities closed
+    { from = "12-20", to = "01-02" },   -- "MM-DD", inclusive, may run over the new year
+    { easter = -48, days = 3 },         -- days from Easter Sunday: Carnival
+    { easter = -6, days = 12 },
+    { from = "06-24", to = "09-13" },
+  },
+  day_care_closed = {                   -- day care closed (open through other school holidays)
+    { from = "08-01", to = "08-15" },
+  },
+}
+```
+
+Weekends are always off. Each list holds at most 21 periods; a list left
+out keeps the default's, and without a `school_calendar` the default closes
+schools in July and August and from 24 December to 1 January, and day care
+from 1 to 15 August and on 25 December and 1 January. Easter is the
+Gregorian one. The day planner reads it as `SchoolCalendar.Current`
+([PEOPLE.md](PEOPLE.md), "Every day: plans and trips").
 
 ### Calendar hooks
 

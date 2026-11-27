@@ -84,6 +84,7 @@ namespace OpenSkylines.Presentation.Audio
             }
 
             gameObject.AddComponent<AmbiencePlayer>();
+            gameObject.AddComponent<VehicleSoundPlayer>();
             m_CommandsSeen = CommandQueue.History.Count;
         }
 

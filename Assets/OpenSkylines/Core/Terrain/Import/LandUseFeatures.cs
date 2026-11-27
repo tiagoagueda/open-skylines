@@ -85,13 +85,34 @@ namespace OpenSkylines.Core.Terrain.Import
                    $"relation[\"natural\"~\"^(wood|scrub|heath|grassland|wetland)$\"]{box};" +
                    $"way[\"leisure\"~\"^(park|garden|pitch|golf_course|sports_centre|nature_reserve)$\"]{box};" +
                    $"relation[\"leisure\"~\"^(park|nature_reserve)$\"]{box};" +
-                   $"relation[\"boundary\"~\"^(protected_area|national_park)$\"]{box};" +
+                   $"relation[\"boundary\"~\"^(protected_area|national_park)$\"]{box};way[\"boundary\"=\"protected_area\"]{box};" +
+                   $"way[\"heritage\"]{box};relation[\"heritage\"]{box};" +
+                   $"way[\"flood_prone\"=\"yes\"]{box};relation[\"flood_prone\"=\"yes\"]{box};way[\"hazard\"~\"flood\"]{box};relation[\"hazard\"~\"flood\"]{box};" +
                    $"way[\"aeroway\"=\"aerodrome\"]{box};" +
                    ");out geom;";
         }
 
         public static LandUseFeatures LoadOsm(string path, in MapDefinition map) =>
             Load(path, map, tags => Classify(tags) is LandUse use ? (((byte)use, 0f, use == LandUse.Protected)) : ((byte, float, bool)?)null, (byte)LandUse.Unplanned);
+
+        public const string ProtectedAttribution = "Protected areas: (c) OpenStreetMap contributors, ODbL 1.0.";
+
+        /// <summary>
+        /// The same OSM file read as the protected-areas layer (issue #118;
+        /// <see cref="ProtectedAreaRules.Classify"/>): nature reserves and
+        /// parks, heritage, flood zones. Kinds are bits, so where areas
+        /// overlap a cell keeps every kind; cells no area covers stay 0.
+        /// </summary>
+        public static LandUseFeatures LoadProtectedAreas(string path, in MapDefinition map)
+        {
+            LandUseFeatures features = Load(path, map, tags => ProtectedAreaRules.Classify(tags) is ProtectedKind kinds && kinds != ProtectedKind.None
+                ? (((byte)kinds, 0f, false)) : ((byte, float, bool)?)null, 0);
+            features.m_Combine = true;
+            return features;
+        }
+
+        /// <summary>Areas add their bits to a cell instead of replacing its value (the protected-areas layer).</summary>
+        bool m_Combine;
 
         public const string GeologyAttribution = "Geology hints: (c) OpenStreetMap contributors, ODbL 1.0.";
 
@@ -292,7 +313,7 @@ namespace OpenSkylines.Core.Terrain.Import
                     {
                         int i0 = math.max(0, (int)math.ceil((crossings[k] - origin.x) / spacing));
                         int i1 = math.min(size - 1, (int)math.floor((crossings[k + 1] - origin.x) / spacing));
-                        for (int i = i0; i <= i1; i++) cells[j * size + i] = area.Value;
+                        for (int i = i0; i <= i1; i++) cells[j * size + i] = m_Combine ? (byte)(cells[j * size + i] | area.Value) : area.Value;
                     }
                 }
             }

@@ -32,7 +32,14 @@ person it draws from their own random stream
 - **Birthdays** move people on: school at 6, basic school done at 15,
   secondary at 18 (then university for about half, or work), a degree at
   22, retirement at the ruleset's age (66 by default). Health drifts towards
-  what is normal for the age.
+  what is normal for the age. Whether basic (97 %) and secondary (85 %)
+  school are finished depends on how good the pupil's schools were: the
+  city's own primary and secondary schools, by age, or the neighbouring
+  towns' where it has no place for them (#292, see
+  [design/SERVICES.md](design/SERVICES.md#education-day-care-primary-and-secondary-schools-292)).
+  Likewise the degree (80 % elsewhere) depends on the city's university or
+  polytechnic, where it has room for the student (#293, see
+  [design/SERVICES.md](design/SERVICES.md#higher-education-universities-and-polytechnics-293)).
 
 Every person draws every day, so births and deaths never come in waves. The
 tables are integer thresholds out of 2^32, built by `Tools/people/tables.py`,
@@ -50,8 +57,13 @@ so results are the same on every machine.
    the month; the people model only adds pensions and benefits and pays rent.
 3. **Satisfaction** from work, rent against income, quality of life,
    commute, health, and a place of worship for religious people.
-4. **Leaving.** Unhappy and homeless households leave the city; evicted
-   households on notice do not (see "Moving within the city").
+4. **Leaving.** Unhappy households leave the city; homeless ones mostly
+   stay, fewer in a shelter, and evicted households on notice do not (see
+   "Homelessness" and "Moving within the city"). Neighbouring
+   municipalities with fewer people out of work or a better life than a
+   home pull its household away: the leave chance goes up 2% per point of
+   quality of life or 0.4 points of unemployment they are ahead, down as
+   they are behind, between half and double (`NeighbourMigration`, issue #271).
 5. **Moving out.** Grown-up children with work leave home, about 1% of
    couples a year separate, and people living alone pair up; each needs a
    vacant home it can afford.
@@ -60,7 +72,62 @@ so results are the same on every machine.
    newcomers get the vacant homes.
 7. **Newcomers.** If homes are vacant, households arrive in proportion to the
    city's attraction: unemployment and quality of life here against outside
-   (`PeopleSettings`), and whether jobs are open.
+   (`PeopleSettings`), and whether jobs are open. With neighbouring
+   municipalities, "outside" is half the settings and half the neighbours,
+   weighted by population.
+
+**Neighbours** (`Core/People/NeighbourMigration.cs`, issue #271). Migration
+reads the neighbouring municipalities through `CityMarkets.Neighbours`, an
+`INeighbourOutlooks` listing each neighbour's population, unemployment and
+quality of life in a fixed order. The coarse neighbour simulation (issue #334,
+below) installs its `NeighbourSet` there; on a map with no neighbours, or
+before they are seeded, `NoNeighbours` stands in and migration is exactly as
+it was (compared with `PeopleSettings` only). Nothing new is saved by
+migration itself.
+
+**The neighbouring municipalities** (`Core/Territory/Neighbours.cs`, issue
+#334; `NeighbourMonthSystem`, `territory.neighbours` in saves). Every
+municipality of the map's territory other than the governed one is simulated
+summed: residents, jobs, unemployment, quality of life (0 to 100),
+attractiveness and its yearly growth, whole numbers only. Seeding
+(`NeighbourSet.Seed`, from the territory and the world seed, so the same map
+and seed always give the same region): a neighbour named like a municipality
+in the shipped census figures (`CensusCatalog`, Portugal) starts with its
+census population; others with 8 000 to 60 000 residents drawn from the seed.
+Each gets 360 to 460 jobs per thousand residents and a quality of life within
+8 points of 50. Every calendar month, before the households decide
+(`NeighbourSet.AdvanceMonth`):
+
+- quality of life takes a step one month in four (up, down or back towards
+  50, never more than 15 away);
+- unemployment moves a sixth of the way to what the jobs give (65 per
+  thousand at 0.85 jobs per worker in the labour force, 48 % of residents;
+  3 per thousand more for each hundredth fewer; 20 to 300);
+- attractiveness is worked out like the city's (`NeighbourSet.Attraction`:
+  40, plus unemployment and quality of life against the 65 and 50 of
+  `PeopleSettings`' defaults, plus 30 when jobs go begging);
+- residents change by natural change (-2 per thousand a year) plus migration
+  towards the more attractive places of the region: a thousandth a year per
+  point above the region's average (population weighted, the governed city
+  counting with its residents, unemployment and households' average
+  satisfaction), at most 3 % a year either way; fractions of a person are
+  carried over so small towns change too;
+- jobs move a twenty-fourth of the way to what the residents carry, with a
+  0.2 % shock either way.
+
+What other systems read, from `NeighbourSession.Of(map)` (or
+`NeighbourSession.For`, which seeds): each `NeighbourMunicipality`
+(`Population`, `Jobs`, `UnemploymentPermille`, `QualityOfLife`,
+`Attractiveness`, `GrowthPermillePerYear`, `GrowthOverLastYearPermille`,
+`LabourForce`, name and OSM id) and the region's totals and averages
+(`TotalPopulation`, `TotalJobs`, `AverageAttractiveness`,
+`AverageQualityOfLife`, `AverageUnemploymentPermille`). People moving between
+the city and a neighbour can be booked with `RecordMigration` (not yet called:
+migration still treats leavers as leaving the map). Not yet: the economy's
+trade regions (`ExternalRegion`, #304) are not fed from these figures, and
+traffic summed outside the governed municipality (#158) is still to read
+them. A save made before neighbours existed seeds them afresh on the next
+month, as they would have started.
 
 **Cars** (after step 3, `Core/Transport/CarOwnership.cs`). Each household wants a
 number of cars: per adult, about a third on pensions or benefits (under 600 a
@@ -84,9 +151,58 @@ car prices are not charged yet.
 
 `DayPlanSystem` has every household plan its day (parallel Burst job,
 `DayPlanner`): commutes to work on weekdays (and some weekend shifts) timed to
-each job's start, school and university outside July and August, shopping
-and going out. All the day's trips are sorted into one schedule by departure
-time.
+each job's start, school and university outside the school holidays, day
+care, shopping and going out. All the day's trips are sorted into one
+schedule by departure time.
+
+**Hours and nights out** (issue #272). Work trips follow each person's
+shift, which the economy sets from the firm's opening hours (see
+[ECONOMY.md](ECONOMY.md), "Opening hours"). Shoppers leave while the shops
+are open (`DayPlanner.ShopsOpenMinute` to `ShopsCloseMinute`, an hour inside
+each end). On top of the evening outings (18:00 to 21:00 on weekdays), adults
+go out at night (`DayPlanner.NightOutPermille`): on Friday and Saturday
+nights a fifth of those under 30, 9 % of those 30 to 44, fewer older, and a
+few on other nights; they leave from 22:00 to 23:30 for their leisure place
+and come home two and a half to five hours later. A trip home may leave
+after midnight, up to 08:00 the next morning (`LatestReturnMinute`, also
+for late shifts): `DayPlanSystem` carries the trips of yesterday's schedule
+not yet sent that leave today into today's (they are saved with the
+schedule, and counted on the day they leave). Night outs go to a bar or
+club that is open (see "Where trips go" below). Still to come: nights before
+holidays.
+
+**School holidays.** Schools and universities close on weekends and in the
+holidays of the ruleset's `school_calendar` (`SchoolCalendar.Current`, see
+[RULESETS.md](RULESETS.md), "School calendar"): Portugal has Christmas,
+Carnival, the fortnight around Easter and summer from late June to
+mid-September; France its zone C holidays. Without one, the default closes
+schools in July and August and over Christmas.
+
+**Day care.** Infants (under 6) go to day care on weekdays unless the
+calendar closes it (by default the first half of August, Christmas and New
+Year's Day; day care stays open through the rest of the school holidays).
+Whether a child goes is one lifelong draw against the share at its age:
+about 30 % under one, 60 % at one and two and 90 % from three (as in
+Portugal), and far fewer under three when an adult of the household is
+retired or looking for work. Day care is a service (#292,
+[design/SERVICES.md](design/SERVICES.md#education-day-care-primary-and-secondary-schools-292)):
+an infant's place (`Person.School`, given with the household's other places
+each month) is the day care centre serving the home, else the stand-in's
+school place. Infants are always taken there; with nobody to take them they
+stay home.
+
+**Escorts.** Pupils under 10 (`DayPlanner.EscortAge`) and infants in day
+care are taken by an adult of the household: the first adult at home that
+morning (not going to work, not at university), else the first commuter
+starting work between 8:00 and 10:00. The children ride along and make no
+trips of their own; the adult makes `Escort` trips. An adult at home goes
+round the schools (at most three different ones, earliest first) and back
+home, and again in the afternoon in time for the last child to finish. A
+commuter drops the children on the way to work (the commute leaves from the
+school) and fetches them after the shift (after-school care meanwhile),
+going home from the school. With no one to take them, pupils go alone. The
+round is sampled whole at fast paces. Children who ride along are not in
+the commute times that feed satisfaction.
 
 **Who gets the car.** A trip's `CarAvailable` is set only when one of the
 household's cars is free. The cars go first to the adults who go to work that
@@ -94,6 +210,44 @@ day, longest commute first (a household with one car and two commuters gives
 it to the one going further); cars nobody took stay at home for school runs,
 shopping and going out, and from 18:00 the commuters' cars are back for the
 evening.
+
+**The weather** (issue #339) keeps some people in: after planning,
+`DayPlanSystem.KeepForWeather` drops shopping and leisure trips (and their
+trips home) by the day's outlook, and mode choice puts people off walking and
+cycling in rain, snow, heat and wind. Heat waves and hard frost raise the
+day's deaths. Details in [SKY.md](SKY.md#weather-in-peoples-days-building-sites-and-the-economy-issue-339).
+
+**Where trips go** (issue #297). Every trip goes to a real place where the
+city has one, else to the household's stand-in place as before:
+- Work: the firm's premises; school, university and day care (and the
+  escort's stops): the building assigned to each child (`Person.School`, the
+  school of their level serving the home, #292).
+- Shopping, nights out and some evening outings: after the weather,
+  `DayPlanSystem` sorts the day's new trips and `TripDestinations.Resolve`
+  moves each to a firm of the economy (`TripVenues`, built that morning from
+  `EconomySession.Current`) open when the person gets there and for half an
+  hour more (travel time estimated from the distance): shopping to a shop
+  (retail firm) with a consumer good in stock, within the economy's shopping
+  distance (6 km); night outs (leaving from 22:00) to a bar or club (a
+  service firm open past midnight or opening from 17:00), else a restaurant
+  still open; half of the evening outings (18:00 to 21:00, a draw by person
+  and day) to a restaurant, else a bar, within 8 km. Among those the nearest
+  wins, less so the busier it already is that day (each visit, by the trip's
+  weight, against a capacity from its floor area: 40 visits a day per
+  100 m² for shops, 20 for restaurants, 30 for bars; a venue full for the
+  day counts as 3 km further, and takes nobody past twice its capacity),
+  with up to 400 m of spread by person so neighbours don't all use the same
+  door. The trip home leaves from the same place. The trip's `To` is then
+  `PlaceKind.Shops` or `Leisure` with the firm's id and premises' position.
+- Daytime outings, and the other evening outings: the park serving the
+  home (#294).
+Where no such firm is open and in reach (no shops yet, Sunday, the middle of
+the night) the trip keeps the household's place, so a city without them
+lives as before. Deterministic (candidates in firm order, trips in schedule
+order); nothing new is saved: the picks are in the saved schedule.
+`DayPlanSystem.Venues` holds the day's venues and visits planned to each.
+The economy's purchases are still settled by its own shop choice per good
+(`EconomyWorld.Shop`), not at the shop the trip went to.
 
 ### The trip exchange (for traffic)
 
@@ -206,7 +360,8 @@ The people model asks for homes, jobs and services through interfaces in
 | --- | --- | --- |
 | `IHousingMarket` | Zoning and buildings: vacant homes, moving in and out, rent | `ZonedHousingMarket` over the zoned buildings; `StubHousingMarket` (flats on a grid, added with `people stub`) only as its fallback |
 | `IJobMarket` | Firms (the economy) | `StubJobMarket`: jobs by skill at 2025 Portuguese wages, added with `people stub` |
-| `ICityLife` | Services and environment: quality of life, healthcare, schools, shops, leisure, places of worship | `StubCityLife`: an ordinary town |
+| `ICityLife` | Services and environment: quality of life, healthcare, schools, shops, leisure, places of worship | `ServiceCityLife` over the city's service buildings (installed by `ServiceMonthSystem`, see [design/SERVICES.md](design/SERVICES.md)), with `StubCityLife` (an ordinary town) answering wherever no service does |
+| `IShelters` | Services: shelter beds for the homeless (#268) | `StubShelters`: a city-wide count of beds, none until `people shelter` adds some |
 
 All calls happen on the main thread in a fixed order; implementations must be
 deterministic. `CityMarkets.Reset()` puts the stand-ins back when a game
@@ -221,7 +376,11 @@ stand-in was there) and refreshes it whenever the buildings change
 (`BuildingRegistry.Version`), before households look for homes.
 
 - **Which homes.** Every finished building with homes: not a building site,
-  not one being demolished. All the homes of a building share one home
+  not one being demolished, not one abandoned (issue #269; its households
+  are evicted as from a demolition). A home's quality follows its
+  building's condition, and households weigh worn and derelict buildings as
+  if further away (see [LAND.md](design/LAND.md), "Ageing, renovation,
+  dereliction and abandonment"). All the homes of a building share one home
   number, `HomeIds.ForBuilding` of its persistent id (from 2^30 up; stand-in
   flats stay below), one position (the footprint centre at ground level),
   one size and one rent. Bedrooms come from the housing floor area per home,
@@ -295,8 +454,8 @@ Issue #266; rules in `Core/People/HomeMoving.cs`, applied by
   twelfth) can pay, nearest to where its first worker works. If there is
   none it stays homeless where it was, looks again every month, and does not
   leave while on notice; the notice runs down one each month, and after it
-  the household leaves like any homeless one (a quarter of them a month)
-  unless it finds a home first.
+  the household stays homeless in the city (see "Homelessness") until it
+  finds a home or gives up and leaves.
 - **Homeless households** (evicted or not, e.g. from older saves) look for a
   home every month, before newcomers are offered the vacant ones.
 - **Moving to a better home.** Once a month, in household id order, a
@@ -310,6 +469,77 @@ Issue #266; rules in `Core/People/HomeMoving.cs`, applied by
   most three quarters of the distance to work). Otherwise the home goes back.
   Moving updates the home, building, position, rent and moving day, and the
   shops, leisure and schools near the new home; jobs are kept.
+
+### Homelessness
+
+Issue #268; rules in `Core/People/Homelessness.cs`, applied by
+`HouseholdMonthSystem`. A household without a home stays in the city as
+homeless instead of soon leaving (before, a quarter left every month):
+
+- **Shelters.** At each month's end, in household id order, homeless
+  households get a shelter bed for each member while the city's beds last
+  (`CityMarkets.Shelters`, an `IShelters`); a household is never split, so a
+  smaller one after a big one may still get beds. Until services build
+  shelters the stand-in is a city-wide count of beds (`StubShelters`, none to
+  begin with, added with `people shelter <beds>` and saved with the
+  households).
+- **Effects.** Sleeping rough: satisfaction 5, health drifting 15 points
+  lower than normal for the age, and 3 % more chance a month that a worker
+  loses the job. In a shelter: satisfaction 20 and health 5 points lower.
+  Homeless households pay no rent, have no cars in use and make no trips.
+- **Staying or leaving.** On notice after an eviction nobody leaves. After
+  that 10 % of rough sleepers leave a month, 3 % once they have been homeless
+  for six months (the long-term homeless the city keeps), and 2 % of the
+  sheltered (scaled by the neighbours, issue #271).
+- **Looking for a home.** Every month, before newcomers (as above). Moving in
+  ends homelessness: the months homeless (`Household.HomelessMonths`, up to
+  255) go back to 0 and the shelter bed is given up.
+
+The household inspector and `people household <id>` say whether the
+household sleeps rough or in a shelter and for how long; the `people`
+summary counts homeless households and shelter beds.
+
+### Social housing
+
+Issue #267; rules in `Core/People/SocialHousing.cs` (`SocialHousingRules`),
+the stock in `Simulation/People/SocialHousingStock.cs`, letting in
+`ZonedHousingMarket`. The municipality takes finished residential buildings
+into its **social housing stock** (`housing social`, `TakeIntoSocialHousingCommand`):
+
+- **Who runs it.** The ruleset's `services.social_housing`: the player takes
+  buildings in when it is the municipality's or shared (Portugal: `shared`,
+  with IHRU funding; France: `shared`), a state service only in god mode,
+  never an intermunicipal or private one. The municipality pays its
+  `municipal_cost_share` (shared: half by default) of the price and upkeep;
+  the state pays the rest.
+- **Price and upkeep.** Buying and refitting: 1 500 a m² of the building's
+  homes; upkeep 60 a home a month (the budget's `social_housing` line, in
+  services and administration). The price is paid as
+  `construction:social_housing`; the whole price is reported with the
+  project tag `social_housing` (so the `social_housing` grants can be met)
+  and politics hears `ReportBuilt("social_housing")` (promises).
+- **Eligibility.** Households already living in the city (homeless ones
+  rehousing, households moving, people leaving home) whose monthly income is
+  at most 1.5 minimum wages for one person plus 0.5 for each further member
+  (the economy's `minimum_wage_month`; 870 without an economy). Eligible
+  households are offered a vacant social home before any other, the
+  smallest that fits, near work. Newcomers from outside are never let one,
+  and vacant social homes do not count as vacant homes for migration.
+- **Rents and tenancies.** A tenant pays 20 % of last month's income (like
+  Portugal's renda apoiada), at least 10, at most the home's market rent;
+  the rents are the municipality's income (`social_housing:rents`). The
+  tenancy is the household's home: a tenant who later earns more stays and
+  pays up to the market rent. Sitting tenants of a building taken in stay.
+  `housing release` gives a building back to the market (nothing is repaid);
+  its tenants pay market rents from the next month.
+- **Saved** as the stock's home numbers (`people.social-housing`); the
+  building inspector says when a building is social housing.
+
+Not yet: building new social housing (a municipal zone or service
+building) rather than taking existing buildings in, waiting lists with
+priorities, the ceiling, rent share and prices from the ruleset (they are
+`SocialHousingRules` defaults), keeping redevelopment off social housing,
+and politics deciding the purchase.
 
 ### With the economy
 
@@ -373,6 +603,7 @@ own seed. See [SAVES.md](SAVES.md).
 | `Core/People/Demography.cs` | Life tables, `LifeCycle.StepDay` |
 | `Core/People/Households.cs` | `HouseholdRules` (kind, rooms, income, satisfaction), `HouseholdGenerator` |
 | `Core/People/Trips.cs` | `TripRequest`, `TripOutcome`, `TripExchange`, `DayPlanner` |
+| `Core/People/TripDestinations.cs`, `Core/Economy/TripVenues.cs` | Shopping and going out to real, open shops, restaurants and bars (#297) |
 | `Core/Transport/CarOwnership.cs` | Cars a household wants, the monthly buy/sell/replace rule, electric shares by year |
 | `Core/People/Census.cs` | `CensusProfile` (a census table), `CensusCatalog` (shipped INE figures), `CensusHouseholds` (how many and who, for a starting population) |
 | `Commands/CensusCommands.cs` | `SettleCensusCommand`: a real place's starting population |
@@ -380,7 +611,8 @@ own seed. See [SAVES.md](SAVES.md).
 | `Simulation/People/ZonedHousingMarket.cs` | `ZonedHousingMarket` (homes in zoned buildings) and `HousingMarketSystem` |
 | `Core/People/PopulationStats.cs` | Statistics components |
 | `Simulation/People/` | The systems, `HouseholdOps`, `HouseholdDirectory`, `HouseholdSaveSection`, `HouseholdTraffic` (trips in traffic) and its save section |
-| `Commands/PeopleCommands.cs` | `AddStubHomesAndJobsCommand`, `SettleHouseholdsCommand` |
+| `Core/People/HomeMoving.cs`, `Core/People/Homelessness.cs` | Moving within the city and eviction (#266); homelessness and shelters (#268) |
+| `Commands/PeopleCommands.cs` | `AddStubHomesAndJobsCommand` (also stand-in shelter beds), `SettleHouseholdsCommand` |
 | `UI/Hud/PeoplePanel.cs`, `UI/Console/PeopleConsole.cs` | Panel and console command |
 
 ## Not yet
@@ -403,4 +635,14 @@ own seed. See [SAVES.md](SAVES.md).
   a better neighbourhood (quality of life at the home), and moving costs.
 - Evictions and moves within the city are not in the population statistics
   yet (only `HouseholdMonthSystem.LastMonth`).
-- Children escorted to school; day care; school holidays beyond summer.
+- Shelters as service buildings (#268): the services framework has no
+  shelter type yet, so beds are the stand-in's city-wide count; a shelter
+  service would set `CityMarkets.Shelters` from its buildings' capacity, and
+  then could give beds near where households were. Sheltered and rough
+  sleeping counts are not in `PopulationStats` (only `Homeless`), and the
+  advisors do not yet ask for shelters. Other help (soup kitchens, outreach,
+  benefits for the homeless) are not modelled. Rough sleepers do add to
+  crime around their last home (#287, docs/design/LAYERS.md "Crime").
+- Escorts are within the household only (no grandparents from elsewhere,
+  no school buses, no carpools between households); day care has places only where the city builds day care centres (#292); public holidays other than
+  the ruleset's school holidays are not in the calendar yet.

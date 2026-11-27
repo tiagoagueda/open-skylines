@@ -562,6 +562,26 @@ namespace OpenSkylines.UI
                 },
             });
 
+            // Protected areas: heritage, nature reserves, flood plains (details: the protected console command).
+            HudRegistry.Register(new HudOverlay
+            {
+                Id = "protected", Name = "Protected areas", Icon = IconKind.Environment,
+                IsShown = () => MapSession.HasMap && TerrainRenderer.Overlay == MapSession.Current.ProtectedCells,
+                Show = shown =>
+                {
+                    if (!MapSession.HasMap) return;
+                    if (shown)
+                    {
+                        TerrainRenderer.Overlay = MapSession.Current.ProtectedCells;
+                        TerrainRenderer.OverlayColours = ProtectedAreas.CellColour;
+                    }
+                    else if (TerrainRenderer.Overlay == MapSession.Current.ProtectedCells)
+                    {
+                        TerrainRenderer.Overlay = null;
+                    }
+                },
+            });
+
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
@@ -572,11 +592,18 @@ namespace OpenSkylines.UI
                 HudRegistry.Register(new HudOverlay { Id = id, Name = name, Icon = icon, Coming = coming });
             TrafficHud.Register();
             Coming("zoning", "Zoning", IconKind.Zoning, "Arrives with zoning and buildings (M2).");
-            Coming("landvalue", "Land value", IconKind.LandValue, "Arrives with the environment fields (M4).");
-            Coming("pollution", "Pollution", IconKind.Pollution, "Arrives with the environment fields (M4).");
-            Coming("noise", "Noise", IconKind.Sound, "Arrives with the environment fields (M4).");
-            Coming("services", "Service coverage", IconKind.Health, "Arrives with city services (M4).");
+            LandValueOverlay.Register(); // land value per plot (#109)
+            AirPollutionOverlay.Register();
+            NoiseOverlay.Register();
+            ServiceCoverageOverlay.Register();
             OpinionOverlay.Register();
+            AccessibilityOverlay.Register(); // jobs within 30 minutes by mode, and walkability (#117)
+            ContaminationOverlay.Register();
+            WaterPollutionOverlay.Register();
+            GreenCoverOverlay.Register();
+            HeatIslandOverlay.Register(); // degrees warmer than the country (#116)
+            CrimeOverlay.Register(); // crime index from its causes, held down by police (#287)
+            WellbeingOverlay.Register(); // the other layers and households' satisfaction blended into one index (#126)
         }
 
         /// <summary>
@@ -644,6 +671,21 @@ namespace OpenSkylines.UI
                     Select = () => Pick(presetId),
                 });
             }
+
+            // Noise walls along the track (issue #111): the same toggle as the roads' supplement.
+            HudRegistry.Register(new HudMenuOption
+            {
+                Id = "track.supplement.noise-walls", Group = group, Row = "extras", Order = 200,
+                Name = RoadSupplements.Name(RoadSupplement.NoiseWalls), LucideIcon = RoadSupplements.Icon(RoadSupplement.NoiseWalls),
+                IsSelected = () => OnTrack() && RoadSupplements.Has(RoadTool.Section, RoadSupplement.NoiseWalls),
+                Select = () =>
+                {
+                    if (!OnTrack()) Pick(RoadPresets.TramTrack);
+                    CrossSection next = RoadSupplements.Toggle(RoadTool.Section, RoadSupplement.NoiseWalls);
+                    if (next.Validate().Count == 0) RoadTool.Section = next;
+                    if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
+                },
+            });
         }
 
         /// <summary>Pictogram of a road preset: by its id for the built-in ones, by its class for the rest.</summary>

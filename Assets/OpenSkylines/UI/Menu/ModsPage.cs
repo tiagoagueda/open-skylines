@@ -15,7 +15,9 @@ namespace OpenSkylines.UI
     /// game start uses, so a set that cannot load says why before starting.
     /// Packages are grouped by category (<see cref="ModCategories.Of"/>), one
     /// tab each with its count, "All" first; a package with several
-    /// categories shows under each.
+    /// categories shows under each. Each item (<see cref="PackageListItem"/>)
+    /// shows the package's thumbnail and its compatibility with this game
+    /// version (<see cref="ModCompatibility"/>).
     /// </summary>
     public static class ModsPage
     {
@@ -36,6 +38,7 @@ namespace OpenSkylines.UI
                 }),
                 Ui.Button("Refresh", () => Fill(list, status)));
             page.Add(toolbar);
+            page.Add(GitContentPanel.Build(() => Fill(list, status))); // #405: install from a git repository
             page.Add(list);
             page.Add(status);
             Fill(list, status);
@@ -48,13 +51,25 @@ namespace OpenSkylines.UI
         static void Fill(VisualElement list, Label status)
         {
             list.Clear();
+            PackageListItem.ForgetThumbnails();
             var errors = new List<string>();
             List<ModPackage> installed = GameContent.FindInstalled(errors);
             UserSettings settings = UserSettings.Current;
             var enabled = new HashSet<string>(settings.LastSetup.EnabledMods ?? new string[0]);
+            var badges = new Dictionary<string, ModCompatibilityReport>();
+
+            // Content troubleshooting (#406): problems, fixes, safe mode, culprit search, report.
+            var health = new ContentHealthView(installed, errors.ToList(), () => enabled, ids =>
+            {
+                settings.LastSetup.EnabledMods = ids.Distinct().ToArray();
+                settings.Save();
+                Fill(list, status);
+            });
+            list.Add(health);
 
             void Check()
             {
+                health.Refresh();
                 var requests = installed
                     .Where(p => p.Manifest.IsCore || enabled.Contains(p.Id))
                     .Select(p => p.Id).Distinct().Select(id => new ModRequest(id)).ToList();
@@ -97,7 +112,7 @@ namespace OpenSkylines.UI
                         scroll.AddToClassList("os-grow");
                         foreach (var entry in packages.Where(e => category == null || e.categories.Contains(category.Value)))
                         {
-                            scroll.Add(Item(entry.versions));
+                            scroll.Add(Item(entry.versions, entry.categories));
                         }
 
                         body.Add(scroll);
@@ -116,22 +131,16 @@ namespace OpenSkylines.UI
                 list.Add(view);
             }
 
-            VisualElement Item(IGrouping<string, ModPackage> group)
+            VisualElement Item(IGrouping<string, ModPackage> group, IReadOnlyList<ModCategory> categories)
             {
-                ModPackage newest = group.OrderByDescending(p => p.Version).First();
-                ModManifest m = newest.Manifest;
-                var item = Ui.Box("os-list-item");
-                var text = Ui.Box("os-col", "os-grow");
-                var title = Ui.Box("os-row").With(Ui.Raw(string.IsNullOrEmpty(m.Name) ? m.Id : m.Name, "os-list-item-title"));
-                title.Add(Ui.Raw(string.Join(", ", group.Select(p => p.Version.ToString())), "os-badge"));
-                if (m.IsCore) title.Add(Ui.Text("game", "os-badge", "os-badge--core"));
-                if ((m.Kind & ModKind.Lua) != 0) title.Add(Ui.Raw("Lua", "os-badge")); // i18n-ignore: a name
-                if ((m.Kind & ModKind.CSharp) != 0) title.Add(Ui.Text("C#, not sandboxed", "os-badge", "os-badge--warn"));
-                text.Add(title);
-                text.Add(Ui.Raw(m.Id + (string.IsNullOrEmpty(m.Author) ? string.Empty : " · " + m.Author), "os-tiny", "os-faint"));
-                if (!string.IsNullOrEmpty(m.Description)) text.Add(Ui.Raw(m.Description, "os-note"));
-                item.Add(text);
+                // Each item shows its thumbnail and its compatibility with this game version (#404).
+                if (!badges.TryGetValue(group.Key, out ModCompatibilityReport badge))
+                {
+                    badges[group.Key] = badge = ModCompatibility.Best(group, installed);
+                }
 
+                var item = new PackageListItem(group.ToList(), categories, badge);
+                ModManifest m = item.Newest.Manifest;
                 var toggle = new Toggle { value = m.IsCore || enabled.Contains(m.Id) };
                 toggle.SetEnabled(!m.IsCore);
                 string id = m.Id;
@@ -145,7 +154,9 @@ namespace OpenSkylines.UI
                     Check();
                 });
                 item.SetSelected(toggle.value);
-                item.Add(toggle);
+                GitContentPanel.Decorate(item, group, () => Fill(list, status));
+                item.Actions.Add(toggle);
+                health.Attach(item);
                 return item;
             }
 

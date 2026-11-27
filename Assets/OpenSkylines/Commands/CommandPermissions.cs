@@ -54,6 +54,7 @@ namespace OpenSkylines.Commands
             { typeof(BuildRoundaboutCommand), Permissions.RoadsBuild },
             { typeof(BulldozeRoadCommand), Permissions.RoadsDemolish },
             { typeof(TerraformCommand), Permissions.TerrainShape },
+            { typeof(CleanUpContaminationCommand), Permissions.TerrainShape },
 
             // Planning and buildings.
             { typeof(PaintZoneCommand), Permissions.PlanningZone },
@@ -68,6 +69,11 @@ namespace OpenSkylines.Commands
             { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
             { typeof(PlaceUndergroundMallCommand), Permissions.BuildingsPlace },
             { typeof(RemoveUndergroundMallCommand), Permissions.BuildingsDemolish },
+            // Social housing is a public service (issue #267): taking a building into the stock or giving it back.
+            { typeof(TakeIntoSocialHousingCommand), Permissions.ServicesBuild },
+            { typeof(ReleaseSocialHousingCommand), Permissions.ServicesBuild },
+            // Public service buildings name their own (services.build, services.level or
+            // state.services, by who runs the service): ServiceCommands.cs.
             { typeof(PlaceAssetsCommand), Permissions.PropsPlace },
             { typeof(RemovePlacedAssetsCommand), Permissions.PropsPlace },
             { typeof(ClearPlacedAssetsCommand), Permissions.PropsPlace },
@@ -162,7 +168,7 @@ namespace OpenSkylines.Commands
         public static readonly IReadOnlyCollection<string> Ungoverned = new HashSet<string>
         {
             "AddRandomTripsCommand", "AddStubHomesAndJobsCommand", "AdvanceCalendarCommand", "AdvanceConstructionCommand",
-            "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand", "PaintGeologyOverrideCommand", "RestoreGeologyCommand", "PaintTerritoryCommand",
+            "BeginRulesCommand", "ClearTrafficCommand", "CreateMarkerCommand", "ObjectiveResultCommand", "PaintGeologyCommand", "PaintGeologyOverrideCommand", "RestoreGeologyCommand", "SeedContaminationCommand", "SeedOutbreakCommand", "PaintTerritoryCommand", "PaintProtectedAreaCommand",
             "PostNotificationCommand", "SetTrafficDetailCommand", "SetTrafficViewCommand", "SettleHouseholdsCommand", "SettleCensusCommand", "ImportOsmBuildingsCommand", "StartEconomyDemoCommand",
             "StartTrafficDemoCommand", "UnlockFeatureCommand", "PlayOnAfterScenarioCommand",
             // Asset date overrides come from policies once enacted (their proposal is what is governed) or the scenario.

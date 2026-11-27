@@ -285,6 +285,66 @@ namespace OpenSkylines.Core.Modding
             return true;
         }
 
+        /// <summary>
+        /// True when <paramref name="version"/> is newer than this range
+        /// allows but on the same compatibility line as the newest version
+        /// it does allow (same major; same minor while the major is 0): every
+        /// lower bound holds, and each upper bound it breaks is only a patch
+        /// or minor release behind. A package whose game range is outgrown
+        /// this way was never tried on the game, but no breaking release
+        /// separates them. False when the range matches the version.
+        /// </summary>
+        public bool IsOutgrownBy(SemVersion version)
+        {
+            if (Matches(version) || m_Comparators.Count == 0)
+            {
+                return false;
+            }
+
+            var release = new SemVersion(version.Major, version.Minor, version.Patch);
+            bool brokeUpperBound = false;
+            foreach (Comparator c in m_Comparators)
+            {
+                if (c.Matches(release))
+                {
+                    continue;
+                }
+
+                SemVersion newestAllowed;
+                switch (c.Op)
+                {
+                    case Op.Le:
+                    case Op.Eq:
+                        if (release.CompareTo(c.Version) < 0) return false; // older than allowed
+                        newestAllowed = c.Version;
+                        break;
+                    case Op.Lt:
+                        if (release.CompareTo(c.Version) < 0) return false;
+                        SemVersion u = c.Version;
+                        if (u.Patch > 0) newestAllowed = new SemVersion(u.Major, u.Minor, u.Patch - 1);
+                        else if (u.Minor > 0) newestAllowed = new SemVersion(u.Major, u.Minor - 1, int.MaxValue);
+                        else if (u.Major > 0) newestAllowed = new SemVersion(u.Major - 1, int.MaxValue, int.MaxValue);
+                        else return false;
+                        break;
+                    default:
+                        return false; // a lower bound fails: the version is too old
+                }
+
+                if (!SameLine(newestAllowed, release))
+                {
+                    return false;
+                }
+
+                brokeUpperBound = true;
+            }
+
+            // Only a pre-release tag kept it out: treat as untested too.
+            return brokeUpperBound || version.IsPreRelease;
+        }
+
+        /// <summary>No breaking release between them: same major, and for 0.x the same minor.</summary>
+        static bool SameLine(SemVersion a, SemVersion b) => a.Major == b.Major && (a.Major > 0 || a.Minor == b.Minor);
+
         public override string ToString() => Text;
     }
 }

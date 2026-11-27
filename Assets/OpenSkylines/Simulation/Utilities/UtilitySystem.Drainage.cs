@@ -47,7 +47,7 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>A building's yard and paths seal this much more ground than its roof, thousandths.</summary>
         const int SealedPerRoofPermille = 1500;
 
-        bool m_SewageAlarm, m_FloodAlarm, m_OverflowAlarm, m_WellAlarm, m_ClosedAlarm;
+        bool m_SewageAlarm, m_FloodAlarm, m_OverflowAlarm, m_WellAlarm, m_ClosedAlarm, m_IntakeAlarm;
 
         /// <summary>What a retention basin with nowhere else to let its water go loses through its floor into the ground, millilitres per second.</summary>
         public const long BasinSeepMlPerS = 10_000;
@@ -975,6 +975,60 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.FloodedSegments.Clear();
             UtilityStatus.FloodedSegments.UnionWith(d.FloodedSegments);
             UtilityStatus.ClosedSegments = d.ClosedSegments;
+        }
+
+        /// <summary>
+        /// What goes into rivers, lakes and the sea now (issue #114): what
+        /// treatment works spill untreated, a small share of what they let out
+        /// treated, and of storm water from outfalls and basins.
+        /// </summary>
+        static List<WaterSpill> WaterSpills(DrainageOutcome d, List<FacilityRef> facilities)
+        {
+            var spills = new List<WaterSpill>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (!d.Facilities.TryGetValue(f.Entity, out FacilityStatus st))
+                {
+                    continue;
+                }
+
+                long raw = 0;
+                if (f.Type.Kind == UtilityKind.Sewage && f.Type.Role == FacilityRole.Treatment)
+                {
+                    raw = st.Overflow + st.Output * SurfaceWaterPollution.TreatedEffluentPermille / 1000;
+                }
+                else if (f.Type.Kind == UtilityKind.Storm && f.Type.Role == FacilityRole.Outfall)
+                {
+                    raw = st.Output * SurfaceWaterPollution.StormWaterPermille / 1000;
+                }
+                else if (f.Type.Kind == UtilityKind.Storm && f.Type.Role == FacilityRole.Basin && st.ReleasedTo == BasinOutlet.Water)
+                {
+                    raw = st.Released * SurfaceWaterPollution.StormWaterPermille / 1000;
+                }
+
+                if (raw > 0)
+                {
+                    spills.Add(new WaterSpill(f.Data.Position.x, f.Data.Position.z, raw));
+                }
+            }
+
+            return spills;
+        }
+
+        void NotifyIntakes(long now, int polluted, float3? at)
+        {
+            bool alarm = polluted > 0;
+            if (alarm && !m_IntakeAlarm)
+            {
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Water intakes polluted"),
+                    Translations.T("Sewage upstream: {0} intakes give less water, and treating it costs more.", polluted), at);
+            }
+            else if (!alarm && m_IntakeAlarm)
+            {
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Info, Translations.T("Water intakes clean again"));
+            }
+
+            m_IntakeAlarm = alarm;
         }
 
         void NotifyDrainage(long now, DrainageOutcome d, int wellsClosed, int wellsDry, float3? wellAt)

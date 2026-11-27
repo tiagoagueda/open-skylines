@@ -33,7 +33,12 @@ namespace OpenSkylines.Scripting
         /// </summary>
         public static bool GodMode { get; private set; }
 
-        public static void SetGodMode(bool on) => GodMode = on;
+        public static void SetGodMode(bool on)
+        {
+            GodMode = on;
+            Core.People.SocialHousingRules.GodMode = on;
+            Core.Services.ServiceOwnership.GodMode = on;
+        }
 
         /// <summary>
         /// True when the player may build, run, demolish, buy or sell what
@@ -78,6 +83,8 @@ namespace OpenSkylines.Scripting
             // Invented maps build in the style of the ruleset's country (real maps in their place's).
             Core.Zoning.BuildingStyles.RulesetCountry = ruleset?.Country ?? string.Empty;
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
+            Core.People.SocialHousingRules.Current = ruleset == null ? null : SocialHousingRulesOf(ruleset);
+            Core.Services.ServiceOwnership.Current = ruleset == null ? null : ServiceOwnershipOf(ruleset);
             Core.Rail.RailRules.Current = ruleset == null ? null : RailRulesOf(ruleset);
             Core.Roads.RoadCostRules.Current = ruleset == null ? null : RoadCostRulesOf(ruleset);
             Core.Underground.TunnelRules.Current = ruleset?.Tunnels?.Clone();
@@ -88,6 +95,8 @@ namespace OpenSkylines.Scripting
             Core.Roads.RoadCurves.Set(ruleset == null ? null : RoadCurvesOf(ruleset));
             Core.Roads.Bridges.BridgeRules.Current = ruleset?.Bridges;
             Core.Traffic.TrafficPriorityRules.Current = ruleset == null ? null : TrafficPriorityRulesOf(ruleset);
+            if (ruleset?.SchoolCalendar is Core.People.SchoolCalendar calendar) Core.People.SchoolCalendar.Current = calendar;
+            else Core.People.SchoolCalendar.UseDefault();
         }
 
         /// <summary>Who goes first in traffic, from the ruleset's <c>traffic</c> table.</summary>
@@ -112,7 +121,7 @@ namespace OpenSkylines.Scripting
                 _ => Core.Traffic.TurnOnRedRule.Never,
             };
             return new Core.Traffic.TrafficPriorityRules(junction, traffic.RoundaboutPriority == RoundaboutPriority.Circulating,
-                traffic.PedestrianPriorityAtCrossings, turnOnRed);
+                traffic.PedestrianPriorityAtCrossings, turnOnRed, traffic.EmergencySignalPreemption);
         }
 
         /// <summary>
@@ -198,6 +207,49 @@ namespace OpenSkylines.Scripting
             });
 
         /// <summary>
+        /// Who runs each public service, from the ruleset's <c>services</c>
+        /// table (issue #282): what the service commands' permissions follow.
+        /// </summary>
+        public static Core.Services.ServiceOwnership ServiceOwnershipOf(Ruleset ruleset)
+        {
+            var ownership = new Core.Services.ServiceOwnership();
+            foreach (ServiceRule s in ruleset.Services)
+            {
+                ownership.Set(s.Id, s.Owner switch
+                {
+                    GovernmentLevel.Municipality => Core.Services.ServiceOwner.Municipality,
+                    GovernmentLevel.Shared => Core.Services.ServiceOwner.Shared,
+                    GovernmentLevel.Intermunicipal => Core.Services.ServiceOwner.Intermunicipal,
+                    GovernmentLevel.State => Core.Services.ServiceOwner.State,
+                    _ => Core.Services.ServiceOwner.Private,
+                }, s.MunicipalOption, s.MunicipalCostShareBp);
+            }
+
+            return ownership;
+        }
+
+        /// <summary>
+        /// Who runs social housing and the municipality's share of its costs,
+        /// from the ruleset's <c>services.social_housing</c> (issue #267).
+        /// </summary>
+        public static Core.People.SocialHousingRules SocialHousingRulesOf(Ruleset ruleset)
+        {
+            ServiceRule service = ruleset.Service("social_housing");
+            Core.People.SocialHousingRules rules = Core.People.SocialHousingRules.Default();
+            rules.Owner = service.Owner switch
+            {
+                GovernmentLevel.Municipality => Core.People.SocialHousingOwner.Municipal,
+                GovernmentLevel.Shared => Core.People.SocialHousingOwner.Shared,
+                GovernmentLevel.Intermunicipal => Core.People.SocialHousingOwner.Intermunicipal,
+                GovernmentLevel.State => service.MunicipalOption ? Core.People.SocialHousingOwner.Municipal : Core.People.SocialHousingOwner.State,
+                _ => service.MunicipalOption ? Core.People.SocialHousingOwner.Municipal : Core.People.SocialHousingOwner.Private,
+            };
+            rules.MunicipalCostShareBp = service.MunicipalOption && service.Owner != GovernmentLevel.Shared ? 10_000 : service.MunicipalCostShareBp;
+            if (rules.Owner == Core.People.SocialHousingOwner.State) rules.MunicipalCostShareBp = 0;
+            return rules;
+        }
+
+        /// <summary>
         /// Costs from the ruleset's <c>transport_facilities</c> table, owners
         /// from its <c>networks</c> table: <c>parking.off_street</c> for car
         /// parks, <c>transit.bus</c> for bus depots and stops, <c>rail.tram</c> for tram depots.
@@ -258,6 +310,8 @@ namespace OpenSkylines.Scripting
             Core.Utilities.UtilityRules.Current = null;
             Core.Utilities.TelecomEras.Current = null;
             Core.Transport.TransportRules.Current = null;
+            Core.People.SocialHousingRules.Current = null;
+            Core.People.SocialHousingRules.GodMode = false;
             Core.Rail.RailRules.Current = null;
             Core.Roads.RoadCostRules.Current = null;
             Core.Underground.TunnelRules.Current = null;
@@ -266,6 +320,7 @@ namespace OpenSkylines.Scripting
             Core.Roads.RoadEngineering.Reset();
             Core.Roads.RoadSpeedRules.Current = null;
             Core.Traffic.TrafficPriorityRules.Current = null;
+            Core.People.SchoolCalendar.UseDefault();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

@@ -591,7 +591,12 @@ namespace OpenSkylines.Tests
             TransportRules.Current = null;
         }
 
-        void Apply(ISimCommand command) => command.Apply(Em, 0);
+        /// <summary>Applies a command; roads it builds open at once (their works, #152, are not what these tests are about).</summary>
+        void Apply(ISimCommand command)
+        {
+            command.Apply(Em, 0);
+            RoadWorksSystem.FinishAll(Em);
+        }
 
         /// <summary>A street from west to east along z = 0.</summary>
         void Street() => Apply(new BuildRoadCommand(Bezier3.Line(new float3(-300, 0, 0), new float3(300, 0, 0)),

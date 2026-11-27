@@ -76,7 +76,7 @@ in its manifest, and mods add goods and industries the same way (their own
 `economy` files, loaded in package order; an id defined twice is an error).
 The format is documented at the top of that file and in
 `GoodsContentReader`. The base game has 28 goods (11 primary, 15
-manufactured, 2 services) and 31 industries:
+manufactured, 2 services) and 32 industries:
 
 - **Producers** turn inputs into outputs at a rate per worker and day;
   primary producers need a natural **resource** at their site (aggregates,
@@ -85,7 +85,9 @@ manufactured, 2 services) and 31 industries:
   what its staff can handle in a day.
 - **Services** (restaurants, salons) make hours of service households come in
   for; **offices** make business services firms buy. Services are never
-  stored or shipped: what does not sell today is lost.
+  stored or shipped: what does not sell today is lost. **Bars and clubs**
+  (`nightlife`) are the night venues: a service open 21:00 to 04:00 from
+  Wednesday to Saturday night.
 
 Recipes are calibrated so the value a worker adds in a day (outputs minus
 inputs at world prices) is near the real figure for the sector (about 100 in
@@ -113,6 +115,15 @@ content) scaled by income with the good's elasticity, at the shop within
 short they give things up in order of necessity. What no local shop has is
 bought outside (a neighbouring town, online) at a markup: the money leaves,
 and the purchase shows as room for a local shop.
+
+## Weather
+
+Farms make less in downpours, snow, hard frost, storms and great heat, and
+households buy fewer non-essentials (goods of necessity 20 or more) in bad
+weather: `EconomySystem` sets `EconomyWorld.WeatherFieldWorkPermille` and
+`WeatherSpendingPermille` from the hour's simulated weather before each step
+(issue #339; see [SKY.md](SKY.md#weather-in-peoples-days-building-sites-and-the-economy-issue-339)).
+Not saved: they follow the saved weather.
 
 ## Firms
 
@@ -144,6 +155,30 @@ and the purchase shows as room for a local shop.
   (`Firm.WorkPermille`, with the reason in `Firm.Hindered`); a shop or
   service at 0 is shut, so households shop elsewhere. When outages first
   shut firms, the player hears of it once, until every firm works again.
+- **Opening hours** (issue #272, `OpeningHours`). Each industry has hours
+  from content (`hours = { open = 9, close = 20, days = "mon-sat" }`; a
+  close at or before the open is after midnight), else its kind's: shops
+  09:00 to 20:00 Monday to Saturday, services 10:00 to 23:00 every day,
+  offices 08:00 to 19:00 and works 07:00 to 19:00 on weekdays. The base
+  game gives supermarkets 08:00 to 21:00 and fuel stations 07:00 to 23:00
+  every day, refineries, steel, paper and chemical works round the clock,
+  livestock farms and fishing fleets early hours. Each firm moves them by
+  half an hour either way, or not, by its id (`Firm.Hours`), so a street's
+  shops don't all open on the same minute. Not saved: derived from the
+  content and the firm. `Firm.IsOpenAt(calendarMs)`,
+  `EconomyWorld.IsFirmOpen(firmId, calendarMs)` and
+  `EconomyWorld.TryIsSiteOpen(siteId, calendarMs, out open)` (false when no
+  active firm works at the premises) say whether it is open now; a firm an
+  outage shuts today is closed. Buildings' shutters, doors and other
+  `hours`-driven parts follow the firm inside (issue #384,
+  `SiteOpenHours`, see [ASSETS.md](ASSETS.md) "Shutters and opening hours"). People's shopping trips, nights out and evening meals go to the shops, bars and restaurants open when they get there (issue #297, `TripVenues`, see [PEOPLE.md](PEOPLE.md) "Where trips go"). **Shifts** follow the hours: after each
+  hire the economy tells the people model when the person starts
+  (`IWorkShifts.SetShiftStart`, implemented by `HouseholdDirectory`, saved
+  with the person): round the clock, three shifts (06:00, 14:00, 22:00);
+  shops, services and bars, half an hour before opening (an hour for night
+  venues), or, when the day is longer than nine hours, a late shift to
+  closing; offices and works, flexibly, from opening to an hour and a half
+  after. Sales are still reckoned by the day, not by the hour.
 - **Natural resources.** A quarry, clay pit, mine, oil and gas field,
   forestry or fishery (`IndustryDef.Resource`) needs a site that reaches
   its deposit; until the map's deposits feed the sites, none does.
@@ -231,10 +266,11 @@ The tags a finished project reports (`ProjectTags`), and so what a grant's
 | `utilities` | Every utility facility and line the municipality pays for |
 | `transit` | Bus and tram depots, stops, rail depots and stations; tram and railway track (a road carrying it counts too) |
 | `water` | Water sources and treatment, mains, reservoirs and pumps; sewers, sewage works and storm drains |
+| `social_housing` | A building taken into the municipality's social housing stock: its whole price (the state's share included) (issue #267; see "Social housing" in [PEOPLE.md](PEOPLE.md)) |
 
 A project's cost counts once, towards the first approved grant that requires
-any of its tags. The base game's `school` and `social_housing` grants cannot
-be met until schools and social housing can be built.
+any of its tags. The base game's `school` grants cannot be met until schools
+can be built.
 
 Other systems put their costs on the budget:
 

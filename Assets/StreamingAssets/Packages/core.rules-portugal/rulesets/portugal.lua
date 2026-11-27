@@ -191,10 +191,14 @@ return {
                    demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3 },
 
   -- Who runs what ------------------------------------------------------------
+  -- A service category takes the owner of the entry with its id: the state's
+  -- (and private ones) are built and run only in god mode (state.services);
+  -- the rest need services.build and services.level (docs/GOVERNANCE.md).
   services = {
     police = { owner = "state", municipal_option = true },   -- PSP and GNR; a municipal police is optional (Lei 19/2004)
     fire = "municipality",                                   -- municipal and volunteer firefighters, funded locally
     health = "state",                                        -- SNS; the player lobbies for health centres and hospitals
+    hospitals = "state",                                     -- SNS hospitals (EPE) and INEM's ambulances
     education_primary = "shared",                            -- buildings and non-teaching staff local, teachers national (Decreto-Lei 21/2019)
     education_secondary = "shared",
     higher_education = "state",
@@ -370,6 +374,25 @@ return {
     cross_passage_per_metre = 50000, exit_shaft = 700000, exit_shaft_per_metre_deep = 17000,
     escape_gallery_per_metre = 21000, lay_by = 1300000, portal = 2100000,
     upkeep_per_metre = 120,
+  },
+
+  -- School calendar (Despacho do calendário escolar, 2025/26 as the model):
+  -- Christmas from about 20 December to 2 January, Carnival Monday to
+  -- Wednesday, the fortnight around Easter, and summer from late June to
+  -- mid-September. Crèches and jardins de infância close for the first half
+  -- of August and on Christmas and New Year's Day.
+  school_calendar = {
+    holidays = {
+      { from = "12-20", to = "01-02" },
+      { easter = -48, days = 3 },
+      { easter = -6, days = 12 },
+      { from = "06-24", to = "09-13" },
+    },
+    day_care_closed = {
+      { from = "08-01", to = "08-15" },
+      { from = "12-25", to = "12-25" },
+      { from = "01-01", to = "01-01" },
+    },
   },
 
   -- Road code ---------------------------------------------------------------

@@ -32,8 +32,8 @@ namespace OpenSkylines.Commands
             }
         }
 
-        static readonly Queue<(ISimCommand command, int issuer)> s_Pending = new Queue<(ISimCommand, int)>();
-        static readonly List<Entry> s_History = new List<Entry>();
+        static Queue<(ISimCommand command, int issuer)> s_Pending = new Queue<(ISimCommand, int)>();
+        static List<Entry> s_History = new List<Entry>();
 
         public static int PendingCount => s_Pending.Count;
         public static IReadOnlyList<Entry> History => s_History;
@@ -75,6 +75,48 @@ namespace OpenSkylines.Commands
         {
             s_Pending.Clear();
             s_History.Clear();
+        }
+
+        /// <summary>
+        /// Sets the game's pending commands and history aside, behind an empty
+        /// queue and history, until the returned handle is disposed; then puts
+        /// them back and drops whatever was queued or applied meanwhile. For a
+        /// second world (the before and after replay, <see cref="DayReplay"/>)
+        /// whose <see cref="ApplyCommandsSystem"/> must neither take the
+        /// player's commands nor add to the game's history. Main thread only;
+        /// handles must be disposed in reverse order.
+        /// </summary>
+        public static System.IDisposable Isolate()
+        {
+            var pending = s_Pending;
+            var history = s_History;
+            s_Pending = new Queue<(ISimCommand, int)>();
+            s_History = new List<Entry>();
+            return new Isolation(pending, history);
+        }
+
+        sealed class Isolation : System.IDisposable
+        {
+            Queue<(ISimCommand, int)> m_Pending;
+            readonly List<Entry> m_History;
+
+            public Isolation(Queue<(ISimCommand, int)> pending, List<Entry> history)
+            {
+                m_Pending = pending;
+                m_History = history;
+            }
+
+            public void Dispose()
+            {
+                if (m_Pending == null)
+                {
+                    return;
+                }
+
+                s_Pending = m_Pending;
+                s_History = m_History;
+                m_Pending = null;
+            }
         }
 
         // Enter Play Mode runs without a domain reload, so static state must be reset by hand.

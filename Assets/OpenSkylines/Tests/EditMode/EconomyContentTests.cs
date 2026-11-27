@@ -55,6 +55,16 @@ namespace OpenSkylines.Tests
             }
         }
 
+        [Test]
+        public void BaseIndustriesKeepOpeningHours()
+        {
+            GoodsCatalog c = BaseCatalog();
+            Assert.That(c.Industry("nightlife").Hours.Nightlife && c.Industry("nightlife").Hours.PastMidnight, "bars and clubs open past midnight");
+            Assert.That(c.Industry("refinery").Hours.AlwaysOpen);
+            Assert.That(c.Industry("supermarket").Hours.OpensOn(6), "supermarkets open on Sunday");
+            Assert.That(c.Industry("general_store").Hours, Is.EqualTo(OpeningHours.For(IndustryKind.Retail)));
+        }
+
         static System.Collections.Generic.List<FiscalProfile> Profiles() =>
             EconomyContent.FiscalFromSource("core.economy", File.ReadAllText(Path.Combine(Packages, "core.economy", "economy", "fiscal.lua")), "economy/fiscal.lua", Clock);
 

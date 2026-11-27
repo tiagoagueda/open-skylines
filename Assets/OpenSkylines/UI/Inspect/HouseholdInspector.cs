@@ -182,8 +182,37 @@ namespace OpenSkylines.UI
 
         // ---- The household ----
 
+        /// <summary>The wellbeing where a housed household lives (issue #126), or null (homeless, no map).</summary>
+        static WellbeingBreakdown HomeWellbeing(EntityManager em, in Household h)
+        {
+            if (h.IsHomeless) return null;
+            Wellbeing map = WellbeingSession.Current(em);
+            return map?.At(h.HomePosition.x, h.HomePosition.z);
+        }
+
+        /// <summary>The wellbeing row: the index, and the weakest and strongest parts where they live.</summary>
+        static void WellbeingRow(InspectView view, WellbeingBreakdown b)
+        {
+            int weakest = -1, strongest = -1;
+            for (int p = 0; p < Wellbeing.PartCount; p++)
+            {
+                if (!b.Present[p]) continue;
+                if (weakest < 0 || b.Grades[p] < b.Grades[weakest]) weakest = p;
+                if (strongest < 0 || b.Grades[p] > b.Grades[strongest]) strongest = p;
+            }
+
+            string detail = weakest < 0 ? Translations.T("Nothing measured here yet")
+                : weakest == strongest ? WellbeingOverlay.PartLine((WellbeingPart)weakest, b)
+                : Translations.T("Weakest: {0}. Strongest: {1}", WellbeingOverlay.PartLine((WellbeingPart)weakest, b), WellbeingOverlay.PartLine((WellbeingPart)strongest, b));
+            FactTone tone = b.Index >= 60f ? FactTone.Good : b.Index >= 45f ? FactTone.Normal : b.Index >= 30f ? FactTone.Warning : FactTone.Bad;
+            view.Row(IconKind.Health, Translations.T("Wellbeing where they live: {0} of 100, {1}", Mathf.RoundToInt(b.Index), Translations.T(Wellbeing.IndexLabel(b.Index))),
+                detail, tone);
+        }
+
         static void FillHousehold(EntityManager em, Entity e, in SimClock clock, int today, InspectView view)
         {
+            // Before the buffers are read: building the wellbeing map may set up the services' singletons.
+            WellbeingBreakdown wellbeing = HomeWellbeing(em, em.GetComponentData<Household>(e));
             Household h = em.GetComponentData<Household>(e);
             DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
             PeopleSettings settings = Settings(em);
@@ -194,7 +223,12 @@ namespace OpenSkylines.UI
             // Home.
             if (h.IsHomeless)
             {
-                view.Row(IconKind.Home, Translations.T("Homeless: no home they can afford"), Translations.T("Homeless households soon leave the city"), FactTone.Bad);
+                // Homelessness lasts (issue #268): in a shelter or sleeping rough, looking for a home every month.
+                string months = h.HomelessMonths > 0 ? Translations.N(h.HomelessMonths, "homeless for {0} month", "homeless for {0} months") : Translations.T("homeless since this month");
+                view.Row(IconKind.Home,
+                    h.Sheltered ? Translations.T("Homeless, in a shelter: no home they can afford") : Translations.T("Homeless, sleeping rough: no home they can afford"),
+                    h.OnNotice ? Translations.T("{0}; evicted, still looking for a home here", months) : Translations.T("{0}; they look for a home every month", months),
+                    h.Sheltered ? FactTone.Warning : FactTone.Bad);
             }
             else
             {
@@ -224,6 +258,7 @@ namespace OpenSkylines.UI
             view.Row(IconKind.Opinion, Translations.T("{0}: {1} of 100", Translations.T(HouseholdFacts.Satisfaction(h.Satisfaction).English), h.Satisfaction),
                 Translations.T("Jobs, money, quality of life, commute, health and a place of worship nearby all count"),
                 HouseholdFacts.Satisfaction(h.Satisfaction).Tone);
+            if (wellbeing != null) WellbeingRow(view, wellbeing);
             if (h.CommuteMinutes > 0)
             {
                 view.Row(IconKind.Clock, Translations.T("Commute: {0} min", h.CommuteMinutes), Translations.T("Average of its workers and pupils, from the last trips"),
@@ -290,7 +325,7 @@ namespace OpenSkylines.UI
             if ((p.Activity == Activity.Pupil || p.Activity == Activity.Student) && p.School.IsSet)
             {
                 view.Section(p.Activity == Activity.Pupil ? IconKind.Pupil : IconKind.Graduate, p.Activity == Activity.Pupil ? Translations.T("School") : Translations.T("University"));
-                Place(em, h, p.School, CityMarkets.Life is StubCityLife, view);
+                Place(em, h, p.School, Simulation.Services.ServiceCityLife.IsStandInPlace(p.School), view);
             }
 
             Trips(em, e, h, members, clock, personId, view);
@@ -331,7 +366,7 @@ namespace OpenSkylines.UI
             List<TripRequest> trips;
             try
             {
-                DayPlanner.Plan(e, h, members.AsNativeArray(), (int)clock.DayNumber, clock.WorldSeed, 1, queue.AsParallelWriter());
+                DayPlanner.Plan(e, h, members.AsNativeArray(), (int)clock.DayNumber, clock.WorldSeed, 1, SchoolCalendar.Current, queue.AsParallelWriter());
                 trips = new List<TripRequest>(queue.Count);
                 while (queue.TryDequeue(out TripRequest t))
                 {
@@ -474,6 +509,7 @@ namespace OpenSkylines.UI
         {
             TripPurpose.Work => IconKind.Work,
             TripPurpose.School => IconKind.Pupil,
+            TripPurpose.Escort => IconKind.Pupil,
             TripPurpose.Shopping => IconKind.Shop,
             TripPurpose.Leisure => IconKind.Trees,
             _ => IconKind.Home,

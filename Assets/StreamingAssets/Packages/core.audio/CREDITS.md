@@ -14,6 +14,10 @@ dedicated to the public domain under CC0 1.0
 and `ambience/insects-detail.ogg`, and the music tracks
 `music/harbour-morning.ogg`, `music/long-avenue.ogg`, `music/lights-at-dusk.ogg`.
 
+The vehicle loops (`vehicle.car`, `.truck`, `.bus`, `.tram`, `.train`) have no
+files: the game synthesises them from noise and sine waves when it starts
+(`VehicleSynth` in `Presentation/Audio/VehicleSounds.cs`), CC0 1.0 as well.
+
 ## Interface sounds
 
 `sounds/ui/kenney/*.ogg`: from "Interface Sounds" 1.0 by Kenney

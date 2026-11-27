@@ -58,6 +58,21 @@ Each folder is its own assembly, and references only point down the list. See
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first,
 especially the rules on third-party code and assets.
 
+## Support the project
+
+If you like OpenSkylines but can't contribute code, art or testing, you can
+help with a donation. The project accepts Bitcoin at:
+
+```text
+bc1qey658w906vzystkg4946dfngz9azkq4stc84fr
+```
+
+![QR code for bitcoin:bc1qey658w906vzystkg4946dfngz9azkq4stc84fr](docs/images/donate-bitcoin.svg)
+
+Scan the code with a wallet, or copy the address. Before sending, check that
+the address your wallet shows matches the one above character for character.
+The same address and code are in the game, on the Credits page.
+
 ## License
 
 Code: [MIT](LICENSE). Art and audio may carry their own licenses, listed next to

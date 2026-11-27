@@ -176,6 +176,39 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void YoungAdultsGoOutOnFridayNightsAndComeHomeAfterMidnight()
+        {
+            int friday = Monday + 4;
+            long nextDay = (friday + 1) * GameCalendar.MsPerDay;
+            int late = 0, monday = 0;
+            for (ulong id = 1; id <= 400; id++)
+            {
+                var young = new Person { Id = id, BirthDay = friday - 24 * 366, Activity = Activity.JobSeeking, JobId = -1 };
+                foreach (TripRequest t in Plan(friday, 1, young))
+                {
+                    Assert.That(t.DepartCalendarMs, Is.LessThanOrEqualTo(friday * GameCalendar.MsPerDay + DayPlanner.LatestReturnMinute * GameCalendar.MsPerMinute));
+                    if (t.Purpose == TripPurpose.Home && t.From.Kind == PlaceKind.Leisure && t.DepartCalendarMs >= nextDay) late++;
+                    if (t.Purpose == TripPurpose.Shopping)
+                    {
+                        long minute = (t.DepartCalendarMs - friday * GameCalendar.MsPerDay) / GameCalendar.MsPerMinute;
+                        Assert.That(minute, Is.InRange(DayPlanner.ShopsOpenMinute, DayPlanner.ShopsCloseMinute), "shops are open");
+                    }
+                }
+
+                young.BirthDay = Monday - 24 * 366;
+                foreach (TripRequest t in Plan(Monday, 1, young))
+                {
+                    if (t.Purpose == TripPurpose.Home && t.From.Kind == PlaceKind.Leisure && t.DepartCalendarMs >= (Monday + 1) * GameCalendar.MsPerDay) monday++;
+                }
+            }
+
+            Assert.That(late, Is.InRange(40, 120), "about a fifth go out on Friday night");
+            Assert.That(monday, Is.LessThan(late / 3), "far fewer on Monday night");
+            Assert.That(DayPlanner.NightOutPermille(70, 5), Is.LessThan(DayPlanner.NightOutPermille(25, 5)));
+            Assert.That(DayPlanner.NightOutPermille(12, 5), Is.Zero);
+        }
+
+        [Test]
         public void PupilsStayHomeInAugustAndOnSundays()
         {
             var pupil = new Person
@@ -187,6 +220,142 @@ namespace OpenSkylines.Tests
             Assert.That(Plan(Monday, 1, pupil).Exists(t => t.Purpose == TripPurpose.School), Is.True);
             Assert.That(Plan(august, 1, pupil).Exists(t => t.Purpose == TripPurpose.School), Is.False);
             Assert.That(Plan(Monday + 6, 1, pupil).Exists(t => t.Purpose == TripPurpose.School), Is.False);
+        }
+
+        static readonly PlaceRef SchoolPlace = new PlaceRef(PlaceKind.School, 0, new float3(800, 0, 0));
+
+        static Person Child(ulong id, int years, Activity activity) => new Person
+        {
+            Id = id, BirthDay = Monday - years * 366 - 30, Role = HouseholdRole.Child, Activity = activity, School = SchoolPlace,
+        };
+
+        static Person Grandparent() => new Person { Id = 3, BirthDay = Monday - 70 * 366, Activity = Activity.Retired, JobId = -1 };
+
+        [Test]
+        public void AYoungPupilIsTakenToSchoolByAnAdultAtHome()
+        {
+            int checkedDays = 0;
+            for (int w = 0; w < 10; w++)
+            {
+                int day = Monday + w * 7;
+                List<TripRequest> trips = Plan(day, 1, Grandparent(), Child(2, 7, Activity.Pupil));
+                Assert.That(trips.Exists(t => t.PersonId == 2), Is.False, "the child rides along");
+                List<TripRequest> escort = trips.FindAll(t => t.PersonId == 3 && (t.Purpose == TripPurpose.Escort || t.From.Kind == PlaceKind.School));
+                if (escort.Count == 0)
+                {
+                    continue; // the child stayed home
+                }
+
+                // Home to school and back in the morning, and again in the afternoon.
+                checkedDays++;
+                Assert.That(escort.Count, Is.EqualTo(4));
+                Assert.That(escort[0].Purpose, Is.EqualTo(TripPurpose.Escort));
+                Assert.That(escort[0].To.Kind, Is.EqualTo(PlaceKind.School));
+                Assert.That(escort[1].Purpose, Is.EqualTo(TripPurpose.Home));
+                Assert.That(escort[2].Purpose, Is.EqualTo(TripPurpose.Escort));
+                Assert.That(escort[3].To.Kind, Is.EqualTo(PlaceKind.Home));
+                Assert.That(escort[2].DepartCalendarMs, Is.GreaterThan(day * GameCalendar.MsPerDay + 15 * GameCalendar.MsPerHour));
+            }
+
+            Assert.That(checkedDays, Is.GreaterThan(5));
+        }
+
+        [Test]
+        public void AnOlderPupilGoesAlone()
+        {
+            List<TripRequest> trips = Plan(Monday, 1, Grandparent(), Child(2, 12, Activity.Pupil));
+            Assert.That(trips.Exists(t => t.PersonId == 2 && t.Purpose == TripPurpose.School), Is.True);
+            Assert.That(trips.Exists(t => t.Purpose == TripPurpose.Escort), Is.False);
+        }
+
+        [Test]
+        public void ACommuterDropsTheChildOffOnTheWayToWork()
+        {
+            int checkedDays = 0;
+            for (int w = 0; w < 10; w++)
+            {
+                int day = Monday + w * 7 + 1;
+                List<TripRequest> trips = Plan(day, 1, Worker(day), Child(2, 7, Activity.Pupil));
+                if (!trips.Exists(t => t.Purpose == TripPurpose.Escort))
+                {
+                    continue;
+                }
+
+                checkedDays++;
+                List<TripRequest> mine = trips.FindAll(t => t.PersonId == 1 && (t.Purpose == TripPurpose.Escort || t.Purpose == TripPurpose.Work
+                    || t.From.Kind == PlaceKind.Work || t.From.Kind == PlaceKind.School));
+                Assert.That(mine.Count, Is.EqualTo(4));
+                Assert.That(mine[0].Purpose, Is.EqualTo(TripPurpose.Escort));
+                Assert.That(mine[1].Purpose, Is.EqualTo(TripPurpose.Work));
+                Assert.That(mine[1].From.Kind, Is.EqualTo(PlaceKind.School));
+                Assert.That(mine[2].Purpose, Is.EqualTo(TripPurpose.Escort));
+                Assert.That(mine[2].From.Kind, Is.EqualTo(PlaceKind.Work));
+                Assert.That(mine[3].From.Kind, Is.EqualTo(PlaceKind.School));
+                Assert.That(mine[3].To.Kind, Is.EqualTo(PlaceKind.Home));
+                Assert.That(trips.Exists(t => t.PersonId == 2), Is.False);
+            }
+
+            Assert.That(checkedDays, Is.GreaterThan(5));
+        }
+
+        [Test]
+        public void InfantsGoToDayCareThroughTheSchoolSummerButNotInEarlyAugust()
+        {
+            int july = Monday + 21 * 7;     // 13 July 2026
+            int august = Monday + 24 * 7;   // 3 August 2026
+            Assert.That(DayPlanner.DayOfWeek(july), Is.EqualTo(0));
+            int enrolled = 0;
+            for (ulong id = 10; id < 40; id++)
+            {
+                Person infant = Child(id, 4, Activity.Infant);
+                bool term = Plan(Monday, 1, Grandparent(), infant).Exists(t => t.Purpose == TripPurpose.Escort);
+                bool summer = Plan(july, 1, Grandparent(), infant).Exists(t => t.Purpose == TripPurpose.Escort);
+                Assert.That(Plan(august, 1, Grandparent(), infant).Exists(t => t.Purpose == TripPurpose.Escort), Is.False);
+                Assert.That(Plan(july, 1, Grandparent(), infant).Exists(t => t.PersonId == id), Is.False);
+                if (term && summer) enrolled++;
+            }
+
+            // About nine in ten four-year-olds, less the odd day off.
+            Assert.That(enrolled, Is.InRange(18, 30));
+        }
+
+        [Test]
+        public void TheRulesetCalendarClosesSchoolsAroundEaster()
+        {
+            Assert.That(SchoolCalendar.EasterSunday(2026), Is.EqualTo((int)GameCalendar.DaysFromCivil(2026, 4, 5)));
+            Assert.That(SchoolCalendar.EasterSunday(2024), Is.EqualTo((int)GameCalendar.DaysFromCivil(2024, 3, 31)));
+            Assert.That(SchoolCalendar.EasterSunday(2000), Is.EqualTo((int)GameCalendar.DaysFromCivil(2000, 4, 23)));
+
+            var calendar = new SchoolCalendar();
+            calendar.School.Add(HolidayPeriod.FromEaster(-6, 12));
+            calendar.School.Add(HolidayPeriod.Dates(12, 20, 1, 2));
+            Assert.That(calendar.IsSchoolHoliday((int)GameCalendar.DaysFromCivil(2026, 3, 30)), Is.True);
+            Assert.That(calendar.IsSchoolHoliday((int)GameCalendar.DaysFromCivil(2026, 4, 10)), Is.True);
+            Assert.That(calendar.IsSchoolHoliday((int)GameCalendar.DaysFromCivil(2026, 4, 13)), Is.False);
+            Assert.That(calendar.IsSchoolHoliday((int)GameCalendar.DaysFromCivil(2026, 12, 31)), Is.True);
+            Assert.That(calendar.IsSchoolHoliday((int)GameCalendar.DaysFromCivil(2027, 1, 2)), Is.True);
+            Assert.That(calendar.IsSchoolHoliday((int)GameCalendar.DaysFromCivil(2027, 1, 4)), Is.False);
+
+            int easterMonday = (int)GameCalendar.DaysFromCivil(2026, 4, 6);
+            var queue = new NativeQueue<TripRequest>(Allocator.Temp);
+            var array = new NativeArray<Person>(new[] { Child(2, 12, Activity.Pupil), Child(4, 13, Activity.Pupil), Child(5, 14, Activity.Pupil) }, Allocator.Temp);
+            DayPlanner.Plan(Entity.Null, Home(), array, easterMonday, 7u, 1, calendar, queue.AsParallelWriter());
+            Assert.That(queue.Count, Is.EqualTo(0));
+            DayPlanner.Plan(Entity.Null, Home(), array, easterMonday, 7u, 1, queue.AsParallelWriter());
+            Assert.That(queue.Count, Is.GreaterThan(0), "the default calendar has no Easter break");
+            array.Dispose();
+            queue.Dispose();
+        }
+
+        [Test]
+        public void AnEscortRoundIsSampledWhole()
+        {
+            for (int w = 0; w < 60; w++)
+            {
+                List<TripRequest> escort = Plan(Monday + w * 7, 7, Grandparent(), Child(2, 7, Activity.Pupil)).FindAll(t => t.PersonId == 3 && (t.Purpose == TripPurpose.Escort || t.From.Kind == PlaceKind.School));
+                Assert.That(escort.Count == 0 || escort.Count == 4, Is.True);
+                foreach (TripRequest t in escort) Assert.That(t.Weight, Is.EqualTo(7));
+            }
         }
 
         [Test]

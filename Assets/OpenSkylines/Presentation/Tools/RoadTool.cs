@@ -891,6 +891,12 @@ namespace OpenSkylines.Presentation.Tools
                     : " " + Translations.T("Viaduct {0}.", DisplayUnits.Length((float)plan.Structures.Length));
             }
 
+            if (plan.BuildDays > 0 && !GameSetup.Current.Has(Cheats.InstantConstruction))
+            {
+                // Built over those days and closed meanwhile (RoadWorksSystem).
+                line += " " + Translations.T("Built in {0} days, closed until then.", plan.BuildDays);
+            }
+
             if (plan.Tunnel.Length > 0.0)
             {
                 line += " " + Translations.T("Tunnel {0} through {1}, {2}, {3} days (M to change).",

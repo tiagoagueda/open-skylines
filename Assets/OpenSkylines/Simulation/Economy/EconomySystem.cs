@@ -64,6 +64,18 @@ namespace OpenSkylines.Simulation.Economy
             // The unlimited-resources cheat lives in the game's setup (saved with it), so a loaded game keeps it too.
             world.UnlimitedResources = GameSetup.Current.Has(Cheats.UnlimitedResources);
 
+            // The weather (simulated and saved, so it replays) slows farms and keeps shoppers in (issue #339).
+            if (SystemAPI.TryGetSingleton(out Core.Sky.WeatherNow weather))
+            {
+                world.WeatherFieldWorkPermille = Core.Sky.WeatherEffects.FieldWorkPermille(weather.State);
+                world.WeatherSpendingPermille = Core.Sky.WeatherEffects.DiscretionarySpendingPermille(weather.State);
+            }
+            else
+            {
+                world.WeatherFieldWorkPermille = 1000;
+                world.WeatherSpendingPermille = 1000;
+            }
+
             // Terraforming and road grading are paid from the municipal budget.
             double spent = GameSession.TerraformSpent;
             if (spent > m_ChargedConstruction)

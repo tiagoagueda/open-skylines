@@ -76,7 +76,26 @@ namespace OpenSkylines.Simulation.Roads
             {
                 Length = design.Length,
                 Cost = context == TerraformContext.Game ? design.Cost * widthShare : 0.0,
+                Bridges = design.Quantities,
             };
+
+        /// <summary>Yearly upkeep of new bridges <paramref name="width"/> metres wide (#153), cents: each span's deck by its type.</summary>
+        public static long BridgeUpkeepPerYearCents(IEnumerable<BridgeDesign> designs, float width)
+        {
+            long cents = 0;
+            foreach (BridgeDesign design in designs)
+            {
+                foreach (BridgeStructure structure in design.Structures)
+                {
+                    foreach (BridgeSpan span in structure.Spans)
+                    {
+                        cents += BridgeUpkeep.Current.UpkeepPerYearCents(span.Type, span.Length * (double)width, 0.0);
+                    }
+                }
+            }
+
+            return cents;
+        }
 
         /// <summary>
         /// The bridges along a profile of <paramref name="curve"/>, avoiding the

@@ -120,6 +120,12 @@ namespace OpenSkylines.Core.Terrain
                     layer = new CategoryLayer(name, Definition, TerritoryInfo.CellFactor, source);
                     m_Layers[name] = layer;
                 }
+                else if (name == ProtectedAreaRules.LayerName)
+                {
+                    // Maps made without protected areas have none (a sparse, empty layer).
+                    layer = new CategoryLayer(name, Definition, ProtectedAreaRules.CellFactor, new UniformCategorySource());
+                    m_Layers[name] = layer;
+                }
             }
 
             return layer;
@@ -157,6 +163,13 @@ namespace OpenSkylines.Core.Terrain
         public CategoryLayer TerritoryCells => Layer(TerritoryInfo.LayerName);
 
         public CategoryLayer LandUsePlan => Layer(PlanInfo.LayerName);
+
+        /// <summary>
+        /// Protected areas (heritage, nature, flood plain; <see cref="ProtectedKind"/>
+        /// bits, see <see cref="ProtectedAreas"/>). Every map has it; maps
+        /// made without one have none.
+        /// </summary>
+        public CategoryLayer ProtectedCells => Layer(ProtectedAreaRules.LayerName);
 
         /// <summary>The player's zoning (see <see cref="ZoningInfo"/>). Every map has one; it starts empty.</summary>
         public CategoryLayer Zoning => Layer(ZoningInfo.LayerName);
@@ -212,6 +225,17 @@ namespace OpenSkylines.Core.Terrain
         bool m_ResourcesStale;
 
         public IEnumerable<CategoryLayer> AllLayers => m_Layers.Values;
+
+        NumberLayerSet m_NumberLayers;
+
+        /// <summary>
+        /// The map's number layers (noise, pollution, land value...): floats
+        /// blended between cells, beside the byte category layers above. Not
+        /// part of the map's files; saved ones go in <c>core.number-layers</c>.
+        /// See docs/design/LAYERS.md.
+        /// </summary>
+        public NumberLayerSet NumberLayers => m_NumberLayers ??= new NumberLayerSet(
+            Definition.Min.x, Definition.Min.y, Definition.Width, Definition.Length, Definition.CellSize);
 
         internal void AddLayer(CategoryLayer layer)
         {
@@ -524,6 +548,7 @@ namespace OpenSkylines.Core.Terrain
             m_Resources?.Dispose();
             m_Resources = null;
             m_Layers.Clear();
+            m_NumberLayers?.Clear();
             m_Cache.Clear();
             m_WaterCache.Clear();
             m_WaterLru.Clear();
