@@ -168,10 +168,19 @@ namespace OpenSkylines.UI
             else if (em.HasComponent<UnderConstruction>(e))
             {
                 UnderConstruction site = em.GetComponentData<UnderConstruction>(e);
-                float progress = site.Progress(now);
-                SiteLook look = SiteStages.Construction(b.SiteShape, progress);
-                view.Row(IconKind.Construction, Translations.T("Being built: {0}, {1}", Translations.T(BuildingFacts.Phase(look.Phase)), DisplayUnits.Permille((int)(progress * 1000f))),
-                    Translations.T("Finished on {0}", GameDates.Day(site.EndMs)), FactTone.Warning);
+                if (BuildingPermitRules.AwaitingPermit(site.StartMs, now))
+                {
+                    // The developer waits for the building permit before work starts (issue #323).
+                    view.Row(IconKind.Construction, Translations.T("Waiting for its building permit"),
+                        Translations.T("Permit due on {0}; finished on {1}", GameDates.Day(site.StartMs), GameDates.Day(site.EndMs)), FactTone.Normal);
+                }
+                else
+                {
+                    float progress = site.Progress(now);
+                    SiteLook look = SiteStages.Construction(b.SiteShape, progress);
+                    view.Row(IconKind.Construction, Translations.T("Being built: {0}, {1}", Translations.T(BuildingFacts.Phase(look.Phase)), DisplayUnits.Permille((int)(progress * 1000f))),
+                        Translations.T("Finished on {0}", GameDates.Day(site.EndMs)), FactTone.Warning);
+                }
             }
             else if (em.HasComponent<BuildingCondition>(e))
             {
@@ -195,7 +204,21 @@ namespace OpenSkylines.UI
                 }
             }
 
+            HeritageRow(em, e, view);
             OwnerRow(em, e, view);
+        }
+
+        /// <summary>Whether it is protected heritage (issue #277): listed, or in a protected heritage area.</summary>
+        static void HeritageRow(EntityManager em, Entity e, InspectView view)
+        {
+            bool listed = Simulation.Zoning.HeritageProtection.IsListed(em, e);
+            if (!listed && !Simulation.Zoning.HeritageProtection.InHeritageArea(em, e)) return;
+            string detail = listed && em.GetComponentData<HeritageListed>(e).ListedYear > 0
+                ? Translations.T("Listed in {0}", em.GetComponentData<HeritageListed>(e).ListedYear)
+                : null;
+            view.Row(IconKind.Notable,
+                listed ? Translations.T("Listed building: not to be rebuilt, and pulled down only with approval") : Translations.T("In a protected heritage area: pulled down only with approval"),
+                detail);
         }
 
         /// <summary>Who owns it and what it brings them and costs them a month (issue #274).</summary>

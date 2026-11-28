@@ -127,6 +127,13 @@ namespace OpenSkylines.Core.Roads.Lanes
                     {
                         builder.SetLaneClosedTo(trafficLane[i], closed);
                     }
+
+                    // Lorries drive in only to reach a place on a road banned to through lorries (issue #167, LorryBans).
+                    VehicleClasses accessOnly = ClassesOf(lane.AccessOnly & lane.Allowed) & ~VehicleClasses.Bike;
+                    if (accessOnly != VehicleClasses.None)
+                    {
+                        builder.SetLaneAccessOnlyFor(trafficLane[i], accessOnly);
+                    }
                 }
 
                 // Lorries and buses keep to the road class's lower limit for them, slowed by the surface like the rest.
@@ -203,13 +210,15 @@ namespace OpenSkylines.Core.Roads.Lanes
                     _ => builder.AddTurn(from, to, path, KindOf(turn.Type)),
                 };
 
-                // A turn banned for some vehicles only (issue #161) is closed to them.
+                // A turn banned for some vehicles only (issue #161), or past a modal filter that stops
+                // some (issue #168), is closed to them.
+                VehicleClasses closedTo = VehicleClasses.None;
                 if (!turn.Type.IsPedestrian())
                 {
-                    VehicleClasses closed = ClassesOf(lanes.Lanes[turn.From].Allowed & lanes.Lanes[turn.To].Allowed & ~turn.Allowed);
-                    if (closed != VehicleClasses.None)
+                    closedTo = ClassesOf(lanes.Lanes[turn.From].Allowed & lanes.Lanes[turn.To].Allowed & ~turn.Allowed);
+                    if (closedTo != VehicleClasses.None)
                     {
-                        builder.SetTurnClosedTo(trafficTurn[t], closed);
+                        builder.SetTurnClosedTo(trafficTurn[t], closedTo);
                     }
                 }
 
@@ -218,6 +227,10 @@ namespace OpenSkylines.Core.Roads.Lanes
                 if (!turn.Type.IsPedestrian() && pocketOf[turn.To] >= 0)
                 {
                     pocketTwin[t] = builder.AddTurn(from, trafficLane[pocketOf[turn.To]], path, KindOf(turn.Type));
+                    if (closedTo != VehicleClasses.None)
+                    {
+                        builder.SetTurnClosedTo(pocketTwin[t], closedTo); // closed to the same vehicles as its twin
+                    }
                 }
             }
 

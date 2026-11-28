@@ -164,6 +164,12 @@ namespace OpenSkylines.Commands
             Line = TransportEditor.AddLine(entityManager, Depot, Stops, Buses, Radius, Editor, out string reason, Kind);
             Reason = reason;
             Number = Line == Entity.Null ? 0 : entityManager.GetComponentData<BusLine>(Line).Number;
+            if (Line != Entity.Null && !Editor)
+            {
+                // A new line keeps the promise of one (issue #316).
+                PoliticsSession.Current?.ReportBuilt(PromiseTags.Transit);
+            }
+
             if (Approved && reason != null)
             {
                 // Approved some time ago: the player is no longer at the tool to read why it could not open.

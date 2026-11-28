@@ -21,7 +21,9 @@ namespace OpenSkylines.Presentation.Tools
     /// any command. In the scenario editor (F9) the plan changes as the brush
     /// moves; in a game a whole stroke is one request, which goes through
     /// politics where the ruleset says (decision kind <c>land_use_plan_change</c>)
-    /// and changes the plan once approved. Ctrl+Z (or the legend's undo) puts
+    /// and changes the plan once approved. Until then the change shows striped
+    /// in its new class's colour over the plan (<see cref="PendingLandUsePlan"/>,
+    /// <see cref="TerrainRenderer.OverlayMarks"/>). Ctrl+Z (or the legend's undo) puts
     /// back what the last stroke changed, through the same gate.
     /// </summary>
     public sealed class LandUseTool : MonoBehaviour
@@ -59,6 +61,14 @@ namespace OpenSkylines.Presentation.Tools
         ChangeLandUsePlanCommand m_LastChange;
         RestoreLandUsePlanCommand m_LastRestore;
 
+        // The plan changes waiting for politics, as marks over the overlay (class + 1; 0 none): drawn only, never saved.
+        CategoryLayer m_Pending;
+        TerrainMap m_PendingMap;
+        readonly List<int2> m_PendingCells = new List<int2>();
+        long m_PendingKey = -1;
+        int m_PendingCount;
+        float m_NextPendingCheck;
+
         void Awake()
         {
             m_BrushMesh = new Mesh { name = "Land use brush" };
@@ -81,7 +91,11 @@ namespace OpenSkylines.Presentation.Tools
             Show(false);
         }
 
-        void OnDestroy() => Destroy(m_BrushMesh);
+        void OnDestroy()
+        {
+            Destroy(m_BrushMesh);
+            DropPending();
+        }
 
         void OnToolActivated(object tool)
         {
@@ -109,7 +123,100 @@ namespace OpenSkylines.Presentation.Tools
             m_Shown = shown;
             TerrainRenderer.Overlay = shown && MapSession.HasMap ? MapSession.Current.LandUsePlan : null;
             TerrainRenderer.OverlayColours = v => LandUsePlan.Colour((LandUse)v);
+            if (shown && MapSession.HasMap)
+            {
+                RefreshPending(force: true);
+                TerrainRenderer.OverlayMarks = m_Pending;
+                TerrainRenderer.OverlayMarkColours = v => LandUsePlan.Colour((LandUse)(v - 1));
+            }
+            else if (TerrainRenderer.OverlayMarks == m_Pending)
+            {
+                TerrainRenderer.OverlayMarks = null;
+                TerrainRenderer.OverlayMarkColours = null;
+            }
+
             if (!shown) Pick(null);
+        }
+
+        /// <summary>How many land-use plan changes are waiting for a decision (striped on the overlay).</summary>
+        public int PendingCount => m_PendingCount;
+
+        /// <summary>
+        /// Marks the cells the open proposals would change (see
+        /// <see cref="PendingLandUsePlan"/>) in the layer the overlay stripes.
+        /// Rebuilt only when the proposals waiting or the plan change.
+        /// </summary>
+        void RefreshPending(bool force)
+        {
+            if (!MapSession.HasMap)
+            {
+                DropPending();
+                return;
+            }
+
+            TerrainMap map = MapSession.Current;
+            CategoryLayer plan = map.LandUsePlan;
+            if (m_PendingMap != map || m_Pending == null)
+            {
+                DropPending();
+                m_PendingMap = map;
+                m_Pending = new CategoryLayer("landuse.pending", map.Definition, plan.CellFactor, new UniformCategorySource(0));
+                force = true;
+            }
+
+            IReadOnlyList<Core.Politics.Proposal> proposals = Core.Politics.PoliticsSession.Current?.Proposals;
+            long key = plan.Revision;
+            int count = 0;
+            if (proposals != null)
+            {
+                foreach (Core.Politics.Proposal p in proposals)
+                {
+                    if (!PendingLandUsePlan.IsPending(p)) continue;
+                    count++;
+                    key = unchecked(key * 1_000_003L + p.Id + 1);
+                }
+            }
+
+            key = unchecked(key * 31 + count);
+            if (!force && key == m_PendingKey) return;
+            m_PendingKey = key;
+            m_PendingCount = count;
+
+            if (m_PendingCells.Count > 0)
+            {
+                m_Pending.SetCells(m_PendingCells, 0);
+                m_PendingCells.Clear();
+            }
+
+            if (count == 0) return;
+            var byUse = new Dictionary<LandUse, List<int2>>();
+            foreach (PlanCell c in PendingLandUsePlan.Cells(proposals, map))
+            {
+                if (!byUse.TryGetValue(c.Use, out List<int2> list)) byUse[c.Use] = list = new List<int2>();
+                list.Add(c.Cell);
+                m_PendingCells.Add(c.Cell);
+            }
+
+            foreach (KeyValuePair<LandUse, List<int2>> entry in byUse)
+            {
+                m_Pending.SetCells(entry.Value, (byte)(entry.Key + 1));
+            }
+        }
+
+        void DropPending()
+        {
+            if (TerrainRenderer.OverlayMarks != null && TerrainRenderer.OverlayMarks == m_Pending)
+            {
+                TerrainRenderer.OverlayMarks = null;
+                TerrainRenderer.OverlayMarkColours = null;
+            }
+
+            m_Pending?.Dispose();
+            m_Pending = null;
+            m_PendingMap = null;
+            m_PendingCells.Clear();
+            m_PendingKey = -1;
+            m_PendingCount = 0;
         }
 
         /// <summary>Makes the brush larger or smaller ([ and ]).</summary>
@@ -214,6 +321,13 @@ namespace OpenSkylines.Presentation.Tools
 
             if (keyboard.lKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard)) Show(!m_Shown);
             if (m_Shown && MapSession.HasMap && TerrainRenderer.Overlay != MapSession.Current.LandUsePlan) Show(true);
+            if (m_Shown && MapSession.HasMap && Time.unscaledTime >= m_NextPendingCheck)
+            {
+                // Proposals open and close as the days pass: keep the stripes up to date.
+                m_NextPendingCheck = Time.unscaledTime + 0.5f;
+                RefreshPending(force: false);
+                if (TerrainRenderer.OverlayMarks != m_Pending) Show(true);
+            }
 
             m_HasHover = false;
             if (!m_Shown || !MapSession.HasMap) return;

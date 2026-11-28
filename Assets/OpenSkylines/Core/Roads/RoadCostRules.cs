@@ -241,8 +241,10 @@ namespace OpenSkylines.Core.Roads
         /// </summary>
         public int ReworkBp = 1_500;
 
+        /// <summary>Who owns roads of the class: the ruleset's owner, unless god mode bought or sold the class (<see cref="Politics.NationalAssets"/>, issue #330).</summary>
         public TransportOwner OwnerOf(RoadClass roadClass) =>
-            (int)roadClass < Owners.Length ? Owners[(int)roadClass] : TransportOwner.Municipal;
+            Politics.NationalAssets.TryRoad(roadClass, out TransportOwner traded) ? traded
+            : (int)roadClass < Owners.Length ? Owners[(int)roadClass] : TransportOwner.Municipal;
 
         /// <summary>True when the state, not the municipality, builds and keeps roads of this class.</summary>
         public bool IsState(RoadClass roadClass) => OwnerOf(roadClass) == TransportOwner.State;

@@ -57,6 +57,26 @@ return {
     merger               = { by = "referendum" },
     heritage_demolition  = { by = "assembly", consultation_days = 30 },
     bankruptcy           = { by = "assembly" },
+    policy               = { by = "assembly" },                       -- speed limits, permits, bans, low-traffic neighbourhoods (docs/POLITICS.md "Policies")
+    -- Opening a quarry, clay pit, mine, oil and gas field or geothermal wells (issue #136).
+    environmental_permit = { by = "assembly", consultation_days = 30 },
+    -- Agreements with neighbouring municipalities and the region (issue #336),
+    -- by what they are worth over their term.
+    agreement            = { { up_to = 1000000, by = "mayor" }, { by = "assembly" } },
+  },
+
+  -- Contested projects (issue #315): building one of these goes through
+  -- the contested_project approval above (consultation, the assembly or a
+  -- local referendum, then perhaps a court) and is built once approved.
+  -- "service:<service type>" or "utility:<facility type>"; a trailing *
+  -- matches every name it starts ("utility:power.gas_*"). Leave it out for
+  -- the game's list (this one); {} for none.
+  contested_projects = {
+    "service:garbage.landfill",
+    "utility:power.coal",
+    "utility:power.nuclear",
+    "utility:power.waste_to_energy",
+    "utility:sewage.treatment_large",
   },
 
   -- Taxes ------------------------------------------------------------------
@@ -177,15 +197,25 @@ return {
     { id = "protected", name = "Nature reserve", group = "protected", icon = "leaf" },
   },
 
-  -- How long building takes: site and foundations, then each basement level,
-  -- each floor, and the fit-out per 100 m2. A house takes about 7 months, a
+  -- How long building takes: the building permit first (building_permits
+  -- below), then site and foundations, each basement level, each floor, and
+  -- the fit-out per 100 m2. A house takes about 7 months with its permit, a
   -- six-storey block a little over a year, a tower two to three years.
   -- Demolition likewise: set-up and strip-out, each storey taken down, each
   -- basement broken out, and carting away per 100 m2. A house takes two to
   -- three weeks, a six-storey block about two months, a tower half a year.
-  construction = { base_days = 120, days_per_basement_level = 25, days_per_floor = 30, days_per_100m2 = 1,
+  construction = { base_days = 60, days_per_basement_level = 25, days_per_floor = 30, days_per_100m2 = 1,
                    demolition_base_days = 7, demolition_days_per_floor = 4,
                    demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3 },
+
+  -- Building permits: a private site waits this long for its permit before
+  -- work starts (bigger buildings take longer to examine), and the
+  -- application pays the municipality a fee per m2 of floor, basements
+  -- included (euros).
+  building_permits = {
+    days = { { up_to_m2 = 500, days = 45 }, { up_to_m2 = 5000, days = 75 }, { days = 120 } },
+    fee_per_m2 = 4, min_fee = 100,
+  },
 
   -- Who runs what ------------------------------------------------------------
   -- Every city service is the municipality's. Courts and prisons stay with

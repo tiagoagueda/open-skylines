@@ -194,7 +194,7 @@ namespace OpenSkylines.Core.Politics
         {
             "id", "name", "icon", "level", "body", "filled_by", "elected_by", "appointed_by", "holder_of", "chosen_from",
             "reports_to", "dismissed_by", "appointment_vote", "dismissal_vote", "head", "playable", "max_holders",
-            "permissions", "delegable",
+            "permissions", "delegable", "territorial",
         };
 
         /// <summary>Reads a definition. <paramref name="packageId"/> prefixes the id (<c>core.rules/generic</c>).</summary>
@@ -371,6 +371,8 @@ namespace OpenSkylines.Core.Politics
                 {
                     throw t.Error($"'level' names no level: '{o.Level}'");
                 }
+
+                o.Territorial = t.Bool("territorial", d.Level(o.Level).Kind == LevelKind.SubMunicipal);
 
                 o.Filling = t.Has("filled_by") ? t.Enum("filled_by", OfficeFilling.Election)
                     : o.AppointedBy != null ? OfficeFilling.Appointment

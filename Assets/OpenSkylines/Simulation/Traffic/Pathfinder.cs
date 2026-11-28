@@ -342,7 +342,9 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 float turnSpeed = wet ? m_Network.SpeedLimitOf(turnTraversable, mode) : turn.SpeedLimit;
-                float cost = exitCost + turn.Length / math.min(speed, turnSpeed) + Penalty(turn, walking);
+                float cost = exitCost + turn.Length / math.min(speed, turnSpeed) + Penalty(turn, walking)
+                    // Driving into a road the vehicle may use for access only (a lorry ban "except for access", issue #167).
+                    + LorryBans.EntryPenalty((lane.AccessOnlyFor & m_Class) != 0, (m_Network.Lanes[nextLane].AccessOnlyFor & m_Class) != 0);
                 int next = nextLane * 2 + (nextForward ? 0 : 1);
                 if (m_Stamp[next] != m_Search)
                 {
@@ -397,7 +399,8 @@ namespace OpenSkylines.Simulation.Traffic
                     continue;
                 }
 
-                float cost = entryCost + LaneChangePenalty + (lane.Length < ShortLaneMetres ? ShortLaneChangePenalty : 0f);
+                float cost = entryCost + LaneChangePenalty + (lane.Length < ShortLaneMetres ? ShortLaneChangePenalty : 0f)
+                    + LorryBans.EntryPenalty((lane.AccessOnlyFor & m_Class) != 0, (nl.AccessOnlyFor & m_Class) != 0);
                 int next = nextLane * 2 + (startSegment ? 1 : 0);
                 if (m_Stamp[next] != m_Search)
                 {
@@ -463,10 +466,13 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>
         /// Seconds the rest of a route takes under today's costs (the same ones <see cref="Find"/>
         /// uses), from <paramref name="travelled"/> metres along step <paramref name="from"/>,
-        /// which must be a lane, to the route's end.
+        /// which must be a lane, to the route's end. <paramref name="vehicle"/> is the vehicle's
+        /// class, for the roads it may use for access only (<see cref="Lane.AccessOnlyFor"/>, issue #167).
         /// </summary>
-        public float SecondsAhead(TravelMode mode, float speed, Route route, int from, float travelled)
+        public float SecondsAhead(TravelMode mode, float speed, Route route, int from, float travelled, VehicleClasses vehicle = VehicleClasses.None)
         {
+            VehicleClasses c = TrafficNetwork.ClassOf(mode, vehicle);
+            int previousLane = -1;
             bool walking = mode == TravelMode.Walk;
             float seconds = 0f;
             List<RouteStep> steps = route.Steps;
@@ -481,6 +487,12 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 Lane lane = m_Network.Lanes[trav];
+                if (previousLane >= 0)
+                {
+                    seconds += LorryBans.EntryPenalty((m_Network.Lanes[previousLane].AccessOnlyFor & c) != 0, (lane.AccessOnlyFor & c) != 0);
+                }
+
+                previousLane = trav;
                 float start = i == from ? travelled : 0f;
                 float end = i == steps.Count - 1 ? route.EndOffset : lane.Length;
                 seconds += math.max(0f, end - start) / LaneSpeed(lane, speed, mode);

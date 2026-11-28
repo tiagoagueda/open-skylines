@@ -19,12 +19,22 @@ namespace OpenSkylines.Core.Politics
     // watching PoliticsWorld.Enacted for its proposal id.
     //
     // Versions: 1 had no payloads; 2 adds them at the very end, so version 1
-    // bytes are version 2 bytes with an empty payload list.
+    // bytes are version 2 bytes with an empty payload list. 3 adds the
+    // outages politics is watching (issue #316, RealCityReports.cs) after the
+    // payloads; older saves start with none (an ongoing outage is noticed
+    // again at the next utility solve). 4 ends with a flag (issue #314): the
+    // households' opinions are of the electorate politics reads now (the
+    // people model's households). Older saves' were of the stand-in's
+    // invented households, so they are dropped on load and the real
+    // households form theirs afresh at the next refresh. 5 adds, after that
+    // flag, the state's budget and the requests made to the state (issue
+    // #325, Lobbying.cs); older saves have none and the budget is set on the
+    // next day played.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 2;
+        public const int SaveVersion = 5;
 
         readonly List<string> m_LoadWarnings = new List<string>();
 
@@ -97,6 +107,9 @@ namespace OpenSkylines.Core.Politics
             News.Write(o);
             Electorate.Write(o);
             WritePayloads(o);
+            WriteOutages(o);
+            o.Write(true); // version 4: the opinions are of the electorate read now (issue #314)
+            WriteLobbying(o); // version 5: the state's budget and lobbying (issue #325)
         }
 
         /// <summary>
@@ -165,6 +178,23 @@ namespace OpenSkylines.Core.Politics
             if (version >= 2)
             {
                 w.ReadPayloads(i);
+            }
+
+            if (version >= 3)
+            {
+                w.ReadOutages(i);
+            }
+
+            // Before version 4 (issue #314) the opinions were the stand-in electorate's invented
+            // households, whose ids would be mistaken for real ones: the real households start afresh.
+            if (version < 4 || !i.ReadBoolean())
+            {
+                w.Electorate.ForgetOpinions();
+            }
+
+            if (version >= 5)
+            {
+                w.ReadLobbying(i);
             }
 
             return w;
@@ -633,6 +663,18 @@ namespace OpenSkylines.Core.Politics
                 o.Write(h.Intention);
                 o.Write(h.Initialised);
             }
+        }
+
+        /// <summary>
+        /// Drops every household's opinion (a save from before issue #314,
+        /// whose opinions were the stand-in's): the households read at the next
+        /// refresh form theirs afresh. The city-wide figures stay until then.
+        /// </summary>
+        internal void ForgetOpinions()
+        {
+            m_ById.Clear();
+            m_Opinions.Clear();
+            m_Voters.Clear();
         }
 
         internal void Read(BinaryReader i)

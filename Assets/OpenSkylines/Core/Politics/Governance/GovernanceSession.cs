@@ -54,7 +54,10 @@ namespace OpenSkylines.Core.Politics
         /// <summary>True when <paramref name="actor"/> may act on <paramref name="permission"/> (always, with no government running).</summary>
         public static bool Allows(int actor, string permission) => Current == null || Current.Allows(actor, permission);
 
-        /// <summary>True when the local player may act on <paramref name="permission"/>.</summary>
+        /// <summary>True when <paramref name="actor"/> may act on <paramref name="permission"/> at <paramref name="place"/>: a district's number or a <see cref="GovernedPlace"/> value (always, with no government running).</summary>
+        public static bool AllowsAt(int actor, string permission, int place) => Current == null || Current.AllowsAt(actor, permission, place);
+
+        /// <summary>True when the local player may act on <paramref name="permission"/> somewhere (a territorial office: in its territory).</summary>
         public static bool LocalMay(string permission) => Allows(LocalPlayer, permission);
 
         public static void EndGame()

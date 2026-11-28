@@ -218,7 +218,9 @@ namespace OpenSkylines.Core.Rail
         public void SetKind(RailKind kind, RailKindRules rules) => m_Kinds[kind] = rules ?? throw new ArgumentNullException(nameof(rules));
 
         /// <summary>Who builds and owns a kind of line: main lines are the state's in the default rules, the rest the municipality's.</summary>
-        public TransportOwner OwnerOf(RailKind kind) => m_Owners.TryGetValue(kind, out TransportOwner o) ? o : TransportOwner.Municipal;
+        public TransportOwner OwnerOf(RailKind kind) =>
+            Politics.NationalAssets.TryRail(kind, out TransportOwner traded) ? traded // god mode bought or sold it (issue #330)
+            : m_Owners.TryGetValue(kind, out TransportOwner o) ? o : TransportOwner.Municipal;
 
         public void SetOwner(RailKind kind, TransportOwner owner) => m_Owners[kind] = owner;
 

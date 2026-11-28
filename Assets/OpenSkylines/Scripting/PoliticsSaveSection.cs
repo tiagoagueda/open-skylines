@@ -32,6 +32,49 @@ namespace OpenSkylines.Scripting
                 System.Array.Copy(bytes, upgraded, bytes.Length);
                 return upgraded; // the payload count, 0
             });
+
+            // Version 3 added the outages politics watches (issue #316,
+            // PoliticsWorld.WriteOutages) after the payloads: a version 2 save has none.
+            SaveMigrations.RegisterSection("politics", 2, bytes =>
+            {
+                if (bytes.Length == 0 || bytes[0] == 0)
+                {
+                    return bytes;
+                }
+
+                var upgraded = new byte[bytes.Length + sizeof(int)];
+                System.Array.Copy(bytes, upgraded, bytes.Length);
+                return upgraded; // the outage count, 0
+            });
+
+            // Version 4 (issue #314) ends with whether the households' opinions are of the
+            // electorate read now: a version 3 save's were the stand-in's, so false (dropped on load).
+            SaveMigrations.RegisterSection("politics", 3, bytes =>
+            {
+                if (bytes.Length == 0 || bytes[0] == 0)
+                {
+                    return bytes;
+                }
+
+                var upgraded = new byte[bytes.Length + sizeof(bool)];
+                System.Array.Copy(bytes, upgraded, bytes.Length);
+                return upgraded; // false
+            });
+
+            // Version 5 (issue #325) ends with the state's budget and the requests made to
+            // the state (PoliticsWorld.WriteLobbying): a version 4 save has none, all zeros.
+            SaveMigrations.RegisterSection("politics", 4, bytes =>
+            {
+                if (bytes.Length == 0 || bytes[0] == 0)
+                {
+                    return bytes;
+                }
+
+                // Year, this year's money, granted this year, granted in all, the next id, the count.
+                var upgraded = new byte[bytes.Length + sizeof(int) + 3 * sizeof(long) + 2 * sizeof(int)];
+                System.Array.Copy(bytes, upgraded, bytes.Length);
+                return upgraded;
+            });
         }
 
         // The section's layout is the model's; bump both together.

@@ -21,6 +21,24 @@ namespace OpenSkylines.Core.Politics
         public static bool IsHuman(int actor) => actor >= 0;
     }
 
+    /// <summary>
+    /// Where an act happens, for territorial offices (issue #327): a
+    /// district's number (1 to 255; the map's districts are the
+    /// municipality's territories: parishes, communes déléguées), or one of
+    /// the values below.
+    /// </summary>
+    public static class GovernedPlace
+    {
+        /// <summary>Somewhere, anywhere: what a player may do at all (the toolbar, the team panel).</summary>
+        public const int Anywhere = -2;
+
+        /// <summary>An act on the whole municipality, at no place (a tax, a service level): a territorial office's place-bound grants do not reach it.</summary>
+        public const int CityWide = -1;
+
+        /// <summary>A place on the map outside every district: no territorial office's.</summary>
+        public const int NoDistrict = 0;
+    }
+
     /// <summary>What happens to offices nobody holds.</summary>
     public enum VacancyPolicy : byte
     {
@@ -41,6 +59,13 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>Calendar time the holder took the office.</summary>
         public long SinceMs { get; internal set; }
+
+        /// <summary>
+        /// For a territorial office (<see cref="OfficeDefinition.Territorial"/>):
+        /// the district the holder serves, 0 for none (they then act nowhere on
+        /// the map). Always 0 for other offices.
+        /// </summary>
+        public byte Territory { get; internal set; }
     }
 
     public enum GovernanceOutcome : byte
@@ -117,9 +142,10 @@ namespace OpenSkylines.Core.Politics
     /// randomness); changed only through the methods below, which the
     /// command layer calls at tick boundaries.
     /// </summary>
-    public sealed class GovernanceState
+    public sealed partial class GovernanceState
     {
-        public const int SaveVersion = 1;
+        /// <summary>2: each holder's territory (issue #327). 3: the team's politics, after the history (issue #328, GovernanceTeamPolitics.cs).</summary>
+        public const int SaveVersion = 3;
         const int MaxHistory = 200;
 
         readonly SortedDictionary<string, List<OfficeHolder>> m_Holders = new SortedDictionary<string, List<OfficeHolder>>(StringComparer.Ordinal);
@@ -166,6 +192,18 @@ namespace OpenSkylines.Core.Politics
 
             return m_Holders.TryGetValue(officeId, out List<OfficeHolder> list) ? list : (IReadOnlyList<OfficeHolder>)Array.Empty<OfficeHolder>();
         }
+
+        /// <summary>The holders of a territorial office who serve district <paramref name="territory"/> (any other office: all its holders).</summary>
+        public IReadOnlyList<OfficeHolder> HoldersIn(string officeId, byte territory)
+        {
+            OfficeDefinition o = Definition.Office(officeId);
+            IReadOnlyList<OfficeHolder> all = HoldersOf(officeId);
+            return o != null && o.Territorial ? all.Where(h => h.Territory == territory).ToList() : all;
+        }
+
+        /// <summary>The district <paramref name="player"/> serves in a territorial office, or 0 (none, or they do not hold it).</summary>
+        public byte TerritoryOf(int player, string officeId) =>
+            HoldersOf(officeId).Where(h => h.Player == player).Select(h => h.Territory).DefaultIfEmpty((byte)0).First();
 
         public bool Holds(int player, string officeId) => HoldersOf(officeId).Any(h => h.Player == player);
 
@@ -217,8 +255,17 @@ namespace OpenSkylines.Core.Politics
             return result.Distinct().OrderBy(p => p).ToList();
         }
 
-        /// <summary>Every permission <paramref name="player"/> has now, sorted.</summary>
-        public SortedSet<string> PermissionsOf(int player)
+        /// <summary>Every permission <paramref name="player"/> has now somewhere, sorted (a territorial office's count, though only inside its territory).</summary>
+        public SortedSet<string> PermissionsOf(int player) => PermissionsAt(player, GovernedPlace.Anywhere);
+
+        /// <summary>
+        /// The permissions <paramref name="player"/> has at <paramref name="place"/>:
+        /// a district's number, or a <see cref="GovernedPlace"/> value. A
+        /// territorial office's place-bound grants (<see cref="Permissions.IsPlaceBound"/>)
+        /// count only in the district its holder serves (and
+        /// <see cref="GovernedPlace.Anywhere"/>); its others count everywhere.
+        /// </summary>
+        public SortedSet<string> PermissionsAt(int player, int place)
         {
             var result = new SortedSet<string>(StringComparer.Ordinal);
             if (player == GovernanceActors.Rules)
@@ -229,14 +276,25 @@ namespace OpenSkylines.Core.Politics
 
             foreach (OfficeDefinition o in Definition.Offices)
             {
-                OfficeHolder held = HoldersOf(o.Id).FirstOrDefault(h => h.Player == player);
-                if (held != null)
+                List<OfficeHolder> seats = HoldersOf(o.Id).Where(h => h.Player == player).ToList();
+                if (seats.Count > 0)
                 {
-                    result.UnionWith(Permissions.Expand(o.Grants.Concat(held.Delegated), Definition.KnownPermissions));
+                    // Several seats only for the AI, a party colleague in each district of a territorial office.
+                    foreach (OfficeHolder held in seats)
+                    {
+                        List<string> granted = Permissions.Expand(o.Grants.Concat(held.Delegated), Definition.KnownPermissions);
+                        bool here = !o.Territorial || place == GovernedPlace.Anywhere || (held.Territory != 0 && place == held.Territory);
+                        result.UnionWith(here ? granted : granted.Where(p => !Permissions.IsPlaceBound(p)));
+                    }
                 }
                 else if (ActingPlayers(o.Id).Contains(player))
                 {
                     // Running a vacant office gives its own powers; what could be delegated to it stays with whoever has it.
+                    result.UnionWith(Permissions.Expand(o.Grants, Definition.KnownPermissions));
+                }
+                else if (player == GovernanceActors.Ai && !o.Territorial && o.Filling != OfficeFilling.ExOfficio && IsVacant(o.Id) && RunByAi(o.Id))
+                {
+                    // The game runs an office nobody holds or runs (co-op vacancies, the AI's own team): it acts with the office's powers (issue #328).
                     result.UnionWith(Permissions.Expand(o.Grants, Definition.KnownPermissions));
                 }
             }
@@ -249,15 +307,18 @@ namespace OpenSkylines.Core.Politics
             return result;
         }
 
-        /// <summary>True when <paramref name="actor"/> may do what <paramref name="permission"/> covers. A null or empty permission is always allowed.</summary>
-        public bool Allows(int actor, string permission)
+        /// <summary>True when <paramref name="actor"/> may do what <paramref name="permission"/> covers somewhere (the toolbar's question). A null or empty permission is always allowed.</summary>
+        public bool Allows(int actor, string permission) => AllowsAt(actor, permission, GovernedPlace.Anywhere);
+
+        /// <summary>True when <paramref name="actor"/> may do what <paramref name="permission"/> covers at <paramref name="place"/> (see <see cref="PermissionsAt"/>).</summary>
+        public bool AllowsAt(int actor, string permission, int place)
         {
             if (string.IsNullOrEmpty(permission) || actor == GovernanceActors.Rules)
             {
                 return true;
             }
 
-            return PermissionsOf(actor).Contains(permission);
+            return PermissionsAt(actor, place).Contains(permission);
         }
 
         /// <summary>True when <paramref name="actor"/> holds, or runs, <paramref name="officeId"/>.</summary>
@@ -271,12 +332,28 @@ namespace OpenSkylines.Core.Politics
         /// elected single-holder office. When the holder changes, everyone
         /// the office appointed, directly or not, leaves too.
         /// </summary>
-        public void SetElected(string officeId, int player)
+        public void SetElected(string officeId, int player, byte territory = 0)
         {
             OfficeDefinition o = Require(officeId);
             if (o.Filling != OfficeFilling.Election)
             {
                 throw new InvalidOperationException($"'{officeId}' is not elected");
+            }
+
+            if (o.Territorial)
+            {
+                // One holder per territory (a parish's president): only that territory's seat changes hands.
+                List<OfficeHolder> seats = List(officeId);
+                if (seats.Count(h => h.Territory == territory) == 1 && seats.Any(h => h.Territory == territory && h.Player == player))
+                {
+                    return;
+                }
+
+                seats.RemoveAll(h => h.Territory == territory || h.Player == player);
+                seats.Add(new OfficeHolder { Player = player, SinceMs = NowMs, Territory = territory });
+                Sort(seats);
+                Record(GovernanceEventKind.Elected, officeId, player, GovernanceActors.Rules);
+                return;
             }
 
             int before = HoldersOf(officeId).Select(h => h.Player).DefaultIfEmpty(int.MinValue).First();
@@ -291,16 +368,17 @@ namespace OpenSkylines.Core.Politics
         }
 
         /// <summary>Gives a seat in an elected office with several holders (a councillor).</summary>
-        public bool Seat(string officeId, int player)
+        public bool Seat(string officeId, int player, byte territory = 0)
         {
             OfficeDefinition o = Require(officeId);
             List<OfficeHolder> list = List(officeId);
-            if (o.Filling != OfficeFilling.Election || list.Any(h => h.Player == player) || list.Count >= o.MaxHolders)
+            territory = o.Territorial ? territory : (byte)0;
+            if (o.Filling != OfficeFilling.Election || list.Any(h => h.Player == player) || list.Count(h => h.Territory == territory) >= o.MaxHolders)
             {
                 return false;
             }
 
-            list.Add(new OfficeHolder { Player = player, SinceMs = NowMs });
+            list.Add(new OfficeHolder { Player = player, SinceMs = NowMs, Territory = territory });
             Sort(list);
             Record(GovernanceEventKind.Seated, officeId, player, GovernanceActors.Rules);
             return true;
@@ -367,8 +445,10 @@ namespace OpenSkylines.Core.Politics
         /// <paramref name="officeId"/>, outside the rules (the host's dev
         /// console, to try a role's tools). The office's previous holder, if it
         /// has one holder, makes way; an emptied head office goes to the AI.
+        /// A territorial office is taken in district <paramref name="territory"/>
+        /// (0: none, acting nowhere on the map), whose seats alone count.
         /// </summary>
-        public void TakeOffice(int player, string officeId)
+        public void TakeOffice(int player, string officeId, byte territory = 0)
         {
             OfficeDefinition target = Require(officeId);
             if (target.Filling == OfficeFilling.ExOfficio)
@@ -385,12 +465,14 @@ namespace OpenSkylines.Core.Politics
             }
 
             List<OfficeHolder> list = List(officeId);
-            if (list.Count >= target.MaxHolders)
+            territory = target.Territorial ? territory : (byte)0;
+            int there = list.FindIndex(h => h.Territory == territory);
+            if (there >= 0 && list.Count(h => h.Territory == territory) >= target.MaxHolders)
             {
-                list.RemoveAt(0);
+                list.RemoveAt(there);
             }
 
-            list.Add(new OfficeHolder { Player = player, SinceMs = NowMs, Delegated = target.Delegable.ToList() });
+            list.Add(new OfficeHolder { Player = player, SinceMs = NowMs, Delegated = target.Delegable.ToList(), Territory = territory });
             Sort(list);
             Record(target.Filling == OfficeFilling.Election ? GovernanceEventKind.Elected : GovernanceEventKind.Appointed, officeId, player, GovernanceActors.Rules);
 
@@ -408,8 +490,10 @@ namespace OpenSkylines.Core.Politics
         /// them <paramref name="delegated"/> grants from the office's
         /// delegable list. With <paramref name="approved"/> false an office
         /// that needs a vote answers <see cref="GovernanceOutcome.NeedsVote"/>.
+        /// A territorial office is filled for district <paramref name="territory"/>
+        /// (required; ignored for other offices), and its seats count per district.
         /// </summary>
-        public GovernanceResult Appoint(int actor, string officeId, int target, IEnumerable<string> delegated = null, bool approved = false)
+        public GovernanceResult Appoint(int actor, string officeId, int target, IEnumerable<string> delegated = null, bool approved = false, byte territory = 0)
         {
             OfficeDefinition o = Definition.Office(officeId);
             if (o == null)
@@ -433,14 +517,25 @@ namespace OpenSkylines.Core.Politics
             }
 
             List<OfficeHolder> list = List(officeId);
-            if (list.Any(h => h.Player == target))
+            // A person holds one seat; the AI (party colleagues) may hold one in each district of a territorial office.
+            bool aiElsewhere = target == GovernanceActors.Ai && o.Territorial;
+            if (list.Any(h => h.Player == target && (!aiElsewhere || h.Territory == territory)))
             {
                 return GovernanceResult.Refused(Translations.Mark("They already hold this office"));
             }
 
-            if (list.Count >= o.MaxHolders)
+            if (!o.Territorial)
             {
-                return GovernanceResult.Refused(Translations.Mark("This office is full"));
+                territory = 0;
+            }
+            else if (territory == 0)
+            {
+                return GovernanceResult.Refused(Translations.Mark("Choose the district this office serves"));
+            }
+
+            if (list.Count(h => h.Territory == territory) >= o.MaxHolders)
+            {
+                return GovernanceResult.Refused(o.Territorial ? Translations.Mark("This office is full in that district") : Translations.Mark("This office is full"));
             }
 
             string refusal = CheckDelegation(actor, o, delegated, out List<string> grants);
@@ -454,7 +549,7 @@ namespace OpenSkylines.Core.Politics
                 return GovernanceResult.Vote(GovernanceDecisions.Appointment);
             }
 
-            list.Add(new OfficeHolder { Player = target, Delegated = grants, SinceMs = NowMs });
+            list.Add(new OfficeHolder { Player = target, Delegated = grants, SinceMs = NowMs, Territory = territory });
             Sort(list);
             Record(GovernanceEventKind.Appointed, officeId, target, actor);
             return GovernanceResult.Done;
@@ -464,12 +559,15 @@ namespace OpenSkylines.Core.Politics
         /// <paramref name="actor"/> removes <paramref name="target"/> from an
         /// office. Allowed to the offices in its <c>dismissed_by</c>, and to
         /// anyone above an appointed office in the chain of command. The
-        /// dismissed player stays in the game.
+        /// dismissed player stays in the game. For a territorial office,
+        /// <paramref name="territory"/> other than 0 removes only the seat in
+        /// that district (the AI may hold one in several).
         /// </summary>
-        public GovernanceResult Dismiss(int actor, string officeId, int target, bool approved = false)
+        public GovernanceResult Dismiss(int actor, string officeId, int target, bool approved = false, byte territory = 0)
         {
             OfficeDefinition o = Definition.Office(officeId);
-            if (o == null || !m_Holders.TryGetValue(officeId, out List<OfficeHolder> list) || list.All(h => h.Player != target))
+            if (o == null || !m_Holders.TryGetValue(officeId, out List<OfficeHolder> list) ||
+                list.All(h => h.Player != target || (o.Territorial && territory != 0 && h.Territory != territory)))
             {
                 return GovernanceResult.Refused(Translations.Mark("They do not hold this office"));
             }
@@ -484,8 +582,9 @@ namespace OpenSkylines.Core.Politics
                 return GovernanceResult.Vote(GovernanceDecisions.Dismissal);
             }
 
-            list.RemoveAll(h => h.Player == target);
+            list.RemoveAll(h => h.Player == target && (territory == 0 || !o.Territorial || h.Territory == territory));
             Record(GovernanceEventKind.Dismissed, officeId, target, actor);
+            OnDismissed(officeId, target);
             return GovernanceResult.Done;
         }
 
@@ -534,7 +633,9 @@ namespace OpenSkylines.Core.Politics
                 return GovernanceResult.Refused(refusal);
             }
 
+            IReadOnlyList<string> before = holder.Delegated;
             holder.Delegated = checkedGrants;
+            OnDelegationChanged(officeId, target, before, checkedGrants);
             Record(GovernanceEventKind.Delegated, officeId, target, actor);
             return GovernanceResult.Done;
         }
@@ -545,8 +646,20 @@ namespace OpenSkylines.Core.Politics
         public bool CanAppoint(int actor, string officeId)
         {
             OfficeDefinition o = Definition.Office(officeId);
-            return o != null && o.Filling == OfficeFilling.Appointment && HoldersOf(officeId).Count < o.MaxHolders &&
+            return o != null && o.Filling == OfficeFilling.Appointment && (o.Territorial || HoldersOf(officeId).Count < o.MaxHolders) &&
                    ActsAs(actor, o.AppointedBy) && Allows(actor, Permissions.TeamAppoint);
+        }
+
+        /// <summary>As <see cref="CanAppoint"/>, for a seat serving district <paramref name="territory"/> of a territorial office (other offices: the district is ignored).</summary>
+        public bool CanAppointIn(int actor, string officeId, byte territory)
+        {
+            OfficeDefinition o = Definition.Office(officeId);
+            if (o == null || !CanAppoint(actor, officeId))
+            {
+                return false;
+            }
+
+            return !o.Territorial || (territory != 0 && HoldersIn(officeId, territory).Count < o.MaxHolders);
         }
 
         /// <summary>True when <paramref name="actor"/> may remove holders of <paramref name="officeId"/> (an ex officio office: never, its source's holders are removed there).</summary>
@@ -705,6 +818,7 @@ namespace OpenSkylines.Core.Politics
                 {
                     o.Write(h.Player);
                     o.Write(h.SinceMs);
+                    o.Write(h.Territory);
                     o.Write(h.Delegated.Count);
                     foreach (string g in h.Delegated)
                     {
@@ -722,6 +836,8 @@ namespace OpenSkylines.Core.Politics
                 o.Write(e.By);
                 o.Write(e.AtMs);
             }
+
+            WriteTeam(o);
         }
 
         /// <summary>
@@ -753,6 +869,7 @@ namespace OpenSkylines.Core.Politics
                 for (int h = 0; h < count; h++)
                 {
                     var holder = new OfficeHolder { Player = i.ReadInt32(), SinceMs = i.ReadInt64() };
+                    holder.Territory = version >= 2 ? i.ReadByte() : (byte)0;   // version 1: no territories yet
                     int grants = i.ReadInt32();
                     var g = new List<string>();
                     for (int n = 0; n < grants; n++)
@@ -781,6 +898,11 @@ namespace OpenSkylines.Core.Politics
                     By = i.ReadInt32(),
                     AtMs = i.ReadInt64(),
                 });
+            }
+
+            if (version >= 3)
+            {
+                s.ReadTeam(i);   // versions 1 and 2: the team starts loyal, nobody fired yet
             }
 
             return s;

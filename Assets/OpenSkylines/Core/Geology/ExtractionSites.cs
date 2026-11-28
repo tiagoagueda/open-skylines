@@ -62,7 +62,9 @@ namespace OpenSkylines.Core.Geology
     /// <see cref="ExtractionReach.Depth"/> below the original ground at its
     /// centre (the deposits are placed from the original ground). It opens
     /// only where surveys show at least <see cref="MinimumKnownTonnes"/> within
-    /// reach (issue #133), and takes what the deposits truly hold, eating them
+    /// reach (issue #133), and, given the map's <see cref="ExtractionPermits"/>,
+    /// only inside an environmental permit for its resource (issue #136). It
+    /// takes what the deposits truly hold, eating them
     /// through <see cref="ResourceDeposits"/>' saved extraction layers, shared
     /// over the cells by what each has, in a fixed order. Resources that are
     /// not underground (fish, forest) never run out here, and no site reaches them.
@@ -78,6 +80,9 @@ namespace OpenSkylines.Core.Geology
         // The ground open pits lower (issue #135); null, or returning null, leaves the ground alone.
         readonly Func<IPitGround> m_Ground;
 
+        // The environmental permits a site needs to open (issue #136); null, or returning null, asks for none.
+        readonly Func<ExtractionPermits> m_Permits;
+
         // The cells and what each holds above the floor, from the last RemainingTonnes, for the Extract that follows it.
         ResourceDeposits m_CacheDeposits;
         string m_CacheResource, m_CacheGood;
@@ -87,13 +92,16 @@ namespace OpenSkylines.Core.Geology
 
         /// <param name="deposits">The map's deposits now; null with no map or geology.</param>
         /// <param name="ground">The map's ground, which quarries and clay pits dig (<see cref="OpenPits"/>); null to leave it alone.</param>
-        public ExtractionSites(Func<ResourceDeposits> deposits, Func<IPitGround> ground = null)
+        /// <param name="permits">The map's environmental permits (<see cref="ExtractionPermits"/>): a site opens only inside one for its resource; null to ask for none.</param>
+        public ExtractionSites(Func<ResourceDeposits> deposits, Func<IPitGround> ground = null, Func<ExtractionPermits> permits = null)
         {
             m_Deposits = deposits ?? throw new ArgumentNullException(nameof(deposits));
             m_Ground = ground;
+            m_Permits = permits;
         }
 
-        public ExtractionSites(ResourceDeposits deposits, IPitGround ground = null) : this(() => deposits, ground == null ? null : () => ground)
+        public ExtractionSites(ResourceDeposits deposits, IPitGround ground = null, ExtractionPermits permits = null)
+            : this(() => deposits, ground == null ? null : () => ground, permits == null ? null : () => permits)
         {
         }
 
@@ -110,6 +118,8 @@ namespace OpenSkylines.Core.Geology
             ResourceDeposits d = m_Deposits();
             ResourceKind[] kinds = ResourceDeposits.ForIndustryResource(resource);
             if (d == null || kinds.Length == 0) return false;
+            ExtractionPermits permits = m_Permits?.Invoke();
+            if (permits != null && !permits.Covers(resource, at)) return false;
             float floor = FloorY(d, resource, at);
             List<(int i, int j)> cells = d.CellsAround(at.X, at.Z, ExtractionReach.Radius(resource, floorAreaM2));
             double known = 0;

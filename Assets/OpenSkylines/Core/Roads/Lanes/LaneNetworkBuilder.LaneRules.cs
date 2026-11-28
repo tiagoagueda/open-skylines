@@ -228,6 +228,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                     EndTrim = seg.EndTrim,
                     Section = seg.Section,
                     Tunnel = seg.Tunnel,
+                    Lorries = seg.Lorries, // issue #167
+                    FilterAtStart = seg.FilterAtStart,
+                    FilterAtEnd = seg.FilterAtEnd,
                 });
             }
 

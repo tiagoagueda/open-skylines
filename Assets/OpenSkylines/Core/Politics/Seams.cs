@@ -60,6 +60,13 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>Taxes whose rate the municipality sets.</summary>
         IReadOnlyList<TaxView> MunicipalTaxes { get; }
+
+        /// <summary>
+        /// Projects that need consent (issue #315): names or "prefix*"
+        /// patterns as <see cref="ContestedProjects"/> describes, such as
+        /// "service:garbage.landfill" or "utility:power.coal".
+        /// </summary>
+        IReadOnlyList<string> ContestedProjects { get; }
     }
 
     // ---------------- People and households ----------------
@@ -138,7 +145,24 @@ namespace OpenSkylines.Core.Politics
     /// <summary>The services politics runs on. Replace one to plug a real system in.</summary>
     public sealed class PoliticsServices
     {
+        /// <summary>The electorate: the stand-in until a game starts, then the people model's households (<c>PeopleVoters</c>, issue #314).</summary>
         public IVoterDirectory Voters = new StubVoters();
         public ICityReadings City = new StubCity();
+
+        /// <summary>How the policies in force where households live move their satisfaction (issue #318); null for none.</summary>
+        public IPolicyOpinion Policies;
+    }
+
+    // ---------------- Policies ----------------
+
+    /// <summary>What the policies in force mean to a household (issue #318, <c>Policies.PolicyOpinion</c>).</summary>
+    public interface IPolicyOpinion
+    {
+        /// <summary>
+        /// The shift in the household's satisfaction with a topic from the policies in force
+        /// where it lives, basis points (positive: happier). Added to what its life is like
+        /// (<see cref="Electorate.Target"/>), so it is felt slowly, as the rest is.
+        /// </summary>
+        int TopicShiftBp(in VoterHousehold household, Topic topic);
     }
 }

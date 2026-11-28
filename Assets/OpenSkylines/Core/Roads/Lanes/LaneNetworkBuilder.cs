@@ -43,6 +43,9 @@ namespace OpenSkylines.Core.Roads.Lanes
             public CrossSection Section;
             public float LeftHalf, RightHalf;
 
+            /// <summary>The vehicles a modal filter stops where this road meets the junction (issue #168); none for no filter.</summary>
+            public VehicleMask Filter;
+
             /// <summary>Lanes of the segment in left-to-right order looking away from the junction.</summary>
             public readonly List<int> LanesAway = new List<int>();
         }
@@ -85,6 +88,11 @@ namespace OpenSkylines.Core.Roads.Lanes
                     bool backward = spec.Direction == LaneDirection.Backward;
                     Bezier3 curve = backward ? centre.Reversed().Offset(-offset) : centre.Offset(offset);
                     int fromOffside = FromOffside(seg.Section.Lanes, i, input.Side, out int lanesThatWay);
+                    // Bicycles off motorways; lorries out of the overtaking lane where the rules say (issue #166),
+                    // and off the road or in for access only under a heavy-traffic ban (issue #167).
+                    VehicleMask allowed = Core.Traffic.LorryRules.AllowedOn(Core.Traffic.BikeRules.AllowedOn(spec.Type, seg.Section.Class),
+                        spec.Type, seg.Section.Class, fromOffside, lanesThatWay);
+                    allowed = Core.Traffic.LorryBans.AllowedOn(allowed, seg.Lorries);
                     lanes.Add(new NetLane
                     {
                         Segment = s,
@@ -93,9 +101,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Type = spec.Type,
                         Direction = spec.Direction,
                         Surface = spec.Surface,
-                        // Bicycles off motorways; lorries out of the overtaking lane where the rules say (issue #166).
-                        Allowed = Core.Traffic.LorryRules.AllowedOn(Core.Traffic.BikeRules.AllowedOn(spec.Type, seg.Section.Class),
-                            spec.Type, seg.Section.Class, fromOffside, lanesThatWay),
+                        Allowed = allowed,
+                        AccessOnly = Core.Traffic.LorryBans.AccessOnlyOn(allowed, seg.Lorries),
                         Turns = spec.Turns,
                         Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
                         Overhead = seg.Section.Overhead,
@@ -307,6 +314,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                 Section = atStart ? seg.Section : seg.Section.Reversed(),
                 LeftHalf = seg.Section.HalfWidth,
                 RightHalf = seg.Section.HalfWidth,
+                Filter = ModalFilters.Normalize(atStart ? seg.FilterAtStart : seg.FilterAtEnd),
             };
             arm.Angle = math.atan2(arm.Direction.y, arm.Direction.x);
             int count = seg.Section.Lanes.Count;
@@ -529,6 +537,9 @@ namespace OpenSkylines.Core.Roads.Lanes
 
             // Then the player's lane connections (issue #160, LaneNetworkBuilder.LaneRules.cs).
             chosen = ApplyLaneRules(all, chosen, laneRules, lanes, armList, out laneProblem);
+
+            // Last, modal filters (issue #168, LaneNetworkBuilder.Filters.cs): they win over markings and the player's connections.
+            chosen = ApplyFilters(chosen, lanes, armList, node, outline);
             foreach (var t in chosen)
             {
                 output.Add(t.turn);

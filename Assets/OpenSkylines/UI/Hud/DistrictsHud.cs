@@ -42,6 +42,7 @@ namespace OpenSkylines.UI
         static uint s_BuiltCells = uint.MaxValue;
         static byte s_BuiltSelected = byte.MaxValue;
         static bool s_BuiltMay;
+        static uint s_BuiltParking = uint.MaxValue;
         static float s_StatsAt = float.MinValue;
         static CreateDistrictCommand s_PendingCreate;
 
@@ -124,8 +125,10 @@ namespace OpenSkylines.UI
             }
 
             bool may = May;
-            if (s_BuiltFor != map || s_BuiltNames != districts.Revision || s_BuiltSelected != s_Tool.Selected || s_BuiltMay != may)
+            uint parking = Zones?.Revision ?? 0;
+            if (s_BuiltFor != map || s_BuiltNames != districts.Revision || s_BuiltSelected != s_Tool.Selected || s_BuiltMay != may || s_BuiltParking != parking)
             {
+                s_BuiltParking = parking;
                 s_BuiltFor = map;
                 s_BuiltNames = districts.Revision;
                 s_BuiltSelected = s_Tool.Selected;
@@ -242,6 +245,8 @@ namespace OpenSkylines.UI
             window.SetEnabled(may);
             s_Body.Add(window);
 
+            AddParkingRules(selected);
+
             var tools = Ui.Box("os-row", "os-district-row");
             Button paint = Ui.IconButton(IconKind.Paint, "Paint the district on the map", () => s_Tool.Toggle(DistrictTool.Mode.Paint), "os-district-mode");
             paint.userData = DistrictTool.Mode.Paint;
@@ -264,6 +269,72 @@ namespace OpenSkylines.UI
             {
                 s_Body.Add(Ui.Text("Changing districts needs the planning office's permission.", "os-note"));
             }
+        }
+
+        /// <summary>Parking rules on the kerbs (issue #183), by the transport system's zones; null without one.</summary>
+        static Core.Transport.ParkingZoneSet Zones =>
+            Simulation.Transport.TransportSystem.Of(World.DefaultGameObjectInjectionWorld)?.Parking?.Zones;
+
+        /// <summary>Charges a district's kerbs may be given in turn, cents an hour: the city's, free, then €1 to €3.</summary>
+        static readonly long[] s_Charges = { Core.Transport.ParkingZoneRules.CityFee, 0, 100, 200, 300 };
+
+        /// <summary>Time limits in turn, minutes: none, 1, 2 and 4 hours.</summary>
+        static readonly int[] s_Limits = { 0, 60, 120, 240 };
+
+        /// <summary>A permit's yearly price when a scheme is first turned on, cents (Lisbon's EMEL asks about €12 to €30 for a first car).</summary>
+        const long DefaultPermitCents = 3_000;
+
+        static int Next(long[] values, long now) { int i = System.Array.IndexOf(values, now); return (i + 1) % values.Length; }
+
+        /// <summary>
+        /// The district's on-street parking rules (issue #183): what its kerbs charge, how long a car may stay and
+        /// whether residents have permits; each button steps to the next choice. Needs <c>roads.traffic</c>.
+        /// </summary>
+        static void AddParkingRules(byte selected)
+        {
+            Core.Transport.ParkingZoneSet zones = Zones;
+            if (zones == null)
+            {
+                return;
+            }
+
+            Core.Transport.ParkingZoneRules r = zones.Of(selected);
+            string fee = r.FeePerHourCents == Core.Transport.ParkingZoneRules.CityFee ? Translations.T("the city's charge")
+                : r.FeePerHourCents == 0 ? Translations.T("free")
+                : Translations.T("{0} an hour", DisplayUnits.Money(r.FeePerHourCents / 100.0));
+            string limit = r.MaxStayMinutes > 0 ? Translations.T("{0} min at most", r.MaxStayMinutes) : Translations.T("no time limit");
+            string permits = r.Permits switch
+            {
+                Core.Transport.ParkingPermits.ResidentsExempt => Translations.T("residents park free with a permit ({0} a year)", DisplayUnits.Money(r.PermitCentsPerYear / 100.0)),
+                Core.Transport.ParkingPermits.ResidentsOnly => Translations.T("residents only, with a permit ({0} a year)", DisplayUnits.Money(r.PermitCentsPerYear / 100.0)),
+                _ => Translations.T("no residents' permits"),
+            };
+
+            var row = Ui.Box("os-row", "os-district-row");
+            row.Add(Ui.Raw(Translations.T("Kerb parking: {0} · {1} · {2}", fee, limit, permits), "os-note", "os-grow"));
+            long permitPrice = r.PermitCentsPerYear > 0 ? r.PermitCentsPerYear : DefaultPermitCents;
+            row.Add(Ui.IconButton(IconKind.Money, "Change what the kerbs charge (the city's, free, €1, €2, €3 an hour)", () =>
+                Enqueue(selected, new Core.Transport.ParkingZoneRules(s_Charges[Next(s_Charges, r.FeePerHourCents)], r.MaxStayMinutes, r.Permits, r.PermitCentsPerYear))));
+            row.Add(Ui.IconButton(IconKind.Clock, "Change the time limit on the kerbs (none, 1, 2 or 4 hours)", () =>
+            {
+                int i = System.Array.IndexOf(s_Limits, r.MaxStayMinutes);
+                Enqueue(selected, new Core.Transport.ParkingZoneRules(r.FeePerHourCents, s_Limits[(i + 1) % s_Limits.Length], r.Permits, r.PermitCentsPerYear));
+            }));
+            row.Add(Ui.IconButton(IconKind.Person, "Change the residents' permits (none, residents park free, residents only)", () =>
+            {
+                var next = (Core.Transport.ParkingPermits)(((int)r.Permits + 1) % 3);
+                Enqueue(selected, new Core.Transport.ParkingZoneRules(r.FeePerHourCents, r.MaxStayMinutes, next, permitPrice));
+            }));
+            row.SetEnabled(GovernanceSession.LocalMay(Permissions.RoadsTraffic));
+            s_Body.Add(row);
+        }
+
+        static void Enqueue(byte district, Core.Transport.ParkingZoneRules rules)
+        {
+            string check = rules.Check();
+            if (check != null) { Say(Translations.T(check)); return; }
+            Say(null);
+            CommandQueue.Enqueue(new SetDistrictParkingCommand(district, rules));
         }
 
         static void Create()

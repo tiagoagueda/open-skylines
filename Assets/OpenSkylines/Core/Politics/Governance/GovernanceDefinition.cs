@@ -140,6 +140,15 @@ namespace OpenSkylines.Core.Politics
         public IReadOnlyList<string> Delegable { get; internal set; } = Array.Empty<string>();
 
         public bool Delegated => Delegable.Count > 0;
+
+        /// <summary>
+        /// Each holder serves one territory of the municipality (a parish, a
+        /// commune déléguée, a district: one of the map's districts) and acts
+        /// on the map only there (issue #327). Default: true for an office of
+        /// a <see cref="LevelKind.SubMunicipal"/> level. <see cref="MaxHolders"/>
+        /// then counts per territory.
+        /// </summary>
+        public bool Territorial { get; internal set; }
     }
 
     /// <summary>

@@ -120,6 +120,7 @@ namespace OpenSkylines.Simulation.Zoning
         {
             using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadWrite<BuildingOwner>());
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            long municipal = 0;
             foreach (Entity e in entities)
             {
                 long cents = 0;
@@ -129,8 +130,12 @@ namespace OpenSkylines.Simulation.Zoning
                 owner.RentCents = cents;
                 // Social rents went to the budget already; the state's leave the city.
                 if (BuildingOwnership.KeepsAccount(owner.Kind)) owner.BalanceCents += cents;
+                // Tenants of a building the municipality expropriated pay it their rents (issue #324).
+                else if (Expropriation.IsMunicipalProperty(owner.Kind, owner.OwnerId)) municipal += cents;
                 em.SetComponentData(e, owner);
             }
+
+            if (municipal != 0) EconomySession.Current?.Budget?.Receive(OwnershipRules.MunicipalRentLine, municipal);
         }
 
         /// <summary>How ready the building's owner is to renovate it, thousandths of the usual chance (<see cref="BuildingOwnership.RenovationPermille"/>).</summary>
@@ -468,7 +473,7 @@ namespace OpenSkylines.Simulation.Zoning
             var sites = new FirmSites(em);
             OwnershipRules rules = OwnershipRules.Current;
             MunicipalBudget budget = EconomySession.Current?.Budget;
-            long municipalRents = 0;
+            long municipalRents = 0, municipalUpkeep = 0;
             foreach (Entity e in entities)
             {
                 Building b = em.GetComponentData<Building>(e);
@@ -485,11 +490,18 @@ namespace OpenSkylines.Simulation.Zoning
                 owner.PremisesRentCents = premises;
                 owner.CostsCents = costs;
                 if (BuildingOwnership.KeepsAccount(owner.Kind)) owner.BalanceCents += premises - costs;
-                else if (owner.Kind == OwnerKind.Municipality) municipalRents += premises;
+                else if (owner.Kind == OwnerKind.Municipality)
+                {
+                    municipalRents += premises;
+                    // The social homes' upkeep is the budget's own line; expropriated buildings' is paid here (issue #324).
+                    if (Expropriation.IsMunicipalProperty(owner.Kind, owner.OwnerId)) municipalUpkeep += costs;
+                }
+
                 em.SetComponentData(e, owner);
             }
 
             budget?.Receive(OwnershipRules.MunicipalRentLine, municipalRents);
+            budget?.Pay(Expropriation.UpkeepLine, municipalUpkeep);
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

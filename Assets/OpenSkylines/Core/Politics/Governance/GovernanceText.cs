@@ -39,6 +39,8 @@ namespace OpenSkylines.Core.Politics
             { Permissions.PoliticsCoalition, Translations.Mark("Make and end coalitions") },
             { Permissions.PoliticsCampaign, Translations.Mark("Campaign") },
             { Permissions.PoliticsMotion, Translations.Mark("Table a motion of no confidence") },
+            { Permissions.PoliticsTerritory, Translations.Mark("Propose annexations and mergers") },
+            { Permissions.PoliticsLobby, Translations.Mark("Lobby the state") },
             { Permissions.TeamAppoint, Translations.Mark("Appoint the team") },
             { Permissions.TeamDismiss, Translations.Mark("Dismiss team members") },
             { Permissions.TeamDelegate, Translations.Mark("Delegate responsibilities") },
@@ -59,6 +61,9 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>Why something was refused: the permission the player lacks.</summary>
         public static string Missing(string permission) => Translations.T("Your office does not allow this: {0}", Name(permission));
+
+        /// <summary>Why something was refused: a territorial office acting outside the district it serves (issue #327).</summary>
+        public static string OutsideTerritory(string permission) => Translations.T("Only in the district your office serves: {0}", Name(permission));
 
         /// <summary>A player as the news names them.</summary>
         public static string Who(int player, int localPlayer) =>
@@ -81,6 +86,55 @@ namespace OpenSkylines.Core.Politics
                 case GovernanceEventKind.TermEnded: return Translations.T("{0} left office as {1} with the outgoing team", who, office);
                 default: return null;
             }
+        }
+
+        /// <summary>
+        /// The news a team statement makes (issue #328): a story against the
+        /// governing party (<paramref name="mayorPartyId"/>), and one for the
+        /// party the speaker joined or runs for, if any. Party colleagues the
+        /// game plays are named by their office, people as "Player N".
+        /// </summary>
+        public static List<NewsItem> StatementNews(TeamStatement st, GovernanceDefinition d, IReadOnlyList<Party> parties, int mayorPartyId, long day)
+        {
+            bool ai = st.Player == GovernanceActors.Ai;
+            string office = st.Office == null ? null : d.Office(st.Office)?.Name ?? st.Office;
+            string who = ai ? office ?? Translations.T("A party colleague") : Translations.T("Player {0}", st.Player + 1);
+            string party = st.PartyId >= 0 && parties != null && st.PartyId < parties.Count ? parties[st.PartyId].Name : null;
+            string headline;
+            switch (st.Kind)
+            {
+                case TeamStatementKind.SpokeOut:
+                    headline = Translations.Mark("{0} criticises the mayor in public");
+                    break;
+                case TeamStatementKind.ResignedInProtest:
+                    headline = Translations.Mark("{0} resigns in protest against the mayor");
+                    break;
+                case TeamStatementKind.ChangedParty:
+                    headline = ai ? Translations.Mark("The former {0} joins {1}") : Translations.Mark("{0} leaves the governing party for {1}");
+                    break;
+                case TeamStatementKind.RunsAgainstMayor:
+                    headline = ai ? Translations.Mark("The former {0} will run against the mayor") : Translations.Mark("{0} will run against the mayor");
+                    break;
+                default:
+                    headline = party != null
+                        ? ai ? Translations.Mark("The former {0} campaigns against the mayor for {1}") : Translations.Mark("{0} campaigns against the mayor for {1}")
+                        : ai ? Translations.Mark("The former {0} campaigns against the mayor") : Translations.Mark("{0} campaigns against the mayor");
+                    break;
+            }
+
+            object[] args = party != null ? new object[] { who, party } : new object[] { who };
+            int importance = st.Kind == TeamStatementKind.Campaigns ? 0 : 1;
+            var news = new List<NewsItem>
+            {
+                new NewsItem { Day = day, Kind = NewsKind.Team, Headline = headline, Args = args, PartyId = mayorPartyId, Sentiment = st.MayorSentiment, Importance = importance, DecayDays = 45 },
+            };
+            if (party != null && st.PartySentiment != 0 && st.PartyId != mayorPartyId)
+            {
+                // The same story, heard as good news for the party they joined (no headline of its own in the feed).
+                news.Add(new NewsItem { Day = day, Kind = NewsKind.Team, Headline = headline, Args = args, PartyId = st.PartyId, Sentiment = st.PartySentiment, Importance = -1, DecayDays = 45 });
+            }
+
+            return news;
         }
     }
 }

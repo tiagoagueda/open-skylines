@@ -162,7 +162,9 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>
         /// What becomes of an owner when the building's situation changes: a
         /// building taken into social housing becomes public; one given back
-        /// goes to a landlord; works whose firm left are sold to a landlord.
+        /// goes to a landlord (but a building the municipality expropriated,
+        /// <see cref="Expropriation.MunicipalPropertyId"/>, stays its own);
+        /// works whose firm left are sold to a landlord.
         /// Returns the same kind (and id) when nothing changes.
         /// </summary>
         public static OwnerKind Follow(OwnershipRules rules, OwnerKind kind, int ownerId, in OwnershipFacts facts, int firmInIt,
@@ -173,7 +175,8 @@ namespace OpenSkylines.Core.Zoning
             if (social)
             {
                 OwnerKind publicOwner = facts.StateSocial ? OwnerKind.State : OwnerKind.Municipality;
-                if (kind != publicOwner) newOwnerId = 0;
+                // Municipal property taken into the stock joins it (issue #324): given back, it is sold like the rest.
+                if (kind != publicOwner || ownerId != 0) newOwnerId = 0;
                 return publicOwner;
             }
 
@@ -181,6 +184,9 @@ namespace OpenSkylines.Core.Zoning
             {
                 return Choose(rules, facts, seed, persistentId, out newOwnerId);
             }
+
+            // Expropriated (issue #324): the municipality's own property, not its social stock, stays its own.
+            if (Expropriation.IsMunicipalProperty(kind, ownerId)) return kind;
 
             if (kind == OwnerKind.Municipality || kind == OwnerKind.State)
             {

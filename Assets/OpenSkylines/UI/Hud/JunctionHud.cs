@@ -18,7 +18,7 @@ namespace OpenSkylines.UI
     /// The junction panel: what the junction tool (J) picked. For a junction, who
     /// goes first (the game's choice, no signs, a priority road, an all-way stop,
     /// traffic lights, or rebuilt as a roundabout), the signal timings, and each road's sign and pedestrian
-    /// crossing, and turn bans (issue #161). For a point along a road, a toll barrier, an electronic toll, a
+    /// crossing and modal filter (issue #168) and lorry ban (issue #167), and turn bans (issue #161). For a point along a road, a toll barrier, an electronic toll, a
     /// zebra crossing or a light-controlled crossing. Pictograms, names in the
     /// tooltips; every change is a command.
     /// </summary>
@@ -79,6 +79,7 @@ namespace OpenSkylines.UI
             m_Dirty = true;
             m_RoundaboutRefusal = null;
             m_BanRefusal = null;
+            m_FilterRefusal = null;
             m_Stage = 0;
         }
 
@@ -121,6 +122,8 @@ namespace OpenSkylines.UI
 
             CollectRoundabout();
             CollectTurnBan();
+            CollectFilter();
+            CollectLorryBan();
             RoadTool.JunctionPick pick = RoadTool.Picked;
             m_Root.SetShown(pick.Has);
             if (!pick.Has || Em == null)
@@ -162,7 +165,7 @@ namespace OpenSkylines.UI
             header.Add(Ui.Box("os-grow"));
             Entity node = NodeOf(em, pick);
             m_Needs = node != Entity.Null
-                ? (JunctionArms.AnyStateRoad(em, node) ? Core.Politics.Permissions.StateRoads : Core.Politics.Permissions.RoadsTraffic)
+                ? JunctionArms.NodePermission(em, node)
                 : JunctionArms.PermissionAt(em, pick.Point, RoadSpec.SnapRadius);
             m_May = Core.Politics.GovernanceSession.LocalMay(m_Needs);
             if (node != Entity.Null)
@@ -260,7 +263,24 @@ namespace OpenSkylines.UI
                 float3 towards = at + math.normalizesafe(direction) * 20f;
                 ArmSettings arm = JunctionEditor.GetArm(em, node, s.Segment);
                 ApproachRule shown = EffectiveRule(em, node, s.Segment, arm);
-                m_Body.Add(ArmRow(at, towards, direction, yaw, arm, shown, priority));
+                VisualElement armRow = ArmRow(at, towards, direction, yaw, arm, shown, priority);
+                armRow.Add(Ui.Box("os-junction-gap"));
+                armRow.Add(FilterButton(at, towards, ModalFilterEditor.KindAt(em, node, s.Segment))); // issue #168
+                if (SetRoadLorryBanCommand.CarriesLorries(SegmentCrossSection.Read(em, s.Segment)))
+                {
+                    armRow.Add(LorryBanButton(em, s.Segment)); // issue #167
+                }
+                m_Body.Add(armRow);
+            }
+
+            if (m_FilterRefusal != null)
+            {
+                m_Body.Add(Ui.Raw(Translations.T(m_FilterRefusal), "os-note"));
+            }
+
+            if (m_LorryBanRefusal != null)
+            {
+                m_Body.Add(Ui.Raw(Translations.T(m_LorryBanRefusal), "os-note"));
             }
 
             if (arms >= 3)
@@ -409,6 +429,118 @@ namespace OpenSkylines.UI
             public int TollCents { set => Value.TollCents = value; }
             public int TollServiceMs { set => Value.TollServiceMs = value; }
             public Core.Traffic.SignalMode Mode { set => Value.Mode = value; }
+        }
+
+        // ---------------------------------------------------------------- modal filters (issue #168)
+
+        /// <summary>The filter sent last, until the simulation has applied or refused it.</summary>
+        SetModalFilterCommand m_PendingFilter;
+
+        /// <summary>Why the last filter was refused, in English; null when none was.</summary>
+        string m_FilterRefusal;
+
+        void CollectFilter()
+        {
+            if (m_PendingFilter == null)
+            {
+                return;
+            }
+
+            if (m_PendingFilter.Applied)
+            {
+                m_PendingFilter = null;
+            }
+            else if (m_PendingFilter.Refusal != null)
+            {
+                m_FilterRefusal = m_PendingFilter.Refusal;
+                m_PendingFilter = null;
+                m_Dirty = true;
+            }
+        }
+
+        /// <summary>
+        /// A road's modal filter where it meets the junction: clicked in turn, bollards (people
+        /// and bicycles pass), a bus gate (buses too), closed to every vehicle, no filter again.
+        /// </summary>
+        VisualElement FilterButton(float3 at, float3 towards, ModalFilterKind kind)
+        {
+            ModalFilterKind next = ModalFilters.Next(kind);
+            (string icon, string name) = kind switch
+            {
+                ModalFilterKind.Bollards => ("fence", Translations.Mark("Bollards: only people and bicycles pass. Click for a bus gate.")),
+                ModalFilterKind.BusGate => ("bus", Translations.Mark("Bus gate: only buses, people and bicycles pass. Click to close the road to every vehicle.")),
+                ModalFilterKind.Closed => ("construction", Translations.Mark("Closed to every vehicle: only people pass. Click to take the filter away.")),
+                ModalFilterKind.Custom => ("ban", Translations.Mark("A filter stops some vehicles here. Click to take it away.")),
+                _ => ("fence", Translations.Mark("No filter: through traffic passes. Click to put bollards here.")),
+            };
+
+            return ControlButton(icon, name, kind != ModalFilterKind.None, true, () =>
+            {
+                m_PendingFilter = new SetModalFilterCommand(at, towards, next);
+                m_FilterRefusal = null;
+                CommandQueue.Enqueue(m_PendingFilter);
+            });
+        }
+
+        // ---------------------------------------------------------------- lorry bans (issue #167)
+
+        /// <summary>The road lorry ban sent last, until the simulation has applied or refused it.</summary>
+        SetRoadLorryBanCommand m_PendingLorryBan;
+
+        /// <summary>Why the last road lorry ban was refused, in English; null when none was.</summary>
+        string m_LorryBanRefusal;
+
+        void CollectLorryBan()
+        {
+            if (m_PendingLorryBan == null)
+            {
+                return;
+            }
+
+            if (m_PendingLorryBan.Applied)
+            {
+                m_PendingLorryBan = null;
+                m_Dirty = true; // a ban does not change the roads' version
+            }
+            else if (m_PendingLorryBan.Refusal != null)
+            {
+                m_LorryBanRefusal = m_PendingLorryBan.Refusal;
+                m_PendingLorryBan = null;
+                m_Dirty = true;
+            }
+        }
+
+        /// <summary>
+        /// A road's own heavy-traffic ban: clicked in turn, no through lorries, no lorries at all,
+        /// none again. A district's ban is a policy; the button shows it when it is stricter.
+        /// </summary>
+        VisualElement LorryBanButton(EntityManager em, Entity segment)
+        {
+            Core.Traffic.LorryBan own = Core.Terrain.MapSession.HasMap
+                ? Core.Terrain.MapSession.Current.LorryBans.OfRoad(LaneNetworkSystem.SegmentKey(em, segment))
+                : Core.Traffic.LorryBan.None;
+            Core.Traffic.LorryBan effective = LaneNetworkSystem.LorryBanOf(em, segment);
+            Core.Traffic.LorryBan next = own switch
+            {
+                Core.Traffic.LorryBan.None => Core.Traffic.LorryBan.ExceptAccess,
+                Core.Traffic.LorryBan.ExceptAccess => Core.Traffic.LorryBan.All,
+                _ => Core.Traffic.LorryBan.None,
+            };
+            string name = own switch
+            {
+                Core.Traffic.LorryBan.ExceptAccess => Translations.Mark("No through lorries on this road: only to load and unload here. Click to ban lorries altogether."),
+                Core.Traffic.LorryBan.All => Translations.Mark("No lorries on this road: vans serve it. Click to lift the ban."),
+                _ when effective != Core.Traffic.LorryBan.None => Translations.Mark("The district's heavy-traffic policy keeps lorries off this road. Click to ban through lorries on it too."),
+                _ => Translations.Mark("Lorries may drive here. Click to ban through lorries (access only)."),
+            };
+
+            float3 middle = em.GetComponentData<RoadSegment>(segment).Curve.Position(0.5f);
+            return ControlButton("truck", name, effective != Core.Traffic.LorryBan.None, true, () =>
+            {
+                m_PendingLorryBan = new SetRoadLorryBanCommand(middle, next);
+                m_LorryBanRefusal = null;
+                CommandQueue.Enqueue(m_PendingLorryBan);
+            });
         }
 
         // ---------------------------------------------------------------- turn bans (issue #161)

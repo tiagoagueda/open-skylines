@@ -323,6 +323,40 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheStatesTaxesNeedTheStatesPermission()
+        {
+            // Issue #329: state.taxes for a rate the state sets, finance.taxes for the municipality's.
+            var rules = new FixedFiscalRules();
+            rules.TaxList.Add(new TaxRate { Id = "vat", Name = "VAT", Base = TaxBase.Sales, RateBp = 2300, MinRateBp = 0, MaxRateBp = 10_000, SetByState = true });
+            rules.TaxList.Add(new TaxRate { Id = "income", Name = "Local income tax", Base = TaxBase.Income, RateBp = 300, MaxRateBp = 800, MunicipalShareBp = 10_000 });
+            Assert.That(MunicipalBudget.IsStateTax(rules, "vat"), Is.True);
+            Assert.That(MunicipalBudget.IsStateTax(rules, "income"), Is.False);
+            Assert.That(MunicipalBudget.IsStateTax(rules, "nothing"), Is.False);
+            Assert.That(MunicipalBudget.IsStateTax(null, "vat"), Is.False, "no economy: no state taxes");
+            Assert.That(MunicipalBudget.TaxPermission(rules, "vat"), Is.EqualTo(OpenSkylines.Core.Politics.Permissions.StateTaxes));
+            Assert.That(MunicipalBudget.TaxPermission(rules, "income"), Is.EqualTo(OpenSkylines.Core.Politics.Permissions.FinanceTaxes));
+
+            bool god = MunicipalBudget.GodMode;
+            try
+            {
+                MunicipalBudget.GodMode = false;
+                Assert.That(MunicipalBudget.PlayerSets(rules, "vat"), Is.False, "the state sets VAT");
+                Assert.That(MunicipalBudget.PlayerSets(rules, "income"), Is.True);
+                MunicipalBudget.GodMode = true;
+                Assert.That(MunicipalBudget.PlayerSets(rules, "vat"), Is.True, "god mode: the player is the state");
+            }
+            finally
+            {
+                MunicipalBudget.GodMode = god;
+            }
+
+            // The rate the state chose reaches the budget the way a municipal one does.
+            var b = new MunicipalBudget(rules, Start);
+            b.SyncTaxRate("vat", 2100);
+            Assert.That(b.TaxRateBp("vat"), Is.EqualTo(2100));
+        }
+
+        [Test]
         public void ASavedEconomyPlaysOnTheSame()
         {
             static byte[] Save(EconomyWorld world)

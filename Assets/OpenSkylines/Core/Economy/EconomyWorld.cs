@@ -20,6 +20,8 @@ namespace OpenSkylines.Core.Economy
         public IExternalConnections Connections;
         /// <summary>Null: extraction sites never run out (issue #134; the simulation sets the map's deposits).</summary>
         public INaturalResources Resources;
+        /// <summary>Null: property taxes are the town's rate everywhere (issue #319: districts' property tax policies set it).</summary>
+        public ITaxZones TaxZones;
     }
 
     /// <summary>Something the player should hear about, turned into a notification by the simulation layer.</summary>
@@ -1376,7 +1378,7 @@ namespace OpenSkylines.Core.Economy
                     foreach (TaxRate t in propertyTaxes)
                     {
                         if (t.Scope == PropertyScope.Homes || t.Scope == PropertyScope.Rural && !rural || t.Scope == PropertyScope.Urban && rural) continue;
-                        ChargeBusinessTax(f, t, site.AssessedValueCents / 12, relieved);
+                        ChargeBusinessTax(f, InPlace(t, site.Position), site.AssessedValueCents / 12, relieved);
                     }
                 }
 
@@ -1449,6 +1451,13 @@ namespace OpenSkylines.Core.Economy
             Services.Households.Credit(e.HouseholdId, e.MonthlyWageCents - tax, MoneyReason.Wage);
         }
 
+        /// <summary>A property tax as charged at a place: its rate there under the districts' policies (<see cref="EconomyServices.TaxZones"/>).</summary>
+        TaxRate InPlace(TaxRate tax, MapPoint where)
+        {
+            if (Services.TaxZones != null) tax.RateBp = Services.TaxZones.PropertyRateBp(tax, where);
+            return tax;
+        }
+
         void ChargeBusinessTax(Firm f, TaxRate tax, long baseCents, bool relieved)
         {
             long due = Budget.Rules.TaxDue(tax.Id, baseCents, tax.RateBp);
@@ -1479,7 +1488,7 @@ namespace OpenSkylines.Core.Economy
                 {
                     foreach (TaxRate t in homes)
                     {
-                        long due = Budget.Rules.TaxDue(t.Id, h.HomeAssessedValueCents / 12, t.RateBp);
+                        long due = Budget.Rules.TaxDue(t.Id, h.HomeAssessedValueCents / 12, InPlace(t, h.Home).RateBp);
                         if (due <= 0) continue;
                         if (Services.Households.TryDebit(h.Id, due, MoneyReason.Tax)) ReceiveShare(t, due);
                         else Budget.NoteUncollected(EconomyMath.ApplyBp(due, t.MunicipalShareBp));

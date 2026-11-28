@@ -750,6 +750,12 @@ namespace OpenSkylines.Presentation.Utilities
                         what += "\n" + DescribeWindFarms();
                     }
 
+                    if (UtilityCatalog.Facility(TypeId) is FacilityType contested && !GameSession.IsScenarioEditor && !AsState &&
+                        !GameSetup.Current.Has(Cheats.GodModeGovernment) && Core.Politics.ContestedProjects.Listed(Core.Politics.ContestedProjects.OfUtility(contested.Id)))
+                    {
+                        what += "\n" + Translations.T("A contested project: it goes to politics for consent before it is built.");   // issue #315
+                    }
+
                     break;
                 case Mode.RoadModule:
                     what = ModuleKind switch

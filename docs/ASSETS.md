@@ -581,9 +581,9 @@ Every change bumps `AssetAvailability.Version`, so cached lists (zoned
 growth, the props menu) refilter. `AssetAvailability.WhyNot` gives the moved
 date when an override's dates withhold an asset.
 
-**For later work.** Policies do not exist yet as a system: when one bans
-or keeps assets, enacting it issues `SetAssetDateOverridesCommand(Policy,
-id, lines)` and repealing it `RemoveAssetDateOverridesCommand`. The console
+**Policies** (issue #318): a city-wide policy with `asset_dates` lines
+issues `SetAssetDateOverridesCommand(Policy, id, lines)` when enacted and
+`RemoveAssetDateOverridesCommand` when repealed (docs/POLITICS.md "Policies"). The console
 and the UI do not list overrides yet.
 
 **For other systems** (car parks, depots, stations): `AssetModels.Draw(fullId

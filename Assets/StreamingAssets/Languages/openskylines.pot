@@ -425,6 +425,61 @@ msgstr ""
 msgid "Choose"
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "There is no such partner to make an agreement with."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs Assets/OpenSkylines/Commands/NationalAssetCommands.cs Assets/OpenSkylines/Core/Politics/Agreements.cs Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+msgid "the region"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs Assets/OpenSkylines/Core/Politics/Agreements.cs Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "neighbouring municipality {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+msgid "No agreement"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+msgid "The partner made a counter-proposal."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+#, csharp-format
+msgid "{0} makes a counter-proposal"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+#, csharp-format
+msgid "Round {0} of {1}: {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+#, csharp-format
+msgid "No agreement with {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+#, csharp-format
+msgid "{0} accepts"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+#, csharp-format
+msgid "The agreement goes to the city's vote: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+#, csharp-format
+msgid "Agreement signed with {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AgreementCommands.cs
+msgid "There is no agreement with that number."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/ApplyCommandsSystem.cs
 msgid "Not your office's to do"
 msgstr ""
@@ -433,7 +488,7 @@ msgstr ""
 msgid "The economy has not started yet."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/BankruptcyCommands.cs Assets/OpenSkylines/Commands/EconomyCommands.cs Assets/OpenSkylines/Commands/GovernanceCommands.cs Assets/OpenSkylines/Commands/RulesCommands.cs
+#: Assets/OpenSkylines/Commands/BankruptcyCommands.cs Assets/OpenSkylines/Commands/EconomyCommands.cs Assets/OpenSkylines/Commands/GovernanceCommands.cs Assets/OpenSkylines/Commands/PolicyCommands.cs Assets/OpenSkylines/Commands/RulesCommands.cs
 msgid "Not done"
 msgstr ""
 
@@ -445,7 +500,7 @@ msgstr ""
 msgid "Play goes on in sandbox: everything is unlocked."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs
+#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/ExtractionPermitCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs
 msgid "That is off the map."
 msgstr ""
 
@@ -453,7 +508,7 @@ msgstr ""
 msgid "The ground here is clean."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/FunicularCommands.cs Assets/OpenSkylines/Commands/GalleryCommands.cs Assets/OpenSkylines/Commands/HubCommands.cs Assets/OpenSkylines/Commands/MallCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/RopewayCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Commands/StreetLiftCommands.cs Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/ExpropriationCommands.cs Assets/OpenSkylines/Commands/FunicularCommands.cs Assets/OpenSkylines/Commands/GalleryCommands.cs Assets/OpenSkylines/Commands/HubCommands.cs Assets/OpenSkylines/Commands/MallCommands.cs Assets/OpenSkylines/Commands/NationalAssetCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/RopewayCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Commands/StreetLiftCommands.cs Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "The city cannot afford it."
 msgstr ""
 
@@ -541,6 +596,50 @@ msgstr ""
 msgid "Use 1 to 200,000 households."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs
+msgid "The building is no longer there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Core/Zoning/HeritageListing.cs Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs
+msgid "There is no building there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs
+msgid "The building is not finished yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs
+msgid "The building is being demolished."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs
+msgid "Already proposed: the building is expropriated once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs
+msgid "Proposed: the building is expropriated once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs
+msgid "Already proposed: the protected building comes down once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExpropriationCommands.cs
+msgid "Proposed: the protected building comes down once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExtractionPermitCommands.cs
+msgid "Only quarries, clay pits, mines, oil and gas fields and geothermal wells need an environmental permit."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExtractionPermitCommands.cs
+msgid "Proposed: the environmental permit is granted once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ExtractionPermitCommands.cs
+msgid "No environmental permit there."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/FareCommands.cs
 msgid "Proposed: the new fares apply once they are approved."
 msgstr ""
@@ -557,6 +656,18 @@ msgstr ""
 #: Assets/OpenSkylines/Commands/GovernanceCommands.cs
 #, csharp-format
 msgid "Fill the office of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/GovernanceCommands.cs
+msgid "There is no such party"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/HeritageCommands.cs
+msgid "Proposed: the building is listed once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/HeritageCommands.cs
+msgid "Proposed: the listing is lifted once it is approved."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/HubCommands.cs
@@ -579,7 +690,7 @@ msgstr ""
 msgid "No irrigation scheme there."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
+#: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Commands/LaneConnectorCommands.cs Assets/OpenSkylines/Commands/ModalFilterCommands.cs
 msgid "There is no junction there."
 msgstr ""
 
@@ -663,6 +774,137 @@ msgstr ""
 msgid "A road would be reached from nowhere: make it one-way instead."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs
+msgid "Only the state's roads and railways are asked of the state."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs
+#, csharp-format
+msgid "{0}, {1} m"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "road"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs
+msgid "The state does not co-fund that."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "The state has already answered."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs
+msgid "The road type asked for is gone."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs
+msgid "The works could not be built there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LobbyCommands.cs
+#, csharp-format
+msgid "The state could not build {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LorryBanCommands.cs
+msgid "There is no map."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LorryBanCommands.cs
+msgid "There is no road there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/LorryBanCommands.cs
+msgid "No lorries drive on this road."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ModalFilterCommands.cs
+msgid "A filter needs a road with traffic both ways, so vehicles can turn back at it."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ModalFilterCommands.cs
+msgid "That road does not meet this junction."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "The national asset was not sold"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "National asset sold"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+#, csharp-format
+msgid "{0} went from {1} to {2} for {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Local streets"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Collector roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Arterial roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Rural roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Motorways"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Footways"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Trunk roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Light rail lines"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Metro lines"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Commuter rail lines"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "Main railway lines"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "High-speed lines"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "The high-voltage grid"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+msgid "the municipality"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the state"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
+msgid "a private company"
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/OpenPitCommands.cs
 msgid "A quarry still works this pit: it can be restored once it closes."
 msgstr ""
@@ -679,6 +921,56 @@ msgstr ""
 #: Assets/OpenSkylines/Commands/ParallelCommands.cs
 #, csharp-format
 msgid "Strand {0}: the road cannot be built there ({1})."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ParkingZoneCommands.cs
+msgid "Not applied yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ParkingZoneCommands.cs Assets/OpenSkylines/Commands/PolicyCommands.cs
+msgid "There is no such district."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ParkingZoneCommands.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "No parking yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+msgid "That value is outside what the policy allows."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+msgid "That policy is already in force there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+msgid "That policy is not in force there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+msgid "There is no such policy."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+msgid "This policy can only be put in force in a district."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+msgid "This policy can only be put in force across the whole town."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+msgid "across the town"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+#, csharp-format
+msgid "Policy repealed: {0} ({1})"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PolicyCommands.cs
+#, csharp-format
+msgid "Policy in force: {0} ({1})"
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/PoliticsCommands.cs
@@ -709,6 +1001,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/PoliticsCommands.cs
 msgid "Only the mayor decides this"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "Only the state decides this"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/PoliticsCommands.cs
+msgid "The state's opinion is not asked on this now"
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/PoliticsCommands.cs
@@ -765,7 +1065,19 @@ msgid "Playing on under the scenario's rules."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/RulesCommands.cs
+msgid "The state sets this rate."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RulesCommands.cs
 msgid "Under the state's recovery programme municipal taxes stay at their maximum."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs
+msgid "Proposed: a contested project, it is built once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs
+msgid "Proposed: public works above the mayor's limit, built once approved."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs
@@ -774,10 +1086,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs
 msgid "The building is already social housing."
-msgstr ""
-
-#: Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs
-msgid "There is no building there."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/SocialHousingCommands.cs
@@ -822,6 +1130,65 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/StructureCommands.cs
 msgid "That cross-section cannot be built."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+#, csharp-format
+msgid "None of that land belongs to {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+msgid "Only land bordering the municipality can be annexed."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+#, csharp-format
+msgid "The municipality annexed {0} ha of {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+#, csharp-format
+msgid "About {0} residents live there now."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+msgid "Not annexed"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+msgid "Only a neighbour bordering the municipality can merge with it."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+#, csharp-format
+msgid "The municipality merged with {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+#, csharp-format
+msgid "Its land is the municipality's now; about {0} residents lived there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+msgid "No merger"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+msgid "The game has not started yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs Assets/OpenSkylines/UI/Console/AgreementsConsole.cs Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/OpenPitConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "No map is open."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+#, csharp-format
+msgid "There is no neighbour {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TerritoryCommands.cs
+#, csharp-format
+msgid "the neighbouring municipality {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/TransitImportCommands.cs Assets/OpenSkylines/UI/CityImport.cs
@@ -1996,21 +2363,21 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
 #, csharp-format
-msgid "{0}: conditions met"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
-msgid "The grant is now ours to keep."
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
-#, csharp-format
 msgid "{0} approved"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
 #, csharp-format
 msgid "{1} received. Spend {2} on {3} by {4}, or it is paid back."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
+msgid "{0}: conditions met"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "The grant is now ours to keep."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
@@ -2094,6 +2461,43 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Geology/Excavation.cs
 msgid "shallow"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "a quarry"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "a clay pit"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "a metal mine"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "a coal mine"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "a salt mine"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "an oil and gas field"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "geothermal wells"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+msgid "extraction"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/ExtractionPermits.cs
+#, csharp-format
+msgid "An environmental permit for {0} over {1} ha"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Geology/GeologyUnit.cs
@@ -2723,6 +3127,126 @@ msgstr ""
 msgid "Neighbours' satisfaction"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "waste disposal"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "shared public transport"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "emergency cover"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "cost sharing"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "regional co-funding"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+#, csharp-format
+msgid "the city takes {0} t of the partner's waste a month at {1} a tonne, for {2} months"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+#, csharp-format
+msgid "the partner takes {0} t of the city's waste a month at {1} a tonne, for {2} months"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+#, csharp-format
+msgid "the city's public transport serves the partner, which pays {0} % of its running costs, for {1} months"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+#, csharp-format
+msgid "the city's fire engines and ambulances cover the partner for {0} a month, for {1} months"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+#, csharp-format
+msgid "the partner's fire engines and ambulances cover the city for {0} a month, for {1} months"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+#, csharp-format
+msgid "the partner pays {0} % of the city's {1} construction, up to {2}, for {3} months"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "transport"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "utility"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "public service"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+#, csharp-format
+msgid "Agreement with {0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "The region only co-funds what the city builds."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "Only the region co-funds what the city builds."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "Only the city can provide that."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "An agreement runs for 6 to 120 months."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "An agreement needs an amount above nothing."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "An agreement needs a price or share above nothing."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "A share is at most 100 %."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "Shares are of road, transport, utility or public service construction."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "There is already such an agreement with that partner."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "The partner broke off these talks; it will not take them up again yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "The partner broke off the talks after too many proposals it could not accept."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "The partner no longer agrees to these terms."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/ContestedProjects.cs
+#, csharp-format
+msgid "Build a contested project: {0}"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
 msgid "There is no such office"
 msgstr ""
@@ -2741,6 +3265,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
 msgid "They already hold this office"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "Choose the district this office serves"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
+msgid "This office is full in that district"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
@@ -2809,6 +3341,30 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceTeam.cs Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
 msgid "Run by the game"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceTeamPolitics.cs
+msgid "Only a member of the team can speak out against its head"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceTeamPolitics.cs
+msgid "You spoke out recently; wait a while"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceTeamPolitics.cs
+msgid "The head of government cannot leave their party"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceTeamPolitics.cs
+msgid "You are already in that party"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceTeamPolitics.cs
+msgid "The head of government cannot run against themselves"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceTeamPolitics.cs
+msgid "You are already running"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
@@ -2936,6 +3492,14 @@ msgid "Table a motion of no confidence"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Propose annexations and mergers"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+msgid "Lobby the state"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 msgid "Appoint the team"
 msgstr ""
 
@@ -2989,6 +3553,11 @@ msgid "Your office does not allow this: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "Only in the district your office serves: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 msgid "You"
 msgstr ""
 
@@ -3029,6 +3598,280 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 #, csharp-format
 msgid "{0} left office as {1} with the outgoing team"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} criticises the mayor in public"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} resigns in protest against the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "The former {0} joins {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} leaves the governing party for {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "The former {0} will run against the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} will run against the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "The former {0} campaigns against the mayor for {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} campaigns against the mayor for {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "The former {0} campaigns against the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} campaigns against the mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State co-funding for roads"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State co-funding for public transport"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State co-funding for car parks, depots and stops"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State co-funding for water and sewers"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State co-funding for utilities"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State co-funding for social housing"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State co-funding"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "There is nothing to ask for."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Only the mayor's office lobbies the state."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "The city's share runs from 0 to 90 %."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "The state co-funds projects the city pays at least 15 % of."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "The state already has a request for this."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "The state already has five requests from us; wait for its answers."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "State works"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+#, csharp-format
+msgid "The mayor asks the state for {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "The minister will not see us again so soon."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+msgid "The party cannot pay for the trip."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+#, csharp-format
+msgid "The state turns down {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+#, csharp-format
+msgid "The state shelves {0}: no money for it"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Lobbying.cs
+#, csharp-format
+msgid "The state grants {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/NationalAssets.cs
+msgid "The game has no ports or airports to sell yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/NationalAssets.cs
+msgid "There is no such national asset."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/NationalAssets.cs
+msgid "Only the state buys and sells national assets (god mode)."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/NationalAssets.cs
+msgid "It already belongs to them."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/NationalAssets.cs
+msgid "The state must be the buyer or the seller."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Lower speed limit"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Local streets and collectors keep to a lower limit; main roads keep theirs."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Parking charges"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Drivers pay by the hour to park on the district's streets."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Parking time limit"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Cars may stay only so long on the district's streets, so bays turn over for shoppers and visitors."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Residents' parking permits"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Residents with a permit park on their own streets; others pay and keep to the limit, or may not park at all."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Residents park free"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Residents only"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Property tax by district"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Property taxes on the district's homes and premises are raised or cut against the town's rate."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Heavy-traffic ban"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Lorries keep off the district's roads: only to load and unload there, or not at all (vans serve it)."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "No through lorries"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "No lorries"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Low-traffic neighbourhood"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Filters on the district's inner streets stop through traffic; every home is still reached by car from one side."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Bollards"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyDefaults.cs
+msgid "Bus gates"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Change {0} to {1} across the town"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Bring in {0} ({1}) across the town"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Bring in {0} across the town"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Change {0} to {1} in {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Bring in {0} ({1}) in {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Bring in {0} in {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Repeal {0} across the town"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Policies/PolicyRequests.cs
+#, csharp-format
+msgid "Repeal {0} in {1}"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsTypes.cs
@@ -3072,22 +3915,22 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
 #, csharp-format
-msgid "Referendum called on {0}"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
-#, csharp-format
-msgid "Consultation closed: {0}"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
-#, csharp-format
 msgid "The state supports {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
 #, csharp-format
 msgid "The state objects to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Referendum called on {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Consultation closed: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
@@ -3223,6 +4066,11 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
 #, csharp-format
 msgid "Scandal: {0} is badly delayed"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
+#, csharp-format
+msgid "Scandal: {0} drags on for days"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/PoliticsWorld.cs
@@ -3415,6 +4263,16 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Proposal.cs
 #, csharp-format
+msgid "Annex {1} ha of {0}, with about {2} residents"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
+msgid "Merge with {0} and its {1} residents"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
 msgid "Raise {0} to {1} a month"
 msgstr ""
 
@@ -3446,6 +4304,23 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Politics/Proposal.cs
 #, csharp-format
 msgid "Put back {1} ha of the land-use plan as it was"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PublicWorks.cs
+#, csharp-format
+msgid "Public works: {0}, for {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/PublicWorks.cs
+msgid "Public building"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/RealCityReports.cs
+msgid "the blackout"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/RealCityReports.cs
+msgid "the water outage"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Rail/RailPresets.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -4765,6 +5640,22 @@ msgstr ""
 msgid "Variable-gauge high-speed train, 8 cars"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transport/ParkingZones.cs
+msgid "That parking charge is out of range."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/ParkingZones.cs
+msgid "A parking time limit must be at most a day."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/ParkingZones.cs
+msgid "That price of a residents' permit is out of range."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/ParkingZones.cs
+msgid "There is no such permit scheme."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
 msgid "Surface car park, 24 spaces"
 msgstr ""
@@ -5545,16 +6436,73 @@ msgstr ""
 msgid "the households living in it"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
-msgid "the municipality"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
-msgid "the state"
-msgstr ""
-
 #: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs
 msgid "not decided yet"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/Expropriation.cs
+msgid "The building is already the municipality's."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/Expropriation.cs
+msgid "The building is the state's: the municipality cannot expropriate it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/Expropriation.cs
+#, csharp-format
+msgid "Expropriate and pull down a building with {0} homes and {1} jobs, for {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/Expropriation.cs
+#, csharp-format
+msgid "Expropriate a building with {0} homes and {1} jobs, for {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/Expropriation.cs
+#, csharp-format
+msgid "Pull down a protected building of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/Expropriation.cs
+msgid "Pull down a protected historic building"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+msgid "The building is already coming down."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+msgid "The building is already listed."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+msgid "The building is not listed."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+msgid "A listed building: it comes down only once politics approves."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+msgid "A building in a protected heritage area: it comes down only once politics approves."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+#, csharp-format
+msgid "List a building of {0} as heritage"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+msgid "List a historic building as heritage"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+#, csharp-format
+msgid "Lift the listing of a building of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/HeritageListing.cs
+msgid "Lift the listing of a historic building"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Zoning/Zoning.cs
@@ -6039,6 +6987,18 @@ msgid "Tight curve ({0} radius): traffic slows to {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A state railway: the state pays."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "A state railway: only the state builds it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+msgid "Click to ask the state for it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
 msgid "{0} jet fan pairs"
 msgstr ""
@@ -6184,6 +7144,10 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
 #, csharp-format
 msgid "Costs {0} to build and {1} a month to run, serves within {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "A contested project: it goes to politics for consent before it is built."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
@@ -6575,17 +7539,48 @@ msgstr ""
 msgid "Achievement unlocked: {0}"
 msgstr ""
 
+#: Assets/OpenSkylines/Scripting/AiMayorSystem.cs
+#, csharp-format
+msgid "The mayor builds: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Scripting/AiMayorSystem.cs
+msgid "The mayor takes homes into social housing"
+msgstr ""
+
 #: Assets/OpenSkylines/Scripting/Plugin.cs
 #, csharp-format
 msgid "Plugin {0} failed"
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs
-msgid "The building is not finished yet."
+#: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
+#, csharp-format
+msgid "Agreement {0} ends"
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs
-msgid "The building is being demolished."
+#: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
+#, csharp-format
+msgid "The partner is now part of the municipality: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
+#, csharp-format
+msgid "Agreement with {0} has run its term"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
+#, csharp-format
+msgid "It ended as agreed: {0}. Relations with the partner are better for it."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
+#, csharp-format
+msgid "{0} proposes an agreement"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
+#, csharp-format
+msgid "It offers {0}. The offer stands for {1} months; see 'agreements'."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs
@@ -7426,10 +8421,6 @@ msgstr ""
 msgid "Water is back everywhere"
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/OpenPitConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
-msgid "No map is open."
-msgstr ""
-
 #: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
 msgid "An intake must be on a river."
 msgstr ""
@@ -7951,6 +8942,61 @@ msgstr ""
 msgid "{0}: {1}"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+msgid "Lists the agreements with neighbouring municipalities and the region, and the talks under way; lists the partners with their relations and what each would open with; proposes an agreement (waste disposal, shared public transport, emergency cover, cost sharing with a neighbour, co-funding from the region), which the partner accepts, counters or refuses; accepts a counter-proposal or an offer; or ends an agreement early."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "Agreement {0} ends from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+msgid "No agreements with the neighbours or the region. See 'agreements partners'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "{0}: {1}, {2}: {3}; {4} months left, last month {5}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "Talks {0} with {1} on {2}: broken off, {3} months before they may resume"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "Talks {0}: {1} offers {2}; 'agreements accept {0}' to take it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "Talks {0}: {1} counters with {2} (round {3} of {4}); 'agreements accept {0}' to take it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "{0} ({1}), {2} residents, relations {3}: opens at {4} a tonne for up to {5} t of its waste a month, {6} a month for emergency cover, {7} % of transit running costs"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+#, csharp-format
+msgid "The region (0), relations {0}: co-funds from {1} % of a kind of construction, up to {2} in all"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+msgid "Proposed from the next tick; the partner's answer goes to the timeline (see 'agreements')."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+msgid "There are no such talks with an offer on the table."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
+msgid "Accepted from the next tick; the agreement may still need the city's vote."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/AudioConsole.cs
 msgid "Controls the music player, or another app's music; without an argument, says what is playing."
 msgstr ""
@@ -8238,7 +9284,7 @@ msgstr ""
 msgid "Shows the calendar date and the simulation tick."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs Assets/OpenSkylines/UI/Console/PeopleConsole.cs Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs Assets/OpenSkylines/UI/Console/HeritageConsole.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs Assets/OpenSkylines/UI/Console/PeopleConsole.cs Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "No game is running."
 msgstr ""
 
@@ -8424,6 +9470,51 @@ msgstr ""
 msgid "off"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs
+msgid "Proposes expropriating the private building where the camera looks (or at x z) for its compensation; with demolish, pulling it down afterwards. Politics decides as the ruleset says."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs
+msgid "Use: expropriate [demolish] [x z]."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs
+#, csharp-format
+msgid "Expropriating the building to pull it down, for {0}: politics decides (see the proposals)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs
+#, csharp-format
+msgid "Expropriating the building, for {0}: politics decides (see the proposals)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs
+msgid "Lists the environmental permits extraction sites need to open, asks for one for a resource over a disc around a map point (300 m by default; politics decides), or revokes one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs
+#, csharp-format
+msgid "Revoking permit {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs
+#, csharp-format
+msgid "Asking for an environmental permit for {0} within {1} m."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs
+msgid "No environmental permits: no quarry, mine or field can open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs
+#, csharp-format
+msgid "Permit {0}: {1} within {2} m of ({3}, {4})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs
+msgid "(already working before permits)"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs
 msgid "Lists the funiculars, builds one from where the camera looks (a heading in degrees and a length in metres across the map, or two points), or takes up the one there."
 msgstr ""
@@ -8534,7 +9625,7 @@ msgid "Deposit: {0}, {1} to {2} m down, grade {3} ‰."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
-msgid "Shows your offices and what they allow, the government hierarchy, or an office; appoints, dismisses and delegates; 'role' moves you into an office to try its tools."
+msgid "Shows your offices and what they allow, the government hierarchy, or an office; appoints, dismisses and delegates; 'role' moves you into an office to try its tools; 'speak', 'party' and 'run' speak out against the head, change party and run against the head; 'team' shows loyalty and former members."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs
@@ -8546,8 +9637,13 @@ msgstr ""
 msgid "Unknown office {0}. Try 'gov tree'."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
 msgid "Done at the next tick; the timeline says if it was refused."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs
+#, csharp-format
+msgid "district {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
@@ -8580,6 +9676,36 @@ msgid "vacant"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "{0}: a party colleague, loyalty {1}%"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "runs against the head"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "changed party"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "undecided"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+#, csharp-format
+msgid "Former {0}: {1} ({2})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs
+msgid "You run against the head at the next election."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "No party colleagues in the team and nobody has left it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
 msgid "Playable"
 msgstr ""
 
@@ -8594,8 +9720,74 @@ msgid "Can be given: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
+msgid "Each holder serves one district and acts on the map only there"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/GovernanceConsole.cs
 #, csharp-format
 msgid "Held by: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+msgid "Shows whether the building where the camera looks (or at a map point) is protected heritage, and how many are listed; list or delist proposes listing it or lifting its listing (free in the scenario editor)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+msgid "Use: heritage [x z], heritage list [x z] or heritage delist [x z]."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "Listing the building at {0}, {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "Lifting the listing of the building at {0}, {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "Proposing to list the building at {0}, {1}: the urban plan changes through politics."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "Proposing to lift the listing of the building at {0}, {1}: decided like a heritage demolition."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "{0} listed building."
+msgid_plural "{0} listed buildings."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "{0} No building at {1}, {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "{0} The building at {1}, {2} is not protected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+msgid "listed, and in a protected heritage area"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+msgid "listed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+msgid "in a protected heritage area"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
+#, csharp-format
+msgid "{0} The building at {1}, {2} is protected heritage ({3})."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/HousingConsole.cs
@@ -8691,6 +9883,41 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
 msgid "No underground malls yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+msgid "God mode: lists who holds the national assets (roads.trunk, roads.motorway, rail.high_speed, grid, services.health...) and what they are worth; the state sells one to the municipality, a region or a company, or buys it back, at its book value or a price in euros."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+#, csharp-format
+msgid "{0}: {1}, worth {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+msgid "The price must be a number of euros."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+msgid "National assets and who holds them:"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+msgid "Deals:"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+#, csharp-format
+msgid "{0} from {1} to {2} for {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+#, csharp-format
+msgid "The state received {0} net, the city {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs
+msgid "Only god mode buys and sells them."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/OpenPitConsole.cs
@@ -8899,6 +10126,50 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/PeopleConsole.cs
 #, csharp-format
 msgid "No household {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+msgid "Shows the policies in force; lists every policy with its values; or proposes putting one in force (or a new value) or repealing it, across the town or in a district (by number or name). It goes through politics as the rules say."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+msgid "No policy is in force."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+msgid "districts"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+msgid "the town"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+msgid "the town or districts"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+msgid "default"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+#, csharp-format
+msgid "No policy '{0}'. Try 'policy list'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+#, csharp-format
+msgid "No district '{0}'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+#, csharp-format
+msgid "Repealing {0} ({1}): it goes through politics as the rules say."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/PolicyConsole.cs
+#, csharp-format
+msgid "Proposing {0} ({1}): it goes through politics as the rules say."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs
@@ -9453,7 +10724,7 @@ msgid "No street lifts yet."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
-msgid "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none); or takes a neighbour over, simulating it in full, or sums it again."
+msgid "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none); or takes a neighbour over, simulating it in full, or sums it again; or proposes annexing a neighbour's land within a radius, or merging with a neighbour."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
@@ -9479,6 +10750,10 @@ msgid "(governed, simulated in full)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+msgid "(merged into the municipality)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
 msgid "no municipality"
 msgstr ""
 
@@ -9498,17 +10773,22 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
 #, csharp-format
-msgid "There is no neighbour {0}."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
-#, csharp-format
 msgid "{0} will be governed and simulated in full."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
 #, csharp-format
 msgid "{0} will be summed again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+#, csharp-format
+msgid "Proposing to merge with {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+#, csharp-format
+msgid "Proposing to annex the land of {0} within {1} m of {2}, {3}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
@@ -9568,7 +10848,7 @@ msgid "Use: traffic trips, traffic demo, traffic detail view, traffic stats or t
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it."
+msgid "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it; parking zones lists the districts' kerb rules, parking zone sets a district's kerb charge, time limit and residents' permits (the district panel does the same)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -9580,7 +10860,7 @@ msgid "Public transport and deliveries: how today's trips were made, riders, far
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels] or parking remove."
+msgid "Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels], parking remove, parking zones or parking zone <district #> [fee <cents>|city] [limit <min>] [permits none|exempt|only] [permit <cents a year>] | off."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -9969,10 +11249,6 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "No parking yet."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "Kerb: {0} of {1} bays taken · car parks: {2} of {3} · {4} cars on their way to a bay · {5} parked so far, {6} found no bay near, {7} lost their bay · charges {8}"
 msgstr ""
@@ -9985,6 +11261,20 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 #, csharp-format
 msgid "Cruising for a space: {0} cars now · {1}% of car trips so far ({2}), {3} min and {4} each on average · {5} found a bay, {6} left at the roadside unlawfully"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "{0} districts with kerb rules · {1} car trips passed over residents' bays, {2} bays with too short a time limit · {3} cars paid {4}, {5} parked on a permit · permits {6}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "Use: parking zone <district #> [fee <cents>|city] [limit <min>] [permits none|exempt|only] [permit <cents a year>], or parking zone <district #> off."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Setting the kerb rules of district {0}: {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -10529,6 +11819,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
 #, csharp-format
+msgid "Asked to set {0} to {1}, as the state."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
 msgid "Asked to set {0} to {1}; the assembly may have to vote on it first."
 msgstr ""
 
@@ -10716,6 +12011,10 @@ msgid "Close"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Building permit fees"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Utility concessions: rent"
 msgstr ""
 
@@ -10730,6 +12029,10 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 #, csharp-format
 msgid "Grant clawed back: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Our share of state works"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
@@ -10909,16 +12212,16 @@ msgid "{0}: set by the state; {1} of it reaches the municipality"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
-#, csharp-format
-msgid "{0}: {1} to {2} allowed"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Lower"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Raise"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0}: {1} to {2} allowed"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
@@ -11509,6 +12812,59 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Changing districts needs the planning office's permission."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "the city's charge"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "free"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "{0} an hour"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "{0} min at most"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "no time limit"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "residents park free with a permit ({0} a year)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "residents only, with a permit ({0} a year)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "no residents' permits"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "Kerb parking: {0} · {1} · {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Change what the kerbs charge (the city's, free, €1, €2, €3 an hour)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Change the time limit on the kerbs (none, 1, 2 or 4 hours)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Change the residents' permits (none, residents park free, residents only)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
@@ -12308,6 +13664,42 @@ msgid "No crossing"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Bollards: only people and bicycles pass. Click for a bus gate."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Bus gate: only buses, people and bicycles pass. Click to close the road to every vehicle."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Closed to every vehicle: only people pass. Click to take the filter away."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "A filter stops some vehicles here. Click to take it away."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "No filter: through traffic passes. Click to put bollards here."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "No through lorries on this road: only to load and unload here. Click to ban lorries altogether."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "No lorries on this road: vans serve it. Click to lift the ban."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "The district's heavy-traffic policy keeps lorries off this road. Click to ban through lorries on it too."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
+msgid "Lorries may drive here. Click to ban through lorries (access only)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
 msgid "Turn bans for the road coming in from here"
 msgstr ""
 
@@ -12394,6 +13786,13 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Pick a class and paint the change you want: each stroke is a proposal, decided as the ruleset says."
 msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
+#, csharp-format
+msgid "{0} plan change waiting for a decision: striped on the map."
+msgid_plural "{0} plan changes waiting for a decision: striped on the map."
+msgstr[0] ""
+msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Hud/LandUseLegend.cs
 msgid "Light industry"
@@ -15091,6 +16490,15 @@ msgid "Gone on {0}. Nobody lives or works in it meanwhile."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Waiting for its building permit"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Permit due on {0}; finished on {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
 msgid "Being built: {0}, {1}"
 msgstr ""
@@ -15122,6 +16530,19 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
 msgid "Condition {0} of 100"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Listed in {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Listed building: not to be rebuilt, and pulled down only with approval"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "In a protected heritage area: pulled down only with approval"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
@@ -17942,6 +19363,92 @@ msgstr ""
 msgid "Start again"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "The state's money for the town this year"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Granted to our requests this year"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Left this year"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Next national election"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "The state looks at our requests on the first day of each quarter, best first, while its money lasts."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Ask the state to build"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+#, csharp-format
+msgid "Draw a {0} to ask the state for it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Ask the state to co-fund (we pay 30 % of the whole)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+#, csharp-format
+msgid "Ask for {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Our requests"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "We have asked the state for nothing yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+#, csharp-format
+msgid "{0} from the state; we pay {1} % of the whole"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+#, csharp-format
+msgid "About {0}: the state {1}, we {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+#, csharp-format
+msgid "Asked on {0}; meetings: {1}; last rating: {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+#, csharp-format
+msgid "Meet the government about it ({0} from party funds)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Withdraw it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Waiting for the state"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Granted"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs
+msgid "Turned down"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Withdrawn"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
 msgid "Assembly"
 msgstr ""
@@ -17960,6 +19467,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
 msgid "Campaign and promises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "The state: its budget and our requests"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
@@ -18100,10 +19611,6 @@ msgid "Annulled by a court"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
-msgid "Withdrawn"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
 msgid "Nothing on the agenda."
 msgstr ""
 
@@ -18176,7 +19683,19 @@ msgid "Reject"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
-msgid "Withdraw it"
+msgid "The state supports it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "The state objects to it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Approve as the state"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
+msgid "Reject as the state"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
@@ -18214,6 +19733,32 @@ msgid "Team"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+msgid "Run against the head at the next election (you leave the team)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+msgid "Run against the head at the next election"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+msgid "Change party"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+#, csharp-format
+msgid "Join {0} (you leave the team)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+#, csharp-format
+msgid "Join {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+msgid "no district"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
 msgid "Appoint someone (goes to a vote)"
 msgstr ""
 
@@ -18223,7 +19768,26 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/TeamHud.cs
 #, csharp-format
+msgid "Appoint {0} as {1} in {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+#, csharp-format
 msgid "Appoint {0} as {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+#, csharp-format
+msgid "Loyalty {0}%: unhappy, may speak out or quit"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+#, csharp-format
+msgid "Loyalty {0}%"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Politics/TeamHud.cs
+msgid "Speak out against the head in public"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/TeamHud.cs

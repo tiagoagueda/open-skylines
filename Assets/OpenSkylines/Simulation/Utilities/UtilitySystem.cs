@@ -1183,6 +1183,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Revision++;
 
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
+            ReportOutages(tripped + shed, dry + shortWater, consumers.Length);
             NotifyDrainage(now, drainage, wellsClosed, wellsDry, wellAt);
             NotifyIntakes(now, intakesPolluted, intakeAt);
 
@@ -1483,6 +1484,24 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             return s;
+        }
+
+        /// <summary>
+        /// Tells politics how many buildings are without power and water after
+        /// this solve (issue #316): an outage that drags on becomes a scandal for
+        /// the mayor (<see cref="OpenSkylines.Core.Politics.PoliticsWorld.ReportOutage"/>).
+        /// Not in the scenario editor.
+        /// </summary>
+        static void ReportOutages(int dark, int dry, int buildings)
+        {
+            OpenSkylines.Core.Politics.PoliticsWorld politics = OpenSkylines.Core.Politics.PoliticsSession.Current;
+            if (politics == null || GameSession.IsScenarioEditor)
+            {
+                return;
+            }
+
+            politics.ReportOutage(OpenSkylines.Core.Politics.OutageKind.Power, dark, buildings);
+            politics.ReportOutage(OpenSkylines.Core.Politics.OutageKind.Water, dry, buildings);
         }
 
         void Notify(long now, int tripped, int shed, int dry, float3? dark, float3? dryAt)

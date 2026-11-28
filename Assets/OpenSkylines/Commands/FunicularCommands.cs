@@ -66,6 +66,12 @@ namespace OpenSkylines.Commands
                     budget.ReportProject(cost, ProjectTags.Transport, ProjectTags.Transit);
                 }
             }
+
+            // A funicular is a transit line too, for promises (issue #316).
+            if (Placed != Entity.Null && !Editor)
+            {
+                PoliticsSession.Current?.ReportBuilt(PromiseTags.Transit);
+            }
         }
     }
 

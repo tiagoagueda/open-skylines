@@ -56,6 +56,8 @@ namespace OpenSkylines.Simulation.Economy
                 // A new game, or one just loaded: connect it and count construction from here.
                 m_World = world;
                 EconomySession.Services.Connections ??= m_RoadLinks;
+                // Districts' property tax policies (issue #319): the rate on homes and premises where they live.
+                EconomySession.Services.TaxZones ??= new Core.Politics.Policies.PolicyTaxZones(DistrictAt);
                 m_ChargedConstruction = GameSession.TerraformSpent;
                 m_RoadVersion = uint.MaxValue;
                 m_SyncedHour = long.MinValue;
@@ -93,11 +95,12 @@ namespace OpenSkylines.Simulation.Economy
             long hour = EconomyMath.HourNumber(clock.CalendarMs);
             if (hour != m_SyncedHour)
             {
-                // Tax rates live in the rule state, where SetTaxRateCommand puts the player's choice.
+                // Tax rates live in the rule state, where SetTaxRateCommand puts the player's choice
+                // (the state's taxes too, set in god mode, issue #329; their default until then).
                 m_SyncedHour = hour;
                 foreach (TaxRate t in world.Budget.Rules.Taxes)
                 {
-                    if (!t.SetByState) world.Budget.SyncTaxRate(t.Id, RulesStateAccess.TaxRateBp(EntityManager, t.Id, t.RateBp));
+                    world.Budget.SyncTaxRate(t.Id, RulesStateAccess.TaxRateBp(EntityManager, t.Id, t.RateBp));
                 }
             }
 
@@ -131,6 +134,15 @@ namespace OpenSkylines.Simulation.Economy
 
             NotificationFeed.Post(calendarMs, NotificationArea.Finance, (Importance)math.clamp(e.Importance, 0, 3),
                 Translations.T(e.Title, args), e.Body == null ? null : Translations.T(e.Body, args), where, "finance");
+        }
+
+        /// <summary>The district at a place (0 for none, or with no map), for the districts' policies.</summary>
+        static byte DistrictAt(MapPoint at)
+        {
+            if (!MapSession.HasMap) return 0;
+            TerrainMap map = MapSession.Current;
+            byte d = Core.Terrain.Layers.DistrictLayer.At(map, new float2(at.X, at.Z));
+            return map.Districts.Contains(d) ? d : (byte)0;
         }
 
         /// <summary>Every road end within <see cref="RoadEdgeConnections.EdgeMargin"/> of the map edge is a link to the outside world.</summary>

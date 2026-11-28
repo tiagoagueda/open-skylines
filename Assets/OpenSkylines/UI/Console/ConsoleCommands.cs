@@ -309,7 +309,9 @@ namespace OpenSkylines.UI
             DamSafetyConsole.Register();
             IrrigationConsole.Register();
             ReservoirWaterConsole.Register();
+            PolicyConsole.Register(); // issues #318, #319
             TerritoryConsole.Register();
+            AgreementsConsole.Register();
             ProtectedAreaConsole.Register();
             GovernanceConsole.Register();
         }

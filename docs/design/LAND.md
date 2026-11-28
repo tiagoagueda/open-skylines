@@ -74,6 +74,16 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   is open). With no politics running the change applies at once. After a
   change, zoning the new plan no longer allows is cleared there; standing
   buildings stay.
+- **Pending changes on the overlay.** While the plan overlay is up, every
+  open proposal carrying a plan change (or an undo) shows in diagonal
+  stripes of its new class's colour over the plan as it is, and the legend
+  counts them. `PendingLandUsePlan` (`Commands/ZoningCommands.cs`) works out
+  the cells from the open proposals and the plan as they are (where two
+  overlap the newer wins; cells already of that class are left out);
+  `LandUseTool` keeps them in a drawing-only layer it hands the terrain as
+  `TerrainRenderer.OverlayMarks`, rebuilt when the open proposals or the
+  plan change. Nothing of it is saved beyond the proposals themselves; once
+  a proposal is enacted, rejected or withdrawn its stripes go.
 - **Undo.** Each command keeps what the cells it changed were (`Before`);
   Ctrl+Z or the legend's undo button sends `RestoreLandUsePlanCommand` with
   the last stroke's cells, governed the same way (free in the editor,
@@ -152,6 +162,18 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   from building firms, who hire workers and buy materials, and the share
   nobody could do holds it up (issue #276, `PrivateConstructionWork`; see
   "Private construction" in [ECONOMY.md](../ECONOMY.md)).
+- **Building permits** (issue #323, `Core/Zoning/BuildingPermits.cs`, the
+  ruleset's `building_permits`). Before work starts the developer waits for
+  the permit: the site's `UnderConstruction.StartMs` is placement plus the
+  permit's days for its gross floor area (Portugal: 120, 150 or 200 days by
+  the RJUE), and its end is that much later too. Until then the builders,
+  the weather and the economy leave it alone (they skip sites whose start is
+  still to come) and the inspector says "Waiting for its building permit".
+  The application pays the municipality the fee (`fee:building_permits`).
+  Nothing new is saved: the start and end were saved already, so older
+  saves load unchanged. Not built yet: the view still draws the site's
+  hoarding and cabins while it waits, and permits are never refused (a
+  plan change or a protected area after the application does not stop it).
 - **Demolition** is ordered at once and takes real time as well
   (`UnderDemolition`): the building is emptied straight away (it loses its
   firm premises and no longer counts for homes or jobs), comes down over
@@ -215,8 +237,10 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   only if it is 1.5 times the old floor area). If the plot's zoning changed
   meanwhile it is left free for ordinary development. `growth off` stops
   redevelopment too. An abandoned building (below) counts as old enough.
-  **Later:** ruleset-tunable thresholds, demand from the demand model
-  (#258), and heritage protection.
+  Protected heritage (listed, or in a heritage area; see "Heritage
+  protection" below) is never redeveloped.
+  **Later:** ruleset-tunable thresholds and demand from the demand model
+  (#258).
 - **Ageing, renovation, dereliction and abandonment** (issue #269,
   `Core/Zoning/BuildingAgeing.cs`, `Simulation/Zoning/BuildingAgeingSystem.cs`).
   Every finished building has a `BuildingCondition` (saved with it): a
@@ -356,6 +380,86 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   month's rents and upkeep. The record holds the day the owner got it and
   the price paid; a change of owner sets `Kind`/`OwnerId`, `SinceDay` and
   `PriceCents` and starts a fresh account.
+- **Heritage protection** (issue #277, `Core/Zoning/HeritageListing.cs`,
+  pure and tested in .NET by `HeritageListingTests`;
+  `Simulation/Zoning/HeritageProtection.cs`, Unity tests
+  `HeritageProtectionTests`; `Commands/HeritageCommands.cs`). A building
+  is protected heritage when it is **listed** (`HeritageListed` on its
+  entity, with the year it was listed; saved in `zoning.heritage`) or
+  its footprint centre stands in a **protected heritage area** (the
+  map's `protected` layer, see [MAPS.md](../MAPS.md), "Protected
+  areas"). `HeritageProtection.IsProtected(em, building)` is what the
+  rest of the game asks (`IsListed` and `InHeritageArea` for either
+  alone). What a protected building refuses:
+  - **Demolition** without approval: in a game it comes down only
+    through a `heritage_demolition` proposal (see "Expropriation and
+    heritage demolition" below, #324).
+  - **Redevelopment**: developers never replace it with a bigger
+    building (`RedevelopmentSystem`).
+  - **Rooftop panels**: its households put no solar panels on its roof
+    (`RooftopSolarOps`).
+  - Zoning on heritage areas was already refused (#118); a listed
+    building outside one keeps its zone but is not rebuilt.
+
+  **Listing** (`SetHeritageListingCommand`, console `heritage list|delist
+  [x z]`, needs `planning.land_use_plan`): the scenario editor and god
+  mode list and delist at once. In a game listing is part of the urban
+  plan, so it is a `land_use_plan_change` proposal (not contested;
+  conservation for it, growth against); lifting a listing is as grave as
+  demolition and is a `heritage_demolition` proposal (always contested,
+  courts can hear a challenge). The approved copy (payload
+  `zoning.heritage_listing`, by map point) is carried out once enacted.
+  A delisted building in a heritage area stays protected by the area.
+  **Real places:** OpenStreetMap buildings tagged `heritage=*` or
+  `listed_status=*` (not "no") stand listed in a new game
+  (`HeritageListing.ListedByTags`, `OsmBuilding.Heritage`, buildings file
+  version 2; maps imported before keep none listed until imported
+  again); `historic=*` alone does not list. The building inspector says
+  when a building is listed (and since when) or in a heritage area.
+  **Later:** heritage raising tourism and land value, a tool and
+  inspector button for listing, listed service buildings and landmarks,
+  listed buildings drowned by a reservoir counting like heritage land
+  (#399), and the owner's duty to keep a listed building in repair.
+- **Expropriation and heritage demolition** (issue #324,
+  `Core/Zoning/Expropriation.cs`, `Commands/ExpropriationCommands.cs`).
+  The municipality may expropriate a finished private building (a
+  landlord's, a firm's or its owner-occupiers'; not social housing or the
+  state's) with `ExpropriateBuildingCommand` (console `expropriate
+  [demolish] [x z]`). In a game it is a proposal of kind `expropriation`
+  (the ruleset says who decides: the default and Portuguese assemblies,
+  France's préfet; courts can hear a challenge), contested when people
+  live there; its cost is the compensation, the building at 800 € a m² of
+  floor, its plot at 100 € a m² and 5 000 € for the procedure
+  (`Expropriation.CompensationCents`), so the ruleset's tiers by amount
+  apply. Once enacted the approved copy (saved as payload
+  `buildings.expropriate`, naming the building's persistent id, so a
+  building put up there meanwhile is not taken) pays it from the budget
+  (`property:expropriation`) and makes the building the municipality's
+  property (`BuildingOwner` kind municipality, owner id 1,
+  `Expropriation.MunicipalPropertyId`, against 0 for the social housing
+  stock): owner-occupiers are bought out at what they paid less their
+  mortgage and rent from then on, tenants and firms stay and pay their
+  rents to the budget (`property:rents`), and the budget pays its upkeep
+  (`property:upkeep`). It stays the municipality's (it is not sold like
+  social housing given back) unless it is taken into social housing,
+  where it joins the stock. With `demolish` it is then pulled down.
+  **Heritage demolition:** in a game a protected building (listed, or in
+  a protected heritage area, `HeritageProtection.IsProtected`, #277)
+  comes down only through politics: `DemolishBuildingCommand` submits a
+  `heritage_demolition` proposal (always contested; one per building) and
+  its approved copy (payload `buildings.demolish`) pulls it down once
+  enacted, paying besides the demolition the survey, recording and
+  salvage, 300 € a m² of floor and at least 50 000 €
+  (`HeritageDemolition.CostCents`, budget line
+  `property:heritage_demolition`). Other buildings come down as before.
+  God mode skips both votes; the scenario editor neither votes nor pays.
+  What became of a proposal or a refusal is posted on the planning
+  timeline. **Later:** a tool and inspector button for expropriation,
+  expropriating land with no building on it (plots, farmland), the
+  municipality selling or letting what it expropriated, owners going to
+  court over the compensation, dams' and roads' land going through the
+  same proposal, and "heavily altering" a protected building (a
+  redevelopment the owner asks for) needing the same approval.
 - **Home sales** (issue #275, `HomeSales`, `HomeSaleRules` and
   `PropertyTransferTax` in `Core/Zoning/BuildingOwnership.cs`,
   `HomeSalesOps` in `Simulation/Zoning/BuildingOwnershipSystem.cs`). The
@@ -488,6 +592,7 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
 **Open:** land value deciding what developers build; real plots in their
 own outline and those that touch no street (OSM and cadastre plots are
 otherwise laid, see "Real plots" above);
-heritage protection; renovation requirements from the ruleset (the
+heritage raising tourism and land value (protection itself is built, see
+"Heritage protection"); renovation requirements from the ruleset (the
 grants are in, issue #312), and blight spreading to the land value around derelict
 buildings (see "Ageing, renovation, dereliction and abandonment").

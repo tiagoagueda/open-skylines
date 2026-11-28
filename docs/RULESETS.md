@@ -137,13 +137,59 @@ The kinds of decision the game asks about are `budget`, `tax_rate`,
 `fees`, `loan`, `land_use_plan_change`, `expropriation`,
 `contested_project`, `works`, `service_level`, `transit_line`,
 `sell_land`, `concession`, `annexation`, `merger`,
-`heritage_demolition`, `bankruptcy` (declaring the insolvent municipality
+`heritage_demolition`, `policy` (putting a policy in force or repealing it, docs/POLITICS.md "Policies"; parking charges are decided as `fees` and property tax by district as `tax_rate`), `bankruptcy` (declaring the insolvent municipality
 bankrupt, issue #306: left out, the mayor's body votes on a motion from
-outside the mayor's side, and the mayor's own needs nothing more), and
+outside the mayor's side, and the mayor's own needs nothing more),
+`environmental_permit` (opening a quarry, clay pit, mine, oil and gas field
+or geothermal wells, issue #136, see [GEOLOGY.md](GEOLOGY.md#environmental-permits);
+always contested), `agreement` (an agreement with a neighbouring
+municipality or the region, issue #336, tiered by what it is worth over its
+term; see "Agreements with the neighbours and the region" in
+[POLITICS.md](POLITICS.md)), and
 `office_appointment` and `office_dismissal`
 for offices of the hierarchy marked `appointment_vote` or
 `dismissal_vote` (see [GOVERNANCE.md](GOVERNANCE.md)). A kind the ruleset leaves out is the mayor's alone.
 Mods may add new kinds.
+
+#### Contested projects
+
+`contested_projects` lists what needs the consent of those affected
+(issue #315). Building one of them puts a `contested_project` decision to
+the approvers above (public consultation, a vote or a local referendum,
+then perhaps a court challenge, see [POLITICS.md](POLITICS.md)); nothing is
+built or paid until it is enacted, and then it is built from the player's
+command as it was asked. The scenario editor, the state's own work and god
+mode skip it.
+
+```lua
+contested_projects = {
+  "service:garbage.landfill",    -- a public service type (services/*.lua)
+  "utility:power.coal",          -- a utility facility type (UtilityCatalog)
+  "utility:power.gas_*",         -- a trailing * matches every name it starts
+}
+```
+
+Names are `service:<service type id>` (a public service building) or
+`utility:<facility type id>` (a plant, works or other utility facility);
+mods may add families of their own through `ContestedProjects` in C#.
+Left out, the game's list applies: the landfill, coal, nuclear and
+waste-to-energy power stations and large sewage works. `{}` makes nothing
+contested. Dams decide it themselves (a large dam, or one drowning homes
+or much farmland, see [design/DAMS.md](design/DAMS.md)), and quarries and
+mines need an `environmental_permit` instead.
+
+#### Public works
+
+The `works` tiers apply to what the municipality builds and pays for
+(issue #323): a public service building (`PlaceServiceBuildingCommand`) or
+a utility facility (`PlaceUtilityFacilityCommand`), by what the city pays
+for it (its share of a shared service; nothing for a concession's or the
+state's work). Within the mayor's own tier it is built at once and leaves no
+proposal behind; above it the player's command becomes a `works` proposal
+and is built, and paid, from its approved copy once enacted. A contested
+project goes through `contested_project` instead, never both. The scenario
+editor and god mode skip it. Roads, transit and the other networks are not
+put to a vote yet (a drawn road's cost is only known once it is built).
 
 ### Taxes
 
@@ -157,7 +203,9 @@ taxes = {
 ```
 
 - `set_by`: `municipality` (the default: the player sets the rate inside
-  `min_rate` and `max_rate`) or `state` (a fixed `default_rate`).
+  `min_rate` and `max_rate`) or `state` (`default_rate`, which the mayor
+  cannot change; only god mode's state does, with `state.taxes`, inside
+  `min_rate` and `max_rate`, by default 0 and 1; issue #329).
 - `municipal_share`: the share of the revenue that reaches the municipal
   budget (1 for local taxes, 0 for state taxes unless given).
 - `base`: what the rate applies to, for the economy: `assessed_value`,
@@ -244,7 +292,21 @@ days_per_floor = 30, days_per_100m2 = 1 }`. Demolition has its own rates in
 the same table: `demolition_base_days = 7, demolition_days_per_floor = 4,
 demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3`
 (a house two to three weeks, a six-storey block about two months, a tower
-half a year). See
+half a year). Building permits (issue #323) come before the works:
+
+```lua
+building_permits = {
+  days = { { up_to_m2 = 300, days = 120 }, { up_to_m2 = 2200, days = 150 }, { days = 200 } },  -- or days = 60 for all
+  fee_per_m2 = 8, min_fee = 150,                                  -- euros, per m² of floor, basements included
+},
+```
+
+A private building site waits the permit's days for its gross floor area
+(the first band whose `up_to_m2` it does not pass; the last band has none)
+before work starts, and the application pays the municipality the fee
+(budget line `fee:building_permits`, current revenue). Without the table
+there is no permit step and no fee, and `base_days` should include the
+licensing. See
 [design/LAND.md](design/LAND.md) for how the game uses them.
 
 ### Services and networks

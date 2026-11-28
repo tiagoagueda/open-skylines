@@ -366,6 +366,12 @@ underground. One shared network framework, many utility types.
   the **Land-use plan** in game goes through politics.
 - **Policies.** City-wide or district rules (speed limits, parking, taxes by
   zone, heavy-traffic bans) that politics can enable and citizens react to.
+  *Exist* (issues #318, #319): policies as data (built in and from packages'
+  `policies` files), in force city-wide or per district, enacted and
+  repealed through politics (decision kind `policy`), felt by residents
+  where they hold; the first set drives speed limits, parking charges, time
+  limits and permits, property tax by district, heavy-traffic bans and
+  low-traffic neighbourhoods. See [POLITICS.md](POLITICS.md#policies).
 - **Districts and municipalities.** The player governs one municipality
   (as mayor, or as a regional authority over a small one), with real
   administrative boundaries from OSM where available. Districts are named
@@ -377,7 +383,7 @@ underground. One shared network framework, many utility types.
   the district map mode with the names over the map, and the district
   panel with residents, households, homes, jobs, buildings and area for
   the district picked and the whole municipality. Policies by district
-  are still to come. *The municipality boundary exists:* OpenStreetMap
+  exist ([POLITICS.md](POLITICS.md#policies)). *The municipality boundary exists:* OpenStreetMap
   administrative boundaries for real places (admin_level per country),
   a default one for invented maps, the territory layer
   (`TerrainMap.TerritoryCells`), the Municipality overlay, and planning

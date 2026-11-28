@@ -311,6 +311,78 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
+    /// The land-use plan changes waiting for politics: the open proposals that
+    /// carry a <see cref="ChangeLandUsePlanCommand"/> or a
+    /// <see cref="RestoreLandUsePlanCommand"/>, which the land-use plan tool
+    /// shows striped over the plan. Read from the proposals and the plan as
+    /// they are, so nothing of it is saved apart from the proposals themselves.
+    /// </summary>
+    public static class PendingLandUsePlan
+    {
+        /// <summary>Whether a proposal is an open land-use plan change.</summary>
+        public static bool IsPending(Proposal p) =>
+            p != null && p.IsOpen && (p.Payload is ChangeLandUsePlanCommand || p.Payload is RestoreLandUsePlanCommand);
+
+        /// <summary>How many land-use plan changes are waiting for a decision.</summary>
+        public static int Count(IEnumerable<Proposal> proposals)
+        {
+            int count = 0;
+            if (proposals == null) return 0;
+            foreach (Proposal p in proposals)
+            {
+                if (IsPending(p)) count++;
+            }
+
+            return count;
+        }
+
+        /// <summary>
+        /// The cells the open proposals would change and the class each would
+        /// get, each cell once: where proposals overlap, the newest (the last in
+        /// <paramref name="proposals"/>, which are in order) wins. Cells already
+        /// of the proposed class are left out.
+        /// </summary>
+        public static List<PlanCell> Cells(IEnumerable<Proposal> proposals, TerrainMap map)
+        {
+            var at = new Dictionary<int2, int>();
+            var cells = new List<PlanCell>();
+            if (proposals == null || map == null) return cells;
+
+            CategoryLayer plan = map.LandUsePlan;
+            void Put(PlanCell c)
+            {
+                if (c.Cell.x < 0 || c.Cell.y < 0 || c.Cell.x >= plan.CellsX(0) || c.Cell.y >= plan.CellsZ(0)) return;
+                if (at.TryGetValue(c.Cell, out int index))
+                {
+                    cells[index] = c;
+                }
+                else
+                {
+                    at[c.Cell] = cells.Count;
+                    cells.Add(c);
+                }
+            }
+
+            foreach (Proposal p in proposals)
+            {
+                if (!IsPending(p)) continue;
+                if (p.Payload is ChangeLandUsePlanCommand change)
+                {
+                    foreach (PlanCell c in LandUsePlanning.CellsToChange(map, change.Centres, change.Radius, change.Use, governedOnly: !change.InScenarioEditor)) Put(c);
+                }
+                else if (p.Payload is RestoreLandUsePlanCommand restore)
+                {
+                    foreach (PlanCell c in restore.Cells) Put(c);
+                }
+            }
+
+            // Cells already of the class (or that a newer proposal puts back to what they are now) have nothing pending.
+            cells.RemoveAll(c => plan.Get(0, c.Cell.x, c.Cell.y) == (byte)c.Use);
+            return cells;
+        }
+    }
+
+    /// <summary>
     /// Starts a building on the free plot under a point: generated from the
     /// zone's rules, placed at once, finished after its build time. Addressed
     /// by position so replays do not depend on entity ids.
@@ -344,17 +416,84 @@ namespace OpenSkylines.Commands
         }
     }
 
-    /// <summary>Starts demolishing the building or building site under a point (it comes down over real time; see BuildingPlacement.Demolish).</summary>
-    public sealed class DemolishBuildingCommand : ISimCommand
+    /// <summary>
+    /// Starts demolishing the building or building site under a point (it
+    /// comes down over real time; see BuildingPlacement.Demolish). In a game a
+    /// protected historic building (<see cref="ExpropriationOps.IsProtectedHeritage"/>)
+    /// first goes to politics (<c>heritage_demolition</c>, issue #324) and
+    /// costs <see cref="HeritageDemolition.CostCents"/> besides; its approved
+    /// copy pulls it down once enacted. God mode skips the vote; the scenario
+    /// editor neither votes nor pays.
+    /// </summary>
+    public sealed class DemolishBuildingCommand : ISimCommand, IProposalPayload
     {
         public readonly float2 Point;
+        public readonly bool Editor;
+
+        /// <summary>Politics approved pulling down a protected building (the copy carried out once enacted).</summary>
+        public readonly bool Approved;
+
+        /// <summary>The protected building's persistent id the approval was for; 0 otherwise.</summary>
+        public readonly ulong BuildingId;
 
         public bool Removed { get; private set; }
 
-        public DemolishBuildingCommand(float2 point) => Point = point;
+        /// <summary>Politics took it as a proposal: nothing comes down until it is approved.</summary>
+        public bool Proposed { get; private set; }
 
-        public void Apply(EntityManager entityManager, ulong tick) =>
+        /// <summary>Why it was refused or proposed (English, marked), or null.</summary>
+        public string Reason { get; private set; }
+
+        /// <summary>What pulling down a protected building cost, cents (0 for any other).</summary>
+        public long CostCents { get; private set; }
+
+        public DemolishBuildingCommand(float2 point) : this(point, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public DemolishBuildingCommand(float2 point, bool editor, bool approved = false, ulong buildingId = 0)
+        {
+            Point = point;
+            Editor = editor;
+            Approved = approved;
+            BuildingId = buildingId;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (!ExpropriationOps.HeritageGate(entityManager, this, out long cost, out bool proposed, out string reason))
+            {
+                Proposed = proposed;
+                Reason = reason;
+                ExpropriationOps.Tell(entityManager, reason);
+                return;
+            }
+
             Removed = BuildingPlacement.Demolish(entityManager, Point);
+            if (Removed && cost > 0) CostCents = ExpropriationOps.PayHeritageDemolition(cost);
+        }
+
+        /// <summary>The copy politics carries out once it approves pulling down the protected building <paramref name="buildingId"/>.</summary>
+        public DemolishBuildingCommand AsApproved(ulong buildingId) => new DemolishBuildingCommand(Point, Editor, approved: true, buildingId: buildingId);
+
+        // Kept in saved games while its proposal is open (heritage demolition).
+        public string PayloadId => "buildings.demolish";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(Point.x);
+            o.Write(Point.y);
+            o.Write(Editor);
+            o.Write(BuildingId);
+        }
+
+        [ProposalPayloadReader("buildings.demolish")]
+        static DemolishBuildingCommand ReadPayload(BinaryReader i)
+        {
+            var point = new float2(i.ReadSingle(), i.ReadSingle());
+            bool editor = i.ReadBoolean();
+            return new DemolishBuildingCommand(point, editor, approved: true, buildingId: i.ReadUInt64());
+        }
     }
 }
 

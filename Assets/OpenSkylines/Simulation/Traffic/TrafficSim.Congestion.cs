@@ -106,7 +106,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return true;
             }
 
-            float ahead = m_Pathfinder.SecondsAhead(agent.Mode, agent.Profile.MaxSpeed, agent.Route, agent.Step, distance);
+            float ahead = m_Pathfinder.SecondsAhead(agent.Mode, agent.Profile.MaxSpeed, agent.Route, agent.Step, distance, agent.Profile.ClassFor(agent.Mode));
             if (!LaneCongestion.WorthRerouting(ahead, route.Seconds))
             {
                 return true;

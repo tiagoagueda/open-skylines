@@ -61,6 +61,12 @@ namespace OpenSkylines.Core.Politics
         public const string PoliticsCoalition = "politics.coalition";
         public const string PoliticsCampaign = "politics.campaign";
         public const string PoliticsMotion = "politics.motion";
+        /// <summary>Propose growing the municipality: annexing a neighbour's land, merging with a neighbour (issue #337).</summary>
+        public const string PoliticsTerritory = "politics.territory";
+        /// <summary>Lobby the state: ask it for roads, railways and co-funding, meet the government about it (issue #325).</summary>
+        public const string PoliticsLobby = "politics.lobby";
+        /// <summary>Negotiate, sign and end agreements with neighbouring municipalities and the region (issue #336).</summary>
+        public const string PoliticsAgreements = "politics.agreements";
 
         // The team: who holds which office.
         public const string TeamAppoint = "team.appoint";
@@ -88,7 +94,7 @@ namespace OpenSkylines.Core.Politics
             UtilitiesBuild, UtilitiesRemove, UtilitiesOperator, ServicesBuild, ServicesLevel,
             TransportFacilities, TransportRemove, TransportLines,
             FinanceTaxes, FinanceFees, FinanceLoans, FinanceGrants, FinanceIncentives, FinanceBudget,
-            PoliticsVote, PoliticsPropose, PoliticsDecide, PoliticsReferendum, PoliticsPetition, PoliticsCoalition, PoliticsCampaign, PoliticsMotion,
+            PoliticsVote, PoliticsPropose, PoliticsDecide, PoliticsReferendum, PoliticsPetition, PoliticsCoalition, PoliticsCampaign, PoliticsMotion, PoliticsTerritory, PoliticsLobby, PoliticsAgreements,
             TeamAppoint, TeamDismiss, TeamDelegate,
             StateRoads, StateRail, StateGrid, StateServices, StateTaxes, StateOversight,
             GamePace, GameWeather, GameRoles,
@@ -162,6 +168,18 @@ namespace OpenSkylines.Core.Politics
 
             return true;
         }
+
+        /// <summary>
+        /// True when a territorial office (<see cref="OfficeDefinition.Territorial"/>)
+        /// may use <paramref name="permission"/> only at places inside its
+        /// territory: everything but politics, the team and the game itself,
+        /// which are not about places. A mod's own permissions are place-bound.
+        /// </summary>
+        public static bool IsPlaceBound(string permission) =>
+            !string.IsNullOrEmpty(permission) &&
+            !permission.StartsWith("politics.", StringComparison.Ordinal) &&
+            !permission.StartsWith("team.", StringComparison.Ordinal) &&
+            !permission.StartsWith("game.", StringComparison.Ordinal);
 
         /// <summary>The permissions of <paramref name="known"/> that <paramref name="grants"/> cover, sorted.</summary>
         public static List<string> Expand(IEnumerable<string> grants, IEnumerable<string> known)

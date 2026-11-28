@@ -120,6 +120,12 @@ namespace OpenSkylines.Simulation.Utilities
                 return;
             }
 
+            // A protected historic roof (issue #277: listed, or in a heritage area) takes no panels.
+            if (OpenSkylines.Simulation.Zoning.HeritageProtection.IsProtected(em, building))
+            {
+                return;
+            }
+
             Building b = em.GetComponentData<Building>(building);
             if (b.Homes <= 0 || b.MainUse != BuildingUse.Housing)
             {

@@ -62,9 +62,14 @@ namespace OpenSkylines.Core.Politics
 
         public bool TryGet(int householdId, out HouseholdOpinion o) => m_ById.TryGetValue(householdId, out o);
 
-        /// <summary>Reads the households and refreshes the seventh of them whose turn it is today.</summary>
-        public void Refresh(IVoterDirectory directory, long day)
+        /// <summary>
+        /// Reads the households and refreshes the seventh of them whose turn it is today.
+        /// <paramref name="policies"/> (issue #318) moves what each feels by the policies in
+        /// force where it lives; null for none.
+        /// </summary>
+        public void Refresh(IVoterDirectory directory, long day, IPolicyOpinion policies = null)
         {
+            m_Policies = policies;
             directory.GetVoters(m_Voters);
             m_Voters.Sort((a, b) => a.Id.CompareTo(b.Id));
             for (int i = m_Voters.Count - 1; i > 0; i--)
@@ -135,8 +140,11 @@ namespace OpenSkylines.Core.Politics
             o.Initialised = true;
         }
 
-        /// <summary>Moves satisfaction a <paramref name="inertia"/>-th of the way to what life is like now.</summary>
-        static void Experience(HouseholdOpinion o, in VoterHousehold v, int inertia)
+        /// <summary>The policies' part in what households feel, for this refresh (see <see cref="Refresh"/>).</summary>
+        IPolicyOpinion m_Policies;
+
+        /// <summary>Moves satisfaction a <paramref name="inertia"/>-th of the way to what life is like now (and under the policies in force there).</summary>
+        void Experience(HouseholdOpinion o, in VoterHousehold v, int inertia)
         {
             o.Weight[(int)Topic.Jobs] = v.Unemployed > 0 ? 250 : 80;
             o.Weight[(int)Topic.Commute] = v.CommuteMinutes > 0 ? 120 : 50;
@@ -145,6 +153,7 @@ namespace OpenSkylines.Core.Politics
             for (int t = 0; t < Topics.Count; t++)
             {
                 int target = Target((Topic)t, v);
+                if (m_Policies != null) target = PMath.Clamp(target + m_Policies.TopicShiftBp(v, (Topic)t), 0, 10_000);
                 o.Satisfaction[t] += (target - o.Satisfaction[t]) / Math.Max(1, inertia);
                 if (inertia == 1) o.Satisfaction[t] = target;
             }

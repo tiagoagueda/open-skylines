@@ -221,11 +221,13 @@ and `TransitDemandSystem.CarCharges.cs`; tests: `Tests/EditMode/CarChargesTests.
   car parks and the ruleset (`parking_fee_per_hour`,
   `street_parking_fee_per_hour`), so a loaded game charges the same.
 
-Not yet: parking zones with their own prices (every kerb and car park now
-charges the ruleset's fee; `ParkingPlace.FeePerHourCents` is per place, so
-zones only need to set it), time limits (#183), taxis paying tolls, the
-household car agents choosing bays by price (`HouseholdTraffic.CruiseOn`
-hook), and the drive time itself from this search (#179).
+Parking zones with their own prices (issue #183, see TRAFFIC.md "Parking
+rules by zone"): a district's kerb charge is the price on its kerbs here
+(`ParkingPlace.HourlyFee`, a visitor's), and its residents-only kerbs are no
+place to park; household car agents now choose bays by price too
+(`ParkingSupply.Cheapest`). Not yet: a resident's permit or a time limit in
+the mode choice price, taxis paying tolls, and the drive time itself from
+this search (#179).
 
 ## Changes inside a multimodal hub (#195)
 

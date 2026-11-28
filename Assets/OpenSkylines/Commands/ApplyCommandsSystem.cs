@@ -43,12 +43,25 @@ namespace OpenSkylines.Commands
                     issued.Issuer = issuer;
                 }
 
+                // Checked where the command acts: a territorial office (a parish president) only in its district (issue #327).
                 string permission = null;
+                System.Collections.Generic.IReadOnlyList<int> places = null;
                 foreach (string needed in CommandPermissions.AllFor(command, EntityManager))
                 {
-                    if (!GovernanceSession.Allows(issuer, needed))
+                    places ??= GovernanceSession.Current == null || issuer == GovernanceActors.Rules
+                        ? new[] { GovernedPlace.CityWide }
+                        : CommandPermissions.PlacesOf(command, EntityManager);
+                    foreach (int place in places)
                     {
-                        permission = needed;
+                        if (!GovernanceSession.AllowsAt(issuer, needed, place))
+                        {
+                            permission = needed;
+                            break;
+                        }
+                    }
+
+                    if (permission != null)
+                    {
                         break;
                     }
                 }
@@ -57,8 +70,12 @@ namespace OpenSkylines.Commands
                 {
                     if (issuer == GovernanceSession.LocalPlayer)
                     {
+                        // Allowed somewhere, not here: a territorial office acting outside its district.
+                        string why = GovernanceSession.Allows(issuer, permission)
+                            ? GovernanceText.OutsideTerritory(permission)
+                            : GovernanceText.Missing(permission);
                         NotificationFeed.Post(clock.CalendarMs, NotificationArea.Politics, Importance.Info,
-                            Translations.T("Not your office's to do"), GovernanceText.Missing(permission), null, "politics");
+                            Translations.T("Not your office's to do"), why, null, "politics");
                     }
 
                     continue;

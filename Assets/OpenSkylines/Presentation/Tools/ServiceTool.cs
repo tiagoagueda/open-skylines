@@ -570,6 +570,12 @@ namespace OpenSkylines.Presentation.Tools
                             DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres))
                         : Translations.T("Costs {0} to build and {1} a month to run, serves within {2}.",
                             DisplayUnits.Money(type.BuildCostCents / 100.0), DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres)));
+                    if (!editor && !GameSetup.Current.Has(Cheats.GodModeGovernment) &&
+                        Core.Politics.ContestedProjects.Listed(Core.Politics.ContestedProjects.OfService(type.Id)))
+                    {
+                        what += "\n" + Translations.T("A contested project: it goes to politics for consent before it is built.");   // issue #315
+                    }
+
                     break;
                 }
 

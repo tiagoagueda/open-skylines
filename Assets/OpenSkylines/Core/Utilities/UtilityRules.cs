@@ -27,7 +27,18 @@ namespace OpenSkylines.Core.Utilities
     public sealed class UtilityLayerRule
     {
         public UtilityLayer Layer;
-        public UtilityOwner Owner;
+
+        UtilityOwner m_Owner;
+
+        /// <summary>Who owns the layer: the ruleset's owner (<see cref="RulesetOwner"/>), unless god mode bought or sold it (<see cref="Politics.NationalAssets"/>, issue #330).</summary>
+        public UtilityOwner Owner
+        {
+            get => Politics.NationalAssets.TryUtility(Layer, out UtilityOwner traded) ? traded : m_Owner;
+            set => m_Owner = value;
+        }
+
+        /// <summary>The owner the ruleset names, whatever god mode traded.</summary>
+        public UtilityOwner RulesetOwner => m_Owner;
 
         /// <summary>The municipality may also build this layer itself, though another level owns it (municipal generation, a municipal well).</summary>
         public bool MunicipalMayBuild;

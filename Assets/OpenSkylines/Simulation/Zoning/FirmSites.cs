@@ -223,6 +223,13 @@ namespace OpenSkylines.Simulation.Zoning
 
         protected override void OnUpdate()
         {
+            // A save from before environmental permits (issue #136): the extraction sites working in it get theirs.
+            Core.Geology.ExtractionPermits permits = Economy.ExtractionPermitSession.Current;
+            if (permits.GrandfatherPending && EconomySession.Current != null && SystemAPI.TryGetSingleton(out Core.SimClock clock))
+            {
+                permits.Grandfather(EconomySession.Current.Firms, clock.DayNumber);
+            }
+
             EconomyServices services = EconomySession.Services;
             if (services == null || ReferenceEquals(services, m_HookedUp))
             {
@@ -237,8 +244,9 @@ namespace OpenSkylines.Simulation.Zoning
             // The map's deposits, which extraction sites reach and empty (issue #134).
             // Quarries and clay pits lower the ground as they dig (issue #135).
             // And its forests, which forestry fells and replants (issue #311).
+            // A quarry, mine or field opens only inside an environmental permit (issue #136).
             services.Resources ??= new Core.Forestry.ForestResources(() => ForestrySession.Current,
-                new ExtractionSites(() => Economy.ResourceSurveySession.Deposits, PitGround));
+                new ExtractionSites(() => Economy.ResourceSurveySession.Deposits, PitGround, () => Economy.ExtractionPermitSession.Current));
 
             // Outages at their premises slow or shut the firms there.
             if (services.Utilities is AllServices || services.Utilities == null)

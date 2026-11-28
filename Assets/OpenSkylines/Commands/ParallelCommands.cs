@@ -224,7 +224,7 @@ namespace OpenSkylines.Commands
         {
             CrossSection section = ParallelStrandCatalog.Road(p.Strand.Preset);
             TransportOwner owner = RoadCosts.OwnerOf(section);
-            if (RoadCosts.IsState(section) && !GovernanceSession.Allows(Issuer, Permissions.StateRoads))
+            if (RoadCosts.IsState(section) && !GovernanceSession.Allows(Issuer, RoadCosts.StatePermission(section)))
             {
                 return;
             }

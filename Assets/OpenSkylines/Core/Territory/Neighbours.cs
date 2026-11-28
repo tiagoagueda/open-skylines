@@ -249,6 +249,54 @@ namespace OpenSkylines.Core.Territory
             return true;
         }
 
+        /// <summary>
+        /// A neighbour gives up part of its land to the governed municipality
+        /// (annexation, issue #337): <paramref name="cededCells"/> of the
+        /// <paramref name="cellsBefore"/> territory cells it had. Its residents
+        /// and jobs (and the populations of its last months, so its growth is
+        /// not read as an exodus) shrink in proportion, as if they were spread
+        /// evenly over its land; those living on the annexed land are now the
+        /// full simulation's to count. Returns the residents it lost, or -1 for
+        /// an unknown neighbour or nothing ceded.
+        /// </summary>
+        public int Cede(byte number, long cededCells, long cellsBefore)
+        {
+            NeighbourMunicipality n = Find(number);
+            if (n == null || cededCells <= 0) return -1;
+            int residents = ShareOf(n.Population, cededCells, cellsBefore);
+            n.Population -= residents;
+            n.Jobs -= ShareOf(n.Jobs, cededCells, cellsBefore);
+            for (int k = 0; k < n.History.Count; k++) n.History[k] -= ShareOf(n.History[k], cededCells, cellsBefore);
+            n.Remainder = 0;
+            n.UnemploymentPermille = TargetUnemployment(n);
+            GovernanceRevision++;
+            return residents;
+        }
+
+        /// <summary>The part of <paramref name="value"/> that goes with <paramref name="part"/> of <paramref name="whole"/> (all of it when the whole is unknown or smaller).</summary>
+        public static int ShareOf(int value, long part, long whole)
+        {
+            if (value <= 0 || part <= 0) return 0;
+            if (whole <= part) return value;
+            return (int)((long)value * part / whole);
+        }
+
+        /// <summary>
+        /// A neighbour merges into the governed municipality (issue #337): its
+        /// land is the governed municipality's from now on (the caller redraws
+        /// the territory layer), so it leaves the set, the save and every
+        /// total. Returns its record as it was, or null for an unknown neighbour.
+        /// </summary>
+        public NeighbourMunicipality Merge(byte number)
+        {
+            NeighbourMunicipality n = Find(number);
+            if (n == null) return null;
+            m_ByNumber.Remove(number);
+            Reorder();
+            GovernanceRevision++;
+            return n;
+        }
+
         /// <summary>Residents of every summed neighbour together.</summary>
         public long TotalPopulation
         {

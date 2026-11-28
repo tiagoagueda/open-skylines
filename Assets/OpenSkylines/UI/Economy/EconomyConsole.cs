@@ -119,9 +119,11 @@ namespace OpenSkylines.UI.Economy
                 TaxRate tax = b.Rules.Taxes.FirstOrDefault(t => t.Id == args[0]);
                 int bp = (int)Math.Round(pct * 100m);
                 if (tax.Id == null) return Translations.T("There is no tax '{0}'. Type tax for the list.", args[0]);
-                if (tax.SetByState) return Translations.T("The state sets {0}.", Translations.T(tax.Name));
+                // The state's taxes are god mode's (state.taxes, issue #329).
+                if (tax.SetByState && !MunicipalBudget.GodMode) return Translations.T("The state sets {0}.", Translations.T(tax.Name));
                 if (bp < tax.MinRateBp || bp > tax.MaxRateBp) return Translations.T("{0} may be {1} to {2}.", Translations.T(tax.Name), Percent(tax.MinRateBp), Percent(tax.MaxRateBp));
                 CommandQueue.Enqueue(new SetTaxRateCommand(tax.Id, bp, tax.MinRateBp, tax.MaxRateBp));
+                if (tax.SetByState) return Translations.T("Asked to set {0} to {1}, as the state.", Translations.T(tax.Name), Percent(bp));
                 return Translations.T("Asked to set {0} to {1}; the assembly may have to vote on it first.", Translations.T(tax.Name), Percent(bp));
             }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using Lua;
 using OpenSkylines.Core.Zoning;
 using PlanClass = OpenSkylines.Core.Terrain.Layers.LandUse;
 
@@ -195,7 +196,49 @@ namespace OpenSkylines.Scripting
                 rules.DemolitionDaysPer100m2 = build.Fixed("demolition_days_per_100m2", 1000, 300, 0, 100_000) / 1000f;
             }
 
+            rules.Permits = ReadPermits(root);
             return rules;
+        }
+
+        /// <summary>
+        /// Building permits (<c>building_permits</c>, issue #323), or none:
+        /// <c>days</c> is a number for every building or a list of bands
+        /// <c>{ up_to_m2 = 300, days = 120 }</c> (the last without <c>up_to_m2</c>);
+        /// <c>fee_per_m2</c> and <c>min_fee</c> are in euros.
+        /// </summary>
+        public static BuildingPermitRules ReadPermits(LuaTableReader root)
+        {
+            LuaTableReader permits = root.Table("building_permits");
+            if (permits == null)
+            {
+                return BuildingPermitRules.None;
+            }
+
+            var tiers = new List<PermitTier>();
+            LuaValue days = permits.Raw("days");
+            if (days.Type == LuaValueType.Table)
+            {
+                foreach (LuaTableReader band in permits.List("days"))
+                {
+                    int upTo = band.Has("up_to_m2") ? (int)band.Integer("up_to_m2", 0, 1, int.MaxValue - 1) : int.MaxValue;
+                    tiers.Add(new PermitTier(upTo, (int)band.Integer("days", 0, 0, 3650)));
+                }
+            }
+            else if (permits.Has("days"))
+            {
+                tiers.Add(new PermitTier(int.MaxValue, (int)permits.Integer("days", 0, 0, 3650)));
+            }
+
+            long fee = permits.Fixed("fee_per_m2", 10_000, 0, 0, 100_000_000);
+            long min = permits.Fixed("min_fee", 100, 0, 0, 1L << 40);
+            try
+            {
+                return new BuildingPermitRules(tiers, fee, min);
+            }
+            catch (ArgumentException e)
+            {
+                throw permits.Error(e.Message);
+            }
         }
 
         static long Cm(float metres) => (long)Math.Round(metres * 100.0);

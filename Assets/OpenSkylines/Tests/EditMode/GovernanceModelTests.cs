@@ -397,5 +397,175 @@ namespace OpenSkylines.Tests
                 Assert.That(loaded.PermissionsOf(p), Is.EqualTo(s.PermissionsOf(p)));
             }
         }
+
+        // ---- territory (issue #327) --------------------------------------------
+
+        /// <summary>A town with parishes: a parish manager the mayor appoints, a parish president elected in each, a deputy who is territorial by choice.</summary>
+        static GovernanceDefinition Parishes() =>
+            GovernanceReader.Read(new DataTable(Map(
+                ("id", "parishes"),
+                ("levels", List(Map(("id", "town"), ("kind", "municipality")), Map(("id", "parish"), ("kind", "sub_municipal"), ("parent", "town")))),
+                ("offices", List(
+                    Office("mayor", ("head", true), ("playable", true), ("permissions", List("*"))),
+                    Office("manager", ("level", "parish"), ("appointed_by", "mayor"), ("playable", true),
+                        ("permissions", List("services.level", "props.place", "politics.vote")), ("delegable", List("buildings.*"))),
+                    Office("president", ("level", "parish"), ("playable", true), ("permissions", List("props.place", "politics.campaign"))),
+                    Office("citywide_parish", ("level", "parish"), ("appointed_by", "mayor"), ("playable", true), ("territorial", false), ("permissions", List("props.place"))),
+                    Office("ward_deputy", ("appointed_by", "mayor"), ("playable", true), ("territorial", true), ("permissions", List("roads.build")))))), "test"), "test");
+
+        [Test]
+        public void SubMunicipalOfficesServeOneTerritory()
+        {
+            GovernanceDefinition d = Parishes();
+            Assert.That(d.Office("manager").Territorial, Is.True);
+            Assert.That(d.Office("president").Territorial, Is.True);
+            Assert.That(d.Office("citywide_parish").Territorial, Is.False, "'territorial = false' overrides the level");
+            Assert.That(d.Office("ward_deputy").Territorial, Is.True, "'territorial = true' on a municipal office");
+            Assert.That(d.Office("mayor").Territorial, Is.False);
+            Assert.That(Permissions.IsPlaceBound(Permissions.PropsPlace), Is.True);
+            Assert.That(Permissions.IsPlaceBound(Permissions.PoliticsVote), Is.False);
+            Assert.That(Permissions.IsPlaceBound(Permissions.TeamAppoint), Is.False);
+        }
+
+        [Test]
+        public void AParishManagerActsOnlyInTheirParish()
+        {
+            GovernanceState s = Started(Parishes(), VacancyPolicy.Ai);
+            GovernanceResult noPlace = s.Appoint(Me, "manager", Friend);
+            Assert.That(noPlace.IsDone, Is.False, "a territorial office needs its district");
+            Assert.That(noPlace.Reason, Does.Contain("district"));
+            Assert.That(s.Appoint(Me, "manager", Friend, new[] { "buildings.place" }, territory: 3).IsDone, Is.True);
+            Assert.That(s.TerritoryOf(Friend, "manager"), Is.EqualTo(3));
+
+            Assert.That(s.AllowsAt(Friend, Permissions.PropsPlace, 3), Is.True, "in their parish");
+            Assert.That(s.AllowsAt(Friend, Permissions.BuildingsPlace, 3), Is.True, "what was delegated, in their parish");
+            Assert.That(s.AllowsAt(Friend, Permissions.PropsPlace, 4), Is.False, "another parish");
+            Assert.That(s.AllowsAt(Friend, Permissions.BuildingsPlace, 4), Is.False);
+            Assert.That(s.AllowsAt(Friend, Permissions.PropsPlace, GovernedPlace.NoDistrict), Is.False, "land in no district");
+            Assert.That(s.AllowsAt(Friend, Permissions.ServicesLevel, GovernedPlace.CityWide), Is.False, "a city-wide service level is not a parish's");
+            Assert.That(s.AllowsAt(Friend, Permissions.PoliticsVote, GovernedPlace.CityWide), Is.True, "politics is not about places");
+            Assert.That(s.Allows(Friend, Permissions.PropsPlace), Is.True, "the toolbar: allowed somewhere");
+
+            // The mayor's own grants are not territorial.
+            Assert.That(s.AllowsAt(Me, Permissions.PropsPlace, 4), Is.True);
+            Assert.That(s.AllowsAt(Me, Permissions.FinanceTaxes, GovernedPlace.CityWide), Is.True);
+            Assert.That(s.AllowsAt(GovernanceActors.Rules, Permissions.PropsPlace, 4), Is.True);
+        }
+
+        [Test]
+        public void SeatsCountPerTerritory()
+        {
+            GovernanceState s = Started(Parishes(), VacancyPolicy.Ai);
+            Assert.That(s.Appoint(Me, "manager", Friend, territory: 3).IsDone, Is.True);
+            Assert.That(s.CanAppoint(Me, "manager"), Is.True, "other parishes still have a free seat");
+            Assert.That(s.CanAppointIn(Me, "manager", 3), Is.False);
+            Assert.That(s.CanAppointIn(Me, "manager", 4), Is.True);
+            Assert.That(s.Appoint(Me, "manager", Rival, territory: 3).Reason, Is.EqualTo("This office is full in that district"));
+            Assert.That(s.Appoint(Me, "manager", Friend, territory: 4).Reason, Is.EqualTo("They already hold this office"));
+            Assert.That(s.Appoint(Me, "manager", Rival, territory: 4).IsDone, Is.True);
+
+            // Party colleagues may serve several parishes; dismissing one seat leaves the others.
+            Assert.That(s.Appoint(Me, "manager", GovernanceActors.Ai, territory: 5).IsDone, Is.True);
+            Assert.That(s.Appoint(Me, "manager", GovernanceActors.Ai, territory: 6).IsDone, Is.True);
+            Assert.That(s.AllowsAt(GovernanceActors.Ai, Permissions.ServicesLevel, 6), Is.True);
+            Assert.That(s.AllowsAt(GovernanceActors.Ai, Permissions.ServicesLevel, 3), Is.False);
+            Assert.That(s.Dismiss(Me, "manager", GovernanceActors.Ai, territory: 7).IsDone, Is.False, "no colleague serves parish 7");
+            Assert.That(s.Dismiss(Me, "manager", GovernanceActors.Ai, territory: 5).IsDone, Is.True);
+            Assert.That(s.HoldersIn("manager", 5), Is.Empty);
+            Assert.That(s.HoldersIn("manager", 6).Single().Player, Is.EqualTo(GovernanceActors.Ai));
+            Assert.That(s.HoldersOf("manager").Count, Is.EqualTo(3));
+
+            // A non-territorial office ignores the district.
+            Assert.That(s.Appoint(Me, "citywide_parish", Friend, territory: 9).IsDone, Is.True);
+            Assert.That(s.TerritoryOf(Friend, "citywide_parish"), Is.EqualTo(0));
+            Assert.That(s.AllowsAt(Friend, Permissions.PropsPlace, GovernedPlace.CityWide), Is.True);
+        }
+
+        [Test]
+        public void EachParishElectsItsOwnPresident()
+        {
+            GovernanceState s = Started(Parishes(), VacancyPolicy.Ai);
+            s.SetElected("president", Friend, 2);
+            s.SetElected("president", Rival, 3);
+            Assert.That(s.HoldersOf("president").Select(h => (h.Player, h.Territory)), Is.EquivalentTo(new[] { (Friend, (byte)2), (Rival, (byte)3) }));
+
+            s.SetElected("president", GovernanceActors.Ai, 2);
+            Assert.That(s.HoldersIn("president", 2).Single().Player, Is.EqualTo(GovernanceActors.Ai), "the parish's seat changed hands");
+            Assert.That(s.Holds(Friend, "president"), Is.False);
+            Assert.That(s.HoldersIn("president", 3).Single().Player, Is.EqualTo(Rival), "the other parish keeps its president");
+            Assert.That(s.AllowsAt(Rival, Permissions.PropsPlace, 3), Is.True);
+            Assert.That(s.AllowsAt(Rival, Permissions.PropsPlace, 2), Is.False);
+            Assert.That(s.AllowsAt(Rival, Permissions.PoliticsCampaign, GovernedPlace.CityWide), Is.True);
+
+            // The console's role: a territorial office taken in a district.
+            s.TakeOffice(Friend, "president", 3);
+            Assert.That(s.HoldersIn("president", 3).Single().Player, Is.EqualTo(Friend), "the holder there makes way");
+            Assert.That(s.AllowsAt(Friend, Permissions.PropsPlace, 3), Is.True);
+        }
+
+        [Test]
+        public void TheTeamPanelOffersTheDistrictsWithAFreeSeat()
+        {
+            GovernanceState s = Started(Parishes(), VacancyPolicy.Ai);
+            Assert.That(s.Appoint(Me, "manager", Friend, territory: 3).IsDone, Is.True);
+
+            TeamOffice manager = GovernanceTeam.Offices(s, Me, null, new byte[] { 4, 3, 0 }).Single(t => t.Office.Id == "manager");
+            Assert.That(manager.FreeTerritories, Is.EqualTo(new byte[] { 4 }));
+            Assert.That(manager.FreeSeats, Is.EqualTo(1));
+            Assert.That(manager.CanAppoint, Is.True);
+            Assert.That(manager.Candidates, Has.Member(GovernanceActors.Ai));
+            Assert.That(manager.Seats.Single().Territory, Is.EqualTo(3));
+
+            TeamOffice noMap = GovernanceTeam.Offices(s, Me).Single(t => t.Office.Id == "manager");
+            Assert.That(noMap.CanAppoint, Is.False, "no district, no seat to fill");
+        }
+
+        [Test]
+        public void TerritoriesAreSavedAndOldSavesHaveNone()
+        {
+            GovernanceDefinition d = Parishes();
+            GovernanceState s = Started(d, VacancyPolicy.Ai);
+            Assert.That(s.Appoint(Me, "manager", Friend, territory: 7).IsDone, Is.True);
+            s.SetElected("president", Rival, 8);
+
+            var bytes = new MemoryStream();
+            using (var w = new BinaryWriter(bytes, System.Text.Encoding.UTF8, true))
+            {
+                s.Write(w);
+            }
+
+            bytes.Position = 0;
+            GovernanceState loaded = GovernanceState.Read(new BinaryReader(bytes), d);
+            Assert.That(loaded.TerritoryOf(Friend, "manager"), Is.EqualTo(7));
+            Assert.That(loaded.TerritoryOf(Rival, "president"), Is.EqualTo(8));
+            Assert.That(loaded.PermissionsAt(Friend, 7), Is.EqualTo(s.PermissionsAt(Friend, 7)));
+            Assert.That(loaded.AllowsAt(Friend, Permissions.PropsPlace, 8), Is.False);
+
+            // Version 1, before territories: a holder of a territorial office serves no district.
+            var old = new MemoryStream();
+            using (var w = new BinaryWriter(old, System.Text.Encoding.UTF8, true))
+            {
+                w.Write(1);                         // version
+                w.Write(d.Id);
+                w.Write((byte)VacancyPolicy.Ai);
+                w.Write(Me);                        // host
+                w.Write(GovernanceActors.Ai);       // god mode
+                w.Write(0L);                        // now
+                w.Write(1);                         // offices
+                w.Write("manager");
+                w.Write(1);                         // holders
+                w.Write(Friend);
+                w.Write(5L);                        // since
+                w.Write(0);                         // delegated
+                w.Write(0);                         // history
+            }
+
+            old.Position = 0;
+            GovernanceState v1 = GovernanceState.Read(new BinaryReader(old), d);
+            Assert.That(v1.Holds(Friend, "manager"), Is.True);
+            Assert.That(v1.TerritoryOf(Friend, "manager"), Is.EqualTo(0));
+            Assert.That(v1.AllowsAt(Friend, Permissions.PropsPlace, 1), Is.False);
+            Assert.That(v1.AllowsAt(Friend, Permissions.PoliticsVote, GovernedPlace.CityWide), Is.True);
+        }
     }
 }

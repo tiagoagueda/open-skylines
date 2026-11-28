@@ -419,12 +419,15 @@ namespace OpenSkylines.Simulation.People
             ParkingSupply bays = Bays;
             if (bays != null)
             {
+                // On the kerb, the zones' rules hold (issue #183): a resident's permit, else a time limit that allows a night.
+                byte homeDistrict = HomeDistrict(bays, owner.Home);
                 foreach (StandingCar car in cars)
                 {
                     if (car.PlaceKey == NoPlace)
                     {
                         ParkingPlace place = FreeOrNull(bays.BuildingPlace(owner.HomeBuilding, true)) ?? FreeOrNull(bays.BuildingPlace(owner.HomeBuilding, false))
-                            ?? bays.NearestFree(owner.Home.x, owner.Home.y, ParkingTraffic.MaxWalkMetres);
+                            ?? bays.Nearest(owner.Home.x, owner.Home.y, ParkingTraffic.MaxWalkMetres,
+                                p => p.Reachable && p.Free > 0 && p.Use == BayUse.General && !p.Private && p.OpenTo(p.IsResident(homeDistrict), HomeStayHours));
                         if (place != null && bays.Park(place, reserved: false))
                         {
                             car.PlaceKey = place.Key;
@@ -501,6 +504,61 @@ namespace OpenSkylines.Simulation.People
                     KeepHome(id, cars);
                 }
             }
+
+            PayPermits(day, households);
+        }
+
+        /// <summary>
+        /// Residents' permits (issue #183): every car standing at home on a kerb of its own district where a
+        /// permit scheme has a price pays a day of it into the municipality's budget, once a calendar day.
+        /// </summary>
+        void PayPermits(long day, IReadOnlyList<(uint id, HouseholdCars cars)> households)
+        {
+            ParkingSupply bays = Bays;
+            if (bays == null)
+            {
+                return;
+            }
+
+            long cents = 0;
+            foreach ((uint id, HouseholdCars owner) in households)
+            {
+                if (!m_Home.TryGetValue(id, out List<StandingCar> cars))
+                {
+                    continue;
+                }
+
+                byte homeDistrict = 0;
+                bool looked = false;
+                foreach (StandingCar car in cars)
+                {
+                    ParkingPlace place = car.PlaceKey == NoPlace ? null : bays.ByKey(car.PlaceKey);
+                    if (place == null || !place.Zoned || !place.Zone.HasPermits || place.Zone.PermitCentsPerYear <= 0)
+                    {
+                        continue;
+                    }
+
+                    if (!looked)
+                    {
+                        homeDistrict = HomeDistrict(bays, owner.Home);
+                        looked = true;
+                    }
+
+                    if (place.Zone.Exempt(place.IsResident(homeDistrict)))
+                    {
+                        cents += place.Zone.PermitCentsOnDay(day);
+                    }
+                }
+            }
+
+            if (cents <= 0)
+            {
+                return;
+            }
+
+            ParkingRuleStats stats = RuleStats;
+            if (stats != null) stats.PermitCents += cents;
+            EconomySession.Current?.Budget?.Receive("fee:parking-permits", cents);
         }
 
         static List<uint> SortedKeys(Dictionary<uint, List<StandingCar>> cars)
@@ -724,7 +782,7 @@ namespace OpenSkylines.Simulation.People
             ulong building = BuildingOf(trip, owner, bays);
             // Someone from outside driving back out of town parks nowhere: the car leaves by the road at the edge (issue #212).
             bool leaving = trip.To.Kind == PlaceKind.Outside && OutsideVisitors.IsOutsideTrip(trip.HouseholdId, trip.PersonId);
-            foreach (ParkingPlace candidate in leaving ? new List<ParkingPlace>() : BaysFor(trip, building, bays))
+            foreach (ParkingPlace candidate in leaving ? new List<ParkingPlace>() : BaysFor(trip, building, bays, HomeDistrict(bays, owner.Home), RuleStats))
             {
                 if (TryRoute(starts, candidate.DriveLane, candidate.DriveDistance, maxSpeed, tick, out agent, out startAway))
                 {
@@ -738,7 +796,12 @@ namespace OpenSkylines.Simulation.People
                 return NoWay(trip.HouseholdId, car, fromAway, noRoad);
             }
 
-            // The car leaves where it stood.
+            // The car leaves where it stood (paying for its stay on a zoned kerb, issue #183).
+            if (fromAway)
+            {
+                PayForStay(car, trip, owner.Home);
+            }
+
             TakeStanding(trip.HouseholdId, car, fromAway);
             if (bay != null)
             {
@@ -772,8 +835,16 @@ namespace OpenSkylines.Simulation.People
         static ulong BuildingOf(in TripRequest trip, in HouseholdCars owner, ParkingSupply bays) =>
             trip.To.Kind == PlaceKind.Home ? owner.HomeBuilding : bays?.BuildingAt(trip.To.Position.x, trip.To.Position.z) ?? 0UL;
 
-        /// <summary>As above, for a trip going to <paramref name="building"/>, public bays within <paramref name="maxMetres"/> of the door (wider while cruising).</summary>
-        static List<ParkingPlace> BaysFor(in TripRequest trip, ulong building, ParkingSupply bays, double maxMetres = ParkingTraffic.MaxWalkMetres)
+        /// <summary>
+        /// As above, for a trip going to <paramref name="building"/>, public bays within <paramref name="maxMetres"/> of the door (wider while cruising).
+        /// The zones' parking rules (issue #183) shape the public ones: bays the driver may not use (a residents' zone
+        /// of a district not theirs, a time limit shorter than the stay) are passed over, and the rest are taken
+        /// cheapest first, the charge for the stay weighed against the walk (<see cref="ParkingChoice"/>); a
+        /// resident's permit makes their own district's kerbs free. <paramref name="homeDistrict"/> is the district of
+        /// the driver's home; skipped bays are counted in <paramref name="stats"/>.
+        /// </summary>
+        static List<ParkingPlace> BaysFor(in TripRequest trip, ulong building, ParkingSupply bays, byte homeDistrict, ParkingRuleStats stats,
+            double maxMetres = ParkingTraffic.MaxWalkMetres)
         {
             var found = new List<ParkingPlace>();
             if (bays == null)
@@ -785,20 +856,108 @@ namespace OpenSkylines.Simulation.People
             bool home = trip.To.Kind == PlaceKind.Home;
             AddBay(found, bays.BuildingPlace(building, home));
             AddBay(found, bays.BuildingPlace(building, !home));
-            var tried = new HashSet<long>();
-            while (found.Count < MaxBayTries)
+            if (found.Count >= MaxBayTries)
             {
-                ParkingPlace p = bays.Nearest(x, z, maxMetres, q => q.Reachable && q.Free > 0 && q.Use == BayUse.General && !q.Private && !tried.Contains(q.Key));
-                if (p == null)
+                return found;
+            }
+
+            double stay = StayHours(trip);
+            bool skippedPermit = false, skippedLimit = false;
+            bool Usable(ParkingPlace q)
+            {
+                if (!q.Reachable || q.Free <= 0 || q.Use != BayUse.General || q.Private)
                 {
-                    break;
+                    return false;
                 }
 
-                tried.Add(p.Key);
-                found.Add(p);
+                if (q.OpenTo(q.IsResident(homeDistrict), stay))
+                {
+                    return true;
+                }
+
+                if (q.Zone.Permits == ParkingPermits.ResidentsOnly) skippedPermit = true;
+                else skippedLimit = true;
+                return false;
+            }
+
+            found.AddRange(bays.Cheapest(x, z, maxMetres, Usable, q => q.ChargeFor(q.IsResident(homeDistrict), stay), MaxBayTries - found.Count));
+            if (stats != null)
+            {
+                if (skippedPermit) stats.SkippedPermits++;
+                if (skippedLimit) stats.SkippedTimeLimit++;
             }
 
             return found;
+        }
+
+        /// <summary>How long a car stands where it is parked at home, hours, as far as time limits go: overnight.</summary>
+        public const double HomeStayHours = 12;
+
+        /// <summary>
+        /// How long a driver expects to leave the car where a trip ends, hours, by why
+        /// it is made (as mode choice reckons the charge, <see cref="Core.Routing.CarCharges.WorkStayHours"/>
+        /// and the others); going home, <see cref="HomeStayHours"/>.
+        /// </summary>
+        public static double StayHours(in TripRequest trip)
+        {
+            if (trip.To.Kind == PlaceKind.Home)
+            {
+                return HomeStayHours;
+            }
+
+            return trip.Purpose switch
+            {
+                TripPurpose.Work => Core.Routing.CarCharges.WorkStayHours,
+                TripPurpose.School => Core.Routing.CarCharges.SchoolStayHours,
+                TripPurpose.Shopping => Core.Routing.CarCharges.ShoppingStayHours,
+                TripPurpose.Leisure => Core.Routing.CarCharges.LeisureStayHours,
+                TripPurpose.Escort => Core.Routing.CarCharges.EscortStayHours,
+                _ => Core.Routing.CarCharges.LeisureStayHours,
+            };
+        }
+
+        /// <summary>The parking rules' statistics, when there is parking.</summary>
+        ParkingRuleStats RuleStats => Parking?.Zones.Stats;
+
+        /// <summary>The district of a household's home (0 for none): its residents' permits are good there.</summary>
+        static byte HomeDistrict(ParkingSupply bays, float2 home) => bays?.DistrictAt(home.x, home.y) ?? 0;
+
+        /// <summary>
+        /// A household's car leaves the public bay it was left in where its driver went: on a zoned kerb it pays the
+        /// district's charge for the time it stood there (calendar hours; nothing on a resident's permit), into the
+        /// municipality's budget, times the trips it stands for (issue #183).
+        /// </summary>
+        void PayForStay(StandingCar car, in TripRequest trip, float2 home)
+        {
+            ParkingSupply bays = Bays;
+            ParkingPlace place = car.PlaceKey != NoPlace ? bays?.ByKey(car.PlaceKey) : null;
+            if (place == null || !place.Zoned)
+            {
+                return;
+            }
+
+            bool resident = place.IsResident(HomeDistrict(bays, home));
+            ParkingRuleStats stats = RuleStats;
+            if (place.Zone.Exempt(resident))
+            {
+                if (stats != null) stats.PermitParkings++;
+                return;
+            }
+
+            double hours = System.Math.Max(0L, trip.DepartCalendarMs - car.SinceMs) / 3_600_000.0;
+            long cents = place.Municipal ? place.ChargeFor(resident, hours) * math.max(1, (int)trip.Weight) : 0;
+            if (cents <= 0)
+            {
+                return;
+            }
+
+            if (stats != null)
+            {
+                stats.CarsCharged++;
+                stats.ChargesCents += cents;
+            }
+
+            EconomySession.Current?.Budget?.Receive("fee:parking", cents);
         }
 
         static void AddBay(List<ParkingPlace> found, ParkingPlace p)
@@ -903,11 +1062,11 @@ namespace OpenSkylines.Simulation.People
                 return;
             }
 
-            // Hooks for charges and time limits (#176, #183): a bay the driver will not pay for, or may not stay in, is skipped here.
+            // The zones' rules (#183): a bay the driver may not use (a residents' zone, a time limit) is skipped, the rest taken cheapest first.
             var here = new List<(int lane, float along, float away)> { (c.Lane, c.Along, 0f) };
             float maxSpeed = AgentProfile.For(AgentMode.Car).MaxSpeed;
             double search = ParkingCruise.SearchMetres(ParkingTraffic.MaxWalkMetres, j.Loops);
-            foreach (ParkingPlace candidate in BaysFor(j.Trip, j.Building, bays, search))
+            foreach (ParkingPlace candidate in BaysFor(j.Trip, j.Building, bays, HomeDistrict(bays, j.Home), RuleStats, search))
             {
                 if (TryRoute(here, candidate.DriveLane, candidate.DriveDistance, maxSpeed, tick, out int agent, out _))
                 {

@@ -144,6 +144,83 @@ namespace OpenSkylines.UI
 
         static string Who(int player) => GovernanceText.Who(player, GovernanceSession.LocalPlayer);
 
+        // Choosing a party to change to (issue #328).
+        bool m_PickingParty;
+
+        /// <summary>A member's own politics, beside what they may do: run against the head, change party (not for the head).</summary>
+        void OwnPolitics(GovernanceState s, int me, VisualElement into)
+        {
+            var spacer = Ui.Box("os-grow");
+            into.Add(spacer);
+            if (s.CanRunAgainstMayor(me))
+            {
+                string tip = s.TeamOfficesOf(me).Any() ? Translations.Mark("Run against the head at the next election (you leave the team)") : Translations.Mark("Run against the head at the next election");
+                into.Add(Ui.IconButton(IconKind.Vote, tip, () => Act(new RunAgainstMayorCommand()), "os-lines-small"));
+            }
+            else if (s.IsRunningAgainstHead(me))
+            {
+                var running = new Icon(IconKind.Vote).Classes("os-lead-sm");
+                running.tooltip = Translations.T("You run against the head at the next election.");
+                into.Add(running);
+            }
+
+            if (s.CanChangeParty(me) && PoliticsSession.Current != null)
+            {
+                Button party = Ui.IconButton(IconKind.Party, "Change party", () =>
+                {
+                    m_PickingParty = !m_PickingParty;
+                    Refresh();
+                }, "os-lines-small");
+                party.SetSelected(m_PickingParty);
+                into.Add(party);
+            }
+        }
+
+        VisualElement PartyPicker(GovernanceState s, int me)
+        {
+            var pick = Ui.Box("os-row", "os-team-grants");
+            PoliticsWorld w = PoliticsSession.Current;
+            if (w == null || !s.CanChangeParty(me))
+            {
+                return pick;
+            }
+
+            int current = s.PartyOf(me) < 0 ? w.PlayerPartyId : s.PartyOf(me);
+            foreach (Party p in w.Parties)
+            {
+                if (p.Id == current)
+                {
+                    continue;
+                }
+
+                int id = p.Id;
+                var b = new Button(() =>
+                {
+                    m_PickingParty = false;
+                    Act(new ChangePartyCommand(id));
+                });
+                b.AddToClassList("os-team-candidate");
+                b.Add(new Icon(IconKind.Party).Classes("os-lead-sm"));
+                b.Add(Ui.Raw(p.ShortName));
+                b.tooltip = s.TeamOfficesOf(me).Any()
+                    ? Translations.T("Join {0} (you leave the team)", p.Name)
+                    : Translations.T("Join {0}", p.Name);
+                pick.Add(b);
+            }
+
+            return pick;
+        }
+
+        // The map's districts: the territories of sub-municipal offices (issue #327).
+        static IEnumerable<byte> Districts() =>
+            Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.Current.Districts.All.Select(d => d.Id) : Enumerable.Empty<byte>();
+
+        static string DistrictName(byte id)
+        {
+            Core.Districts.District d = Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.Current.Districts.Find(id) : null;
+            return d != null ? d.Name : id == 0 ? Translations.T("no district") : Translations.T("district {0}", id);
+        }
+
         // What the panel shows, as text: rebuilt only when it changes.
         static string Signature()
         {
@@ -156,15 +233,20 @@ namespace OpenSkylines.UI
             int me = GovernanceSession.LocalPlayer;
             var sb = new StringBuilder();
             sb.Append(me).Append('|').Append(s.GodModePlayer).Append('|').Append(s.Vacancies).Append('|').Append(s.History.Count);
+            sb.Append('|').Append(Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.Current.Districts.Revision : 0u);
             foreach (OfficeDefinition o in s.Definition.Offices)
             {
                 sb.Append(';').Append(o.Id);
                 foreach (OfficeHolder h in s.HoldersOf(o.Id))
                 {
-                    sb.Append(',').Append(h.Player).Append(':').Append(string.Join("+", h.Delegated));
+                    sb.Append(',').Append(h.Player).Append('@').Append(h.Territory).Append(':').Append(string.Join("+", h.Delegated));
                 }
+
+                sb.Append('~').Append(s.LoyaltyOf(o.Id) / 500);
             }
 
+            // The local player's own politics (issue #328): party, candidacy, whether they may speak out now.
+            sb.Append('|').Append(s.PartyOf(me)).Append('|').Append(s.IsRunningAgainstHead(me)).Append('|').Append(s.CanSpeakOut(me));
             return sb.ToString();
         }
 
@@ -190,10 +272,15 @@ namespace OpenSkylines.UI
             mine.Add(new Icon(IconKind.Person).Classes("os-lead"));
             mine.Add(Areas(s.PermissionsOf(me)));
             mine.tooltip = Translations.T("You may: {0}", string.Join(", ", s.PermissionsOf(me).Select(GovernanceText.Name)));
+            OwnPolitics(s, me, mine);
             m_Body.Add(mine);
+            if (m_PickingParty)
+            {
+                m_Body.Add(PartyPicker(s, me));
+            }
 
             string level = null;
-            foreach (TeamOffice t in GovernanceTeam.Offices(s, me))
+            foreach (TeamOffice t in GovernanceTeam.Offices(s, me, null, Districts()))
             {
                 if (t.Level.Id != level)
                 {
@@ -256,19 +343,32 @@ namespace OpenSkylines.UI
 
             if (m_Picking == o.Id && t.CanAppoint)
             {
-                var pick = Ui.Box("os-row", "os-team-grants");
-                foreach (int candidate in t.Candidates)
+                // A territorial office is filled district by district: one row of candidates per district with a free seat.
+                IEnumerable<byte> rows = o.Territorial ? t.FreeTerritories : new byte[] { 0 };
+                foreach (byte territory in rows)
                 {
-                    int target = candidate;
-                    var b = new Button(() => Act(new AppointCommand(o.Id, target)));
-                    b.AddToClassList("os-team-candidate");
-                    b.Add(new Icon(GovernanceActors.IsHuman(target) ? IconKind.Person : IconKind.RunByGame).Classes("os-lead-sm"));
-                    b.Add(Ui.Raw(Who(target)));
-                    b.tooltip = Translations.T("Appoint {0} as {1}", Who(target), o.Name);
-                    pick.Add(b);
-                }
+                    byte district = territory;
+                    var pick = Ui.Box("os-row", "os-team-grants");
+                    if (o.Territorial)
+                    {
+                        pick.Add(Ui.Raw(DistrictName(district), "os-dim"));
+                    }
 
-                card.Add(pick);
+                    foreach (int candidate in t.Candidates)
+                    {
+                        int target = candidate;
+                        var b = new Button(() => Act(new AppointCommand(o.Id, target, null, district)));
+                        b.AddToClassList("os-team-candidate");
+                        b.Add(new Icon(GovernanceActors.IsHuman(target) ? IconKind.Person : IconKind.RunByGame).Classes("os-lead-sm"));
+                        b.Add(Ui.Raw(Who(target)));
+                        b.tooltip = o.Territorial
+                            ? Translations.T("Appoint {0} as {1} in {2}", Who(target), o.Name, DistrictName(district))
+                            : Translations.T("Appoint {0} as {1}", Who(target), o.Name);
+                        pick.Add(b);
+                    }
+
+                    card.Add(pick);
+                }
             }
 
             return card;
@@ -280,7 +380,21 @@ namespace OpenSkylines.UI
             var box = Ui.Box("os-col");
             var row = Ui.Box("os-row", "os-team-seat");
             row.Add(new Icon(seat.IsHuman ? IconKind.Person : IconKind.RunByGame).Classes("os-lead-sm"));
-            row.Add(Ui.Raw(Who(seat.Player), "os-team-who", "os-grow"));
+            row.Add(Ui.Raw(o.Territorial ? Who(seat.Player) + " · " + DistrictName(seat.Territory) : Who(seat.Player), "os-team-who", "os-grow"));
+            int loyalty = seat.IsHuman ? -1 : s.LoyaltyOf(o.Id);
+            if (loyalty >= 0)
+            {
+                // A party colleague the game plays: how loyal they are to the head (issue #328).
+                row.tooltip = loyalty < GovernanceState.SpeakOutBelowBp
+                    ? Translations.T("Loyalty {0}%: unhappy, may speak out or quit", loyalty / 100)
+                    : Translations.T("Loyalty {0}%", loyalty / 100);
+            }
+
+            if (seat.IsViewer && s.CanSpeakOut(seat.Player))
+            {
+                row.Add(Ui.IconButton(IconKind.Megaphone, "Speak out against the head in public", () => Act(new SpeakOutCommand()), "os-lines-small"));
+            }
+
             if (seat.CanResign)
             {
                 row.Add(Ui.IconButton(IconKind.Resign, "Resign from this office", () => Act(new ResignCommand(o.Id)), "os-lines-small"));
@@ -289,7 +403,7 @@ namespace OpenSkylines.UI
             if (seat.CanDismiss && !seat.IsViewer)
             {
                 string tip = t.DismissNeedsVote ? Translations.Mark("Dismiss (goes to a vote)") : Translations.Mark("Dismiss");
-                row.Add(Ui.IconButton(IconKind.Dismiss, tip, () => Act(new DismissCommand(o.Id, seat.Player)), "os-lines-small"));
+                row.Add(Ui.IconButton(IconKind.Dismiss, tip, () => Act(new DismissCommand(o.Id, seat.Player, seat.Territory)), "os-lines-small"));
             }
 
             box.Add(row);

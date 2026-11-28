@@ -76,10 +76,12 @@ return {
       filled_by = "election", elected_by = "assembly", playable = true, max_holders = 41,
       permissions = { "politics.vote", "politics.propose", "politics.petition", "politics.motion", "politics.campaign" } },
 
-    -- District heads: chosen by the mayor, run by the game for now.
+    -- District heads: chosen by the mayor, one for each of the map's
+    -- districts; each acts only in their own (a sub_municipal office is
+    -- territorial, docs/GOVERNANCE.md "Territory").
     { id = "district_manager", name = "District manager", icon = "house", level = "district",
-      appointed_by = "mayor", playable = false, max_holders = 50,
-      permissions = { "services.level" } },
+      appointed_by = "mayor", playable = true, max_holders = 1,
+      permissions = { "services.level", "props.place" } },
   },
 
   opposition_office = "councillor",

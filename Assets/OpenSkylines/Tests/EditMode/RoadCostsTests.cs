@@ -71,6 +71,26 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheStatesRailwaysNeedStateRail()
+        {
+            // Issue #329: main lines are the state's under the default rail rules, and need state.rail, not state.roads.
+            var curve = Bezier3.Line(new float3(0, 0, 0), new float3(100, 0, 0));
+            Core.Rail.RailRules rail = Core.Rail.RailRules.Current;
+            CrossSection heavy = RoadPresets.Get(Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Heavy, 2, Core.Rail.Electrification.Overhead, rail));
+            CrossSection metro = RoadPresets.Get(Core.Rail.RailPresets.DefaultId(Core.Rail.RailKind.Metro, 2, Core.Rail.Electrification.ThirdRail, rail));
+            Assert.That(heavy, Is.Not.Null);
+            Assert.That(metro, Is.Not.Null);
+            Assert.That(RoadCosts.IsRail(heavy), Is.True);
+            Assert.That(RoadCosts.IsRail(RoadPresets.Get(RoadPresets.Motorway)), Is.False);
+            Assert.That(RoadCosts.IsRail(RailSections.GaugeChanger()), Is.True);
+            Assert.That(new BuildRoadCommand(curve, heavy).Permission, Is.EqualTo(Permissions.StateRail));
+            Assert.That(new BuildRoadCommand(curve, metro).Permission, Is.EqualTo(Permissions.RoadsBuild), "the municipality's metro");
+            Assert.That(RoadCosts.StatePermission(RoadPresets.Get(RoadPresets.Motorway)), Is.EqualTo(Permissions.StateRoads));
+            Assert.That(RoadCosts.PermissionFor(heavy, null), Is.EqualTo(Permissions.StateRail));
+            Assert.That(RoadCosts.PermissionFor(metro, null), Is.Null);
+        }
+
+        [Test]
         public void ChangingOrRemovingAStateRoadNeedsTheState()
         {
             using var world = new World("road costs");

@@ -82,7 +82,10 @@ governs it.
   and developers decide what gets built and when, based on expected
   return.
 - The municipality can buy land, expropriate it through politics with
-  compensation, and sell or lease it.
+  compensation, and sell or lease it. Expropriating buildings is done
+  (issue #324): see "Expropriation and heritage demolition" in
+  [LAND.md](LAND.md); land without buildings, selling and leasing are not
+  yet.
 
 ## Housing (decided 19 November 2026)
 

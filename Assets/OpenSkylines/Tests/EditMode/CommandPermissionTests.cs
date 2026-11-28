@@ -49,6 +49,17 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheStatesSayAndTaxesNeedTheStatesPermissions()
+        {
+            // Issue #329: state.oversight decides for the state; state.taxes sets the state's taxes.
+            Assert.That(CommandPermissions.For(new DecideAsStateCommand(1, true)), Is.EqualTo(Permissions.StateOversight));
+            Assert.That(CommandPermissions.For(new GiveStateOpinionCommand(1, false)), Is.EqualTo(Permissions.StateOversight));
+            Assert.That(CommandPermissions.For(new DecideProposalCommand(1, true)), Is.EqualTo(Permissions.PoliticsDecide), "the mayor's decisions stay the mayor's");
+            Assert.That(CommandPermissions.For(new SetTaxRateCommand("no_such_tax", 300, 0, 800)), Is.EqualTo(Permissions.FinanceTaxes),
+                "a tax the state does not set is the municipality's");
+        }
+
+        [Test]
         public void JunctionsNeedTrafficAndTheStateOnStateRoads()
         {
             using var world = new World("junctions");

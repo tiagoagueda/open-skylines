@@ -143,6 +143,14 @@ namespace OpenSkylines.Scripting
 
         public IEnumerable<string> ApprovalActions => m_Approvals.Keys.OrderBy(k => k, StringComparer.Ordinal);
 
+        /// <summary>
+        /// Projects that need consent (issue #315), from <c>contested_projects</c>:
+        /// "service:garbage.landfill", "utility:power.coal", "utility:power.gas_*" and so on
+        /// (<see cref="Core.Politics.ContestedProjects"/>). The game's defaults
+        /// when the ruleset says nothing; an empty list for none.
+        /// </summary>
+        public IReadOnlyList<string> ContestedProjects { get; private set; } = Core.Politics.ContestedProjects.Defaults;
+
         /// <summary>Loads every ruleset the packages declare, in load order.</summary>
         public static List<Ruleset> LoadAll(IEnumerable<ModPackage> loadOrder, in SimClock clock, List<string> errors = null)
         {
@@ -221,6 +229,7 @@ namespace OpenSkylines.Scripting
                 r.Zones = r.LandUseClasses.Select(c => c.Rules).ToList();
                 r.Construction = ZoneRulesReader.ReadConstruction(reader);
                 r.ReadApprovals(reader);
+                r.ContestedProjects = ReadContestedProjects(reader);
                 r.Services = ReadServices(reader);
                 r.ReadNetworks(reader);
                 r.Concessions = ReadConcessions(reader);
@@ -405,9 +414,15 @@ namespace OpenSkylines.Scripting
                 }
                 else
                 {
-                    // A rate the player cannot change: one value.
+                    // A rate the mayor cannot change. Only the state changes it, in god mode
+                    // (state.taxes, issue #329), within min_rate and max_rate: by default any rate.
                     tax.DefaultRateBp = (int)t.Fixed("default_rate", 10_000, 0, 0, 10_000);
-                    tax.MinRateBp = tax.MaxRateBp = tax.DefaultRateBp;
+                    tax.MinRateBp = (int)t.Fixed("min_rate", 10_000, 0, 0, 10_000);
+                    tax.MaxRateBp = (int)t.Fixed("max_rate", 10_000, 10_000, 0, 10_000);
+                    if (tax.MinRateBp > tax.DefaultRateBp || tax.DefaultRateBp > tax.MaxRateBp)
+                    {
+                        throw t.Error("'default_rate' must be from 'min_rate' to 'max_rate'");
+                    }
                 }
 
                 tax.MunicipalShareBp = (int)t.Fixed("municipal_share", 10_000, tax.SetBy == GovernmentLevel.Municipality ? 10_000 : 0, 0, 10_000);
@@ -506,6 +521,29 @@ namespace OpenSkylines.Scripting
 
                 m_Approvals[action] = tiers;
             }
+        }
+
+        /// <summary>The <c>contested_projects</c> list (issue #315): "family:id" names, a trailing <c>*</c> for every name it starts.</summary>
+        static IReadOnlyList<string> ReadContestedProjects(LuaTableReader root)
+        {
+            if (!root.Has("contested_projects"))
+            {
+                return Core.Politics.ContestedProjects.Defaults;
+            }
+
+            List<string> list = root.Strings("contested_projects");
+            foreach (string entry in list)
+            {
+                int colon = entry.IndexOf(':');
+                int star = entry.IndexOf('*');
+                if (colon <= 0 || colon == entry.Length - 1 || (star >= 0 && star != entry.Length - 1))
+                {
+                    throw root.Error($"contested_projects: '{entry}' must be \"family:id\" (service: or utility:), with '*' only at the end");
+                }
+            }
+
+            RejectDuplicates(list, "contested project", root.Where);
+            return list;
         }
 
         static List<ServiceRule> ReadServices(LuaTableReader root)

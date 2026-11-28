@@ -401,9 +401,10 @@ demand). The pure rules are `Core/Services/Schooling.cs`:
 
 Not yet: overcrowding beyond the places (a full school turns the further
 homes away whole, as every service does, rather than taking them at a
-lower quality); day care has no outcome of its own; the promise "Build a school"
-(`PoliticsWorld.ReportBuilt("school")`) is not reported by the placement
-command.
+lower quality); day care has no outcome of its own. (The placement
+command reports a new primary or secondary school to politics, keeping the
+promise "Build a school", and a park the promise "Add a park"; issue #316,
+`PromiseTags.ForService`.)
 
 ## Higher education: universities and polytechnics (#293)
 

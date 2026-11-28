@@ -62,9 +62,8 @@ namespace OpenSkylines.Commands
 
         public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
-        /// <summary>State roads need the central government's permission; the rest the municipality's.</summary>
-        public string Permission => RoadCosts.IsState(Section ?? RoadNetworkEditor.DefaultCrossSection())
-            ? Permissions.StateRoads : Permissions.RoadsBuild;
+        /// <summary>State roads need the central government's permission (state railways <c>state.rail</c>); the rest the municipality's.</summary>
+        public string Permission => RoadCosts.PermissionFor(Section ?? RoadNetworkEditor.DefaultCrossSection(), Permissions.RoadsBuild);
 
         public BuildRoadCommand(Bezier3 curve) : this(curve, GameSession.TerraformContext)
         {
@@ -126,6 +125,12 @@ namespace OpenSkylines.Commands
 
                 CostCents = cents;
                 RoadCharges.Pay(owner, cents, section);
+
+                // A new municipal road keeps the promise of one (issue #316): not bare track, not the state's roads.
+                if (SegmentsCreated > 0)
+                {
+                    PoliticsSession.Current?.ReportBuilt(PromiseTags.ForRoad(section.Has(LaneType.Driving), owner == TransportOwner.Municipal));
+                }
             }
 
             RoadCharges.PayGrading(owner, grading.Cost);
@@ -261,10 +266,12 @@ namespace OpenSkylines.Commands
         /// <summary>The permission changing or removing the segment near a point needs, given what it is and what it becomes.</summary>
         public static string PermissionAt(EntityManager em, float3 point, float radius, string municipal, CrossSection becomes = null)
         {
+            // The state's railways need state.rail, its roads state.roads (issue #329).
             Entity segment = RoadNetworkEditor.FindSegment(em, point, radius, out _);
-            bool state = (segment != Entity.Null && RoadCosts.IsState(SegmentCrossSection.Read(em, segment))) ||
-                         (becomes != null && RoadCosts.IsState(becomes));
-            return state ? Permissions.StateRoads : municipal;
+            CrossSection now = segment != Entity.Null ? SegmentCrossSection.Read(em, segment) : null;
+            if (now != null && RoadCosts.IsState(now)) return RoadCosts.StatePermission(now);
+            if (becomes != null && RoadCosts.IsState(becomes)) return RoadCosts.StatePermission(becomes);
+            return municipal;
         }
     }
 

@@ -294,7 +294,9 @@ it follows the saved fields.
   (`EconomyServices.Resources`, `INaturalResources`, the map's
   `ExtractionSites`; see [GEOLOGY.md](GEOLOGY.md#extraction-sites)): a
   quarry, clay pit, mine or field opens only on industrial premises where
-  a survey shows a deposit within reach, takes each day's output out of
+  a survey shows a deposit within reach and inside an environmental permit
+  for its resource, decided through politics (issue #136, see
+  [GEOLOGY.md](GEOLOGY.md#environmental-permits)), takes each day's output out of
   the deposits there (by the goods' mass), slows over its last year of
   them and stops below 5 % of its rate (`EconomyTuning.ExhaustedPermille`);
   its inputs are used only for what it made. Forestry (issue #311, see
@@ -711,7 +713,11 @@ the bank's rate is the base rate plus a premium growing with the square of
 debt over the limit, and no loan may take debt over the limit.
 **Grants** are decided about two months after applying, paid at once, and
 clawed back unless the whole project (grant plus co-funding) is reported spent
-on the required tag by the deadline. A negative balance pays overdraft
+on the required tag by the deadline. The state's co-funding the mayor
+lobbied for (issue #325, [POLITICS.md](POLITICS.md)) is paid the same way
+once the state grants it (`MunicipalBudget.AwardGrant`, line
+`grant:state_<tag>`, 24 months); the city's share of state works it
+granted is paid as `cofunding:state_works`. A negative balance pays overdraft
 interest. The unlimited-money cheat never charges the balance.
 
 The tags a finished project reports (`ProjectTags`), and so what a grant's

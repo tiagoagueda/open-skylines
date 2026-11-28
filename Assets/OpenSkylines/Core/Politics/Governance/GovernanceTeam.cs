@@ -14,6 +14,10 @@ namespace OpenSkylines.Core.Politics
         public IReadOnlyList<string> Delegated { get; internal set; } = Array.Empty<string>();
 
         public long SinceMs { get; internal set; }
+
+        /// <summary>The district they serve in a territorial office (0: none); 0 for other offices.</summary>
+        public byte Territory { get; internal set; }
+
         public bool IsViewer { get; internal set; }
         public bool IsHuman => GovernanceActors.IsHuman(Player);
 
@@ -44,7 +48,11 @@ namespace OpenSkylines.Core.Politics
         /// <summary>The viewer holds it.</summary>
         public bool Held { get; internal set; }
 
+        /// <summary>Free seats; for a territorial office, summed over the districts the panel was given.</summary>
         public int FreeSeats { get; internal set; }
+
+        /// <summary>For a territorial office: the districts (of those the panel was given) with a free seat, sorted; appointments name one.</summary>
+        public IReadOnlyList<byte> FreeTerritories { get; internal set; } = Array.Empty<byte>();
 
         /// <summary>The viewer may fill a seat now (perhaps through a vote: <see cref="AppointNeedsVote"/>).</summary>
         public bool CanAppoint { get; internal set; }
@@ -74,9 +82,13 @@ namespace OpenSkylines.Core.Politics
         /// The offices, from the top level down and in script order within a
         /// level. <paramref name="players"/> are the people in the game (the
         /// co-op roster); without it, the viewer and anyone holding an office.
+        /// <paramref name="territories"/> are the map's districts, for the
+        /// seats of territorial offices (issue #327); without them, no district
+        /// has a free seat.
         /// </summary>
-        public static List<TeamOffice> Offices(GovernanceState s, int viewer, IEnumerable<int> players = null)
+        public static List<TeamOffice> Offices(GovernanceState s, int viewer, IEnumerable<int> players = null, IEnumerable<byte> territories = null)
         {
+            List<byte> districts = (territories ?? Enumerable.Empty<byte>()).Where(t => t != 0).Distinct().OrderBy(t => t).ToList();
             GovernanceDefinition d = s.Definition;
             List<int> people = (players ?? d.Offices.SelectMany(o => s.HoldersOf(o.Id)).Select(h => h.Player))
                 .Append(viewer).Where(GovernanceActors.IsHuman).Distinct().OrderBy(p => p).ToList();
@@ -86,14 +98,14 @@ namespace OpenSkylines.Core.Politics
             {
                 foreach (OfficeDefinition o in d.Offices.Where(o => o.Level == level.Id))
                 {
-                    result.Add(Build(s, o, level, viewer, people, own));
+                    result.Add(Build(s, o, level, viewer, people, own, districts));
                 }
             }
 
             return result;
         }
 
-        static TeamOffice Build(GovernanceState s, OfficeDefinition o, GovernmentTier level, int viewer, List<int> people, SortedSet<string> own)
+        static TeamOffice Build(GovernanceState s, OfficeDefinition o, GovernmentTier level, int viewer, List<int> people, SortedSet<string> own, List<byte> districts)
         {
             GovernanceDefinition d = s.Definition;
             IReadOnlyList<OfficeHolder> holders = s.HoldersOf(o.Id);
@@ -104,6 +116,7 @@ namespace OpenSkylines.Core.Politics
                 Player = h.Player,
                 Delegated = Permissions.Expand(h.Delegated, d.KnownPermissions),
                 SinceMs = h.SinceMs,
+                Territory = o.Territorial ? h.Territory : (byte)0,
                 IsViewer = h.Player == viewer,
                 CanDismiss = mayDismiss,
                 CanResign = h.Player == viewer && o.Filling == OfficeFilling.Appointment,
@@ -114,12 +127,25 @@ namespace OpenSkylines.Core.Politics
             var candidates = new List<int>();
             if (canAppoint)
             {
-                if (holders.All(h => h.Player != GovernanceActors.Ai))
+                // A party colleague can serve each district of a territorial office.
+                if (o.Territorial || holders.All(h => h.Player != GovernanceActors.Ai))
                 {
                     candidates.Add(GovernanceActors.Ai);
                 }
 
                 candidates.AddRange(people.Where(p => holders.All(h => h.Player != p) && s.IsPlayableBy(o.Id, p)));
+            }
+
+            // A territorial office's seats count per district.
+            List<byte> freeTerritories = o.Territorial
+                ? districts.Where(t => s.HoldersIn(o.Id, t).Count < o.MaxHolders).ToList()
+                : new List<byte>();
+            int freeSeats = o.Territorial
+                ? districts.Sum(t => Math.Max(0, o.MaxHolders - s.HoldersIn(o.Id, t).Count))
+                : Math.Max(0, o.MaxHolders - holders.Count);
+            if (o.Territorial && freeTerritories.Count == 0)
+            {
+                canAppoint = false;
             }
 
             return new TeamOffice
@@ -130,7 +156,8 @@ namespace OpenSkylines.Core.Politics
                 Acting = s.ActingPlayers(o.Id),
                 RunByGame = s.RunByAi(o.Id),
                 Held = holders.Any(h => h.Player == viewer),
-                FreeSeats = Math.Max(0, o.MaxHolders - holders.Count),
+                FreeSeats = freeSeats,
+                FreeTerritories = freeTerritories,
                 CanAppoint = canAppoint && candidates.Count > 0,
                 Candidates = candidates,
                 Permissions = d.PermissionsOf(o),

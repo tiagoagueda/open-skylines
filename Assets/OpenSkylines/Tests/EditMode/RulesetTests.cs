@@ -237,6 +237,8 @@ namespace OpenSkylines.Tests
             Assert.That(pt.Tax("imt").SetBy, Is.EqualTo(GovernmentLevel.State));
             Assert.That(pt.Tax("imt").MunicipalShareBp, Is.EqualTo(10_000));
             Assert.That(pt.Tax("iva").MunicipalShareBp, Is.EqualTo(0));
+            // Only god mode changes a state tax (state.taxes, issue #329): any rate unless the ruleset narrows it.
+            Assert.That((pt.Tax("iva").DefaultRateBp, pt.Tax("iva").MinRateBp, pt.Tax("iva").MaxRateBp), Is.EqualTo((2300, 0, 10_000)));
             Assert.That(pt.Tax("iva").DefaultRateBp, Is.EqualTo(2300));
 
             SimClock clock = Clock();
@@ -373,11 +375,15 @@ namespace OpenSkylines.Tests
         {
             Ruleset pt = LoadShipped("core.rules-portugal");
 
-            // Construction: the RJUE licensing in the base, setbacks from the RGEU.
-            Assert.That(pt.Construction.BaseDays, Is.EqualTo(150f));
-            Assert.That(pt.Construction.DaysPer100m2, Is.EqualTo(1.5f));
+            // Construction: the RJUE licence first (issue #323), then the works; setbacks from the RGEU.
+            Assert.That(pt.Construction.BaseDays, Is.EqualTo(50f));
+            Assert.That(pt.Construction.DaysPer100m2, Is.EqualTo(1f));
             Assert.That(pt.Construction.DemolitionBaseDays, Is.EqualTo(21f));
-            Assert.That(pt.Construction.Days(2, 0, 150f), Is.EqualTo(212), "a house: about 7 months");
+            Core.Zoning.BuildingPermitRules licence = pt.Construction.Permits;
+            Assert.That((licence.Days(150), licence.Days(2_000), licence.Days(10_000)), Is.EqualTo((120, 150, 200)), "the câmara's deadlines by floor area");
+            Assert.That(licence.FeeCents(1_000), Is.EqualTo(8_000_00L), "taxas urbanísticas: 8 € a m²");
+            Assert.That(licence.FeeCents(10), Is.EqualTo(150_00L), "at least 150 €");
+            Assert.That(licence.Days(150) + pt.Construction.Days(2, 0, 150f), Is.EqualTo(232), "a house with its licence: about 7 months");
             Core.Zoning.ZoneRules houses = pt.LandUse("habitacional_baixa").Rules;
             Assert.That((houses.FrontSetback, houses.SideSetback, houses.RearSetback), Is.EqualTo((5f, 3f, 6f)));
             Assert.That(pt.LandUse("habitacional").Rules.RearSetback, Is.EqualTo(6f));
@@ -413,7 +419,8 @@ namespace OpenSkylines.Tests
                 Assert.That(Core.Roads.RoadCostRules.Current.BulkWaterCentsPerM3, Is.EqualTo(45));
                 Assert.That(Core.Underground.TunnelRules.Current.MechanicalVentilationFrom, Is.EqualTo(1_000f));
                 Assert.That(Core.Roads.Bridges.BridgeRules.Current.CostOf(Core.Roads.Bridges.BridgeType.Viaduct), Is.EqualTo(1_800.0));
-                Assert.That(Core.Zoning.ZoneCatalog.Construction.BaseDays, Is.EqualTo(150f));
+                Assert.That(Core.Zoning.ZoneCatalog.Construction.BaseDays, Is.EqualTo(50f));
+                Assert.That(Core.Zoning.ZoneCatalog.Construction.Permits.Days(150), Is.EqualTo(120));
             }
             finally
             {

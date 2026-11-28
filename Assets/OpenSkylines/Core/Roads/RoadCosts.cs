@@ -140,6 +140,23 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>True when roads like this are the state's: only the central government (god mode) builds, changes or removes them.</summary>
         public static bool IsState(CrossSection section) => OwnerOf(section) == TransportOwner.State;
+
+        /// <summary>True for a railway's cross-section (track or a gauge changer), which the rail rules own and price.</summary>
+        public static bool IsRail(CrossSection section) =>
+            section != null && (section.Id == RailSections.GaugeChangerId || RailSections.RailOf(section) != null);
+
+        /// <summary>
+        /// The state's permission for this kind of way (issue #329): a
+        /// railway's is <see cref="Politics.Permissions.StateRail"/>, a road's
+        /// <see cref="Politics.Permissions.StateRoads"/>. Whether the section is
+        /// the state's at all is <see cref="IsState"/>.
+        /// </summary>
+        public static string StatePermission(CrossSection section) =>
+            IsRail(section) ? Politics.Permissions.StateRail : Politics.Permissions.StateRoads;
+
+        /// <summary>What building, changing or removing ways like this needs: the state's permission for the state's, else <paramref name="municipal"/>.</summary>
+        public static string PermissionFor(CrossSection section, string municipal) =>
+            IsState(section) ? StatePermission(section) : municipal;
     }
 
     /// <summary>The road network by owner: the municipality's, and everyone else's (the state's above all).</summary>

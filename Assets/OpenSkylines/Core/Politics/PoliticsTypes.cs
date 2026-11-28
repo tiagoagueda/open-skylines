@@ -188,6 +188,26 @@ namespace OpenSkylines.Core.Politics
         /// </summary>
         public const string Bankruptcy = "bankruptcy";
 
+        /// <summary>
+        /// An environmental permit for a quarry, clay pit, mine, oil and gas
+        /// field or geothermal wells (issue #136, <c>ExtractionPermits</c>):
+        /// always contested, so a court may hear a challenge once approved.
+        /// </summary>
+        public const string EnvironmentalPermit = "environmental_permit";
+
+        /// <summary>
+        /// Putting a policy in force or repealing it, city-wide or in a district (issues #318
+        /// and #319, <c>Policies.PolicyDefinition</c>); a policy may name another kind.
+        /// </summary>
+        public const string Policy = "policy";
+
+        /// <summary>
+        /// An agreement with a neighbouring municipality or the region: shared
+        /// services, cost sharing, regional co-funding (issue #336,
+        /// <c>AgreementBook</c>), tiered by what it is worth over its term.
+        /// </summary>
+        public const string Agreement = "agreement";
+
         /// <summary>A motion of no confidence in the mayor. Always voted in the mayor's body.</summary>
         public const string NoConfidence = "no_confidence";
 

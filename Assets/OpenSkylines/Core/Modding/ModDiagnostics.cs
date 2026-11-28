@@ -670,7 +670,7 @@ namespace OpenSkylines.Core.Modding
             ModManifest m = p.Manifest;
             var lists = new (string Key, IReadOnlyList<string> Paths)[]
             {
-                ("rulesets", m.Rulesets), ("scenarios", m.Scenarios), ("governance", m.Governance), ("achievements", m.Achievements),
+                ("rulesets", m.Rulesets), ("scenarios", m.Scenarios), ("governance", m.Governance), ("policies", m.Policies), ("achievements", m.Achievements),
                 ("tutorials", m.Tutorials), ("plugins", m.Plugins), ("roads", m.Roads),
             };
             foreach ((string key, IReadOnlyList<string> paths) in lists)

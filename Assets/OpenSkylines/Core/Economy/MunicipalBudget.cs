@@ -159,6 +159,32 @@ namespace OpenSkylines.Core.Economy
         public int TaxRateBp(string taxId) => m_TaxRates.TryGetValue(taxId, out int r) ? r : 0;
         public long FeeCents(string feeId) => m_Fees.TryGetValue(feeId, out long c) ? c : 0;
 
+        /// <summary>
+        /// God mode (issue #329): the player acts as the state too, so the
+        /// rates the state sets (<see cref="TaxRate.SetByState"/>) are theirs
+        /// to set, within the ruleset's range, with <c>state.taxes</c>.
+        /// </summary>
+        public static bool GodMode;
+
+        /// <summary>True when <paramref name="taxId"/> is a tax the state sets under <paramref name="rules"/>.</summary>
+        public static bool IsStateTax(IFiscalRules rules, string taxId)
+        {
+            if (rules == null || taxId == null) return false;
+            foreach (TaxRate t in rules.Taxes)
+            {
+                if (t.Id == taxId) return t.SetByState;
+            }
+
+            return false;
+        }
+
+        /// <summary>What setting the tax's rate needs: <c>state.taxes</c> for a tax the state sets, else <c>finance.taxes</c>.</summary>
+        public static string TaxPermission(IFiscalRules rules, string taxId) =>
+            IsStateTax(rules, taxId) ? Politics.Permissions.StateTaxes : Politics.Permissions.FinanceTaxes;
+
+        /// <summary>True when the player may set the tax's rate at all: a municipal tax, or the state's in god mode.</summary>
+        public static bool PlayerSets(IFiscalRules rules, string taxId) => GodMode || !IsStateTax(rules, taxId);
+
         /// <summary>Every tax on <paramref name="taxBase"/>, with the rate in force.</summary>
         public List<TaxRate> TaxesOn(TaxBase taxBase)
         {
@@ -388,6 +414,26 @@ namespace OpenSkylines.Core.Economy
             }
 
             return Translations.T("There is no grant '{0}' in these rules.", grantId);
+        }
+
+        /// <summary>
+        /// A grant decided elsewhere (the state's co-funding the mayor lobbied
+        /// for, issue #325): approved at once and paid now, on the same terms as
+        /// the rules' grants: clawed back unless the whole project is reported
+        /// spent on <see cref="GrantRule.Requires"/> by the deadline.
+        /// </summary>
+        public Grant AwardGrant(GrantRule rule, long calendarMs)
+        {
+            var g = new Grant
+            {
+                Id = m_NextGrantId++, Rule = rule, Status = GrantStatus.Approved, AppliedMs = calendarMs, DecisionMs = calendarMs,
+                DeadlineMs = calendarMs + rule.DeadlineMonths * 30L * EconomyMath.MsPerDay,
+            };
+            m_Grants.Add(g);
+            Receive("grant:" + rule.Id, rule.AmountCents);
+            Notify(1, Translations.Mark("{0} approved"), Translations.Mark("{1} received. Spend {2} on {3} by {4}, or it is paid back."),
+                new object[] { rule.Name, Money(rule.AmountCents), Money(g.RequiredSpendCents), rule.Requires, DeadlineText(g.DeadlineMs) });
+            return g;
         }
 
         /// <summary>

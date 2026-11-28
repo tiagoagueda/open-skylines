@@ -219,7 +219,7 @@ namespace OpenSkylines.UI
                         Name = preset.Name ?? presetId, LucideIcon = RoadPresetIcon(preset),
                         IsSelected = () => RoadTool.Section.Id == presetId,
                         // Trunk roads and motorways are the state's: greyed unless the player holds the state's office (god mode).
-                        Permission = () => RoadCosts.IsState(preset) ? Core.Politics.Permissions.StateRoads : null,
+                        Permission = () => RoadCosts.PermissionFor(preset, null),
                         Select = () =>
                         {
                             CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
@@ -677,8 +677,8 @@ namespace OpenSkylines.UI
                     Id = "track.preset." + presetId, Group = group, Row = "presets", Order = 100 + i,
                     Name = preset.Name ?? presetId, LucideIcon = icon,
                     IsSelected = () => RoadTool.Section != null && RoadTool.Section.Id == presetId,
-                    // Main lines are the state's in most rulesets: greyed unless the player holds the state's office.
-                    Permission = () => RoadCosts.IsState(preset) ? Core.Politics.Permissions.StateRoads : null,
+                    // Main lines are the state's in most rulesets: greyed unless the player holds the state's office (state.rail).
+                    Permission = () => RoadCosts.PermissionFor(preset, null),
                     Select = () => Pick(presetId),
                 });
             }

@@ -175,7 +175,7 @@ namespace OpenSkylines.UI
 
             EntityManager entities = Em.Value;
             uint version = RoadNetworkEditor.GetVersion(entities);
-            string needs = JunctionArms.AnyStateRoad(entities, node) ? Core.Politics.Permissions.StateRoads : Core.Politics.Permissions.RoadsTraffic;
+            string needs = JunctionArms.NodePermission(entities, node);
             bool may = Core.Politics.GovernanceSession.LocalMay(needs);
             if (m_Dirty || s_Changed || version != m_ShownVersion || node != m_ShownNode || may != m_May)
             {

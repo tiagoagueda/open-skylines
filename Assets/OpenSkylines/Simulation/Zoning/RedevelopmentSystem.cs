@@ -101,6 +101,8 @@ namespace OpenSkylines.Simulation.Zoning
                 byte zoneValue = ZoneOn(map, b.Plot);
                 ZoneRules zone = ZoneCatalog.FromValue(zoneValue);
                 if (zone == null || !zone.AllowsBuildings) continue;
+                // Protected heritage (issue #277) is not the developers' to replace: listed, or in a heritage area.
+                if (HeritageProtection.IsProtected(em, entities[i], map)) continue;
 
                 int demand = zone.MainUse == BuildingUse.Housing ? housingDemand : businessDemand;
                 // An abandoned building (issue #269) is old enough whatever its age.

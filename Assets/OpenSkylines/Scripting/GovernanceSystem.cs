@@ -1,4 +1,8 @@
+using System.Collections.Generic;
+using System.Linq;
+using OpenSkylines.Commands;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Simulation;
@@ -60,6 +64,74 @@ namespace OpenSkylines.Scripting
                 m_State.SyncElection(GovernanceSession.LocalPlayer, playerIsMayor);
                 m_PlayerWasMayor = playerIsMayor;
             }
+
+            // The team's own politics, and once a month the game's duties in the offices it runs (issue #328).
+            var climate = new TeamClimate
+            {
+                ApprovalBp = politics?.ApprovalBp ?? 5_000,
+                MayorPartyId = politics?.MayorPartyId ?? -1,
+                InCampaign = politics != null && politics.InCampaign,
+                ElectionsHeld = politics?.Elections.Count ?? 0,
+                Parties = politics?.Parties,
+            };
+            if (m_State.StepTeam(climate))
+            {
+                ActInOfficesRunByTheGame(politics);
+            }
+        }
+
+        /// <summary>The game's monthly duties in the offices it runs, as commands of <see cref="GovernanceActors.Ai"/>, checked like a player's.</summary>
+        void ActInOfficesRunByTheGame(PoliticsWorld politics)
+        {
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            if (budget == null || budget.UnlimitedMoney)
+            {
+                return;
+            }
+
+            var loans = new List<LoanView>();
+            foreach (Loan l in budget.Loans)
+            {
+                loans.Add(new LoanView { Id = l.Id, OutstandingCents = l.OutstandingCents, Restructuring = budget.IsRestructuringLoan(l.Id) });
+            }
+
+            var treasury = new TreasuryView
+            {
+                BalanceCents = budget.BalanceCents,
+                DebtCents = budget.DebtCents,
+                DebtLimitCents = budget.DebtLimitCents,
+                MonthlyExpensesCents = budget.History.Count > 0 ? budget.History[budget.History.Count - 1].TotalExpenses : 0,
+                UnderOversight = budget.UnderOversight,
+                MaxLoanYears = budget.Rules.Debt.MaxYears,
+                LoanProposalOpen = politics != null && politics.Proposals.Any(p => p.IsOpen && p.Kind == Decisions.Loan),
+                Loans = loans,
+            };
+            foreach (OfficeAiAction a in OfficeAi.Plan(m_State, treasury))
+            {
+                switch (a.Duty)
+                {
+                    case OfficeDuty.TakeLoan:
+                        CommandQueue.Enqueue(new TakeLoanCommand(a.AmountCents, a.Years), GovernanceActors.Ai);
+                        break;
+                    case OfficeDuty.RepayLoan:
+                        CommandQueue.Enqueue(new RepayLoanCommand(a.LoanId), GovernanceActors.Ai);
+                        break;
+                }
+            }
+        }
+
+        void OnSpoke(TeamStatement st)
+        {
+            PoliticsWorld politics = PoliticsSession.Current;
+            if (politics == null)
+            {
+                return;
+            }
+
+            foreach (NewsItem n in GovernanceText.StatementNews(st, m_State.Definition, politics.Parties, politics.MayorPartyId, politics.Day))
+            {
+                politics.News.Publish(n);
+            }
         }
 
         void Begin(Ruleset rules)
@@ -77,6 +149,7 @@ namespace OpenSkylines.Scripting
             // A loaded game already holds its offices; only a change of government re-syncs.
             m_PlayerWasMayor = loaded ? PoliticsSession.Current?.PlayerIsMayor ?? true : (bool?)null;
             m_State.Changed += OnChanged;
+            m_State.Spoke += OnSpoke;
         }
 
         void Detach()
@@ -84,6 +157,7 @@ namespace OpenSkylines.Scripting
             if (m_State != null)
             {
                 m_State.Changed -= OnChanged;
+                m_State.Spoke -= OnSpoke;
             }
 
             m_State = null;

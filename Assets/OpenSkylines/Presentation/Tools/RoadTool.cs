@@ -592,7 +592,17 @@ namespace OpenSkylines.Presentation.Tools
                         return;
                     }
 
-                    CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, BuildSection, Vertical, Dig, Layout, Shape));
+                    if (AsksTheState(BuildSection))
+                    {
+                        // The state's road or railway, drawn by the mayor: a request to the state (issue #325), built if it grants it.
+                        CommandQueue.Enqueue(new LobbyForWorksCommand(m_PreviewCurve, BuildSection, Vertical, Shape,
+                            (long)math.round(m_Plan != null ? m_Plan.TotalCost * 100.0 : 0.0)));
+                    }
+                    else
+                    {
+                        CommandQueue.Enqueue(new BuildRoadCommand(m_PreviewCurve, BuildSection, Vertical, Dig, Layout, Shape));
+                    }
+
                     // Keep drawing from where this road ended.
                     m_Start = m_Hover;
                     m_PointCount = 1;
@@ -1001,15 +1011,38 @@ namespace OpenSkylines.Presentation.Tools
                 line += " " + Translations.T("Upkeep {0} a year.", DisplayUnits.Money(plan.UpkeepPerYearCents / 100.0));
             }
 
-            if (plan.StateRoad)
+            if (plan.StateRoad && RoadCosts.IsRail(Section))
+            {
+                // The state's railways need state.rail (issue #329).
+                line += " " + (Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateRail)
+                    ? Translations.T("A state railway: the state pays.")
+                    : Translations.T("A state railway: only the state builds it."));
+            }
+            else if (plan.StateRoad)
             {
                 line += " " + (Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateRoads)
                     ? Translations.T("A state road: the state pays.")
                     : Translations.T("A state road: only the state builds it."));
             }
 
+            if (plan.StateRoad && AsksTheState(BuildSection))
+            {
+                line += " " + Translations.T("Click to ask the state for it.");
+            }
+
             return line;
         }
+
+        /// <summary>
+        /// True when drawing <paramref name="section"/> asks the state for it
+        /// (issue #325): the state's road or railway, which the local player
+        /// may not build but whose office lobbies the state.
+        /// </summary>
+        public static bool AsksTheState(CrossSection section) =>
+            section != null && RoadCosts.IsState(section) && GameSession.TerraformContext != TerraformContext.ScenarioEditor
+            && !Core.Politics.GovernanceSession.LocalMay(RoadCosts.StatePermission(section))
+            && Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.PoliticsLobby)
+            && Core.Politics.PoliticsSession.Current != null;
 
         /// <summary>The safety works a planned tunnel gets, in a few words.</summary>
         static string SafetyLine(in Simulation.Underground.UndergroundTunnels.Result t)

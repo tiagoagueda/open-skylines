@@ -31,6 +31,7 @@ namespace OpenSkylines.Core.Modding
     /// rulesets = ["rulesets/portugal.lua"]
     /// scenarios = ["scenarios/river-town.lua"]
     /// governance = ["governance/portugal.lua"]
+    /// policies = ["policies/transport.lua"]
     /// plugins = ["plugins/hello.lua"]
     /// roads = ["roads/presets.toml"]
     ///
@@ -72,6 +73,8 @@ namespace OpenSkylines.Core.Modding
         public IReadOnlyList<string> Scenarios => m_Scenarios;
         /// <summary>Lua government hierarchy files inside the package (paths relative to its root). See docs/GOVERNANCE.md.</summary>
         public IReadOnlyList<string> Governance => m_Governance;
+        /// <summary>Lua policy definition files inside the package (paths relative to its root). See docs/POLITICS.md ("Policies").</summary>
+        public IReadOnlyList<string> Policies => m_Policies;
         /// <summary>TOML achievement files inside the package (paths relative to its root). See docs/ACHIEVEMENTS.md.</summary>
         public IReadOnlyList<string> Achievements => m_Achievements;
         /// <summary>TOML tutorial files inside the package (paths relative to its root), one tutorial each. See docs/TUTORIALS.md.</summary>
@@ -97,6 +100,7 @@ namespace OpenSkylines.Core.Modding
         readonly List<string> m_Rulesets = new List<string>();
         readonly List<string> m_Scenarios = new List<string>();
         readonly List<string> m_Governance = new List<string>();
+        readonly List<string> m_Policies = new List<string>();
         readonly List<string> m_Achievements = new List<string>();
         readonly List<string> m_Tutorials = new List<string>();
         readonly List<string> m_Plugins = new List<string>();
@@ -201,6 +205,14 @@ namespace OpenSkylines.Core.Modding
                 foreach (string path in StringList(m.Id, "governance", governance))
                 {
                     m.m_Governance.Add(ModPaths.Normalise(path));
+                }
+            }
+
+            if (toml.TryGetValue("policies", out object policies))
+            {
+                foreach (string path in StringList(m.Id, "policies", policies))
+                {
+                    m.m_Policies.Add(ModPaths.Normalise(path));
                 }
             }
 

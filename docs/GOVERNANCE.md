@@ -22,7 +22,7 @@ The game ships three hierarchies:
   the town until they appoint someone. Appointing a player to an office
   hands that office's tools over.
 - **Co-op.** Several players share a municipality, each in an office. Empty
-  offices are run by the AI, so each player has only their office's tools;
+  offices are run by the AI (which acts in them: [The game in its offices](#the-game-in-its-offices)), so each player has only their office's tools;
   everything else is visible but greyed ("not your office's"). The mayor
   appoints, reshuffles and dismisses the team.
 - **Elections.** Winning gives the head office. Losing gives the AI the head
@@ -109,7 +109,8 @@ return {
 | `appointment_vote`, `dismissal_vote` | The change goes to politics first (kinds `office_appointment`, `office_dismissal`) |
 | `head` | The head of government of its level. The player's level needs one, elected and playable |
 | `playable` | `true`, `false` (run by the game) or `"god_mode"` |
-| `max_holders` | How many hold it at once (default 1) |
+| `max_holders` | How many hold it at once (default 1); for a territorial office, in each district |
+| `territorial` | Each holder serves one district and acts on the map only there (below). Default: `true` for an office of a `sub_municipal` level, else `false` |
 | `permissions` | What every holder may do (below) |
 | `delegable` | What the appointer may hand to each holder, within what the appointer may do |
 
@@ -126,13 +127,13 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | Permission | Lets the holder | Commands and tools |
 | --- | --- | --- |
 | `roads.build` | Build roads and change their cross-section (the municipality's roads) | `BuildRoadCommand`, `BuildRoadGridCommand`, `SetCrossSectionCommand`, `BuildRoundaboutCommand`; road tools and presets |
-| `roads.traffic` | Set junctions: lights, signs, priority, crossings, tolls (the municipality's roads) | `SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`, `SetJunctionRoundaboutCommand`; junction tool |
+| `roads.traffic` | Set junctions: lights, signs, priority, crossings, tolls, modal filters (bollards, bus gates; issue #168), lorry bans on single roads (issue #167; a district's is the `lorry_ban` policy), a district's kerb parking rules: charge, time limit, residents' permits (issue #183; the parking policies in force there override them) (the municipality's roads) | `SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`, `SetJunctionRoundaboutCommand`, `SetModalFilterCommand`, `SetRoadLorryBanCommand`, `SetDistrictParkingCommand`; junction tool (each road's lorry button), district panel's parking row, `parking zone` |
 | `roads.demolish` | Bulldoze the municipality's roads | `BulldozeRoadCommand`; bulldoze |
 | `terrain.shape` | Raise, lower, flatten, smooth, restore the ground; clean up contaminated ground; commission resource surveys; restore worked-out quarries and clay pits | `TerraformCommand`, `CleanUpContaminationCommand`, `CommissionSurveyCommand`, `RestorePitCommand`; terrain tools |
 | `planning.zone` | Paint and remove zoning | `PaintZoneCommand`; zoning tools |
-| `planning.land_use_plan` | Propose land-use plan changes | `ChangeLandUsePlanCommand`, `RestoreLandUsePlanCommand`; land-use plan tool (and its undo) |
+| `planning.land_use_plan` | Propose land-use plan changes; propose expropriating a private building (issue #324; pulling it down besides also needs `buildings.demolish`); ask for and revoke environmental permits for quarries, mines and fields (issue #136); propose listing a building as heritage or lifting its listing (issue #277) | `ChangeLandUsePlanCommand`, `RestoreLandUsePlanCommand`, `SetHeritageListingCommand`, `ExpropriateBuildingCommand`, `RequestExtractionPermitCommand`, `RevokeExtractionPermitCommand`; land-use plan tool (and its undo); `expropriate`, `permit` and `heritage list\|delist` console commands |
 | `planning.districts` | Add, rename, recolour, paint and delete districts | `CreateDistrictCommand`, `RenameDistrictCommand`, `SetDistrictColourCommand`, `PaintDistrictCommand`, `DeleteDistrictCommand`; district tool and panel |
-| `buildings.place`, `buildings.demolish` | Start and demolish buildings; build and fill in underground malls | `PlaceBuildingCommand`, `DemolishBuildingCommand`, `PlaceUndergroundMallCommand`, `RemoveUndergroundMallCommand` |
+| `buildings.place`, `buildings.demolish` | Start and demolish buildings (a protected historic one through politics, `heritage_demolition`, issue #324); build and fill in underground malls | `PlaceBuildingCommand`, `DemolishBuildingCommand`, `PlaceUndergroundMallCommand`, `RemoveUndergroundMallCommand` |
 | `props.place` | Place and remove props and trees | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand`; props tool |
 | `utilities.build`, `utilities.remove` | Build and remove utility facilities and lines | `PlaceUtilityFacilityCommand`, `BuildSolarPlantCommand`, `BuildDamCommand` (weirs and small dams; a large dam the ruleset leaves to the state needs `state.grid`, as do power lines and substations on a layer the ruleset gives the state, such as the 150 to 400 kV grid, when asked of the state with `AsState`), `RemoveDamCommand`, `BuildUtilityLineCommand`, `LayRoadUtilityCommand`, `RemoveUtilityCommand`; utility tools |
 | `utilities.operator` | Choose who runs a municipal utility; buy and sell power and water with neighbours | `SetUtilityOperatorCommand`, `SignTradeContractCommand`, `EndTradeContractCommand` |
@@ -140,11 +141,13 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | `services.level` | Run them: open and close service buildings, set a service's level (the share of its staff the city pays for), the winter service, a flu vaccination campaign | `SetServiceBuildingOpenCommand`, `SetServiceLevelCommand`, `SetWinterServiceCommand` (ploughs and gritters), `SetVaccinationCampaignCommand` (as the clinics' owner: `state.services` where the state runs them); `winter` and `disease campaign` console commands |
 | `transport.facilities`, `transport.remove` | Build and remove car parks, depots and stops | `PlaceTransportFacilityCommand`, `RemoveTransportFacilityCommand` |
 | `transport.lines` | Open, change and close transit lines; set fares and fare zones | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`, `SetBusLineServiceCommand`, `SetTransitFaresCommand`; bus line tool and lines panel |
-| `finance.taxes`, `finance.fees`, `finance.loans`, `finance.grants`, `finance.incentives` | Money | `SetTaxRateCommand`, `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`, `ApplyForGrantCommand`, `SetIncentiveCommand`, `SetLandIncentiveCommand`, `SetTrainingProgrammeCommand`, `SetRenovationGrantCommand`, `SetRooftopSolarSubsidyCommand` |
+| `finance.taxes`, `finance.fees`, `finance.loans`, `finance.grants`, `finance.incentives` | Money | `SetTaxRateCommand` (a municipal tax; `state.taxes` for the state's), `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`, `ApplyForGrantCommand`, `SetIncentiveCommand`, `SetLandIncentiveCommand`, `SetTrainingProgrammeCommand`, `SetRenovationGrantCommand`, `SetRooftopSolarSubsidyCommand` |
 | `finance.budget` | Share out the budget between departments | `SetBudgetSharesCommand` |
-| `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion` | Politics | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand` |
+| `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion`, `politics.lobby` | Politics (`politics.lobby`: ask the state for works and co-funding, issue #325) | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `EnactPolicyCommand`, `RepealPolicyCommand` (`politics.propose`, then through politics), `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand`; `LobbyForWorksCommand`, `LobbyForFundingCommand`, `LobbyMeetingCommand`, `WithdrawLobbyCommand` (`politics.lobby`; the works the state then builds, `StateWorksCommand`, come from the rules and name `state.roads` or `state.rail`) |
+| `politics.territory` | Propose growing the municipality: annexing a neighbour's land, merging with a neighbour (issue #337; decided by the ruleset's `annexation` and `merger` approvals). Covered by the mayors' `politics.*` | `AnnexTerritoryCommand`, `MergeNeighbourCommand`; `territory annex` and `territory merge` console commands |
+| `politics.agreements` | Negotiate, sign and end agreements with neighbouring municipalities and the region (issue #336; signing is decided by the ruleset's `agreement` approvals). Covered by the mayors' `politics.*` | `NegotiateAgreementCommand`, `SignAgreementCommand`, `EndAgreementCommand`; the `agreements` console command |
 | `team.appoint`, `team.dismiss`, `team.delegate` | The team | `AppointCommand`, `DismissCommand`, `DelegateCommand` (also checked against the hierarchy) |
-| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's. `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish`. `state.services`: build and run the services the ruleset gives the state or a private concession (below), instead of `services.build` and `services.level` | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand`, `BuildRoundaboutCommand` and the junction commands on state roads; their presets |
+| `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's (issue #329: each is checked on the commands it covers). `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish`. `state.rail`: the same for the state's railways (main, commuter and high-speed lines by default; the ruleset's `networks.rail` owners), and for the junction commands at a level crossing of one. `state.grid`: the dams, power lines and substations the ruleset gives the state. `state.services`: build and run the services the ruleset gives the state or a private concession (below), instead of `services.build` and `services.level`. `state.taxes`: set a tax the state sets (`set_by = "state"`: VAT, IMT, the state's income tax), instead of `finance.taxes`; no municipal vote. `state.oversight`: the state's say on local decisions, deciding proposals the ruleset leaves to the state (`by = "state"`) and giving the state's opinion where an approval asks for it (`state_opinion`) | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand`, `BuildRoundaboutCommand`, `AddStructureDeckCommand` and the junction and lane commands on state roads and railways, their presets (`state.roads`, `state.rail`); `BuildDamCommand`, `SetDamRulesCommand`, `BreakDamCommand`, `PlaceUtilityFacilityCommand`, `BuildUtilityLineCommand` asked of the state (`state.grid`); the service commands (`state.services`); `SetTaxRateCommand` on a state tax (`state.taxes`); `DecideAsStateCommand`, `GiveStateOpinionCommand`, the politics panel's state buttons (`state.oversight`); `TransferNationalAssetCommand` (buying and selling national assets, issue #330: the asset's own, `state.roads`, `state.rail`, `state.grid` or `state.services`; see "National assets" in [POLITICS.md](POLITICS.md)) |
 | `game.pace`, `game.weather`, `game.roles` | The game itself: always the host's | `SetCalendarPaceCommand`, `SetWeatherCommand`, `TakeOfficeCommand` |
 
 **Services by who runs them.** A public service's permission follows the
@@ -183,6 +186,55 @@ cheats, the map editor, the rules' own bookkeeping) need none and are named in
 neither. Looking is
 never restricted.
 
+## Territory
+
+A sub-municipal office (a presidente de junta, a maire délégué, the generic
+district manager) governs one part of the town, not all of it (issue #327).
+Its territories are the map's districts (drawn with the district tool,
+`planning.districts`; they lie inside the municipality): each holder
+of a territorial office serves one district (`OfficeHolder.Territory`, its
+number), and `max_holders` counts in each district (one presidente per
+freguesia).
+
+- **Where it acts.** A territorial office's grants that are about places
+  (everything but `politics.*`, `team.*` and `game.*`: `Permissions.IsPlaceBound`)
+  apply only at places inside its district. Its holder votes and campaigns
+  like anyone, but places props, opens a school or builds only in their
+  district, and never acts on the whole town at once (a service level, a
+  tax, clearing every prop): those are city-wide. The rest of their offices
+  (an ex officio seat in the assembly) are not territorial.
+- **Commands at a place.** A command that acts somewhere implements
+  `IPlacedCommand` (`PlacesIn`: the map positions); `ApplyCommandsSystem`
+  checks every permission it needs at the district of each place
+  (`GovernanceSession.AllowsAt`, `GovernanceState.PermissionsAt`). A
+  command that is not placed is checked city-wide (`GovernedPlace.CityWide`).
+  Placed so far: `PlaceAssetsCommand` (every copy), `RemovePlacedAssetsCommand`
+  (the brush's centre and rim), `PlaceServiceBuildingCommand`,
+  `RemoveServiceBuildingCommand`, `SetServiceBuildingOpenCommand` (the
+  building). Refused outside the district: "Only in the district your office
+  serves".
+- **The toolbar** asks whether the player may act somewhere
+  (`GovernedPlace.Anywhere`), so a parish president keeps the props tool
+  and is refused only where it is not theirs.
+- **Filling one.** `Appoint` takes the district (`AppointCommand.Territory`;
+  refused without one: "Choose the district this office serves"), and so do
+  `SetElected` and `Seat` (the rules, for elections) and `TakeOffice` (the
+  console's `gov role <office> <district>`). A person holds one seat of an
+  office; the AI (party colleagues) may serve several districts, and
+  `DismissCommand.Territory` removes just one of them. The team panel lists
+  the seats with their district and offers appointments district by district
+  (`TeamOffice.FreeTerritories`, from the districts the panel passes to
+  `GovernanceTeam.Offices`).
+- **Saves.** The `governance` section keeps each holder's district from
+  version 2; holders in older saves serve none (they act nowhere on the map
+  until appointed again). A deleted district leaves its holders with nowhere
+  to act.
+
+Shipped: the generic `district_manager` (appointed by the mayor, playable,
+one per district: `services.level`, `props.place`), Portugal's
+`presidente_junta` and France's `maire_delegue` (elected; the game does not
+hold parish elections yet, so only the rules or the console seat them).
+
 ## The team panel
 
 Players see and change the team in the **team panel**: the Team button
@@ -214,6 +266,72 @@ becomes a proposal. The panel lists the players it knows (the local player
 and anyone holding an office) until a co-op lobby gives it the roster
 (`GovernanceTeam.Offices(state, viewer, players)`).
 
+The panel also carries a member's own politics (next section): a megaphone
+on your own seat in the team (speak out), and beside what you may do, a
+ballot (run against the head) and a flag (change party: one button per
+other party). The head sees none of them. A party colleague's tooltip
+gives their loyalty.
+
+## The team's politics
+
+Team members disagree, in public, and the fired stay in the game
+(issue #328; design: [design/POLITICS.md](design/POLITICS.md), "Disagreement is
+politics"). The team is the appointed offices of the player's level. What
+anyone says in public is a `TeamStatement`, published as politics news of
+kind `team`, so it moves opinion like any story: against the governing
+party, and for the party a defector joined (a quiet copy for that party,
+not shown in the feed or the timeline: `NewsItem.Importance` -1).
+
+- **Party colleagues the game plays** have a loyalty to the head, 0 to
+  10 000 (start 7 000). Once a month it moves a quarter of the way towards
+  1 000 + ¾ of the head's approval; firing a colleague shakes the rest
+  (-1 500 each), taking responsibilities back from one costs them 2 000,
+  handing them more gives 500. Below 4 000 they criticise the head in
+  public (at most every 90 days); below 1 500 they resign in protest.
+  All of this only while a person is the head.
+- **Former members.** Someone fired, or a colleague who quit in protest,
+  is kept (`GovernanceState.FormerMembers`, at most 20). A month later a
+  colleague the game plays decides: fired, they run against the head at the
+  next election (to win the job back or replace them); quit, they join the
+  rival party nearest the governing party's line. During the campaign they
+  campaign every month. After the election their story is over.
+- **People decide for themselves** (any person but the head): speak out
+  (`SpeakOutCommand`, a team member, at most every 30 days), change party
+  (`ChangePartyCommand`; the party players start in brings them home) and
+  run against the head (`RunAgainstMayorCommand`, for the party they
+  changed to, if any). A defector or a candidate leaves the team. These
+  commands need no office's permission (they are in
+  `CommandPermissions.Ungoverned`): `GovernanceState` checks the issuer.
+  Console: `gov speak`, `gov party <id>`, `gov run`, `gov team`.
+
+What a candidacy does at the polls is through opinion only: votes still go
+to parties, and seating a person who wins against the head waits for the
+co-op lobby (how it assigns elected offices is open).
+
+## The game in its offices
+
+An office the game runs acts (issue #328): one of the player's level that
+no person holds or runs (a vacancy in co-op, `VacancyPolicy.Ai`; an office
+the head gave a party colleague the game plays; the AI's own team after the
+player lost an election). It has the office's own powers
+(`GovernanceState.Allows(GovernanceActors.Ai, ...)`), and once a month
+(`GovernanceState.StepTeam` returns true) `GovernanceSystem` asks
+`OfficeAi.Plan` what to do and queues it as commands of
+`GovernanceActors.Ai`, checked and gated by politics like a player's. The
+head office is the AI mayor's (politics' agenda), not this.
+
+Duties so far, for the first such office holding `finance.loans` (its own,
+or delegated to a colleague the game plays): when the city is overdrawn,
+borrow the overdraft and a month's spending (rounded up to 10 000, within
+the debt limit, half the longest term; not under the state's oversight nor
+while a loan waits for a vote); with three months' spending and the whole
+loan to spare, repay the smallest loan (never the restructuring loan).
+Other offices (services, transport, planning) do nothing yet.
+
+**Saves.** The `governance` section keeps the team's politics from version
+3 (loyalties, former members, changed parties, candidacies); older saves
+start with a loyal team and nobody fired.
+
 ## Where it lives
 
 | Where | What |
@@ -223,12 +341,13 @@ and anyone holding an office) until a co-op lobby gives it the roster
 | `Scripting/GovernanceSystem.cs` | Starts the government with the ruleset's hierarchy, follows elections and god mode, posts changes to the timeline |
 | `Scripting/GovernanceSaveSection.cs` | Saved games (section `governance`) |
 | `Commands/CommandQueue.cs`, `ApplyCommandsSystem.cs` | Every command carries its issuer; a command the issuer may not do is refused and posted to the timeline |
-| `Commands/GovernanceCommands.cs` | `AppointCommand`, `DismissCommand`, `ResignCommand`, `DelegateCommand`, `TakeOfficeCommand` |
+| `Commands/GovernanceCommands.cs` | `AppointCommand`, `DismissCommand`, `ResignCommand`, `DelegateCommand`, `TakeOfficeCommand`; a member's own politics: `SpeakOutCommand`, `ChangePartyCommand`, `RunAgainstMayorCommand` |
+| `Core/Politics/Governance/GovernanceTeamPolitics.cs`, `OfficeAi.cs` | The team's politics (loyalty, speaking out, former members) and the game's duties in the offices it runs (below) |
 | `UI/Hud/Hud.cs` | Tools outside the local player's offices are greyed |
 | `Core/Politics/Governance/GovernanceTeam.cs` | The team panel's model: every office level by level, its holders, who runs it while vacant, and what the viewer may do (appoint whom, dismiss, resign, delegate), from `GovernanceState.CanAppoint`, `CanDismiss`, `CanDelegate`, `IsPlayableBy` |
 | `UI/Politics/TeamHud.cs` | The team panel (below) |
 | `UI/Console/GovernanceConsole.cs` | The `gov` console command, kept for developers |
-| `Tests/EditMode/GovernanceModelTests.cs`, `GovernanceScriptTests.cs` | Run in Unity and with `dotnet test DotNet/OpenSkylines.Pure.sln` (the script tests load the shipped files with the real interpreter; `git lfs pull` first so `Lua.dll` is there) |
+| `Tests/EditMode/GovernanceModelTests.cs`, `GovernanceTeamPoliticsTests.cs`, `GovernanceScriptTests.cs` | Run in Unity and with `dotnet test DotNet/OpenSkylines.Pure.sln` (the script tests load the shipped files with the real interpreter; `git lfs pull` first so `Lua.dll` is there) |
 
 For other systems:
 
@@ -245,6 +364,9 @@ neighbours, [MAPS.md](MAPS.md#municipality-boundary-and-territory)): outside
 the scenario editor, zoning, the land-use plan and districts change only
 inside it.
 
-Not built yet: sub-municipal territory (a parish president acting only in their parish), assigning
-elected sub-municipal offices to players, the AI acting in offices it runs,
-and public disagreement inside the team.
+Not built yet: parish elections (assigning
+elected sub-municipal offices to players; the model takes the district,
+[Territory](#territory)), more placed commands (zoning, buildings, roads and
+terrain are still checked city-wide, so a territorial office cannot be given
+them usefully); the game's duties in offices it runs beyond the treasury
+([The game in its offices](#the-game-in-its-offices)).

@@ -62,7 +62,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>Changing the limit of a state road is the central government's; otherwise the road tool's permission.</summary>
-        static string Permission() => RoadCosts.IsState(RoadTool.Section) ? Core.Politics.Permissions.StateRoads : null;
+        static string Permission() => RoadCosts.PermissionFor(RoadTool.Section, null);
 
         static string Speed(float metresPerSecond) => DisplayUnits.Speed(metresPerSecond * 3.6);
 

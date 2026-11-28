@@ -23,7 +23,8 @@ namespace OpenSkylines.Commands
     /// plots keep off it; its plot key names the OSM element. It takes the zone closest to its use
     /// and height, so firms and services treat it like a zoned building,
     /// though the zoning layer is not painted. Buildings over a real-world
-    /// landmark already placed are left out. A saved game keeps its
+    /// landmark already placed are left out. Those OpenStreetMap tags as
+    /// heritage (<see cref="OsmBuilding.Heritage"/>) stand listed (issue #277). A saved game keeps its
     /// buildings as any others (zoning.buildings).
     /// </summary>
     public sealed class ImportOsmBuildingsCommand : ISimCommand
@@ -71,6 +72,7 @@ namespace OpenSkylines.Commands
             var buildings = new List<Building>(m_Buildings.Count);
             var premises = new List<bool>(m_Buildings.Count);
             var outlines = new List<FootprintOutline>(m_Buildings.Count);
+            var listed = new List<bool>(m_Buildings.Count);
             foreach (OsmBuilding osm in m_Buildings)
             {
                 var footprint = new Rect2(new float2(osm.CentreX, osm.CentreZ), new float2(osm.ForwardX, osm.ForwardZ), new float2(osm.HalfWidth, osm.HalfDepth));
@@ -81,9 +83,11 @@ namespace OpenSkylines.Commands
                 buildings.Add(ToBuilding(osm, kind, footprint, map));
                 premises.Add(!OsmBuildings.IsEmpty(kind));
                 outlines.Add(outline);
+                listed.Add(osm.Heritage);
             }
 
-            Placed = BuildingPlacement.AddStanding(entityManager, buildings, premises, outlines);
+            // Buildings tagged heritage or listed_status stand listed (issue #277).
+            Placed = BuildingPlacement.AddStanding(entityManager, buildings, premises, outlines, listed);
         }
 
         /// <summary>

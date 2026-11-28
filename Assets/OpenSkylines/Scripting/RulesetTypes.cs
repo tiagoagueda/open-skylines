@@ -241,10 +241,17 @@ namespace OpenSkylines.Scripting
         /// <summary>Declaring the insolvent municipality bankrupt (issue #306).</summary>
         public const string Bankruptcy = "bankruptcy";
 
+        /// <summary>An environmental permit for an extraction site (issue #136).</summary>
+        public const string EnvironmentalPermit = "environmental_permit";
+
+        /// <summary>An agreement with a neighbouring municipality or the region (issue #336).</summary>
+        public const string Agreement = "agreement";
+
         public static readonly string[] All =
         {
             Budget, TaxRate, Fees, Loan, LandUsePlanChange, Expropriation, ContestedProject, Works,
             ServiceLevel, TransitLine, SellLand, Concession, Annexation, Merger, HeritageDemolition, Bankruptcy,
+            EnvironmentalPermit, Agreement,
         };
     }
 

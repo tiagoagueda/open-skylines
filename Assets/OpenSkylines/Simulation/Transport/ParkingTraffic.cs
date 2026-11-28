@@ -130,6 +130,21 @@ namespace OpenSkylines.Simulation.Transport
 
         public ParkingSupply Supply { get; private set; } = new ParkingSupply();
 
+        /// <summary>The districts' on-street parking rules (issue #183) and what they did; saved by <see cref="ParkingRulesSaveSection"/>.</summary>
+        public ParkingZoneSet Zones { get; } = new ParkingZoneSet();
+
+        /// <summary>The district at a map point (0 for none); null when there are no districts. Set by <see cref="TransportSystem"/> from the map's district layer.</summary>
+        public System.Func<double, double, byte> DistrictAt { get; set; }
+
+        /// <summary>The rules in force in a district: <see cref="Zones"/>' own under the parking policies in force there (set by <see cref="TransportSystem"/>); null for the district's own alone.</summary>
+        public System.Func<byte, ParkingZoneRules> RulesOf { get; set; }
+
+        /// <summary>Gives the supply's places their districts and rules again: after the districts, their land, their rules or the policies changed.</summary>
+        public void RefreshZones() => Supply.ApplyZones(DistrictAt, RulesOf ?? Zones.Of);
+
+        /// <summary>Hours of a stay of <paramref name="ticks"/> on the movement clock.</summary>
+        public static double Hours(ulong ticks) => ticks / (3600.0 * SimConstants.TicksPerSecond);
+
         /// <summary>The traffic the supply was built for; car trips go into it.</summary>
         public TrafficSim Traffic => m_Sim;
         public ParkingStats Stats { get; } = new ParkingStats();
@@ -232,6 +247,7 @@ namespace OpenSkylines.Simulation.Transport
             m_Sim = sim;
             ParkingSupply old = Supply;
             Supply = Build(sim?.Network, m_Locator, carParks, rules, buildings);
+            RefreshZones();
             if (m_SavedParked != null && sim != null)
             {
                 // A loaded game: the parked cars go back to the places they were saved in.
@@ -498,9 +514,30 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             // The nearest free bay may be on the far side of the road with no way to turn round: try the next ones.
+            // These drivers are visitors: a kerb kept for its district's residents, or with a time limit shorter
+            // than the stay, is passed over (issue #183).
+            double stayHours = Hours(stayTicks);
+            bool skippedPermit = false, skippedLimit = false;
+            bool Usable(ParkingPlace p)
+            {
+                if (!p.Reachable || p.Free <= 0 || p.Use != BayUse.General || p.Private || tried.Contains(p.Key))
+                {
+                    return false;
+                }
+
+                if (p.OpenTo(resident: false, stayHours))
+                {
+                    return true;
+                }
+
+                if (p.Zone.Permits == ParkingPermits.ResidentsOnly) skippedPermit = true;
+                else skippedLimit = true;
+                return false;
+            }
+
             for (int attempt = 0; attempt < MaxBayAttempts && agent < 0; attempt++)
             {
-                place = Supply.Nearest(to.x, to.y, MaxWalkMetres, p => p.Reachable && p.Free > 0 && p.Use == BayUse.General && !p.Private && !tried.Contains(p.Key));
+                place = Supply.Nearest(to.x, to.y, MaxWalkMetres, Usable);
                 if (place == null)
                 {
                     break;
@@ -509,6 +546,9 @@ namespace OpenSkylines.Simulation.Transport
                 tried.Add(place.Key);
                 agent = AddFrom(from, startAway, place.DriveLane, place.DriveDistance, departTick, range, out strands);
             }
+
+            if (skippedPermit) Zones.Stats.SkippedPermits++;
+            if (skippedLimit) Zones.Stats.SkippedTimeLimit++;
 
             if (agent < 0)
             {
@@ -769,8 +809,8 @@ namespace OpenSkylines.Simulation.Transport
 
                 Stats.Left++;
 
-                // Charging bays charge for the energy, not the time.
-                long cents = place.Municipal && place.Use != BayUse.EvCharging ? place.FeePerHourCents * (long)stay / (3600L * SimConstants.TicksPerSecond) : 0;
+                // Charging bays charge for the energy, not the time; a zoned kerb charges its district's price (issue #183).
+                long cents = place.Municipal && place.Use != BayUse.EvCharging ? place.HourlyFee(resident: false) * (long)stay / (3600L * SimConstants.TicksPerSecond) : 0;
                 if (cents > 0)
                 {
                     Stats.FeesCents += cents;

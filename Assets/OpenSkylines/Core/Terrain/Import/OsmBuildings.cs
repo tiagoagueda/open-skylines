@@ -84,6 +84,9 @@ namespace OpenSkylines.Core.Terrain.Import
 
         /// <summary>How many of <see cref="Rings"/> are outer rings.</summary>
         public int OuterRings;
+
+        /// <summary>A listed building (<c>heritage=*</c> or <c>listed_status=*</c>, issue #277, <see cref="OpenSkylines.Core.Zoning.HeritageListing.ListedByTags"/>): it stands listed in a new game.</summary>
+        public bool Heritage;
     }
 
     /// <summary>The storeys a building gets: from its tags when they say, else typical for its kind.</summary>
@@ -143,7 +146,8 @@ namespace OpenSkylines.Core.Terrain.Import
         public const float ParapetHeight = 1.0f;
         public const float OutbuildingFloorHeight = 2.6f;
 
-        const int FileVersion = 1;
+        // 2: whether each building is listed (issue #277); version 1 files have none listed.
+        const int FileVersion = 2;
         const uint Magic = 0x4C42534Fu; // "OSBL"
 
         /// <summary>Use index for the floor area shares: the same order as <c>BuildingUse</c>.</summary>
@@ -543,6 +547,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 _ => OsmRoofShape.Pitched,
             };
             b.StartYear = Year(Tag("start_date") ?? Tag("building:start_date") ?? Tag("construction_date"));
+            b.Heritage = OpenSkylines.Core.Zoning.HeritageListing.ListedByTags(tags);
             return b;
         }
 
@@ -768,6 +773,8 @@ namespace OpenSkylines.Core.Terrain.Import
                     o.Write(ring.Length / 2);
                     foreach (float v in ring) o.Write(v);
                 }
+
+                o.Write(b.Heritage);
             }
         }
 
@@ -815,6 +822,7 @@ namespace OpenSkylines.Core.Terrain.Import
                     b.Rings.Add(ring);
                 }
 
+                if (version >= 2) b.Heritage = r.ReadBoolean();
                 list.Add(b);
             }
 

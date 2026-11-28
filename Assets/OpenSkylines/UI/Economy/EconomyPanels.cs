@@ -185,6 +185,7 @@ namespace OpenSkylines.UI.Economy
                 "concession" => IconKind.Handshake,
                 "transfer" => IconKind.Politics,
                 "grant" => IconKind.Grant,
+                "cofunding" => IconKind.Handshake,
                 "clawback" => IconKind.Critical,
                 "loan" or "interest" or "principal" => IconKind.Loan,
                 "upkeep" or "backlog" or "repairs" => IconKind.Building,
@@ -206,13 +207,18 @@ namespace OpenSkylines.UI.Economy
             switch (parts[0])
             {
                 case "tax": return Translations.T(rules.Taxes.FirstOrDefault(t => t.Id == id).Name ?? id);
-                case "fee": return Translations.T(rules.Fees.FirstOrDefault(f => f.Id == id).Name ?? id);
+                case "fee":
+                    if (line == Core.Zoning.BuildingPermitRules.FeeLine) return Translations.T("Building permit fees");
+                    return Translations.T(rules.Fees.FirstOrDefault(f => f.Id == id).Name ?? id);
                 case "tariff": return TariffName(id);
                 case "concession": return id == "rent" ? Translations.T("Utility concessions: rent") : id == "penalties" ? Translations.T("Utility concessions: penalties")
                     : id == "compensation" ? Translations.T("Utility concessions bought out") : line;
                 case "transfer": return Translations.T(rules.Transfers.FirstOrDefault(t => t.Id == id).Name ?? id);
-                case "grant": return Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name ?? id);
-                case "clawback": return Translations.T("Grant clawed back: {0}", Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name ?? id));
+                // The state's co-funding the mayor lobbied for (issue #325) is a grant the rules do not list.
+                case "grant": return Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name ?? world.Budget.Grants.FirstOrDefault(g => g.Rule.Id == id)?.Rule.Name ?? id);
+                case "clawback": return Translations.T("Grant clawed back: {0}", Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name
+                    ?? world.Budget.Grants.FirstOrDefault(g => g.Rule.Id == id)?.Rule.Name ?? id));
+                case "cofunding": return Translations.T("Our share of state works");
                 case "loan": return Translations.T("Loan {0} received", id);
                 case "interest": return Translations.T("Interest on loan {0}", id);
                 case "principal": return Translations.T("Repayment of loan {0}", id);
@@ -299,6 +305,20 @@ namespace OpenSkylines.UI.Economy
                 int step = Math.Max(1, (t.MaxRateBp - t.MinRateBp) / 20);
                 if (step > 10) step = step / 10 * 10;
                 month.Income.TryGetValue("tax:" + t.Id, out long raised);
+                bool asState = t.SetByState && MunicipalBudget.GodMode && Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateTaxes);
+                if (asState)
+                {
+                    // God mode: the state's rate is the player's, a point at a time (state.taxes, issue #329).
+                    step = Math.Min(step, 100);
+                    m_Body.Add(Line(new Icon(IconKind.Politics),
+                        Translations.T("{0}: set by the state; {1} of it reaches the municipality", Translations.T(t.Name), Percent(t.MunicipalShareBp)),
+                        Small(IconKind.Minus, "Lower", () => CommandQueue.Enqueue(new SetTaxRateCommand(tax.Id, Math.Max(tax.MinRateBp, rate - step), tax.MinRateBp, tax.MaxRateBp))),
+                        Cell(Percent(rate), "os-econ-strong"),
+                        Small(IconKind.Plus, "Raise", () => CommandQueue.Enqueue(new SetTaxRateCommand(tax.Id, Math.Min(tax.MaxRateBp, rate + step), tax.MinRateBp, tax.MaxRateBp))),
+                        Cell(Money(raised), "os-econ-right", "os-dim")));
+                    continue;
+                }
+
                 if (t.SetByState)
                 {
                     // State taxes: shown with what reaches the municipality, not changeable.

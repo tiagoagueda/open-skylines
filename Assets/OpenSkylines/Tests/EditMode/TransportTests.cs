@@ -187,6 +187,85 @@ namespace OpenSkylines.Tests
             Run(rebuilt, parking, tick, (int)Minutes(6));
             Assert.That(parking.Supply.Parked, Is.EqualTo(10));
         }
+
+        /// <summary>The street with district 1 east of x = 0 and the given kerb rules there (issue #183).</summary>
+        static (TrafficSim sim, ParkingTraffic parking) Zoned(ParkingZoneRules rules)
+        {
+            var sim = new TrafficSim(Street());
+            var parking = new ParkingTraffic { DistrictAt = (x, z) => x > 0 ? (byte)1 : (byte)0 };
+            parking.Zones.Set(1, rules);
+            parking.Rebuild(sim, NoCarParks, TransportRules.Default());
+            int zoned = 0;
+            foreach (ParkingPlace p in parking.Supply.Places)
+            {
+                if (p.District == 1 && p.Zoned) zoned++;
+            }
+
+            Assert.That(zoned, Is.GreaterThan(0), "the east arm's kerbs are in the district");
+            return (sim, parking);
+        }
+
+        [Test]
+        public void VisitorsDoNotParkOnAResidentsOnlyKerb()
+        {
+            (TrafficSim sim, ParkingTraffic parking) = Zoned(new ParkingZoneRules(ParkingZoneRules.CityFee, 0, ParkingPermits.ResidentsOnly, 3_000));
+            for (int i = 0; i < 8; i++)
+            {
+                Assert.That(parking.AddCarTrip(new float2(-180, 0), new float2(60 + i * 12, 15), (ulong)i * 30, Minutes(30)), Is.GreaterThanOrEqualTo(0));
+            }
+
+            Run(sim, parking, 0, (int)Minutes(5));
+            Assert.That(parking.Stats.Parked, Is.GreaterThan(0), "they parked outside the district");
+            foreach (ParkingPlace p in parking.Supply.Places)
+            {
+                if (p.Parked > 0) Assert.That(p.District, Is.Not.EqualTo((byte)1), "never in the residents' zone");
+            }
+
+            Assert.That(parking.Zones.Stats.SkippedPermits, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void ATimeLimitShorterThanTheStayTurnsDriversAway()
+        {
+            (TrafficSim sim, ParkingTraffic parking) = Zoned(new ParkingZoneRules(ParkingZoneRules.CityFee, 30, ParkingPermits.None));
+            for (int i = 0; i < 6; i++)
+            {
+                parking.AddCarTrip(new float2(-180, 0), new float2(60 + i * 12, 15), (ulong)i * 30, Minutes(60));
+            }
+
+            // A short errand keeps to the limit and may park there.
+            parking.AddCarTrip(new float2(-180, 0), new float2(100, 15), 200, Minutes(20));
+            Run(sim, parking, 0, (int)Minutes(5));
+            int inDistrict = 0;
+            foreach (ParkingPlace p in parking.Supply.Places)
+            {
+                if (p.District == 1) inDistrict += p.Parked;
+            }
+
+            Assert.That(inDistrict, Is.EqualTo(1), "only the short errand parked in the district");
+            Assert.That(parking.Zones.Stats.SkippedTimeLimit, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void AZoneChargesItsOwnPriceOnTheKerb()
+        {
+            (TrafficSim sim, ParkingTraffic parking) = Zoned(new ParkingZoneRules(300, 0, ParkingPermits.None));
+            for (int i = 0; i < 8; i++)
+            {
+                parking.AddCarTrip(new float2(-180, 0), new float2(60 + i * 12, 15), (ulong)i * 30, Minutes(60));
+            }
+
+            ulong tick = Run(sim, parking, 0, (int)Minutes(5));
+            int charged = 0;
+            foreach (ParkingPlace p in parking.Supply.Places)
+            {
+                if (p.District == 1 && p.Zoned) charged += p.Parked;
+            }
+
+            Assert.That(charged, Is.GreaterThan(0));
+            Run(sim, parking, tick, (int)Minutes(60));
+            Assert.That(parking.Stats.FeesCents, Is.EqualTo(charged * 300L), "an hour each at €3 in the district, the rest free");
+        }
     }
 
     /// <summary>Electric cars on the road: their batteries, the kerb chargers they choose, and running flat.</summary>

@@ -30,6 +30,19 @@ namespace OpenSkylines.Commands
         IEnumerable<string> PermissionsIn(Unity.Entities.EntityManager em);
     }
 
+    /// <summary>
+    /// A command that acts at places on the map (a prop, a service building,
+    /// a brush stroke). Its permissions are checked at each place, so a
+    /// territorial office (a parish president, issue #327) may do it only
+    /// inside the district it serves. A command that is not placed acts on the
+    /// whole municipality (<see cref="GovernedPlace.CityWide"/>).
+    /// </summary>
+    public interface IPlacedCommand
+    {
+        /// <summary>The map positions (x, z) it acts at; empty when it acts nowhere in particular.</summary>
+        IEnumerable<Unity.Mathematics.float2> PlacesIn(Unity.Entities.EntityManager em);
+    }
+
     /// <summary>A command that needs to know who issued it (appointments, dismissals).</summary>
     public interface IIssuedCommand
     {
@@ -63,14 +76,20 @@ namespace OpenSkylines.Commands
             { typeof(PaintZoneCommand), Permissions.PlanningZone },
             { typeof(ChangeLandUsePlanCommand), Permissions.PlanningLandUsePlan },
             { typeof(RestoreLandUsePlanCommand), Permissions.PlanningLandUsePlan },
+            { typeof(RequestExtractionPermitCommand), Permissions.PlanningLandUsePlan }, // environmental permits, issue #136
+            { typeof(RevokeExtractionPermitCommand), Permissions.PlanningLandUsePlan },
+            { typeof(SetHeritageListingCommand), Permissions.PlanningLandUsePlan }, // issue #277: listing is part of the urban plan
             { typeof(CreateDistrictCommand), Permissions.PlanningDistricts },
             { typeof(RenameDistrictCommand), Permissions.PlanningDistricts },
             { typeof(SetDistrictColourCommand), Permissions.PlanningDistricts },
             { typeof(DeleteDistrictCommand), Permissions.PlanningDistricts },
             { typeof(PaintDistrictCommand), Permissions.PlanningDistricts },
             { typeof(SetDistrictDeliveryWindowCommand), Permissions.PlanningDistricts }, // issue #182
+            { typeof(SetDistrictParkingCommand), Permissions.RoadsTraffic }, // issue #183: kerb charges, time limits, residents' permits
             { typeof(PlaceBuildingCommand), Permissions.BuildingsPlace },
             { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
+            // Expropriation (issue #324): a public-utility declaration, part of planning; pulling it down besides needs no more.
+            { typeof(ExpropriateBuildingCommand), Permissions.PlanningLandUsePlan },
             { typeof(PlaceUndergroundMallCommand), Permissions.BuildingsPlace },
             { typeof(RemoveUndergroundMallCommand), Permissions.BuildingsDemolish },
             // Social housing is a public service (issue #267): taking a building into the stock or giving it back.
@@ -115,7 +134,7 @@ namespace OpenSkylines.Commands
             { typeof(SellTransitVehiclesCommand), Permissions.TransportLines },
 
             // Money.
-            { typeof(SetTaxRateCommand), Permissions.FinanceTaxes },
+            // SetTaxRateCommand names its own: finance.taxes, or state.taxes for a tax the state sets (issue #329).
             { typeof(SetFeeCommand), Permissions.FinanceFees },
             { typeof(TakeLoanCommand), Permissions.FinanceLoans },
             { typeof(RepayLoanCommand), Permissions.FinanceLoans },
@@ -133,12 +152,34 @@ namespace OpenSkylines.Commands
             { typeof(CallReferendumCommand), Permissions.PoliticsReferendum },
             { typeof(StartPetitionCommand), Permissions.PoliticsPetition },
             { typeof(WithdrawProposalCommand), Permissions.PoliticsPropose },
+            { typeof(EnactPolicyCommand), Permissions.PoliticsPropose }, // issues #318, #319: then through politics
+            { typeof(RepealPolicyCommand), Permissions.PoliticsPropose },
             { typeof(DecideProposalCommand), Permissions.PoliticsDecide },
             { typeof(ProposeCoalitionCommand), Permissions.PoliticsCoalition },
             { typeof(EndCoalitionCommand), Permissions.PoliticsCoalition },
             { typeof(MakePromiseCommand), Permissions.PoliticsCampaign },
             { typeof(SetCampaignSpendingCommand), Permissions.PoliticsCampaign },
             { typeof(NoConfidenceCommand), Permissions.PoliticsMotion },
+            // Growing the municipality (issue #337): proposed by the mayor's side, decided by the ruleset's approvals.
+            { typeof(AnnexTerritoryCommand), Permissions.PoliticsTerritory },
+            { typeof(MergeNeighbourCommand), Permissions.PoliticsTerritory },
+            // Lobbying the state (issue #325): the mayor's office asks; the state builds what it grants
+            // (StateWorksCommand names its own, state.roads or state.rail, and comes from the rules).
+            { typeof(LobbyForWorksCommand), Permissions.PoliticsLobby },
+            { typeof(LobbyForFundingCommand), Permissions.PoliticsLobby },
+            { typeof(LobbyMeetingCommand), Permissions.PoliticsLobby },
+            { typeof(WithdrawLobbyCommand), Permissions.PoliticsLobby },
+            { typeof(StateWorksCommand), Permissions.StateRoads },
+            // Agreements with neighbours and the region (issue #336): the mayor's office negotiates;
+            // signing agreed terms is what an approved agreement proposal carries out.
+            { typeof(NegotiateAgreementCommand), Permissions.PoliticsAgreements },
+            { typeof(SignAgreementCommand), Permissions.PoliticsAgreements },
+            { typeof(EndAgreementCommand), Permissions.PoliticsAgreements },
+            // God mode: the state's say on local decisions (issue #329).
+            { typeof(DecideAsStateCommand), Permissions.StateOversight },
+            { typeof(GiveStateOpinionCommand), Permissions.StateOversight },
+            // God mode buying and selling national assets (issue #330) names its own (state.roads,
+            // state.rail, state.grid or state.services, by the asset): TransferNationalAssetCommand.
 
             // The game itself: the host's.
             { typeof(SetCalendarPaceCommand), Permissions.GamePace },
@@ -163,6 +204,42 @@ namespace OpenSkylines.Commands
 
             string one = For(command, em);
             if (one != null) yield return one;
+        }
+
+        /// <summary>
+        /// Where <paramref name="command"/> acts, for territorial offices: the
+        /// districts (<see cref="GovernedPlace.NoDistrict"/> outside every one)
+        /// of its places, sorted, or <see cref="GovernedPlace.CityWide"/> alone
+        /// for a command that is not placed (or no map is loaded).
+        /// </summary>
+        public static IReadOnlyList<int> PlacesOf(ISimCommand command, Unity.Entities.EntityManager em)
+        {
+            if (!(command is IPlacedCommand placed) || !Core.Terrain.MapSession.HasMap)
+            {
+                return s_CityWide;
+            }
+
+            var districts = new SortedSet<int>();
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+            foreach (Unity.Mathematics.float2 xz in placed.PlacesIn(em))
+            {
+                districts.Add(Core.Terrain.Layers.DistrictLayer.At(map, xz));
+            }
+
+            return districts.Count == 0 ? s_CityWide : new List<int>(districts);
+        }
+
+        static readonly int[] s_CityWide = { GovernedPlace.CityWide };
+
+        /// <summary>The places a brush of <paramref name="radius"/> at <paramref name="centre"/> acts at, for <see cref="IPlacedCommand"/>: its centre and eight points on its rim.</summary>
+        public static IEnumerable<Unity.Mathematics.float2> Circle(Unity.Mathematics.float2 centre, float radius)
+        {
+            yield return centre;
+            for (int k = 0; k < 8; k++)
+            {
+                float a = k * (Unity.Mathematics.math.PI / 4f);
+                yield return centre + radius * new Unity.Mathematics.float2(Unity.Mathematics.math.cos(a), Unity.Mathematics.math.sin(a));
+            }
         }
 
         /// <summary>The permission <paramref name="command"/> needs in the world as it is now, or null for none.</summary>
@@ -195,7 +272,10 @@ namespace OpenSkylines.Commands
             // Asset date overrides come from policies once enacted (their proposal is what is governed) or the scenario.
             "SetAssetDateOverridesCommand", "RemoveAssetDateOverridesCommand",
             "AppointCommand", "DismissCommand", "DelegateCommand", "ResignCommand",
-            // Until annexation, mergers (M7) and multiplayer, only the scenario editor and the console take a neighbour over (issue #305).
+            // A member's own politics (issue #328): any person but the head, checked by GovernanceState.
+            "SpeakOutCommand", "ChangePartyCommand", "RunAgainstMayorCommand",
+            // Governing a neighbour as a municipality of its own (issue #305): the scenario editor's and the console's, and later
+            // multiplayer's. In a game the governed way to take land over is annexation or merger (issue #337, politics.territory).
             "GovernNeighbourCommand",
         };
 

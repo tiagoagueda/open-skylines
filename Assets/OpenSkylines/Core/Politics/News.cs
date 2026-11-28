@@ -20,6 +20,9 @@ namespace OpenSkylines.Core.Politics
         Scandal,
         Coalition,
         National,
+
+        /// <summary>The team's own politics: a member speaking out, quitting in protest, defecting or running against the head (issue #328).</summary>
+        Team,
     }
 
     /// <summary>
@@ -51,7 +54,7 @@ namespace OpenSkylines.Core.Politics
         public int RadiusM;
         public int DecayDays = 60;
 
-        /// <summary>0 info, 1 notable, 2 warning, 3 critical (as the notification feed).</summary>
+        /// <summary>0 info, 1 notable, 2 warning, 3 critical (as the notification feed); -1 a quiet copy of another story for a second party, which moves opinion but is not shown.</summary>
         public int Importance;
 
         /// <summary>The headline in the player's language.</summary>

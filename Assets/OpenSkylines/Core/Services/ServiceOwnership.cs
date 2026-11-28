@@ -69,8 +69,16 @@ namespace OpenSkylines.Core.Services
         };
 
         /// <summary>The share of the service's costs the city's budget pays, in basis points (all for one the ruleset does not name).</summary>
-        public int MunicipalShareBp(string id) =>
-            id != null && m_ShareBp.TryGetValue(id, out int bp) ? bp : EconomyMath.BasisPoints;
+        public int MunicipalShareBp(string id)
+        {
+            if (NationalAssets.TryService(id, out ServiceOwner traded))
+            {
+                // God mode bought or sold it (issue #330): the new owner's usual share; a municipal option still makes the city's own its own.
+                return HasMunicipalOption(id) && traded != ServiceOwner.Shared ? EconomyMath.BasisPoints : DefaultShareBp(traded);
+            }
+
+            return id != null && m_ShareBp.TryGetValue(id, out int bp) ? bp : EconomyMath.BasisPoints;
+        }
 
         /// <summary>
         /// What of <paramref name="cents"/> spent on a category (upkeep, a
@@ -78,22 +86,34 @@ namespace OpenSkylines.Core.Services
         /// the state's or the operator's, in god mode too.
         /// </summary>
         public static long CityCost(string categoryId, long cents) =>
-            Current == null ? cents : EconomyMath.MulDiv(cents, Current.MunicipalShareBp(categoryId), EconomyMath.BasisPoints);
+            EconomyMath.MulDiv(cents, (Current ?? s_None).MunicipalShareBp(categoryId), EconomyMath.BasisPoints);
 
+        // No ruleset: every service is the municipality's, unless god mode traded it.
+        static readonly ServiceOwnership s_None = new ServiceOwnership();
+
+        /// <summary>Who runs the category: the ruleset's entry, unless god mode bought or sold it (<see cref="NationalAssets"/>, issue #330).</summary>
         public ServiceOwner OwnerOf(string id) =>
-            id != null && m_Rules.TryGetValue(id, out var r) ? r.owner : ServiceOwner.Municipality;
+            NationalAssets.TryService(id, out ServiceOwner traded) ? traded
+            : id != null && m_Rules.TryGetValue(id, out var r) ? r.owner : ServiceOwner.Municipality;
+
+        /// <summary>Who runs the category under the ruleset in force (the municipality without one) and god mode's deals.</summary>
+        public static ServiceOwner OwnerIn(string id) => (Current ?? s_None).OwnerOf(id);
+
+        /// <summary>True when the ruleset has an entry for the category.</summary>
+        public bool Names(string id) => id != null && m_Rules.ContainsKey(id);
 
         public bool HasMunicipalOption(string id) => id != null && m_Rules.TryGetValue(id, out var r) && r.municipalOption;
 
         /// <summary>True when the state (or a private concession) runs it and the municipality may not run its own.</summary>
         public bool IsStateRun(string id)
         {
-            if (id == null || !m_Rules.TryGetValue(id, out var r) || r.municipalOption) return false;
-            return r.owner == ServiceOwner.State || r.owner == ServiceOwner.Private;
+            if (id == null || HasMunicipalOption(id)) return false;
+            ServiceOwner owner = OwnerOf(id);
+            return owner == ServiceOwner.State || owner == ServiceOwner.Private;
         }
 
-        /// <summary>True when the category's service is the state's under the ruleset in force.</summary>
-        public static bool StateRun(string categoryId) => Current != null && Current.IsStateRun(categoryId);
+        /// <summary>True when the category's service is the state's under the ruleset in force (and god mode's deals).</summary>
+        public static bool StateRun(string categoryId) => (Current ?? s_None).IsStateRun(categoryId);
 
         public static bool StateRun(ServiceType type) => type != null && StateRun(type.CategoryId);
 

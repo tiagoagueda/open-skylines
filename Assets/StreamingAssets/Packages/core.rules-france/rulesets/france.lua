@@ -99,11 +99,27 @@ return {
     merger               = { by = "conseil_municipal", majority = "two_thirds" },                       -- commune nouvelle: the préfet then decrees it
     heritage_demolition  = { by = "state" },                                                            -- architecte des Bâtiments de France
     bankruptcy           = { by = "state" },                                                            -- the préfet, on the chambre régionale des comptes' advice, takes the budget under tutelle
+    policy               = { by = "mayor" },                                                            -- traffic and parking orders are the maire's police powers (CGCT L2213-1 to L2213-6)
+    environmental_permit = { by = "state", consultation_days = 30 },                                    -- carrières (ICPE): the préfet's authorisation after an enquête publique
+    agreement            = { by = "conseil_municipal" },                                                -- conventions and ententes between communes (CGCT L5221-1): each council deliberates
     -- The government hierarchy's own decisions (governance/france.lua):
     -- the council elects adjoints and votes on keeping one whose
     -- délégation the maire withdrew.
     office_appointment   = { by = "conseil_municipal" },
     office_dismissal     = { by = "conseil_municipal" },
+  },
+
+  -- Contested projects (issue #315, docs/RULESETS.md): installations classées
+  -- under authorisation, with an enquête publique (code de l'environnement,
+  -- L. 181-1 and L. 123-2): landfills, incinerators, thermal and nuclear
+  -- power stations and large waste water treatment plants.
+  contested_projects = {
+    "service:garbage.landfill",
+    "utility:power.coal",
+    "utility:power.gas_ccgt",
+    "utility:power.nuclear",
+    "utility:power.waste_to_energy",
+    "utility:sewage.treatment_large",
   },
 
   -- Taxes ------------------------------------------------------------------
@@ -178,6 +194,20 @@ return {
     { id = "a",    name = "Zone A, agricole",                group = "agricultural", max_height_m = 12,  max_floor_area_ratio = 0.03 },
     { id = "n",    name = "Zone N, naturelle et forestière", group = "natural" },
     { id = "np",   name = "Zone N protégée (Natura 2000, espaces boisés classés)", group = "protected" },
+  },
+
+  -- Building -----------------------------------------------------------------
+  -- The permis de construire comes first (issue #323): the mairie has two
+  -- months to examine a house and three for anything else (Code de
+  -- l'urbanisme, R423-23), counted here as up to 150 m² of floor. The
+  -- application pays the taxe d'aménagement, the commune's share of it:
+  -- the 2025 flat value of about 930 € a m² outside Île-de-France at a
+  -- typical communal rate of 2.5 %. The works then take the default rates,
+  -- less the permit the default base includes.
+  construction = { base_days = 60 },
+  building_permits = {
+    days = { { up_to_m2 = 150, days = 60 }, { days = 90 } },
+    fee_per_m2 = 23, min_fee = 0,
   },
 
   -- Costs (euros, 2025, before VAT) ----------------------------------------

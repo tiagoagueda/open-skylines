@@ -33,6 +33,7 @@ namespace OpenSkylines.Simulation.Services
         uint m_UpkeepVersion = uint.MaxValue;
         int m_UpkeepRegistry = -1;
         int m_UpkeepStaff = -1;
+        int m_UpkeepAssets = -1;
         MunicipalBudget m_Budget;
         EconomyWorld m_PostsEconomy;
         uint m_PostsVersion = uint.MaxValue;
@@ -87,8 +88,10 @@ namespace OpenSkylines.Simulation.Services
             }
 
             int staff = economy?.PublicStaff.Version ?? 0;
-            if (budget == null || (budget == m_Budget && version == m_UpkeepVersion && registry == m_UpkeepRegistry && staff == m_UpkeepStaff)) return;
+            int assets = Core.Politics.NationalAssets.Stamp; // god mode sold or bought a service: the city's share changes (issue #330)
+            if (budget == null || (budget == m_Budget && version == m_UpkeepVersion && registry == m_UpkeepRegistry && staff == m_UpkeepStaff && assets == m_UpkeepAssets)) return;
             if (budget != m_Budget) m_Booked.Clear();
+            m_UpkeepAssets = assets;
             m_Budget = budget;
             m_UpkeepVersion = version;
             m_UpkeepRegistry = registry;

@@ -156,9 +156,22 @@ namespace OpenSkylines.Commands
     /// ruleset wants the assembly to vote on tax rates, the command becomes
     /// a proposal and its approved copy is applied once the vote passes.
     /// Scripts (the rules themselves) and approved copies apply at once.
+    ///
+    /// A tax the state sets (VAT, the state's income tax) needs
+    /// <c>state.taxes</c> instead of <c>finance.taxes</c> and is refused
+    /// outside god mode by the command itself, so a game without governance
+    /// keeps the rule; the state's own change goes to no municipal vote
+    /// (issue #329).
     /// </summary>
-    public sealed class SetTaxRateCommand : ISimCommand, IProposalPayload
+    public sealed class SetTaxRateCommand : ISimCommand, IProposalPayload, IGovernedCommand
     {
+        static Core.Economy.IFiscalRules FiscalRules => Core.Economy.EconomySession.Current?.Budget?.Rules;
+
+        /// <summary>True when the economy in force has the state set this tax.</summary>
+        public bool StateTax => Core.Economy.MunicipalBudget.IsStateTax(FiscalRules, TaxId);
+
+        public string Permission => Core.Economy.MunicipalBudget.TaxPermission(FiscalRules, TaxId);
+
         public readonly string TaxId;
         public readonly int RateBp;
         public readonly int MinRateBp;
@@ -183,6 +196,15 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            // The state's taxes are god mode's only (issue #329).
+            bool stateTax = StateTax;
+            if (stateTax && !Core.Economy.MunicipalBudget.GodMode)
+            {
+                NotificationFeed.Post(RulesCommandUtil.CalendarMs(em), NotificationArea.Finance, Importance.Warning, Translations.T("Not done"),
+                    Translations.T("The state sets this rate."), null, "finance");
+                return;
+            }
+
             // Under the state's recovery programme after a bankruptcy, municipal taxes stay at their maximum (issue #306).
             if (Core.Economy.EconomySession.Current?.Budget is Core.Economy.MunicipalBudget budget && RateBp < budget.TaxFloorBp(TaxId))
             {
@@ -191,7 +213,8 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            if (!Approved && PoliticsSession.Current != null && !PoliticalGate.TaxRate(em, this))
+            // The state decides its own rates: no municipal vote.
+            if (!Approved && !stateTax && PoliticsSession.Current != null && !PoliticalGate.TaxRate(em, this))
             {
                 return;
             }

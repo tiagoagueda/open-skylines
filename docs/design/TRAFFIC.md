@@ -223,12 +223,64 @@ it is at least 7.5 m long (`AgentProfile.HeavyFromLength`), as before.
 - **Saved.** The class is saved with each profile (`traffic.agents` version 9);
   older saves tell lorries by length.
 
-**Open:** lorry bans on a road or area (heavy-traffic policies, M7), weight
-limits on bridges and hauliers as agents (#301). Kerbside loading (#182): a
-van or lorry unloading at the kerb with no loading bay stands in its lane
-(`TrafficAgent.StandingUntil`, asked of `TrafficSim.StandAtEnd` when it
-reaches its destination), and lorries keep to districts' delivery windows;
-see docs/TRANSIT.md, "Freight".
+**Open:** weight limits on bridges and hauliers as agents (#301). Kerbside
+loading (#182): a van or lorry unloading at the kerb with no loading bay
+stands in its lane (`TrafficAgent.StandingUntil`, asked of
+`TrafficSim.StandAtEnd` when it reaches its destination), and lorries keep to
+districts' delivery windows; see docs/TRANSIT.md, "Freight". Lorry bans on a
+road or a district: below.
+
+### Lorry bans (issue #167)
+
+Heavy-traffic bans keep lorries (`VehicleClasses.Lorry`; vans are cars) off
+roads, as lane permissions. A ban is one of `Core/Traffic/LorryBans.cs`'s
+`LorryBan` values:
+
+- **No through lorries** (`ExceptAccess`, "except for access"): a lorry may
+  drive in to load and unload at a place there and back out. Its lanes keep
+  `VehicleMask.Lorry` and mark it access only (`NetLane.AccessOnly`, then
+  `Lane.AccessOnlyFor` in the traffic network). The pathfinder charges a lorry
+  `LorryBans.AccessPenaltySeconds` (600 s) for each turn or lane change from
+  a lane that is not access only onto one that is: a through lorry takes a
+  detour of up to ten minutes round the area, a lorry bound for (or starting
+  in) it pays once whichever way it comes, and leaving costs nothing.
+  `Pathfinder.SecondsAhead` counts the same penalty for the vehicle's class,
+  so reroutes compare like with like. `Route.Seconds` includes it.
+- **No lorries** (`All`): the lanes lose `VehicleMask.Lorry`, so the traffic
+  lanes are closed to lorries (`Lane.ClosedTo`) as a motorway's overtaking
+  lane is (issue #166): no route leads a lorry in, even to a place there.
+  Shipments to or from a place reached only by such a road go in vans
+  (`TrafficFreightCarrier.LoadsFor`, `Deliveries.SplitInVans`: 1.4 t each, so
+  more vehicles). A lorry already on such a lane may drive off it.
+
+Where a ban comes from:
+
+- **A road** (a traffic order): `SetRoadLorryBanCommand(point, ban)` on the
+  segment nearest the point, the traffic office's (`roads.traffic`; on the
+  state's roads `state.roads`). Kept by the road's persistent id with the map
+  (`TerrainMap.LorryBans`), saved in `traffic.lorry_bans`. In the junction
+  panel each road that carries lorries has a lorry button (none, no through
+  lorries, no lorries). A road split in two loses its ban (the halves are new
+  roads); a road taken away drops it at the next save.
+- **A district** (a policy, issue #318): the `lorry_ban` policy
+  (`PolicyMechanism.LorryBan`, 1 no through lorries, 2 no lorries), enacted
+  through politics and saved with the policies. A road is in the district its
+  middle lies in. The state's roads (motorways and trunk roads by default,
+  `RoadCosts.IsState`) are left open: a municipal policy does not close them.
+
+A road takes the stricter of its own ban and its district's
+(`LaneNetworkSystem.LorryBanOf`, read into `NetworkInput.Segment.Lorries`).
+The lane network is rebuilt when `LaneNetworkSystem.LorryBanStamp` changes:
+the roads' bans, the heavy-traffic policies in force and, while any is, the
+district layer and the districts (repainting moves roads in or out). Lorries
+already on their way keep their routes until they reroute. Trips of a class
+some lane takes for access only keep the plain search, like closed classes
+(`TrafficNetwork.ClosedClasses`). Everything is a function of the saved state,
+so a loaded game builds the same lanes.
+
+**Open:** bans by time of day (night-time lorry bans) and by weight or axle
+load (bridges, #301); signs drawn at a banned road's ends; the coarse freight
+routing between towns (the economy's road links) does not see bans.
 
 ### Cyclists (28 November 2026)
 
@@ -908,7 +960,8 @@ it stopped, unlawfully (`ParkedIllegally`); the walk from there counts.
 (Turning back home was the other choice: leaving the car means the trip
 still happens, and gives fines (#176) and time limits (#183) something to
 act on; both hook in at `HouseholdTraffic.CruiseOn`, where a bay the driver
-will not pay for or may not stay in would be skipped.) Every leg is an
+may not stay in is now skipped and the rest are taken cheapest first: see
+"Parking rules by zone" below.) Every leg is an
 ordinary car agent, so cruising cars take up lanes and slow traffic like any
 other; their time and distance are part of the trip's travel time. The
 totals (trips that cruised, of all car trips; average time and distance
@@ -924,8 +977,72 @@ stand-in kind of car trip; statistics and advisors reading the cruising
 share; residents keeping their own bay (today any free bay of the building);
 splitting a mixed building's bays between residents and callers; at faster
 paces only the sampled trips park away from home (one car for `Weight`), while
-every car stands at home; drawing cars in yards and basements; time limits,
-residents' permits and charges by zone.
+every car stands at home; drawing cars in yards and basements. (Time limits,
+residents' permits and charges by zone: since built, below.)
+
+### Parking rules by zone (28 November 2026, issue #183)
+
+A district can set rules for the general bays on its kerbs
+(`Core/Transport/ParkingZones.cs`, `ParkingZoneRules`): an **hourly charge**
+(the city's kerb charge from the ruleset's `street_parking_fee_per_hour`, free,
+or its own, up to €20), a **time limit** (none, or up to a day) and a
+**residents' permit scheme**: none; residents park free and without the limit
+(`ResidentsExempt`); or only residents may park there (`ResidentsOnly`). A
+permit has a yearly price per car. A resident is a household whose home is in
+the district. Car parks keep their own tariff, reserved bays (disabled,
+loading, charging, taxis...) their use and buildings' bays stay private; land
+in no district has no rules.
+
+- **Which bays**: every parking place takes the district it stands in from the
+  district layer, and a zoned kerb its district's rules, when the supply is
+  built and whenever the districts, their land or their rules change
+  (`ParkingSupply.ApplyZones`, called from `TransportSystem.KeepParkingZones`).
+  A deleted district's rules go with it.
+- **Choosing a bay** (the effects on parking choice): a driver passes over bays
+  they may not use: a residents-only kerb not of their own district, or a time
+  limit shorter than the stay they expect. Households' cars expect the stay of
+  the trip's purpose (8.5 h at work, 7 h at school, 1 h shopping, 2 h for
+  leisure, a quarter of an hour escorting, a night at home: the hours mode
+  choice prices parking with); the stand-in car trips know their stay. Of the
+  bays left, households' cars take the cheapest to them first
+  (`ParkingSupply.Cheapest`): the walk to the door plus the charge for the
+  stay at 2 m of walking a cent (`ParkingChoice`, a value of walking time of
+  about €25 an hour), so a commuter facing €1.50 an hour walks to a free kerb
+  up to 400 m off, and a shopper staying an hour at €1 walks up to 200 m
+  further. With no charges anywhere it is nearest first, as before. The
+  stand-in trips still take the nearest bay they may use. Cars at home take a
+  kerb only on a permit or within a time limit that allows a night. While
+  cruising for a space the same rules apply at every loop.
+- **Paying**: a household's car left on a charged kerb where its driver went
+  pays the district's charge for the calendar hours it stood there when its
+  driver drives it back (times the trips it stands for), into the budget as
+  `fee:parking`; on a permit it pays nothing. The stand-in trips pay the
+  district's charge on leaving, as before at the city's. Once a calendar day
+  every car standing at home on a kerb of its own district where the scheme
+  has a price pays a day of the permit (`fee:parking-permits`; 365 days add up
+  to the yearly price to the cent).
+- **Mode choice** sees the charge: the prices on the route graph
+  (`ParkingPrices`) are a visitor's, the zone's charge on its kerbs, and a
+  residents-only kerb is no place to park for them.
+- **Setting them**: the district panel's parking row (charge, time limit,
+  permits; each button steps to the next choice) or `parking zone`, both
+  through `SetDistrictParkingCommand`, which needs `roads.traffic` (as
+  junctions and tolls do). When policies come (issue #318), a parking policy
+  enacted for a district will issue the same command. `parking zones` lists the
+  rules and what they did: car trips that passed over residents' bays or bays
+  with too short a limit, cars that paid and how much, parkings on a permit,
+  permits paid.
+- **Saved** as `transport.parking-rules` (the rules by district and the
+  statistics); a save without it has none.
+
+**Open:** fines for overstaying or parking in a residents' zone without a
+permit (with #176's enforcement; today drivers simply keep to the rules or
+cruise on); time limits and charges by hour of the day (free at night and on
+Sundays); per-street rules and pay-by-the-minute; residents' permits for a
+second car at a higher price, waiting lists; cars at home pay no charge (only
+the permit), and a car fetched home after a whole day away pays nothing;
+mode choice does not yet know a resident's permit makes their own district's
+kerbs free, nor the time limits; advisors and opinion reading the rules.
 
 ## Buses (21 November 2026)
 
@@ -987,6 +1104,7 @@ typical Portuguese and Western European prices. Underground car parks follow
 | Saving | `Simulation/Traffic/TrafficSim.Saving.cs`, `TrafficSaveSection.cs`, `Simulation/Transport/TransitRunsSaveSection.cs` |
 | Tests | `Tests/EditMode/TrafficTests.cs`, `TrafficSaveTests.cs`, `TrafficCollisionTests.cs`, `LaneChangeTests.cs`, `LaneChangeRulesTests.cs` (plain .NET too) |
 | Car parks, depots, stops: catalogue, owners and costs, parking supply | `Core/Transport/` |
+| Parking rules by zone: charges, time limits, residents' permits (issue #183) | `Core/Transport/ParkingZones.cs`, `Commands/ParkingZoneCommands.cs`, `Simulation/Transport/ParkingRulesSaveSection.cs` (tests: `ParkingZonesTests`, `ParkingTrafficTests`) |
 | Placing them, lines, saving | `Simulation/Transport/TransportEditor.cs`, `TransportSaveSection.cs`, `Commands/TransportCommands.cs` |
 | Car trips through parking, buses on lines | `Simulation/Transport/ParkingTraffic.cs`, `BusService.cs`, `TransportSystem.cs` |
 | Tools, drawing, console | `Presentation/Transport/`, `UI/Hud/TransportHud.cs`, `UI/Console/TransportConsoleCommands.cs` (`parking`, `bus`) |

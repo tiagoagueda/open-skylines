@@ -136,6 +136,28 @@ namespace OpenSkylines.Core.Transport
 
         /// <summary>A charging bay with a free bay and power, that a car can drive to.</summary>
         public bool CanCharge => Use == BayUse.EvCharging && Reachable && Free > 0 && ChargingGrid.IsPowered(LaneKey);
+
+        /// <summary>The district the place stands in (0 for none), from the district layer when the supply was built or the districts changed (<see cref="ParkingSupply.ApplyZones"/>).</summary>
+        public byte District { get; set; }
+
+        /// <summary>The zone's on-street rules where they apply (<see cref="Zoned"/>), else <see cref="ParkingZoneRules.Default"/>.</summary>
+        public ParkingZoneRules Zone { get; set; } = ParkingZoneRules.Default;
+
+        /// <summary>Whether the zones' parking rules (issue #183) apply here: the general bays on a kerb. Car parks keep their tariff, reserved bays their use.</summary>
+        public bool Zoned => Kind == ParkingPlaceKind.Kerb && Use == BayUse.General;
+
+        /// <summary>Whether a driver may park here for <paramref name="stayHours"/> (a resident of the place's district or not): see <see cref="ParkingZoneRules.Allows"/>.</summary>
+        public bool OpenTo(bool resident, double stayHours) => !Zoned || Zone.Allows(resident, stayHours);
+
+        /// <summary>The district's residents count as residents here (permits cover them), when <paramref name="homeDistrict"/> is the place's own.</summary>
+        public bool IsResident(byte homeDistrict) => homeDistrict != 0 && homeDistrict == District;
+
+        /// <summary>What a driver pays an hour here, cents: the zone's charge on a zoned kerb (none with a permit), else the place's own fee.</summary>
+        public long HourlyFee(bool resident = false) => Zoned ? Zone.HourlyFee(FeePerHourCents, resident) : Math.Max(0L, FeePerHourCents);
+
+        /// <summary>What a stay of <paramref name="hours"/> costs here, whole cents rounded down.</summary>
+        public long ChargeFor(bool resident, double hours) =>
+            hours <= 0 || double.IsNaN(hours) ? 0 : (long)Math.Floor(HourlyFee(resident) * hours + 1e-9);
     }
 
     /// <summary>
@@ -297,6 +319,91 @@ namespace OpenSkylines.Core.Transport
                     best = p;
                     bestCost = cost;
                 }
+            }
+
+            return best;
+        }
+
+        // ---------------------------------------------------------------- zones' parking rules (issue #183)
+
+        Func<double, double, byte> m_DistrictAt;
+
+        /// <summary>Goes up whenever <see cref="ApplyZones"/> changes a place's district or rules, so caches of prices can tell.</summary>
+        public uint ZoneRevision { get; private set; }
+
+        /// <summary>The district at a point (0 for none, or when no districts are known): whose residents a driver's household counts among.</summary>
+        public byte DistrictAt(double x, double z) => m_DistrictAt?.Invoke(x, z) ?? 0;
+
+        /// <summary>
+        /// Gives every place its district (<paramref name="districtAt"/>, null for
+        /// none) and every zoned kerb its district's rules (<paramref name="rulesOf"/>,
+        /// null for none). Call after building the supply and whenever the districts
+        /// or their rules change; cheap when nothing did.
+        /// </summary>
+        public void ApplyZones(Func<double, double, byte> districtAt, Func<byte, ParkingZoneRules> rulesOf)
+        {
+            m_DistrictAt = districtAt;
+            bool changed = false;
+            foreach (ParkingPlace p in m_Places)
+            {
+                byte district = districtAt?.Invoke(p.X, p.Z) ?? 0;
+                ParkingZoneRules rules = p.Zoned && district != 0 && rulesOf != null ? rulesOf(district) : ParkingZoneRules.Default;
+                if (district != p.District || !rules.Equals(p.Zone))
+                {
+                    p.District = district;
+                    p.Zone = rules;
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                ZoneRevision++;
+            }
+        }
+
+        /// <summary>
+        /// Up to <paramref name="count"/> places <paramref name="accept"/> takes within
+        /// <paramref name="maxMetres"/>, cheapest first to a driver: the walk plus the
+        /// charge (<paramref name="chargeOf"/>, cents for the stay) weighed by
+        /// <see cref="ParkingChoice.MetresPerCent"/>; ties by distance, then index, so
+        /// the same city always gives the same order. With no charges anywhere it is
+        /// nearest first.
+        /// </summary>
+        public List<ParkingPlace> Cheapest(double x, double z, double maxMetres, Func<ParkingPlace, bool> accept, Func<ParkingPlace, long> chargeOf, int count)
+        {
+            var found = new List<(double cost, double d, ParkingPlace p)>();
+            (long cx, long cz) = CellOf(x, z);
+            int rings = (int)Math.Ceiling(maxMetres / Cell) + 1;
+            for (long i = cx - rings; i <= cx + rings; i++)
+            {
+                for (long j = cz - rings; j <= cz + rings; j++)
+                {
+                    if (!m_Cells.TryGetValue((i, j), out List<int> list))
+                    {
+                        continue;
+                    }
+
+                    foreach (int index in list)
+                    {
+                        ParkingPlace p = m_Places[index];
+                        double dx = p.X - x, dz = p.Z - z;
+                        double d = Math.Sqrt(dx * dx + dz * dz);
+                        if (d > maxMetres || !accept(p))
+                        {
+                            continue;
+                        }
+
+                        found.Add((ParkingChoice.Cost(d, chargeOf?.Invoke(p) ?? 0), d, p));
+                    }
+                }
+            }
+
+            found.Sort((a, b) => a.cost != b.cost ? a.cost.CompareTo(b.cost) : a.d != b.d ? a.d.CompareTo(b.d) : a.p.Index.CompareTo(b.p.Index));
+            var best = new List<ParkingPlace>(Math.Min(Math.Max(0, count), found.Count));
+            for (int k = 0; k < found.Count && k < count; k++)
+            {
+                best.Add(found[k].p);
             }
 
             return best;

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Politics.Policies;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Saving;
@@ -24,6 +25,12 @@ namespace OpenSkylines.Simulation.Roads
 
         /// <summary>Road node entity of each junction index.</summary>
         public Entity[] Nodes;
+
+        /// <summary>The heavy-traffic bans the lanes were built with (<see cref="LaneNetworkSystem.LorryBanStamp"/>, issue #167).</summary>
+        public ulong LorryBanStamp;
+
+        /// <summary>The speed limit policies the lanes were built with (<see cref="LaneNetworkSystem.SpeedCapStamp"/>, issue #319).</summary>
+        public ulong SpeedCapStamp;
     }
 
     /// <summary>
@@ -51,7 +58,8 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             LaneNetworkSingleton current = Get(EntityManager);
-            if (current != null && current.Network.RoadVersion == network.Version)
+            if (current != null && current.Network.RoadVersion == network.Version && current.LorryBanStamp == LorryBanStamp()
+                && current.SpeedCapStamp == SpeedCapStamp())
             {
                 return;
             }
@@ -75,6 +83,8 @@ namespace OpenSkylines.Simulation.Roads
                 Network = LaneNetworkBuilder.Build(input),
                 Segments = segments,
                 Nodes = nodes,
+                LorryBanStamp = LorryBanStamp(),
+                SpeedCapStamp = SpeedCapStamp(),
             };
 
             using EntityQuery query = em.CreateEntityQuery(typeof(LaneNetworkSingleton));
@@ -102,6 +112,91 @@ namespace OpenSkylines.Simulation.Roads
         {
             ulong id = em.HasComponent<PersistentId>(segment) ? em.GetComponentData<PersistentId>(segment).Value : 0;
             return id != 0 ? id : (1UL << 63) | ((ulong)(uint)segment.Index << 32) | (uint)segment.Version;
+        }
+
+        /// <summary>
+        /// What the lanes' heavy-traffic bans depend on (issue #167, <see cref="Core.Traffic.LorryBans.Stamp"/>):
+        /// the roads' own bans, the heavy-traffic policies in force and, while any is, the district
+        /// layer and the districts. The lanes are rebuilt when it changes; 0 with no map.
+        /// </summary>
+        public static ulong LorryBanStamp()
+        {
+            if (!Core.Terrain.MapSession.HasMap)
+            {
+                return 0;
+            }
+
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+            uint districts = unchecked(map.DistrictCells.Revision * 65599u + map.Districts.Revision);
+            return Core.Traffic.LorryBans.Stamp(map.LorryBans, PolicySession.Book, PolicySession.Catalog, districts);
+        }
+
+        /// <summary>
+        /// What the lanes' speed limits under policies depend on (issue #319,
+        /// <see cref="PolicyEffects.SpeedCapStamp"/>): the speed limit policies in force and,
+        /// while one is in force in a district, the district layer. The lanes are rebuilt when it changes.
+        /// </summary>
+        public static ulong SpeedCapStamp()
+        {
+            uint districts = Core.Terrain.MapSession.HasMap
+                ? unchecked(Core.Terrain.MapSession.Current.DistrictCells.Revision * 65599u + Core.Terrain.MapSession.Current.Districts.Revision)
+                : 0u;
+            return PolicyEffects.SpeedCapStamp(PolicySession.Book, PolicySession.Catalog, districts);
+        }
+
+        /// <summary>
+        /// A road's cross-section under the speed limit policies in force where its middle lies
+        /// (issue #319, <see cref="PolicyMechanism.SpeedLimit"/>): local streets and collectors
+        /// keep to the lower limit; faster roads, footways, railways and the state's roads keep theirs.
+        /// The road itself is not changed: repealing the policy gives its own limit back.
+        /// </summary>
+        static CrossSection WithSpeedPolicy(CrossSection section, in RoadSegment data)
+        {
+            if (section == null || PolicySession.Book.Count == 0 || !PolicyEffects.SpeedCapApplies(section.Class)
+                || RailSections.RailOf(section) != null || RoadCosts.IsState(section))
+            {
+                return section;
+            }
+
+            byte district = 0;
+            if (Core.Terrain.MapSession.HasMap)
+            {
+                Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+                district = Core.Terrain.Layers.DistrictLayer.At(map, data.Curve.Position(0.5f).xz);
+                if (!map.Districts.Contains(district)) district = 0;
+            }
+
+            int cap = PolicyEffects.SpeedCapKmh(PolicySession.Book, PolicySession.Catalog, district);
+            float limit = PolicyEffects.CappedLimit(section.SpeedLimit, cap);
+            return limit < section.SpeedLimit ? section.WithSpeedLimit(limit) : section;
+        }
+
+        /// <summary>
+        /// The heavy-traffic ban on a road (issue #167): the stricter of its own (by
+        /// <see cref="SegmentKey"/>, <see cref="Core.Traffic.LorryBans"/>) and the heavy-traffic
+        /// policy of the district its middle lies in. A policy is the municipality's, so it leaves
+        /// the state's roads (motorways, trunk roads) open; <paramref name="section"/> is the
+        /// road's cross-section, read when not given.
+        /// </summary>
+        public static Core.Traffic.LorryBan LorryBanOf(EntityManager em, Entity segment, CrossSection section = null)
+        {
+            if (!Core.Terrain.MapSession.HasMap || !em.HasComponent<RoadSegment>(segment))
+            {
+                return Core.Traffic.LorryBan.None;
+            }
+
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+            Core.Traffic.LorryBan district = Core.Traffic.LorryBan.None;
+            if (Core.Traffic.LorryBans.AnyPolicy(PolicySession.Book, PolicySession.Catalog) &&
+                !RoadCosts.IsState(section ?? SegmentCrossSection.Read(em, segment)))
+            {
+                float3 middle = em.GetComponentData<RoadSegment>(segment).Curve.Position(0.5f);
+                byte id = Core.Terrain.Layers.DistrictLayer.At(map, middle.xz);
+                id = map.Districts.Contains(id) ? id : (byte)0;
+                district = Core.Traffic.LorryBans.DistrictBan(PolicySession.Book, PolicySession.Catalog, id);
+            }
+
+            return map.LorryBans.For(SegmentKey(em, segment), district);
         }
 
         /// <summary>
@@ -213,7 +308,8 @@ namespace OpenSkylines.Simulation.Roads
             foreach (Entity segment in segmentEntities)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
-                CrossSection section = SegmentCrossSection.Read(em, segment);
+                CrossSection section = WithSpeedPolicy(SegmentCrossSection.Read(em, segment), data); // issue #319
+                (VehicleMask filterAtStart, VehicleMask filterAtEnd) = ModalFilterEditor.ReadInput(em, segment); // issue #168
                 input.Segments.Add(new NetworkInput.Segment
                 {
                     Key = SegmentKey(em, segment),
@@ -225,6 +321,10 @@ namespace OpenSkylines.Simulation.Roads
                     Section = closed.TryGetValue(segment, out bool[] strips) ? ClosedForWorks(section, strips) : section,
                     // A tunnelled road: traffic keeps its lane and longer gaps (TunnelRules), the whole segment for now.
                     Tunnel = data.Vertical.Tunnels(),
+                    // Heavy-traffic bans on the road or its district (issue #167).
+                    Lorries = LorryBanOf(em, segment, section),
+                    FilterAtStart = filterAtStart,
+                    FilterAtEnd = filterAtEnd,
                 });
             }
 

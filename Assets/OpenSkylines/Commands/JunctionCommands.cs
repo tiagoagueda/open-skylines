@@ -381,8 +381,10 @@ namespace OpenSkylines.Commands
         }
 
         /// <summary>
-        /// What changing the junction nearest a point needs: <see cref="Permissions.StateRoads"/>
-        /// when any of its roads is the state's, otherwise <see cref="Permissions.RoadsTraffic"/>.
+        /// What changing the junction nearest a point needs (<see cref="NodePermission"/>):
+        /// <see cref="Permissions.StateRoads"/> when any of its roads is the state's,
+        /// <see cref="Permissions.StateRail"/> at a level crossing of a state railway,
+        /// otherwise <see cref="Permissions.RoadsTraffic"/>.
         /// With no junction there yet (a toll or a crossing along a road), the road
         /// within <paramref name="roadRadius"/> decides.
         /// </summary>
@@ -394,7 +396,28 @@ namespace OpenSkylines.Commands
                 return RoadCharges.PermissionAt(em, point, roadRadius, Permissions.RoadsTraffic);
             }
 
-            return AnyStateRoad(em, node) ? Permissions.StateRoads : Permissions.RoadsTraffic;
+            return NodePermission(em, node);
+        }
+
+        /// <summary>
+        /// What changing the junction at <paramref name="node"/> needs:
+        /// <see cref="Permissions.StateRoads"/> when any of its roads is the
+        /// state's, <see cref="Permissions.StateRail"/> when only a state
+        /// railway crosses there (a level crossing, issue #329), otherwise
+        /// <see cref="Permissions.RoadsTraffic"/>.
+        /// </summary>
+        public static string NodePermission(EntityManager em, Entity node)
+        {
+            bool rail = false;
+            foreach (NodeSegment s in em.GetBuffer<NodeSegment>(node, isReadOnly: true))
+            {
+                CrossSection section = SegmentCrossSection.Read(em, s.Segment);
+                if (!RoadCosts.IsState(section)) continue;
+                if (!RoadCosts.IsRail(section)) return Permissions.StateRoads;
+                rail = true;
+            }
+
+            return rail ? Permissions.StateRail : Permissions.RoadsTraffic;
         }
     }
 }

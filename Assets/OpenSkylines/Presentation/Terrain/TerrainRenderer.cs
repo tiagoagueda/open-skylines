@@ -144,6 +144,16 @@ namespace OpenSkylines.Presentation.Terrain
         public static System.Func<byte, Color32> OverlayColours;
 
         /// <summary>
+        /// Cells marked over the category <see cref="Overlay"/>, drawn in
+        /// diagonal stripes so they read as not yet in force (the land-use plan
+        /// changes waiting for politics): wherever this layer holds anything
+        /// but its background, every other stripe takes
+        /// <see cref="OverlayMarkColours"/> of its value. Same grid as the overlay; null for none.
+        /// </summary>
+        public static OpenSkylines.Core.Terrain.Layers.CategoryLayer OverlayMarks;
+        public static System.Func<byte, Color32> OverlayMarkColours;
+
+        /// <summary>
         /// A number layer to tint the terrain with (noise, pollution, land
         /// value), blended smoothly, coloured by <see cref="NumberOverlayRamp"/>.
         /// Shown only while no category <see cref="Overlay"/> is; set both with
@@ -174,7 +184,11 @@ namespace OpenSkylines.Presentation.Terrain
             NumberOverlay != null && NumberOverlayRamp != null ? NumberOverlay : (object)null;
 
         static uint OverlaySourceRevision =>
-            Overlay != null && OverlayColours != null ? Overlay.Revision : NumberOverlay != null ? NumberOverlay.Revision : 0u;
+            Overlay != null && OverlayColours != null ? CategoryRevision : NumberOverlay != null ? NumberOverlay.Revision : 0u;
+
+        // The category overlay and its marks: both only ever count up, so any change to either changes this.
+        static uint CategoryRevision =>
+            unchecked(Overlay.Revision + (OverlayMarks != null && OverlayMarkColours != null ? (OverlayMarks.Revision + 1u) * 65_599u : 0u));
 
         /// <summary>
         /// The underground view's slice: when <see cref="CutMaterial"/> is set and
@@ -665,16 +679,20 @@ namespace OpenSkylines.Presentation.Terrain
                 // Read the layer at about the resolution this chunk shows.
                 chunk.Overlay.filterMode = FilterMode.Point;
                 int level = (int)math.floor(math.log2(math.max(1f, extent / OverlayTexels / Overlay.CellSize)));
+                OpenSkylines.Core.Terrain.Layers.CategoryLayer marks = OverlayMarkColours != null ? OverlayMarks : null;
                 for (int j = 0; j < OverlayTexels; j++)
                 {
                     for (int i = 0; i < OverlayTexels; i++)
                     {
                         float2 p = bounds.xy + (new float2(i, j) + 0.5f) * (extent / OverlayTexels);
-                        pixels[j * OverlayTexels + i] = OverlayColours(Overlay.At(p, level));
+                        byte mark;
+                        pixels[j * OverlayTexels + i] = marks != null && ((i + j) & 3) < 2 && (mark = marks.At(p, level)) != marks.Background
+                            ? OverlayMarkColours(mark)
+                            : OverlayColours(Overlay.At(p, level));
                     }
                 }
 
-                chunk.OverlayRevision = Overlay.Revision + 1;
+                chunk.OverlayRevision = CategoryRevision + 1;
             }
 
             chunk.Overlay.SetPixels32(pixels);

@@ -2,7 +2,9 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Services;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Services;
 using Unity.Entities;
@@ -21,14 +23,26 @@ namespace OpenSkylines.Commands
     /// placement tool (issue #278) issues this. Needs
     /// <c>services.build</c>, or <c>state.services</c> for a service the
     /// ruleset gives the state (<see cref="ServiceOwnership"/>, issue #282).
+    /// A service the ruleset lists as a contested project (issue #315, a
+    /// landfill: <see cref="ContestedProjects"/>) goes to politics first and
+    /// is built from its approved copy once enacted; the scenario editor and
+    /// god mode skip it. Any other building the city pays for is public works
+    /// (issue #323, <see cref="PublicWorks"/>): above the ruleset's tier for
+    /// the mayor alone it is proposed the same way, by its cost.
     /// </summary>
-    public sealed class PlaceServiceBuildingCommand : ISimCommand, IGovernedCommand
+    public sealed class PlaceServiceBuildingCommand : ISimCommand, IGovernedCommand, IProposalPayload, IPlacedCommand
     {
         /// <summary>A service type id, or an asset's full id.</summary>
         public readonly string Service;
         public readonly float2 Position;
         public readonly float Yaw;
         public readonly bool Editor;
+
+        /// <summary>Politics approved it (the copy carried out once enacted): no consent asked again.</summary>
+        public readonly bool Approved;
+
+        /// <summary>Politics took it as a contested project: nothing is built until it is approved.</summary>
+        public bool Proposed { get; private set; }
 
         /// <summary>The new building's id, 0 when refused.</summary>
         public int Placed { get; private set; }
@@ -43,12 +57,40 @@ namespace OpenSkylines.Commands
         {
         }
 
-        public PlaceServiceBuildingCommand(string service, float2 position, float yaw, bool editor)
+        public PlaceServiceBuildingCommand(string service, float2 position, float yaw, bool editor, bool approved = false)
         {
             Service = service;
             Position = math.round(position * 100f) / 100f;
             Yaw = yaw;
             Editor = editor;
+            Approved = approved;
+        }
+
+        /// <summary>Where it goes: a territorial office builds only inside its district (issue #327).</summary>
+        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em) => new[] { Position };
+
+        /// <summary>The copy politics carries out once it approves the building.</summary>
+        public PlaceServiceBuildingCommand AsApproved() => new PlaceServiceBuildingCommand(Service, Position, Yaw, Editor, approved: true);
+
+        // Kept in saved games while its proposal is open.
+        public string PayloadId => "services.building";
+
+        public void WritePayload(System.IO.BinaryWriter o)
+        {
+            o.Write(Service ?? string.Empty);
+            o.Write(Position.x);
+            o.Write(Position.y);
+            o.Write(Yaw);
+            o.Write(Editor);
+        }
+
+        [ProposalPayloadReader("services.building")]
+        static PlaceServiceBuildingCommand ReadPayload(System.IO.BinaryReader i)
+        {
+            string service = i.ReadString();
+            var position = new float2(i.ReadSingle(), i.ReadSingle());
+            float yaw = i.ReadSingle();
+            return new PlaceServiceBuildingCommand(service, position, yaw, i.ReadBoolean(), approved: true);
         }
 
         public string Permission => ServiceOwnership.BuildPermission(ServiceRegistry.Current.Find(Service) ?? ServiceRegistry.Current.ForAsset(Service));
@@ -92,6 +134,29 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            // A contested project (issue #315) needs consent first; it is built from the approved copy once enacted.
+            if (!Editor && !Approved && !GameSetup.Current.Has(Cheats.GodModeGovernment))
+            {
+                string project = ContestedProjects.OfService(type.Id);
+                if (!ContestedProjects.Consent(project, () => ContestedProjects.Request(PoliticsSession.PlayerSponsor, project, type.Name,
+                        type.BuildCostCents, Position.x, Position.y, 1_000, AsApproved()), out _))
+                {
+                    Proposed = true;
+                    Reason = Translations.Mark("Proposed: a contested project, it is built once it is approved.");
+                    return;
+                }
+            }
+
+            // Public works over the mayor's own tier (issue #323): the ruleset's `works` approvals, by what the city pays.
+            if (!Editor && !Approved && cost > 0 && !GameSetup.Current.Has(Cheats.GodModeGovernment) &&
+                !ContestedProjects.Listed(ContestedProjects.OfService(type.Id)) &&
+                !PublicWorks.Consent(cost, () => PublicWorks.Request(PoliticsSession.PlayerSponsor, type.Name, cost, Position.x, Position.y, 300, AsApproved()), out _))
+            {
+                Proposed = true;
+                Reason = Translations.Mark("Proposed: public works above the mayor's limit, built once approved.");
+                return;
+            }
+
             CatalogAsset asset = AssetCatalog.Current?.Find(Service);
             if (asset == null && type.AssetIds.Count > 0) asset = AssetCatalog.Current?.Find(type.AssetIds[0]);
             using (EntityQuery q = entityManager.CreateEntityQuery(ComponentType.ReadOnly<SimClock>()))
@@ -106,6 +171,12 @@ namespace OpenSkylines.Commands
                 budget.Pay("construction:services", cost);
                 budget.ReportProject(cost, Departments.Services, type.CategoryId);
             }
+
+            // A park or a school the city builds keeps the promise of one (issue #316); the editor's do not count.
+            if (Placed > 0 && !Editor)
+            {
+                Core.Politics.PoliticsSession.Current?.ReportBuilt(Core.Politics.PromiseTags.ForService(type.CategoryId));
+            }
         }
     }
 
@@ -114,7 +185,7 @@ namespace OpenSkylines.Commands
     /// the next month's assignment. Needs <c>services.build</c> (<c>state.services</c>
     /// for a state-run service).
     /// </summary>
-    public sealed class RemoveServiceBuildingCommand : ISimCommand, IWorldGovernedCommand
+    public sealed class RemoveServiceBuildingCommand : ISimCommand, IWorldGovernedCommand, IPlacedCommand
     {
         public readonly int Id;
 
@@ -123,6 +194,8 @@ namespace OpenSkylines.Commands
         public RemoveServiceBuildingCommand(int id) => Id = id;
 
         public string PermissionIn(EntityManager em) => ServiceOwnership.BuildPermission(ServiceCommandTypes.Of(em, Id));
+
+        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em) => ServiceCommandTypes.PlaceOf(em, Id);
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
@@ -136,7 +209,7 @@ namespace OpenSkylines.Commands
     /// nobody and costs nothing. Running a service: needs <c>services.level</c>
     /// (<c>state.services</c> for a state-run service).
     /// </summary>
-    public sealed class SetServiceBuildingOpenCommand : ISimCommand, IWorldGovernedCommand
+    public sealed class SetServiceBuildingOpenCommand : ISimCommand, IWorldGovernedCommand, IPlacedCommand
     {
         public readonly int Id;
         public readonly bool Open;
@@ -150,6 +223,9 @@ namespace OpenSkylines.Commands
         }
 
         public string PermissionIn(EntityManager em) => ServiceOwnership.LevelPermission(ServiceCommandTypes.Of(em, Id)?.CategoryId);
+
+        /// <summary>The building's place: a parish president opens and closes only their parish's (issue #327).</summary>
+        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em) => ServiceCommandTypes.PlaceOf(em, Id);
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
@@ -213,5 +289,9 @@ namespace OpenSkylines.Commands
 
         /// <summary>False for a state-run service outside god mode (checked even without governance).</summary>
         public static bool PlayerRuns(EntityManager em, int id) => GameSession.IsScenarioEditor || ServiceOwnership.PlayerRuns(Of(em, id)?.CategoryId);
+
+        /// <summary>The building's position, or nothing when there is no such building (the command then acts nowhere: city-wide for the permission check).</summary>
+        public static float2[] PlaceOf(EntityManager em, int id) =>
+            ServiceBuildings.TryFind(em, id, out _, out ServiceBuilding b) ? new[] { b.Position } : System.Array.Empty<float2>();
     }
 }

@@ -80,4 +80,16 @@ namespace OpenSkylines.Core.Roads
         /// <summary>Who the rule is for; none for every vehicle.</summary>
         public VehicleMask Vehicles;
     }
+
+    /// <summary>
+    /// Modal filters on a road segment (issue #168, <see cref="ModalFilters"/>): bollards, a
+    /// bus gate or a closure where it meets its start node and its end node, as the vehicles
+    /// each stops (none for no filter there). Absent means none. Saved by the
+    /// core.modal-filters section.
+    /// </summary>
+    public struct RoadModalFilter : IComponentData
+    {
+        public VehicleMask AtStart;
+        public VehicleMask AtEnd;
+    }
 }

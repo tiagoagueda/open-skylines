@@ -21,7 +21,7 @@ namespace OpenSkylines.UI
     /// <see cref="PoliticsSession.Current"/> and acts only through commands.
     /// Opens from the toolbar or with P.
     /// </summary>
-    public sealed class PoliticsHud : MonoBehaviour
+    public sealed partial class PoliticsHud : MonoBehaviour
     {
         enum Tab
         {
@@ -30,6 +30,7 @@ namespace OpenSkylines.UI
             Opinion,
             Proposals,
             Campaign,
+            State,
         }
 
         VisualElement m_Root;
@@ -71,6 +72,7 @@ namespace OpenSkylines.UI
             AddTab(tabs, Tab.Opinion, IconKind.Opinion, "Public opinion");
             AddTab(tabs, Tab.Proposals, IconKind.Proposal, "Proposals");
             AddTab(tabs, Tab.Campaign, IconKind.Megaphone, "Campaign and promises");
+            AddTab(tabs, Tab.State, IconKind.Globe, "The state: its budget and our requests");
             header.Add(tabs);
             header.Add(Ui.IconButton(IconKind.Close, "Close (P)", () => SetOpen(false)));
             m_Root.Add(header);
@@ -142,7 +144,7 @@ namespace OpenSkylines.UI
         static long State()
         {
             PoliticsWorld w = PoliticsSession.Current;
-            return w == null ? -1 : (w.Day * 1_000 + w.News.Items.Count) * 1_000 + w.Proposals.Count + w.Promises.Count * 7;
+            return w == null ? -1 : (w.Day * 1_000 + w.News.Items.Count) * 1_000 + w.Proposals.Count + w.Promises.Count * 7 + LobbyState(w);
         }
 
         /// <summary>Sends a player action and shows its effect once applied (commands apply on the next tick).</summary>
@@ -178,6 +180,7 @@ namespace OpenSkylines.UI
                 case Tab.Parties: Parties(scroll, w); break;
                 case Tab.Opinion: Opinion(scroll, w); break;
                 case Tab.Proposals: Proposals(scroll, w); break;
+                case Tab.State: StateTab(scroll, w); break;
                 default: Campaign(scroll, w); break;
             }
 
@@ -409,7 +412,7 @@ namespace OpenSkylines.UI
         static void NewsList(VisualElement into, PoliticsWorld w, int count)
         {
             into.Add(Ui.Text("News", "os-h3"));
-            foreach (NewsItem n in w.News.Items.Reverse().Take(count))
+            foreach (NewsItem n in w.News.Items.Reverse().Where(n => n.Importance >= 0).Take(count))
             {
                 var row = Ui.Box("os-row", "os-politics-news");
                 row.Add(new Icon(n.Sentiment > 0 ? IconKind.ThumbsUp : n.Sentiment < 0 ? IconKind.ThumbsDown : IconKind.Info).Classes("os-icon-sm", "os-lead"));
@@ -568,6 +571,20 @@ namespace OpenSkylines.UI
             {
                 actions.Add(Ui.IconButton(IconKind.Check, "Approve", () => Act(new DecideProposalCommand(id, true))));
                 actions.Add(Ui.IconButton(IconKind.Close, "Reject", () => Act(new DecideProposalCommand(id, false))));
+            }
+
+            // God mode: the state's say is the player's (state.oversight, issue #329).
+            bool asState = w.PlayerActsAsState && Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateOversight);
+            if (asState && p.Stage == ProposalStage.StateOpinion)
+            {
+                actions.Add(Ui.IconButton(IconKind.ThumbsUp, "The state supports it", () => Act(new GiveStateOpinionCommand(id, true))));
+                actions.Add(Ui.IconButton(IconKind.ThumbsDown, "The state objects to it", () => Act(new GiveStateOpinionCommand(id, false))));
+            }
+
+            if (asState && p.Stage == ProposalStage.AwaitingDecision && p.Rule.By == Approver.State)
+            {
+                actions.Add(Ui.IconButton(IconKind.Check, "Approve as the state", () => Act(new DecideAsStateCommand(id, true))));
+                actions.Add(Ui.IconButton(IconKind.Close, "Reject as the state", () => Act(new DecideAsStateCommand(id, false))));
             }
 
             if (p.SponsorParty == w.PlayerPartyId && p.Stage < ProposalStage.ChallengeWindow)

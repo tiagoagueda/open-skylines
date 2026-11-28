@@ -16,7 +16,7 @@ namespace OpenSkylines.Commands
     /// placed this way (props and trees, and landmarks, services, transport
     /// and utilities until they get their own tools).
     /// </summary>
-    public sealed class PlaceAssetsCommand : ISimCommand
+    public sealed class PlaceAssetsCommand : ISimCommand, IPlacedCommand
     {
         /// <summary>Most copies one command places (a long avenue of trees).</summary>
         public const int MaxCopies = 2000;
@@ -51,6 +51,9 @@ namespace OpenSkylines.Commands
             : this(assetId, new[] { position }, new[] { yaw })
         {
         }
+
+        /// <summary>Every copy's position: a territorial office places them only inside its district (issue #327).</summary>
+        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em) => Positions;
 
         /// <summary>Whether an asset may be placed by hand.</summary>
         /// <summary>
@@ -180,7 +183,7 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Removes the hand-placed assets standing within a radius of a map point.</summary>
-    public sealed class RemovePlacedAssetsCommand : ISimCommand
+    public sealed class RemovePlacedAssetsCommand : ISimCommand, IPlacedCommand
     {
         public const float MaxRadius = 200f;
 
@@ -194,6 +197,8 @@ namespace OpenSkylines.Commands
             Centre = PlacedAssets.Snap(centre);
             Radius = math.clamp(radius, 0.1f, MaxRadius);
         }
+
+        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em) => CommandPermissions.Circle(Centre, Radius);
 
         public void Apply(EntityManager entityManager, ulong tick) =>
             Removed = PlacedAssets.RemoveNear(entityManager, Centre, Radius);

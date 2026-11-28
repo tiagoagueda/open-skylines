@@ -43,6 +43,9 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>How generous state transfers to municipalities are, in basis points of normal (the economy reads this).</summary>
         public int TransferFactorBp = 10_000;
+
+        /// <summary>What the state sets aside for the municipality this year, and what it has granted (issue #325, Lobbying.cs).</summary>
+        public StateBudget Budget { get; } = new StateBudget();
     }
 
     /// <summary>
@@ -233,7 +236,7 @@ namespace OpenSkylines.Core.Politics
             }
 
             Day = day;
-            Electorate.Refresh(m_Services.Voters, Day);
+            Electorate.Refresh(m_Services.Voters, Day, m_Services.Policies);
             if (!m_Started)
             {
                 m_Started = true;
@@ -249,6 +252,8 @@ namespace OpenSkylines.Core.Politics
             StepProposals();
             Electorate.UpdateApproval(this);
             CheckPromises(false);
+            JudgeOutages();
+            StepLobbying(year, month, dom);
 
             if (dom == 1)
             {
@@ -475,6 +480,50 @@ namespace OpenSkylines.Core.Politics
             return true;
         }
 
+        /// <summary>
+        /// God mode (issue #329, permission <c>state.oversight</c>): the player,
+        /// acting as the state, decides a proposal the ruleset leaves to the
+        /// state (an approval <c>by = "state"</c>), instead of the game's
+        /// national government at the end of <see cref="StateDecisionDays"/>.
+        /// </summary>
+        public bool DecideAsState(int proposalId, bool approve)
+        {
+            Proposal p = Proposal(proposalId);
+            if (p == null || !PlayerActsAsState || p.Stage != ProposalStage.AwaitingDecision || p.Rule.By != Approver.State)
+            {
+                return false;
+            }
+
+            Decided(p, approve);
+            return true;
+        }
+
+        /// <summary>
+        /// God mode (issue #329, permission <c>state.oversight</c>): the player,
+        /// acting as the state, gives the state's opinion on a proposal waiting
+        /// for it (an approval with <c>state_opinion</c>, such as a land-use
+        /// plan change), instead of the game's national government at the end
+        /// of <see cref="StateOpinionDays"/>.
+        /// </summary>
+        public bool GiveStateOpinion(int proposalId, bool support)
+        {
+            Proposal p = Proposal(proposalId);
+            if (p == null || !PlayerActsAsState || p.Stage != ProposalStage.StateOpinion)
+            {
+                return false;
+            }
+
+            StateGivesOpinion(p, support);
+            return true;
+        }
+
+        void StateGivesOpinion(Proposal p, bool support)
+        {
+            p.StateOpinion = support ? 1 : -1;
+            Publish(NewsKind.National, p.StateOpinion > 0 ? "The state supports {0}" : "The state objects to {0}", -1, 0, 0, p, args: p.Title);
+            AfterConsultation(p);
+        }
+
         void AfterConsultation(Proposal p)
         {
             if (p.Rule.StateOpinion && p.StateOpinion == 0)
@@ -549,9 +598,7 @@ namespace OpenSkylines.Core.Politics
                         AfterConsultation(p);
                         break;
                     case ProposalStage.StateOpinion:
-                        p.StateOpinion = National.Ideology.Agreement(p.Stance) >= -20 ? 1 : -1;
-                        Publish(NewsKind.National, p.StateOpinion > 0 ? "The state supports {0}" : "The state objects to {0}", -1, 0, 0, p, args: p.Title);
-                        AfterConsultation(p);
+                        StateGivesOpinion(p, National.Ideology.Agreement(p.Stance) >= -20);
                         break;
                     case ProposalStage.AwaitingVote:
                         BodyVote(p);
@@ -1203,6 +1250,12 @@ namespace OpenSkylines.Core.Politics
                     severity = expected <= 0 ? 0 : (int)Math.Min(20_000, (actual - expected) * 10_000 / expected);
                     if (severity < (kind == FailureKind.CostOverrun ? 2_500 : 5_000)) return;
                     break;
+                case FailureKind.Outage:
+                    // Expected and actual are the share of buildings supplied, out of 10 000:
+                    // a tenth of the city without is a scandal, half of it a big one.
+                    severity = (int)Math.Max(0, Math.Min(10_000, expected - actual));
+                    if (severity < 1_000) return;
+                    break;
                 default:
                     // Disaster response: expected and actual are a quality out of 10 000.
                     severity = (int)Math.Max(0, Math.Min(10_000, expected - actual)) * 2;
@@ -1214,6 +1267,7 @@ namespace OpenSkylines.Core.Politics
             mayor.TrustBp = Math.Max(500, mayor.TrustBp - Math.Min(3_000, severity / 4));
             string headline = kind == FailureKind.CostOverrun ? Translations.Mark("Scandal: {0} runs far over budget")
                 : kind == FailureKind.Delay ? Translations.Mark("Scandal: {0} is badly delayed")
+                : kind == FailureKind.Outage ? Translations.Mark("Scandal: {0} drags on for days")
                 : Translations.Mark("Scandal: {0} was handled poorly");
             Publish(NewsKind.Scandal, headline, mayor.Id, -Math.Min(8_000, 2_000 + severity / 2), 3, decayDays: 150,
                 location: where, radius: where.HasValue ? 1_500 : 0, args: subject);
@@ -1433,6 +1487,11 @@ namespace OpenSkylines.Core.Politics
             National.TransferFactorBp = 10_000 - National.Ideology.Economy * 10;
             National.NextElectionDay += 4 * 365 + 1;
             Publish(NewsKind.National, "A new national government takes office", -1, 0, 1);
+            if (National.Budget.Year != 0)
+            {
+                SetStateBudget(National.Budget.Year); // the new government's own line for the rest of the year
+            }
+
         }
 
         // ------------------------------------------------------------------ AI
@@ -1630,5 +1689,8 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>A disaster was handled poorly (expected and actual response quality, 0 to 10 000).</summary>
         DisasterResponse,
+
+        /// <summary>Power or water out for days (expected and actual share of buildings supplied, 0 to 10 000; see <see cref="PoliticsWorld.ReportOutage"/>).</summary>
+        Outage,
     }
 }

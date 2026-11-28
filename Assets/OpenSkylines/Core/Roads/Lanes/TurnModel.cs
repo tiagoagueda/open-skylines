@@ -93,6 +93,14 @@ namespace OpenSkylines.Core.Roads.Lanes
         public LaneDirection Direction;
         public Surface Surface;
         public VehicleMask Allowed;
+
+        /// <summary>
+        /// Of <see cref="Allowed"/>, the vehicles that may use the lane only to reach or leave a
+        /// place on it (lorries under a ban "except for access", issue #167,
+        /// <see cref="Core.Traffic.LorryBans"/>); none for most lanes.
+        /// </summary>
+        public VehicleMask AccessOnly;
+
         public TurnMask Turns;
 
         /// <summary>Parking lanes: the road's bay layout and reservations.</summary>

@@ -21,9 +21,6 @@ namespace OpenSkylines.Scripting
     [UpdateAfter(typeof(ScenarioSystem))]
     public partial class PoliticsSystem : SystemBase
     {
-        /// <summary>Households the stand-in electorate invents while no people model provides them.</summary>
-        public const int StandInHouseholds = 1500;
-
         RulesetPolitics m_Rules;
         PoliticsWorld m_World;
         long m_LastCalendarMs;
@@ -91,10 +88,12 @@ namespace OpenSkylines.Scripting
             m_Rules = new RulesetPolitics(rules) { Clock = clock, Municipality = MapSession.Name ?? string.Empty };
             EntityManager em = EntityManager;
             PoliticsServices services = PoliticsSession.Services;
-            if (services.Voters is StubVoters stub)
+            // The electorate is the city's own households (issue #314): the stand-in, and a
+            // directory left from an earlier game's world, give way to this world's people.
+            // A mod that plugged in voters of its own keeps them.
+            if (services.Voters is StubVoters || (services.Voters is OpenSkylines.Simulation.People.PeopleVoters old && old.World != World))
             {
-                stub.Seed = clock.WorldSeed;
-                stub.Count = () => RuleStats.Has("households") ? (int)RuleStats.Read("households") : StandInHouseholds;
+                services.Voters = new OpenSkylines.Simulation.People.PeopleVoters(World);
             }
 
             if (services.City is StubCity city)
@@ -105,12 +104,21 @@ namespace OpenSkylines.Scripting
                 city.Tax = id => RulesStateAccess.TaxRateBp(em, id, rules.Tax(id)?.DefaultRateBp ?? 0);
             }
 
+            // Residents feel the policies in force where they live (issue #318).
+            services.Policies ??= new OpenSkylines.Core.Politics.Policies.PolicyOpinion(at =>
+            {
+                if (!MapSession.HasMap) return 0;
+                byte d = OpenSkylines.Core.Terrain.Layers.DistrictLayer.At(MapSession.Current, new Unity.Mathematics.float2(at.X, at.Z));
+                return MapSession.Current.Districts.Contains(d) ? d : (byte)0;
+            });
+
             // A loaded game rebuilds its saved politics; a new one starts fresh.
             m_World = PoliticsSession.Start(m_Rules, clock.WorldSeed, clock.CalendarMs);
             m_World.PlayerKeepsOffice = GameSetup.Current.Has(Cheats.TakeMunicipalityWithoutElection);
             m_World.PlayerActsAsState = Rules.GodMode;
             m_World.News.Published += OnNews;
             m_World.Enacted += OnEnacted;
+            m_World.LobbyGranted += OnLobbyGranted;
             foreach (string warning in m_World.LoadWarnings)
             {
                 // A proposal's decision the save kept but nothing loaded can read (a mod was removed).
@@ -129,14 +137,58 @@ namespace OpenSkylines.Scripting
 
             m_World.News.Published -= OnNews;
             m_World.Enacted -= OnEnacted;
+            m_World.LobbyGranted -= OnLobbyGranted;
             m_World = null;
         }
 
         void OnNews(NewsItem n)
         {
+            if (n.Importance < 0)
+            {
+                return;   // a quiet copy of a story for a second party (a defector's new party): it moves opinion only
+            }
+
             NotificationArea area = n.Kind == NewsKind.Citizens ? NotificationArea.Citizens : NotificationArea.Politics;
             Importance importance = n.Importance >= 3 ? Importance.Critical : n.Importance == 2 ? Importance.Warning : n.Importance == 1 ? Importance.Notable : Importance.Info;
             NotificationFeed.Post(m_LastCalendarMs, area, importance, n.Text(), source: "politics");
+        }
+
+        /// <summary>
+        /// The state granted a request of the mayor's (issue #325): it builds the
+        /// works (the request's command, from the rules) and the city pays the
+        /// share it offered; co-funding is paid as a grant the city must match
+        /// with its own projects by the deadline, or pay back.
+        /// </summary>
+        void OnLobbyGranted(LobbyRequest r)
+        {
+            if (r.Payload is ISimCommand command)
+            {
+                CommandQueue.EnqueueFromRules(command);
+            }
+
+            OpenSkylines.Core.Economy.EconomyWorld economy = OpenSkylines.Core.Economy.EconomySession.Current;
+            if (economy == null)
+            {
+                return;
+            }
+
+            if (r.CityShareCents > 0)
+            {
+                economy.Budget.Pay("cofunding:state_works", r.CityShareCents);
+            }
+
+            if (r.Kind == LobbyKind.Funding)
+            {
+                economy.Budget.AwardGrant(new OpenSkylines.Core.Economy.GrantRule
+                {
+                    Id = "state_" + r.Target,
+                    Name = PoliticsWorld.FundingName(r.Target),
+                    AmountCents = r.CostCents,
+                    CoFundingBp = r.CityShareBp,
+                    DeadlineMonths = PoliticsWorld.FundingDeadlineMonths,
+                    Requires = r.Target,
+                }, economy.NowMs);
+            }
         }
 
         /// <summary>
@@ -173,10 +225,25 @@ namespace OpenSkylines.Scripting
                 CommandQueue.EnqueueFromRules(new SetBudgetSharesCommand(shares, approved: true));
             }
 
+            // A policy whose command a save could not bring back (issue #318).
+            if (p.Effect.Kind == OpenSkylines.Core.Politics.Policies.PolicyRequests.EffectKind
+                && OpenSkylines.Core.Politics.Policies.PolicyRequests.ParseEffectTarget(p.Effect.Target, out bool enact, out string policyId, out byte district))
+            {
+                CommandQueue.EnqueueFromRules(enact
+                    ? new EnactPolicyCommand(policyId, district, (int)p.Effect.Value, approved: true)
+                    : (ISimCommand)new RepealPolicyCommand(policyId, district, approved: true));
+            }
+
             // A bankruptcy motion whose command a save could not bring back.
             if (p.Effect.Kind == Decisions.Bankruptcy)
             {
                 CommandQueue.EnqueueFromRules(new DeclareBankruptcyCommand(byPolitics: true));
+            }
+
+            // A merger whose command a save could not bring back (issue #337); an annexation's area is only in its command.
+            if (p.Effect.Kind == Decisions.Merger && p.Effect.Value > 0 && p.Effect.Value <= byte.MaxValue)
+            {
+                CommandQueue.EnqueueFromRules(new MergeNeighbourCommand((byte)p.Effect.Value, approved: true));
             }
         }
     }

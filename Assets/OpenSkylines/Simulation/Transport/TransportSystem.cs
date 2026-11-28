@@ -97,6 +97,7 @@ namespace OpenSkylines.Simulation.Transport
                 m_BuildingsVersion = buildings;
             }
 
+            KeepParkingZones();
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
             Parking.Update(tick);
             Buses.TimeScale = TransitSampling.Factor(clock.CalendarMsPerTick, 1);
@@ -106,6 +107,50 @@ namespace OpenSkylines.Simulation.Transport
             NotifyCuts(clock.CalendarMs);
             KeepUpkeep();
             PayTransit();
+        }
+
+        Core.Terrain.TerrainMap m_ZoneMap;
+        uint m_ZoneNames = uint.MaxValue, m_ZoneCells = uint.MaxValue, m_ZoneRules = uint.MaxValue, m_ZonePolicies = uint.MaxValue;
+        Core.Politics.Policies.PolicyCatalog m_ZoneCatalog;
+
+        /// <summary>
+        /// The districts' parking rules (issue #183) on the supply's bays: when the
+        /// districts, their land, their rules or the policies in force changed, every
+        /// bay takes its district and that district's rules again (the parking
+        /// policies in force there over the district's own, <see cref="ParkingZoneRules.WithPolicies"/>);
+        /// the rules of deleted districts go.
+        /// </summary>
+        void KeepParkingZones()
+        {
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.Current : null;
+            uint names = map?.Districts.Revision ?? 0, cells = map?.DistrictCells.Revision ?? 0;
+            Core.Politics.Policies.PolicyBook book = Core.Politics.Policies.PolicySession.Book;
+            Core.Politics.Policies.PolicyCatalog catalog = Core.Politics.Policies.PolicySession.Catalog;
+            uint policies = book?.Revision ?? 0;
+            if (map == m_ZoneMap && names == m_ZoneNames && cells == m_ZoneCells && Parking.Zones.Revision == m_ZoneRules
+                && policies == m_ZonePolicies && catalog == m_ZoneCatalog)
+            {
+                return;
+            }
+
+            if (map != m_ZoneMap || names != m_ZoneNames)
+            {
+                Parking.Zones.Retain(id => map != null && map.Districts.Contains(id));
+            }
+
+            Parking.DistrictAt = map == null ? null : (x, z) => Core.Terrain.Layers.DistrictLayer.At(map, new float2((float)x, (float)z));
+            ParkingZoneSet zones = Parking.Zones;
+            Parking.RulesOf = book == null || book.Count == 0 || catalog == null ? null : district => zones.Of(district).WithPolicies(
+                Core.Politics.Policies.PolicyEffects.ParkingChargeCents(book, catalog, district),
+                Core.Politics.Policies.PolicyEffects.ParkingTimeLimitMinutes(book, catalog, district),
+                Core.Politics.Policies.PolicyEffects.ResidentsParking(book, catalog, district));
+            Parking.RefreshZones();
+            m_ZoneMap = map;
+            m_ZoneNames = names;
+            m_ZoneCells = cells;
+            m_ZoneRules = Parking.Zones.Revision;
+            m_ZonePolicies = policies;
+            m_ZoneCatalog = catalog;
         }
 
         /// <summary>Builds the parking supply and bus runs now, rather than on the next tick (commands and tests that need them at once).</summary>
@@ -118,6 +163,8 @@ namespace OpenSkylines.Simulation.Transport
             TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
             m_Types = TransitVehicleCatalog.Types;
             Rebuild(sim, tick, m_Rules);
+            m_ZoneMap = null;
+            KeepParkingZones();
             m_Sim = sim;
             m_Version = TransportEditor.Version(EntityManager);
             m_BuildingsVersion = BuildingPlacement.Version(EntityManager);

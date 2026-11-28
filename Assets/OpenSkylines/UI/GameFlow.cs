@@ -525,6 +525,8 @@ namespace OpenSkylines.UI
             OpenSkylines.Core.People.CityMarkets.Reset();
             // The neighbouring municipalities are seeded again from the new game's map and seed (or read from the save).
             OpenSkylines.Core.Territory.NeighbourSession.Clear();
+            // Nothing bought or sold by god mode yet (issue #330; a save reads its own).
+            OpenSkylines.Core.Politics.NationalAssets.Reset();
         }
 
         /// <summary>Starts both clocks again from the setup's seed, date and pace.</summary>

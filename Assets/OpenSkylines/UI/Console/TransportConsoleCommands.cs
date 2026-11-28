@@ -24,8 +24,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "parking",
-                Usage = "[stats] | ev | list | place surface|garage|underground [levels] | remove",
-                Help = "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it.",
+                Usage = "[stats] | ev | list | place surface|garage|underground [levels] | remove | zones | zone <district #> [fee <cents>|city] [limit <min>] [permits none|exempt|only] [permit <cents a year>] | zone <district #> off",
+                Help = "Parking: bays on the kerb and in car parks and how full they are, electric cars and the chargers, the car parks, placing one where the camera looks, or removing it; parking zones lists the districts' kerb rules, parking zone sets a district's kerb charge, time limit and residents' permits (the district panel does the same).",
                 Run = Parking,
             });
 
@@ -69,8 +69,12 @@ namespace OpenSkylines.UI
 
                 case "remove":
                     return Remove();
+                case "zones":
+                    return ParkingZones();
+                case "zone":
+                    return ParkingZone(args);
                 default:
-                    return Translations.T("Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels] or parking remove.");
+                    return Translations.T("Use: parking stats, parking ev, parking list, parking place surface|garage|underground [levels], parking remove, parking zones or parking zone <district #> [fee <cents>|city] [limit <min>] [permits none|exempt|only] [permit <cents a year>] | off.");
             }
         }
 
@@ -840,6 +844,94 @@ namespace OpenSkylines.UI
                 Simulation.People.HouseholdTrafficSystem.Of(World)?.CruisingNow ?? 0, DisplayUnits.Number(households.CruiseShare * 100, "0.#"), households.Cruised,
                 DisplayUnits.Number(households.AverageCruiseSeconds / 60, "0.#"), DisplayUnits.Length(households.AverageCruiseMetres),
                 households.CruiseFoundBay, households.ParkedIllegally);
+        }
+
+        /// <summary>The districts with kerb rules (issue #183), and what the rules did.</summary>
+        static string ParkingZones()
+        {
+            ParkingTraffic parking = TransportSystem.Of(World)?.Parking;
+            if (parking == null)
+            {
+                return Translations.T("No parking yet.");
+            }
+
+            var sb = new StringBuilder();
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.Current : null;
+            foreach (KeyValuePair<byte, ParkingZoneRules> e in parking.Zones.All)
+            {
+                string name = map?.Districts.Find(e.Key)?.Name ?? e.Key.ToString(CultureInfo.InvariantCulture);
+                sb.Append(e.Key).Append(' ').Append(name).Append(": ").Append(e.Value).Append('\n');
+            }
+
+            ParkingRuleStats st = parking.Zones.Stats;
+            sb.Append(Translations.T(
+                "{0} districts with kerb rules · {1} car trips passed over residents' bays, {2} bays with too short a time limit · {3} cars paid {4}, {5} parked on a permit · permits {6}",
+                parking.Zones.Count, st.SkippedPermits, st.SkippedTimeLimit, st.CarsCharged, DisplayUnits.Money(st.ChargesCents / 100.0), st.PermitParkings,
+                DisplayUnits.Money(st.PermitCents / 100.0)));
+            return sb.ToString();
+        }
+
+        /// <summary><c>parking zone &lt;district #&gt; ...</c>: sets a district's kerb rules, starting from the ones it has.</summary>
+        static string ParkingZone(string[] args)
+        {
+            ParkingTraffic parking = TransportSystem.Of(World)?.Parking;
+            if (parking == null)
+            {
+                return Translations.T("No parking yet.");
+            }
+
+            if (args.Length < 2 || !byte.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out byte district))
+            {
+                return Translations.T("Use: parking zone <district #> [fee <cents>|city] [limit <min>] [permits none|exempt|only] [permit <cents a year>], or parking zone <district #> off.");
+            }
+
+            ParkingZoneRules now = parking.Zones.Of(district);
+            long fee = now.FeePerHourCents, permit = now.PermitCentsPerYear;
+            int limit = now.MaxStayMinutes;
+            ParkingPermits permits = now.Permits;
+            for (int i = 2; i < args.Length; i++)
+            {
+                string key = args[i].ToLowerInvariant();
+                string value = i + 1 < args.Length ? args[i + 1].ToLowerInvariant() : null;
+                switch (key)
+                {
+                    case "off":
+                        fee = ParkingZoneRules.CityFee;
+                        limit = 0;
+                        permits = ParkingPermits.None;
+                        permit = 0;
+                        continue;
+                    case "fee" when value == "city":
+                        fee = ParkingZoneRules.CityFee;
+                        break;
+                    case "fee" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long cents):
+                        fee = cents;
+                        break;
+                    case "limit" when int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out int minutes):
+                        limit = minutes;
+                        break;
+                    case "permits" when value == "none" || value == "exempt" || value == "only":
+                        permits = value == "none" ? ParkingPermits.None : value == "exempt" ? ParkingPermits.ResidentsExempt : ParkingPermits.ResidentsOnly;
+                        break;
+                    case "permit" when long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out long yearly):
+                        permit = yearly;
+                        break;
+                    default:
+                        return Translations.T("Use: parking zone <district #> [fee <cents>|city] [limit <min>] [permits none|exempt|only] [permit <cents a year>], or parking zone <district #> off.");
+                }
+
+                i++;
+            }
+
+            var rules = new ParkingZoneRules(fee, limit, permits, permit);
+            string check = rules.Check();
+            if (check != null)
+            {
+                return Translations.T(check);
+            }
+
+            CommandQueue.Enqueue(new SetDistrictParkingCommand(district, rules));
+            return Translations.T("Setting the kerb rules of district {0}: {1}.", district, rules.ToString());
         }
 
         static string EvStats()

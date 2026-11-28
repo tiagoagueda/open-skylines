@@ -90,6 +90,10 @@ In normal play the player stays local government only.
   their party's seats, start petitions, negotiate coalitions and campaign
   for the next election.
 - An AI mayor governs according to their party's ideology and promises.
+  Built (issue #317): it moves taxes by its party line and builds social
+  housing and public services from its agenda, promises first (see
+  [POLITICS.md](../POLITICS.md), "The AI mayor builds on its agenda").
+  **Open:** roads and transit lines.
 
 ## Co-op: shared government (decided 21 November 2026)
 
@@ -158,14 +162,31 @@ closer to real countries (Portugal, France).
   office (and the French préfet) only in god mode.
 - **Built:** the team panel (pictograms; see
   [GOVERNANCE.md](../GOVERNANCE.md), "The team panel"), so the `gov`
-  console command is for developers.
-- **Open:** budget shares per department; territory for sub-municipal
-  offices; how a co-op lobby assigns elected offices; the AI acting in the
-  offices it runs; public disagreement inside the team; the French majority
-  bonus in seat allocation.
+  console command is for developers. Territory for sub-municipal offices
+  (issue #327): each holder serves one of the map's districts and acts on
+  the map only there ([GOVERNANCE.md](../GOVERNANCE.md#territory)).
+  The team's politics (issue #328): party colleagues the game plays lose
+  loyalty when the head is unpopular, fires colleagues or takes
+  responsibilities back, criticise the head in public and at worst quit;
+  fired members run against the head, those who quit join the nearest
+  rival party; players speak out, change party and run themselves. Public
+  statements are news, so they move opinion. Offices the game runs act: so
+  far the treasury borrows when overdrawn and repays with money to spare
+  ([GOVERNANCE.md](../GOVERNANCE.md#the-teams-politics)).
+- **Open:** budget shares per department; parish elections; how a co-op
+  lobby assigns elected offices (and so seats a former member who beats the
+  head: a candidacy works through opinion only); private disagreement; the
+  duties of offices the game runs beyond the treasury (services, transport,
+  planning); founding a new party; the French majority bonus in seat
+  allocation.
 
 ## Built (19 November 2026)
 
-The first version of everything above except agreements with neighbouring
-municipalities is in the game: see [POLITICS.md](../POLITICS.md) for how it
-works and how other systems plug in.
+The first version of everything above is in the game: see
+[POLITICS.md](../POLITICS.md) for how it works and how other systems plug
+in. Agreements with neighbouring municipalities and the region (issue #336,
+28 November 2026) came last: waste disposal, shared public transport,
+emergency cover, cost sharing and regional co-funding, negotiated in
+rounds against each partner's limit and its relations with the city, then
+approved by the city's own rules; for now they move money and relations
+only (POLITICS.md, "Agreements with the neighbours and the region").

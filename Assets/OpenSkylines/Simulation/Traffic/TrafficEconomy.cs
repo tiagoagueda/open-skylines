@@ -263,7 +263,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            List<DeliveryLoad> loads = Deliveries.Split(shipment.MassKg);
+            List<DeliveryLoad> loads = LoadsFor(shipment.MassKg, shipment.From, shipment.To);
             m_Remaining[shipment.Id] = loads.Count;
             foreach (DeliveryLoad load in loads)
             {
@@ -384,7 +384,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         int Drive(long id, MapPoint from, int fromFirm, int fromLink, MapPoint to, int toFirm, int toLink, CargoClass cargo, long massKg, ulong start, Consignment? thenByRail)
         {
-            List<DeliveryLoad> loads = Deliveries.Split(massKg);
+            List<DeliveryLoad> loads = LoadsFor(massKg, from, to);
             foreach (DeliveryLoad load in loads)
             {
                 Stats.Vehicles[(int)load.Vehicle]++;
@@ -424,6 +424,34 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             return loads.Count;
+        }
+
+        /// <summary>
+        /// The vehicles a shipment goes in (<see cref="Deliveries.Split"/>): vans only where a
+        /// heavy-traffic ban keeps lorries off the road at either end (issue #167,
+        /// <see cref="Deliveries.SplitInVans"/>), since no lorry route reaches it.
+        /// </summary>
+        List<DeliveryLoad> LoadsFor(long massKg, MapPoint from, MapPoint to) =>
+            LorriesKeptOff(from) || LorriesKeptOff(to) ? Deliveries.SplitInVans(massKg) : Deliveries.Split(massKg);
+
+        /// <summary>
+        /// Whether lorries may not reach a place by road: the road it is reached from is closed to
+        /// them on every lane its nearest lane runs beside (a ban on the road or its district),
+        /// not just one (a motorway's overtaking lane, issue #166).
+        /// </summary>
+        bool LorriesKeptOff(MapPoint at)
+        {
+            TrafficNetwork network = m_Locator?.Network;
+            if (m_Bound == null || network == null || (network.ClosedClasses & VehicleClasses.Lorry) == 0
+                || !m_Locator.TryNearest(new float2(at.X, at.Z), TravelMode.Car, MaxAccessMetres, out int lane, out _, out _))
+            {
+                return false;
+            }
+
+            Lane l = network.Lanes[lane];
+            return (l.ClosedTo & VehicleClasses.Lorry) != 0
+                && (l.LeftLane < 0 || (network.Lanes[l.LeftLane].ClosedTo & VehicleClasses.Lorry) != 0)
+                && (l.RightLane < 0 || (network.Lanes[l.RightLane].ClosedTo & VehicleClasses.Lorry) != 0);
         }
 
         static Consignment Part(Consignment goods, long massKg)

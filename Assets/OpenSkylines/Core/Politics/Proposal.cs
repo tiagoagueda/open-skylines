@@ -153,6 +153,71 @@ namespace OpenSkylines.Core.Politics
             };
         }
 
+        /// <summary>
+        /// Annexing part of a neighbouring municipality (decision kind
+        /// <c>annexation</c>, issue #337; courts can hear a challenge): the
+        /// land within <paramref name="radiusM"/> of <paramref name="location"/>
+        /// that is the neighbour's becomes the municipality's. <paramref name="neighbourName"/>
+        /// is its name (not translated) or a <see cref="LocalText"/> for an
+        /// unnamed one. Effect: the kind, the neighbour's number in
+        /// <see cref="ProposalEffect.Value"/>; the area is only in
+        /// <paramref name="payload"/> (the player's command, kept by saved games).
+        /// </summary>
+        public static ProposalRequest Annexation(int sponsor, object neighbourName, byte neighbour, double hectares, long residents,
+            MapPoint location, int radiusM, object payload)
+        {
+            var city = new int[Topics.Count];
+            city[(int)Topic.Housing] = 400; // room to grow
+            city[(int)Topic.Jobs] = 300;
+            city[(int)Topic.Services] = -300; // more land for the same services
+            var local = new int[Topics.Count];
+            local[(int)Topic.Noise] = -300; // building on the old edge of town
+            return new ProposalRequest
+            {
+                Kind = Decisions.Annexation,
+                Title = "Annex {1} ha of {0}, with about {2} residents",
+                TitleArgs = new object[] { neighbourName ?? string.Empty, Math.Round(Math.Max(hectares, 0.1), 1), residents },
+                HasLocation = true,
+                Location = location,
+                RadiusM = radiusM,
+                SponsorParty = sponsor,
+                Stance = new Ideology(0, -10, 40, 0),
+                CityImpactBp = city,
+                LocalImpactBp = local,
+                Contested = true,
+                Effect = new ProposalEffect { Kind = Decisions.Annexation, Value = neighbour },
+                Payload = payload,
+            };
+        }
+
+        /// <summary>
+        /// Merging a whole neighbouring municipality into this one (decision
+        /// kind <c>merger</c>, issue #337): all its land becomes the
+        /// municipality's and it stops being a neighbour. Effect: the kind and
+        /// the neighbour's number in <see cref="ProposalEffect.Value"/>, so it
+        /// is carried out even when a save could not bring the command back.
+        /// </summary>
+        public static ProposalRequest Merger(int sponsor, object neighbourName, byte neighbour, long residents, object payload)
+        {
+            var city = new int[Topics.Count];
+            city[(int)Topic.Housing] = 600;
+            city[(int)Topic.Jobs] = 500;
+            city[(int)Topic.Services] = -600; // the same council for many more people, at first
+            city[(int)Topic.Taxes] = -300;
+            return new ProposalRequest
+            {
+                Kind = Decisions.Merger,
+                Title = "Merge with {0} and its {1} residents",
+                TitleArgs = new object[] { neighbourName ?? string.Empty, residents },
+                SponsorParty = sponsor,
+                Stance = new Ideology(0, 0, 50, 10),
+                CityImpactBp = city,
+                Contested = true,
+                Effect = new ProposalEffect { Kind = Decisions.Merger, Value = neighbour },
+                Payload = payload,
+            };
+        }
+
         /// <summary>A new amount for a municipal fee. Effect: the fee id and the new amount.</summary>
         public static ProposalRequest Fee(int sponsor, string feeId, string feeName, long nowCents, long cents, object payload)
         {

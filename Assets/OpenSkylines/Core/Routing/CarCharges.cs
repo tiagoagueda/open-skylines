@@ -23,6 +23,7 @@ namespace OpenSkylines.Core.Routing
         readonly ParkingSupply m_Supply;
         RouteGraph m_Graph;
         int[] m_Place;
+        uint m_ZoneRevision;
 
         public ParkingPrices(ParkingSupply supply)
         {
@@ -43,7 +44,7 @@ namespace OpenSkylines.Core.Routing
 
                 foreach (ParkingPlace p in m_Supply.Places)
                 {
-                    if (p.FeePerHourCents > 0 && Public(p))
+                    if (p.HourlyFee(resident: false) > 0 && Public(p))
                     {
                         return true;
                     }
@@ -64,9 +65,11 @@ namespace OpenSkylines.Core.Routing
                 return 0f;
             }
 
-            if (graph != m_Graph || m_Place == null || m_Place.Length != graph.NodeCount)
+            // A district's parking rules changed (issue #183): which places a visitor may use may have too.
+            if (graph != m_Graph || m_Place == null || m_Place.Length != graph.NodeCount || m_ZoneRevision != m_Supply.ZoneRevision)
             {
                 m_Graph = graph;
+                m_ZoneRevision = m_Supply.ZoneRevision;
                 m_Place = new int[graph.NodeCount];
                 Array.Fill(m_Place, Unknown);
             }
@@ -80,10 +83,15 @@ namespace OpenSkylines.Core.Routing
             return index < 0 ? 0f : Fee(m_Supply.Places[index]);
         }
 
-        /// <summary>Places anyone may park in: a road reaches them, ordinary bays, not a building's own.</summary>
-        static bool Public(ParkingPlace p) => p.Reachable && p.Use == BayUse.General && !p.Private;
+        /// <summary>
+        /// Places anyone may park in: a road reaches them, ordinary bays, not a
+        /// building's own, nor a kerb kept for its district's residents (issue
+        /// #183). Prices are a visitor's: residents' permits and time limits are
+        /// left to the driver's choice of bay.
+        /// </summary>
+        static bool Public(ParkingPlace p) => p.Reachable && p.Use == BayUse.General && !p.Private && !(p.Zoned && p.Zone.Permits == ParkingPermits.ResidentsOnly);
 
-        static float Fee(ParkingPlace p) => p == null ? 0f : Math.Max(0L, p.FeePerHourCents);
+        static float Fee(ParkingPlace p) => p == null ? 0f : p.HourlyFee(resident: false);
     }
 
     /// <summary>

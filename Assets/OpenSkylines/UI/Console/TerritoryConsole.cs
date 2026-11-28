@@ -13,15 +13,15 @@ namespace OpenSkylines.UI
     /// <summary>The <c>territory</c> console command: the governed municipality and its neighbours, and redrawing the boundary in the scenario editor (see docs/COMMANDS.md).</summary>
     static class TerritoryConsole
     {
-        const string UsageText = "Usage: territory [<x> <z>] | paint <number> <x> <z> [radius] | govern <number> | release <number> [residents jobs]";
+        const string UsageText = "Usage: territory [<x> <z>] | paint <number> <x> <z> [radius] | govern <number> | release <number> [residents jobs] | annex <number> <x> <z> [radius] | merge <number>";
 
         internal static void Register()
         {
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "territory",
-                Usage = "[<x> <z>] | paint <number> <x> <z> [radius] | govern <number> | release <number> [residents jobs]",
-                Help = "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none); or takes a neighbour over, simulating it in full, or sums it again.",
+                Usage = "[<x> <z>] | paint <number> <x> <z> [radius] | govern <number> | release <number> [residents jobs] | annex <number> <x> <z> [radius] | merge <number>",
+                Help = "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none); or takes a neighbour over, simulating it in full, or sums it again; or proposes annexing a neighbour's land within a radius, or merging with a neighbour.",
                 Run = Run,
             });
         }
@@ -44,6 +44,11 @@ namespace OpenSkylines.UI
             if (args.Length > 0 && (args[0].ToLowerInvariant() == "govern" || args[0].ToLowerInvariant() == "release"))
             {
                 return Govern(map, args);
+            }
+
+            if (args.Length > 0 && (args[0].ToLowerInvariant() == "annex" || args[0].ToLowerInvariant() == "merge"))
+            {
+                return Grow(map, args);
             }
 
             float2 at;
@@ -85,6 +90,7 @@ namespace OpenSkylines.UI
                 sb.Append('\n').Append("  ").Append(m.Number.ToString(Inv)).Append(": ")
                     .Append(string.IsNullOrEmpty(m.Name) ? Translations.T("Neighbouring municipality") : m.Name);
                 if (neighbours != null && neighbours.IsGoverned(m.Number)) sb.Append(' ').Append(Translations.T("(governed, simulated in full)"));
+                else if (neighbours != null && neighbours.Find(m.Number) == null) sb.Append(' ').Append(Translations.T("(merged into the municipality)"));
             }
 
             byte here = TerritoryLayer.At(map, at);
@@ -149,6 +155,41 @@ namespace OpenSkylines.UI
             return govern
                 ? Translations.T("{0} will be governed and simulated in full.", name)
                 : Translations.T("{0} will be summed again.", name);
+        }
+
+        /// <summary>Proposes annexing a neighbour's land within a radius, or merging with a neighbour (issue #337): through politics, like the player's other decisions.</summary>
+        static string Grow(TerrainMap map, string[] args)
+        {
+            if (args.Length < 2 || !byte.TryParse(args[1], NumberStyles.Integer, Inv, out byte number) || !TerritorySet.IsNeighbour(number))
+            {
+                return UsageText;
+            }
+
+            if (map.Territory.Find(number) == null)
+            {
+                return Translations.T("There is no neighbour {0}.", number.ToString(Inv));
+            }
+
+            string name = TerritoryLayer.NameOf(map, number) ?? Translations.T("Neighbouring municipality");
+            if (args[0].ToLowerInvariant() == "merge")
+            {
+                CommandQueue.Enqueue(new MergeNeighbourCommand(number));
+                return Translations.T("Proposing to merge with {0}.", name);
+            }
+
+            if (args.Length < 4 || !float.TryParse(args[2], NumberStyles.Float, Inv, out float x) || !float.TryParse(args[3], NumberStyles.Float, Inv, out float z))
+            {
+                return UsageText;
+            }
+
+            float radius = 300f;
+            if (args.Length > 4 && !float.TryParse(args[4], NumberStyles.Float, Inv, out radius))
+            {
+                return UsageText;
+            }
+
+            CommandQueue.Enqueue(new AnnexTerritoryCommand(number, new float2(x, z), radius));
+            return Translations.T("Proposing to annex the land of {0} within {1} m of {2}, {3}.", name, radius.ToString("0", Inv), x.ToString("0", Inv), z.ToString("0", Inv));
         }
 
         /// <summary>Where the camera looks, on the terrain.</summary>

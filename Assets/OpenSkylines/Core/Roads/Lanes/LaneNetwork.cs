@@ -31,6 +31,20 @@ namespace OpenSkylines.Core.Roads.Lanes
             /// segment counts while tunnel stretches are not split from their approaches.
             /// </summary>
             public bool Tunnel;
+
+            /// <summary>
+            /// The heavy-traffic ban on the segment (issue #167, <see cref="Core.Traffic.LorryBans"/>):
+            /// its own or its district's, whichever is stricter. Its lanes lose lorries
+            /// (<see cref="Core.Traffic.LorryBan.All"/>) or take them for access only.
+            /// </summary>
+            public Core.Traffic.LorryBan Lorries;
+
+            /// <summary>
+            /// The vehicles a modal filter stops where the segment meets its start node and its
+            /// end node (issue #168, <see cref="ModalFilters"/>); none for no filter.
+            /// </summary>
+            public VehicleMask FilterAtStart;
+            public VehicleMask FilterAtEnd;
         }
 
         public sealed class Node

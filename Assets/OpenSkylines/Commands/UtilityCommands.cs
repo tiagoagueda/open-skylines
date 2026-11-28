@@ -3,6 +3,7 @@ using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Politics;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Utilities;
 using Unity.Entities;
@@ -19,14 +20,24 @@ namespace OpenSkylines.Commands
     /// line of a power layer the ruleset gives the state (the 150 to 400 kV
     /// grid, issue #249) is built by the state when <see cref="AsState"/>:
     /// that needs <c>state.grid</c> (god mode) and costs the city nothing.
+    /// A facility the ruleset lists as a contested project (issue #315, a
+    /// coal or nuclear plant, a large sewage works: <see cref="ContestedProjects"/>)
+    /// goes to politics first and is built from its approved copy once
+    /// enacted; the scenario editor, the state's work and god mode skip it.
     /// </summary>
-    public sealed class PlaceUtilityFacilityCommand : ISimCommand, IWorldGovernedCommand
+    public sealed class PlaceUtilityFacilityCommand : ISimCommand, IWorldGovernedCommand, IProposalPayload
     {
         public readonly string Type;
         public readonly float3 Position;
         public readonly float Yaw;
         public readonly bool Editor;
         public readonly long CapacityOverride;
+
+        /// <summary>Politics approved it (the copy carried out once enacted): no consent asked again.</summary>
+        public readonly bool Approved;
+
+        /// <summary>Politics took it as a contested project: nothing is built until it is approved.</summary>
+        public bool Proposed { get; private set; }
 
         public Entity Placed { get; private set; }
         public string Reason { get; private set; }
@@ -52,13 +63,14 @@ namespace OpenSkylines.Commands
         {
         }
 
-        public PlaceUtilityFacilityCommand(string type, float3 position, float yaw, bool editor, long capacityOverride = 0)
+        public PlaceUtilityFacilityCommand(string type, float3 position, float yaw, bool editor, long capacityOverride = 0, bool approved = false)
         {
             Type = type;
             Position = position;
             Yaw = yaw;
             Editor = editor;
             CapacityOverride = capacityOverride;
+            Approved = approved;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -83,12 +95,78 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            // A contested project (issue #315) needs consent first; only a site it could be built on is put to the vote.
+            if (type != null && !free && !Approved && !GameSetup.Current.Has(Cheats.GodModeGovernment))
+            {
+                string project = ContestedProjects.OfUtility(type.Id);
+                if (ContestedProjects.Listed(project))
+                {
+                    if ((Reason = UtilityEditor.CheckFacility(entityManager, type, Position, free)) != null)
+                    {
+                        return;
+                    }
+
+                    int radius = (int)math.max(1_000f, type.Size * 10f);
+                    if (!ContestedProjects.Consent(project, () => ContestedProjects.Request(PoliticsSession.PlayerSponsor, project, type.Name,
+                            type.CostCents, Position.x, Position.z, radius, AsApproved()), out _))
+                    {
+                        Proposed = true;
+                        Reason = Translations.Mark("Proposed: a contested project, it is built once it is approved.");
+                        return;
+                    }
+                }
+                else if (type.CostCents > 0 && UtilityEditor.OperatorOf(entityManager, type.Layer) != UtilityOperator.Concession &&
+                         !PublicWorks.MayorsOwn(type.CostCents))
+                {
+                    // Public works over the mayor's own tier (issue #323): the ruleset's `works` approvals, by what the city pays.
+                    if ((Reason = UtilityEditor.CheckFacility(entityManager, type, Position, free)) != null)
+                    {
+                        return;
+                    }
+
+                    if (!PublicWorks.Consent(type.CostCents, () => PublicWorks.Request(PoliticsSession.PlayerSponsor, type.Name, type.CostCents,
+                            Position.x, Position.z, (int)math.max(300f, type.Size * 3f), AsApproved()), out _))
+                    {
+                        Proposed = true;
+                        Reason = Translations.Mark("Proposed: public works above the mayor's limit, built once approved.");
+                        return;
+                    }
+                }
+            }
+
             Placed = UtilityEditor.PlaceFacility(entityManager, type, Position, Yaw, free, CapacityOverride, out string reason, out long cost);
             Reason = reason;
             if (Placed != Entity.Null)
             {
                 CostCents = Charge(entityManager, type.Layer, cost, free);
             }
+        }
+
+        /// <summary>The copy politics carries out once it approves the facility.</summary>
+        public PlaceUtilityFacilityCommand AsApproved() => new PlaceUtilityFacilityCommand(Type, Position, Yaw, Editor, CapacityOverride, approved: true);
+
+        // Kept in saved games while its proposal is open.
+        public string PayloadId => "utilities.facility";
+
+        public void WritePayload(System.IO.BinaryWriter o)
+        {
+            o.Write(Type ?? string.Empty);
+            o.Write(Position.x);
+            o.Write(Position.y);
+            o.Write(Position.z);
+            o.Write(Yaw);
+            o.Write(Editor);
+            o.Write(CapacityOverride);
+        }
+
+        [ProposalPayloadReader("utilities.facility")]
+        static PlaceUtilityFacilityCommand ReadPayload(System.IO.BinaryReader i)
+        {
+            string type = i.ReadString();
+            var position = new float3(i.ReadSingle(), i.ReadSingle(), i.ReadSingle());
+            float yaw = i.ReadSingle();
+            bool editor = i.ReadBoolean();
+            return new PlaceUtilityFacilityCommand(type, position, yaw, editor, i.ReadInt64(), approved: true);
         }
 
         /// <summary>Books a building cost to the city, or to the concessionaire when one runs the layer. Returns what the city pays.</summary>

@@ -1263,6 +1263,8 @@ namespace OpenSkylines.Simulation.Roads
             RoadWorks works = underWorks ? em.GetComponentData<RoadWorks>(segment) : default;
             bool carried = em.HasComponent<SharedStructure>(segment);
             SharedStructure share = carried ? em.GetComponentData<SharedStructure>(segment) : default;
+            bool filtered = em.HasComponent<RoadModalFilter>(segment);
+            RoadModalFilter filter = filtered ? em.GetComponentData<RoadModalFilter>(segment) : default;
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
@@ -1275,6 +1277,10 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             CarrySharedStructure(em, segment, carried, share, leftSegment, rightSegment);   // #34
+            if (filtered)
+            {
+                ModalFilterEditor.CarryOverSplit(em, filter, leftSegment, rightSegment); // #168: each end's filter stays at its end
+            }
 
             foreach (Entity piece in new[] { leftSegment, rightSegment })
             {

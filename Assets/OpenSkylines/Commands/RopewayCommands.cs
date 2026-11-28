@@ -66,6 +66,12 @@ namespace OpenSkylines.Commands
             {
                 budget?.Pay("construction:transport", cost);
             }
+
+            // A cable car is a transit line too, for promises (issue #316).
+            if (!Editor)
+            {
+                Core.Politics.PoliticsSession.Current?.ReportBuilt(Core.Politics.PromiseTags.Transit);
+            }
         }
     }
 

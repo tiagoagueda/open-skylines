@@ -63,7 +63,9 @@ namespace OpenSkylines.Tests
             Assert.That(d.StateOffice, Is.EqualTo("head_of_government"));
             Assert.That(d.OppositionOffice, Is.EqualTo("councillor"));
             Assert.That(d.Offices.Where(o => o.Playable == Playability.Yes && o.Filling == OfficeFilling.Appointment).Select(o => o.Id),
-                Is.EquivalentTo(new[] { "deputy_mayor", "treasurer", "planning", "public_works", "transport", "utilities", "services" }));
+                Is.EquivalentTo(new[] { "deputy_mayor", "treasurer", "planning", "public_works", "transport", "utilities", "services", "district_manager" }));
+            Assert.That(d.Office("district_manager").Territorial, Is.True, "a sub_municipal office serves one district");
+            Assert.That(d.Office("mayor").Territorial, Is.False);
 
             // Alone, the mayor has every tool of the town and none of the state's.
             var s = new GovernanceState(d);

@@ -1,4 +1,10 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Core.Territory;
@@ -60,9 +66,12 @@ namespace OpenSkylines.Commands
     /// governed, its land is simulated in full (its roads carry agents, it can
     /// be planned and zoned) and its trade region is retired; released, it is
     /// summed again from <see cref="Population"/> and <see cref="Jobs"/> when
-    /// given (else the figures it had when taken over). Until annexation and
-    /// mergers (M7) and multiplayer bring the ways to take one over, the
-    /// scenario editor and the console issue it.
+    /// given (else the figures it had when taken over). The scenario editor
+    /// and the console issue it, and multiplayer will (a player governing a
+    /// neighbour as a municipality of its own). In a game the governed way to
+    /// take land over is politics: <see cref="AnnexTerritoryCommand"/> and
+    /// <see cref="MergeNeighbourCommand"/> (issue #337), which make the land
+    /// the governed municipality's own.
     /// </summary>
     public sealed class GovernNeighbourCommand : ISimCommand
     {
@@ -108,6 +117,292 @@ namespace OpenSkylines.Commands
             {
                 Core.People.CityMarkets.Neighbours = neighbours; // what migration compares with: summed neighbours only
             }
+        }
+    }
+
+    /// <summary>
+    /// Annexes the part of a neighbouring municipality within a radius
+    /// (issue #337): its cells on the territory layer become the governed
+    /// municipality's (<see cref="TerritorySet.Governed"/>), and the
+    /// neighbour's residents and jobs shrink with its land
+    /// (<see cref="NeighbourSet.Cede"/>; a neighbour left with no land is
+    /// merged). Only land that borders the municipality can be annexed. The
+    /// player's command goes through politics first (decision kind
+    /// <c>annexation</c>, by the ruleset's approvals: the assembly, the
+    /// state...); its approved copy (<see cref="Approved"/>, kept by saved
+    /// games while the proposal is open) redraws the boundary once enacted,
+    /// checking the land again. The changes are layer overrides, saved with
+    /// the game like the land-use plan's.
+    /// </summary>
+    public sealed class AnnexTerritoryCommand : ISimCommand, IProposalPayload
+    {
+        public const float MaxRadius = 2_000f;
+
+        public readonly byte Neighbour;
+        public readonly float2 Centre;
+        public readonly float Radius;
+
+        /// <summary>Politics approved it (the copy a proposal carries): it is carried out without asking again.</summary>
+        public readonly bool Approved;
+
+        /// <summary>Cells annexed: -1 when refused, 0 while it is on its way as a proposal.</summary>
+        public int CellsAnnexed { get; private set; }
+
+        /// <summary>It went to politics as a proposal and waits for its decision.</summary>
+        public bool Proposed { get; private set; }
+
+        /// <summary>Why it was refused, translated, or null.</summary>
+        public string Error { get; private set; }
+
+        public AnnexTerritoryCommand(byte neighbour, float2 centre, float radius, bool approved = false)
+        {
+            Neighbour = neighbour;
+            Centre = centre;
+            Radius = math.clamp(radius, 1f, MaxRadius);
+            Approved = approved;
+        }
+
+        /// <summary>The copy politics carries out once enacted.</summary>
+        public AnnexTerritoryCommand AsApproved() => new AnnexTerritoryCommand(Neighbour, Centre, Radius, approved: true);
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            CellsAnnexed = -1;
+            Proposed = false;
+            Error = null;
+            if (!TerritoryChange.TryBegin(em, Neighbour, out TerritoryChange change, out string error))
+            {
+                Fail(change.NowMs, error);
+                return;
+            }
+
+            CategoryLayer layer = change.Layer;
+            int2 lo = (int2)math.floor((Centre - Radius - layer.Map.Min) / layer.CellSize);
+            int2 hi = (int2)math.ceil((Centre + Radius - layer.Map.Min) / layer.CellSize);
+            List<TerritoryCell> cells = BoundaryChanges.CellsOf(change.Cell, Neighbour, change.Columns, change.Rows, lo.x, lo.y, hi.x, hi.y,
+                (i, j) => math.distance(layer.CellPosition(0, i, j), Centre) <= Radius);
+            if (cells.Count == 0)
+            {
+                Fail(change.NowMs, Translations.T("None of that land belongs to {0}.", change.NameText));
+                return;
+            }
+
+            if (!BoundaryChanges.Borders(change.Cell, cells, change.Columns, change.Rows))
+            {
+                Fail(change.NowMs, Translations.T("Only land bordering the municipality can be annexed."));
+                return;
+            }
+
+            long before = BoundaryChanges.Count(change.Cell, Neighbour, change.Columns, change.Rows);
+            int residents = NeighbourSet.ShareOf(change.Record.Population, cells.Count, before);
+            if (!Approved)
+            {
+                var at = new Core.Economy.MapPoint((int)math.round(Centre.x), (int)math.round(Centre.y));
+                ProposalRequest request = PlayerRequests.Annexation(PoliticsSession.PlayerSponsor, change.Name, Neighbour,
+                    BoundaryChanges.Hectares(cells.Count, layer.CellSize), residents, at, (int)math.ceil(Radius), AsApproved());
+                if (!PoliticsSession.Gate(request, out _))
+                {
+                    CellsAnnexed = 0;
+                    Proposed = true;
+                    return;
+                }
+            }
+
+            change.Redraw(cells);
+            if (cells.Count >= before)
+            {
+                change.Neighbours.Merge(Neighbour);
+            }
+            else
+            {
+                change.Neighbours.Cede(Neighbour, cells.Count, before);
+            }
+
+            Core.People.CityMarkets.Neighbours = change.Neighbours;
+            CellsAnnexed = cells.Count;
+            NotificationFeed.Post(change.NowMs, NotificationArea.Planning, Importance.Notable,
+                Translations.T("The municipality annexed {0} ha of {1}", BoundaryChanges.Hectares(cells.Count, layer.CellSize), change.NameText),
+                Translations.T("About {0} residents live there now.", residents), new float3(Centre.x, 0f, Centre.y), "territory");
+        }
+
+        void Fail(long nowMs, string error)
+        {
+            Error = error;
+            NotificationFeed.Post(nowMs, NotificationArea.Planning, Importance.Info, Translations.T("Not annexed"), error, null, "territory");
+        }
+
+        // Kept in saved games while its proposal is open.
+        public string PayloadId => "territory.annex";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(Neighbour);
+            o.Write(Centre.x);
+            o.Write(Centre.y);
+            o.Write(Radius);
+        }
+
+        [ProposalPayloadReader("territory.annex")]
+        static AnnexTerritoryCommand ReadPayload(BinaryReader i) =>
+            new AnnexTerritoryCommand(i.ReadByte(), new float2(i.ReadSingle(), i.ReadSingle()), i.ReadSingle(), approved: true);
+    }
+
+    /// <summary>
+    /// Merges a whole neighbouring municipality into the governed one (issue
+    /// #337): every cell of its land on the territory layer becomes the
+    /// governed municipality's, and it leaves the neighbours
+    /// (<see cref="NeighbourSet.Merge"/>): no summed figures, trade region or
+    /// background traffic of its own any more; its land is simulated in full.
+    /// Only a neighbour that borders the municipality. The player's command
+    /// goes through politics first (decision kind <c>merger</c>); its approved
+    /// copy, or the proposal's effect when a save could not bring the copy
+    /// back, carries it out once enacted.
+    /// </summary>
+    public sealed class MergeNeighbourCommand : ISimCommand, IProposalPayload
+    {
+        public readonly byte Neighbour;
+
+        /// <summary>Politics approved it (the copy a proposal carries).</summary>
+        public readonly bool Approved;
+
+        /// <summary>Cells that became the municipality's: -1 when refused, 0 while it is on its way as a proposal.</summary>
+        public int CellsMerged { get; private set; }
+
+        /// <summary>It went to politics as a proposal and waits for its decision.</summary>
+        public bool Proposed { get; private set; }
+
+        /// <summary>Why it was refused, translated, or null.</summary>
+        public string Error { get; private set; }
+
+        public MergeNeighbourCommand(byte neighbour, bool approved = false)
+        {
+            Neighbour = neighbour;
+            Approved = approved;
+        }
+
+        /// <summary>The copy politics carries out once enacted.</summary>
+        public MergeNeighbourCommand AsApproved() => new MergeNeighbourCommand(Neighbour, approved: true);
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            CellsMerged = -1;
+            Proposed = false;
+            Error = null;
+            if (!TerritoryChange.TryBegin(em, Neighbour, out TerritoryChange change, out string error))
+            {
+                Fail(change.NowMs, error);
+                return;
+            }
+
+            List<TerritoryCell> cells = BoundaryChanges.CellsOf(change.Cell, Neighbour, change.Columns, change.Rows, 0, 0, change.Columns - 1, change.Rows - 1);
+            if (cells.Count > 0 && !BoundaryChanges.Borders(change.Cell, cells, change.Columns, change.Rows))
+            {
+                Fail(change.NowMs, Translations.T("Only a neighbour bordering the municipality can merge with it."));
+                return;
+            }
+
+            int residents = change.Record.Population;
+            if (!Approved)
+            {
+                if (!PoliticsSession.Gate(PlayerRequests.Merger(PoliticsSession.PlayerSponsor, change.Name, Neighbour, residents, AsApproved()), out _))
+                {
+                    CellsMerged = 0;
+                    Proposed = true;
+                    return;
+                }
+            }
+
+            change.Redraw(cells);
+            change.Neighbours.Merge(Neighbour);
+            Core.People.CityMarkets.Neighbours = change.Neighbours;
+            CellsMerged = cells.Count;
+            NotificationFeed.Post(change.NowMs, NotificationArea.Planning, Importance.Notable,
+                Translations.T("The municipality merged with {0}", change.NameText),
+                Translations.T("Its land is the municipality's now; about {0} residents lived there.", residents), null, "territory");
+        }
+
+        void Fail(long nowMs, string error)
+        {
+            Error = error;
+            NotificationFeed.Post(nowMs, NotificationArea.Planning, Importance.Info, Translations.T("No merger"), error, null, "territory");
+        }
+
+        // Kept in saved games while its proposal is open.
+        public string PayloadId => "territory.merge";
+
+        public void WritePayload(BinaryWriter o) => o.Write(Neighbour);
+
+        [ProposalPayloadReader("territory.merge")]
+        static MergeNeighbourCommand ReadPayload(BinaryReader i) => new MergeNeighbourCommand(i.ReadByte(), approved: true);
+    }
+
+    /// <summary>What annexation and merger both need: the map's territory layer at its finest level, the neighbours and the neighbour's record.</summary>
+    struct TerritoryChange
+    {
+        public TerrainMap Map;
+        public CategoryLayer Layer;
+        public NeighbourSet Neighbours;
+        public NeighbourMunicipality Record;
+        public Func<int, int, byte> Cell;
+        public int Columns;
+        public int Rows;
+        public long NowMs;
+
+        /// <summary>The neighbour's name for a proposal's title: its own (not translated), or words for an unnamed one.</summary>
+        public object Name;
+
+        /// <summary>The same, as text in the player's language.</summary>
+        public string NameText => Name?.ToString() ?? string.Empty;
+
+        public static bool TryBegin(EntityManager em, byte neighbour, out TerritoryChange change, out string error)
+        {
+            change = default;
+            error = null;
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>()))
+            {
+                if (q.CalculateEntityCount() != 1)
+                {
+                    error = Translations.T("The game has not started yet.");
+                    return false;
+                }
+
+                SimClock clock = q.GetSingleton<SimClock>();
+                change.NowMs = clock.CalendarMs;
+                TerrainMap map = MapSession.Current;
+                if (map == null)
+                {
+                    error = Translations.T("No map is open.");
+                    return false;
+                }
+
+                change.Map = map;
+                change.Layer = map.TerritoryCells;
+                change.Neighbours = NeighbourSession.For(map, map.Territory, clock.WorldSeed);
+            }
+
+            change.Record = TerritorySet.IsNeighbour(neighbour) ? change.Neighbours.Find(neighbour) : null;
+            if (change.Record == null || change.Layer == null)
+            {
+                error = Translations.T("There is no neighbour {0}.", neighbour);
+                return false;
+            }
+
+            string own = TerritoryLayer.NameOf(change.Map, neighbour);
+            change.Name = !string.IsNullOrEmpty(own) ? own : !string.IsNullOrEmpty(change.Record.Name) ? change.Record.Name
+                : (object)new LocalText("the neighbouring municipality {0}", neighbour);
+            CategoryLayer layer = change.Layer;
+            change.Columns = layer.CellsX(0);
+            change.Rows = layer.CellsZ(0);
+            change.Cell = (i, j) => layer.Get(0, i, j);
+            return true;
+        }
+
+        /// <summary>Makes the cells the governed municipality's.</summary>
+        public void Redraw(List<TerritoryCell> cells)
+        {
+            var list = new List<int2>(cells.Count);
+            foreach (TerritoryCell c in cells) list.Add(new int2(c.I, c.J));
+            Layer.SetCells(list, TerritorySet.Governed);
         }
     }
 }

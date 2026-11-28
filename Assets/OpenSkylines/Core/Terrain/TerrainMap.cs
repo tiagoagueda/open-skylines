@@ -184,6 +184,9 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>The names and colours of the districts on <see cref="DistrictCells"/>, saved in their own section.</summary>
         public DistrictInfo Districts { get; } = new DistrictInfo();
 
+        /// <summary>Heavy-traffic bans on roads and districts (issue #167), saved in their own section; a new map has none.</summary>
+        public OpenSkylines.Core.Traffic.LorryBans LorryBans { get; } = new OpenSkylines.Core.Traffic.LorryBans();
+
         /// <summary>
         /// Geology units under the map (see <see cref="GeologyLayer"/>). Every
         /// map has it: imported from real data, or generated from the seed and terrain.

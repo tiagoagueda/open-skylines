@@ -5,13 +5,15 @@ using OpenSkylines.Core.Economy;
 namespace OpenSkylines.Core.Politics
 {
     /// <summary>
-    /// Stand-in electorate until the people model plugs in its households:
-    /// a fixed number of invented households spread over a square of land,
-    /// with varied but steady lives. Deterministic from the seed.
+    /// Stand-in electorate for tests and tools: a fixed number of invented
+    /// households spread over a square of land, with varied but steady lives.
+    /// Deterministic from the seed. A game never votes with it: the
+    /// simulation replaces it with the people model's households
+    /// (<c>PeopleVoters</c>, issue #314).
     /// </summary>
     public sealed class StubVoters : IVoterDirectory
     {
-        /// <summary>How many households to invent; changed by the game when it knows better (a population statistic).</summary>
+        /// <summary>How many households to invent.</summary>
         public Func<int> Count = () => 0;
 
         /// <summary>Side of the square they live in, in metres.</summary>
@@ -102,6 +104,7 @@ namespace OpenSkylines.Core.Politics
             [Decisions.LandUsePlanChange] = new ApprovalRule { By = Approver.Body, BodyId = "assembly", ConsultationDays = 30 },
             [Decisions.ContestedProject] = new ApprovalRule { By = Approver.Body, BodyId = "assembly", ConsultationDays = 30, ReferendumAllowed = true },
             [Decisions.Expropriation] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" },
+            [Decisions.EnvironmentalPermit] = new ApprovalRule { By = Approver.Body, BodyId = "assembly", ConsultationDays = 30 },
             [Decisions.Merger] = new ApprovalRule { By = Approver.Referendum },
         };
 
@@ -140,7 +143,28 @@ namespace OpenSkylines.Core.Politics
             return result;
         }
 
-        public ApprovalRule ApprovalFor(string kind, long cents) =>
-            kind != null && Approvals.TryGetValue(kind, out ApprovalRule r) ? r : ApprovalRule.MayorAlone;
+        /// <summary>
+        /// Approvals that go by the amount, as a ruleset's tiers do (issue #323):
+        /// for a kind listed here the first tier whose limit the amount does not
+        /// pass decides; above them all, <see cref="Approvals"/> (or the mayor).
+        /// Empty by default.
+        /// </summary>
+        public Dictionary<string, (long UpToCents, ApprovalRule Rule)[]> TiersByCost = new Dictionary<string, (long UpToCents, ApprovalRule Rule)[]>();
+
+        public ApprovalRule ApprovalFor(string kind, long cents)
+        {
+            if (kind != null && TiersByCost.TryGetValue(kind, out (long UpToCents, ApprovalRule Rule)[] tiers))
+            {
+                foreach ((long upTo, ApprovalRule rule) in tiers)
+                {
+                    if (cents <= upTo) return rule;
+                }
+            }
+
+            return kind != null && Approvals.TryGetValue(kind, out ApprovalRule r) ? r : ApprovalRule.MayorAlone;
+        }
+
+        /// <summary>The game's default list (<see cref="Politics.ContestedProjects.Defaults"/>).</summary>
+        public IReadOnlyList<string> ContestedProjects { get; set; } = Politics.ContestedProjects.Defaults;
     }
 }

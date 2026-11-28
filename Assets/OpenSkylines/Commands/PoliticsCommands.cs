@@ -227,6 +227,42 @@ namespace OpenSkylines.Commands
         protected override string Act(PoliticsWorld w) => w.DecideAsMayor(ProposalId, Approve) ? null : Translations.Mark("Only the mayor decides this");
     }
 
+    /// <summary>
+    /// God mode: the player, as the state, decides a proposal the ruleset
+    /// leaves to the state (issue #329). Needs <c>state.oversight</c>.
+    /// </summary>
+    public sealed class DecideAsStateCommand : PoliticsCommand
+    {
+        public readonly int ProposalId;
+        public readonly bool Approve;
+
+        public DecideAsStateCommand(int proposalId, bool approve)
+        {
+            ProposalId = proposalId;
+            Approve = approve;
+        }
+
+        protected override string Act(PoliticsWorld w) => w.DecideAsState(ProposalId, Approve) ? null : Translations.Mark("Only the state decides this");
+    }
+
+    /// <summary>
+    /// God mode: the player, as the state, gives the state's opinion on a
+    /// proposal waiting for it (issue #329). Needs <c>state.oversight</c>.
+    /// </summary>
+    public sealed class GiveStateOpinionCommand : PoliticsCommand
+    {
+        public readonly int ProposalId;
+        public readonly bool Support;
+
+        public GiveStateOpinionCommand(int proposalId, bool support)
+        {
+            ProposalId = proposalId;
+            Support = support;
+        }
+
+        protected override string Act(PoliticsWorld w) => w.GiveStateOpinion(ProposalId, Support) ? null : Translations.Mark("The state's opinion is not asked on this now");
+    }
+
     /// <summary>The player, as mayor, asks a party into the government.</summary>
     public sealed class ProposeCoalitionCommand : PoliticsCommand
     {

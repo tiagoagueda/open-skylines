@@ -143,6 +143,8 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            // Its policies go with it (issue #318): its number may be given to a new district.
+            PolicyMechanisms.ForgetDistrict(entityManager, tick, District);
             CellsCleared = DistrictLayer.Clear(map.DistrictCells, District);
             Result = map.Districts.Remove(District);
         }

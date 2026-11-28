@@ -116,6 +116,27 @@ return {
     merger               = { by = "state" },
     heritage_demolition  = { by = "camara", state_opinion = true },     -- Património Cultural must agree for classified buildings
     bankruptcy           = { by = "assembleia", state_opinion = true }, -- Lei 53/2014: joining the FAM's ajustamento municipal; the fund's opinion
+    policy               = { by = "assembleia" },                       -- municipal regulations (trânsito, estacionamento): Lei 75/2013, art. 25.º 1 g)
+    -- Quarries: licença de pedreira (Decreto-Lei 270/2001), with the environmental
+    -- impact assessment's public consultation and the CCDR's opinion (Decreto-Lei 151-B/2013).
+    environmental_permit = { by = "camara", consultation_days = 30, state_opinion = true },
+    -- Agreements with other municipalities and the region (contratos
+    -- interadministrativos, Lei 75/2013): the câmara negotiates, the
+    -- assembleia authorises them.
+    agreement            = { by = "assembleia" },
+  },
+
+  -- Contested projects (issue #315, docs/RULESETS.md): what needs an
+  -- environmental impact assessment with public consultation (Decreto-Lei
+  -- 151-B/2013, annex I): landfills, incinerators, thermal and nuclear power
+  -- stations and large waste water treatment plants.
+  contested_projects = {
+    "service:garbage.landfill",
+    "utility:power.coal",
+    "utility:power.gas_ccgt",
+    "utility:power.nuclear",
+    "utility:power.waste_to_energy",
+    "utility:sewage.treatment_large",
   },
 
   -- Taxes ------------------------------------------------------------------
@@ -184,18 +205,27 @@ return {
     { id = "rede_natura",           name = "Rede Natura 2000 / REN",    group = "protected" },
   },
 
-  -- How long building takes. The base includes the permit: under the RJUE
-  -- (as changed by Decreto-Lei 10/2024) the câmara has 120, 150 or 200 days
-  -- to decide a licence by floor area (up to 300 m², 2 200 m², above), so
-  -- part of the licensing sits in days_per_100m2. Reinforced concrete frame
+  -- How long building takes, once the licence is granted (building_permits
+  -- below): site set-up and foundations, then a reinforced concrete frame
   -- with brick infill, about a month a floor; basements behind retaining
-  -- walls, often below the water table in Lisbon and Porto. A house takes
-  -- about 7 months, a six-storey block a little over a year. Demolition
-  -- needs a licence or prior notice too, an asbestos survey (Decreto-Lei
-  -- 266/2007) and a construction waste plan (Decreto-Lei 102-D/2020).
-  construction = { base_days = 150, days_per_basement_level = 30, days_per_floor = 30, days_per_100m2 = 1.5,
+  -- walls, often below the water table in Lisbon and Porto. With its
+  -- licence a house takes about 7 months, a six-storey block a little over a
+  -- year. Demolition needs a licence or prior notice too, an asbestos survey
+  -- (Decreto-Lei 266/2007) and a construction waste plan (Decreto-Lei
+  -- 102-D/2020).
+  construction = { base_days = 50, days_per_basement_level = 30, days_per_floor = 30, days_per_100m2 = 1,
                    demolition_base_days = 21, demolition_days_per_floor = 4,
                    demolition_days_per_basement_level = 6, demolition_days_per_100m2 = 0.3 },
+
+  -- The licence (RJUE, as changed by Decreto-Lei 10/2024): the câmara has
+  -- 120, 150 or 200 days to decide by floor area (up to 300 m², 2 200 m²,
+  -- above). The application pays the taxas urbanísticas: the licence fee
+  -- and the TRIU for the infrastructure the building will use, set by each
+  -- municipality's regulation (typical values, euros per m² of floor).
+  building_permits = {
+    days = { { up_to_m2 = 300, days = 120 }, { up_to_m2 = 2200, days = 150 }, { days = 200 } },
+    fee_per_m2 = 8, min_fee = 150,
+  },
 
   -- Who runs what ------------------------------------------------------------
   -- A service category takes the owner of the entry with its id: the state's

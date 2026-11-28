@@ -299,6 +299,8 @@ site's centre:
   industrial premises where surveys (#133) show at least 1,000 t
   (`MinimumKnownTonnes`) of one of its kinds in cells within reach whose
   deposits begin above the floor; unsurveyed ground never takes one.
+  The premises' centre must also lie inside an environmental permit for
+  the resource (see [Environmental permits](#environmental-permits)).
   Underground mall units never do.
 - **Output.** Each day, each output good is taken from its kinds
   (`ExtractionReach.KindsFor`: crude oil from oil, natural gas from gas,
@@ -318,6 +320,54 @@ site's centre:
 
 Not yet: a notification when a site is worked out, the site's reach and
 what is left in its info panel, and fish and forest.
+
+### Environmental permits
+
+Issue #136, `ExtractionPermits` (`Core/Geology/ExtractionPermits.cs`,
+pure, tested by `ExtractionPermitsTests`): opening a quarry, clay pit,
+mine, oil and gas field or geothermal wells needs an environmental permit,
+decided through politics. A permit is a disc of ground (50 m to 3 km
+across its radius, 300 m by default) for one industry resource
+(`aggregates`, `clay`, `metal_ore`, `coal`, `salt`, `oil_gas`,
+`geothermal`); premises of that resource may open (or a firm move) only
+with their centre inside it. Forestry and fisheries need none.
+
+- **Asking.** `RequestExtractionPermitCommand(resource, centre, radius)`
+  (permission `planning.land_use_plan`; console `permit <resource> <x> <z>
+  [radius]`) goes to politics as decision kind `environmental_permit`
+  (`ExtractionPermits.Request`): always contested, located at the disc,
+  with neighbours out to its radius and 1 km more. The town gains jobs; the
+  neighbours lose to dust, noise and lorries (open pits), spoil, noise and
+  subsidence (mines), pollution and the risk of spills (oil and gas), or a
+  little noise (geothermal); it leans against the environment axis, oil and
+  gas most. So it goes through what the ruleset sets: public consultation,
+  petitions and protests from the neighbours, the vote, the state's opinion
+  where asked, and 30 days in which opponents may go to court. Once enacted
+  its approved copy grants the permit. Even where the ruleset leaves it to
+  the mayor, the challenge window comes first. In the scenario editor, or
+  with no politics running (no ruleset), it is granted at once.
+- **Who decides.** Default ruleset: the assembly after 30 days of
+  consultation. Portugal: the câmara after 30 days and the CCDR's opinion
+  (licença de pedreira, Decreto-Lei 270/2001; the environmental impact
+  assessment's public consultation, Decreto-Lei 151-B/2013). France: the
+  state (the préfet's ICPE authorisation after an enquête publique).
+- **Revoking.** `RevokeExtractionPermitCommand(id)` or `(point)` (console
+  `permit revoke <id>`) is the mayor's: no new site opens there afterwards,
+  and the sites already working carry on until they close.
+- **The unlimited-resources cheat** skips the whole resource check, the
+  permits included.
+- **Saving.** `geology.permits` (version 1,
+  `Simulation/Economy/ExtractionPermitSession.cs`, Order 172): the next id
+  and each permit. A proposal still open keeps its approved copy (payload
+  `geology.extraction_permit`). A save from before permits has none: on the
+  first tick each extraction site working in it is given one over its
+  premises (`Grandfather`, marked as such), so it can carry on and reopen
+  where it stands.
+
+Not yet: a tool and panel to ask for permits on the map (console only), a
+map mode showing them, permits that lapse or carry conditions (restoring
+the pit when the site closes), firms asking for permits themselves, and
+refusing a permit over protected nature (zoning there is refused anyway).
 
 ### Open pits
 

@@ -724,12 +724,65 @@ nothing.
   clock instead), signs drawn at banned movements, and the hierarchical route
   layer for a class some turn is closed to (those trips keep the plain search).
 
+- **Modal filters** (issue #168, `Core/Roads/Lanes/ModalFilters.cs`): bollards,
+  bus gates and closures where a road meets a junction, which stop through
+  traffic for some modes and let others by, as in a low-traffic neighbourhood.
+  In the junction panel each road's row ends with a filter button; clicking it
+  goes round: bollards (people and bicycles pass; cars, taxis, lorries and buses
+  do not), a bus gate (buses pass too), closed to every vehicle (planters, a
+  pocket square: only people pass), no filter. A filter set another way (a
+  policy's own set of vehicles, `ModalFilterKind.Custom`) is taken away by the
+  next click. A refused filter says why under the roads.
+
+  A filter is kept on the road segment, per end (`RoadModalFilter`: the
+  `VehicleMask` stopped at its start node and at its end node), and saved in
+  its own section (`core.modal-filters`). The lane network builder reads it as
+  `NetworkInput.Segment.FilterAtStart`/`FilterAtEnd` and applies it last, after
+  the lane markings and the player's lane rules
+  (`LaneNetworkBuilder.ApplyFilters`, `LaneNetworkBuilder.Filters.cs`): every
+  turn into or out of the filtered road at that junction loses the vehicles the
+  filter stops (`ModalFilters.Through`), and is taken away when it carries no
+  vehicle at all. A lane coming in on any road there that has lost its every
+  way on for some of them gets a U-turn back onto its own road for those
+  vehicles only (to the nearest lane the other way), as at a dead end: drivers
+  turn round at the filter, so homes and shops on the filtered road are still
+  reached, from its other end. The traffic network closes the turns to the
+  classes stopped (`Turn.ClosedTo`, also on a turn pocket's twin turn), and the
+  pathfinder routes round. People always pass (walking turns are not touched);
+  trams and trains are never stopped; taxis drive as cars, so a filter that
+  stops cars stops them too (`ModalFilters.Normalize`). Emergency vehicles
+  drive as cars and are stopped too: removable bollards for them are not
+  modelled yet.
+
+  A filter needs a road with traffic both ways (`ModalFilters.CanFilter`), so
+  the vehicles turned back are not caught between the filter and the road's
+  far end: `SetModalFilterCommand` refuses one on a one-way road (taking a
+  filter away is never refused). Splitting a filtered road keeps each end's
+  filter at its end; the new node between the pieces has none. A road later
+  rebuilt as one-way keeps its filter (vehicles then cannot turn back: take it
+  away). The junction panel's reset keeps filters: they are the road's.
+
+  For other code (a low-traffic neighbourhood policy, M7): in the simulation,
+  `ModalFilterEditor.Set(em, node, road, stopped, out problem)` (bumps the road
+  version, so lanes, traffic and routes rebuild; set many in one tick),
+  `ModalFilterEditor.Get`/`KindAt` and `All(em)` (every filter: road, node,
+  vehicles); in plain .NET, `ModalFilters.Stops(kind)`, `KindOf`, `Normalize`,
+  `Through` and `CanFilter`. Not yet: filters drawn in the world (bollards,
+  planters and a bus-gate sign at the road end; the starter pack has a bollard
+  prop), a filter part-way along a road in one click (for now, make a node
+  there first with the junction tool, a crossing or a toll along the road, and
+  filter one of its two roads: traffic turns back at it from both sides), filters by time
+  of day (school streets), camera-enforced bus gates that fine drivers, and the
+  hierarchical route layer, which car routes skip once any turn is closed to
+  cars (as with turn bans).
+
 Commands: `SetJunctionCommand(point, settings, alongRoad)`,
 `SetJunctionArmCommand(point, towards, arm)`, `ResetJunctionCommand(point)`,
 `SetJunctionRoundaboutCommand(point, size)`,
 `SetLaneConnectionCommand(point, fromTowards, fromLane, toTowards, toLane, connected)`
-`ResetLaneConnectionsCommand(point)` and
-`SetTurnBanCommand(point, fromTowards, toTowards, vehicles, banned)` (permission as for the junction:
+`ResetLaneConnectionsCommand(point)`,
+`SetTurnBanCommand(point, fromTowards, toTowards, vehicles, banned)` and
+`SetModalFilterCommand(point, towards, stopped or kind)` (permission as for the junction:
 `roads.traffic`, the state's office where a state road meets it).
 
 Traffic side matters in two places only: presets are mirrored, and which turn
@@ -777,7 +830,11 @@ code owns what the lanes, turns and rules are.
 
 Every road has an owner, from the ruleset's road classes (`owner` of the
 class that names the `game_class`): by default trunk roads, expressways and
-motorways are the state's and every other road the municipality's.
+motorways are the state's and every other road the municipality's. In god
+mode the state can sell a whole class (or kind of railway) to the
+municipality, a region or a company, or buy one back (issue #330, "National
+assets" in [POLITICS.md](POLITICS.md)); from then on the new owner builds,
+changes and pays for it.
 
 | What | Who may | Paid by |
 | --- | --- | --- |
@@ -1115,5 +1172,7 @@ condition in the road inspector; widened decks are priced but not timed.
   utility facility's footprint is checked as an unturned square. Rail-only
   clearances follow the line's road class as roads do.
 - Vertical clearance under viaducts over water for shipping.
-- A state budget: the state's roads cost the city nothing and their money is
-  only totalled. The mayor cannot ask the state for a road yet (lobbying).
+- The state's budget (issue #325, [POLITICS.md](POLITICS.md)) pays for the
+  roads it grants the mayor's requests at the plan's estimate; what the
+  state really spends building them, or in god mode, is only totalled
+  (`GameSession.StateRoadSpent`), not taken from its budget.

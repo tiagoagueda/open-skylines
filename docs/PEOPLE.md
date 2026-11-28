@@ -124,9 +124,10 @@ Each gets 360 to 460 jobs per thousand residents and a quality of life within
   0.2 % shock either way.
 
 **Governed neighbours** (issue #305). When a player or AI mayor comes to
-govern a neighbour (`NeighbourSet.Govern`; for now the
-`GovernNeighbourCommand`, console `territory govern <number>`, until
-annexation and mergers, M7, and multiplayer bring the real ways), it leaves
+govern a neighbour as a municipality of its own (`NeighbourSet.Govern`;
+`GovernNeighbourCommand`, console `territory govern <number>`, from the
+scenario editor and the console, later multiplayer; in a game the
+governed way to take land is annexation or merger, below), it leaves
 the summed model and its land is simulated in full, like the governed
 municipality's:
 
@@ -156,6 +157,17 @@ municipality's:
 Both switches are simulation commands, so every machine makes them on the
 same tick; the systems that read the territory notice them through
 `NeighbourSet.GovernanceRevision`.
+
+**Annexed and merged neighbours** (issue #337; see "Annexation and merger"
+in [POLITICS.md](POLITICS.md)). Annexed land becomes the governed
+municipality's on the territory layer, and the neighbour's residents and
+jobs (and the populations of its last twelve months) shrink by the share
+of its cells it lost (`NeighbourSet.Cede`, `NeighbourSet.ShareOf`: people
+spread evenly over its land); those living there are now the full
+simulation's to count, as for governed neighbours. A merged neighbour, or
+one annexed down to nothing, is taken out of the set (`NeighbourSet.Merge`)
+and so out of the save; `territory` lists it as merged. Both bump
+`GovernanceRevision`.
 
 What other systems read, from `NeighbourSession.Of(map)` (or
 `NeighbourSession.For`, which seeds): each `NeighbourMunicipality`
@@ -669,6 +681,18 @@ the job market with `EconomyJobs`: people stop hiring themselves
 and wait for `SetEmployment`. When someone leaves a job (retires, dies,
 moves away, loses the job), `IHouseholdDirectory.TakeLeavers` lists them once so the economy
 can free the place.
+
+### With politics
+
+Politics reads the households as its electorate through `IVoterDirectory`
+(`Core/Politics/Seams.cs`, issue #314): `PoliticsSystem` sets
+`PoliticsSession.Services.Voters` to `PeopleVoters`
+(`Simulation/People/PeopleVoters.cs`), which lists every household in id
+order with its members of voting age (18), their age, education, religion
+and work, its income, housing costs, commute and tenure, and what the city
+does at its home (services, air and water, noise, crime, local taxes and
+fees). Opinions are kept by `Household.Id`. See [POLITICS.md](POLITICS.md),
+"The electorate is the city's households".
 
 ## Statistics and the info panel
 

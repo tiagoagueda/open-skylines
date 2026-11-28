@@ -14,7 +14,8 @@ namespace OpenSkylines.UI
     /// map. The rows are brushes: click one, then paint. In the scenario editor
     /// (F9) the plan changes as the brush moves; in a game a stroke is a
     /// request that goes through politics where the ruleset says. Below the
-    /// rows: the brush size, undo (Ctrl+Z), and what came of the last request.
+    /// rows: the brush size, undo (Ctrl+Z), what came of the last request, and
+    /// how many changes are waiting for a decision (striped on the map).
     /// </summary>
     public static class LandUseLegend
     {
@@ -59,8 +60,18 @@ namespace OpenSkylines.UI
                 size.text = DisplayUnits.Length(tool.Radius);
                 undo.SetEnabled(tool.CanUndo);
                 string said = tool.Status;
-                status.text = said != null ? Translations.T(said) : string.Empty;
-                status.SetShown(said != null);
+                string text = said != null ? Translations.T(said) : string.Empty;
+                int pending = tool.PendingCount;
+                if (pending > 0)
+                {
+                    // The changes waiting for politics are striped on the map in their new class's colour.
+                    string waiting = Translations.N(pending, "{0} plan change waiting for a decision: striped on the map.",
+                        "{0} plan changes waiting for a decision: striped on the map.");
+                    text = text.Length > 0 ? text + "\n" + waiting : waiting;
+                }
+
+                status.text = text;
+                status.SetShown(text.Length > 0);
                 legend.Refresh();
             }
 

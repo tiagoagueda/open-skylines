@@ -26,6 +26,7 @@ namespace OpenSkylines.Simulation.Roads
         uint m_Version = uint.MaxValue;
         RoadCostRules m_Rules;
         MunicipalBudget m_Budget;
+        int m_Assets = -1;
 
         protected override void OnCreate()
         {
@@ -38,11 +39,14 @@ namespace OpenSkylines.Simulation.Roads
             uint version = SystemAPI.TryGetSingleton(out RoadNetwork network) ? network.Version : 0;
             MunicipalBudget budget = EconomySession.Current?.Budget;
             RoadCostRules rules = RoadCostRules.Current;
-            if (version == m_Version && rules == m_Rules && budget == m_Budget)
+            // God mode buying or selling a road class or rail kind changes who pays (issue #330).
+            int assets = Core.Politics.NationalAssets.Stamp;
+            if (version == m_Version && rules == m_Rules && budget == m_Budget && assets == m_Assets)
             {
                 return;
             }
 
+            m_Assets = assets;
             m_Version = version;
             m_Rules = rules;
             m_Budget = budget;

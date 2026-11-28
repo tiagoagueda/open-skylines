@@ -45,6 +45,7 @@
     <Compile Include="$(OsDir)Core\Roads\Lanes\LaneStripChoices.cs" />
     <Compile Include="$(OsDir)Core\Roads\Lanes\LaneConnections.cs" />
     <Compile Include="$(OsDir)Core\Roads\Lanes\TurnBans.cs" />
+    <Compile Include="$(OsDir)Core\Roads\Lanes\ModalFilters.cs" />
     <Compile Include="$(OsDir)Core\Roads\Osm\OsmStreetTags.cs" />
     <Compile Include="$(OsDir)Core\Roads\Osm\OsmStreetNetwork.cs" />
     <Compile Include="$(OsDir)Core\Roads\Osm\OsmStreetNetwork.Rail.cs" />
@@ -57,6 +58,7 @@
     <Compile Include="$(OsDir)Core\Cameras\CinematicPath.cs" />
     <Compile Include="$(OsDir)Core\Transport\**\*.cs" />
     <Compile Include="$(OsDir)Core\Zoning\SiteStages.cs" />
+    <Compile Include="$(OsDir)Core\Zoning\BuildingPermits.cs" />
     <Compile Include="$(OsDir)Core\Zoning\BuildingStyles.cs" />
     <Compile Include="$(OsDir)Core\Zoning\SlopedSite.cs" />
     <Compile Include="$(OsDir)Core\Zoning\DevelopmentDemand.cs" />
@@ -64,6 +66,8 @@
     <Compile Include="$(OsDir)Core\Zoning\Redevelopment.cs" />
     <Compile Include="$(OsDir)Core\Zoning\BuildingAgeing.cs" />
     <Compile Include="$(OsDir)Core\Zoning\BuildingOwnership.cs" />
+    <Compile Include="$(OsDir)Core\Zoning\Expropriation.cs" />
+    <Compile Include="$(OsDir)Core\Zoning\HeritageListing.cs" />
     <Compile Include="$(OsDir)Core\Transit\**\*.cs" />
     <Compile Include="$(OsDir)Core\People\HomeMoving.cs" />
     <Compile Include="$(OsDir)Core\People\SocialHousing.cs" />
@@ -81,6 +85,7 @@
     <Compile Include="$(OsDir)Core\Traffic\LaneChangeRules.cs" />
     <Compile Include="$(OsDir)Core\Traffic\BikeRules.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LorryRules.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\LorryBans.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LaneCongestion.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TypicalCongestion.cs" />
     <Compile Include="$(OsDir)Core\Traffic\OutsideFlows.cs" />

@@ -63,6 +63,8 @@
     <Compile Include="$(OsDir)Tests\EditMode\RedevelopmentTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BuildingAgeingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BuildingOwnershipTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ExpropriationTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\HeritageListingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RentMarketTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\WeatheringTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
@@ -78,6 +80,8 @@
     <Compile Include="$(OsDir)Tests\EditMode\OutCommutingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PrivateServicesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PrivateConstructionTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\BuildingPermitsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PublicWorksTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ExternalLinkCapacityTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BudgetSharesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BankruptcyTests.cs" />
@@ -164,6 +168,12 @@
     <Compile Include="$(OsDir)Tests\EditMode\MapClimateTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadSnowTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PoliticsModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PolicyTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LobbyingTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\AgreementTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\NationalAssetsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\MayorPlannerTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ContestedProjectsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HomeMovingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SocialHousingRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HomelessnessTests.cs" />
@@ -171,6 +181,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\WellbeingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\NeighbourMigrationTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\OpinionMapTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\HouseholdVotersTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\MajorityBonusTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RailPresetTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadPresetFileTests.cs" />
@@ -180,6 +191,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\StopBerthsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\KerbParkingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ParkingCruiseTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ParkingZonesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadCostRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadWorksRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadWearTests.cs" />
@@ -192,6 +204,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\LaneStripChoicesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LaneConnectionsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TurnBansTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ModalFiltersTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\EvChargingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\CarOwnershipTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransitModelTests.cs" />
@@ -223,6 +236,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\ResourceDepositsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ResourceSurveysTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ExtractionSitesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ExtractionPermitsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\OpenPitsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TrenchesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LithologyMapTests.cs" />
@@ -231,6 +245,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\VehicleSpecTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceTeamTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\GovernanceTeamPoliticsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SystemMediaTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\VehicleSoundsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceScriptTests.cs" />
@@ -247,6 +262,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\LaneChangeRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BikeRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LorryRulesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LorryBansTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BikeRoutingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LaneCongestionTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RouteOverlayTests.cs" />
@@ -268,6 +284,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\BuildingStylesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TerritorySetTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\NeighbourSetTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\BoundaryChangeTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\NeighbourTradeTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\Benchmark.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\CoreBenchmarks.cs" />

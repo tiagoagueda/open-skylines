@@ -152,6 +152,31 @@ namespace OpenSkylines.Tests
             Assert.That(a.PlanClasses, Is.EquivalentTo(new[] { LandUse.Residential, LandUse.IndustrialLight }));
             Assert.That(a.Uses.Select(u => u.Use), Is.EquivalentTo(new[] { BuildingUse.Housing, BuildingUse.Shops, BuildingUse.Offices }));
             Assert.That(rules.Construction.BaseDays, Is.EqualTo(120f));
+            Assert.That(rules.Construction.Permits, Is.SameAs(BuildingPermitRules.None), "no building_permits: no permit step");
+        }
+
+        [Test]
+        public void BuildingPermitsAreReadFromTheRuleset()
+        {
+            const string Zones = "land_use_classes = { { id = 'a', group = 'residential', max_height_m = 10, max_floor_area_ratio = 1 } }";
+            using (Ruleset banded = Ruleset.FromSource("test", "return { id = 'x', " + Zones +
+                ", building_permits = { days = { { up_to_m2 = 300, days = 120 }, { days = 200 } }, fee_per_m2 = 2.5, min_fee = 50 } }", "x.lua", Clock()))
+            {
+                BuildingPermitRules p = banded.Construction.Permits;
+                Assert.That((p.Days(300), p.Days(301)), Is.EqualTo((120, 200)));
+                Assert.That(p.FeeCents(1_000), Is.EqualTo(2_500_00L));
+                Assert.That(p.FeeCents(1), Is.EqualTo(50_00L));
+            }
+
+            using (Ruleset flat = Ruleset.FromSource("test", "return { id = 'x', " + Zones + ", building_permits = { days = 45 } }", "x.lua", Clock()))
+            {
+                Assert.That(flat.Construction.Permits.Days(50_000), Is.EqualTo(45));
+                Assert.That(flat.Construction.Permits.FeeCents(1_000), Is.EqualTo(0L));
+            }
+
+            var e = Assert.Throws<ScriptException>(() => Ruleset.FromSource("test", "return { id = 'x', " + Zones +
+                ", building_permits = { days = { { up_to_m2 = 300, days = 120 } } } }", "x.lua", Clock()).Dispose());
+            Assert.That(e.Message, Does.Contain("building_permits"));
         }
 
         [Test]

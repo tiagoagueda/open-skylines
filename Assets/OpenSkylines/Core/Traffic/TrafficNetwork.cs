@@ -201,6 +201,15 @@ namespace OpenSkylines.Core.Traffic
         public VehicleClasses ClosedTo { get; internal set; }
 
         /// <summary>
+        /// Road vehicles that may use this lane only to reach or leave a place on it (issue #167):
+        /// lorries on a road or in a district banned to through lorries (<see cref="LorryBans"/>,
+        /// <see cref="LorryBan.ExceptAccess"/>). Routes of these classes pay
+        /// <see cref="LorryBans.AccessPenaltySeconds"/> to enter it from a lane that is not, so
+        /// only those bound for (or starting) there drive in. Set by the road code.
+        /// </summary>
+        public VehicleClasses AccessOnlyFor { get; internal set; }
+
+        /// <summary>
         /// Time gap road vehicles keep on this lane against the open road (1; longer in
         /// tunnels, from <c>TunnelRules.HeadwayBp</c>). Multiplies the weather's factor.
         /// </summary>
@@ -935,8 +944,8 @@ namespace OpenSkylines.Core.Traffic
             };
 
         /// <summary>
-        /// Every class some turn or lane is closed to (<see cref="Turn.ClosedTo"/>, <see cref="Lane.ClosedTo"/>);
-        /// none on most networks. Routes for these classes skip the route hierarchy, which is built for everyone.
+        /// Every class some turn or lane is closed to (<see cref="Turn.ClosedTo"/>, <see cref="Lane.ClosedTo"/>),
+        /// or some lane takes for access only (<see cref="Lane.AccessOnlyFor"/>); none on most networks. Routes for these classes skip the route hierarchy, which is built for everyone.
         /// </summary>
         public VehicleClasses ClosedClasses { get; internal set; }
     }
@@ -1042,6 +1051,16 @@ namespace OpenSkylines.Core.Traffic
         {
             m_Network.LaneList[lane].ClosedTo = closedTo;
             m_Network.ClosedClasses |= closedTo;
+        }
+
+        /// <summary>
+        /// Lets some road vehicles use a lane for access only (<see cref="Lane.AccessOnlyFor"/>, issue #167).
+        /// Their routes keep to the plain search (<see cref="TrafficNetwork.ClosedClasses"/>).
+        /// </summary>
+        public void SetLaneAccessOnlyFor(int lane, VehicleClasses accessOnly)
+        {
+            m_Network.LaneList[lane].AccessOnlyFor = accessOnly;
+            m_Network.ClosedClasses |= accessOnly;
         }
 
         /// <summary>Keeps bicycles off a lane (<see cref="Lane.NoBikes"/>).</summary>

@@ -113,37 +113,50 @@ namespace OpenSkylines.Commands
         }
     }
 
-    /// <summary>Puts a player (or the AI) in an appointed office, with what is delegated to them.</summary>
+    /// <summary>
+    /// Puts a player (or the AI) in an appointed office, with what is
+    /// delegated to them. A territorial office (a district manager) is filled
+    /// for one district, <see cref="Territory"/> (issue #327).
+    /// </summary>
     public sealed class AppointCommand : GovernanceCommand
     {
         public readonly string Office;
         public readonly int Target;
         public readonly string[] Delegated;
 
-        public AppointCommand(string office, int target, IEnumerable<string> delegated = null)
+        /// <summary>The district a territorial office's new holder serves; 0 for any other office.</summary>
+        public readonly byte Territory;
+
+        public AppointCommand(string office, int target, IEnumerable<string> delegated = null, byte territory = 0)
         {
             Office = office;
             Target = target;
             Delegated = (delegated ?? Enumerable.Empty<string>()).ToArray();
+            Territory = territory;
         }
 
         public override string OfficeId => Office;
 
-        protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Appoint(Issuer, Office, Target, Delegated, approved);
+        protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Appoint(Issuer, Office, Target, Delegated, approved, Territory);
 
-        protected override GovernanceCommand ApprovedCopy() => new AppointCommand(Office, Target, Delegated);
+        protected override GovernanceCommand ApprovedCopy() => new AppointCommand(Office, Target, Delegated, Territory);
 
-        public override string PayloadId => "governance.appoint";
+        // ".2" adds the territory; "governance.appoint" is still read from older saves.
+        public override string PayloadId => "governance.appoint.2";
 
         protected override void WriteFields(BinaryWriter o)
         {
             o.Write(Office);
             o.Write(Target);
             WriteStrings(o, Delegated);
+            o.Write(Territory);
         }
 
         [ProposalPayloadReader("governance.appoint")]
         static GovernanceCommand ReadPayload(BinaryReader i) => ReadIssued(i, new AppointCommand(i.ReadString(), i.ReadInt32(), ReadStrings(i)));
+
+        [ProposalPayloadReader("governance.appoint.2")]
+        static GovernanceCommand ReadPayload2(BinaryReader i) => ReadIssued(i, new AppointCommand(i.ReadString(), i.ReadInt32(), ReadStrings(i), i.ReadByte()));
     }
 
     /// <summary>Removes a holder from an office. They stay in the game: they can run in the next election.</summary>
@@ -152,28 +165,37 @@ namespace OpenSkylines.Commands
         public readonly string Office;
         public readonly int Target;
 
-        public DismissCommand(string office, int target)
+        /// <summary>For a territorial office: only the seat in this district (0: every seat they hold).</summary>
+        public readonly byte Territory;
+
+        public DismissCommand(string office, int target, byte territory = 0)
         {
             Office = office;
             Target = target;
+            Territory = territory;
         }
 
         public override string OfficeId => Office;
 
-        protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Dismiss(Issuer, Office, Target, approved);
+        protected override GovernanceResult Act(GovernanceState state, bool approved) => state.Dismiss(Issuer, Office, Target, approved, Territory);
 
-        protected override GovernanceCommand ApprovedCopy() => new DismissCommand(Office, Target);
+        protected override GovernanceCommand ApprovedCopy() => new DismissCommand(Office, Target, Territory);
 
-        public override string PayloadId => "governance.dismiss";
+        // ".2" adds the territory (issue #327); "governance.dismiss" is still read from older saves.
+        public override string PayloadId => "governance.dismiss.2";
 
         protected override void WriteFields(BinaryWriter o)
         {
             o.Write(Office);
             o.Write(Target);
+            o.Write(Territory);
         }
 
         [ProposalPayloadReader("governance.dismiss")]
         static GovernanceCommand ReadPayload(BinaryReader i) => ReadIssued(i, new DismissCommand(i.ReadString(), i.ReadInt32()));
+
+        [ProposalPayloadReader("governance.dismiss.2")]
+        static GovernanceCommand ReadPayload2(BinaryReader i) => ReadIssued(i, new DismissCommand(i.ReadString(), i.ReadInt32(), i.ReadByte()));
     }
 
     /// <summary>The issuer leaves an appointed office.</summary>
@@ -235,17 +257,20 @@ namespace OpenSkylines.Commands
 {
     /// <summary>
     /// The host moves a player into an office outside the rules, to try a
-    /// role's tools (dev console <c>role</c>). Needs <c>game.roles</c>.
+    /// role's tools (dev console <c>role</c>). Needs <c>game.roles</c>. A
+    /// territorial office is taken for district <see cref="Territory"/>.
     /// </summary>
     public sealed class TakeOfficeCommand : ISimCommand, IGovernedCommand
     {
         public readonly string Office;
         public readonly int Player;
+        public readonly byte Territory;
 
-        public TakeOfficeCommand(string office, int player)
+        public TakeOfficeCommand(string office, int player, byte territory = 0)
         {
             Office = office;
             Player = player;
+            Territory = territory;
         }
 
         public string Permission => Permissions.GameRoles;
@@ -259,7 +284,81 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            state.TakeOffice(Player, Office);
+            state.TakeOffice(Player, Office, Territory);
         }
+    }
+}
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>
+    /// A member's own politics (issue #328): speaking out against the head,
+    /// changing party, running against the head. Checked by
+    /// <see cref="GovernanceState"/> against the issuer (a person who is not
+    /// the head); no office's permission is needed, so they are in
+    /// <see cref="CommandPermissions.Ungoverned"/>. What they say is
+    /// published in the politics news. Does nothing before the government starts.
+    /// </summary>
+    public abstract class TeamPoliticsCommand : ISimCommand, IIssuedCommand
+    {
+        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        /// <summary>Why it was refused (English), or null.</summary>
+        public string Error { get; private set; }
+
+        public void Apply(EntityManager em, ulong tick)
+        {
+            GovernanceState state = GovernanceSession.Current;
+            if (state == null)
+            {
+                return;
+            }
+
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            long now = q.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+            state.NowMs = now;
+            GovernanceResult result = Act(state);
+            if (result.Outcome == GovernanceOutcome.Refused)
+            {
+                Error = result.Reason;
+                if (Issuer == GovernanceSession.LocalPlayer)
+                {
+                    NotificationFeed.Post(now, NotificationArea.Politics, Importance.Info, Translations.T("Not done"), Translations.T(result.Reason), null, "politics");
+                }
+            }
+        }
+
+        protected abstract GovernanceResult Act(GovernanceState state);
+    }
+
+    /// <summary>The issuer, a member of the team, criticises its head in public: it moves opinion against the governing party.</summary>
+    public sealed class SpeakOutCommand : TeamPoliticsCommand
+    {
+        protected override GovernanceResult Act(GovernanceState state) => state.SpeakOut(Issuer);
+    }
+
+    /// <summary>The issuer leaves for another party (and so the team). <see cref="PartyId"/> is a party of the running politics.</summary>
+    public sealed class ChangePartyCommand : TeamPoliticsCommand
+    {
+        public readonly int PartyId;
+
+        public ChangePartyCommand(int partyId) => PartyId = partyId;
+
+        protected override GovernanceResult Act(GovernanceState state)
+        {
+            PoliticsWorld politics = PoliticsSession.Current;
+            if (politics == null || PartyId < 0 || PartyId >= politics.Parties.Count)
+            {
+                return GovernanceResult.Refused(Translations.Mark("There is no such party"));
+            }
+
+            return state.ChangeParty(Issuer, PartyId, politics.PlayerPartyId);
+        }
+    }
+
+    /// <summary>The issuer stands against the head at the next election (for the party they changed to, if any), leaving the team.</summary>
+    public sealed class RunAgainstMayorCommand : TeamPoliticsCommand
+    {
+        protected override GovernanceResult Act(GovernanceState state) => state.RunAgainstMayor(Issuer);
     }
 }

@@ -204,8 +204,15 @@ namespace OpenSkylines.Core.Zoning
     /// </summary>
     public sealed class ConstructionRules
     {
-        /// <summary>Permits, site set-up and foundations.</summary>
+        /// <summary>Site set-up and foundations (and the permit, where the ruleset has no <see cref="Permits"/>).</summary>
         public float BaseDays = 120f;
+
+        /// <summary>
+        /// The building permit a private site waits for before work starts, and
+        /// its fee (issue #323, <c>building_permits</c>); <see cref="BuildingPermitRules.None"/>
+        /// by default. Not part of <see cref="Days"/>: the wait comes first.
+        /// </summary>
+        public BuildingPermitRules Permits = BuildingPermitRules.None;
 
         /// <summary>Digging and building each basement level.</summary>
         public float DaysPerBasementLevel = 25f;

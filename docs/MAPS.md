@@ -288,7 +288,9 @@ one too big for the server, and overlapping maps share them; a square that
 cannot be downloaded is skipped. `OsmBuildings` reads them with the same
 projection as water and land use and writes those whose middle is on the
 map to `buildings.bin` in the map's folder (deflated; the outline, holes
-included, is kept for each). From local files:
+included, is kept for each, and from version 2 whether it is listed
+heritage, `heritage=*` or `listed_status=*`, issue #277; version 1 files
+read as none listed). From local files:
 `-osimport-buildings a.osm,b.osm`; `-osrealmap` and the new-game screen
 download them. Polygons under 10 m² are left out, as are roofs, carports,
 ruins and buildings under construction.
@@ -796,9 +798,11 @@ neighbours. Code: `Core/Territory` (`TerritorySet`, `Municipality`,
 - **Older maps and saves** (no `territory.json`, no `"Territory"`) are
   governed everywhere, so nothing they had becomes refused.
 - **Drawing it**: the scenario editor may redraw the boundary
-  (`PaintTerritoryCommand`, console `territory paint`); in a game it is
-  fixed. The changes are layer overrides, saved in `core.map` like the
-  land-use plan's.
+  (`PaintTerritoryCommand`, console `territory paint`); in a game it
+  changes only through politics, by annexation or merger
+  (`AnnexTerritoryCommand`, `MergeNeighbourCommand`, issue #337; see
+  "Annexation and merger" in [POLITICS.md](POLITICS.md)). The changes are
+  layer overrides, saved in `core.map` like the land-use plan's.
 - **Where it applies**: outside the scenario editor, zoning
   (`PaintZoneCommand`), changes to the land-use plan (`LandUsePlanning`,
   a proposal included) and districts (`DistrictLayer.Paint`, also in the
@@ -875,8 +879,11 @@ Heritage, nature and the flood plain as legal boundaries (issue #118). Code:
 Not built yet: a brush tool and legend for it in the scenario editor (the
 console command stands in), flood plains worked out from the terrain and
 rivers (return periods), building in a protected area by exception
-(politics, permits), heritage rules on demolishing or altering listed
-buildings, and protection of single OSM nodes (only areas are read).
+(politics, permits), and protection of single OSM nodes (only areas are
+read). Buildings standing in a heritage area, and single listed buildings
+(OSM buildings tagged `heritage=*` or `listed_status=*`; the buildings
+file is version 2 for it), are protected heritage: see "Heritage
+protection" in [LAND.md](design/LAND.md) (issue #277).
 
 ## On disk
 

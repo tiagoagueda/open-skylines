@@ -339,12 +339,20 @@ namespace OpenSkylines.Simulation.Zoning
             em.SetComponentData(e, building);
             BuildingOutlines.Attach(em, e, outline);
             // The instant-construction cheat: the site finishes on the next check.
-            long days = GameSetup.Current.Has(Cheats.InstantConstruction) ? 0 : building.BuildDays;
+            bool instant = GameSetup.Current.Has(Cheats.InstantConstruction);
+            long days = instant ? 0 : building.BuildDays;
+            // The building permit (issue #323): the site waits for it before work starts (StartMs in the future;
+            // the builders, the weather and the view leave it alone until then), and the application pays the fee.
+            BuildingPermitRules permits = ZoneCatalog.Construction.Permits;
+            int grossM2 = (int)math.round(building.FloorArea + building.BasementArea);
+            long startMs = permits.StartMs(clock.CalendarMs, grossM2, instant);
             em.SetComponentData(e, new UnderConstruction
             {
-                StartMs = clock.CalendarMs,
-                EndMs = clock.CalendarMs + days * Core.Calendar.GameCalendar.MsPerDay,
+                StartMs = startMs,
+                EndMs = startMs + days * Core.Calendar.GameCalendar.MsPerDay,
             });
+            long fee = permits.FeeCents(grossM2);
+            if (fee > 0) EconomySession.Current?.Budget?.Receive(BuildingPermitRules.FeeLine, fee);
             int siteId = Bump(em, building.FloorArea - building.HousingArea >= MinFirmFloorArea);
             if (siteId > 0)
             {
@@ -453,10 +461,11 @@ namespace OpenSkylines.Simulation.Zoning
         /// for business (<paramref name="premises"/>). The registry changes
         /// once, so plots and views rebuild once. Returns how many were added.
         /// <paramref name="outlines"/>, when given, holds each one's real outline
-        /// (issue #263), or null for a rectangle.
+        /// (issue #263), or null for a rectangle. <paramref name="listed"/>,
+        /// when given, says which are listed heritage (issue #277).
         /// </summary>
         public static int AddStanding(EntityManager em, IReadOnlyList<Building> buildings, IReadOnlyList<bool> premises,
-            IReadOnlyList<FootprintOutline> outlines = null)
+            IReadOnlyList<FootprintOutline> outlines = null, IReadOnlyList<bool> listed = null)
         {
             if (buildings.Count == 0) return 0;
             for (int i = 0; i < buildings.Count; i++)
@@ -465,6 +474,7 @@ namespace OpenSkylines.Simulation.Zoning
                 Core.Saving.PersistentIds.Assign(em, e);
                 em.SetComponentData(e, buildings[i]);
                 if (outlines != null) BuildingOutlines.Attach(em, e, outlines[i]);
+                if (listed != null && listed[i]) em.AddComponentData(e, new HeritageListed());
                 if (premises[i] && ZoneCatalog.FromValue(buildings[i].Zone) != null &&
                     buildings[i].FloorArea - buildings[i].HousingArea >= MinFirmFloorArea)
                 {

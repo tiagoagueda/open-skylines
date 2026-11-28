@@ -24,6 +24,7 @@ fiscal = ["economy/fiscal.lua"]       # fiscal profiles: fees, transfers, grants
 services = ["services/health.lua"]    # public service categories and types (see design/SERVICES.md)
 scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides (a scenario may bring a map and city, see RULESETS.md)
 governance = ["governance/portugal.lua"]  # government hierarchies (see GOVERNANCE.md)
+policies = ["policies/transport.lua"]     # policy definitions (see POLITICS.md "Policies")
 plugins = ["plugins/hello.lua"]       # general Lua plugins, run in load order (see "Plugins")
 roads = ["roads/presets.toml"]       # road and railway presets (see "Road and rail presets")
 

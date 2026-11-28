@@ -88,6 +88,25 @@ namespace OpenSkylines.Core.Transport
             return loads;
         }
 
+        /// <summary>
+        /// The vehicles a shipment goes in where lorries may not drive (a heavy-traffic ban, issue
+        /// #167): vans only, full while the goods fill them, the rest in one more.
+        /// </summary>
+        public static List<DeliveryLoad> SplitInVans(long massKg)
+        {
+            var loads = new List<DeliveryLoad>();
+            long left = Math.Max(1, massKg);
+            long van = PayloadKg(DeliveryVehicle.Van);
+            while (left > van)
+            {
+                loads.Add(new DeliveryLoad { Vehicle = DeliveryVehicle.Van, MassKg = van });
+                left -= van;
+            }
+
+            loads.Add(new DeliveryLoad { Vehicle = DeliveryVehicle.Van, MassKg = left });
+            return loads;
+        }
+
         /// <summary>Kilograms a minute moved on or off at a bay.</summary>
         public static float RateKgPerMinute(CargoClass cargo, BayKind bay)
         {

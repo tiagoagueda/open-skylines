@@ -178,6 +178,7 @@ namespace OpenSkylines.Tests
             public int MaxConsecutiveTerms => Inner.MaxConsecutiveTerms;
             public int TermYears => Inner.TermYears;
             public IReadOnlyList<TaxView> MunicipalTaxes => Inner.MunicipalTaxes;
+            public IReadOnlyList<string> ContestedProjects => Inner.ContestedProjects;
             public CalendarDate NextElection(CalendarDate from, int gameStartYear) => Inner.NextElection(from, gameStartYear);
             public int SeatsFor(string bodyId, long electors) => Inner.SeatsFor(bodyId, electors);
             public int[] AllocateSeats(string bodyId, long[] votes, int seats, uint seed) => Inner.AllocateSeats(bodyId, votes, seats, seed);
@@ -293,6 +294,42 @@ namespace OpenSkylines.Tests
             Assert.AreNotEqual(ProposalStage.Enacted, w.Submit(PlayerRequests.Loan(w.PlayerPartyId, 10_000, 5, null)).Stage, "the state decides");
             w.PlayerActsAsState = true;
             Assert.AreEqual(ProposalStage.Enacted, w.Submit(PlayerRequests.Loan(w.PlayerPartyId, 10_000, 5, null)).Stage, "god mode: the player is the state");
+        }
+
+        [Test]
+        public void InGodModeThePlayerDecidesWhatTheStateDecides()
+        {
+            // Issue #329 (state.oversight): another party's proposal that the state decides.
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.Merger] = new ApprovalRule { By = Approver.State };
+            PoliticsWorld w = World(out _, rules: rules);
+            int ai = w.Parties.First(p => !p.IsPlayer).Id;
+            Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.Merger, Title = "Merge with the next town", SponsorParty = ai });
+            Assert.AreEqual(ProposalStage.AwaitingDecision, p.Stage, "waiting for the state");
+            Assert.IsFalse(w.DecideAsState(p.Id, false), "outside god mode the game's state decides");
+
+            w.PlayerActsAsState = true;
+            Assert.IsFalse(w.DecideAsMayor(p.Id, false), "not the mayor's to decide");
+            Assert.IsTrue(w.DecideAsState(p.Id, false));
+            Assert.AreEqual(ProposalStage.Rejected, p.Stage);
+            Assert.IsFalse(w.DecideAsState(p.Id, true), "decided already");
+        }
+
+        [Test]
+        public void InGodModeThePlayerGivesTheStatesOpinion()
+        {
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.LandUsePlanChange] = new ApprovalRule { By = Approver.Mayor, StateOpinion = true };
+            PoliticsWorld w = World(out _, rules: rules);
+            Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.LandUsePlanChange, Title = "Rezone the riverside", SponsorParty = w.PlayerPartyId });
+            Assert.AreEqual(ProposalStage.StateOpinion, p.Stage);
+            Assert.IsFalse(w.GiveStateOpinion(p.Id, false), "outside god mode the game's state gives it");
+
+            w.PlayerActsAsState = true;
+            Assert.IsTrue(w.GiveStateOpinion(p.Id, false));
+            Assert.AreEqual(-1, p.StateOpinion, "the state objects");
+            Assert.AreNotEqual(ProposalStage.StateOpinion, p.Stage, "the proposal moves on");
+            Assert.IsFalse(w.GiveStateOpinion(p.Id, true), "given already");
         }
 
         [Test]
@@ -652,11 +689,129 @@ namespace OpenSkylines.Tests
             Assert.AreEqual(ProposalStage.Enacted, b.Proposal(line.Id).Stage);
             Assert.AreSame(kept, enacted.Single(p => p.Id == line.Id).Payload);
 
-            // Settled proposals keep no payload; a version 1 save (no payloads at the end) still opens.
+            // Settled proposals keep no payload. Older saves still open: version 3 (no opinions flag
+            // at the end), 2 (no outages either) and 1 (no payloads either). Saves from before
+            // version 4 drop the households' opinions (issue #314): what they load to is a current
+            // save whose last byte, the opinions flag, is false. Version 5 adds the state's budget
+            // and lobbying after the flag (issue #325): a version 4 save is a current one without it.
             byte[] settled = Save(b);
-            CollectionAssert.AreEqual(new byte[4], settled.Skip(settled.Length - 4).ToArray(), "no payloads written once all are decided");
-            byte[] version1 = settled.Take(settled.Length - 4).ToArray();
-            CollectionAssert.AreEqual(settled, Save(Load(version1, 1)));
+            byte[] version4 = settled.Take(settled.Length - LobbyBytes).ToArray();
+            Assert.AreEqual(1, version4[version4.Length - 1], "version 4 ends with the opinions flag, true");
+            byte[] forgotten = (byte[])version4.Clone();
+            forgotten[forgotten.Length - 1] = 0;
+            byte[] expected = Save(Load(forgotten, 4));
+            byte[] version3 = version4.Take(version4.Length - 1).ToArray();
+            CollectionAssert.AreEqual(expected, Save(Load(version3, 3)));
+            byte[] version2 = version3.Take(version3.Length - OutageBytes).ToArray();
+            CollectionAssert.AreEqual(new byte[4], version2.Skip(version2.Length - 4).ToArray(), "no payloads written once all are decided");
+            CollectionAssert.AreEqual(expected, Save(Load(version2, 2)));
+            byte[] version1 = version2.Take(version2.Length - 4).ToArray();
+            CollectionAssert.AreEqual(expected, Save(Load(version1, 1)));
+        }
+
+        /// <summary>The outages block of a version 3 save, after the payloads: a count, then power and water (start, peak, reported, last scandal).</summary>
+        const int OutageBytes = 4 + 2 * (8 + 4 + 1 + 8);
+
+        /// <summary>The lobbying block of a version 5 save with no requests: the state's year, its money, granted this year and in all, the next id, the count (issue #325).</summary>
+        const int LobbyBytes = 4 + 3 * 8 + 4 + 4;
+
+        [Test]
+        public void BuildsReportedFromTheCityKeepPromises()
+        {
+            // The tags the building commands report are the ones promises are about.
+            foreach (PromiseSpec s in PromiseCatalog.General.Where(s => s.Kind == PromiseKind.Build))
+            {
+                Assert.That(PromiseTags.All, Has.Member(s.Target), s.Target);
+            }
+
+            Assert.AreEqual(PromiseTags.Park, PromiseTags.ForService("parks"));
+            Assert.AreEqual(PromiseTags.School, PromiseTags.ForService("education.primary"));
+            Assert.AreEqual(PromiseTags.School, PromiseTags.ForService("education.secondary"));
+            Assert.IsNull(PromiseTags.ForService("education.daycare"), "day care is not a school");
+            Assert.IsNull(PromiseTags.ForService("education.higher"), "nor is a university");
+            Assert.IsNull(PromiseTags.ForService("fire"));
+            Assert.IsNull(PromiseTags.ForService(null));
+            Assert.AreEqual(PromiseTags.Road, PromiseTags.ForRoad(driving: true, municipal: true));
+            Assert.IsNull(PromiseTags.ForRoad(driving: false, municipal: true), "track alone is not a road");
+            Assert.IsNull(PromiseTags.ForRoad(driving: true, municipal: false), "the state's motorway is not the mayor's road");
+
+            // A school promise is kept by the school the city really builds.
+            PoliticsWorld w = World(out _);
+            w.PlayerKeepsOffice = true; // the player governs after the election, so the promise is theirs to keep
+            RunUntil(w, w.CampaignStartDay);
+            PromiseSpec school = w.PromiseOptions().First(s => s.Kind == PromiseKind.Build && s.Target == PromiseTags.School);
+            Assert.IsTrue(w.MakePromise(school, out _));
+            RunUntil(w, w.NextElectionDay);
+            Assert.IsTrue(w.PlayerIsMayor);
+            Promise made = w.Promises.First(p => p.Spec.Equals(school));
+            Assert.AreEqual(PromiseStatus.Open, made.Status);
+            w.ReportBuilt(PromiseTags.ForService("fire"));
+            RunDays(w, 1);
+            Assert.AreEqual(PromiseStatus.Open, made.Status, "a fire station is no school");
+            w.ReportBuilt(PromiseTags.ForService("education.primary"));
+            RunDays(w, 1);
+            Assert.AreEqual(PromiseStatus.Kept, made.Status);
+        }
+
+        [Test]
+        public void AnOutageThatDragsOnIsAScandalOnce()
+        {
+            PoliticsWorld w = World(out _);
+            int trust = w.MayorParty.TrustBp;
+
+            // A trip that leaves a few buildings dark, or a big one fixed by the next day, is no scandal.
+            w.ReportOutage(OutageKind.Power, 5, 1_000);
+            Assert.IsFalse(w.OutageOngoing(OutageKind.Power), "half a percent is not a serious outage");
+            w.ReportOutage(OutageKind.Power, 400, 1_000);
+            Assert.AreEqual(w.Day, w.OutageSince(OutageKind.Power));
+            RunDays(w, 1);
+            w.ReportOutage(OutageKind.Power, 0, 1_000);
+            RunDays(w, 5);
+            Assert.AreEqual(0, w.Scandals);
+            Assert.AreEqual(trust, w.MayorParty.TrustBp);
+
+            // Taps dry in a fifth of the city for days: one scandal, however long it lasts.
+            w.ReportOutage(OutageKind.Water, 200, 1_000);
+            RunDays(w, PoliticsWorld.OutageGraceDays - 1);
+            Assert.AreEqual(0, w.Scandals, "still within the grace days");
+            RunDays(w, 1);
+            Assert.AreEqual(1, w.Scandals);
+            Assert.Less(w.MayorParty.TrustBp, trust);
+            Assert.IsTrue(w.News.Items.Any(n => n.Kind == NewsKind.Scandal && n.Text().Contains("water outage")));
+            for (int d = 0; d < 10; d++)
+            {
+                w.ReportOutage(OutageKind.Water, 300, 1_000);
+                RunDays(w, 1);
+            }
+
+            Assert.AreEqual(1, w.Scandals, "one outage, one scandal");
+
+            // Over, and back within the month: not another scandal yet; after it, yes.
+            w.ReportOutage(OutageKind.Water, 0, 1_000);
+            w.ReportOutage(OutageKind.Water, 300, 1_000);
+            RunDays(w, PoliticsWorld.OutageGraceDays + 1);
+            Assert.AreEqual(1, w.Scandals, "the cooldown");
+            RunDays(w, PoliticsWorld.OutageCooldownDays);
+            Assert.AreEqual(2, w.Scandals);
+
+            // A power outage is its own: saved and loaded mid-outage, it plays on the same.
+            w.ReportOutage(OutageKind.Power, 600, 1_000);
+            RunDays(w, 1);
+            byte[] saved = Save(w);
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 }, City = new Taxes() };
+            PoliticsWorld b;
+            using (var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(saved)))
+            {
+                b = PoliticsWorld.Read(reader, new SimpleRules(), services);
+            }
+
+            CollectionAssert.AreEqual(saved, Save(b));
+            Assert.AreEqual(w.OutageSince(OutageKind.Power), b.OutageSince(OutageKind.Power));
+            RunDays(w, PoliticsWorld.OutageGraceDays);
+            RunDays(b, PoliticsWorld.OutageGraceDays);
+            Assert.AreEqual(3, w.Scandals);
+            Assert.AreEqual(w.Scandals, b.Scandals);
+            CollectionAssert.AreEqual(Save(w), Save(b));
         }
     }
 }

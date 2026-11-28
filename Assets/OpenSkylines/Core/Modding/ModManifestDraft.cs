@@ -27,6 +27,7 @@ namespace OpenSkylines.Core.Modding
         public ModKind Kind = ModKind.Assets;
         public List<string> Rulesets = new List<string>();
         public List<string> Governance = new List<string>();
+        public List<string> Policies = new List<string>();
         /// <summary>Declared categories, the main one first; empty to let the game infer them.</summary>
         public List<ModCategory> Categories = new List<ModCategory>();
         /// <summary>Package id and version range, in the order written.</summary>
@@ -53,6 +54,7 @@ namespace OpenSkylines.Core.Modding
             Kind = m.Kind,
             Rulesets = m.Rulesets.ToList(),
             Governance = m.Governance.ToList(),
+            Policies = m.Policies.ToList(),
             Categories = m.Categories.ToList(),
             Dependencies = m.Dependencies.Select(d => new KeyValuePair<string, string>(d.Key, d.Value.Text)).OrderBy(d => d.Key, StringComparer.Ordinal).ToList(),
             Conflicts = m.Conflicts.Select(d => new KeyValuePair<string, string>(d.Key, d.Value.Text)).OrderBy(d => d.Key, StringComparer.Ordinal).ToList(),
@@ -85,6 +87,7 @@ namespace OpenSkylines.Core.Modding
             if (Categories.Count > 0) w.Set(ModCategories.ManifestKey, Categories.Distinct().Select(ModCategories.Key));
             if (Rulesets.Count > 0) w.Set("rulesets", Rulesets);
             if (Governance.Count > 0) w.Set("governance", Governance);
+            if (Policies.Count > 0) w.Set("policies", Policies);
 
             WriteTable(w, "dependencies", Dependencies);
             WriteTable(w, "conflicts", Conflicts);

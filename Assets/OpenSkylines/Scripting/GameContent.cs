@@ -107,6 +107,12 @@ namespace OpenSkylines.Scripting
             Core.Services.ServiceRegistry.Current = ServiceContent.LoadRegistry(resolution.LoadOrder, clock, serviceErrors);
             foreach (string e in serviceErrors) Debug.LogWarning("OpenSkylines: " + e);
 
+            // Policies, built in and from every package (docs/POLITICS.md "Policies"); none in force until enacted
+            // or read from the save. A broken file is left out and reported.
+            var policyErrors = new List<string>();
+            Core.Politics.Policies.PolicySession.BeginGame(PolicyContent.Load(resolution.LoadOrder, policyErrors));
+            foreach (string e in policyErrors) Debug.LogWarning("OpenSkylines: " + e);
+
             // General Lua plugins, in load order. A broken plugin is left out and reported, not the game.
             Plugins.Load(resolution.LoadOrder, clock);
             foreach (string e in Plugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
@@ -116,6 +122,7 @@ namespace OpenSkylines.Scripting
             ModRuntimeErrors.RecordAll("road presets", presetErrors, loadedIds);
             ModRuntimeErrors.RecordAll("achievements", achievementErrors, loadedIds);
             ModRuntimeErrors.RecordAll("services", serviceErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("policies", policyErrors, loadedIds);
             ModRuntimeErrors.RecordAll("plugins", Plugins.Errors, loadedIds);
 
             // Assets an achievement unlocks stay out of the pickers, growth and purchases until the

@@ -38,6 +38,7 @@ namespace OpenSkylines.Scripting
             GodMode = on;
             Core.People.SocialHousingRules.GodMode = on;
             Core.Services.ServiceOwnership.GodMode = on;
+            Core.Economy.MunicipalBudget.GodMode = on; // the state's taxes (issue #329)
         }
 
         /// <summary>
@@ -333,6 +334,7 @@ namespace OpenSkylines.Scripting
             Core.Transport.TransportRules.Current = null;
             Core.People.SocialHousingRules.Current = null;
             Core.People.SocialHousingRules.GodMode = false;
+            Core.Economy.MunicipalBudget.GodMode = false;
             Core.Rail.RailRules.Current = null;
             Core.Roads.RoadCostRules.Current = null;
             Core.Underground.TunnelRules.Current = null;

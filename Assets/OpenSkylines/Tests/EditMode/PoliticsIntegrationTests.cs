@@ -212,6 +212,14 @@ namespace OpenSkylines.Tests
                 Assert.That(p.Stage, Is.EqualTo(ProposalStage.Consultation));
                 Assert.That(p.Contested, Is.True, "heavy industry next door is always contested");
 
+                // While it is open the overlay shows what it would change.
+                Assert.That(PendingLandUsePlan.Count(w.Proposals), Is.EqualTo(1));
+                List<Core.Zoning.PlanCell> pending = PendingLandUsePlan.Cells(w.Proposals, map);
+                List<Core.Zoning.PlanCell> wouldChange = Core.Zoning.LandUsePlanning.CellsToChange(map, stroke, 40f, Core.Terrain.Layers.LandUse.IndustrialHeavy, governedOnly: true);
+                Assert.That(pending.Count, Is.GreaterThan(0));
+                Assert.That(pending.Select(c => c.Cell), Is.EquivalentTo(wouldChange.Select(c => c.Cell)));
+                Assert.That(pending.All(c => c.Use == Core.Terrain.Layers.LandUse.IndustrialHeavy), Is.True);
+
                 // Enacted: politics hands back the approved copy, which changes the plan.
                 var approved = (ChangeLandUsePlanCommand)p.Payload;
                 Assert.That(approved.Authority, Is.EqualTo(Core.Zoning.PlanAuthority.Politics));
@@ -219,6 +227,7 @@ namespace OpenSkylines.Tests
                 approved.Apply(em, 2);
                 Assert.That(approved.CellsChanged, Is.GreaterThan(0));
                 Assert.That((Core.Terrain.Layers.LandUse)map.LandUsePlan.At(new Unity.Mathematics.float2(50f, 0f)), Is.EqualTo(Core.Terrain.Layers.LandUse.IndustrialHeavy));
+                Assert.That(PendingLandUsePlan.Cells(w.Proposals, map), Is.Empty, "once carried out, nothing of it is pending on the map");
 
                 // The approved copy survives a save while the proposal is open.
                 var bytes = new MemoryStream();
@@ -248,6 +257,49 @@ namespace OpenSkylines.Tests
             finally
             {
                 Core.Terrain.MapSession.Close();
+            }
+        }
+
+        [Test]
+        public void PendingPlanChangesAreTheOpenProposalsWithTheNewestWinning()
+        {
+            var map = new Core.Terrain.TerrainMap(Core.Terrain.MapDefinition.Create(2048f, 2048f, 8f), new Core.Terrain.FlatHeightSource(10f));
+            try
+            {
+                var stroke = new[] { new Unity.Mathematics.float2(0f, 0f) };
+                var park = new ChangeLandUsePlanCommand(stroke, 40f, Core.Terrain.Layers.LandUse.Park, Core.Zoning.PlanAuthority.Politics, false);
+                List<Core.Zoning.PlanCell> parkCells = Core.Zoning.LandUsePlanning.CellsToChange(map, stroke, 40f, Core.Terrain.Layers.LandUse.Park, governedOnly: true);
+                Assert.That(parkCells.Count, Is.GreaterThan(1));
+
+                // A newer proposal puts one of those cells back to what it is now, another makes one commercial.
+                Core.Zoning.PlanCell kept = parkCells[0];
+                Core.Zoning.PlanCell other = parkCells[1];
+                var restore = new RestoreLandUsePlanCommand(new[]
+                {
+                    new Core.Zoning.PlanCell(kept.Cell, Core.Terrain.Layers.LandUse.Unplanned),
+                    new Core.Zoning.PlanCell(other.Cell, Core.Terrain.Layers.LandUse.Commercial),
+                }, Core.Zoning.PlanAuthority.Politics, false);
+                var enacted = new ChangeLandUsePlanCommand(new[] { new Unity.Mathematics.float2(400f, 400f) }, 40f, Core.Terrain.Layers.LandUse.Residential,
+                    Core.Zoning.PlanAuthority.Politics, false);
+                var proposals = new List<Proposal>
+                {
+                    new Proposal { Id = 1, Kind = Decisions.LandUsePlanChange, Stage = ProposalStage.Consultation, Payload = park },
+                    new Proposal { Id = 2, Kind = Decisions.LandUsePlanChange, Stage = ProposalStage.Enacted, Payload = enacted },
+                    new Proposal { Id = 3, Kind = Decisions.TaxRate, Stage = ProposalStage.AwaitingVote, Payload = null },
+                    new Proposal { Id = 4, Kind = Decisions.LandUsePlanChange, Stage = ProposalStage.AwaitingVote, Payload = restore },
+                };
+
+                Assert.That(PendingLandUsePlan.Count(proposals), Is.EqualTo(2), "the enacted one and the tax change are not pending plan changes");
+                List<Core.Zoning.PlanCell> pending = PendingLandUsePlan.Cells(proposals, map);
+                Assert.That(pending.Count, Is.EqualTo(parkCells.Count - 1), "the cell put back has nothing pending");
+                Assert.That(pending.Select(c => c.Cell), Has.No.Member(kept.Cell));
+                Assert.That(pending.Single(c => c.Cell.Equals(other.Cell)).Use, Is.EqualTo(Core.Terrain.Layers.LandUse.Commercial), "the newest proposal wins");
+                Assert.That(pending.Count(c => c.Use == Core.Terrain.Layers.LandUse.Park), Is.EqualTo(parkCells.Count - 2));
+                Assert.That(PendingLandUsePlan.Cells(null, map), Is.Empty);
+            }
+            finally
+            {
+                map.Dispose();
             }
         }
 
